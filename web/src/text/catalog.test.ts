@@ -40,8 +40,8 @@ describe('a text', () => {
   });
 
   it('is never read as markup', () => {
-    const language = createLanguage('de-DE', 'remove = <b>{ $name }</b>');
-    expect(plain(language.text('remove', { name: '<i>x</i>' }))).toBe('<b><i>x</i></b>');
+    const language = createLanguage('de-DE', 'untitled = <b>{ $id }</b>');
+    expect(plain(language.text('untitled', { id: '<i>x</i>' }))).toBe('<b><i>x</i></b>');
   });
 });
 

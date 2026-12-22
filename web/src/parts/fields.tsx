@@ -155,7 +155,11 @@ function ChoiceInput() {
   );
 }
 
-/** Picks one entry of a list by typing a part of its name. An empty text means no entry. */
+/**
+ * Picks one entry of a list by typing a part of its name. An empty text means
+ * no entry. A value that is not in the list, because the user may not see it,
+ * stays until the user picks another one.
+ */
 export function ChoiceField({
   label,
   value,
@@ -164,13 +168,14 @@ export function ChoiceField({
   hint,
   items,
 }: FieldProps<number | null> & { items: Name[] }) {
+  const clear = () => items.some(({ id }) => id === value) && onChange(null);
   return (
     <ComboBox
       className={styles.field}
       defaultItems={items}
       value={value}
-      onChange={(key) => onChange(typeof key === 'number' ? key : null)}
-      onInputChange={(typed) => typed === '' && value !== null && onChange(null)}
+      onChange={(key) => (typeof key === 'number' ? onChange(key) : clear())}
+      onInputChange={(typed) => typed === '' && clear()}
       isInvalid={!!error}
       allowsEmptyCollection
     >
@@ -219,7 +224,7 @@ export function TagsField({
                   style={{ backgroundColor: tag.color, color: tag.text_color }}
                 >
                   {tag.name}
-                  <Button slot="remove" aria-label={text('remove', { name: tag.name })}>
+                  <Button slot="remove" aria-label={text('remove')}>
                     <CrossIcon />
                   </Button>
                 </Tag>

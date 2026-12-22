@@ -53,8 +53,8 @@ show-choices = Show choices
 show-calendar = Show calendar
 previous-month = Previous month
 next-month = Next month
-# $name is the name of a tag.
-remove = Remove { $name }
+# Screen readers read the name of the tag after this text, for example "Remove Inbox".
+remove = Remove
 save = Save
 saving = Saving
 saved = Saved.

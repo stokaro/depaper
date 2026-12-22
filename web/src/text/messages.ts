@@ -36,7 +36,7 @@ export interface Messages {
   'show-calendar': undefined;
   'previous-month': undefined;
   'next-month': undefined;
-  'remove': { name: string | number };
+  'remove': undefined;
   'save': undefined;
   'saving': undefined;
   'saved': undefined;

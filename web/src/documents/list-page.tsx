@@ -33,6 +33,7 @@ export function DocumentListPage() {
   const correspondents = useQuery(correspondentsQuery);
   const documentTypes = useQuery(documentTypesQuery);
   const tags = useQuery(tagsQuery);
+  const failed = [documents, correspondents, documentTypes, tags].filter((query) => query.isError);
   const Form = narrow ? DocumentRows : DocumentTable;
 
   return (
@@ -46,13 +47,15 @@ export function DocumentListPage() {
             : documents.data && text('document-count', { count: documents.data.count })}
         </p>
       </header>
-      {documents.isError && (
+      {failed.length > 0 && (
         <div role="alert" className={styles.failure}>
           <p>{text('load-failed')}</p>
-          <ActionButton onPress={() => documents.refetch()}>{text('try-again')}</ActionButton>
+          <ActionButton onPress={() => failed.forEach((query) => void query.refetch())}>
+            {text('try-again')}
+          </ActionButton>
         </div>
       )}
-      {documents.data && !documents.isError && (
+      {documents.data && (
         <Form
           documents={documents.data.results}
           correspondents={correspondents.data ?? none}

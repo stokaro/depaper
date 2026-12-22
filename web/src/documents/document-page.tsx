@@ -26,7 +26,8 @@ export function DocumentPage() {
   const documentTypes = useQuery(documentTypesQuery);
   const tags = useQuery(tagsQuery);
   const lists = [correspondents, documentTypes, tags];
-  const failed = [document, ...lists].find((query) => query.isError);
+  // A page that is already there stays when loading it again fails. It can have entries that are not saved.
+  const failed = [document, ...lists].find((query) => query.isLoadingError);
 
   if (failed) {
     const missing = failed.error instanceof RequestError && failed.error.status === 404;

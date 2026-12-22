@@ -2,7 +2,7 @@
 
 The interface is TypeScript with React. It is one application that is loaded once and talks to the HTTP API. [The decision record](../docs/decisions/web-stack.md) explains the choice of the libraries.
 
-It is a start, not a product. It shows the document list, one document with its fields, and the PDF preview. There is no Depaper server yet, so everything here runs against synthetic documents from `dev/`.
+It is a start, not a product. It shows the document list, one document with its fields, and the PDF preview. The Depaper server has no functions for documents yet and does not deliver these files, so everything here runs against synthetic documents from `dev/`.
 
 ## Work on it
 
@@ -42,7 +42,7 @@ Copy `locales/en.ftl` to `locales/<code>.ftl` and translate the texts. `pnpm che
 
 ## What the server has to do
 
-`pnpm build` writes the interface to `dist/`. All addresses in it are relative, so that one build works under each path prefix. The server that delivers the files has these duties. `dev/server.ts` does the same for the tests.
+`pnpm build` writes the interface to `dist/`. All addresses in it are relative, so that one build works under each path prefix. The server that delivers the files has these duties, see #23, #31 and #52. `dev/server.ts` does the same for the tests, except for the caching.
 
 - Answer each address of the interface that is no file and does not belong to the API with `index.html`.
 - Replace `<base href="/">` in `index.html` with the path prefix, for example `<base href="/paperless/">`.

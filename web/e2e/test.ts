@@ -57,3 +57,8 @@ export function sentChanges(page: Page): unknown[] {
   });
   return changes;
 }
+
+/** Tells the page that the user looks at it again. It then asks the server for news. */
+export async function comeBack(page: Page): Promise<void> {
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })));
+}

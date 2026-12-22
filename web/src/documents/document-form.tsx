@@ -33,15 +33,24 @@ export function DocumentForm({ document, correspondents, documentTypes, tags }: 
   const { text } = useLanguage();
   const queries = useQueryClient();
   const [draft, setDraft] = useState<Draft<Fields>>({ stored: fieldsOf(document), edits: {} });
+  const [loaded, setLoaded] = useState(document);
+  if (loaded !== document) {
+    // The document was loaded again, and somebody else may have changed it.
+    setLoaded(document);
+    setDraft(afterSave(draft, {}, fieldsOf(document)));
+  }
   const values = shown(draft);
   const changed = Object.keys(draft.edits).length > 0;
 
   const save = useMutation({
     mutationFn: async (changes: Partial<Fields>) =>
       body(await api.PATCH('/api/documents/{id}/', { params: { path: { id: document.id } }, body: changes })),
-    onSuccess: (answer, sent) => {
+    onSuccess: async (answer, sent) => {
       setDraft((current) => afterSave(current, sent, fieldsOf(answer)));
-      queries.setQueryData(documentQuery(document.id).queryKey, answer);
+      const { queryKey } = documentQuery(document.id);
+      // An answer that is still on its way can be older than this one.
+      await queries.cancelQueries({ queryKey });
+      queries.setQueryData(queryKey, answer);
       queries.invalidateQueries({ queryKey: ['documents'] });
     },
   });

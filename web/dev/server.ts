@@ -37,7 +37,7 @@ const contentPolicy = (nonce: string) =>
     "connect-src 'self'",
     "base-uri 'self'",
     "form-action 'self'",
-    "frame-ancestors 'none'",
+    "frame-ancestors 'self'",
   ].join('; ');
 
 const types: Record<string, string> = {
