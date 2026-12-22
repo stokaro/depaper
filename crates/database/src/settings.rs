@@ -132,6 +132,7 @@ mod password;
 
 #[cfg(test)]
 mod tests {
+    // The assertions do not print an address, because it contains the password.
     use percent_encoding::percent_decode_str;
 
     use super::password::{random_password, reveals};
@@ -152,7 +153,7 @@ mod tests {
         let server = server("db");
         let settings = DatabaseSettings::Postgres(server.clone());
         let text = format!("{settings:?} {settings}");
-        assert!(!reveals(&text, server.password.expose()), "{text}");
+        assert!(!reveals(&text, server.password.expose()));
     }
 
     #[test]
@@ -164,9 +165,9 @@ mod tests {
             .and_then(|rest| rest.strip_suffix("@db:5432/my%20archive"))
             .unwrap();
         let special = |c: char| !c.is_ascii_alphanumeric() && !"%-._~".contains(c);
-        assert!(!encoded.contains(special), "{encoded}");
+        assert!(!encoded.contains(special));
         let decoded = percent_decode_str(encoded).decode_utf8().unwrap();
-        assert_eq!(decoded, server.password.expose());
+        assert!(decoded == server.password.expose());
     }
 
     #[test]
@@ -184,12 +185,12 @@ mod tests {
     fn a_socket_directory_is_a_parameter_for_ptah() {
         let url = DatabaseSettings::Postgres(server("/run/my postgres")).ptah_url();
         let end = "@/my%20archive?host=%2Frun%2Fmy%20postgres&port=5432";
-        assert!(url.ends_with(end), "{url}");
+        assert!(url.ends_with(end));
     }
 
     #[test]
     fn an_ipv6_address_gets_brackets_for_ptah() {
         let url = DatabaseSettings::MariaDb(server("::1")).ptah_url();
-        assert!(url.contains("@[::1]:5432/"), "{url}");
+        assert!(url.contains("@[::1]:5432/"));
     }
 }
