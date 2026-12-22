@@ -39,8 +39,8 @@ The layer has five operations, `fetch_all`, `fetch_optional`, `fetch_one`, `exec
 | MariaDB uses REPEATABLE READ by default, and simultaneous changes of one row fail or read old values. | Each connection uses READ COMMITTED, like PostgreSQL. |
 | MariaDB can cut values that are too long. | Each connection uses strict mode. |
 | MariaDB counts only rows with a new value as changed. | The driver counts all selected rows, like the other systems. |
-| MariaDB has no `RETURNING` in this builder. | `insert` returns the new number on every system, and an error when a conflict rule skipped the row. |
-| A statement can bind 32,766 values on SQLite and 65,535 on the servers. | `id_in_set` binds a set of IDs as one JSON text. |
+| MariaDB has no `RETURNING` in this builder. | `insert` returns the new number on every system, and an error when a conflict rule skipped the row. It is not for `ON CONFLICT DO UPDATE`. That statement needs `execute`, and a second statement reads the row. |
+| A statement can bind 32,766 values on SQLite and 65,535 on the servers. | `id_in_set` binds a set of IDs as one JSON text. On MariaDB the set is a derived table with `DISTINCT`, because version 10.11 otherwise reads the text again for each row that `UPDATE` or `DELETE` looks at. |
 | Each system sorts text in its own order. | Lists sort by a column with the folded name, see the rules below. |
 
 ## Rules for the tables
@@ -52,7 +52,7 @@ The layer has five operations, `fetch_all`, `fetch_optional`, `fetch_one`, `exec
 - A UUID is a `VARCHAR(36)`.
 - Text compares by its exact characters. MariaDB tables have the collation `utf8mb4_nopad_bin`, so that `a`, `A`, `ä` and `a` with a space at the end are four names on every system. SQLite knows upper and lower case only for ASCII letters, so a search without regard to case needs a second column with the folded text, which the server writes.
 - A name or title that sorts a list has a second column for the order, for example `name_sort`. The server writes it together with the name: lowercase, without accents, not longer than 255 characters. The column has the collation `C` on PostgreSQL, so all systems compare it character by character, and a list sorts by this column and then by the ID. #37 asks for the order by name without regard to case, and #33 sorts documents by title and by the names of other objects. Without this column, the names a, A, a b, ab, b, B, é, f, _x have this order on PostgreSQL, and the order A, B, _x, a, a b, ab, b, f, é on SQLite and MariaDB. A test compares the order on all systems.
-- A condition with a list of IDs uses `id_in_set` when a client or the data decides how long the list is. A page can have 100,000 IDs (#25), and the result of a search is combined with all filters (#49). A test uses 100,000 IDs on all systems.
+- A condition with a list of IDs uses `id_in_set` when a client or the data decides how long the list is. A page can have 100,000 IDs (#25), and the result of a search is combined with all filters (#49). Tests read with 100,000 IDs, and change and delete 10,000 of 20,000 rows within a time limit, on all systems.
 - A name that is unique for each owner has a generated column `owner_key` with `COALESCE(owner_id, 0)`, and the unique index uses it. Without this column, two rows without an owner can have the same name. MariaDB 10.11 and 12.3 refuse `ON DELETE SET NULL` below a stored generated column, so the server removes the owner itself before it deletes a user.
 - Large text, such as the content of a document, has its own table.
 - Uniqueness is a rule of the database, never only a check in the program. A test inserts one name 20 times at the same moment on each system, and one insert wins.
@@ -78,7 +78,7 @@ Conditions: 2026-12-22, a Mac with ARM processor, each database in a container w
 
 The slowest single run of these rows took 192 ms, a count on PostgreSQL 14. Writing all rows took 2 to 5 seconds.
 
-The program also asks for the documents of a set with 100,000 IDs. We measured this later and under other conditions: the program ran on another computer than the servers, and other work ran at the same time. The median for the first page was 26 ms on SQLite, 101 to 141 ms on PostgreSQL and 79 to 90 ms on MariaDB.
+The program also asks for the documents of a set with 100,000 IDs. We measured this later and under other conditions: the program ran on another computer than the servers, and other work ran at the same time. The median for the first page was 26 ms on SQLite, 101 to 141 ms on PostgreSQL and 88 to 90 ms on MariaDB.
 
 The permission rule exists in two forms. `EXISTS` asks for a grant of each document, and `IN` collects the granted documents first. The table shows `EXISTS`. `IN` is faster for most rows on SQLite and PostgreSQL, by up to ten times. On MariaDB 10.11 it is slower: the count for the user with 60,054 documents takes 143 instead of 25 ms, and the first page for the user with ten documents takes 199 instead of 53 ms. Depaper uses `EXISTS` everywhere: its slowest median is 93 ms, and there is one form to test.
 

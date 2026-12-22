@@ -2,6 +2,8 @@
 
 mod common;
 
+use std::time::Duration;
+
 use common::{TestDatabase, random_password, reveals};
 use depaper_database::sea_query::{
     Alias, Expr, ExprTrait, Iden, InsertStatement, OnConflict, Order, Query, SelectStatement,
@@ -56,16 +58,19 @@ fn new_document(title: &str) -> InsertStatement {
             ModelDocuments::OwnerId,
             ModelDocuments::MimeType,
         ])
-        .values_panic([
-            title.into(),
-            Date::from_calendar_date(1969, Month::February, 28)
-                .unwrap()
-                .into(),
-            1_797_967_301_123_456_i64.into(),
-            None::<i64>.into(),
-            "application/pdf".into(),
-        ])
+        .values_panic(document_values(title))
         .take()
+}
+
+fn document_values(title: &str) -> [Expr; 5] {
+    let created = Date::from_calendar_date(1969, Month::February, 28).unwrap();
+    [
+        title.into(),
+        created.into(),
+        1_797_967_301_123_456_i64.into(),
+        None::<i64>.into(),
+        "application/pdf".into(),
+    ]
 }
 
 fn new_tag(name: &str, owner_id: Option<i64>) -> InsertStatement {
@@ -186,6 +191,27 @@ on_every_system! {
         assert_eq!(count(&database, ModelTags::Table).await, 1);
     }
 
+    /// `insert` does not support this, see its documentation.
+    async fn an_upsert_works_with_execute(test: TestDatabase) {
+        let database = test.with_model().await;
+        let mut connection = database.connection().await.unwrap();
+        let id = connection.insert(&new_tag("invoice", None)).await.unwrap();
+        let mut statement = new_tag("invoice", None);
+        statement.on_conflict(
+            OnConflict::columns([ModelTags::Name, ModelTags::OwnerKey])
+                .update_column(ModelTags::Name)
+                .to_owned(),
+        );
+        connection.execute(&statement).await.unwrap();
+        let select = Query::select()
+            .column(ModelTags::Id)
+            .from(ModelTags::Table)
+            .and_where(Expr::col(ModelTags::Name).eq("invoice"))
+            .take();
+        let found: Vec<(i64,)> = connection.fetch_all(&select).await.unwrap();
+        assert_eq!(found, [(id,)]);
+    }
+
     async fn a_set_of_100_000_ids_fits_in_one_condition(test: TestDatabase) {
         let database = test.with_model().await;
         let mut connection = database.connection().await.unwrap();
@@ -214,6 +240,40 @@ on_every_system! {
             let found: Vec<(i64,)> = connection.fetch_all(&statement).await.unwrap();
             assert_eq!(found.into_iter().map(|(id,)| id).collect::<Vec<_>>(), expected);
         }
+    }
+
+    /// A database that reads the set again for each row needs minutes here.
+    async fn a_large_set_of_ids_changes_and_deletes_rows_quickly(test: TestDatabase) {
+        const DOCUMENTS: i64 = 20_000;
+        let database = test.with_model().await;
+        let mut transaction = database.begin().await.unwrap();
+        for _ in 0..DOCUMENTS / 1000 {
+            let mut statement = new_document("old");
+            for _ in 1..1000 {
+                statement.values_panic(document_values("old"));
+            }
+            transaction.execute(&statement).await.unwrap();
+        }
+        transaction.commit().await.unwrap();
+        let mut connection = database.connection().await.unwrap();
+        let every_second: Vec<i64> = (2..=DOCUMENTS).step_by(2).collect();
+        let chosen = || {
+            let id = Expr::col((ModelDocuments::Table, ModelDocuments::Id));
+            database.system().id_in_set(id, &every_second)
+        };
+        let update = Query::update()
+            .table(ModelDocuments::Table)
+            .value(ModelDocuments::Title, "new")
+            .and_where(chosen())
+            .take();
+        let delete = Query::delete().from_table(ModelDocuments::Table).and_where(chosen()).take();
+        let limit = Duration::from_secs(10);
+        let changed = tokio::time::timeout(limit, connection.execute(&update));
+        assert_eq!(changed.await.expect("the update is slow").unwrap(), 10_000);
+        let deleted = tokio::time::timeout(limit, connection.execute(&delete));
+        assert_eq!(deleted.await.expect("the deletion is slow").unwrap(), 10_000);
+        let left = Query::select().column(ModelDocuments::Title).distinct().from(ModelDocuments::Table).take();
+        assert_eq!(connection.fetch_all::<(String,)>(&left).await.unwrap(), [("old".to_owned(),)]);
     }
 
     async fn one_of_twenty_simultaneous_inserts_of_a_name_wins(test: TestDatabase) {
@@ -340,4 +400,17 @@ async fn a_sqlite_file_that_was_removed_or_replaced_does_not_answer() {
     assert!(error.to_string().contains("depaper.sqlite3"), "{error}");
     std::fs::rename(&copy, file).unwrap();
     assert!(database.ping().await.is_err());
+}
+
+#[tokio::test]
+async fn a_query_does_not_create_a_sqlite_file_that_was_removed() {
+    let test = TestDatabase::create(depaper_database::System::Sqlite).await;
+    let depaper_database::DatabaseSettings::Sqlite { file } = &test.settings else {
+        unreachable!()
+    };
+    // The pool has no open connection yet.
+    let database = Database::connect(&test.settings).await.unwrap();
+    std::fs::remove_file(file).unwrap();
+    assert!(database.connection().await.is_err());
+    assert!(!file.exists());
 }

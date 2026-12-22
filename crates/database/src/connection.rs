@@ -150,7 +150,9 @@ impl Database {
                     .map_err(|source| sqlite_file_gone(file, Some(source)))?;
                 let path = file.clone();
                 Ok(Self(Pool::Sqlite(
-                    pool_options().connect_lazy_with(options),
+                    // When the file is removed later, a new and empty one must
+                    // not take its place.
+                    pool_options().connect_lazy_with(options.create_if_missing(false)),
                     SqliteFile { path, identity },
                 )))
             }
@@ -377,6 +379,11 @@ impl Connection {
     /// Adds one row to a table that numbers its rows in the column `id`, and
     /// returns the new number. A row that `ON CONFLICT DO NOTHING` skips has no
     /// number, and the result is the error `RowNotFound`.
+    ///
+    /// Do not use it with `ON CONFLICT DO UPDATE`: MariaDB returns no number for
+    /// a row that has the new values already. Use `execute` and then read the
+    /// row by its unique value. The count of `execute` is no help there, because
+    /// MariaDB counts a changed row twice.
     pub async fn insert(&mut self, statement: &InsertStatement) -> Result<i64, Error> {
         if let Link::MariaDb(held) = &mut self.0 {
             let (sql, values) = statement.build_sqlx(MysqlQueryBuilder);

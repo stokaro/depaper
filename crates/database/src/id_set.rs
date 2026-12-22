@@ -13,8 +13,11 @@ impl System {
             Self::Postgres => {
                 "$1 IN (SELECT value::bigint FROM json_array_elements_text($2::json))"
             }
+            // MariaDB 10.11 reads the text again for each row that a statement
+            // changes or deletes. DISTINCT makes it store the set once.
             Self::MariaDb => {
-                "? IN (SELECT id FROM JSON_TABLE(?, '$[*]' COLUMNS (id BIGINT PATH '$')) AS id_set)"
+                "? IN (SELECT id FROM (SELECT DISTINCT id FROM \
+                 JSON_TABLE(?, '$[*]' COLUMNS (id BIGINT PATH '$')) AS id_text) AS id_set)"
             }
         };
         let ids = serde_json::to_string(ids).expect("a list of numbers is valid JSON");
