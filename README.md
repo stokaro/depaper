@@ -4,7 +4,7 @@ A self-hosted document archive, written in Rust. Depaper takes in scans, PDFs, o
 
 The functional target is [paperless-ngx](https://docs.paperless-ngx.com): the same features, a familiar interface and a compatible REST API, in an independent code base under the MIT License.
 
-**Status: planning.** There is no code yet.
+**Status: planning.** There is no application code yet.
 
 ## What it will do
 
@@ -16,6 +16,8 @@ The functional target is [paperless-ngx](https://docs.paperless-ngx.com): the sa
 - Run workflows when a document arrives or changes.
 - Serve several users, with permissions per document and links for sharing outside the archive.
 
+The first target is the server with its web interface. Desktop and mobile applications are planned for later, as clients of the same API.
+
 ## Compatibility
 
 Depaper follows the external contracts of paperless-ngx: the REST API, and the formats and names that other programs depend on. The aim is that existing clients and scripts work with Depaper, and that an existing archive can be moved to it.
@@ -26,13 +28,19 @@ Everything behind those contracts is Depaper's own design.
 
 paperless-ngx is licensed under GPL-3.0 and Depaper under MIT, so Depaper must not be a derivative work of it. This rule applies to every change:
 
-- **Nothing is copied.** No code, text or markup from paperless-ngx enters this repository. This includes interface strings, translations, documentation, templates, styles, icons and test data.
-- **A port is a copy.** Code translated from Python or TypeScript to Rust, or text with the words changed, is not allowed either.
-- **Ideas and contracts are free to use.** Depaper may reproduce behavior, concepts and the general look and feel. API paths, field names and file formats may match exactly where interoperability needs it.
+- No code, text or markup from paperless-ngx enters this repository. This includes interface strings, translations, documentation, templates, styles, icons and test data.
+- A port is a copy too, so code translated from Python or TypeScript to Rust is not allowed, and neither is text with the words changed.
+- Depaper may reproduce ideas, behavior and the general look and feel. API paths, field names and file formats may match exactly where interoperability needs it.
 
-Material that breaks this rule is removed and written again from a description of the behavior.
+Nobody both reads the paperless-ngx source and writes Depaper code. One side studies the source and writes tasks that describe behavior in its own words. The other side implements them without opening the source. Everyone may use the published documentation, a running instance seen from outside, screenshots and issue descriptions. [AGENTS.md](AGENTS.md) has the details.
+
+Material that breaks this rule is removed and written again by someone else, from a description of the behavior.
 
 Depaper is an independent project. It is not affiliated with paperless-ngx or endorsed by its maintainers.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). If you have read the paperless-ngx source, please read its first section before you write code.
 
 ## License
 

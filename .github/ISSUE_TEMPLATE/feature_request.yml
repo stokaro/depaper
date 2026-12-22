@@ -1,0 +1,57 @@
+name: Feature request
+description: Depaper cannot do something you need, or makes it hard.
+labels: ["feature-request"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Give this issue a short title that says what you need to do. Describe
+        the task before you suggest a design.
+
+        If paperless-ngx has this function, describe what it does in your own
+        words. Do not paste its source code or its texts.
+
+  - type: textarea
+    id: task
+    attributes:
+      label: What are you trying to do
+      description: The task, what is missing today and why it matters.
+    validations:
+      required: true
+
+  - type: textarea
+    id: today
+    attributes:
+      label: What you do today
+      description: The workaround, the manual step or the other tool.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part of Depaper
+      options:
+        - Import and mail
+        - Text recognition and file processing
+        - Tags, fields and rules
+        - Search and saved views
+        - Workflows
+        - Users, permissions and sharing
+        - Web interface
+        - API and compatibility with existing clients
+        - Moving an existing archive
+        - Installation and operation
+        - Desktop or mobile application
+        - Documentation
+        - Not sure
+    validations:
+      required: true
+
+  - type: textarea
+    id: shape
+    attributes:
+      label: A shape you have in mind
+      description: Optional. It will be read as an example, not as the design.
+    validations:
+      required: false

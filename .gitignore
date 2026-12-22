@@ -1,0 +1,14 @@
+/target/
+
+# Agent worktrees. Each one is a second checkout of this repository.
+/.claude/worktrees/
+/.codex/worktrees/
+/.claude/settings.local.json
+
+.DS_Store
+.idea/
+.vscode/
+
+# These belong to the repository, even if a personal ignore file hides them.
+!/.agents/
+!/CLAUDE.md

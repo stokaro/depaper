@@ -1,0 +1,41 @@
+# Contributing to Depaper
+
+Depaper is in planning. The most useful contributions now are use cases, corrections, and observations of how existing clients and scripts use paperless-ngx.
+
+[AGENTS.md](AGENTS.md) has the rules for work in this repository. They apply to people as well as to coding agents. This page covers what you need before you open an issue or a pull request.
+
+## Have you read the paperless-ngx source?
+
+paperless-ngx is GPL-3.0 and Depaper is MIT, so the two code bases must stay apart.
+
+If you have read or changed its source, please do not write Depaper code. You can still write tasks that describe behavior in your own words, report bugs, test and review.
+
+If you haven't, you can write code, but please do not open the source while you work on Depaper. The documentation, a running instance, screenshots and issue descriptions are fine.
+
+In both cases, do not paste code, texts, templates, styles, icons, translations or test files from paperless-ngx into an issue, a discussion or a pull request.
+
+## Issues
+
+Search the existing issues first. A question or an early idea belongs in [Discussions](https://github.com/stokaro/depaper/discussions).
+
+Give the issue a plain title that names the problem. For a bug, say what you did, what you expected and what happened. **Never attach a real document.** Issues are public, so reproduce the problem with a synthetic file and remove tokens and addresses from logs.
+
+## Pull requests
+
+Open an issue before a change of behavior, so that the design is settled before the code exists.
+
+Work on a branch from `origin/main`. Use an imperative subject under about 72 characters, and fill in the [template](.github/pull_request_template.md). It asks which task and which open material the change is based on.
+
+```sh
+cargo xtask check
+```
+
+This runs formatting, the skill checks, Clippy and the tests. rustup installs the pinned toolchain.
+
+## License
+
+Depaper is under the [MIT License](LICENSE). By contributing you agree that your contribution is under the same terms, and you confirm that you have the right to give it.
+
+## Conduct
+
+The [Code of Conduct](CODE_OF_CONDUCT.md) applies in all project spaces.
