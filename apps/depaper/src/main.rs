@@ -6,10 +6,11 @@ use std::io::IsTerminal;
 use std::pin::Pin;
 use std::process::ExitCode;
 
-use anyhow::Context;
+use anyhow::{Context, bail};
 use clap::{Parser, Subcommand};
 use depaper_database::{Database, Ptah};
 use tokio::net::TcpListener;
+use tokio::runtime::Runtime;
 use tokio::signal::unix::{SignalKind, signal};
 
 use crate::settings::Settings;
@@ -37,7 +38,7 @@ fn main() -> ExitCode {
         .with_writer(std::io::stderr)
         .with_ansi(std::io::stderr().is_terminal())
         .init();
-    match run(&arguments.command) {
+    match block_on(run(&arguments.command)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             tracing::error!("{error:#}");
@@ -46,25 +47,39 @@ fn main() -> ExitCode {
     }
 }
 
-#[tokio::main]
+/// Runs the future, and does not wait for other work that it leaves behind.
+/// By default, the end of a runtime waits for every blocking function.
+fn block_on<T>(future: impl Future<Output = anyhow::Result<T>>) -> anyhow::Result<T> {
+    let runtime = Runtime::new().context("cannot start the threads of the program")?;
+    let result = runtime.block_on(future);
+    runtime.shutdown_background();
+    result
+}
+
 async fn run(command: &Command) -> anyhow::Result<()> {
-    let settings = Settings::read(|name| std::env::var(name).ok())?;
+    let settings = Settings::read(|name| std::env::var_os(name))?;
     let mut stop = stop_signal().context("cannot receive signals")?;
     // A stop is safe at every moment of the preparation: the next start
     // continues a migration that did not end.
     let database = tokio::select! {
         database = prepare(&settings) => database?,
-        () = &mut stop => return Ok(()),
+        () = &mut stop => match command {
+            Command::Serve => return Ok(()),
+            // The next step of the caller needs the database.
+            Command::Migrate => bail!("a signal ended the program before the database was ready"),
+        },
     };
-    if let Command::Serve = command {
-        let (address, port) = settings.listen;
-        let listener = TcpListener::bind((address, port))
-            .await
-            .with_context(|| format!("cannot listen on {address} port {port}"))?;
-        tracing::info!("listening on {}", listener.local_addr()?);
-        depaper_http::serve(listener, database.clone(), stop).await?;
+    match command {
+        Command::Serve => {
+            let (address, port) = settings.listen;
+            let listener = TcpListener::bind((address, port))
+                .await
+                .with_context(|| format!("cannot listen on {address} port {port}"))?;
+            tracing::info!("listening on {}", listener.local_addr()?);
+            depaper_http::serve(listener, database, stop).await?;
+        }
+        Command::Migrate => database.close().await,
     }
-    database.close().await;
     Ok(())
 }
 
@@ -84,4 +99,22 @@ fn stop_signal() -> std::io::Result<Pin<Box<dyn Future<Output = ()> + Send>>> {
             _ = interrupt.recv() => {}
         }
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    use super::block_on;
+
+    #[test]
+    fn a_blocking_function_does_not_delay_the_end() {
+        let start = Instant::now();
+        block_on(async {
+            tokio::task::spawn_blocking(|| std::thread::sleep(Duration::from_secs(20)));
+            Ok(())
+        })
+        .unwrap();
+        assert!(start.elapsed() < Duration::from_secs(10));
+    }
 }

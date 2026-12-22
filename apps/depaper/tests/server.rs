@@ -140,6 +140,19 @@ async fn a_signal_during_the_preparation_ends_the_server() {
     assert!(server.wait_for_end().success());
 }
 
+/// Scripts take the exit code 0 as a prepared database.
+#[tokio::test]
+async fn migrate_fails_when_a_signal_ends_it_before_the_database_is_ready() {
+    let test = TestDatabase::create(System::Sqlite).await;
+    let _held = SetupLock::acquire(&test.settings).await.unwrap();
+    let mut server = Server::start("migrate", &test.settings);
+    server.wait_for("waiting for another Depaper process");
+    server.signal("-TERM");
+    assert_eq!(server.wait_for_end().code(), Some(1));
+    let log = server.rest_of_log();
+    assert!(log.contains("before the database was ready"), "{log}");
+}
+
 #[tokio::test]
 async fn an_open_connection_does_not_stop_the_server_from_ending() {
     let test = TestDatabase::create(System::Sqlite).await;

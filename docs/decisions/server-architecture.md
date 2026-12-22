@@ -35,7 +35,7 @@ What exists now: the workspace, the start and the stop of the server, `GET /heal
 | Web interface, API, share pages and live messages from one address with an optional path prefix | One router in `depaper-http`. The prefix is one setting that the router and all generated links use (#31). |
 | A long OCR run does not slow down sign-in, lists or search | OCR runs in child processes with a lower priority. Other blocking work runs on its own threads and never on the threads that answer requests. One number limits the child processes that run at the same time. |
 | A crash of an OCR program or a damaged PDF ends one task | The child process ends and its task gets an error. The server does not share memory with it. |
-| An accepted upload survives a restart | The answer is sent after the file is in the storage area for imports and the task is committed. Running work is claimed with the identity of the process. A claim of a dead process is released, and the task starts again. The step that creates the document is one transaction, and it checks that the task has no document yet (#39, #40). |
+| An accepted upload survives a restart | The answer is sent after the file is in the storage area for imports and the task is committed. Running work is claimed with the identity of the process. When this process is gone, the record is closed, and the import starts again under a new record, see "Interrupted work" (#39, #40). |
 | Schedules run once, also with two containers | Each due time is a row with a unique key of schedule and time. The process that inserts the row runs the job (#112). |
 | Maintenance commands work while the server runs | They are subcommands of the same program and use the same database rules. SQLite allows several processes, because all of them use the write-ahead log and wait for a lock (#71). |
 | Progress reaches the right browser within a second | A worker writes an event with its recipient. In one process a notification wakes the connections of the user at once. A web process without workers reads new events every 500 ms (#83, #113). |
@@ -86,7 +86,14 @@ The start of Ptah follows the rules for arguments, environment and directory now
 
 **Archives.** Everything that writes or reads an archive uses the crate `arcforge-sdk`, by a decision of the owner. The places are export and import (#142, #144), bulk download (#95) and share link bundles (#188). ArcForge calls block and accept limits and cancellation, so they run as blocking work. A file is written to the temporary area and sent from there. The dependency is added with the first of these issues, as a Git dependency on a fixed revision. The library stores inputs under their own names, so the caller first builds a directory of links with the wanted names. This was read in its documentation, and not tried yet.
 
-**Stop.** After SIGTERM or SIGINT the server accepts no new connections, finishes running requests for up to eight seconds and ends with code 0. Docker allows ten seconds. A signal during a migration is safe, see [database.md](database.md).
+**Interrupted work.** A record in the status `started` whose process is gone gets the status `failure`, with the reason that the server stopped. No record stays in `started`.
+
+- If the work was an import, it starts again under a new record. This holds for uploads, mails and the consumption folder. Closing the old record and adding the new one is one transaction. The file stays in the storage area for imports until the new import has ended.
+- The step that creates the document and the status `success` of the record are one transaction. So an interrupted record never has a document, and the repeated import does not create a second one.
+- Other kinds of work are not repeated by themselves. Scheduled work runs again at its next time, and a user starts a bulk change again.
+- Work in the status `pending` did not begin. It keeps its record and waits for a worker.
+
+**Stop.** After SIGTERM or SIGINT the server accepts no new connections. Running requests and the end of the database connections get eight seconds together, and then the program ends without waiting for them. Docker allows ten seconds. The exit code of `depaper serve` is 0. `depaper migrate` ends with an error when a signal comes before the database is ready. The end can cut off a function on another thread at any point, so no function may leave files or rows that the next start cannot handle. A signal during a migration is safe, see [database.md](database.md).
 
 ## What this makes harder
 

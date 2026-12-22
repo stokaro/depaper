@@ -14,33 +14,38 @@ use tokio::net::TcpListener;
 /// How long the database may take before the server calls itself unavailable.
 const HEALTH_TIMEOUT: Duration = Duration::from_secs(2);
 
-/// How long running requests get after the signal to stop. Docker ends a
-/// container after ten seconds.
+/// How long running requests and the database get after the signal to stop.
+/// Docker kills a container after ten seconds.
 const STOP_TIMEOUT: Duration = Duration::from_secs(8);
 
-/// Answers requests until `stop` is ready, and then finishes the running ones.
+/// Answers requests until `stop` is ready. Then it finishes the running ones
+/// and closes the database, but only within the time limit.
 pub async fn serve(
     listener: TcpListener,
     database: Database,
     stop: impl Future<Output = ()> + Send + 'static,
 ) -> io::Result<()> {
     let (stopping, stopped) = tokio::sync::oneshot::channel();
-    let server = axum::serve(listener, router(database)).with_graceful_shutdown(async move {
+    let router = router(database.clone());
+    let server = axum::serve(listener, router).with_graceful_shutdown(async move {
         stop.await;
         tracing::info!("the server stops");
         let _ = stopping.send(());
     });
+    let end = async {
+        server.await?;
+        // A request can lose its client and still use a connection.
+        database.close().await;
+        Ok(())
+    };
     let limit = async {
-        // An error means that the server ended without a signal.
-        if stopped.await.is_err() {
-            std::future::pending::<()>().await;
-        }
+        let _ = stopped.await;
         tokio::time::sleep(STOP_TIMEOUT).await;
     };
     tokio::select! {
-        result = server => result,
+        result = end => result,
         () = limit => {
-            tracing::warn!("requests were still running and are canceled");
+            tracing::warn!("some requests need more than {STOP_TIMEOUT:?}, the server does not wait for them");
             Ok(())
         }
     }
@@ -102,5 +107,24 @@ mod tests {
             r#"{"status":"unavailable"}"#.into(),
         );
         assert_eq!(health_of(database).await, expected);
+    }
+
+    #[tokio::test]
+    async fn a_database_connection_in_use_does_not_delay_the_end() {
+        let directory = tempfile::tempdir().unwrap();
+        let settings = DatabaseSettings::Sqlite {
+            file: directory.path().join("depaper.sqlite3"),
+        };
+        let database = Database::connect(&settings).await.unwrap();
+        let _in_use = database.connection().await.unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let end = serve(listener, database.clone(), std::future::ready(()));
+        // Docker kills a container after ten seconds.
+        tokio::time::timeout(Duration::from_secs(9), end)
+            .await
+            .expect("the server waits for the connection")
+            .unwrap();
+        let closed = database.connection().await;
+        assert!(closed.is_err(), "the server did not close the database");
     }
 }
