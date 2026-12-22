@@ -74,12 +74,12 @@ An automated check finds only a part of the problems. A test with a real screen 
 
 One rule of the checker is accepted for open choices and calendars: it reports the fields behind them, because it cannot see that Tab closes the list first. A test shows that Tab does so.
 
-Times on a laptop (Apple silicon, Chromium 161, the middle one of five runs). The synthetic server sends all 10,000 documents in one answer, which #53 will replace with pages.
+Times on a laptop (Apple silicon, Chromium 161, the middle one of five runs). The laptop was busy with other work, and an earlier measurement was up to two times faster. The synthetic server sends all 10,000 documents in one answer, which #53 will replace with pages.
 
 | | Desktop | Desktop, processor slowed down 4 times | Phone window, slowed down 4 times |
 | --- | ---: | ---: | ---: |
-| First rows after opening the address | 329 ms | 973 ms | 534 ms |
-| End key, until the last row is visible | 107 ms | 401 ms | 172 ms |
+| First rows after opening the address | 520 ms | 1869 ms | 748 ms |
+| End key, until the last row is visible | 113 ms | 527 ms | 194 ms |
 | Table rows in the page | 34 | 34 | 17 |
 
 The finished files are 6.9 MB, and about half of them are fonts, character tables and decoders that PDF.js loads only for documents that need them. The list needs about 0.2 MB of compressed scripts, the preview about 0.6 MB more.
