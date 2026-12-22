@@ -1,0 +1,95 @@
+# Server architecture and process model
+
+Issue: [#14](https://github.com/stokaro/depaper/issues/14). Date: 2026-12-22.
+
+Approval: the owner asked on 2026-12-22 to resolve the P0 backlog, and the record follows the recommendation of the issue.
+
+## Decision
+
+Depaper is one program, `depaper`. Its server is one process with an asynchronous HTTP part and a limited number of worker threads. Background work waits in a table of the database. There is no message broker.
+
+The same program can later start only the web part or only the workers, for installations that spread over several containers. It also contains the maintenance commands.
+
+Code that can crash or grow without limit does not run inside the server process. This covers OCR programs, office converters and every decoder written in C or C++. Each of them runs as a short-lived child process with limits.
+
+What exists now: the workspace, the start and the stop of the server, `GET /healthz`, the access to three database systems and the migrations. Everything else on this page is the plan for the issues that are named.
+
+## Options
+
+| Option | Result | Reason |
+| --- | --- | --- |
+| A: one process with worker threads | chosen | Least memory and one thing to operate. An idle server with SQLite needs 9 MB (release build, macOS). |
+| B: one program that starts processes of itself for web, imports and schedule | rejected | It separates failures better, but the dangerous work is in child processes under option A too. Every more process needs its own connections, caches and signals. |
+| C: separate services, as in the reference | rejected | It needs a broker and a supervisor in the container. Most installations are one container on one machine. |
+
+| Option for the queue | Result | Reason |
+| --- | --- | --- |
+| Table in the database | chosen | An upload and its task are saved in one transaction, so none of them is lost. A backup of the database contains both. |
+| Broker from existing compose files | rejected | It is a second place for data, and tasks can disappear when it restarts without a disk. The settings of the broker stay valid and have no effect, see #69. |
+
+## How the architecture meets the needs
+
+| Need | How |
+| --- | --- |
+| One container, one port, 1 GB of memory | One process and one listener. The number of workers and of child processes has a limit that depends on the machine (#182). Ptah runs only at the start, before the first worker, and then ends. It needs about 90 MB. |
+| Web interface, API, share pages and live messages from one address with an optional path prefix | One router in `depaper-http`. The prefix is one setting that the router and all generated links use (#31). |
+| A long OCR run does not slow down sign-in, lists or search | OCR runs in child processes with a lower priority. Other blocking work runs on its own threads and never on the threads that answer requests. One number limits the child processes that run at the same time. |
+| A crash of an OCR program or a damaged PDF ends one task | The child process ends and its task gets an error. The server does not share memory with it. |
+| An accepted upload survives a restart | The answer is sent after the file is in the storage area for imports and the task is committed. Running work is claimed with the identity of the process. A claim of a dead process is released, and the task starts again. The step that creates the document is one transaction, and it checks that the task has no document yet (#39, #40). |
+| Schedules run once, also with two containers | Each due time is a row with a unique key of schedule and time. The process that inserts the row runs the job (#112). |
+| Maintenance commands work while the server runs | They are subcommands of the same program and use the same database rules. SQLite allows several processes, because all of them use the write-ahead log and wait for a lock (#71). |
+| Progress reaches the right browser within a second | A worker writes an event with its recipient. In one process a notification wakes the connections of the user at once. A web process without workers reads new events every 500 ms (#83, #113). |
+| Later desktop and mobile applications | They are clients of the same API. The server has no function that only a browser can use. |
+
+## Crates
+
+| Crate | Responsibility | State |
+| --- | --- | --- |
+| `depaper` (in `apps/depaper`) | The program: commands, settings, logging, signals, and the connection of the other crates | started |
+| `depaper-database` | Connections to the three systems, statements, transactions, schema and migrations | started |
+| `depaper-http` | Router, authentication of requests, API versions, translation between JSON and the rules | started, health answer only |
+| `depaper-core` | Documents, tags, users and the other objects, with their rules and permissions. It has no HTTP and no JSON of the API | with #24, #26 and #27 |
+| `depaper-config` | All settings with their names, defaults and files | with #21 |
+| `depaper-tasks` | Queue, claims, schedules and progress | with #40, #112 and #113 |
+| `depaper-storage` | Files of documents: names, checksums, moves, trash | with #51 |
+| `depaper-processing` | Child processes with limits, OCR, conversion, previews | with #42 to #46 |
+| `depaper-search` | Full-text index | with #47 |
+| `depaper-takeover` | Reads an existing database of the reference, see [takeover.md](takeover.md) | with #19, #20 and #67 |
+| `depaper-archive` | Export, import, bulk download and share link bundles | with #95, #142, #144 and #188 |
+
+A crate is added when it has content. The dependencies go one way: `depaper-http` and the commands call `depaper-core`, and `depaper-core` calls the database, the queue and the storage.
+
+## Rules for all parts
+
+**HTTP.** axum on hyper, with tokio as the runtime. axum has no macros of its own for routes, uses the types of the `http` crate, and has WebSocket support. actix-web is as capable but has its own runtime layer. Work with hyper alone would mean to write a router.
+
+**Blocking work.** The threads of the runtime only wait for input and output. File hashing, compression, search index writes and image work go through one function with a limit for simultaneous jobs. A queue without a limit is not allowed.
+
+**Permissions.** The rules are in `depaper-core`, once. A function that reads or changes an object takes the acting user, and there is no function without it for the API. The system itself is a user of its own kind, for schedules and commands. A list gets the rule as a part of its query, so that counts, pages and lists of IDs agree. The query in [database.md](database.md) shows it. The API, workflows, commands and the search all use the same functions.
+
+**Errors.** Libraries return typed errors (`thiserror`). The program adds context with `anyhow` and prints the chain of causes. An error that the user can correct has a type of its own and becomes an answer with a field and a message. Every other error becomes a general answer, and the reason is only in the log.
+
+**Logging.** `tracing`, to the standard error output. Fields carry IDs, never passwords, tokens or the text of documents. Passwords have a type that hides them in debug output. Log files are a part of #147.
+
+**External programs.** One module starts all of them:
+
+- by a path and a list of arguments, never through a shell
+- with an empty environment plus the variables that the program needs
+- in a private temporary directory, with no input, and with an upper limit for the output that is kept
+- in a process group of its own. A time limit, a canceled task or the end of the server kills the whole group.
+- with a limit for memory and for processor time, set by the operating system
+- under one limit for simultaneous child processes
+
+The start of Ptah follows the rules for arguments, environment and directory now. The module comes with the first OCR program.
+
+**One program.** `depaper serve` starts the server, `depaper migrate` only prepares the database. The maintenance commands become subcommands. The container can offer the command names of the reference as links to the same program, because the program can read the name that it was started with (#71).
+
+**Archives.** Everything that writes or reads an archive uses the crate `arcforge-sdk`, by a decision of the owner. The places are export and import (#142, #144), bulk download (#95) and share link bundles (#188). ArcForge calls block and accept limits and cancellation, so they run as blocking work. A file is written to the temporary area and sent from there. The dependency is added with the first of these issues, as a Git dependency on a fixed revision. The library stores inputs under their own names, so the caller first builds a directory of links with the wanted names. This was read in its documentation, and not tried yet.
+
+**Stop.** After SIGTERM or SIGINT the server accepts no new connections, finishes running requests for up to eight seconds and ends with code 0. Docker allows ten seconds. A signal during a migration is safe, see [database.md](database.md).
+
+## What this makes harder
+
+- A defect that ends the process ends web and workers together. The container restarts, and tasks continue. Rust code without `unsafe` and child processes for foreign code make this rare.
+- The database has more small writes than with a broker. The queue is one row for each document, plus progress.
+- Two web containers with SQLite on a network file system are not supported, because file locks are not reliable there. PostgreSQL and MariaDB are the systems for that.

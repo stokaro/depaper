@@ -4,7 +4,9 @@ A self-hosted document archive, written in Rust. Depaper takes in scans, PDFs, o
 
 The functional target is [paperless-ngx](https://docs.paperless-ngx.com): the same features, a familiar interface and a compatible REST API, in an independent code base under the MIT License.
 
-**Status: planning.** There is no application code yet.
+**Status: early development.** The server starts, prepares its database and answers a health check. It has no functions for documents yet, so there is nothing to install.
+
+[docs/decisions](docs/decisions) explains how it is built.
 
 ## What it will do
 

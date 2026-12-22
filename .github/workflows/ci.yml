@@ -14,12 +14,38 @@ concurrency:
 
 jobs:
   check:
+    name: check (PostgreSQL ${{ matrix.postgres }}, MariaDB ${{ matrix.mariadb }})
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest and the newest supported versions.
+        include:
+          - { postgres: "14", mariadb: "10.11" }
+          - { postgres: "18", mariadb: "12.3" }
+    env:
+      CARGO_INCREMENTAL: "0"
+      POSTGRES_VERSION: ${{ matrix.postgres }}
+      MARIADB_VERSION: ${{ matrix.mariadb }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # rustup reads the version and the components from rust-toolchain.toml.
       - run: rustup toolchain install
-      - run: cargo xtask check
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: docker compose -f dev/compose.yaml up --wait
+      - run: cargo xtask check --databases
+
+  dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Licenses, known vulnerabilities and sources, by the rules in deny.toml.
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
