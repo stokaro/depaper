@@ -100,13 +100,8 @@ async fn the_data_directory_can_be_relative() {
 #[tokio::test]
 async fn a_database_that_does_not_answer_is_named_without_its_password() {
     let password = random_password();
-    let settings = ServerSettings {
-        host: "127.0.0.1".into(),
-        port: 1,
-        name: "depaper".into(),
-        user: "depaper".into(),
-        password: Password::new(&password),
-    };
+    let hidden = Password::new(&password);
+    let settings = ServerSettings::new("127.0.0.1", 1, "depaper", "depaper", hidden);
     let mut server = Server::start("serve", &DatabaseSettings::Postgres(settings));
     assert_eq!(server.wait_for_end().code(), Some(1));
     let log = server.rest_of_log();

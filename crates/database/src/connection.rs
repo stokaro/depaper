@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use std::{fmt, io};
@@ -6,28 +7,21 @@ use sea_query::{
     Alias, InsertStatement, MysqlQueryBuilder, PostgresQueryBuilder, SqliteQueryBuilder,
 };
 use sea_query_sqlx::SqlxBinder;
-use sqlx::mysql::{MySqlConnectOptions, MySqlRow};
+use sqlx::mysql::{MySqlConnectOptions, MySqlRow, MySqlSslMode};
 use sqlx::pool::{PoolConnection, PoolOptions};
-use sqlx::postgres::{PgConnectOptions, PgRow};
+use sqlx::postgres::{PgConnectOptions, PgRow, PgSslMode};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqliteRow, SqliteSynchronous};
 use sqlx::{
-    AssertSqlSafe, Connection as _, FromRow, MySql, MySqlPool, PgPool, Postgres, Sqlite, SqlitePool,
+    AssertSqlSafe, Connection as _, FromRow, MySql, MySqlConnection, MySqlPool, PgConnection,
+    PgPool, Postgres, Sqlite, SqliteConnection, SqlitePool,
 };
 
 use crate::file_identity::FileIdentity;
-use crate::{DatabaseSettings, Error, ServerSettings};
+use crate::{ClientCertificate, Connections, DatabaseSettings, Encryption, Error, ServerSettings};
 
-/// The most connections that one process opens.
-const MAX_CONNECTIONS: u32 = 10;
-
-/// How long a server may take to accept the first connection.
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-
-/// How long a query waits for a free connection.
+/// How long a query waits for a free connection, at least. The time for a new
+/// connection is a part of it.
 const ACQUIRE_TIMEOUT: Duration = Duration::from_secs(10);
-
-/// How long a SQLite connection waits for another writer.
-const SQLITE_BUSY_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Depaper never holds a read lock on rows that it only looked at, so
 /// MariaDB gets the isolation level that PostgreSQL uses by default. Strict
@@ -128,10 +122,11 @@ impl Database {
     /// Connects, and refuses a server that Depaper does not support. A missing
     /// SQLite file is created.
     pub async fn connect(settings: &DatabaseSettings) -> Result<Self, Error> {
+        let settings = &*settle_encryption(settings).await?;
         // The first connection is not from the pool, because a pool hides why
         // a connection failed.
         match settings {
-            DatabaseSettings::Sqlite { file } => {
+            DatabaseSettings::Sqlite { file, timeout } => {
                 let options = SqliteConnectOptions::new()
                     .filename(file)
                     .create_if_missing(true)
@@ -139,10 +134,11 @@ impl Database {
                     // A power failure must not lose a change that was reported
                     // as saved. The faster level NORMAL allows that with WAL.
                     .synchronous(SqliteSynchronous::Full)
-                    .busy_timeout(SQLITE_BUSY_TIMEOUT)
+                    .busy_timeout(*timeout)
                     .foreign_keys(true);
-                single_connection::<Sqlite>(settings, &options)
-                    .await?
+                let first = SqliteConnection::connect_with(&options).await;
+                first
+                    .map_err(|source| connect_error(settings, source))?
                     .close()
                     .await?;
                 let identity = FileIdentity::at(file)
@@ -152,13 +148,13 @@ impl Database {
                 Ok(Self(Pool::Sqlite(
                     // When the file is removed later, a new and empty one must
                     // not take its place.
-                    pool_options().connect_lazy_with(options.create_if_missing(false)),
+                    pool_options(Connections::default(), ACQUIRE_TIMEOUT)
+                        .connect_lazy_with(options.create_if_missing(false)),
                     SqliteFile { path, identity },
                 )))
             }
             DatabaseSettings::Postgres(server) => {
-                let options = postgres_options(server);
-                let mut first = single_connection::<Postgres>(settings, &options).await?;
+                let mut first = postgres_connection(settings, server).await?;
                 let version: String = sqlx::query_scalar("SHOW server_version")
                     .fetch_one(&mut first)
                     .await?;
@@ -168,13 +164,12 @@ impl Database {
                         found: format!("PostgreSQL {version}"),
                     });
                 }
-                Ok(Self(Pool::Postgres(
-                    pool_options().connect_lazy_with(options),
-                )))
+                let pool = pool_options(server.connections, server.connect_timeout);
+                let options = postgres_options(server);
+                Ok(Self(Pool::Postgres(pool.connect_lazy_with(options))))
             }
             DatabaseSettings::MariaDb(server) => {
-                let options = mariadb_options(server);
-                let mut first = single_connection::<MySql>(settings, &options).await?;
+                let mut first = mariadb_connection(settings, server).await?;
                 let version: String = sqlx::query_scalar("SELECT VERSION()")
                     .fetch_one(&mut first)
                     .await?;
@@ -183,7 +178,8 @@ impl Database {
                 }
                 sqlx::raw_sql(MARIADB_SESSION).execute(&mut first).await?;
                 first.close().await?;
-                let pool = pool_options().after_connect(|connection, _| {
+                let pool = pool_options(server.connections, server.connect_timeout);
+                let pool = pool.after_connect(|connection, _| {
                     Box::pin(async move {
                         sqlx::raw_sql(MARIADB_SESSION)
                             .execute(connection)
@@ -191,6 +187,7 @@ impl Database {
                             .map(|_| ())
                     })
                 });
+                let options = mariadb_options(server);
                 Ok(Self(Pool::MariaDb(pool.connect_lazy_with(options))))
             }
         }
@@ -261,44 +258,159 @@ fn sqlite_file_gone(path: &Path, source: Option<io::Error>) -> Error {
     }
 }
 
-pub(crate) fn postgres_options(server: &ServerSettings) -> PgConnectOptions {
-    PgConnectOptions::new_without_pgpass()
+fn postgres_options(server: &ServerSettings) -> PgConnectOptions {
+    let mut options = PgConnectOptions::new_without_pgpass()
         .host(&server.host)
         .port(server.port)
         .database(&server.name)
         .username(&server.user)
         .password(server.password.expose())
-        .application_name("depaper")
+        .application_name("depaper");
+    if server.is_socket() {
+        return options.ssl_mode(PgSslMode::Disable);
+    }
+    let (mode, authority) = match &server.encryption {
+        Encryption::Off => (PgSslMode::Disable, None),
+        // `settle_encryption` allows less, and says so in the log.
+        Encryption::Preferred | Encryption::Required => (PgSslMode::Require, None),
+        Encryption::KnownAuthority(file) => (PgSslMode::VerifyCa, Some(file)),
+        Encryption::Verified(file) => (PgSslMode::VerifyFull, file.as_ref()),
+    };
+    options = options.ssl_mode(mode);
+    if let Some(file) = authority {
+        options = options.ssl_root_cert(file);
+    }
+    if let Some(ClientCertificate { certificate, key }) = &server.client_certificate {
+        options = options.ssl_client_cert(certificate).ssl_client_key(key);
+    }
+    options
 }
 
-pub(crate) fn mariadb_options(server: &ServerSettings) -> MySqlConnectOptions {
-    MySqlConnectOptions::new()
+fn mariadb_options(server: &ServerSettings) -> MySqlConnectOptions {
+    let (mode, authority) = match &server.encryption {
+        Encryption::Off => (MySqlSslMode::Disabled, None),
+        Encryption::Preferred | Encryption::Required => (MySqlSslMode::Required, None),
+        Encryption::KnownAuthority(file) => (MySqlSslMode::VerifyIdentity, Some(file)),
+        Encryption::Verified(file) => (MySqlSslMode::VerifyIdentity, file.as_ref()),
+    };
+    let mut options = MySqlConnectOptions::new()
         .host(&server.host)
         .port(server.port)
         .database(&server.name)
         .username(&server.user)
         .password(server.password.expose())
+        .ssl_mode(mode);
+    if let Some(file) = authority {
+        options = options.ssl_ca(file);
+    }
+    if let Some(ClientCertificate { certificate, key }) = &server.client_certificate {
+        options = options.ssl_client_cert(certificate).ssl_client_key(key);
+    }
+    options
 }
 
 /// Opens a connection that does not belong to a pool.
-pub(crate) async fn single_connection<DB: sqlx::Database>(
+pub(crate) async fn postgres_connection(
     settings: &DatabaseSettings,
-    options: &<DB::Connection as sqlx::Connection>::Options,
-) -> Result<DB::Connection, Error> {
-    let connection = tokio::time::timeout(CONNECT_TIMEOUT, DB::Connection::connect_with(options));
-    connection
-        .await
-        .unwrap_or_else(|_| Err(sqlx::Error::Io(io::ErrorKind::TimedOut.into())))
-        .map_err(|source| Error::Connect {
-            target: settings.to_string(),
-            source,
-        })
+    server: &ServerSettings,
+) -> Result<PgConnection, Error> {
+    let first = first_connection::<Postgres>(server, &postgres_options(server)).await;
+    first.map_err(|source| connect_error(settings, source))
 }
 
-fn pool_options<DB: sqlx::Database>() -> PoolOptions<DB> {
+/// The same for MariaDB.
+pub(crate) async fn mariadb_connection(
+    settings: &DatabaseSettings,
+    server: &ServerSettings,
+) -> Result<MySqlConnection, Error> {
+    let first = first_connection::<MySql>(server, &mariadb_options(server)).await;
+    first.map_err(|source| connect_error(settings, source))
+}
+
+async fn first_connection<DB: sqlx::Database>(
+    server: &ServerSettings,
+    options: &<DB::Connection as sqlx::Connection>::Options,
+) -> Result<DB::Connection, sqlx::Error> {
+    let connect = DB::Connection::connect_with(options);
+    tokio::time::timeout(server.connect_timeout, connect)
+        .await
+        .unwrap_or_else(|_| Err(sqlx::Error::Io(io::ErrorKind::TimedOut.into())))
+}
+
+/// `Encryption::Preferred` leaves the encryption to the server. This function
+/// tries it once and returns settings that say the result. All connections use
+/// them, so none of them is without encryption unless the log has a warning.
+pub(crate) async fn settle_encryption(
+    settings: &DatabaseSettings,
+) -> Result<Cow<'_, DatabaseSettings>, Error> {
+    let mut settled = settings.clone();
+    let (DatabaseSettings::Postgres(server) | DatabaseSettings::MariaDb(server)) = &mut settled
+    else {
+        return Ok(Cow::Borrowed(settings));
+    };
+    if server.encryption != Encryption::Preferred || server.is_socket() {
+        return Ok(Cow::Borrowed(settings));
+    }
+    server.encryption = Encryption::Required;
+    let (result, demand) = if settings.system() == System::Postgres {
+        let options = postgres_options(server);
+        let first = first_connection::<Postgres>(server, &options).await;
+        (close(first).await, "sslmode=require")
+    } else {
+        let options = mariadb_options(server);
+        let first = first_connection::<MySql>(server, &options).await;
+        (close(first).await, "ssl_mode=REQUIRED")
+    };
+    match result {
+        Ok(()) => {}
+        Err(error) if is_encryption_failure(&error) => {
+            tracing::warn!(
+                "the connection to {settings} is not encrypted: {error}; {demand} in \
+                 PAPERLESS_DB_OPTIONS refuses a server without encryption"
+            );
+            server.encryption = Encryption::Off;
+        }
+        Err(source) => return Err(connect_error(settings, source)),
+    }
+    Ok(Cow::Owned(settled))
+}
+
+async fn close<C: sqlx::Connection>(first: Result<C, sqlx::Error>) -> Result<(), sqlx::Error> {
+    first?.close().await
+}
+
+fn is_encryption_failure(error: &sqlx::Error) -> bool {
+    match error {
+        sqlx::Error::Tls(_) => true,
+        sqlx::Error::Io(error) => matches!(
+            error.kind(),
+            io::ErrorKind::InvalidData
+                | io::ErrorKind::UnexpectedEof
+                | io::ErrorKind::ConnectionReset
+                | io::ErrorKind::BrokenPipe
+        ),
+        _ => false,
+    }
+}
+
+fn connect_error(settings: &DatabaseSettings, source: sqlx::Error) -> Error {
+    let target = settings.to_string();
+    // The class of the SQL standard for a refused sign-in.
+    let refused = |code: &str| code.starts_with("28");
+    match source.as_database_error().and_then(|error| error.code()) {
+        Some(code) if refused(&code) => Error::SignIn { target, source },
+        _ => Error::Connect { target, source },
+    }
+}
+
+fn pool_options<DB: sqlx::Database>(
+    connections: Connections,
+    connect_timeout: Duration,
+) -> PoolOptions<DB> {
     PoolOptions::new()
-        .max_connections(MAX_CONNECTIONS)
-        .acquire_timeout(ACQUIRE_TIMEOUT)
+        .min_connections(connections.min)
+        .max_connections(connections.max)
+        .acquire_timeout(ACQUIRE_TIMEOUT.max(connect_timeout))
 }
 
 /// Renders a statement for the connected system and runs it with a method of

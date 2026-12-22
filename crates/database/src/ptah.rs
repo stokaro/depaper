@@ -8,10 +8,15 @@ use std::process::{Output, Stdio};
 use serde::Deserialize;
 use tokio::process::Command;
 
+use crate::connection::settle_encryption;
 use crate::{DatabaseSettings, Error};
 
 /// The table where Ptah records the applied migrations.
 const RECORD_TABLE: &str = "depaper_schema_migrations";
+
+/// They change where the certificate authorities of the operating system are.
+/// The connections of Depaper itself follow them too.
+const AUTHORITIES: [&str; 2] = ["SSL_CERT_FILE", "SSL_CERT_DIR"];
 
 /// The Ptah program of the version that this version of Depaper was tested
 /// with.
@@ -87,6 +92,7 @@ impl Ptah {
         settings: &DatabaseSettings,
         directory: &Path,
     ) -> Result<Outcome, Error> {
+        let settings = &*settle_encryption(settings).await?;
         let mut answer = self.up(settings, directory).await?;
         if let ("unknown", Some(status)) = (answer.outcome.as_str(), &answer.status) {
             // MariaDB cannot undo a schema change, so after a crash nobody
@@ -149,6 +155,11 @@ impl Ptah {
             // working directory. Only the ones that Depaper gives may count.
             .env_clear()
             .env("PTAH_DB_URL", settings.ptah_url())
+            .envs(
+                AUTHORITIES
+                    .iter()
+                    .filter_map(|name| Some((name, env::var_os(name)?))),
+            )
             .current_dir(directory)
             .stdin(Stdio::null())
             .kill_on_drop(true);

@@ -3,12 +3,13 @@ use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use depaper_database::{DatabaseSettings, Password, ServerSettings};
+use depaper_database::DatabaseSettings;
 use jiff::tz::TimeZone;
 use url::Url;
 
+use crate::database;
 use crate::sources::Values;
-use crate::value::{Engine, ExistingFile, Port};
+use crate::value::{ExistingFile, Port};
 use crate::{
     ArchiveFileGeneration, ColorConversion, HttpsHeader, INSTALLATION, OcrMode, OutputType,
     Problems, Rate, Schedule, SecretKey,
@@ -124,7 +125,7 @@ impl Settings {
             ptah: values.get_filled("DEPAPER_PTAH"),
             time_zone: values.get("PAPERLESS_TIME_ZONE").unwrap_or(TimeZone::UTC),
             listen: Listen::read(values),
-            database: database(values, &directories.data),
+            database: database::read(values, &directories.data),
             directories,
             proxy: Proxy::read(values),
             sign_in: SignIn::read(values),
@@ -189,41 +190,6 @@ impl Directories {
                 .get_filled("PAPERLESS_SCRATCH_DIR")
                 .unwrap_or_else(|| std::env::temp_dir().join("paperless")),
         }
-    }
-}
-
-fn database(values: &mut Values, data: &Path) -> DatabaseSettings {
-    let engine = values.get("PAPERLESS_DBENGINE").unwrap_or_else(|| {
-        // The old form without an engine.
-        if values.is_set("PAPERLESS_DBHOST") {
-            Engine::Postgres
-        } else {
-            Engine::Sqlite
-        }
-    });
-    let mut server = |default_port| {
-        let host = values.get_filled("PAPERLESS_DBHOST");
-        if host.is_none() {
-            let problem = "PAPERLESS_DBHOST is not set, but PAPERLESS_DBENGINE needs a server";
-            values.problems.push(problem.into());
-        }
-        let mut text = |name| values.get(name).unwrap_or_else(|| "paperless".to_owned());
-        ServerSettings {
-            host: host.unwrap_or_default(),
-            name: text("PAPERLESS_DBNAME"),
-            user: text("PAPERLESS_DBUSER"),
-            password: Password::new(text("PAPERLESS_DBPASS")),
-            port: values
-                .get("PAPERLESS_DBPORT")
-                .map_or(default_port, |Port(port)| port),
-        }
-    };
-    match engine {
-        Engine::Sqlite => DatabaseSettings::Sqlite {
-            file: data.join("depaper.sqlite3"),
-        },
-        Engine::Postgres => DatabaseSettings::Postgres(server(5432)),
-        Engine::MariaDb => DatabaseSettings::MariaDb(server(3306)),
     }
 }
 

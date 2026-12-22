@@ -186,11 +186,11 @@ impl Values {
 
     /// The same for a setting where an empty text means that it is not set.
     pub fn get_filled<T: Value>(&mut self, name: &'static str) -> Option<T> {
-        let empty = self
-            .values
-            .get(name)
-            .is_some_and(|text| text.value.is_empty());
-        if empty { None } else { self.get(name) }
+        if self.is_filled(name) {
+            self.get(name)
+        } else {
+            None
+        }
     }
 
     /// The same with a default in the syntax of the setting.
@@ -199,8 +199,27 @@ impl Values {
         value.expect("a default value is correct")
     }
 
+    /// The value of a part of a setting. `part` is its name in messages.
+    pub fn parse_part<T: Value>(&mut self, name: &str, part: &str, value: &str) -> Option<T> {
+        T::parse(value)
+            .map_err(|refusal| {
+                let text = Text {
+                    value: value.into(),
+                    secret: self.values.get(name).is_some_and(|text| text.secret),
+                };
+                let name = format!("{part} in {name}");
+                self.problems.push(problem(&name, &text, refusal));
+            })
+            .ok()
+    }
+
     pub fn is_set(&self, name: &str) -> bool {
         self.values.contains_key(name)
+    }
+
+    pub fn is_filled(&self, name: &str) -> bool {
+        let text = self.values.get(name);
+        text.is_some_and(|text| !text.value.is_empty())
     }
 }
 

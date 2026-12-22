@@ -56,8 +56,8 @@ fn defaults_are_the_ones_of_the_container() {
     assert_eq!(settings.time_zone.iana_name(), Some("UTC"));
     assert_eq!(settings.listen.address.to_string(), "::");
     assert_eq!(settings.listen.port, 8000);
-    let file = "/usr/src/paperless/data/depaper.sqlite3".into();
-    assert_eq!(settings.database, DatabaseSettings::Sqlite { file });
+    let expected = DatabaseSettings::sqlite("/usr/src/paperless/data/depaper.sqlite3");
+    assert_eq!(settings.database, expected);
     assert_eq!(
         settings.directories.media,
         Path::new("/usr/src/paperless/media")
@@ -366,13 +366,8 @@ fn the_names_of_the_web_server_win() {
 fn a_host_without_an_engine_selects_postgresql() {
     let password = random_password();
     let settings = settings(&[("PAPERLESS_DBHOST", "db"), ("PAPERLESS_DBPASS", &password)]);
-    let expected = ServerSettings {
-        host: "db".into(),
-        port: 5432,
-        name: "paperless".into(),
-        user: "paperless".into(),
-        password: Password::new(password),
-    };
+    let password = Password::new(password);
+    let expected = ServerSettings::new("db", 5432, "paperless", "paperless", password);
     assert_eq!(settings.database, DatabaseSettings::Postgres(expected));
 }
 

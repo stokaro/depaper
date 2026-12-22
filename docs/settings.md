@@ -56,7 +56,37 @@ A line that Depaper cannot read has no effect. The log has its number.
 
 A wrong value stops the start, also for a setting without an effect yet. The log names each variable with a wrong value. For JSON it gives the line and the column. It never shows a value that can be a secret.
 
-An empty value is a wrong truth value, number, choice or JSON text. For addresses, ports, paths and texts it means that the setting is not set.
+An empty value is a wrong truth value, number, choice or JSON text, except for `PAPERLESS_OCR_USER_ARGS`. For addresses, ports, paths and texts it means that the setting is not set.
+
+## Database
+
+Without `PAPERLESS_DBENGINE`, Depaper uses PostgreSQL when `PAPERLESS_DBHOST` is set, and SQLite otherwise. `PAPERLESS_DB_OPTIONS` has the details of the connection, as pairs with commas between them:
+
+```sh
+PAPERLESS_DBENGINE=postgresql
+PAPERLESS_DBHOST=db.example.com
+PAPERLESS_DB_OPTIONS=sslmode=verify-full,sslrootcert=/certs/ca.crt,pool.max_size=5
+```
+
+| Option | System | Older variable | Meaning |
+| --- | --- | --- | --- |
+| `sslmode` | PostgreSQL | `PAPERLESS_DBSSLMODE` | `disable`, `allow`, `prefer` (default), `require`, `verify-ca` or `verify-full` |
+| `sslrootcert`, `sslcert`, `sslkey` | PostgreSQL | `PAPERLESS_DBSSLROOTCERT`, `PAPERLESS_DBSSLCERT`, `PAPERLESS_DBSSLKEY` | Files: certificate authority, client certificate and its key. `sslrootcert=system` takes the authorities of the operating system. |
+| `ssl_mode` | MariaDB | `PAPERLESS_DBSSLMODE` | `DISABLED`, `PREFERRED` (default), `REQUIRED`, `VERIFY_CA` or `VERIFY_IDENTITY` |
+| `ssl.ca` | MariaDB | `PAPERLESS_DBSSLROOTCERT` | File: certificate authority |
+| `pool.max_size`, `pool.min_size` | PostgreSQL, MariaDB | `PAPERLESS_DB_POOLSIZE` for the maximum | Connections of the server, at most 10 by default. During the start there is one more. |
+| `connect_timeout` | PostgreSQL, MariaDB | `PAPERLESS_DB_TIMEOUT` | Seconds until an attempt to connect ends, 10 by default |
+| `timeout` | SQLite | `PAPERLESS_DB_TIMEOUT` | Seconds that a change waits for another one, 30 by default |
+
+- An option wins over the older variable. The older variables still work, and the log asks you to replace each of them.
+- An option that Depaper does not know has no effect, and the log names it. The log also says which part of the text has no `=`.
+- `init_command` and `transaction_mode` for SQLite have no effect. Depaper sets the journal and the transactions itself.
+- **Depaper does not support a client certificate for MariaDB (`ssl.cert`, `ssl.key`) yet** and does not start with one.
+- `VERIFY_CA` for MariaDB also checks the host name.
+- A certificate authority or a client certificate turns encryption on, and an authority also turns on the check of the server. With `prefer` or `require` alone, nobody checks who the server is.
+- The certificate of the server must contain its host name as a "subject alternative name" and have X.509 version 3. The server must support TLS 1.2 or later.
+- In the default mode (`prefer` or `PREFERRED`), Depaper tries an encrypted connection at the start. If the server has no encryption, or has something older, Depaper connects without encryption, and the log has a warning with the reason. The migrations and all later connections do the same as this first one. `sslmode=require` or `ssl_mode=REQUIRED` refuses such a server, and `disable` or `DISABLED` turns the warning off.
+- When the server loses its encryption while Depaper runs in the default mode, new connections fail until the next start. Nothing is sent without encryption before the log has the warning.
 
 ## Secret files
 

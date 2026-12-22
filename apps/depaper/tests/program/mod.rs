@@ -22,7 +22,7 @@ pub fn program(command: &str, settings: &DatabaseSettings) -> Command {
         .env("PAPERLESS_BIND_ADDR", "127.0.0.1")
         .env("PAPERLESS_PORT", "0");
     let server = match settings {
-        DatabaseSettings::Sqlite { file } => {
+        DatabaseSettings::Sqlite { file, .. } => {
             program.env("PAPERLESS_DATA_DIR", file.parent().unwrap());
             None
         }
@@ -118,6 +118,15 @@ impl Drop for Server {
         let _ = self.process.kill();
         let _ = self.process.wait();
     }
+}
+
+/// The log of a program that ends with an error.
+pub fn failure(program: &mut Command) -> String {
+    let mut server = Server::run(program);
+    let status = server.wait_for_end();
+    let log = server.rest_of_log();
+    assert_eq!(status.code(), Some(1), "{log}");
+    log
 }
 
 pub fn get(address: &str, path: &str) -> String {

@@ -6,6 +6,7 @@
 //!    without `.checked` or `.one_of`.
 //! 2. In `Settings`: a field with the type and the default, and in
 //!    `Settings::read` the line that reads it. Many fields exist already.
+//!    `database.rs` does the same for the database.
 //!
 //! The tests of this crate fail when one of the two is missing.
 
@@ -117,13 +118,13 @@ pub(crate) static SETTINGS: &[Setting] = &[
     used("PAPERLESS_DBNAME"),
     used("PAPERLESS_DBUSER"),
     used("PAPERLESS_DBPASS"),
-    planned("PAPERLESS_DB_OPTIONS", 22),
-    planned("PAPERLESS_DB_TIMEOUT", 22),
-    planned("PAPERLESS_DB_POOLSIZE", 22),
-    planned("PAPERLESS_DBSSLMODE", 22),
-    planned("PAPERLESS_DBSSLROOTCERT", 22),
-    planned("PAPERLESS_DBSSLCERT", 22),
-    planned("PAPERLESS_DBSSLKEY", 22),
+    used("PAPERLESS_DB_OPTIONS"),
+    used("PAPERLESS_DB_TIMEOUT"),
+    used("PAPERLESS_DB_POOLSIZE"),
+    used("PAPERLESS_DBSSLMODE"),
+    used("PAPERLESS_DBSSLROOTCERT"),
+    used("PAPERLESS_DBSSLCERT"),
+    used("PAPERLESS_DBSSLKEY"),
     planned("PAPERLESS_DB_READ_CACHE_ENABLED", 222).checked::<bool>(),
     planned("PAPERLESS_READ_CACHE_TTL", 222).checked::<i64>(),
     planned("PAPERLESS_READ_CACHE_REDIS_URL", 222),
@@ -383,7 +384,12 @@ mod tests {
 
     #[test]
     fn the_program_reads_each_setting_that_is_marked_as_used() {
-        let readers = [include_str!("settings.rs"), include_str!("sources.rs")].concat();
+        let readers = [
+            include_str!("database.rs"),
+            include_str!("settings.rs"),
+            include_str!("sources.rs"),
+        ]
+        .concat();
         for setting in SETTINGS
             .iter()
             .filter(|setting| setting.state == State::Used)

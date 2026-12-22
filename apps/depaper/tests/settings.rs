@@ -8,20 +8,10 @@ mod program;
 
 use std::net::TcpListener;
 use std::path::PathBuf;
-use std::process::Command;
 
 use common::{TestDatabase, random_password, reveals};
 use depaper_database::System;
-use program::{Server, get, program};
-
-/// The log of a program that ends with an error.
-fn failure(program: &mut Command) -> String {
-    let mut server = Server::run(program);
-    let status = server.wait_for_end();
-    let log = server.rest_of_log();
-    assert_eq!(status.code(), Some(1), "{log}");
-    log
-}
+use program::{Server, failure, get, program};
 
 /// A port that no program uses at the moment.
 fn free_port() -> String {

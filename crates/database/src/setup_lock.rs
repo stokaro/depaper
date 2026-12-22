@@ -3,9 +3,9 @@ use std::io;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use sqlx::{AssertSqlSafe, Executor, MySql, MySqlConnection, PgConnection, Postgres};
+use sqlx::{AssertSqlSafe, Executor, MySqlConnection, PgConnection};
 
-use crate::connection::{mariadb_options, postgres_options, single_connection};
+use crate::connection::{mariadb_connection, postgres_connection, settle_encryption};
 use crate::file_identity::FileIdentity;
 use crate::{DatabaseSettings, Error};
 
@@ -36,8 +36,9 @@ enum Holder {
 impl SetupLock {
     /// Waits until the lock is free.
     pub async fn acquire(settings: &DatabaseSettings) -> Result<Self, Error> {
+        let settings = &*settle_encryption(settings).await?;
         let mut holder = match settings {
-            DatabaseSettings::Sqlite { file } => {
+            DatabaseSettings::Sqlite { file, .. } => {
                 let path = file.with_extension("setup-lock");
                 match File::options().create(true).append(true).open(&path) {
                     Ok(file) => Holder::Sqlite { path, file },
@@ -47,14 +48,12 @@ impl SetupLock {
             // The connection has nothing to do while the lock is held, and a
             // server can have a short limit for that.
             DatabaseSettings::Postgres(server) => {
-                let options = postgres_options(server);
-                let mut connection = single_connection::<Postgres>(settings, &options).await?;
+                let mut connection = postgres_connection(settings, server).await?;
                 connection.execute("SET idle_session_timeout = 0").await?;
                 Holder::Postgres(connection)
             }
             DatabaseSettings::MariaDb(server) => {
-                let options = mariadb_options(server);
-                let mut connection = single_connection::<MySql>(settings, &options).await?;
+                let mut connection = mariadb_connection(settings, server).await?;
                 // One year is the highest value.
                 connection
                     .execute("SET SESSION wait_timeout = 31536000")

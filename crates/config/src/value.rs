@@ -27,7 +27,7 @@ pub(crate) enum Refusal {
 }
 
 impl Refusal {
-    fn expected<T>(what: impl Into<String>) -> Result<T, Self> {
+    pub fn expected<T>(what: impl Into<String>) -> Result<T, Self> {
         Err(Self::Expected(what.into()))
     }
 
@@ -241,6 +241,8 @@ macro_rules! choice {
         }
     };
 }
+
+pub(crate) use choice;
 
 pub(crate) fn unknown_choice(allowed: &[&str]) -> Refusal {
     let list = match allowed {

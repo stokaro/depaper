@@ -5,6 +5,7 @@
 //! the list of all settings and explains how to add one. `docs/settings.md`
 //! explains the rules to users.
 
+mod database;
 mod file;
 mod names;
 mod schedule;

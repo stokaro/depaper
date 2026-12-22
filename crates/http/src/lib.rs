@@ -93,9 +93,7 @@ mod tests {
     #[tokio::test]
     async fn the_server_is_unavailable_when_the_database_does_not_answer() {
         let directory = tempfile::tempdir().unwrap();
-        let settings = DatabaseSettings::Sqlite {
-            file: directory.path().join("secret-name.sqlite3"),
-        };
+        let settings = DatabaseSettings::sqlite(directory.path().join("secret-name.sqlite3"));
         let database = Database::connect(&settings).await.unwrap();
         assert_eq!(
             health_of(database.clone()).await,
@@ -112,9 +110,7 @@ mod tests {
     #[tokio::test]
     async fn a_database_connection_in_use_does_not_delay_the_end() {
         let directory = tempfile::tempdir().unwrap();
-        let settings = DatabaseSettings::Sqlite {
-            file: directory.path().join("depaper.sqlite3"),
-        };
+        let settings = DatabaseSettings::sqlite(directory.path().join("depaper.sqlite3"));
         let database = Database::connect(&settings).await.unwrap();
         let _in_use = database.connection().await.unwrap();
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

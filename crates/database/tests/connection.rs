@@ -372,13 +372,18 @@ on_every_system! {
         let wrong = random_password();
         let mut settings = test.settings.clone();
         match &mut settings {
-            DatabaseSettings::Sqlite { file } => *file = file.join("missing/depaper.sqlite3"),
+            DatabaseSettings::Sqlite { file, .. } => *file = file.join("missing/depaper.sqlite3"),
             DatabaseSettings::Postgres(server) | DatabaseSettings::MariaDb(server) => {
                 server.password = Password::new(&wrong);
             }
         }
         let error = Database::connect(&settings).await.unwrap_err();
-        assert!(matches!(error, Error::Connect { .. }), "{error:?}");
+        match &settings {
+            DatabaseSettings::Sqlite { .. } => {
+                assert!(matches!(error, Error::Connect { .. }), "{error:?}");
+            }
+            _ => assert!(matches!(error, Error::SignIn { .. }), "{error:?}"),
+        }
         assert!(error.to_string().contains("depaper"), "{error}");
         assert!(!reveals(&format!("{error:?}"), &wrong));
     }
@@ -388,7 +393,7 @@ on_every_system! {
 async fn a_sqlite_file_that_was_removed_or_replaced_does_not_answer() {
     use depaper_database::DatabaseSettings;
     let test = TestDatabase::create(depaper_database::System::Sqlite).await;
-    let DatabaseSettings::Sqlite { file } = &test.settings else {
+    let DatabaseSettings::Sqlite { file, .. } = &test.settings else {
         unreachable!()
     };
     let database = test.with_model().await;
@@ -405,7 +410,7 @@ async fn a_sqlite_file_that_was_removed_or_replaced_does_not_answer() {
 #[tokio::test]
 async fn a_query_does_not_create_a_sqlite_file_that_was_removed() {
     let test = TestDatabase::create(depaper_database::System::Sqlite).await;
-    let depaper_database::DatabaseSettings::Sqlite { file } = &test.settings else {
+    let depaper_database::DatabaseSettings::Sqlite { file, .. } = &test.settings else {
         unreachable!()
     };
     // The pool has no open connection yet.
@@ -413,4 +418,37 @@ async fn a_query_does_not_create_a_sqlite_file_that_was_removed() {
     std::fs::remove_file(file).unwrap();
     assert!(database.connection().await.is_err());
     assert!(!file.exists());
+}
+
+/// The setting for the time applies to every connection. Ptah is not in this
+/// list for MariaDB: it has a limit of its own there, ten seconds.
+#[tokio::test]
+async fn a_server_that_does_not_answer_is_given_up_in_time() {
+    use depaper_database::{DatabaseSettings, Password, ServerSettings, SetupLock};
+    // The system accepts connections for this program, and nobody answers.
+    let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = silent.local_addr().unwrap().port();
+    let password = Password::new(random_password());
+    let mut server = ServerSettings::new("127.0.0.1", port, "depaper", "depaper", password);
+    server.connect_timeout = Duration::from_secs(1);
+    let postgres = DatabaseSettings::Postgres(server.clone());
+    let mariadb = DatabaseSettings::MariaDb(server);
+    let start = std::time::Instant::now();
+    let limit = Duration::from_secs(5);
+    let ptah = common::ptah().await;
+    let layout = common::layout("tests/model", depaper_database::System::Postgres);
+    let results = tokio::time::timeout(limit, async {
+        tokio::join!(
+            async { Database::connect(&postgres).await.map(drop) },
+            async { Database::connect(&mariadb).await.map(drop) },
+            async { SetupLock::acquire(&postgres).await.map(drop) },
+            async { SetupLock::acquire(&mariadb).await.map(drop) },
+            async { ptah.migrate(&postgres, &layout).await.map(drop) },
+        )
+    });
+    let (a, b, c, d, e) = results.await.expect("a connection waits longer");
+    for result in [a, b, c, d, e] {
+        assert!(result.is_err());
+    }
+    assert!(start.elapsed() >= Duration::from_secs(1));
 }
