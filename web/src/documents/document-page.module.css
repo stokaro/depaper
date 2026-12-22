@@ -44,7 +44,7 @@
   padding: var(--space-6);
 }
 
-@media (width < 48rem) {
+@media (width < 64rem) {
   .page {
     grid-template-rows: auto auto minmax(0, 1fr);
     grid-template-columns: minmax(0, 1fr);

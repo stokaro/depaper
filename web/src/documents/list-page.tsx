@@ -29,7 +29,7 @@ export function DocumentListPage() {
   const { text } = useLanguage();
   const [address, setAddress] = useSearchParams();
   const navigate = useNavigate();
-  const narrow = useNarrow();
+  const narrow = useNarrow('phone');
   const order = orderFrom(address);
   const documents = useQuery(documentsQuery(`${order.descending ? '-' : ''}${order.field}`));
   const correspondents = useQuery(correspondentsQuery);

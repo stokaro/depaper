@@ -46,6 +46,7 @@ const types: Record<string, string> = {
   '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8',
   '.md': 'text/plain; charset=utf-8',
+  '.svg': 'image/svg+xml',
   '.wasm': 'application/wasm',
   '.woff2': 'font/woff2',
 };
@@ -63,10 +64,13 @@ async function answer(request: Request, path: string): Promise<Response> {
     return api(new Request(url, request));
   }
   const extension = extname(path);
-  if (extension && extension in types) {
+  // A missing file must not look like a page, or nobody notices that it is missing.
+  if (extension || path.startsWith('/assets/')) {
     try {
       const body = await readFile(join(folder, normalize(path)));
-      return new Response(body, { headers: { 'Content-Type': types[extension] ?? '' } });
+      return new Response(body, {
+        headers: { 'Content-Type': types[extension] ?? 'application/octet-stream' },
+      });
     } catch {
       return new Response('Not found', { status: 404 });
     }

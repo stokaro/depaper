@@ -20,7 +20,7 @@ const PdfViewer = lazy(() => import('../viewer/pdf-viewer.tsx'));
 export function DocumentPage() {
   const { text } = useLanguage();
   const { id = '', section } = useParams();
-  const narrow = useNarrow();
+  const narrow = useNarrow('tablet');
   const document = useQuery(documentQuery(Number(id)));
   const correspondents = useQuery(correspondentsQuery);
   const documentTypes = useQuery(documentTypesQuery);

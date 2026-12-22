@@ -8,24 +8,31 @@ import { createTestLanguages } from './dev/test-languages.ts';
 
 const packages = join(import.meta.dirname, 'node_modules');
 
-/** Character maps, fonts and decoders that PDF.js loads by name while it reads a file. */
+/** Character maps, fonts, decoders and signs of notes that PDF.js loads by name while it shows a file. */
 function pdfFiles(): Plugin {
   const source = join(packages, 'pdfjs-dist');
-  const folders = ['cmaps', 'standard_fonts', 'wasm', 'iccs'];
+  const folders: Record<string, string> = {
+    cmaps: 'cmaps',
+    standard_fonts: 'standard_fonts',
+    wasm: 'wasm',
+    iccs: 'iccs',
+    images: 'legacy/web/images',
+  };
   // QuickJS would run scripts of a PDF. Depaper never does that, so it does not ship.
+  // The other pictures belong to the toolbar of PDF.js, which Depaper does not use.
+  const ships = (folder: string, file: string) =>
+    folder === 'images' ? file.startsWith('annotation-') : !file.toLowerCase().includes('quickjs');
   const filesOf = (folder: string) =>
-    folders.includes(folder)
-      ? readdirSync(join(source, folder)).filter((file) => !file.toLowerCase().includes('quickjs'))
-      : [];
+    readdirSync(join(source, folders[folder] ?? '')).filter((file) => ships(folder, file));
   return {
     name: 'depaper-pdf-files',
     generateBundle() {
-      for (const folder of folders) {
+      for (const [folder, path] of Object.entries(folders)) {
         for (const file of filesOf(folder)) {
           this.emitFile({
             type: 'asset',
             fileName: `assets/pdf/${folder}/${file}`,
-            source: readFileSync(join(source, folder, file)),
+            source: readFileSync(join(source, path, file)),
           });
         }
       }
@@ -33,9 +40,11 @@ function pdfFiles(): Plugin {
     configureServer(server) {
       server.middlewares.use('/assets/pdf/', (request, response, next) => {
         const [folder = '', file = ''] = (request.url ?? '').slice(1).split('/');
-        if (!filesOf(folder).includes(file)) return next();
-        if (extname(file) === '.wasm') response.setHeader('Content-Type', 'application/wasm');
-        createReadStream(join(source, folder, file)).pipe(response);
+        const path = folders[folder];
+        if (!path || !filesOf(folder).includes(file)) return next();
+        const type = { '.wasm': 'application/wasm', '.svg': 'image/svg+xml' }[extname(file)];
+        if (type) response.setHeader('Content-Type', type);
+        createReadStream(join(source, path, file)).pipe(response);
       });
     },
   };

@@ -68,6 +68,7 @@ export function openPdf({ container, address, pageName, onChange, onFailure }: O
     linkService,
     findController,
     annotationMode: AnnotationMode.ENABLE,
+    imageResourcesPath: `${files}images/`,
     l10n: noTexts as never,
     // Missing in the types of PDF.js 6.5. It removes the listeners of the viewer.
     abortSignal: closing.signal,

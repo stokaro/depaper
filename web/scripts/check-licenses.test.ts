@@ -13,6 +13,24 @@ describe('the license check', () => {
     }
   });
 
+  it('reads brackets, and AND before OR', () => {
+    const licenses = {
+      '(MIT OR GPL-3.0-only) AND LGPL-3.0-only': false,
+      '(MIT OR GPL-3.0-only) AND (LGPL-3.0-only OR ISC)': true,
+      'GPL-3.0-only AND MIT OR ISC': true,
+      'MIT AND (GPL-3.0-only OR (ISC AND LGPL-3.0-only))': false,
+      '((MIT))': true,
+      'MIT GPL-3.0-only': false,
+      '(MIT': false,
+      'MIT OR': false,
+      'MIT OR )': false,
+      '': false,
+    };
+    for (const [license, accepted] of Object.entries(licenses)) {
+      expect(isAccepted('some-package', license), license).toBe(accepted);
+    }
+  });
+
   it('accepts the Open Font License only for fonts', () => {
     expect(isAccepted('@fontsource-variable/commissioner', 'OFL-1.1')).toBe(true);
     expect(isAccepted('some-package', 'OFL-1.1')).toBe(false);

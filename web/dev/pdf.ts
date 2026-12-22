@@ -36,7 +36,11 @@ function pageContent(title: string, sender: string, page: number, pages: number)
   return lines.join('\n');
 }
 
-export function createPdf(title: string, sender: string, pages: number): Uint8Array {
+const annotation = (note: string) =>
+  `/Annots [<< /Type /Annot /Subtype /Text /Name /Note /Rect [500 780 520 800] /Contents ${pdfString(note)} >>]`;
+
+/** The note, if there is one, stands on the first page and brings no picture of its own. */
+export function createPdf(title: string, sender: string, pages: number, note?: string): Uint8Array {
   const objects: string[] = [
     '<< /Type /Catalog /Pages 2 0 R /Lang (en) >>',
     `<< /Type /Pages /Count ${pages} /Kids [${Array.from({ length: pages }, (_, index) => `${5 + index * 2} 0 R`).join(' ')}] >>`,
@@ -47,7 +51,7 @@ export function createPdf(title: string, sender: string, pages: number): Uint8Ar
     const content = pageContent(title, sender, page, pages);
     objects.push(
       `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents ${objects.length + 2} 0 R ` +
-        '/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>',
+        `/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> ${page === 1 && note ? annotation(note) : ''} >>`,
       `<< /Length ${encoder.encode(content).length} >>\nstream\n${content}\nendstream`,
     );
   }

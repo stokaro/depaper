@@ -1,3 +1,5 @@
+import type { Page } from '@playwright/test';
+import { createPdf } from '../dev/pdf.ts';
 import type { components } from '../src/api/schema.ts';
 import { allDocuments, comeBack, expect, ownDocument, sentChanges, test } from './test.ts';
 
@@ -254,12 +256,61 @@ test.describe('a document', () => {
   });
 });
 
+test.describe('a window between phone and desktop', () => {
+  /** Text that ends in dots has more to show than its box is wide. */
+  const cutCells = (page: Page) =>
+    page
+      .getByRole('gridcell')
+      .evaluateAll((cells) => cells.filter((cell) => cell.scrollWidth > cell.clientWidth).length);
+  const staysInWidth = (page: Page) =>
+    expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+  for (const { width, sideBySide } of [
+    { width: 768, sideBySide: false },
+    { width: 1023, sideBySide: false },
+    { width: 1024, sideBySide: true },
+  ]) {
+    test(`shows a document at ${width} pixels`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 1024 });
+      await page.goto(`documents/${ownDocument(12)}/details`);
+      const title = page.getByRole('textbox', { name: 'Title' });
+      await title.fill('Typed on a tablet');
+      const sections = page.getByRole('navigation', { name: 'Sections of the document' });
+      await expect(sections).toHaveCount(sideBySide ? 0 : 1);
+      if (!sideBySide) await sections.getByRole('link', { name: 'Preview' }).click();
+
+      const sheet = page.getByRole('region', { name: /^Page \W*1\W*$/ });
+      await expect(sheet.getByText('This page belongs to a synthetic document').first()).toBeVisible();
+      await expect(title).toBeVisible({ visible: sideBySide });
+      expect((await sheet.boundingBox())?.width).toBeGreaterThan(400);
+      await staysInWidth(page);
+
+      if (!sideBySide) await sections.getByRole('link', { name: 'Details' }).click();
+      await expect(title).toHaveValue('Typed on a tablet');
+      await staysInWidth(page);
+    });
+
+    test(`shows the list at ${width} pixels, and long texts end in dots`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 1024 });
+      await page.goto('documents');
+      await expect(page.getByRole('status')).toHaveText(allDocuments);
+      await staysInWidth(page);
+      const table = page.getByRole('grid', { name: 'Documents' });
+      await expect(table.getByRole('row').nth(1)).toBeVisible();
+      expect(await cutCells(page)).toBeGreaterThan(0);
+      const styles = await page
+        .getByRole('gridcell')
+        .evaluateAll((cells) =>
+          cells.map((cell) => getComputedStyle(cell)).map((s) => `${s.display} ${s.textOverflow}`),
+        );
+      expect(new Set(styles)).toEqual(new Set(['block ellipsis']));
+    });
+  }
+});
+
 test.describe('the preview', () => {
   /** The first document of the archive with many pages. */
-  const open = async (
-    page: import('@playwright/test').Page,
-    request: import('@playwright/test').APIRequestContext,
-  ) => {
+  const open = async (page: Page, request: import('@playwright/test').APIRequestContext) => {
     const answer = await request.get('api/documents/?ordering=-page_count&page_size=1');
     const document: Document = (await answer.json()).results[0];
     await page.goto(`documents/${document.id}/preview`);
@@ -301,12 +352,12 @@ test.describe('the preview', () => {
     };
     await choose('200%');
     const large = await width();
-    await page.setViewportSize({ width: 1100, height: 720 });
+    await page.setViewportSize({ width: 1140, height: 720 });
     expect(await width()).toBe(large);
     await choose('Page width');
     const wide = await width();
     expect(wide).toBeLessThan(large);
-    await page.setViewportSize({ width: 1000, height: 720 });
+    await page.setViewportSize({ width: 1040, height: 720 });
     await expect.poll(width).toBeLessThan(wide);
     await page.getByRole('button', { name: 'Zoom in' }).click();
     await expect.poll(width).toBeGreaterThan(wide);
@@ -322,6 +373,24 @@ test.describe('the preview', () => {
     await expect(page.getByText(/^\S*2\S* of/)).toBeVisible();
     await field.fill('no such word');
     await expect(page.getByText('No matches')).toBeVisible();
+  });
+
+  test('has the sign of a note, and the note opens', async ({ page }) => {
+    const signs: string[] = [];
+    page.on('response', async (response) => {
+      if (response.url().includes('annotation-'))
+        signs.push(`${response.status()} ${await response.headerValue('content-type')}`);
+    });
+    const body = Buffer.from(createPdf('With a note', 'Depaper', 1, 'Paid on Monday.'));
+    await page.route('**/preview/', (route) => route.fulfill({ body, contentType: 'application/pdf' }));
+    await page.goto(`documents/${ownDocument(13)}/preview`);
+    const sign = page.locator('.textAnnotation img');
+    await expect
+      .poll(() => sign.evaluate((image: HTMLImageElement) => image.naturalWidth))
+      .toBeGreaterThan(0);
+    expect(signs).toEqual(['200 image/svg+xml']);
+    await sign.click();
+    await expect(page.getByText('Paid on Monday.')).toBeVisible();
   });
 
   test('can be used and left with the keyboard', async ({ page, request, browserName }) => {

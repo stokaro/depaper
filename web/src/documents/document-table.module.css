@@ -65,9 +65,9 @@
   box-shadow: inset -4px 0 0 var(--manila);
 }
 
+/* Not a flex box, because the dots at the end of a long text need a block. */
 .cell {
-  display: flex;
-  align-items: center;
+  align-content: center;
   overflow: hidden;
   width: 100%;
   height: 100%;
@@ -80,11 +80,9 @@
 }
 
 .cell a {
-  overflow: hidden;
   color: var(--ink);
   font-weight: 550;
   text-decoration: none;
-  text-overflow: ellipsis;
 }
 
 .cell a:hover {
@@ -101,6 +99,7 @@
 
 .pages {
   justify-content: end;
+  text-align: end;
 }
 
 .empty {
