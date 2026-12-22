@@ -26,7 +26,7 @@ use crate::images::{bmp, gif, jpeg_on_its_side, png, tiff, transparent_png, webp
 use crate::pdf::{Compression, File, Style, words_of_value};
 use crate::raster::{Picture, Random};
 use crate::sheet::{A4, Run, Sheet, Typeface};
-use crate::text::Language::{Deu, Eng, Fra, Ita, Rus, Spa};
+use crate::text::Language::{Ara, Deu, Eng, Fra, Ita, Rus, Spa};
 
 pub use crate::sheet::Word;
 pub use crate::text::Language;
@@ -134,8 +134,23 @@ const RECIPES: &[Recipe] = &[
     recipe("scan-with-text.pdf", PDF, scan_with_text, "A scan with the invisible text of an earlier recognition, in a font that is not embedded."),
     recipe("scan-long.pdf", PDF, scan_long, "Twenty scans, 200 dpi, black and white."),
     recipe("scan-empty.pdf", PDF, scan_empty, "A scan of an empty sheet."),
+    recipe("producer-chrome.pdf", PDF, producer_chrome, "Printed by Chrome: TrueType fonts with Identity-H, and a sign as Type 3."),
+    recipe("producer-chrome-arabic.pdf", PDF, producer_chrome_arabic, "Arabic and Hebrew, printed by Chrome. Marks in the file give the text of single letters."),
+    recipe("producer-macos.pdf", PDF, producer_macos, "Printed by a program on macOS: TrueType fonts with MacRomanEncoding."),
+    recipe("producer-libreoffice.pdf", PDF, producer_libreoffice, "Exported by LibreOffice: TrueType fonts, and on the second page a Type 1 font."),
+    recipe("producer-latex.pdf", PDF, producer_latex, "Made by pdfTeX: Type 1 fonts with own encodings, and a formula."),
+    recipe("producer-cairo.pdf", PDF, producer_cairo, "Drawn by cairo: TrueType fonts, and on the second page a Type 1C font."),
+    recipe("odd-hidden-text.pdf", PDF, odd_hidden_text, "Invisible text stands before visible text and moves it."),
+    recipe("odd-page-size.pdf", PDF, odd_page_size, "A page with a unit of two points, and a page with its size in the list of pages."),
+    recipe("odd-layers.pdf", PDF, odd_layers, "A picture and a text in a layer that is off, and a text in a layer that is on."),
+    recipe("odd-content-error.pdf", PDF, odd_content_error, "Four pages with an error between two lines. Viewers show both lines."),
+    recipe("odd-default-color.pdf", PDF, odd_default_color, "The page says that its red is green."),
+    recipe("odd-annotations.pdf", PDF, odd_annotations, "A note, a highlight and a free text without a drawing, and a stamp with one."),
+    recipe("odd-plan.pdf", PDF, odd_plan, "An A0 plan with a font that is not embedded."),
+    recipe("odd-pattern.pdf", PDF, odd_pattern, "No text, only small shapes that look like letters on their head."),
     recipe("damaged-table.pdf", PDF, damaged_table, "The table of objects at the end is wrong."),
     recipe("damaged-start.pdf", "application/octet-stream", damaged_start, "3,000 random bytes stand before the PDF."),
+    recipe("damaged-end.pdf", PDF, damaged_end, "Three pages of text. The file ends in the content of the last one."),
     recipe("page.png", "image/png", page_png, "A page with 150 dpi."),
     recipe("page-no-resolution.png", "image/png", page_no_resolution, "The same page without a resolution in the file."),
     recipe("page-transparent.png", "image/png", page_transparent, "Black letters on a transparent background."),
@@ -397,6 +412,196 @@ fn damaged_start() -> (Vec<Page>, Vec<u8>) {
     let mut damaged: Vec<u8> = (0..3000).map(|_| random.next() as u8).collect();
     damaged.extend(content);
     (pages, damaged)
+}
+
+/// A transfer that stopped too early. The content of the last page has no end,
+/// so programs that repair the file leave it out.
+fn damaged_end() -> (Vec<Page>, Vec<u8>) {
+    let texts = (1..=12).map(|day| {
+        format!(
+            "On {day} October 2023 the meter showed {}.",
+            4700 + 11 * day
+        )
+    });
+    let texts: Vec<_> = texts.collect();
+    let sheet = lines(&texts.iter().map(String::as_str).collect::<Vec<_>>());
+    let mut file = File::with_lists_first("Three pages", 3);
+    for _ in 0..3 {
+        file.text_page(&sheet, Style::BaseFonts);
+    }
+    let mut pages = vec![page(&sheet, PageKind::Text, Some(Eng)); 3];
+    pages[2].language = None;
+    pages[2].words.clear();
+    (pages, file.cut_off())
+}
+
+/// A file that another program made once. `words` has the size of each page,
+/// and each word after its place.
+fn produced(content: &[u8], words: &'static str, language: Language) -> (Vec<Page>, Vec<u8>) {
+    let mut pages: Vec<Page> = Vec::new();
+    for line in words.lines() {
+        let mut parts = line.splitn(5, ' ');
+        let mut next = || parts.next().expect("the line is complete");
+        let first = next();
+        let number = |text: &str| text.parse::<f32>().expect("a place is a number");
+        if first == "page" {
+            pages.push(Page {
+                width: number(next()),
+                height: number(next()),
+                kind: PageKind::Text,
+                language: Some(language),
+                words: Vec::new(),
+            });
+            continue;
+        }
+        let word = Word {
+            left: number(first),
+            top: number(next()),
+            right: number(next()),
+            bottom: number(next()),
+            text: next().to_owned(),
+        };
+        let page = pages.last_mut().expect("the first line is a page");
+        page.words.push(word);
+    }
+    (pages, content.to_vec())
+}
+
+macro_rules! produced {
+    ($name:literal, $language:expr) => {
+        produced(
+            include_bytes!(concat!("../files/producers/", $name, ".pdf")),
+            include_str!(concat!("../files/producers/", $name, ".words")),
+            $language,
+        )
+    };
+}
+
+fn producer_chrome() -> (Vec<Page>, Vec<u8>) {
+    produced!("chrome", Eng)
+}
+
+fn producer_chrome_arabic() -> (Vec<Page>, Vec<u8>) {
+    produced!("chrome-arabic", Ara)
+}
+
+fn producer_macos() -> (Vec<Page>, Vec<u8>) {
+    produced!("macos", Eng)
+}
+
+fn producer_libreoffice() -> (Vec<Page>, Vec<u8>) {
+    produced!("libreoffice", Eng)
+}
+
+fn producer_latex() -> (Vec<Page>, Vec<u8>) {
+    produced!("latex", Eng)
+}
+
+fn producer_cairo() -> (Vec<Page>, Vec<u8>) {
+    produced!("cairo", Eng)
+}
+
+fn odd_hidden_text() -> (Vec<Page>, Vec<u8>) {
+    const LEADING: f32 = 24.0;
+    let mut sheet = Sheet::blank(A4);
+    let mut pair = |typeface, size, baseline, texts: [&str; 2], is_one_line| {
+        let [hidden, visible] = texts;
+        let before = sheet::width_of(&format!("{hidden} "), typeface, size);
+        let (left, below) = if is_one_line {
+            (60.0 + before, 0.0)
+        } else {
+            (60.0, LEADING)
+        };
+        sheet.add(typeface, size, 60.0, baseline, hidden);
+        sheet.add(typeface, size, left, baseline + below, visible);
+    };
+    let one = ["Copy for the tenant:", "the key was returned on 4 May."];
+    pair(Typeface::Sans, 14.0, 90.0, one, true);
+    let two = ["Line that nobody sees.", "The deposit is 640.00."];
+    pair(Typeface::Serif, 14.0, 150.0, two, false);
+    let mut file = File::new("Handover of a flat");
+    file.hidden_text_page(&sheet, LEADING);
+    (vec![page(&sheet, PageKind::Text, Some(Eng))], file.finish())
+}
+
+fn odd_page_size() -> (Vec<Page>, Vec<u8>) {
+    let sheets = [letter(Eng), Sheet::letter(Spa, (612.0, 792.0))];
+    let mut file = File::new("Two sizes");
+    file.large_unit_page(&sheets[0]);
+    file.page_without_size(&sheets[1]);
+    let pages = vec![
+        page(&sheets[0], PageKind::Text, Some(Eng)),
+        page(&sheets[1], PageKind::Text, Some(Spa)),
+    ];
+    (pages, file.finish())
+}
+
+fn lines(lines: &[&str]) -> Sheet {
+    let mut sheet = Sheet::blank(A4);
+    for (index, line) in lines.iter().enumerate() {
+        if line.is_empty() {
+            continue;
+        }
+        let baseline = 80.0 + 60.0 * index as f32;
+        sheet.add(Typeface::Sans, 14.0, 60.0, baseline, line);
+    }
+    sheet
+}
+
+fn odd_layers() -> (Vec<Page>, Vec<u8>) {
+    let sheet = lines(&["Plan of the cellar, first version."]);
+    let shown = lines(&["", "The water pipe is in this layer."]);
+    let hidden = lines(&["", "", "The old pipe is in a layer that is off."]);
+    let mut file = File::new("Cellar");
+    file.layers_page(&sheet, &shown, &hidden);
+    let mut facts = page(&sheet, PageKind::Text, Some(Eng));
+    facts.words.extend(shown.words());
+    (vec![facts], file.finish())
+}
+
+fn odd_content_error() -> (Vec<Page>, Vec<u8>) {
+    let sheet = lines(&["This line stands before the error.", "This one follows it."]);
+    let mut file = File::new("Errors");
+    let errors: [&[u8]; 4] = [
+        b"\x80\x81 ] >> )",
+        b"1.2.3 0 0 rg 0 g",
+        b"<< /A >> foo",
+        b"12-5 w 1 w",
+    ];
+    for error in errors {
+        file.page_with_error(&sheet, error);
+    }
+    let pages = errors.map(|_| page(&sheet, PageKind::Text, Some(Eng)));
+    (pages.into(), file.finish())
+}
+
+fn odd_default_color() -> (Vec<Page>, Vec<u8>) {
+    one_page(File::exchanged_colors_page)
+}
+
+fn odd_annotations() -> (Vec<Page>, Vec<u8>) {
+    one_page(File::annotated_page)
+}
+
+fn odd_plan() -> (Vec<Page>, Vec<u8>) {
+    let mut sheet = Sheet::blank((2383.94, 3370.39));
+    for (size, baseline, text) in [
+        (90.0, 300.0, "Community hall, ground floor"),
+        (40.0, 420.0, "Scale one to fifty, 3 February 2022"),
+        (24.0, 3200.0, "All lengths are in millimeters."),
+    ] {
+        sheet.add(Typeface::Sans, size, 200.0, baseline, text);
+    }
+    let mut file = File::new("Plan");
+    file.plan_page(&sheet);
+    (vec![page(&sheet, PageKind::Text, Some(Eng))], file.finish())
+}
+
+fn odd_pattern() -> (Vec<Page>, Vec<u8>) {
+    let sheet = Sheet::blank(A4);
+    let mut file = File::new("Pattern");
+    file.pattern_page(A4);
+    (vec![page(&sheet, PageKind::Picture, None)], file.finish())
 }
 
 fn one_picture(encode: fn(&Picture) -> Vec<u8>) -> (Vec<Page>, Vec<u8>) {

@@ -1,2 +1,4 @@
 # The repository stores LF, whatever core.autocrlf says in a checkout.
 * text=auto eol=lf
+# Some PDFs begin like a text. A changed line end would damage them.
+*.pdf binary

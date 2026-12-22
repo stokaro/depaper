@@ -1,5 +1,9 @@
 //! PDF files with real text, with scans, and with both.
 
+mod odd;
+
+use std::collections::VecDeque;
+
 use ab_glyph::Font;
 use fax::encoder::Encoder;
 use fax::{Color, VecWriter};
@@ -50,6 +54,14 @@ struct Parts {
     pictures: Vec<(&'static str, Ref)>,
     transparency: Option<Ref>,
     annotations: Vec<Ref>,
+    /// The length of a unit in points.
+    unit: Option<f32>,
+    /// The size stands in the list of pages.
+    has_no_size: bool,
+    has_exchanged_colors: bool,
+    pattern: Option<Ref>,
+    /// The layer that is on, and the one that is off.
+    layers: Option<[Ref; 2]>,
 }
 
 pub(crate) struct File {
@@ -64,6 +76,11 @@ pub(crate) struct File {
     fields: Vec<Ref>,
     bookmark: Option<&'static str>,
     script_and_attachment: bool,
+    /// The size of the pages that have none of their own.
+    common_size: Option<Rect>,
+    layers: Option<[Ref; 2]>,
+    /// The names of pages that a list at the start already has.
+    reserved: VecDeque<Ref>,
 }
 
 impl File {
@@ -92,6 +109,9 @@ impl File {
             fields: Vec::new(),
             bookmark: None,
             script_and_attachment: false,
+            common_size: None,
+            layers: None,
+            reserved: VecDeque::new(),
         }
     }
 
@@ -353,9 +373,20 @@ impl File {
     }
 
     fn page(&mut self, media: Rect, content: Content, parts: Parts) {
-        let (id, content_id) = (self.id(), self.id());
+        self.page_of_bytes(media, &content.finish(), parts);
+    }
+
+    fn page_of_bytes(&mut self, media: Rect, content: &[u8], parts: Parts) {
+        let id = self.reserved.pop_front().unwrap_or_else(|| self.id());
+        let content_id = self.id();
         let mut page = self.pdf.page(id);
-        page.media_box(media).parent(self.tree).contents(content_id);
+        if !parts.has_no_size {
+            page.media_box(media);
+        }
+        page.parent(self.tree).contents(content_id);
+        if let Some(unit) = parts.unit {
+            page.user_unit(unit);
+        }
         if let Some(crop) = parts.crop {
             page.crop_box(crop);
         }
@@ -381,10 +412,32 @@ impl File {
         if let Some(state) = parts.transparency {
             resources.ext_g_states().pair(Name(b"Half"), state);
         }
+        if parts.has_exchanged_colors {
+            let mut spaces = resources.color_spaces();
+            odd::exchanged_colors(spaces.insert(Name(b"DefaultRGB")).start());
+        }
+        if let Some(pattern) = parts.pattern {
+            resources.patterns().pair(Name(b"Shapes"), pattern);
+        }
+        if let Some([shown, hidden]) = parts.layers {
+            let mut lists = resources.insert(Name(b"Properties")).dict();
+            lists.pair(Name(b"Shown"), shown);
+            lists.pair(Name(b"Hidden"), hidden);
+        }
         resources.finish();
         page.finish();
-        self.pdf.stream(content_id, &content.finish());
+        self.pdf.stream(content_id, content);
         self.pages.push(id);
+    }
+
+    /// The file without its fonts and lists, up to the middle of the content
+    /// of the last page.
+    pub fn cut_off(self) -> Vec<u8> {
+        let mut data = self.pdf.finish();
+        let is_end = |bytes: &[u8]| bytes == b"endstream";
+        let end = data.windows(9).rposition(is_end);
+        data.truncate(end.expect("the file has a page") - 1000);
+        data
     }
 
     pub fn finish(mut self) -> Vec<u8> {
@@ -401,10 +454,13 @@ impl File {
                 .base_font(Name(name.as_bytes()))
                 .encoding_predefined(Name(b"WinAnsiEncoding"));
         }
-        self.pdf
-            .pages(self.tree)
-            .count(self.pages.len() as i32)
-            .kids(self.pages.iter().copied());
+        let mut tree = self.pdf.pages(self.tree);
+        tree.count(self.pages.len() as i32);
+        tree.kids(self.pages.iter().copied());
+        if let Some(size) = self.common_size {
+            tree.media_box(size);
+        }
+        tree.finish();
         let outline = self.bookmark.map(|title| self.write_bookmark(title));
         let attachment = self.script_and_attachment.then(|| self.write_attachment());
         let mut catalog = self.pdf.catalog(self.catalog);
@@ -418,6 +474,14 @@ impl File {
             form.default_resources()
                 .fonts()
                 .pair(Name(b"Helv"), self.base_fonts[0]);
+        }
+        if let Some([shown, hidden]) = self.layers {
+            let mut layers = catalog.insert(Name(b"OCProperties")).dict();
+            layers.insert(Name(b"OCGs")).array().items([shown, hidden]);
+            let mut start = layers.insert(Name(b"D")).dict();
+            start.insert(Name(b"ON")).array().item(shown);
+            start.insert(Name(b"OFF")).array().item(hidden);
+            start.insert(Name(b"Order")).array().items([shown, hidden]);
         }
         if let Some(attachment) = attachment {
             catalog
