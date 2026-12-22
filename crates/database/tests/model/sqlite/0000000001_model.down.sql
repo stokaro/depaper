@@ -1,3 +1,4 @@
+DROP INDEX "model_correspondents_sort";
 DROP INDEX "model_document_group_grants_group";
 DROP INDEX "model_document_tags_tag";
 DROP INDEX "model_document_user_grants_user";

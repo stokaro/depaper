@@ -20,7 +20,7 @@ This page explains how the tables of Depaper change. The reasons are in [the dec
 
    This command installs the pinned version of Ptah in `target/ptah`.
 
-4. Read every new file in `crates/database/layout/sqlite`, `postgres` and `mariadb`. If data has to move, add the statements. Each statement for MariaDB must also work when it runs a second time. After a change by hand, update the checksums:
+4. Read every new file in `crates/database/layout/sqlite`, `postgres` and `mariadb`. If data has to move, add the statements. The rules for this are below. After a change by hand, update the checksums:
 
    ```sh
    target/ptah/ptah migrations hash --dir crates/database/layout/mariadb
@@ -32,7 +32,33 @@ This page explains how the tables of Depaper change. The reasons are in [the dec
    cargo xtask check --databases
    ```
 
-A migration that is in a release never changes again. Write a new one instead.
+A migration that is in a release never changes again. Write a new one instead. The only exception is [below](#correct-a-migration-that-fails).
+
+## Remove columns and tables
+
+Depaper applies statements that delete data, such as `DROP COLUMN` and `DROP TABLE`, without a question. The review of the pull request decides about them, so say in its description what is lost.
+
+Ptah writes a step down for each migration, and on SQLite it cannot do that for a removed column that is `NOT NULL` and has no default. Remove such a column in two migrations: the first one makes it nullable, the second one removes it.
+
+## Move data
+
+On MariaDB, a migration that was interrupted starts again from its first statement, also when some of its statements took effect. So the whole migration must give the same result when it runs a second time.
+
+- `UPDATE depaper_tags SET name = CONCAT(name, 'x')` is wrong, because the second run adds another `x`. Compute the new value from data that the migration does not change.
+- A migration that copies a column and then removes it is wrong, because the second run does not find the column. Copy in one migration, and remove in the next one.
+
+The test `every_mariadb_migration_can_run_twice` writes rows into all tables, applies each migration two times and compares the content.
+
+## Correct a migration that fails
+
+A migration that is in a release never changes, with one exception: it fails for some users, and the next release has to correct it. On PostgreSQL and SQLite nothing of a failed migration remains, so every statement can change.
+
+On MariaDB, the statements before the failed one took effect. Change only the failed statement and the ones after it. A change of an earlier statement has one of two results:
+
+- If the failed statement changes data, Ptah refuses the migration with "committed statement prefix changed".
+- If the failed statement changes the schema, the migration starts again from its first statement and reports no error. But a form such as `CREATE TABLE IF NOT EXISTS` finds the table of the first attempt and changes nothing, so the schema is wrong.
+
+## Conflicts between branches
 
 If two branches add a migration with the same number, the file `ptah.sum` has a conflict in Git. Remove the files of your migration, take the state of `main`, and run step 3 again.
 
@@ -44,7 +70,19 @@ Write the type for PostgreSQL in the schema file. Set another type for one syste
 content: { type: TEXT, not_null: true, platform: { mariadb: { type: LONGTEXT } } }
 ```
 
-`TEXT` has only 64 KB on MariaDB. Each table needs the character set and the collation for MariaDB, as in the existing tables.
+`TEXT` has only 64 KB on MariaDB.
+
+The collation follows the same rule. A [column for the order of a list](decisions/database.md#rules-for-the-tables) looks like this:
+
+```yaml
+name_sort:
+  type: VARCHAR(255)
+  not_null: true
+  collate: C
+  platform: { sqlite: { collate: BINARY }, mariadb: { collate: utf8mb4_nopad_bin } }
+```
+
+Each table needs the character set and the collation for MariaDB, as in the existing tables.
 
 ## Test with other versions or another machine
 

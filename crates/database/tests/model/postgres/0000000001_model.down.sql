@@ -11,6 +11,7 @@ ALTER TABLE "model_field_values" DROP CONSTRAINT "fk_model_field_values_document
 ALTER TABLE "model_tags" DROP CONSTRAINT "fk_model_tags_owner_id";
 ALTER TABLE "model_user_groups" DROP CONSTRAINT "fk_model_user_groups_group_id";
 ALTER TABLE "model_user_groups" DROP CONSTRAINT "fk_model_user_groups_user_id";
+DROP INDEX "model_correspondents_sort";
 DROP INDEX "model_document_group_grants_group";
 DROP INDEX "model_document_tags_tag";
 DROP INDEX "model_document_user_grants_user";

@@ -20,11 +20,31 @@ pub enum Error {
     #[error("a database query failed")]
     Query(#[from] sqlx::Error),
 
+    #[error(
+        "the SQLite file {} is not there or is not the one that Depaper opened; \
+         start Depaper again when the right file is there",
+        path.display()
+    )]
+    SqliteFileGone {
+        path: PathBuf,
+        #[source]
+        source: Option<std::io::Error>,
+    },
+
     #[error("cannot lock {} for the start of the server", path.display())]
     LockFile {
         path: PathBuf,
         #[source]
         source: std::io::Error,
+    },
+
+    #[error(
+        "the lock for the preparation of the database is lost, so another Depaper process may \
+         prepare it now; start Depaper again"
+    )]
+    SetupLockLost {
+        #[source]
+        source: Option<sqlx::Error>,
     },
 
     #[error("cannot unpack the migrations of the database schema")]

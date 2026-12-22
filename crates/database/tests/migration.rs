@@ -2,6 +2,7 @@
 
 mod common;
 
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::Duration;
 use std::{fs, io};
@@ -12,6 +13,8 @@ use depaper_database::{
     prepare,
 };
 use sqlx::{AssertSqlSafe, Connection, MySqlConnection, PgConnection};
+use tokio::io::copy_bidirectional;
+use tokio::net::{TcpStream, UnixListener};
 
 /// Copies the migrations of the model, and adds one with the given statements.
 fn model_with_one_more(target: &Path, system: System, sql: &str) {
@@ -68,6 +71,51 @@ on_every_system! {
         tokio::time::timeout(limit, SetupLock::acquire(&test.settings)).await.unwrap().unwrap();
     }
 
+    async fn a_setup_lock_stays_when_the_server_ends_idle_connections(test: TestDatabase) {
+        let name = match &test.settings {
+            DatabaseSettings::Sqlite { .. } => String::new(),
+            DatabaseSettings::Postgres(server) | DatabaseSettings::MariaDb(server) => server.name.clone(),
+        };
+        match test.settings.system() {
+            System::Sqlite => {}
+            System::Postgres => {
+                test.run_sql(&format!("ALTER ROLE {name} SET idle_session_timeout = '1s'")).await;
+            }
+            // MariaDB has no limit for one user. Only the user of this test
+            // gets the short one.
+            System::MariaDb => {
+                let limit = format!("IF(CURRENT_USER() LIKE ''{name}@%'', 1, @@wait_timeout)");
+                test.run_sql(&format!("SET GLOBAL init_connect = 'SET SESSION wait_timeout = {limit}'")).await;
+            }
+        }
+        let mut held = SetupLock::acquire(&test.settings).await.unwrap();
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        held.check().await.unwrap();
+        let wait = Duration::from_millis(700);
+        assert!(tokio::time::timeout(wait, SetupLock::acquire(&test.settings)).await.is_err());
+        if test.settings.system() == System::MariaDb {
+            test.run_sql("SET GLOBAL init_connect = ''").await;
+        }
+    }
+
+    async fn the_holder_of_a_lost_setup_lock_notices_it(test: TestDatabase) {
+        let mut held = SetupLock::acquire(&test.settings).await.unwrap();
+        held.check().await.unwrap();
+        match &test.settings {
+            DatabaseSettings::Sqlite { file } => {
+                fs::remove_file(file.with_extension("setup-lock")).unwrap();
+            }
+            DatabaseSettings::Postgres(server) => {
+                let user = &server.user;
+                let sql = format!("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = '{user}'");
+                test.run_sql(&sql).await;
+            }
+            DatabaseSettings::MariaDb(server) => test.run_sql(&format!("KILL USER {}", server.user)).await,
+        }
+        let error = held.check().await.unwrap_err();
+        assert!(matches!(error, Error::SetupLockLost { .. }), "{error:?}");
+    }
+
     async fn a_schema_of_a_later_version_is_refused(test: TestDatabase) {
         let system = test.settings.system();
         let database = test.with_model().await;
@@ -79,6 +127,44 @@ on_every_system! {
             ptah().await.migrate(&test.settings, &layout("tests/model", system)).await.unwrap_err();
         assert!(matches!(&error, Error::Migration { reason, .. } if reason.contains('2')), "{error}");
         database.ping().await.unwrap();
+    }
+
+    async fn a_migration_that_fails_names_the_reason_and_can_be_corrected(test: TestDatabase) {
+        let system = test.settings.system();
+        // Ptah handles a failed change of the schema and one of the data in
+        // different ways on MariaDB.
+        for fails in ["CREATE TABLE model_tags (id BIGINT);", "INSERT INTO model_tags (name) VALUES (NULL);"] {
+            let test = TestDatabase::create(system).await;
+            test.with_model().await.close().await;
+            let changed = tempfile::tempdir().unwrap();
+            let first = "CREATE TABLE IF NOT EXISTS model_more (id BIGINT);\n";
+            model_with_one_more(changed.path(), system, &format!("{first}{fails}"));
+            for _start in 0..2 {
+                let error = ptah().await.migrate(&test.settings, changed.path()).await.unwrap_err();
+                assert!(error.to_string().contains("model_tags"), "{error}");
+            }
+            // On MariaDB the first statement took effect and has to stay.
+            let first = if system == System::MariaDb { first } else { "CREATE TABLE model_more (name TEXT);\n" };
+            let corrected = format!("{first}CREATE TABLE model_other (id BIGINT);");
+            model_with_one_more(changed.path(), system, &corrected);
+            let outcome = ptah().await.migrate(&test.settings, changed.path()).await.unwrap();
+            assert_eq!(outcome, Outcome::Applied, "{fails}");
+        }
+    }
+
+    async fn a_migration_may_remove_columns_and_tables(test: TestDatabase) {
+        let system = test.settings.system();
+        test.with_model().await.close().await;
+        let changed = tempfile::tempdir().unwrap();
+        let mut sql = "ALTER TABLE model_documents DROP COLUMN mime_type; DROP TABLE model_field_values;".to_owned();
+        if system == System::Postgres {
+            sql += "ALTER TABLE model_documents ALTER COLUMN title DROP NOT NULL;";
+        }
+        model_with_one_more(changed.path(), system, &sql);
+        let outcome = ptah().await.migrate(&test.settings, changed.path()).await.unwrap();
+        assert_eq!(outcome, Outcome::Applied);
+        // The removed column had to have a value.
+        test.run_sql("INSERT INTO model_documents (title, created, added_at) VALUES ('a', '2020-01-01', 1)").await;
     }
 
     /// Without this, `cargo xtask migration` was forgotten after a change of
@@ -128,51 +214,146 @@ fn migrations_do_not_name_a_postgresql_schema() {
     }
 }
 
+/// Applies each migration two times and returns the tables whose content was
+/// different after the second time. The tables have rows, because a statement
+/// that moves data does nothing in an empty table.
+async fn tables_that_a_second_run_changes(directory: &Path) -> BTreeSet<String> {
+    let test = TestDatabase::create(System::MariaDb).await;
+    let DatabaseSettings::MariaDb(server) = &test.settings else {
+        unreachable!()
+    };
+    let mut connection = MySqlConnection::connect(&url("mysql", "root", server))
+        .await
+        .unwrap();
+    let mut versions: Vec<u64> = fs::read_dir(directory)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .filter(|name| name.ends_with(".up.sql"))
+        .map(|name| name.split('_').next().unwrap().parse().unwrap())
+        .collect();
+    versions.sort_unstable();
+    let mut changed = BTreeSet::new();
+    let mut previous = "0".to_owned();
+    for version in versions {
+        let version = version.to_string();
+        let run = |command: &[&str]| {
+            let place = [
+                "--migrations-dir",
+                directory.to_str().unwrap(),
+                "--migrations-table",
+                "depaper_schema_migrations",
+            ];
+            let arguments = [&["migrations"], command, &place].concat();
+            let output = run_ptah(Some(&test.settings), &arguments);
+            let error = String::from_utf8_lossy(&output.stderr);
+            assert!(output.status.success(), "{error}");
+        };
+        let up = ["up", "--allow-destructive", "--to-version", &version];
+        fill_empty_tables(&mut connection).await;
+        run(&up);
+        let first = checksums(&mut connection).await;
+        run(&["set", "--version", &previous]);
+        run(&up);
+        let second = checksums(&mut connection).await;
+        changed.extend(
+            first
+                .symmetric_difference(&second)
+                .map(|(table, _)| table.clone()),
+        );
+        previous = version;
+    }
+    changed
+}
+
+/// Writes two rows with invented values into each table without a row.
+async fn fill_empty_tables(connection: &mut MySqlConnection) {
+    // The values do not have to fit together.
+    sqlx::raw_sql("SET SESSION foreign_key_checks = 0, check_constraint_checks = 0")
+        .execute(&mut *connection)
+        .await
+        .unwrap();
+    for table in tables(connection).await {
+        let sql = "SELECT column_name, data_type FROM information_schema.columns \
+                   WHERE table_schema = DATABASE() AND table_name = ? AND is_generated = 'NEVER'";
+        let columns: Vec<(String, String)> = sqlx::query_as(sql)
+            .bind(&table)
+            .fetch_all(&mut *connection)
+            .await
+            .unwrap();
+        let names: Vec<_> = columns
+            .iter()
+            .map(|(name, _)| format!("`{name}`"))
+            .collect();
+        let row = |number: u8| {
+            let values = columns.iter().map(|(_, kind)| match kind.as_str() {
+                "tinyint" | "int" | "bigint" | "double" => number.to_string(),
+                "varchar" | "longtext" => format!("'{number}'"),
+                "date" => format!("'2020-01-0{number}'"),
+                other => panic!("add a value for the type {other} of the table {table}"),
+            });
+            values.collect::<Vec<_>>().join(", ")
+        };
+        let count: i64 =
+            sqlx::query_scalar(AssertSqlSafe(format!("SELECT COUNT(*) FROM `{table}`")))
+                .fetch_one(&mut *connection)
+                .await
+                .unwrap();
+        if count == 0 {
+            let names = names.join(", ");
+            let sql = format!(
+                "INSERT INTO `{table}` ({names}) VALUES ({}), ({})",
+                row(1),
+                row(2)
+            );
+            sqlx::raw_sql(AssertSqlSafe(sql))
+                .execute(&mut *connection)
+                .await
+                .unwrap();
+        }
+    }
+}
+
+/// A number for the content of each table.
+async fn checksums(connection: &mut MySqlConnection) -> BTreeSet<(String, Option<i64>)> {
+    let mut found = BTreeSet::new();
+    for table in tables(connection).await {
+        let sql = format!("CHECKSUM TABLE `{table}` EXTENDED");
+        let (_, checksum): (String, Option<i64>) = sqlx::query_as(AssertSqlSafe(sql))
+            .fetch_one(&mut *connection)
+            .await
+            .unwrap();
+        found.insert((table, checksum));
+    }
+    found
+}
+
+/// All tables except the ones of Ptah.
+async fn tables(connection: &mut MySqlConnection) -> Vec<String> {
+    let sql = "SELECT table_name FROM information_schema.tables \
+               WHERE table_schema = DATABASE() AND table_name NOT LIKE 'depaper_schema_migrations%'";
+    sqlx::query_scalar(sql).fetch_all(connection).await.unwrap()
+}
+
 /// After a crash MariaDB does not tell whether the last statement took effect,
 /// so Depaper starts the migration again from its first statement.
 #[tokio::test]
 #[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
 async fn every_mariadb_migration_can_run_twice() {
     for directory in ["layout", "tests/model"] {
-        let test = TestDatabase::create(System::MariaDb).await;
         let directory = layout(directory, System::MariaDb);
-        let directory = directory.to_str().unwrap();
-        let mut previous = "0".to_owned();
-        let mut versions: Vec<_> = fs::read_dir(directory)
-            .unwrap()
-            .filter_map(|entry| {
-                entry
-                    .unwrap()
-                    .file_name()
-                    .into_string()
-                    .unwrap()
-                    .strip_suffix(".up.sql")
-                    .map(str::to_owned)
-            })
-            .map(|name| name.split('_').next().unwrap().parse::<u64>().unwrap())
-            .collect();
-        versions.sort_unstable();
-        for version in versions {
-            let version = version.to_string();
-            let place = [
-                "--migrations-dir",
-                directory,
-                "--migrations-table",
-                "depaper_schema_migrations",
-            ];
-            let up = [&["migrations", "up", "--to-version", &version], &place[..]].concat();
-            let back = [&["migrations", "set", "--version", &previous], &place[..]].concat();
-            for arguments in [&up, &back, &up] {
-                let output = run_ptah(Some(&test.settings), arguments);
-                assert!(
-                    output.status.success(),
-                    "{}",
-                    String::from_utf8_lossy(&output.stderr)
-                );
-            }
-            previous = version;
-        }
+        let changed = tables_that_a_second_run_changes(&directory).await;
+        assert!(changed.is_empty(), "{changed:?}");
     }
+}
+
+#[tokio::test]
+#[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+async fn a_move_of_data_that_must_not_run_twice_is_found() {
+    let directory = tempfile::tempdir().unwrap();
+    let sql = "UPDATE model_tags SET name = CONCAT(name, 'x');";
+    model_with_one_more(directory.path(), System::MariaDb, sql);
+    let changed = tables_that_a_second_run_changes(directory.path()).await;
+    assert_eq!(changed, BTreeSet::from(["model_tags".to_owned()]));
 }
 
 const CHANGE: &str = "CREATE TABLE model_before (id BIGINT PRIMARY KEY);
@@ -304,35 +485,6 @@ async fn a_killed_mariadb_migration_is_finished_by_the_next_start() {
 }
 
 #[tokio::test]
-async fn a_migration_that_fails_is_reported_with_its_reason_and_can_be_repeated() {
-    let test = TestDatabase::create(System::Sqlite).await;
-    test.with_model().await.close().await;
-    let changed = tempfile::tempdir().unwrap();
-    model_with_one_more(
-        changed.path(),
-        System::Sqlite,
-        "CREATE TABLE model_more (id BIGINT);\nCREATE TABLE model_tags (id BIGINT);",
-    );
-    let error = ptah()
-        .await
-        .migrate(&test.settings, changed.path())
-        .await
-        .unwrap_err();
-    assert!(error.to_string().contains("model_tags"), "{error}");
-    model_with_one_more(
-        changed.path(),
-        System::Sqlite,
-        "CREATE TABLE model_more (id BIGINT);",
-    );
-    let outcome = ptah()
-        .await
-        .migrate(&test.settings, changed.path())
-        .await
-        .unwrap();
-    assert_eq!(outcome, Outcome::Applied);
-}
-
-#[tokio::test]
 async fn a_file_name_with_special_characters_is_the_one_that_ptah_changes() {
     let test = TestDatabase::create(System::Sqlite).await;
     let directory = test.directory.path().join("my docs?#%41&=ä");
@@ -342,6 +494,33 @@ async fn a_file_name_with_special_characters_is_the_one_that_ptah_changes() {
     };
     prepare(&settings, &ptah().await, "1.0.0").await.unwrap();
     assert_eq!(fs::read_dir(test.directory.path()).unwrap().count(), 1);
+}
+
+/// The setting for the host can be the directory of a socket.
+#[tokio::test]
+#[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
+async fn postgresql_can_be_behind_a_socket() {
+    let test = TestDatabase::create(System::Postgres).await;
+    let DatabaseSettings::Postgres(server) = &test.settings else {
+        unreachable!()
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let listener = UnixListener::bind(directory.path().join(".s.PGSQL.5432")).unwrap();
+    let address = format!("{}:{}", server.host, server.port);
+    tokio::spawn(async move {
+        loop {
+            let (mut client, _) = listener.accept().await.unwrap();
+            let mut server = TcpStream::connect(&address).await.unwrap();
+            tokio::spawn(async move { copy_bidirectional(&mut client, &mut server).await });
+        }
+    });
+    let settings = DatabaseSettings::Postgres(ServerSettings {
+        host: directory.path().to_str().unwrap().into(),
+        port: 5432,
+        ..server.clone()
+    });
+    let database = prepare(&settings, &ptah().await, "1.0.0").await.unwrap();
+    assert!(installation(&database).await.unwrap().is_some());
 }
 
 #[cfg(unix)]

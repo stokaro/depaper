@@ -1,6 +1,7 @@
 CREATE TABLE IF NOT EXISTS `model_correspondents` (
   `id` BIGINT PRIMARY KEY AUTO_INCREMENT,
-  `name` VARCHAR(128) NOT NULL
+  `name` VARCHAR(128) NOT NULL,
+  `name_sort` VARCHAR(255) COLLATE utf8mb4_nopad_bin NOT NULL
 ) ENGINE=InnoDB CHARSET=utf8mb4 COLLATE=utf8mb4_nopad_bin;
 CREATE TABLE IF NOT EXISTS `model_groups` (
   `id` BIGINT PRIMARY KEY AUTO_INCREMENT,
@@ -59,6 +60,7 @@ CREATE TABLE IF NOT EXISTS `model_user_groups` (
   `group_id` BIGINT NOT NULL,
   PRIMARY KEY (`user_id`, `group_id`)
 ) ENGINE=InnoDB CHARSET=utf8mb4 COLLATE=utf8mb4_nopad_bin;
+CREATE INDEX IF NOT EXISTS `model_correspondents_sort` ON `model_correspondents` (`name_sort`, `id`);
 CREATE INDEX IF NOT EXISTS `model_document_group_grants_group` ON `model_document_group_grants` (`group_id`, `document_id`);
 CREATE INDEX IF NOT EXISTS `model_document_tags_tag` ON `model_document_tags` (`tag_id`, `document_id`);
 CREATE INDEX IF NOT EXISTS `model_document_user_grants_user` ON `model_document_user_grants` (`user_id`, `document_id`);

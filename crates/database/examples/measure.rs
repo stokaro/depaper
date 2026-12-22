@@ -45,6 +45,7 @@ enum ModelUserGroups {
 enum ModelCorrespondents {
     Table,
     Name,
+    NameSort,
 }
 
 #[derive(Clone, Copy, Iden)]
@@ -171,6 +172,18 @@ async fn main() {
                 }
             }
         }
+    }
+
+    // A client can name every document in one request.
+    let ids: Vec<i64> = (1..=documents).collect();
+    let id = Expr::col((ModelDocuments::Table, ModelDocuments::Id));
+    for (part, statement) in list_queries(system.id_in_set(id, &ids)) {
+        let (rows, median, slowest) = measure(&mut connection, &statement).await;
+        println!(
+            "| set of {documents} IDs, {part} | superuser | none | {rows} | {:.1} ms | {:.1} ms |",
+            milliseconds(median),
+            milliseconds(slowest),
+        );
     }
 
     let condition = Expr::col(ModelDocuments::DeletedAt)
@@ -348,11 +361,16 @@ async fn fill(database: &Database, documents: i64) {
         named(GROUPS, "group"),
     )
     .await;
-    let correspondents = named(CORRESPONDENTS, "correspondent");
+    let correspondents = (1..=CORRESPONDENTS).map(|number| {
+        vec![
+            format!("Correspondent {number}").into(),
+            format!("correspondent {number}").into(),
+        ]
+    });
     insert(
         database,
         ModelCorrespondents::Table,
-        [ModelCorrespondents::Name],
+        [ModelCorrespondents::Name, ModelCorrespondents::NameSort],
         correspondents,
     )
     .await;

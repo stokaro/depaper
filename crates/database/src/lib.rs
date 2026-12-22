@@ -6,6 +6,8 @@
 
 mod connection;
 mod error;
+mod file_identity;
+mod id_set;
 mod installation;
 mod migration;
 mod ptah;

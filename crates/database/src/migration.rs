@@ -19,11 +19,12 @@ pub async fn prepare(
 ) -> Result<Database, Error> {
     // Even the first connection needs the lock: SQLite does not wait when two
     // processes create the same file.
-    let _lock = SetupLock::acquire(settings).await?;
+    let mut lock = SetupLock::acquire(settings).await?;
     let database = Database::connect(settings).await?;
     let directory = unpack(settings.system()).map_err(Error::UnpackMigrations)?;
     let outcome = ptah.migrate(settings, directory.path()).await?;
     tracing::info!(system = %settings.system(), ?outcome, "the database schema is ready");
+    lock.check().await?;
     installation::register(&database, version).await?;
     Ok(database)
 }

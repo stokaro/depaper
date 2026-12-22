@@ -1,3 +1,4 @@
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 use std::{fmt, io};
 
@@ -13,6 +14,7 @@ use sqlx::{
     AssertSqlSafe, Connection as _, FromRow, MySql, MySqlPool, PgPool, Postgres, Sqlite, SqlitePool,
 };
 
+use crate::file_identity::FileIdentity;
 use crate::{DatabaseSettings, Error, ServerSettings};
 
 /// The most connections that one process opens.
@@ -75,9 +77,16 @@ pub struct Database(Pool);
 
 #[derive(Clone, Debug)]
 enum Pool {
-    Sqlite(SqlitePool),
+    Sqlite(SqlitePool, SqliteFile),
     Postgres(PgPool),
     MariaDb(MySqlPool),
+}
+
+/// The file that the connections have open.
+#[derive(Clone, Debug)]
+struct SqliteFile {
+    path: PathBuf,
+    identity: FileIdentity,
 }
 
 /// One connection from the pool. Functions that query the database take
@@ -136,8 +145,15 @@ impl Database {
                     .await?
                     .close()
                     .await?;
+                let identity = FileIdentity::at(file)
+                    .await
+                    .map_err(|source| sqlite_file_gone(file, Some(source)))?;
+                let path = file.clone();
                 Ok(Self(Pool::Sqlite(
-                    pool_options().connect_lazy_with(options),
+                    // When the file is removed later, a new and empty one must
+                    // not take its place.
+                    pool_options().connect_lazy_with(options.create_if_missing(false)),
+                    SqliteFile { path, identity },
                 )))
             }
             DatabaseSettings::Postgres(server) => {
@@ -182,7 +198,7 @@ impl Database {
 
     pub fn system(&self) -> System {
         match self.0 {
-            Pool::Sqlite(_) => System::Sqlite,
+            Pool::Sqlite(..) => System::Sqlite,
             Pool::Postgres(_) => System::Postgres,
             Pool::MariaDb(_) => System::MariaDb,
         }
@@ -190,7 +206,7 @@ impl Database {
 
     pub async fn connection(&self) -> Result<Connection, Error> {
         Ok(Connection(match &self.0 {
-            Pool::Sqlite(pool) => Link::Sqlite(Held::Plain(pool.acquire().await?)),
+            Pool::Sqlite(pool, _) => Link::Sqlite(Held::Plain(pool.acquire().await?)),
             Pool::Postgres(pool) => Link::Postgres(Held::Plain(pool.acquire().await?)),
             Pool::MariaDb(pool) => Link::MariaDb(Held::Plain(pool.acquire().await?)),
         }))
@@ -201,7 +217,7 @@ impl Database {
             // SQLite has one writer at a time. A transaction that starts as a
             // reader and writes later fails at once when another writer was
             // faster. One that starts as a writer waits for its turn.
-            Pool::Sqlite(pool) => {
+            Pool::Sqlite(pool, _) => {
                 Link::Sqlite(Held::Transaction(pool.begin_with("BEGIN IMMEDIATE").await?))
             }
             Pool::Postgres(pool) => Link::Postgres(Held::Transaction(pool.begin().await?)),
@@ -211,6 +227,14 @@ impl Database {
 
     /// Asks the database for an answer, without reading any table.
     pub async fn ping(&self) -> Result<(), Error> {
+        // SQLite goes on with an open file that has no name anymore. What it
+        // writes there is lost at the end of the process.
+        if let Pool::Sqlite(_, SqliteFile { path, identity }) = &self.0 {
+            match FileIdentity::at(path).await {
+                Ok(found) if found == *identity => {}
+                other => return Err(sqlite_file_gone(path, other.err())),
+            }
+        }
         let mut connection = self.connection().await?;
         match &mut connection.0 {
             Link::Sqlite(held) => held.raw().ping().await?,
@@ -223,10 +247,17 @@ impl Database {
     /// Waits until all connections are back in the pool, and closes them.
     pub async fn close(&self) {
         match &self.0 {
-            Pool::Sqlite(pool) => pool.close().await,
+            Pool::Sqlite(pool, _) => pool.close().await,
             Pool::Postgres(pool) => pool.close().await,
             Pool::MariaDb(pool) => pool.close().await,
         }
+    }
+}
+
+fn sqlite_file_gone(path: &Path, source: Option<io::Error>) -> Error {
+    Error::SqliteFileGone {
+        path: path.into(),
+        source,
     }
 }
 
@@ -292,6 +323,14 @@ macro_rules! run {
 }
 
 impl Connection {
+    pub fn system(&self) -> System {
+        match self.0 {
+            Link::Sqlite(_) => System::Sqlite,
+            Link::Postgres(_) => System::Postgres,
+            Link::MariaDb(_) => System::MariaDb,
+        }
+    }
+
     pub async fn fetch_all<T: Record>(
         &mut self,
         statement: &impl SqlxBinder,
@@ -338,14 +377,23 @@ impl Connection {
     }
 
     /// Adds one row to a table that numbers its rows in the column `id`, and
-    /// returns the new number.
+    /// returns the new number. A row that `ON CONFLICT DO NOTHING` skips has no
+    /// number, and the result is the error `RowNotFound`.
+    ///
+    /// Do not use it with `ON CONFLICT DO UPDATE`: MariaDB returns no number for
+    /// a row that has the new values already. Use `execute` and then read the
+    /// row by its unique value. The count of `execute` is no help there, because
+    /// MariaDB counts a changed row twice.
     pub async fn insert(&mut self, statement: &InsertStatement) -> Result<i64, Error> {
         if let Link::MariaDb(held) = &mut self.0 {
             let (sql, values) = statement.build_sqlx(MysqlQueryBuilder);
             let result = sqlx::query_with(AssertSqlSafe(sql), values)
                 .execute(held.raw())
                 .await?;
-            return Ok(result.last_insert_id().cast_signed());
+            return match result.last_insert_id() {
+                0 => Err(sqlx::Error::RowNotFound.into()),
+                id => Ok(id.cast_signed()),
+            };
         }
         let (id,) = self
             .fetch_one(statement.clone().returning_col(Alias::new("id")))
