@@ -44,9 +44,9 @@ Copy `locales/en.ftl` to `locales/<code>.ftl` and translate the texts. `pnpm che
 
 `pnpm build` writes the interface to `dist/`. All addresses in it are relative, so that one build works under each path prefix. The server that delivers the files has these duties, see #23, #31 and #52. `dev/server.ts` does the same for the tests, except for the caching.
 
-- Answer each address of the interface that is no file and does not belong to the API with `index.html`.
+- Answer each address of the interface that is no file and does not belong to the API with `index.html`. A missing file below `assets/` gets the status 404, so that somebody notices it.
 - Replace `<base href="/">` in `index.html` with the path prefix, for example `<base href="/paperless/">`.
-- Put a new random nonce into `<meta property="csp-nonce" content="">` for each answer, and the same nonce into the content security policy. React Aria needs it for one style element. The policy is in `dev/server.ts`.
+- Put a new random nonce into `<meta property="csp-nonce" content="">` for each answer, and the same nonce into the content security policy. React Aria needs it for one style element. The policy is in `dev/server.ts`. It blocks all frames, which #57 changes for the viewer of the browser.
 - Let browsers keep the files below `assets/` for a long time, because their names change with their content. `index.html` must be checked each time.
 
 `dist/licenses/` has the license texts of everything that is part of the build. It must stay in each package of Depaper.

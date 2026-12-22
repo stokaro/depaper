@@ -48,7 +48,7 @@ The interface is one application in TypeScript that runs in the browser and uses
 | Need | Carried by | State |
 | --- | --- | --- |
 | Bookmarked addresses, path prefix (#52) | React Router with the prefix from `<base href>` | in the prototype |
-| Document list as table and cards (#53) | table and list of React Aria, only visible rows are in the page | table and phone list in the prototype |
+| Document list as table and cards (#53) | table and list of React Aria, only visible rows are in the page | table and phone list in the prototype. It picks the form by the width of the window. This is a placeholder: #53 lets the user pick one of three forms at every width. |
 | Filters (#54) | choices with search, state in the address | sort order in the prototype |
 | Upload by dropping files (#55) | drop zone and file button of React Aria | planned |
 | Document page with fields (#56) | form that sends only changed fields and keeps entries after an error | in the prototype |
@@ -64,9 +64,10 @@ It is the start of the real interface. It shows a list of 10,000 synthetic docum
 
 | Check | Result |
 | --- | --- |
-| Browser tests in Chromium, Firefox and WebKit, and in a phone window of WebKit | 102 passed |
+| Browser tests in Chromium, Firefox and WebKit, and in a phone window of WebKit | 123 passed |
 | WCAG 2.2 check of the list, the form, the preview, an open choice and an open calendar, each light and dark, at 1440 and 390 pixels | no violation |
 | Keyboard only: skip link, list, open a document, change a field, save | passed in the three browsers |
+| Document page and list at 768, 1023 and 1024 pixels | nothing wider than the window, the preview at least 400 pixels wide |
 | From right to left, at 1440 and 390 pixels | mirrored, nothing wider than the window |
 | Browsers from the end of 2024: Chromium 131, Firefox 132, WebKit 18.2 | list, form, preview and search work, checked once by hand with a script |
 
@@ -84,7 +85,7 @@ Firefox was several times slower than Chromium on the same laptop, also with a p
 | End key, until the last row is visible | 113 ms | 527 ms | 194 ms |
 | Table rows in the page | 34 | 34 | 17 |
 
-The finished files are 6.9 MB, and about half of them are fonts, character tables and decoders that PDF.js loads only for documents that need them. The list needs about 0.2 MB of compressed scripts, the preview about 0.6 MB more.
+The finished files are 6.4 MB, and about half of them are fonts, character tables and decoders that PDF.js loads only for documents that need them. The list needs about 0.2 MB of compressed scripts, the preview about 0.6 MB more.
 
 ## Consequences
 

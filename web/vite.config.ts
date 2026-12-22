@@ -8,6 +8,9 @@ import { createTestLanguages } from './dev/test-languages.ts';
 
 const packages = join(import.meta.dirname, 'node_modules');
 
+/** The version is in the path, because browsers keep the files below assets/ for a year. */
+const pdfVersion = JSON.parse(readFileSync(join(packages, 'pdfjs-dist/package.json'), 'utf8')).version;
+
 /** Character maps, fonts, decoders and signs of notes that PDF.js loads by name while it shows a file. */
 function pdfFiles(): Plugin {
   const source = join(packages, 'pdfjs-dist');
@@ -31,14 +34,14 @@ function pdfFiles(): Plugin {
         for (const file of filesOf(folder)) {
           this.emitFile({
             type: 'asset',
-            fileName: `assets/pdf/${folder}/${file}`,
+            fileName: `assets/pdf/${pdfVersion}/${folder}/${file}`,
             source: readFileSync(join(source, path, file)),
           });
         }
       }
     },
     configureServer(server) {
-      server.middlewares.use('/assets/pdf/', (request, response, next) => {
+      server.middlewares.use(`/assets/pdf/${pdfVersion}/`, (request, response, next) => {
         const [folder = '', file = ''] = (request.url ?? '').slice(1).split('/');
         const path = folders[folder];
         if (!path || !filesOf(folder).includes(file)) return next();

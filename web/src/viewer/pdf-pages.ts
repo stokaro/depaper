@@ -4,7 +4,7 @@
  */
 
 // The normal build of PDF.js needs a browser from the last months. This one works in older browsers too.
-import { AnnotationMode, GlobalWorkerOptions, getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { AnnotationMode, GlobalWorkerOptions, getDocument, version } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerAddress from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import {
   EventBus,
@@ -52,7 +52,7 @@ const noTexts = {
 };
 
 export function openPdf({ container, address, pageName, onChange, onFailure }: Options): PdfPages {
-  const files = new URL('assets/pdf/', document.baseURI).href;
+  const files = new URL(`assets/pdf/${version}/`, document.baseURI).href;
   const closing = new AbortController();
   const eventBus = new EventBus();
   const linkService = new PDFLinkService({
