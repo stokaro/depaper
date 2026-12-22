@@ -13,9 +13,10 @@ use lopdf::{Dictionary, Document, Object, ObjectId, Stream};
 
 use crate::archive::Part;
 use crate::fonts::{self, FontCheck};
+use crate::syntax;
 
 /// The entries of fonts, pictures, colors, shadings and functions that are
-/// copied. All others are left out: they do not change how a page looks.
+/// copied.
 const KNOWN_ENTRIES: &[&str] = &[
     "Type",
     "Subtype",
@@ -130,6 +131,134 @@ const KNOWN_ENTRIES: &[&str] = &[
     "Differences",
 ];
 
+/// Entries of the same objects that are left out. They do not change how a page
+/// looks. Any other entry is a reason for a picture.
+const ENTRIES_WITHOUT_EFFECT: &[&str] = &[
+    "AF",
+    "Alternate",
+    "Alternates",
+    "AntiAlias",
+    "CharSet",
+    "CIDSet",
+    "CMapName",
+    "DL",
+    "ID",
+    "Interpolate",
+    "Lang",
+    "LastModified",
+    "Length2",
+    "Length3",
+    "Measure",
+    "Metadata",
+    "Name",
+    "PieceInfo",
+    "PtData",
+    "StructParent",
+    "Style",
+];
+
+/// What a page, a picture and a form can have. The first list is used here or
+/// copied. The second one has no influence on the look of the page. An entry
+/// that is in neither list is a reason for a picture, so that nothing is left
+/// out silently. Viewers ignore names with a private prefix.
+const PAGE: [&[&str]; 2] = [
+    &[
+        "Type",
+        "Parent",
+        "Resources",
+        "MediaBox",
+        "CropBox",
+        "Rotate",
+        "Contents",
+        "Annots",
+        "Group",
+    ],
+    &[
+        "ProcSet",
+        "BleedBox",
+        "TrimBox",
+        "ArtBox",
+        "BoxColorInfo",
+        "LastModified",
+        "Metadata",
+        "PieceInfo",
+        "StructParents",
+        "Thumb",
+        "B",
+        "Tabs",
+        "ID",
+        "PZ",
+        "Dur",
+        "Trans",
+        "AA",
+        "PresSteps",
+        "TemplateInstantiated",
+        "SeparationInfo",
+        "AF",
+        "VP",
+        "DPart",
+    ],
+];
+const IMAGE: [&[&str]; 2] = [
+    &[
+        "Type",
+        "Subtype",
+        "Length",
+        "Filter",
+        "DecodeParms",
+        "Width",
+        "Height",
+        "ColorSpace",
+        "BitsPerComponent",
+        "Intent",
+        "ImageMask",
+        "Mask",
+        "SMask",
+        "Matte",
+        "Decode",
+    ],
+    &[
+        "Name",
+        "DL",
+        "StructParent",
+        "ID",
+        "Metadata",
+        "Interpolate",
+        "Alternates",
+        "AF",
+        "Measure",
+        "PtData",
+        "LastModified",
+        "PieceInfo",
+    ],
+];
+const FORM: [&[&str]; 2] = [
+    &[
+        "Type",
+        "Subtype",
+        "Length",
+        "Filter",
+        "DecodeParms",
+        "BBox",
+        "Matrix",
+        "Resources",
+        "Group",
+    ],
+    &[
+        "FormType",
+        "Name",
+        "DL",
+        "Metadata",
+        "PieceInfo",
+        "LastModified",
+        "StructParent",
+        "StructParents",
+        "AF",
+        "Measure",
+        "PtData",
+    ],
+];
+
 type Reason = String;
 type Checked<T> = std::result::Result<T, Reason>;
 
@@ -150,6 +279,8 @@ pub struct Keeper<'a> {
 pub struct KeptPage {
     pub content: Vec<u8>,
     pub resources: Dictionary,
+    /// How transparent parts are mixed.
+    pub group: Option<Dictionary>,
     /// The page had invisible text, which is not copied.
     pub had_invisible_text: bool,
 }
@@ -174,6 +305,11 @@ impl<'a> Keeper<'a> {
     }
 
     pub fn page(&mut self, page: ObjectId, target: &mut Document) -> Checked<KeptPage> {
+        let entries = self
+            .source
+            .get_dictionary(page)
+            .map_err(|_| "a page is damaged")?;
+        only_known(entries, &PAGE, "a page")?;
         let content = self
             .source
             .get_page_content_with_limit(page, LARGEST_CONTENT)
@@ -184,9 +320,14 @@ impl<'a> Keeper<'a> {
         };
         let mut invisible = false;
         let (content, resources) = self.content(&content, &resources, target, 0, &mut invisible)?;
+        let group = match entries.get(b"Group") {
+            Ok(group) if self.part.allows_transparency() => Some(self.group(group, target)?),
+            _ => None,
+        };
         Ok(KeptPage {
             content,
             resources,
+            group,
             had_invisible_text: invisible,
         })
     }
@@ -223,12 +364,18 @@ impl<'a> Keeper<'a> {
         if depth > DEEPEST_FORM {
             return Err("its forms are nested too deeply".into());
         }
+        let complete = syntax::operations(data)?;
         let content = Content::decode(data).map_err(|_| "its content is damaged")?;
+        if content.operations.len() != complete {
+            return Err("its content has an error".into());
+        }
         let mut used = Used::default();
         let mut kept = Vec::with_capacity(content.operations.len());
         let mut state = TextState::default();
         let mut saved = Vec::new();
-        for operation in content.operations {
+        // For each open mark: whether it is copied.
+        let mut marks = Vec::new();
+        for mut operation in content.operations {
             for operand in &operation.operands {
                 self.limits(operand)?;
             }
@@ -240,24 +387,47 @@ impl<'a> Keeper<'a> {
                     }
                 }
                 "Q" => state = saved.pop().ok_or("its graphics states are not balanced")?,
-                "BDC" | "BMC" | "EMC" | "MP" | "DP" => {
-                    let layer = operation.operands.first();
-                    if layer.is_some_and(|tag| tag.as_name().is_ok_and(|name| name == b"OC")) {
-                        return Err("it has layers that can be switched off".into());
+                "BDC" | "BMC" => {
+                    let text = self.spoken_text(&operation, resources)?;
+                    let text = text.filter(|_| state.mode != 3);
+                    marks.push(text.is_some());
+                    match text {
+                        Some(text) => operation.operands = vec!["Span".into(), text.into()],
+                        None => continue,
                     }
-                    // The other marks belong to a structure that is not copied.
-                    continue;
                 }
+                "EMC" => {
+                    if !marks.pop().ok_or("its marks are not balanced")? {
+                        continue;
+                    }
+                }
+                // These marks belong to a structure that is not copied.
+                "MP" | "DP" => continue,
                 _ => self.operation(&operation, resources, &mut used, &mut state)?,
             }
             if state.hidden_now {
+                // The next line begins also when its text is not copied.
                 state.hidden_now = false;
+                let operands = std::mem::take(&mut operation.operands);
+                if operation.operator == "\"" {
+                    let mut operands = operands.into_iter();
+                    for spacing in ["Tw", "Tc"] {
+                        let value = operands.next().ok_or("its content is damaged")?;
+                        kept.push(Operation::new(spacing, vec![value]));
+                    }
+                }
+                if matches!(operation.operator.as_str(), "'" | "\"") {
+                    kept.push(Operation::new("T*", vec![]));
+                }
                 continue;
             }
             kept.push(operation);
         }
         if !saved.is_empty() {
             return Err("its graphics states are not balanced".into());
+        }
+        if !marks.is_empty() {
+            return Err("its marks are not balanced".into());
         }
         // A font that only invisible text used is not copied.
         kept.retain(|operation| {
@@ -293,9 +463,9 @@ impl<'a> Keeper<'a> {
         };
         match operation.operator.as_str() {
             "cm" | "w" | "J" | "j" | "M" | "d" | "i" | "m" | "l" | "c" | "v" | "y" | "h" | "re"
-            | "S" | "s" | "f" | "F" | "f*" | "B" | "B*" | "b" | "b*" | "n" | "W" | "W*" | "BT"
-            | "ET" | "Tc" | "Tw" | "Tz" | "TL" | "Ts" | "Td" | "TD" | "Tm" | "T*" | "g" | "G"
-            | "rg" | "RG" | "sc" | "SC" => {}
+            | "S" | "s" | "f" | "F" | "f*" | "B" | "B*" | "b" | "b*" | "n" | "W" | "W*" | "ET"
+            | "Tc" | "Tw" | "Tz" | "TL" | "Ts" | "g" | "G" | "rg" | "RG" | "sc" | "SC" => {}
+            "BT" | "Td" | "TD" | "Tm" | "T*" => state.moved_by_hidden_text = false,
             "ri" => intent(&name(0)?)?,
             "k" | "K" => used.cmyk = true,
             "cs" | "CS" => match name(0)?.as_slice() {
@@ -327,8 +497,12 @@ impl<'a> Keeper<'a> {
             "Tj" | "'" | "\"" | "TJ" if state.mode == 3 => {
                 used.invisible_text = true;
                 state.hidden_now = true;
+                state.moved_by_hidden_text = true;
             }
             "Tj" | "'" | "\"" => {
+                if operation.operator != "Tj" {
+                    state.moved_by_hidden_text = false;
+                }
                 let text = operands.last().and_then(|text| text.as_str().ok());
                 self.text(text.ok_or("its content is damaged")?, state, used)?;
             }
@@ -346,6 +520,9 @@ impl<'a> Keeper<'a> {
     }
 
     fn text(&mut self, text: &[u8], state: &TextState, used: &mut Used) -> Checked<()> {
+        if state.moved_by_hidden_text {
+            return Err("the place of its text depends on invisible text".into());
+        }
         let (name, id) = state.font.as_ref().ok_or("it has text without a font")?;
         if !self.fonts.contains_key(id) {
             let check = FontCheck::new(self.source, *id);
@@ -393,7 +570,9 @@ impl<'a> Keeper<'a> {
                     self.graphics_state(entry)?;
                     self.copy(entry, target)?
                 }
-                "XObject" => self.x_object(entry, target, depth, &mut cmyk, invisible)?,
+                "XObject" => {
+                    self.x_object(entry, resources, target, depth, &mut cmyk, invisible)?
+                }
                 "Shading" => {
                     let shading = self.resolve(entry)?;
                     let dictionary = shading
@@ -419,6 +598,26 @@ impl<'a> Keeper<'a> {
             entries
                 .map_err(|error| error.to_string())?
                 .set(name.clone(), copy);
+        }
+        // A page can say what its simple colors mean.
+        if let Ok(spaces) = resources.get(b"ColorSpace") {
+            let spaces = self.dictionary(spaces)?.clone();
+            for name in ["DefaultGray", "DefaultRGB", "DefaultCMYK"] {
+                let Ok(space) = spaces.get(name.as_bytes()) else {
+                    continue;
+                };
+                if self.resolve(space)?.as_name().is_ok() {
+                    continue;
+                }
+                self.color_space(space, &mut false)?;
+                if !result.has(b"ColorSpace") {
+                    result.set("ColorSpace", Dictionary::new());
+                }
+                let copy = self.copy(space, target)?;
+                let spaces = result.get_mut(b"ColorSpace").and_then(Object::as_dict_mut);
+                spaces.map_err(|error| error.to_string())?.set(name, copy);
+                cmyk &= name != "DefaultCMYK";
+            }
         }
         if cmyk {
             // The colors stay as they are, and the profile says what they mean.
@@ -447,6 +646,7 @@ impl<'a> Keeper<'a> {
     fn x_object(
         &mut self,
         object: &Object,
+        outer: &Dictionary,
         target: &mut Document,
         depth: usize,
         cmyk: &mut bool,
@@ -458,20 +658,20 @@ impl<'a> Keeper<'a> {
             .map_err(|_| "a drawing is damaged")?;
         match stream.dict.get(b"Subtype").and_then(Object::as_name) {
             Ok(b"Image") => {
+                only_known(&stream.dict, &IMAGE, "a picture")?;
                 self.image(stream, cmyk)?;
                 self.copy(object, target)
             }
             Ok(b"Form") => {
                 let form = stream.clone();
-                if form.dict.has(b"Ref") || form.dict.has(b"PS") || form.dict.has(b"OC") {
-                    return Err("it has a form that PDF/A does not allow".into());
-                }
+                only_known(&form.dict, &FORM, "a drawing")?;
                 let data = form
                     .decompressed_content_with_limit(LARGEST_CONTENT)
                     .map_err(|_| "a form is damaged")?;
                 let resources = match form.dict.get(b"Resources") {
                     Ok(resources) => self.dictionary(resources)?.clone(),
-                    Err(_) => return Err("a form has no resources".into()),
+                    // An old way to say that it uses those of its page.
+                    Err(_) => outer.clone(),
                 };
                 let (data, resources) =
                     self.content(&data, &resources, target, depth + 1, invisible)?;
@@ -486,7 +686,7 @@ impl<'a> Keeper<'a> {
                 if let (Ok(group), true) =
                     (form.dict.get(b"Group"), self.part.allows_transparency())
                 {
-                    dictionary.set("Group", self.group(group)?);
+                    dictionary.set("Group", self.group(group, target)?);
                 }
                 dictionary.set("Resources", resources);
                 Ok(target.add_object(Stream::new(dictionary, data)).into())
@@ -495,18 +695,53 @@ impl<'a> Keeper<'a> {
         }
     }
 
-    /// Only the two flags of a transparency group are copied. Its colors are
-    /// those of the output intent.
-    fn group(&self, group: &Object) -> Checked<Dictionary> {
-        let group = self.dictionary(group)?;
+    fn group(&mut self, group: &Object, target: &mut Document) -> Checked<Dictionary> {
+        let group = self.dictionary(group)?.clone();
         let mut copy = Dictionary::new();
         copy.set("S", "Transparency");
+        if let Ok(space) = group.get(b"CS") {
+            let mut cmyk = false;
+            self.color_space(space, &mut cmyk)?;
+            let space = if cmyk {
+                Object::Array(vec!["ICCBased".into(), self.cmyk_profile(target).into()])
+            } else {
+                self.copy(space, target)?
+            };
+            copy.set("CS", space);
+        }
         for flag in ["I", "K"] {
             if let Ok(value) = group.get(flag.as_bytes()).and_then(Object::as_bool) {
                 copy.set(flag, value);
             }
         }
         Ok(copy)
+    }
+
+    /// The text that a mark gives for reading and searching, instead of the
+    /// letters that are drawn. All other marks belong to a structure that is
+    /// not copied.
+    fn spoken_text(&self, mark: &Operation, resources: &Dictionary) -> Checked<Option<Dictionary>> {
+        let is_layer = |tag: &Object| tag.as_name().is_ok_and(|name| name == b"OC");
+        if mark.operands.first().is_some_and(is_layer) {
+            return Err("it has layers that can be switched off".into());
+        }
+        let entries = match mark.operands.get(1) {
+            Some(Object::Dictionary(entries)) => entries,
+            Some(Object::Name(name)) => {
+                let lists = resources.get(b"Properties");
+                let lists = self.dictionary(lists.map_err(|_| "a mark is damaged")?)?;
+                self.dictionary(lists.get(name).map_err(|_| "a mark is damaged")?)?
+            }
+            _ => return Ok(None),
+        };
+        let Ok(text) = entries.get(b"ActualText") else {
+            return Ok(None);
+        };
+        let text = self.resolve(text)?.clone();
+        self.limits(&text)?;
+        let mut copy = Dictionary::new();
+        copy.set("ActualText", text);
+        Ok(Some(copy))
     }
 
     fn image(&self, image: &Stream, cmyk: &mut bool) -> Checked<()> {
@@ -743,6 +978,11 @@ impl<'a> Keeper<'a> {
                 copy.set(key.clone(), self.copy(value, target)?);
             }
         }
+        only_known(
+            dictionary,
+            &[KNOWN_ENTRIES, ENTRIES_WITHOUT_EFFECT],
+            "an object",
+        )?;
         Ok(copy)
     }
 }
@@ -753,6 +993,20 @@ struct TextState {
     mode: i64,
     /// The current operation shows invisible text.
     hidden_now: bool,
+    /// Text that comes next would stand at another place without it.
+    moved_by_hidden_text: bool,
+}
+
+fn only_known(entries: &Dictionary, known: &[&[&str]; 2], what: &str) -> Checked<()> {
+    for (key, _) in entries {
+        let is_private = key.iter().any(|byte| b".:_".contains(byte));
+        let is_known = |list: &&[&str]| list.iter().any(|name| name.as_bytes() == key);
+        if !is_private && !known.iter().any(is_known) {
+            let key = String::from_utf8_lossy(key);
+            return Err(format!("{what} has the entry {key}"));
+        }
+    }
+    Ok(())
 }
 
 fn is_allowed_name(name: &[u8]) -> bool {

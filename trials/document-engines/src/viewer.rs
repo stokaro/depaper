@@ -8,8 +8,14 @@ use std::path::Path;
 use pdfium_render::prelude::*;
 
 use crate::geometry::{Frame, POINTS_PER_INCH, Word};
+use crate::order::{self, Letter};
 use crate::picture::Picture;
 use crate::{Result, fail};
+
+/// Limits for the picture of a page. An A2 page has 35 million pixels with
+/// 300 dpi. No format for pictures is safe above 32,000 pixels for a side.
+const MOST_PIXELS: f32 = 36e6;
+const LONGEST_SIDE: f32 = 32_000.0;
 
 pub struct Viewer(Pdfium);
 
@@ -56,18 +62,39 @@ impl OpenFile<'_> {
         })
     }
 
+    /// The resolution that a picture of this page can have at most.
+    pub fn highest_resolution(&self, page: usize) -> Result<f32> {
+        let (width, height) = self.size(page)?;
+        let by_area = (MOST_PIXELS / (width * height)).sqrt();
+        let by_side = LONGEST_SIDE / width.max(height);
+        Ok(by_area.min(by_side) * POINTS_PER_INCH)
+    }
+
+    /// Draws the page as a viewer shows it on the screen.
     pub fn render(&self, page: usize, dpi: f32) -> Result<Picture> {
+        self.render_turned(page, dpi, 0)
+    }
+
+    /// `back` is a turn against the clock, in degrees.
+    pub fn render_turned(&self, page: usize, dpi: f32, back: i64) -> Result<Picture> {
         let page = self.0.pages().get(page as PdfPageIndex)?;
+        let rotation = match back.rem_euclid(360) {
+            90 => PdfPageRenderRotation::Degrees270,
+            180 => PdfPageRenderRotation::Degrees180,
+            270 => PdfPageRenderRotation::Degrees90,
+            _ => PdfPageRenderRotation::None,
+        };
         let settings = PdfRenderConfig::new()
             .scale_page_by_factor(dpi / POINTS_PER_INCH)
+            .rotate(rotation, true)
             .set_clear_color(PdfColor::WHITE);
         let image = page.render_with_config(&settings)?;
         let (width, height) = (image.width() as u32, image.height() as u32);
-        let pixels: Vec<u8> = image
-            .as_rgba_bytes()
-            .chunks_exact(4)
-            .flat_map(|pixel| [pixel[0], pixel[1], pixel[2]])
-            .collect();
+        let bytes = image.as_rgba_bytes();
+        let (colors, _) = bytes.as_chunks::<4>();
+        let colors = colors.iter();
+        let pixels = colors.flat_map(|[red, green, blue, _]| [*red, *green, *blue]);
+        let pixels = pixels.collect();
         Picture::from_rgb(width, height, dpi, pixels)
             .ok_or_else(|| fail("PDFium returned a picture of the wrong size"))
     }
@@ -91,57 +118,87 @@ impl OpenFile<'_> {
         Ok(best)
     }
 
-    pub fn text(&self, page: usize) -> Result<String> {
-        let page = self.0.pages().get(page as PdfPageIndex)?;
-        Ok(page.text()?.all().replace("\r\n", "\n"))
+    /// The text of the page in reading order.
+    pub fn text(&self, page: usize, frame: Frame) -> Result<String> {
+        let lines = self.lines(page, frame)?;
+        let lines = lines.iter().map(|line| {
+            let words = line.iter().map(|word| string(word));
+            words.collect::<Vec<_>>().join(" ")
+        });
+        Ok(lines.collect::<Vec<_>>().join("\n"))
     }
 
     /// The words of a page with their places on the upright page.
     /// `invisible` selects the text of an earlier text recognition.
     pub fn words(&self, page: usize, frame: Frame, invisible: Option<bool>) -> Result<Vec<Word>> {
+        let is_wanted = |letter: &Letter| invisible.is_none_or(|wanted| letter.hidden == wanted);
+        let mut words = self.lines(page, frame)?.concat();
+        for word in &mut words {
+            word.retain(is_wanted);
+        }
+        words.retain(|word| !word.is_empty());
+        let words = words.iter().map(|word| {
+            let least = |value: fn(&Letter) -> f32| {
+                let values = word.iter().map(value);
+                values.fold(f32::INFINITY, f32::min)
+            };
+            Word {
+                text: string(word),
+                left: least(|letter| letter.left),
+                top: least(|letter| letter.top),
+                right: -least(|letter| -letter.right),
+                bottom: -least(|letter| -letter.bottom),
+            }
+        });
+        Ok(words.collect())
+    }
+
+    /// The letters of each word in each line.
+    fn lines(&self, page: usize, frame: Frame) -> Result<Vec<Vec<Vec<Letter>>>> {
         let page = self.0.pages().get(page as PdfPageIndex)?;
         let text = page.text()?;
-        let mut words: Vec<Word> = Vec::new();
-        let mut open = false;
+        let mut lines = Vec::new();
+        let mut line = Vec::new();
         for letter in text.chars().iter() {
-            let Some(unicode) = letter.unicode_char() else {
-                continue;
-            };
-            if unicode.is_whitespace() || unicode.is_control() {
-                open = false;
-                continue;
-            }
-            if let Some(wanted) = invisible {
-                let hidden = matches!(letter.render_mode(), Ok(PdfPageTextRenderMode::Invisible));
-                if hidden != wanted {
-                    open = false;
+            let unicode = match letter.unicode_char() {
+                // PDFium marks a hyphen at the end of a line this way.
+                Some('\u{2}') => '-',
+                Some('\n') => {
+                    lines.push(order::words(&line));
+                    line.clear();
                     continue;
                 }
-            }
+                Some(unicode) if unicode.is_control() => ' ',
+                Some(unicode) => unicode,
+                None => continue,
+            };
             let bounds = letter.loose_bounds()?;
             let (x1, y1) = frame.to_upright(bounds.left().value, bounds.bottom().value);
             let (x2, y2) = frame.to_upright(bounds.right().value, bounds.top().value);
-            let (left, right) = (x1.min(x2), x1.max(x2));
-            let (top, bottom) = (y1.min(y2), y1.max(y2));
-            match words.last_mut().filter(|_| open) {
-                Some(word) => {
-                    word.text.push(unicode);
-                    word.left = word.left.min(left);
-                    word.right = word.right.max(right);
-                    word.top = word.top.min(top);
-                    word.bottom = word.bottom.max(bottom);
-                }
-                None => words.push(Word {
-                    text: unicode.to_string(),
-                    left,
-                    top,
-                    right,
-                    bottom,
-                }),
+            let (x, y) = letter.origin()?;
+            let (origin, baseline) = frame.to_upright(x.value, y.value);
+            let mut middle = (x1 + x2) / 2.0;
+            if order::is_mark(unicode) {
+                let ink = letter.tight_bounds()?;
+                let (x1, _) = frame.to_upright(ink.left().value, ink.bottom().value);
+                let (x2, _) = frame.to_upright(ink.right().value, ink.top().value);
+                middle = (x1 + x2) / 2.0;
             }
-            open = true;
+            line.push(Letter {
+                unicode,
+                left: x1.min(x2),
+                top: y1.min(y2),
+                right: x1.max(x2),
+                bottom: y1.max(y2),
+                origin,
+                baseline,
+                size: letter.scaled_font_size().value,
+                middle,
+                hidden: matches!(letter.render_mode(), Ok(PdfPageTextRenderMode::Invisible)),
+            });
         }
-        Ok(words)
+        lines.push(order::words(&line));
+        Ok(lines)
     }
 
     pub fn bookmarks(&self) -> usize {
@@ -150,6 +207,10 @@ impl OpenFile<'_> {
 
     pub fn links(&self) -> usize {
         let pages = self.0.pages();
-        pages.iter().map(|page| page.links().len() as usize).sum()
+        pages.iter().map(|page| page.links().len()).sum()
     }
+}
+
+fn string(word: &[Letter]) -> String {
+    word.iter().map(|letter| letter.unicode).collect()
 }

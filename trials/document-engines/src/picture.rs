@@ -28,13 +28,14 @@ pub enum Pixels {
 impl Picture {
     /// Keeps only one channel if the picture has no colors.
     pub fn from_rgb(width: u32, height: u32, dpi: f32, pixels: Vec<u8>) -> Option<Self> {
-        let colorful = pixels
-            .chunks_exact(3)
-            .any(|pixel| pixel[0].abs_diff(pixel[1]) > 2 || pixel[1].abs_diff(pixel[2]) > 2);
+        let (colors, _) = pixels.as_chunks::<3>();
+        let colorful = colors
+            .iter()
+            .any(|[red, green, blue]| red.abs_diff(*green) > 2 || green.abs_diff(*blue) > 2);
         let pixels = if colorful {
             Pixels::Rgb(RgbImage::from_raw(width, height, pixels)?)
         } else {
-            let gray = pixels.chunks_exact(3).map(|pixel| pixel[1]).collect();
+            let gray = colors.iter().map(|[_, green, _]| *green).collect();
             Pixels::Gray(GrayImage::from_raw(width, height, gray)?)
         };
         Some(Self { pixels, dpi })
@@ -63,6 +64,13 @@ impl Picture {
         match &self.pixels {
             Pixels::Gray(image) => image.clone(),
             Pixels::Rgb(image) => image::imageops::grayscale(image),
+        }
+    }
+
+    pub fn rgb(&self) -> RgbImage {
+        match &self.pixels {
+            Pixels::Gray(image) => DynamicImage::from(image.clone()).into_rgb8(),
+            Pixels::Rgb(image) => image.clone(),
         }
     }
 

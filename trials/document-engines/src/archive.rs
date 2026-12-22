@@ -15,6 +15,7 @@ use sha2::{Digest, Sha256};
 
 use crate::geometry::{Frame, Word};
 use crate::keep::KeptPage;
+use crate::order::{as_drawn, runs_from_right};
 use crate::picture::{Picture, Pixels};
 use crate::{Result, fail};
 
@@ -83,24 +84,29 @@ impl Archive {
         content.extend(b"\nQ\n");
         content.extend(self.layer(words, frame.matrix(), frame.size().1)?);
         let crop = [frame.left, frame.bottom, frame.right, frame.top];
-        self.page(
-            content,
-            page.resources,
-            media,
-            crop,
-            frame.turn,
-            !words.is_empty(),
-        )
+        let has_layer = !words.is_empty();
+        let id = self.page(content, page.resources, media, crop, frame.turn, has_layer)?;
+        if let Some(group) = page.group {
+            let page = self.document.get_dictionary_mut(id)?;
+            page.set("Group", group);
+        }
+        Ok(())
     }
 
-    pub fn add_picture(&mut self, picture: &Picture, stream: Stream, words: &[Word]) -> Result<()> {
-        let (width, height) = picture.size_in_points();
+    /// Adds a page that shows only a picture. Its size is in points.
+    pub fn add_picture(
+        &mut self,
+        (width, height): (f32, f32),
+        stream: Stream,
+        words: &[Word],
+    ) -> Result<()> {
         let mut content = format!("q\n{width} 0 0 {height} 0 0 cm\n/Page Do\nQ\n").into_bytes();
         content.extend(self.layer(words, [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], height)?);
         let image = self.document.add_object(stream);
         let resources = dictionary! { "XObject" => dictionary! { "Page" => image } };
         let area = [0.0, 0.0, width, height];
-        self.page(content, resources, area, area, 0, !words.is_empty())
+        self.page(content, resources, area, area, 0, !words.is_empty())?;
+        Ok(())
     }
 
     fn page(
@@ -111,7 +117,7 @@ impl Archive {
         crop: [f32; 4],
         turn: i64,
         has_layer: bool,
-    ) -> Result<()> {
+    ) -> Result<ObjectId> {
         for [left, bottom, right, top] in [media, crop] {
             let sides = [right - left, top - bottom];
             if !sides.iter().all(|side| (3.0..=14400.0).contains(side)) {
@@ -143,8 +149,9 @@ impl Archive {
         if turn != 0 {
             page.set("Rotate", turn);
         }
-        self.pages.push(self.document.add_object(page));
-        Ok(())
+        let page = self.document.add_object(page);
+        self.pages.push(page);
+        Ok(page)
     }
 
     /// The invisible text over the page. Each word is stretched to the width
@@ -160,10 +167,11 @@ impl Archive {
             Operation::new("BT", vec![]),
             Operation::new("Tr", vec![3.into()]),
         ];
-        for (index, word) in words.iter().enumerate() {
+        let words = in_drawing_order(words);
+        for (index, (word, signs)) in words.iter().enumerate() {
             let size = (word.bottom - word.top).max(1.0);
-            let letters = word.text.chars().count() as f32;
-            let stretch = 100.0 * (word.right - word.left) / (letters * size * LETTER_WIDTH);
+            let count = signs.len() as f32;
+            let stretch = 100.0 * (word.right - word.left) / (count * size * LETTER_WIDTH);
             let baseline = height - word.bottom + size * BELOW_THE_LINE;
             operations.extend([
                 Operation::new("Tf", vec!["DepaperLayer".into(), number(size)]),
@@ -175,16 +183,14 @@ impl Archive {
                         .to_vec(),
                 ),
             ]);
-            operations.extend(self.layer_font.show(&word.text));
+            operations.extend(self.layer_font.show(signs));
             // The space reaches to the next word, so that a selection has no gaps.
             let next = words.get(index + 1);
-            let gap = next.map_or(0.0, |next| next.left - word.right);
-            let same_line =
-                next.is_some_and(|next| next.top < word.bottom && next.bottom > word.top);
-            if same_line && gap > 0.0 {
+            let gap = next.map_or(0.0, |(next, _)| next.left - word.right);
+            if next.is_some_and(|(next, _)| share_line(word, next)) && gap > 0.0 {
                 let stretch = 100.0 * gap / (size * LETTER_WIDTH);
                 operations.push(Operation::new("Tz", vec![number(stretch)]));
-                operations.extend(self.layer_font.show(" "));
+                operations.extend(self.layer_font.show(&[" ".into()]));
             }
         }
         operations.push(Operation::new("ET", vec![]));
@@ -447,24 +453,45 @@ fn fax(image: &image::GrayImage) -> Vec<u8> {
 const LETTER_WIDTH: f32 = 0.5;
 const BELOW_THE_LINE: f32 = 0.2;
 
-/// The font of the invisible text. It has one glyph for all letters, and a table
-/// that says which letter each code stands for. The glyph is a line without a
-/// width: it paints nothing, but it has a size. PDFium, and so Chrome, does not
-/// find words that have no size.
+/// The words with their letters, each line from left to right if it has
+/// letters from right to left. Other lines keep their order.
+fn in_drawing_order(words: &[Word]) -> Vec<(&Word, Vec<String>)> {
+    let mut result = Vec::with_capacity(words.len());
+    for line in words.chunk_by(share_line) {
+        let from_right = runs_from_right(line.iter().flat_map(|word| word.text.chars()));
+        let start = result.len();
+        for word in line {
+            result.push((word, as_drawn(&word.text, from_right)));
+        }
+        if from_right {
+            result[start..].sort_by(|(a, _), (b, _)| a.left.total_cmp(&b.left));
+        }
+    }
+    result
+}
+
+fn share_line(a: &Word, b: &Word) -> bool {
+    b.top < a.bottom && b.bottom > a.top
+}
+
+/// The font of the invisible text. It has one glyph for all letters, and a
+/// table that says which letter, with its marks, each code stands for. The
+/// glyph is a line without a width: it paints nothing, but it has a size.
+/// PDFium, and so Chrome, does not find words that have no size.
 struct LayerFont {
     id: ObjectId,
-    codes: BTreeMap<char, u16>,
+    codes: BTreeMap<String, u16>,
 }
 
 impl LayerFont {
     /// The operations that show the text. PDF/A limits the length of a string,
     /// so a text without spaces can need several.
-    fn show(&mut self, text: &str) -> Vec<Operation> {
+    fn show(&mut self, signs: &[String]) -> Vec<Operation> {
         const LONGEST: usize = 10_000;
-        let mut bytes = Vec::with_capacity(text.len() * 2);
-        for letter in text.chars() {
+        let mut bytes = Vec::with_capacity(signs.len() * 2);
+        for sign in signs {
             let next = self.codes.len() as u16 + 1;
-            let code = *self.codes.entry(letter).or_insert(next);
+            let code = *self.codes.entry(sign.clone()).or_insert(next);
             bytes.extend(code.to_be_bytes());
         }
         let parts = bytes.chunks(LONGEST).map(|part| {
@@ -526,7 +553,7 @@ impl LayerFont {
         let mut pairs: Vec<_> = self
             .codes
             .iter()
-            .map(|(letter, code)| (*code, *letter))
+            .map(|(sign, code)| (*code, sign.as_str()))
             .collect();
         pairs.sort_unstable();
         let mut map = String::from(
@@ -537,12 +564,9 @@ impl LayerFont {
         );
         for block in pairs.chunks(100) {
             map += &format!("{} beginbfchar\n", block.len());
-            for (code, letter) in block {
-                let units: String = letter
-                    .encode_utf16(&mut [0; 2])
-                    .iter()
-                    .map(|unit| format!("{unit:04X}"))
-                    .collect();
+            for (code, sign) in block {
+                let units = sign.encode_utf16().map(|unit| format!("{unit:04X}"));
+                let units: String = units.collect();
                 map += &format!("<{code:04X}> <{units}>\n");
             }
             map += "endbfchar\n";

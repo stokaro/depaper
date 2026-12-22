@@ -29,12 +29,11 @@ impl FontCheck {
     pub fn shows(&mut self, text: &[u8]) -> Checked<()> {
         let font = self.0.as_mut().map_err(|reason| reason.clone())?;
         let codes: Vec<u16> = if font.two_bytes {
-            if text.len() % 2 != 0 {
+            let (pairs, []) = text.as_chunks::<2>() else {
                 return Err("its text is damaged".into());
-            }
-            text.chunks_exact(2)
-                .map(|pair| u16::from_be_bytes([pair[0], pair[1]]))
-                .collect()
+            };
+            let codes = pairs.iter().copied();
+            codes.map(u16::from_be_bytes).collect()
         } else {
             text.iter().map(|byte| u16::from(*byte)).collect()
         };
@@ -74,6 +73,7 @@ impl Font {
             .and_then(Object::as_name)
             .unwrap_or_default()
         {
+            b"Type3" => Err("it has a font of the kind Type 3".into()),
             b"Type0" => Self::composite(document, font, &name),
             b"TrueType" => Self::true_type(document, font, &name),
             _ if descriptor_has_file(document, font) => Err(format!(
@@ -157,10 +157,25 @@ impl Font {
                 .find(|t| t.platform_id == platform && t.encoding_id == encoding)
         };
         match (symbolic, encoding) {
-            (false, Some(Object::Name(encoding))) if encoding == b"WinAnsiEncoding" => {
-                let table = table(PlatformId::Windows, 1).ok_or_else(damaged)?;
+            (false, Some(Object::Name(encoding)))
+                if encoding == b"WinAnsiEncoding" || encoding == b"MacRomanEncoding" =>
+            {
+                let letter = if encoding == b"WinAnsiEncoding" {
+                    windows_1252
+                } else {
+                    mac_roman
+                };
+                let unicode = table(PlatformId::Windows, 1);
+                let mac = table(PlatformId::Macintosh, 0);
                 for code in 0..=255_u8 {
-                    let glyph = table.glyph_index(u32::from(windows_1252(code)));
+                    let letter = letter(code);
+                    let glyph = match (&unicode, &mac) {
+                        (Some(table), _) => table.glyph_index(u32::from(letter)),
+                        (None, Some(table)) => (0..=255_u8)
+                            .find(|code| mac_roman(*code) == letter)
+                            .and_then(|code| table.glyph_index(u32::from(code))),
+                        (None, None) => return Err(damaged()),
+                    };
                     glyphs.extend(glyph.map(|glyph| (u16::from(code), glyph.0)));
                 }
             }
@@ -220,7 +235,8 @@ pub fn list_characters(document: &mut Document, font: &Object) -> Option<()> {
     let present: Vec<bool> = match child.get_deref(b"CIDToGIDMap", document) {
         Ok(Object::Stream(map)) => {
             let map = map.get_plain_content().ok()?;
-            map.chunks_exact(2).map(|glyph| glyph != [0, 0]).collect()
+            let (glyphs, _) = map.as_chunks::<2>();
+            glyphs.iter().map(|glyph| *glyph != [0, 0]).collect()
         }
         _ => vec![true; glyphs.into()],
     };
@@ -298,5 +314,29 @@ fn windows_1252(code: u8) -> char {
     match code {
         0x80..=0x9f => UPPER[usize::from(code - 0x80)],
         _ => char::from(code),
+    }
+}
+
+fn mac_roman(code: u8) -> char {
+    const UPPER: &str = "\
+        ÄÅÇÉÑÖÜáàâäãåçéèêëíìîïñóòôöõúùûü\
+        †°¢£§•¶ß®©™´¨≠ÆØ∞±≤≥¥µ∂∑∏π∫ªºΩæø\
+        ¿¡¬√ƒ≈∆«»…\u{a0}ÀÃÕŒœ–—“”‘’÷◊ÿŸ⁄€‹›ﬁﬂ\
+        ‡·‚„‰ÂÊÁËÈÍÎÏÌÓÔ\u{f8ff}ÒÚÛÙıˆ˜¯˘˙˚¸˝˛ˇ";
+    let upper = usize::from(code).checked_sub(0x80);
+    upper
+        .and_then(|index| UPPER.chars().nth(index))
+        .unwrap_or(char::from(code))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::mac_roman;
+
+    #[test]
+    fn the_table_of_the_old_macintosh_is_complete() {
+        let letters: std::collections::HashSet<char> = (0..=255).map(mac_roman).collect();
+        assert_eq!(letters.len(), 256);
+        assert_eq!((mac_roman(0x8a), mac_roman(0xff)), ('ä', 'ˇ'));
     }
 }

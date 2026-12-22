@@ -5,27 +5,30 @@
 //! Tesseract, and Rust crates.
 
 mod archive;
+mod check;
 mod fonts;
 mod geometry;
 mod keep;
+mod losses;
 mod measure;
 mod ocr;
+mod order;
+mod pdf;
 mod picture;
+mod qpdf;
+mod syntax;
 mod viewer;
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 use std::time::Instant;
 
-use lopdf::Document;
 use serde_json::json;
 
-use crate::archive::{Archive, Facts, Part, area, encode};
-use crate::geometry::Frame;
-use crate::keep::{Keeper, inherited};
+use crate::archive::{Archive, Facts, Part, encode};
 use crate::ocr::Recognized;
 use crate::picture::Picture;
-use crate::viewer::{OpenFile, Viewer};
+use crate::viewer::Viewer;
 
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
 pub type Result<T> = std::result::Result<T, Error>;
@@ -143,12 +146,12 @@ fn make(input: &Path, output: &Path, settings: &Settings) -> Result<serde_json::
         .take(1024 * 16)
         .any(|bytes| bytes == b"%PDF-");
     let made = if is_pdf {
-        from_pdf(input, &folder, settings)
+        library().and_then(|viewer| pdf::convert(&viewer, input, &folder, settings))
     } else {
         from_pictures(input, &folder, settings)
     };
     std::fs::remove_dir_all(&folder)?;
-    let (data, pages) = made?;
+    let Made { data, pages, lost } = made?;
     std::fs::write(output, &data)?;
     let text: Vec<_> = pages.iter().map(|page| page.text.as_str()).collect();
     Ok(json!({
@@ -156,7 +159,16 @@ fn make(input: &Path, output: &Path, settings: &Settings) -> Result<serde_json::
         "size": data.len(),
         "text": text.join("\n\n"),
         "pages": pages.iter().map(|page| &page.how).collect::<Vec<_>>(),
+        "lost": lost,
     }))
+}
+
+/// The archive file and what a person must know about it.
+struct Made {
+    data: Vec<u8>,
+    pages: Vec<Report>,
+    /// What the original has and the archive file does not have.
+    lost: Vec<String>,
 }
 
 struct Report {
@@ -164,11 +176,7 @@ struct Report {
     how: String,
 }
 
-fn from_pictures(
-    input: &Path,
-    folder: &Path,
-    settings: &Settings,
-) -> Result<(Vec<u8>, Vec<Report>)> {
+fn from_pictures(input: &Path, folder: &Path, settings: &Settings) -> Result<Made> {
     let mut archive = Archive::new(settings.part);
     let mut reports = Vec::new();
     let pictures = picture::read(input)?;
@@ -184,199 +192,18 @@ fn from_pictures(
         for (picture, scan) in group.iter().zip(scans) {
             let page = scan.corrected(picture.clone(), settings);
             let words = scan.recognized.words();
-            archive.add_picture(&page, encode(&page, lossless)?, &words)?;
+            archive.add_picture(page.size_in_points(), encode(&page, lossless)?, &words)?;
             reports.push(Report {
                 text: scan.recognized.text(),
                 how: format!("picture{}", scan.changes()),
             });
         }
     }
-    Ok((archive.finish(&Facts::default())?, reports))
-}
-
-fn from_pdf(input: &Path, folder: &Path, settings: &Settings) -> Result<(Vec<u8>, Vec<Report>)> {
-    let clean = folder.join("repaired.pdf");
-    repair(input, &clean)?;
-    let source = Document::load(&clean)?;
-    let viewer = library()?;
-    let file = viewer.open(&clean)?;
-    let ids: Vec<_> = source.page_iter().collect();
-    if ids.len() != file.page_count() || ids.is_empty() {
-        return Err(fail("the programs do not agree on the number of pages"));
-    }
-    let mut archive = Archive::new(settings.part);
-    let mut keeper = Keeper::new(&source, settings.part);
-    let mut reports = Vec::new();
-    let numbers: Vec<usize> = (0..ids.len()).collect();
-    for (_, group) in groups(&numbers, settings.jobs) {
-        // PDFium draws one page at a time. The recognition runs in parallel.
-        let mut drawn = Vec::new();
-        for page in group {
-            drawn.push(Drawn::new(&file, *page)?);
-        }
-        let scans = in_parallel(&drawn, |_, drawn| {
-            let picture = drawn.picture.as_ref();
-            picture
-                .map(|picture| Scan::read(picture, folder, drawn.page, settings))
-                .transpose()
-        })?;
-        for (drawn, scan) in drawn.into_iter().zip(scans) {
-            let page = PageOfPdf {
-                source: &source,
-                file: &file,
-                id: ids[drawn.page],
-                number: drawn.page,
-            };
-            reports.push(page.add(drawn, scan, &mut keeper, &mut archive, settings)?);
-        }
-    }
-    Ok((archive.finish(&Facts::of(&source))?, reports))
-}
-
-/// Lets qpdf rebuild the structure of the file, and draw into the pages what
-/// stands above them: values of form fields, stamps and marks. What a viewer
-/// does not show on the screen is left out.
-fn repair(input: &Path, output: &Path) -> Result<()> {
-    let status = Command::new("qpdf")
-        .args([
-            "--warning-exit-0",
-            "--object-streams=disable",
-            "--decode-level=generalized",
-            "--recompress-flate",
-            "--generate-appearances",
-            "--flatten-annotations=screen",
-        ])
-        .args([input, output])
-        .output()?;
-    if status.status.success() {
-        Ok(())
-    } else {
-        Err(fail("qpdf could not repair the file"))
-    }
-}
-
-/// A page before the recognition. A page with text of its own has no picture.
-struct Drawn {
-    page: usize,
-    text: String,
-    picture: Option<Picture>,
-}
-
-impl Drawn {
-    fn new(file: &OpenFile, page: usize) -> Result<Self> {
-        let text = file.text(page)?;
-        let picture = if text.trim().is_empty() {
-            let dpi = file.resolution(page)?.unwrap_or(300.0).clamp(200.0, 600.0);
-            Some(file.render(page, dpi)?)
-        } else {
-            None
-        };
-        Ok(Self {
-            page,
-            text,
-            picture,
-        })
-    }
-}
-
-struct PageOfPdf<'a, 'file> {
-    source: &'a Document,
-    file: &'a OpenFile<'file>,
-    id: lopdf::ObjectId,
-    number: usize,
-}
-
-impl PageOfPdf<'_, '_> {
-    fn add(
-        &self,
-        drawn: Drawn,
-        scan: Option<Scan>,
-        keeper: &mut Keeper,
-        archive: &mut Archive,
-        settings: &Settings,
-    ) -> Result<Report> {
-        let (media, mut frame) = self.frame()?;
-        let text = scan
-            .as_ref()
-            .map_or(drawn.text, |scan| scan.recognized.text());
-        let mut words = scan
-            .as_ref()
-            .map(|scan| scan.recognized.words())
-            .unwrap_or_default();
-        let must_redraw = if settings.gray {
-            Some("it is turned gray".to_owned())
-        } else {
-            scan.as_ref().and_then(|scan| scan.redraw(settings))
-        };
-        let changes = scan.as_ref().map(Scan::changes).unwrap_or_default();
-        let kept = match must_redraw {
-            Some(reason) => Err(reason),
-            None => keeper.page(self.id, &mut archive.document),
-        };
-        let reason = match kept {
-            Ok(page) => {
-                if page.had_invisible_text {
-                    words = self.file.words(self.number, frame, Some(true))?;
-                }
-                if let Some(scan) = &scan {
-                    frame.turn = (frame.turn + scan.turn) % 360;
-                }
-                archive.add_kept(page, frame, media, &words)?;
-                return Ok(Report {
-                    text,
-                    how: format!("kept{changes}"),
-                });
-            }
-            Err(reason) => reason,
-        };
-        let picture = match (&scan, drawn.picture) {
-            (Some(scan), Some(picture)) => scan.corrected(picture, settings),
-            _ => {
-                words = self.file.words(self.number, frame, None)?;
-                self.file.render(self.number, 300.0)?
-            }
-        };
-        let picture = if settings.gray {
-            picture.without_colors()
-        } else {
-            picture
-        };
-        archive.add_picture(&picture, encode(&picture, false)?, &words)?;
-        Ok(Report {
-            text,
-            how: format!("picture{changes}, because {reason}"),
-        })
-    }
-
-    fn frame(&self) -> Result<([f32; 4], Frame)> {
-        let entry = |key: &[u8]| inherited(self.source, self.id, key);
-        let media = entry(b"MediaBox").ok_or_else(|| fail("a page has no size"))?;
-        let media = area(media, self.source)?;
-        let crop = entry(b"CropBox")
-            .map(|crop| area(crop, self.source))
-            .transpose()?;
-        // Only the part of the crop box inside the page counts.
-        let crop = crop.map_or(media, |crop| {
-            [
-                crop[0].max(media[0]),
-                crop[1].max(media[1]),
-                crop[2].min(media[2]),
-                crop[3].min(media[3]),
-            ]
-        });
-        let turn = entry(b"Rotate")
-            .and_then(|turn| turn.as_i64().ok())
-            .unwrap_or(0);
-        let [left, bottom, right, top] = crop;
-        let frame = Frame {
-            left,
-            bottom,
-            right,
-            top,
-            turn: turn.rem_euclid(360) / 90 * 90,
-        };
-        Ok((media, frame))
-    }
+    Ok(Made {
+        data: archive.finish(&Facts::default())?,
+        pages: reports,
+        lost: Vec::new(),
+    })
 }
 
 /// What the recognition found on a picture of a page.
@@ -395,28 +222,36 @@ impl Scan {
             return Ok(Self {
                 turn: 0,
                 tilt: None,
-                recognized: Recognized { lines: Vec::new() },
+                recognized: Recognized::default(),
             });
         }
-        let mut turn = 0;
-        if settings.rotate {
-            let found = ocr::orientation(&gray, picture.dpi, folder, page)?;
-            turn = found
-                .filter(|(_, sure)| *sure >= settings.threshold)
-                .map_or(0, |(turn, _)| turn);
-        }
-        let upright = Picture {
-            pixels: picture::Pixels::Gray(gray),
-            dpi: picture.dpi,
-        };
-        let upright = upright.turned(turn);
-        gray = upright.gray();
         let recognize = |mut gray| {
             if settings.clean != Clean::None {
                 gray = picture::without_dots(gray, picture.dpi);
             }
             ocr::recognize(&gray, picture.dpi, &settings.languages, folder, page)
         };
+        let mut upright = Picture {
+            pixels: picture::Pixels::Gray(gray),
+            dpi: picture.dpi,
+        };
+        let mut turn = 0;
+        if settings.rotate {
+            let found = ocr::orientation(&upright.gray(), picture.dpi, folder, page)?;
+            let found = found.filter(|(turn, sure)| *turn != 0 && *sure >= settings.threshold);
+            if let Some((wanted, _)) = found {
+                // Only words prove a turn. A pattern can look like letters
+                // that stand on their head. Tesseract also reads lines that
+                // stand on their side, so the number of words can be equal.
+                let turned = upright.clone().turned(wanted);
+                let after = recognize(turned.gray())?;
+                let before = recognize(upright.gray())?;
+                if after.sure > 0 && after.sure * 10 >= before.sure * 9 {
+                    (turn, upright) = (wanted, turned);
+                }
+            }
+        }
+        gray = upright.gray();
         let tilt = settings
             .deskew
             .then(|| picture::tilt(&gray, picture.dpi))
