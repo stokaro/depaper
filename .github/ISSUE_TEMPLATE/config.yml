@@ -1,0 +1,9 @@
+# A blank issue stays available: not every report fits a form.
+blank_issues_enabled: true
+contact_links:
+  - name: Question
+    url: https://github.com/stokaro/depaper/discussions/categories/q-a
+    about: Ask in Discussions, where the next reader can find the answer.
+  - name: An idea that is still taking shape
+    url: https://github.com/stokaro/depaper/discussions/categories/ideas
+    about: Discuss a use case or a direction before it becomes a feature request.

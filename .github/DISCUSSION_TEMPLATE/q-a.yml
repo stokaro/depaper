@@ -1,0 +1,25 @@
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search the existing discussions first. A result that contradicts the
+        documentation is a bug, so open a
+        [bug report](https://github.com/stokaro/depaper/issues/new?template=bug_report.yml)
+        for it. Do not attach real documents.
+
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: What you are trying to do, and where you got stuck.
+    validations:
+      required: true
+
+  - type: textarea
+    id: tried
+    attributes:
+      label: What you tried
+      description: Commands, settings and the output you got, without private data.
+      render: text
+    validations:
+      required: false

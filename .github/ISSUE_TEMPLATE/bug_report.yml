@@ -1,0 +1,63 @@
+name: Bug report
+description: Something behaves differently from the documentation, or from what it should do.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Give this issue a short title that names the problem.
+
+        **This issue is public. Do not attach a real document.** Reproduce the
+        problem with a synthetic file, and remove tokens, names and addresses
+        from logs and screenshots.
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Problem and expected result
+      description: What you were trying to do, what went wrong and what you expected.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: The shortest way to see the problem, starting from a fresh archive if you can.
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: The error message, the response or the log lines, unchanged except for private data.
+      render: text
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Depaper version
+      description: The release, or the commit of your build.
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: The system and how Depaper runs on it. For an interface problem, add the browser. For an API problem, add the client and its version.
+    validations:
+      required: false
+
+  - type: textarea
+    id: reference
+    attributes:
+      label: Behavior of paperless-ngx
+      description: >-
+        If this is a compatibility problem, describe what paperless-ngx does and
+        which version you compared. Do not paste its source code.
+    validations:
+      required: false

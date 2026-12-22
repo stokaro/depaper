@@ -1,0 +1,2 @@
+# The repository stores LF, whatever core.autocrlf says in a checkout.
+* text=auto eol=lf
