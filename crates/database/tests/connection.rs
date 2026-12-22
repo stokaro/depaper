@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::TestDatabase;
+use common::{TestDatabase, random_password, reveals};
 use depaper_database::sea_query::{
     Alias, Expr, ExprTrait, Iden, InsertStatement, Query, SelectStatement,
 };
@@ -230,16 +230,17 @@ on_every_system! {
 
     async fn an_unknown_password_or_file_names_the_database_and_not_the_password(test: TestDatabase) {
         use depaper_database::{DatabaseSettings, Password};
+        let wrong = random_password();
         let mut settings = test.settings.clone();
         match &mut settings {
             DatabaseSettings::Sqlite { file } => *file = file.join("missing/depaper.sqlite3"),
             DatabaseSettings::Postgres(server) | DatabaseSettings::MariaDb(server) => {
-                server.password = Password::new("wrong-secret");
+                server.password = Password::new(&wrong);
             }
         }
         let error = Database::connect(&settings).await.unwrap_err();
         assert!(matches!(error, Error::Connect { .. }), "{error:?}");
         assert!(error.to_string().contains("depaper"), "{error}");
-        assert!(!format!("{error:?}").contains("wrong-secret"));
+        assert!(!reveals(&format!("{error:?}"), &wrong));
     }
 }

@@ -42,7 +42,8 @@ impl Password {
         Self(password.into())
     }
 
-    pub(crate) fn expose(&self) -> &str {
+    /// The password itself. It must not get into a log or a message.
+    pub fn expose(&self) -> &str {
         &self.0
     }
 }
@@ -123,7 +124,14 @@ impl ServerSettings {
 }
 
 #[cfg(test)]
+#[path = "../tests/common/password.rs"]
+mod password;
+
+#[cfg(test)]
 mod tests {
+    use percent_encoding::percent_decode_str;
+
+    use super::password::{random_password, reveals};
     use super::*;
 
     fn server(host: &str) -> ServerSettings {
@@ -132,23 +140,30 @@ mod tests {
             port: 5432,
             name: "my archive".into(),
             user: "paper".into(),
-            password: Password::new("p@ss/word:1?"),
+            password: Password::new(random_password()),
         }
     }
 
     #[test]
     fn a_password_stays_out_of_messages_and_debug_output() {
-        let settings = DatabaseSettings::Postgres(server("db"));
-        assert!(!format!("{settings:?} {settings}").contains("p@ss"));
+        let server = server("db");
+        let settings = DatabaseSettings::Postgres(server.clone());
+        let text = format!("{settings:?} {settings}");
+        assert!(!reveals(&text, server.password.expose()), "{text}");
     }
 
     #[test]
     fn special_characters_are_encoded_for_ptah() {
-        let settings = DatabaseSettings::Postgres(server("db"));
-        assert_eq!(
-            settings.ptah_url(),
-            "postgres://paper:p%40ss%2Fword%3A1%3F@db:5432/my%20archive"
-        );
+        let server = server("db");
+        let url = DatabaseSettings::Postgres(server.clone()).ptah_url();
+        let encoded = url
+            .strip_prefix("postgres://paper:")
+            .and_then(|rest| rest.strip_suffix("@db:5432/my%20archive"))
+            .unwrap();
+        let special = |c: char| !c.is_ascii_alphanumeric() && !"%-._~".contains(c);
+        assert!(!encoded.contains(special), "{encoded}");
+        let decoded = percent_decode_str(encoded).decode_utf8().unwrap();
+        assert_eq!(decoded, server.password.expose());
     }
 
     #[test]

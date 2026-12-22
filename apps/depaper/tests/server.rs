@@ -9,7 +9,7 @@ use std::net::TcpStream;
 use std::process::{Child, ChildStderr, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
-use common::{PASSWORD, TestDatabase, ptah_program};
+use common::{TestDatabase, ptah_program, random_password, reveals};
 use depaper_database::{Database, DatabaseSettings, Password, ServerSettings, SetupLock, System};
 
 /// A running program. It ends with the test.
@@ -42,7 +42,7 @@ impl Server {
                 .env("PAPERLESS_DBPORT", server.port.to_string())
                 .env("PAPERLESS_DBNAME", &server.name)
                 .env("PAPERLESS_DBUSER", &server.user)
-                .env("PAPERLESS_DBPASS", PASSWORD);
+                .env("PAPERLESS_DBPASS", server.password.expose());
         }
         let mut process = program.stderr(Stdio::piped()).spawn().unwrap();
         let log = BufReader::new(process.stderr.take().unwrap());
@@ -188,12 +188,13 @@ async fn the_data_directory_can_be_relative() {
 
 #[tokio::test]
 async fn a_database_that_does_not_answer_is_named_without_its_password() {
+    let password = random_password();
     let settings = ServerSettings {
         host: "127.0.0.1".into(),
         port: 1,
         name: "depaper".into(),
         user: "depaper".into(),
-        password: Password::new(PASSWORD),
+        password: Password::new(&password),
     };
     let mut server = Server::start("serve", &DatabaseSettings::Postgres(settings));
     assert_eq!(server.wait_for_end().code(), Some(1));
@@ -202,5 +203,5 @@ async fn a_database_that_does_not_answer_is_named_without_its_password() {
         log.contains("127.0.0.1:1") && log.contains("refused"),
         "{log}"
     );
-    assert!(!log.contains(PASSWORD), "{log}");
+    assert!(!reveals(&log, &password), "{log}");
 }

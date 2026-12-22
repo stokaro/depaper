@@ -1,5 +1,7 @@
 //! Creates one database for each test, on each supported system.
 
+mod password;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -7,6 +9,9 @@ use depaper_database::{Database, DatabaseSettings, Password, Ptah, ServerSetting
 use sqlx::{AssertSqlSafe, Connection, MySqlConnection, PgConnection, SqliteConnection};
 use tempfile::TempDir;
 use uuid::Uuid;
+
+#[allow(unused_imports, reason = "not every test file needs both")]
+pub use password::{random_password, reveals};
 
 /// Runs a test on every supported system. The servers come from
 /// dev/compose.yaml, so only the test for SQLite runs without preparation.
@@ -61,7 +66,10 @@ impl TestDatabase {
                     "postgres",
                     &server,
                     &[
-                        format!("CREATE ROLE {name} LOGIN PASSWORD '{PASSWORD}'"),
+                        format!(
+                            "CREATE ROLE {name} LOGIN PASSWORD '{}'",
+                            server.password.expose().replace('\'', "''")
+                        ),
                         format!("CREATE DATABASE {name}"),
                     ],
                 )
@@ -80,7 +88,15 @@ impl TestDatabase {
                     &server,
                     &[
                         format!("CREATE DATABASE {name}"),
-                        format!("CREATE USER {name} IDENTIFIED BY '{PASSWORD}'"),
+                        format!(
+                            "CREATE USER {name} IDENTIFIED BY '{}'",
+                            // A backslash is special in a MariaDB text.
+                            server
+                                .password
+                                .expose()
+                                .replace('\\', r"\\")
+                                .replace('\'', "''")
+                        ),
                         format!("GRANT ALL ON {name}.* TO {name}"),
                     ],
                 )
@@ -176,10 +192,6 @@ impl Drop for TestDatabase {
     }
 }
 
-/// Passwords of real installations contain characters that are special in a
-/// URL.
-pub const PASSWORD: &str = "p@ss/w%rd:?#";
-
 fn server(variable: &str, default: &str, name: &str) -> ServerSettings {
     let address = std::env::var(variable).unwrap_or_else(|_| default.into());
     let (host, port) = address.rsplit_once(':').unwrap();
@@ -188,7 +200,7 @@ fn server(variable: &str, default: &str, name: &str) -> ServerSettings {
         port: port.parse().unwrap(),
         name: name.into(),
         user: name.into(),
-        password: Password::new(PASSWORD),
+        password: Password::new(random_password()),
     }
 }
 

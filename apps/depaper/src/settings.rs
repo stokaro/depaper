@@ -67,6 +67,10 @@ impl Settings {
 }
 
 #[cfg(test)]
+#[path = "../../../crates/database/tests/common/password.rs"]
+mod password;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -89,13 +93,15 @@ mod tests {
 
     #[test]
     fn a_host_without_an_engine_selects_postgresql() {
-        let settings = read(&[("PAPERLESS_DBHOST", "db"), ("PAPERLESS_DBPASS", "secret")]).unwrap();
+        let password = password::random_password();
+        let settings =
+            read(&[("PAPERLESS_DBHOST", "db"), ("PAPERLESS_DBPASS", &password)]).unwrap();
         let expected = ServerSettings {
             host: "db".into(),
             port: 5432,
             name: "paperless".into(),
             user: "paperless".into(),
-            password: Password::new("secret"),
+            password: Password::new(password),
         };
         assert_eq!(settings.database, DatabaseSettings::Postgres(expected));
     }
