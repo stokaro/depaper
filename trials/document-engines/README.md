@@ -6,7 +6,7 @@ It is a trial, not a part of Depaper. It has a workspace and a lock file of its 
 
 ## Run it
 
-The programs run in containers without a network. The Docker context must not be a shared one that is short of space: the build needs about 3 GB.
+The programs run in containers without a network. The build needs about 3 GB of space on the Docker host.
 
 ```sh
 cargo run -p depaper-test-documents -- <documents>

@@ -67,13 +67,23 @@ function OrderBar({ order, onOrder }: { order: Order; onOrder: (order: Order) =>
 }
 
 /** The list for a phone: two lines for each document. */
-export function DocumentRows({ documents, correspondents, tags, order, onOrder, onOpen }: ListProps) {
+export function DocumentRows({
+  documents,
+  ordering,
+  correspondents,
+  tags,
+  order,
+  onOrder,
+  onOpen,
+}: ListProps) {
   const { text, code } = useLanguage();
   return (
     <div className={styles.list}>
       <OrderBar order={order} onOrder={onOrder} />
       <Virtualizer layout={ListLayout} layoutOptions={{ rowHeight: 64 }}>
         <GridList
+          // As in the table: building new rows is faster than moving old ones.
+          key={ordering}
           aria-label={text('documents')}
           className={styles.rows}
           items={documents}

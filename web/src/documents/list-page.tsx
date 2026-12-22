@@ -13,6 +13,8 @@ import { type Order, orderFrom, orderParameters } from './order.ts';
 
 export interface ListProps {
   documents: Document[];
+  /** The order in which the documents arrived. While others load, it differs from `order`. */
+  ordering: string;
   correspondents: Map<number, Name>;
   documentTypes: Map<number, Name>;
   tags: Map<number, Tag>;
@@ -58,6 +60,7 @@ export function DocumentListPage() {
       {documents.data && (
         <Form
           documents={documents.data.results}
+          ordering={documents.data.ordering}
           correspondents={correspondents.data ?? none}
           documentTypes={documentTypes.data ?? none}
           tags={tags.data ?? none}

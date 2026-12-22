@@ -64,7 +64,7 @@ It is the start of the real interface. It shows a list of 10,000 synthetic docum
 
 | Check | Result |
 | --- | --- |
-| Browser tests in Chromium, Firefox and WebKit, and in a phone window of WebKit | 87 passed |
+| Browser tests in Chromium, Firefox and WebKit, and in a phone window of WebKit | 102 passed |
 | WCAG 2.2 check of the list, the form, the preview, an open choice and an open calendar, each light and dark, at 1440 and 390 pixels | no violation |
 | Keyboard only: skip link, list, open a document, change a field, save | passed in the three browsers |
 | From right to left, at 1440 and 390 pixels | mirrored, nothing wider than the window |
@@ -75,6 +75,8 @@ An automated check finds only a part of the problems. A test with a real screen 
 One rule of the checker is accepted for open choices and calendars: it reports the fields behind them, because it cannot see that Tab closes the list first. A test shows that Tab does so.
 
 Times on a laptop (Apple silicon, Chromium 161, the middle one of five runs). The laptop was busy with other work, and an earlier measurement was up to two times faster. The synthetic server sends all 10,000 documents in one answer, which #53 will replace with pages.
+
+Firefox was several times slower than Chromium on the same laptop, also with a plain loop without a page, so its times say little and are not in the table. One thing was visible in both: a new order of the list blocked the page for too long, 0.7 seconds in Chromium and more than ten in Firefox. The list now builds new rows for a new order and does not move the old ones. This takes less than half of the time. #53 measures Firefox again on a quiet machine.
 
 | | Desktop | Desktop, processor slowed down 4 times | Phone window, slowed down 4 times |
 | --- | ---: | ---: | ---: |

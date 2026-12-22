@@ -26,6 +26,8 @@ test.describe('the document list', () => {
     await title.click();
     await expect(page).toHaveURL(/&sort=title&reverse=1$/);
     await expect(page.getByRole('row').nth(1)).toContainText('Winter tires 2026');
+    // The next press of Enter sorts again.
+    await expect(title).toBeFocused();
   });
 
   test('shows the reason when loading fails, and tries again', async ({ page }) => {

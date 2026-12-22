@@ -11,14 +11,16 @@ function byId<Item extends Name>(page: { results: Item[] }): Map<number, Item> {
 export const documentsQuery = (ordering: string) =>
   queryOptions({
     queryKey: ['documents', { ordering }],
-    queryFn: async ({ signal }) =>
+    queryFn: async ({ signal }) => {
       // #53 adds pages. Until then the list loads everything, which is the hardest case for the table.
-      body(
+      const page = body(
         await api.GET('/api/documents/', {
           params: { query: { page_size: everything, ordering, truncate_content: true } },
           signal,
         }),
-      ),
+      );
+      return { ...page, ordering };
+    },
     placeholderData: keepPreviousData,
   });
 

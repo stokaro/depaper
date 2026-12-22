@@ -139,7 +139,7 @@ How to read the numbers:
 
 - The trial ran on arm64 only. The programs exist for amd64 too.
 - The modes `redo` and `force`, the page limit, signed PDFs and PDFs with a password.
-- Languages other than German, English and French. The invisible text for Arabic, Chinese and Japanese needs its own test.
+- Text recognition in languages other than German, English and French. The invisible text for Arabic, Chinese and Japanese needs its own test.
 - Real scans. The project does not use real documents.
 - A memory comparison with the reference.
 

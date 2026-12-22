@@ -22,6 +22,7 @@ const rowHeight = 34;
 /** The table for wide windows. Only the visible rows are in the page, so 10,000 of them stay fast. */
 export function DocumentTable({
   documents,
+  ordering,
   correspondents,
   documentTypes,
   tags,
@@ -78,6 +79,8 @@ export function DocumentTable({
             </Column>
           </TableHeader>
           <TableBody
+            // Building new rows takes less than half of the time that moving 10,000 old ones takes.
+            key={ordering}
             items={documents}
             dependencies={[correspondents, documentTypes, tags]}
             renderEmptyState={() => <p className={styles.empty}>{text('no-documents')}</p>}
