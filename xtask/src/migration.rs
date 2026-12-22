@@ -154,6 +154,14 @@ fn finish(sql: &str, system: &str) -> String {
         for (once, repeatable) in REPEATABLE {
             sql = sql.replace(once, repeatable);
         }
+        // A later statement of the same migration can remove the table.
+        sql = sql
+            .split_inclusive('\n')
+            .map(|line| match line.strip_prefix("ALTER TABLE `") {
+                Some(rest) if rest.contains("` DROP ") => format!("ALTER TABLE IF EXISTS `{rest}"),
+                _ => line.to_owned(),
+            })
+            .collect();
     }
     sql
 }
@@ -182,4 +190,23 @@ fn file_name(file: &Path) -> &str {
     file.file_name()
         .and_then(|name| name.to_str())
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::finish;
+
+    #[test]
+    fn statements_for_mariadb_can_run_twice() {
+        let sql = "-- head\n\n\
+                   ALTER TABLE `a` DROP FOREIGN KEY `fk`;\n\
+                   ALTER TABLE `b` DROP COLUMN `c`;\n\
+                   ALTER TABLE `b` ADD COLUMN `d` BIGINT;\n\
+                   DROP TABLE `a`;\n";
+        let expected = "ALTER TABLE IF EXISTS `a` DROP FOREIGN KEY IF EXISTS `fk`;\n\
+                        ALTER TABLE IF EXISTS `b` DROP COLUMN IF EXISTS `c`;\n\
+                        ALTER TABLE `b` ADD COLUMN IF NOT EXISTS `d` BIGINT;\n\
+                        DROP TABLE IF EXISTS `a`;\n";
+        assert_eq!(finish(sql, "mariadb"), expected);
+    }
 }

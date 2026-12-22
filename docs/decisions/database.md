@@ -31,7 +31,7 @@ Queries are written once with the query builder `sea-query`. The driver is `sqlx
 | Query builder (`sea-query` with `sqlx`) | chosen | Filters, permission rules and nested field queries are values that a function returns and combines. Values are always bound, never written into the text. |
 | Object mapper (`sea-orm`, `diesel`) | rejected | It adds its own models and relations on top of the same builder or, with Diesel, a type for each system that makes a common query hard. Depaper needs few of its functions. |
 
-The layer has five operations: `fetch_all`, `fetch_optional`, `fetch_one`, `execute` and `insert`. It removes the differences that we found between the systems:
+The layer has five operations, `fetch_all`, `fetch_optional`, `fetch_one`, `execute` and `insert`, and one condition for sets of IDs, `id_in_set`. It removes the differences that we found between the systems:
 
 | Difference | Rule in the layer |
 | --- | --- |
@@ -39,15 +39,20 @@ The layer has five operations: `fetch_all`, `fetch_optional`, `fetch_one`, `exec
 | MariaDB uses REPEATABLE READ by default, and simultaneous changes of one row fail or read old values. | Each connection uses READ COMMITTED, like PostgreSQL. |
 | MariaDB can cut values that are too long. | Each connection uses strict mode. |
 | MariaDB counts only rows with a new value as changed. | The driver counts all selected rows, like the other systems. |
-| MariaDB has no `RETURNING` in this builder. | `insert` returns the new number on every system. |
+| MariaDB has no `RETURNING` in this builder. | `insert` returns the new number on every system, and an error when a conflict rule skipped the row. |
+| A statement can bind 32,766 values on SQLite and 65,535 on the servers. | `id_in_set` binds a set of IDs as one JSON text. |
+| Each system sorts text in its own order. | Lists sort by a column with the folded name, see the rules below. |
 
 ## Rules for the tables
 
 - All names start with `depaper_`. On PostgreSQL and MariaDB the tables can be in the same database as the ones of the reference, see [takeover.md](takeover.md).
 - A point in time is a `BIGINT` with microseconds since 1970 in UTC. The systems have different types and different precision for this, text in SQLite does not sort correctly when the fraction has a different length, and MariaDB needs extra tables for time zones. The server calculates the borders of a day or a year.
-- A calendar date, such as the date of a document, is a `DATE`.
+- A filter for a part of a point in time without the year, such as `added__month=2` or `added__day=15`, has no single border. The server reads the oldest and the newest value, calculates one range for each matching month or day between them in its time zone, and joins the ranges with `OR`. For ten years these are 10 ranges for a month and 120 for a day.
+- A calendar date, such as the date of a document, is a `DATE`. It has no time zone, so a filter for its month or day uses the function of the system, `EXTRACT` or `strftime`.
 - A UUID is a `VARCHAR(36)`.
 - Text compares by its exact characters. MariaDB tables have the collation `utf8mb4_nopad_bin`, so that `a`, `A`, `ä` and `a` with a space at the end are four names on every system. SQLite knows upper and lower case only for ASCII letters, so a search without regard to case needs a second column with the folded text, which the server writes.
+- A name or title that sorts a list has a second column for the order, for example `name_sort`. The server writes it together with the name: lowercase, without accents, not longer than 255 characters. The column has the collation `C` on PostgreSQL, so all systems compare it character by character, and a list sorts by this column and then by the ID. #37 asks for the order by name without regard to case, and #33 sorts documents by title and by the names of other objects. Without this column, the names a, A, a b, ab, b, B, é, f, _x have this order on PostgreSQL, and the order A, B, _x, a, a b, ab, b, f, é on SQLite and MariaDB. A test compares the order on all systems.
+- A condition with a list of IDs uses `id_in_set` when a client or the data decides how long the list is. A page can have 100,000 IDs (#25), and the result of a search is combined with all filters (#49). A test uses 100,000 IDs on all systems.
 - A name that is unique for each owner has a generated column `owner_key` with `COALESCE(owner_id, 0)`, and the unique index uses it. Without this column, two rows without an owner can have the same name. MariaDB 10.11 and 12.3 refuse `ON DELETE SET NULL` below a stored generated column, so the server removes the owner itself before it deletes a user.
 - Large text, such as the content of a document, has its own table.
 - Uniqueness is a rule of the database, never only a check in the program. A test inserts one name 20 times at the same moment on each system, and one insert wins.
@@ -72,6 +77,8 @@ Conditions: 2026-12-22, a Mac with ARM processor, each database in a container w
 | Six filters, count | sees 60,054 | 7.5 | 5.7 | 5.5 | 12.0 | 10.9 |
 
 The slowest single run of these rows took 192 ms, a count on PostgreSQL 14. Writing all rows took 2 to 5 seconds.
+
+The program also asks for the documents of a set with 100,000 IDs. We measured this later and under other conditions: the program ran on another computer than the servers, and other work ran at the same time. The median for the first page was 26 ms on SQLite, 101 to 141 ms on PostgreSQL and 79 to 90 ms on MariaDB.
 
 The permission rule exists in two forms. `EXISTS` asks for a grant of each document, and `IN` collects the granted documents first. The table shows `EXISTS`. `IN` is faster for most rows on SQLite and PostgreSQL, by up to ten times. On MariaDB 10.11 it is slower: the count for the user with 60,054 documents takes 143 instead of 25 ms, and the first page for the user with ten documents takes 199 instead of 53 ms. Depaper uses `EXISTS` everywhere: its slowest median is 93 ms, and there is one form to test.
 
@@ -127,9 +134,11 @@ Ptah is a program in Go. We checked each statement of this section with Ptah 0.4
 
 **Writing.** `cargo xtask migration <name>` lets Ptah compare the schema file with the existing migrations and write a new migration for each system, with a step up and a step down. The author reads the SQL and can change it, for example to move data. The files are in `crates/database/layout/<system>/`, and a pull request shows them as normal SQL. `ptah.sum` protects them against later changes. [Database changes](../database-changes.md) has the steps.
 
-**Tests.** CI applies the migrations on all systems and versions, and asks Ptah for differences from the schema file. It applies each MariaDB migration twice, kills Ptah in the middle of a migration on PostgreSQL and MariaDB, and starts four servers at the same time.
+**Tests.** CI applies the migrations on all systems and versions, and asks Ptah for differences from the schema file. It applies each MariaDB migration twice to tables with rows and compares the content, kills Ptah in the middle of a migration on PostgreSQL and MariaDB, and starts four servers at the same time.
 
 **Applying.** The migrations are inside the Depaper program. At the start, the server writes them to a temporary directory and runs `ptah migrations up`. Ptah is a file beside the server, with a fixed version. The server refuses another version, because the migrations were not tested with it. The address of the database goes to Ptah through an environment variable, so the password is not in the list of processes.
+
+Ptah refuses statements that delete data, such as `DROP COLUMN`, `DROP TABLE` and on PostgreSQL also `DROP NOT NULL`, until a person confirms them. At the start of a server nobody can do that, so Depaper always confirms (`--allow-destructive`). The review of the pull request is the place where a person decides about such a statement.
 
 | Option for the start | Result | Reason |
 | --- | --- | --- |
@@ -144,23 +153,27 @@ Ptah is a program in Go. We checked each statement of this section with Ptah 0.4
 
 | Case | PostgreSQL and SQLite | MariaDB |
 | --- | --- | --- |
-| A statement fails | The whole migration is undone. The server ends with the reason. The next start tries again. | The statements before it stay. The next start continues with the failed statement. |
+| A statement fails | The whole migration is undone. The server ends with the reason. The next start tries again. | The statements before it stay. The server ends with the reason. After a failed change of data, the next start continues with the failed statement. After a failed change of the schema, Ptah reports `unknown`, and the migration starts again as in the next row. |
 | The process is killed | The whole migration is undone. The next start tries again. | Nobody knows whether the last statement took effect. Ptah reports `unknown` and stops. Depaper moves the mark back to the version before and applies the migration again from its start. |
 
-The last case works because each MariaDB statement can run twice: `CREATE TABLE IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS` and so on. `cargo xtask migration` writes them in this form, and a test applies every migration twice. A migration that moves data must follow the same rule.
+The last case works because each MariaDB statement can run twice: `CREATE TABLE IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS` and so on. `cargo xtask migration` writes them in this form. A migration that moves data needs more: the whole migration must give the same result when it starts again from its first statement. The test finds a violation in both cases.
 
 A migration of MariaDB is therefore not "completely or not at all" in the database. For the user it is: the server accepts requests only after the last statement.
 
 **Two containers at the same time.** Ptah has a lock on PostgreSQL and MariaDB. On SQLite the second run ends with `database is locked`, and so does a second connection while the first one creates the file. Depaper therefore has its own lock for the whole preparation: an advisory lock on PostgreSQL, `GET_LOCK` on MariaDB and a locked file beside the SQLite database. The second server waits, finds a finished schema and starts.
+
+The lock on a server belongs to a connection that has nothing to do during the migrations. A server can end such connections, with `idle_session_timeout` on PostgreSQL and `wait_timeout` on MariaDB. Depaper switches the first limit off and sets the second one to a year for this connection. The connection can still break, so `SetupLock::check` asks whether the lock is still there. The preparation calls it before its last step, and the takeover calls it more often, see [takeover.md](takeover.md).
 
 **An older program on a newer database** is refused, and nothing changes. Going back to an older version needs a backup. The server never runs the steps down, because they delete data.
 
 **Limits that we found in Ptah 0.44.0:**
 
 - It cannot use a client certificate for MariaDB, which is a setting of the reference (`ssl.cert`, `ssl.key`). This concerns #22.
-- A comparison ignores a type that the YAML file sets for one system, and proposes the same change again. `cargo xtask migration` and the tests for SQLite and MariaDB compare with rendered SQL, which is correct.
+- A comparison ignores a type or a collation that the YAML file sets for one system, and proposes the same change again. `cargo xtask migration` and the tests for SQLite and MariaDB compare with rendered SQL, which is correct.
 - On PostgreSQL 14 it cannot compare foreign keys that come from an SQL file, and calls them undecided. The test uses the YAML file there.
 - `sqlite://` with an encoded question mark opens another file without an error. Depaper uses the form `sqlite:file:`, which is correct.
+- On MariaDB it reports `unknown` for a change of the schema that the server refused with an error, as if the program had been killed.
+- It does not write a migration that removes a `NOT NULL` column without a default on SQLite, because it cannot write the step down. [Database changes](../database-changes.md) has the way around it.
 - A migration cannot say that its statements may run twice. With such a mark, Ptah could continue on MariaDB by itself.
 
 ## What this makes harder

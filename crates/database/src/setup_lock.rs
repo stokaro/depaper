@@ -1,10 +1,12 @@
 use std::fs::{File, TryLockError};
+use std::io;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use sqlx::{AssertSqlSafe, MySql, MySqlConnection, PgConnection, Postgres};
+use sqlx::{AssertSqlSafe, Executor, MySql, MySqlConnection, PgConnection, Postgres};
 
 use crate::connection::{mariadb_options, postgres_options, single_connection};
+use crate::file_identity::FileIdentity;
 use crate::{DatabaseSettings, Error};
 
 const RETRY: Duration = Duration::from_millis(250);
@@ -19,8 +21,9 @@ const MARIADB_NAME: &str = "CONCAT('depaper_', LEFT(SHA2(DATABASE(), 256), 40))"
 
 /// While one process holds this lock, no other one prepares the same database.
 /// The lock ends when the value is dropped, and also when the process dies.
+/// On a server it also ends with the connection, so long work calls `check`.
 pub struct SetupLock {
-    _holder: Holder,
+    holder: Holder,
 }
 
 /// A lock belongs to an open file or to a connection.
@@ -41,12 +44,23 @@ impl SetupLock {
                     Err(source) => return Err(Error::LockFile { path, source }),
                 }
             }
-            DatabaseSettings::Postgres(server) => Holder::Postgres(
-                single_connection::<Postgres>(settings, &postgres_options(server)).await?,
-            ),
-            DatabaseSettings::MariaDb(server) => Holder::MariaDb(
-                single_connection::<MySql>(settings, &mariadb_options(server)).await?,
-            ),
+            // The connection has nothing to do while the lock is held, and a
+            // server can have a short limit for that.
+            DatabaseSettings::Postgres(server) => {
+                let options = postgres_options(server);
+                let mut connection = single_connection::<Postgres>(settings, &options).await?;
+                connection.execute("SET idle_session_timeout = 0").await?;
+                Holder::Postgres(connection)
+            }
+            DatabaseSettings::MariaDb(server) => {
+                let options = mariadb_options(server);
+                let mut connection = single_connection::<MySql>(settings, &options).await?;
+                // One year is the highest value.
+                connection
+                    .execute("SET SESSION wait_timeout = 31536000")
+                    .await?;
+                Holder::MariaDb(connection)
+            }
         };
         let mut waiting = false;
         while !holder.try_lock().await? {
@@ -56,7 +70,19 @@ impl SetupLock {
             }
             tokio::time::sleep(RETRY).await;
         }
-        Ok(Self { _holder: holder })
+        Ok(Self { holder })
+    }
+
+    /// Fails when this process does not hold the lock anymore. Another one can
+    /// prepare the database then, so the caller must not write.
+    pub async fn check(&mut self) -> Result<(), Error> {
+        match self.holder.holds_lock().await {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(Error::SetupLockLost { source: None }),
+            Err(source) => Err(Error::SetupLockLost {
+                source: Some(source),
+            }),
+        }
     }
 }
 
@@ -80,6 +106,37 @@ impl Holder {
                 Ok(sqlx::query_scalar(AssertSqlSafe(sql))
                     .fetch_one(connection)
                     .await?)
+            }
+        }
+    }
+
+    async fn holds_lock(&mut self) -> Result<bool, sqlx::Error> {
+        match self {
+            // The lock belongs to the file and not to its path. Without the
+            // file at the path, another process would lock a new one.
+            Self::Sqlite { path, file } => {
+                let own = FileIdentity::of(&file.metadata()?);
+                match FileIdentity::at(path).await {
+                    Ok(found) => Ok(found == own),
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+                    Err(error) => Err(error.into()),
+                }
+            }
+            Self::Postgres(connection) => {
+                let sql = "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' \
+                           AND pid = pg_backend_pid() AND granted AND objsubid = 1 \
+                           AND (classid::bigint << 32) + objid::bigint = $1)";
+                sqlx::query_scalar(sql)
+                    .bind(POSTGRES_KEY)
+                    .fetch_one(connection)
+                    .await
+            }
+            Self::MariaDb(connection) => {
+                let sql =
+                    format!("SELECT COALESCE(IS_USED_LOCK({MARIADB_NAME}) = CONNECTION_ID(), 0)");
+                sqlx::query_scalar(AssertSqlSafe(sql))
+                    .fetch_one(connection)
+                    .await
             }
         }
     }

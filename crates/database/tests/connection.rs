@@ -4,7 +4,7 @@ mod common;
 
 use common::{TestDatabase, random_password, reveals};
 use depaper_database::sea_query::{
-    Alias, Expr, ExprTrait, Iden, InsertStatement, Query, SelectStatement,
+    Alias, Expr, ExprTrait, Iden, InsertStatement, OnConflict, Order, Query, SelectStatement,
 };
 use depaper_database::{Database, Error, FromRow};
 use time::{Date, Month};
@@ -21,10 +21,20 @@ enum ModelDocuments {
 }
 
 #[derive(Clone, Copy, Iden)]
+enum ModelCorrespondents {
+    Table,
+    Id,
+    Name,
+    NameSort,
+}
+
+#[derive(Clone, Copy, Iden)]
 enum ModelTags {
     Table,
+    Id,
     Name,
     OwnerId,
+    OwnerKey,
 }
 
 #[derive(Debug, PartialEq, FromRow)]
@@ -127,6 +137,30 @@ on_every_system! {
         assert_eq!(found, [("a".to_owned(),)]);
     }
 
+    /// Each system has its own order for the names themselves.
+    async fn a_column_with_folded_names_has_the_same_order_everywhere(test: TestDatabase) {
+        let database = test.with_model().await;
+        let mut connection = database.connection().await.unwrap();
+        let names = ["b", "_x", "é", "a b", "B", "ab", "A", "a", "f"];
+        for (name, folded) in names.into_iter().zip(["b", "_x", "e", "a b", "b", "ab", "a", "a", "f"]) {
+            let statement = Query::insert()
+                .into_table(ModelCorrespondents::Table)
+                .columns([ModelCorrespondents::Name, ModelCorrespondents::NameSort])
+                .values_panic([name.into(), folded.into()])
+                .take();
+            connection.insert(&statement).await.unwrap();
+        }
+        let statement = Query::select()
+            .column(ModelCorrespondents::Name)
+            .from(ModelCorrespondents::Table)
+            .order_by(ModelCorrespondents::NameSort, Order::Asc)
+            .order_by(ModelCorrespondents::Id, Order::Asc)
+            .take();
+        let found: Vec<(String,)> = connection.fetch_all(&statement).await.unwrap();
+        let found: Vec<_> = found.iter().map(|(name,)| name.as_str()).collect();
+        assert_eq!(found, ["_x", "A", "a", "a b", "ab", "b", "B", "é", "f"]);
+    }
+
     async fn a_value_that_is_too_long_is_refused_or_kept_whole(test: TestDatabase) {
         let database = test.with_model().await;
         let mut connection = database.connection().await.unwrap();
@@ -134,6 +168,51 @@ on_every_system! {
         if connection.insert(&new_tag(&name, None)).await.is_ok() {
             let statement = Query::select().column(ModelTags::Name).from(ModelTags::Table).take();
             assert_eq!(connection.fetch_one::<(String,)>(&statement).await.unwrap(), (name,));
+        }
+    }
+
+    async fn an_insert_that_a_conflict_skips_returns_no_number(test: TestDatabase) {
+        let database = test.with_model().await;
+        let mut connection = database.connection().await.unwrap();
+        let mut statement = new_tag("invoice", None);
+        statement.on_conflict(
+            OnConflict::columns([ModelTags::Name, ModelTags::OwnerKey])
+                .do_nothing_on([ModelTags::Id])
+                .to_owned(),
+        );
+        assert!(connection.insert(&statement).await.unwrap() > 0);
+        let error = connection.insert(&statement).await.unwrap_err();
+        assert!(matches!(error, Error::Query(sqlx::Error::RowNotFound)), "{error:?}");
+        assert_eq!(count(&database, ModelTags::Table).await, 1);
+    }
+
+    async fn a_set_of_100_000_ids_fits_in_one_condition(test: TestDatabase) {
+        let database = test.with_model().await;
+        let mut connection = database.connection().await.unwrap();
+        let mut ids = Vec::new();
+        for title in ["a", "b", "c"] {
+            ids.push(connection.insert(&new_document(title)).await.unwrap());
+        }
+        // Two of the three documents, and numbers that no document has.
+        let set: Vec<i64> = ids[..2].iter().copied().chain(1_000_000..1_099_998).collect();
+        assert_eq!(set.len(), 100_000);
+        let system = connection.system();
+        let id = || Expr::col((ModelDocuments::Table, ModelDocuments::Id));
+        for (condition, expected) in [
+            (system.id_in_set(id(), &set), &ids[..2]),
+            (system.id_in_set(id(), &set).not(), &ids[2..]),
+            (system.id_in_set(id(), &[]), &[]),
+            (system.id_in_set(id(), &[]).not(), &ids[..]),
+        ] {
+            let statement = Query::select()
+                .column(ModelDocuments::Id)
+                .from(ModelDocuments::Table)
+                .and_where(condition)
+                .and_where(Expr::col(ModelDocuments::MimeType).eq("application/pdf"))
+                .order_by(ModelDocuments::Id, Order::Asc)
+                .take();
+            let found: Vec<(i64,)> = connection.fetch_all(&statement).await.unwrap();
+            assert_eq!(found.into_iter().map(|(id,)| id).collect::<Vec<_>>(), expected);
         }
     }
 
@@ -243,4 +322,22 @@ on_every_system! {
         assert!(error.to_string().contains("depaper"), "{error}");
         assert!(!reveals(&format!("{error:?}"), &wrong));
     }
+}
+
+#[tokio::test]
+async fn a_sqlite_file_that_was_removed_or_replaced_does_not_answer() {
+    use depaper_database::DatabaseSettings;
+    let test = TestDatabase::create(depaper_database::System::Sqlite).await;
+    let DatabaseSettings::Sqlite { file } = &test.settings else {
+        unreachable!()
+    };
+    let database = test.with_model().await;
+    database.ping().await.unwrap();
+    let copy = test.directory.path().join("copy");
+    std::fs::copy(file, &copy).unwrap();
+    std::fs::remove_file(file).unwrap();
+    let error = database.ping().await.unwrap_err();
+    assert!(error.to_string().contains("depaper.sqlite3"), "{error}");
+    std::fs::rename(&copy, file).unwrap();
+    assert!(database.ping().await.is_err());
 }

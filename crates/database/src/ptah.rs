@@ -90,11 +90,12 @@ impl Ptah {
         let mut answer = self.up(settings, directory).await?;
         if let ("unknown", Some(status)) = (answer.outcome.as_str(), &answer.status) {
             // MariaDB cannot undo a schema change, so after a crash nobody
-            // knows whether the last statement took effect. The statements of
-            // Depaper's MariaDB migrations can run twice, so the migration
-            // starts again from its first statement.
+            // knows whether the last statement took effect. Ptah says the same
+            // about a schema change that the server refused. The migrations of
+            // Depaper for MariaDB can run twice, so the migration starts again
+            // from its first statement.
             tracing::warn!(
-                "the last migration of the database schema was interrupted, it starts again"
+                "the last migration of the database schema did not end, it starts again"
             );
             let version = status.current_version.to_string();
             self.run(settings, directory, &["set", "--version", &version])
@@ -116,7 +117,15 @@ impl Ptah {
     async fn up(&self, settings: &DatabaseSettings, directory: &Path) -> Result<Answer, Error> {
         // A migration that failed is tried again. Ptah skips the statements
         // that took effect, and refuses when the files changed since then.
-        let arguments = ["up", "--verify-sum", "--allow-dirty", "--json"];
+        // It also refuses to remove a column or a table without the third
+        // flag. A person reviewed the SQL before it became part of Depaper.
+        let arguments = [
+            "up",
+            "--verify-sum",
+            "--allow-dirty",
+            "--allow-destructive",
+            "--json",
+        ];
         let output = self.run(settings, directory, &arguments).await?;
         serde_json::from_slice(&output.stdout).map_err(|source| Error::PtahAnswer {
             answer: String::from_utf8_lossy(&[output.stdout, output.stderr].concat()).into_owned(),

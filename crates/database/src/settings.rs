@@ -107,19 +107,22 @@ impl DatabaseSettings {
 impl ServerSettings {
     fn url(&self, scheme: &str) -> String {
         let encode = |part| utf8_percent_encode(part, ENCODE);
+        let user = encode(&self.user);
+        let password = encode(self.password.expose());
+        let port = self.port;
+        let name = encode(&self.name);
+        // PostgreSQL also accepts the directory of a socket as the host.
+        if self.host.starts_with('/') {
+            let directory = encode(&self.host);
+            return format!("{scheme}://{user}:{password}@/{name}?host={directory}&port={port}");
+        }
         // An IPv6 address contains colons and needs brackets in a URL.
         let host = if self.host.contains(':') {
             format!("[{}]", self.host)
         } else {
             self.host.clone()
         };
-        format!(
-            "{scheme}://{}:{}@{host}:{}/{}",
-            encode(&self.user),
-            encode(self.password.expose()),
-            self.port,
-            encode(&self.name),
-        )
+        format!("{scheme}://{user}:{password}@{host}:{port}/{name}")
     }
 }
 
@@ -175,6 +178,13 @@ mod tests {
             settings.ptah_url(),
             "sqlite:file:/data/my%20docs%3F/a%25b.sqlite3"
         );
+    }
+
+    #[test]
+    fn a_socket_directory_is_a_parameter_for_ptah() {
+        let url = DatabaseSettings::Postgres(server("/run/my postgres")).ptah_url();
+        let end = "@/my%20archive?host=%2Frun%2Fmy%20postgres&port=5432";
+        assert!(url.ends_with(end), "{url}");
     }
 
     #[test]

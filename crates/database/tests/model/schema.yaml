@@ -25,6 +25,15 @@ tables:
     columns:
       id: { type: BIGSERIAL, primary: true, auto_increment: true }
       name: { type: VARCHAR(128), not_null: true }
+      # The server writes the folded name here. It gives lists the same order
+      # on every system.
+      name_sort:
+        type: VARCHAR(255)
+        not_null: true
+        collate: C
+        platform: { sqlite: { collate: BINARY }, mariadb: { collate: utf8mb4_nopad_bin } }
+    indexes:
+      model_correspondents_sort: { fields: [name_sort, id] }
   model_tags:
     platform: *table
     columns:

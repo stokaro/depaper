@@ -30,9 +30,30 @@ A schema of its own on PostgreSQL was the alternative to the prefix. It needs th
 
 ## Rules
 
-- **Before the first write**, Depaper checks the version of the old database and the free space. If something is wrong, it stops with a message, and nothing has changed.
-- **Order.** The takeover is a part of the preparation, under the setup lock of `depaper-database`: wait for the lock, connect, apply Depaper's migrations, take the data over, release the lock, accept requests. A second container waits and then finds a finished takeover.
-- **Interruption.** On all systems the data moves in portions, and each portion is one transaction. The last step writes a mark. A start without the mark empties Depaper's own tables and begins again. This does not depend on undoing changes of tables, so it works on MariaDB in the same way.
+- **Order.** The takeover is a part of the preparation of the database, and one process does it:
+  1. Wait for the setup lock of `depaper-database`.
+  2. Check the old database. This step only reads. It looks at the version of the old database, at the free space and at the marks of an earlier start. If something is wrong, Depaper stops with a message, and nothing has changed.
+  3. Apply Depaper's migrations.
+  4. Write the mark "takeover started".
+  5. Take the data over.
+  6. Write the mark "takeover finished", release the lock and accept requests.
+
+  A second container waits for the lock and then finds a finished takeover. In the code, step 2 comes in `depaper_database::prepare` between the lock and the first connection, because the first connection already creates the file `depaper.sqlite3`.
+- **Marks.** The marks are in the one row of the table `depaper_installation`. The first start writes this row after the migrations: with the mark "takeover started" if there is an old database, and without a mark if there is none.
+
+  | Row of the installation | Old database | What a start does |
+  | --- | --- | --- |
+  | missing | none | begins empty |
+  | missing | found | begins the takeover |
+  | started, not finished | found | empties Depaper's own tables and begins the takeover again |
+  | started, not finished | none | stops with a message |
+  | finished | found or not | goes on without reading the old database |
+  | no mark | none | goes on |
+  | no mark | found | stops with a message |
+
+  Depaper empties its tables only in the third case. In the last case the installation began empty, and the old database appeared later, for example because a volume was not mounted at the first start. Depaper can already contain new documents then, so the user has to decide which data stays.
+- **Interruption.** On all systems the data moves in portions, and each portion is one transaction. An interrupted takeover has the first mark without the second one. The next start does not have to undo changes of tables, so this works on MariaDB in the same way.
+- **Lock.** The lock can get lost during a long takeover, for example when the connection breaks. Before each portion and before the last mark, the takeover calls `SetupLock::check`. If the lock is gone, it stops without writing. The next start begins the takeover again.
 - **Numbers.** Primary keys stay the same. After the takeover, the counters for new numbers start above the highest old number, also above the numbers of deleted documents that the old database still knows.
 - **Reading.** The old tables are read with plain statements for each system, only for the takeover. All conversion rules are in the crate `depaper-takeover`.
 - **Files.** The media directory is not renamed, moved or rewritten during the takeover.
