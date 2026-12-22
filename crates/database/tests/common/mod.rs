@@ -192,6 +192,16 @@ impl Drop for TestDatabase {
     }
 }
 
+#[allow(dead_code, reason = "not every test file needs it")]
+pub fn password_of(settings: &DatabaseSettings) -> Option<&str> {
+    match settings {
+        DatabaseSettings::Sqlite { .. } => None,
+        DatabaseSettings::Postgres(server) | DatabaseSettings::MariaDb(server) => {
+            Some(server.password.expose())
+        }
+    }
+}
+
 fn server(variable: &str, default: &str, name: &str) -> ServerSettings {
     let address = std::env::var(variable).unwrap_or_else(|_| default.into());
     let (host, port) = address.rsplit_once(':').unwrap();

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["apps/depaper", "crates/database", "crates/http", "crates/test-documents", "xtask"]
+members = ["apps/depaper", "crates/config", "crates/database", "crates/http", "crates/test-documents", "xtask"]
 
 [workspace.package]
 version = "0.0.0"

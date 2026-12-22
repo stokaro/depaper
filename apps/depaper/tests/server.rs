@@ -3,118 +3,16 @@
 #[allow(dead_code)]
 #[path = "../../../crates/database/tests/common/mod.rs"]
 mod common;
+#[allow(dead_code)]
+mod program;
 
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::Write;
 use std::net::TcpStream;
-use std::process::{Child, ChildStderr, Command, ExitStatus, Stdio};
-use std::time::{Duration, Instant};
+use std::process::Command;
 
 use common::{TestDatabase, ptah_program, random_password, reveals};
 use depaper_database::{Database, DatabaseSettings, Password, ServerSettings, SetupLock, System};
-
-/// A running program. It ends with the test.
-struct Server {
-    process: Child,
-    log: BufReader<ChildStderr>,
-}
-
-impl Server {
-    fn start(command: &str, settings: &DatabaseSettings) -> Self {
-        let mut program = Command::new(env!("CARGO_BIN_EXE_depaper"));
-        program
-            .arg(command)
-            .env_clear()
-            .env("DEPAPER_PTAH", ptah_program())
-            .env("PAPERLESS_BIND_ADDR", "127.0.0.1")
-            .env("PAPERLESS_PORT", "0");
-        let server = match settings {
-            DatabaseSettings::Sqlite { file } => {
-                program.env("PAPERLESS_DATA_DIR", file.parent().unwrap());
-                None
-            }
-            DatabaseSettings::Postgres(server) => Some(("postgresql", server)),
-            DatabaseSettings::MariaDb(server) => Some(("mariadb", server)),
-        };
-        if let Some((engine, server)) = server {
-            program
-                .env("PAPERLESS_DBENGINE", engine)
-                .env("PAPERLESS_DBHOST", &server.host)
-                .env("PAPERLESS_DBPORT", server.port.to_string())
-                .env("PAPERLESS_DBNAME", &server.name)
-                .env("PAPERLESS_DBUSER", &server.user)
-                .env("PAPERLESS_DBPASS", server.password.expose());
-        }
-        let mut process = program.stderr(Stdio::piped()).spawn().unwrap();
-        let log = BufReader::new(process.stderr.take().unwrap());
-        Self { process, log }
-    }
-
-    /// Reads the log until a line contains the text, and returns the rest of
-    /// this line.
-    fn wait_for(&mut self, text: &str) -> String {
-        let mut read = String::new();
-        loop {
-            let mut line = String::new();
-            assert_ne!(
-                self.log.read_line(&mut line).unwrap(),
-                0,
-                "no \"{text}\" in:\n{read}"
-            );
-            if let Some((_, rest)) = line.split_once(text) {
-                return rest.trim().to_owned();
-            }
-            read += &line;
-        }
-    }
-
-    fn signal(&self, name: &str) {
-        let status = Command::new("kill")
-            .args([name, &self.process.id().to_string()])
-            .status()
-            .unwrap();
-        assert!(status.success());
-    }
-
-    /// Docker kills a container ten seconds after the signal.
-    fn wait_for_end(&mut self) -> ExitStatus {
-        let start = Instant::now();
-        loop {
-            if let Some(status) = self.process.try_wait().unwrap() {
-                return status;
-            }
-            assert!(
-                start.elapsed() < Duration::from_secs(10),
-                "the program still runs"
-            );
-            std::thread::sleep(Duration::from_millis(20));
-        }
-    }
-
-    fn rest_of_log(&mut self) -> String {
-        let mut log = String::new();
-        self.log.read_to_string(&mut log).unwrap();
-        log
-    }
-}
-
-impl Drop for Server {
-    fn drop(&mut self) {
-        let _ = self.process.kill();
-        let _ = self.process.wait();
-    }
-}
-
-fn get(address: &str, path: &str) -> String {
-    let mut stream = TcpStream::connect(address).unwrap();
-    write!(
-        stream,
-        "GET {path} HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"
-    )
-    .unwrap();
-    let mut answer = String::new();
-    stream.read_to_string(&mut answer).unwrap();
-    answer
-}
+use program::{Server, get};
 
 on_every_system! {
     async fn the_server_becomes_healthy_and_stops_cleanly(test: TestDatabase) {

@@ -1,0 +1,309 @@
+use std::net::{IpAddr, Ipv6Addr};
+use std::num::NonZeroU32;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use depaper_database::{DatabaseSettings, Password, ServerSettings};
+use jiff::tz::TimeZone;
+use url::Url;
+
+use crate::sources::Values;
+use crate::value::{Engine, ExistingFile, Port};
+use crate::{
+    ArchiveFileGeneration, ColorConversion, HttpsHeader, INSTALLATION, OcrMode, OutputType,
+    Problems, Rate, Schedule, SecretKey,
+};
+
+/// The settings from the environment and the files. Many of them have no
+/// effect yet, see `names.rs`.
+#[derive(Clone, Debug)]
+pub struct Settings {
+    /// Nothing for a command without the key, see `Settings::secret_key`.
+    secret_key: Option<SecretKey>,
+    /// Whether the log contains more. Answers never do.
+    pub debug: bool,
+    /// The program that applies the migrations. Without it, Depaper searches.
+    pub ptah: Option<PathBuf>,
+    pub time_zone: TimeZone,
+    pub listen: Listen,
+    pub database: DatabaseSettings,
+    pub directories: Directories,
+    pub proxy: Proxy,
+    pub sign_in: SignIn,
+    pub app_title: Option<String>,
+    pub app_logo: Option<String>,
+    /// Whether to look for new versions. Without it, each user decides.
+    pub update_check: Option<bool>,
+    pub ocr: Ocr,
+    /// The font of the thumbnail of a text file.
+    pub thumbnail_font: PathBuf,
+    /// The most pixels of a picture that the server opens. 0 is no limit.
+    pub max_image_pixels: Option<i64>,
+    /// How many pages of one document are read at the same time. Without it,
+    /// the number depends on the processor.
+    pub threads_per_worker: Option<u32>,
+    /// Additional certificates for connections to mail servers.
+    pub email_certificates: Option<PathBuf>,
+}
+
+/// Where the server accepts connections.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Listen {
+    pub address: IpAddr,
+    pub port: u16,
+}
+
+/// The folders of an installation. The paths are absolute.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Directories {
+    pub data: PathBuf,
+    pub media: PathBuf,
+    pub consumption: PathBuf,
+    pub scratch: PathBuf,
+    pub statics: PathBuf,
+}
+
+/// How the server is reached, and which hosts and pages it trusts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Proxy {
+    /// The public address.
+    pub url: Option<Url>,
+    /// Without it and without `url`, every host name is allowed. With an
+    /// empty list, only the names of this computer are.
+    pub allowed_hosts: Option<Vec<String>>,
+    pub csrf_trusted_origins: Vec<String>,
+    pub cors_allowed_origins: Vec<String>,
+    pub trusted_proxies: Vec<String>,
+    /// Without it, the length of `trusted_proxies` counts.
+    pub trusted_proxy_count: Option<u32>,
+    pub client_address_header: Option<String>,
+    pub use_forwarded_host: bool,
+    pub use_forwarded_port: bool,
+    pub https_header: Option<HttpsHeader>,
+    /// The path in front of all addresses.
+    pub base_path: Option<String>,
+    pub static_url: Option<String>,
+    pub cookie_prefix: String,
+    pub cookie_secure: bool,
+}
+
+/// How users sign in, and how long they stay signed in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SignIn {
+    pub token_rate: Rate,
+    /// Whether the session survives the end of the browser.
+    pub remember: bool,
+    pub session_age: Duration,
+    pub session_cleanup: Schedule,
+    pub logout_redirect_url: Option<String>,
+    pub disable_passwords: bool,
+    pub redirect_to_provider: bool,
+}
+
+/// How the text of a document is read and how archive files are made.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ocr {
+    pub mode: OcrMode,
+    /// Tesseract codes, joined with `+`.
+    pub language: String,
+    pub archive_files: ArchiveFileGeneration,
+    pub output_type: OutputType,
+    pub colors: ColorConversion,
+    pub image_dpi: Option<NonZeroU32>,
+    /// The most pixels of a picture for OCR. 0 is no limit.
+    pub max_image_pixels: Option<f64>,
+}
+
+impl Settings {
+    /// Reads all settings. The result is valid when `values` has no problems.
+    pub(crate) fn read(values: &mut Values) -> Self {
+        let directories = Directories::read(values);
+        Self {
+            secret_key: values.get("PAPERLESS_SECRET_KEY"),
+            debug: values.get("PAPERLESS_DEBUG").unwrap_or(false),
+            ptah: values.get_filled("DEPAPER_PTAH"),
+            time_zone: values.get("PAPERLESS_TIME_ZONE").unwrap_or(TimeZone::UTC),
+            listen: Listen::read(values),
+            database: database(values, &directories.data),
+            directories,
+            proxy: Proxy::read(values),
+            sign_in: SignIn::read(values),
+            app_title: values.get_filled("PAPERLESS_APP_TITLE"),
+            app_logo: values.get_filled("PAPERLESS_APP_LOGO"),
+            update_check: values.get("PAPERLESS_ENABLE_UPDATE_CHECK"),
+            ocr: Ocr::read(values),
+            thumbnail_font: values
+                .get_filled("PAPERLESS_THUMBNAIL_FONT_NAME")
+                .unwrap_or_else(|| {
+                    "/usr/share/fonts/liberation/LiberationSerif-Regular.ttf".into()
+                }),
+            max_image_pixels: values.get("PAPERLESS_MAX_IMAGE_PIXELS"),
+            threads_per_worker: values.get("PAPERLESS_THREADS_PER_WORKER"),
+            email_certificates: values
+                .get("PAPERLESS_EMAIL_CERTIFICATE_LOCATION")
+                .map(|ExistingFile(path)| path),
+        }
+    }
+
+    /// The key that signs data which leaves the server. The server needs it.
+    /// A command that signs nothing works without it, so that a job which only
+    /// prepares the database does not have to know the key.
+    pub fn secret_key(&self) -> Result<&SecretKey, Problems> {
+        self.secret_key.as_ref().ok_or_else(|| {
+            Problems(vec![
+                "PAPERLESS_SECRET_KEY is not set; set it to a long random text that nobody else \
+                 knows, for example the output of `openssl rand -hex 32`"
+                    .into(),
+            ])
+        })
+    }
+}
+
+impl Listen {
+    fn read(values: &mut Values) -> Self {
+        let address = values
+            .get("GRANIAN_HOST")
+            .or(values.get_filled("PAPERLESS_BIND_ADDR"));
+        let port = values
+            .get_filled("GRANIAN_PORT")
+            .or(values.get_filled("PAPERLESS_PORT"));
+        Self {
+            address: address.unwrap_or(Ipv6Addr::UNSPECIFIED.into()),
+            port: port.map_or(8000, |Port(port)| port),
+        }
+    }
+}
+
+impl Directories {
+    fn read(values: &mut Values) -> Self {
+        let mut directory = |name, default| {
+            let path = values.get_filled(name);
+            path.unwrap_or_else(|| Path::new(INSTALLATION).join(default))
+        };
+        Self {
+            data: directory("PAPERLESS_DATA_DIR", "data"),
+            media: directory("PAPERLESS_MEDIA_ROOT", "media"),
+            consumption: directory("PAPERLESS_CONSUMPTION_DIR", "consume"),
+            statics: directory("PAPERLESS_STATICDIR", "static"),
+            scratch: values
+                .get_filled("PAPERLESS_SCRATCH_DIR")
+                .unwrap_or_else(|| std::env::temp_dir().join("paperless")),
+        }
+    }
+}
+
+fn database(values: &mut Values, data: &Path) -> DatabaseSettings {
+    let engine = values.get("PAPERLESS_DBENGINE").unwrap_or_else(|| {
+        // The old form without an engine.
+        if values.is_set("PAPERLESS_DBHOST") {
+            Engine::Postgres
+        } else {
+            Engine::Sqlite
+        }
+    });
+    let mut server = |default_port| {
+        let host = values.get_filled("PAPERLESS_DBHOST");
+        if host.is_none() {
+            let problem = "PAPERLESS_DBHOST is not set, but PAPERLESS_DBENGINE needs a server";
+            values.problems.push(problem.into());
+        }
+        let mut text = |name| values.get(name).unwrap_or_else(|| "paperless".to_owned());
+        ServerSettings {
+            host: host.unwrap_or_default(),
+            name: text("PAPERLESS_DBNAME"),
+            user: text("PAPERLESS_DBUSER"),
+            password: Password::new(text("PAPERLESS_DBPASS")),
+            port: values
+                .get("PAPERLESS_DBPORT")
+                .map_or(default_port, |Port(port)| port),
+        }
+    };
+    match engine {
+        Engine::Sqlite => DatabaseSettings::Sqlite {
+            file: data.join("depaper.sqlite3"),
+        },
+        Engine::Postgres => DatabaseSettings::Postgres(server(5432)),
+        Engine::MariaDb => DatabaseSettings::MariaDb(server(3306)),
+    }
+}
+
+impl Proxy {
+    fn read(values: &mut Values) -> Self {
+        Self {
+            url: values.get_filled("PAPERLESS_URL"),
+            allowed_hosts: values.get("PAPERLESS_ALLOWED_HOSTS"),
+            csrf_trusted_origins: values
+                .get("PAPERLESS_CSRF_TRUSTED_ORIGINS")
+                .unwrap_or_default(),
+            // The reference trusts http://localhost:8000 here. That serves its
+            // development and nobody else, see #31.
+            cors_allowed_origins: values
+                .get("PAPERLESS_CORS_ALLOWED_HOSTS")
+                .unwrap_or_default(),
+            trusted_proxies: values.get("PAPERLESS_TRUSTED_PROXIES").unwrap_or_default(),
+            trusted_proxy_count: values.get("PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT"),
+            client_address_header: values.get_filled("PAPERLESS_ALLAUTH_TRUSTED_CLIENT_IP_HEADER"),
+            use_forwarded_host: values.get("PAPERLESS_USE_X_FORWARD_HOST").unwrap_or(false),
+            use_forwarded_port: values.get("PAPERLESS_USE_X_FORWARD_PORT").unwrap_or(false),
+            https_header: values.get("PAPERLESS_PROXY_SSL_HEADER"),
+            base_path: values.get_filled("PAPERLESS_FORCE_SCRIPT_NAME"),
+            static_url: values.get_filled("PAPERLESS_STATIC_URL"),
+            cookie_prefix: values.get("PAPERLESS_COOKIE_PREFIX").unwrap_or_default(),
+            cookie_secure: values.get("PAPERLESS_COOKIE_SECURE").unwrap_or(false),
+        }
+    }
+}
+
+impl SignIn {
+    fn read(values: &mut Values) -> Self {
+        Self {
+            token_rate: values
+                .get_filled("PAPERLESS_TOKEN_THROTTLE_RATE")
+                .unwrap_or(Rate {
+                    count: 5,
+                    period: Duration::from_mins(1),
+                }),
+            remember: values
+                .get("PAPERLESS_ACCOUNT_SESSION_REMEMBER")
+                .unwrap_or(true),
+            // Three weeks.
+            session_age: Duration::from_secs(
+                values
+                    .get("PAPERLESS_SESSION_COOKIE_AGE")
+                    .unwrap_or(1_814_400),
+            ),
+            session_cleanup: values.get_or("PAPERLESS_SESSION_CLEANUP_TASK_CRON", "0 3 * * *"),
+            logout_redirect_url: values.get_filled("PAPERLESS_LOGOUT_REDIRECT_URL"),
+            disable_passwords: values
+                .get("PAPERLESS_DISABLE_REGULAR_LOGIN")
+                .unwrap_or(false),
+            redirect_to_provider: values
+                .get("PAPERLESS_REDIRECT_LOGIN_TO_SSO")
+                .unwrap_or(false),
+        }
+    }
+}
+
+impl Ocr {
+    fn read(values: &mut Values) -> Self {
+        Self {
+            mode: values.get("PAPERLESS_OCR_MODE").unwrap_or(OcrMode::Auto),
+            language: values
+                .get("PAPERLESS_OCR_LANGUAGE")
+                .unwrap_or_else(|| "eng".into()),
+            archive_files: values
+                .get("PAPERLESS_ARCHIVE_FILE_GENERATION")
+                .unwrap_or(ArchiveFileGeneration::Auto),
+            output_type: values
+                .get("PAPERLESS_OCR_OUTPUT_TYPE")
+                .unwrap_or(OutputType::PdfA),
+            colors: values
+                .get("PAPERLESS_OCR_COLOR_CONVERSION_STRATEGY")
+                .unwrap_or(ColorConversion::Rgb),
+            image_dpi: values.get("PAPERLESS_OCR_IMAGE_DPI"),
+            max_image_pixels: values
+                .get("PAPERLESS_OCR_MAX_IMAGE_PIXELS")
+                .filter(|pixels: &f64| *pixels >= 0.0),
+        }
+    }
+}

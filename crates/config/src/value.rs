@@ -1,0 +1,379 @@
+//! The types of values, and their syntax as text.
+
+use std::fmt;
+use std::net::IpAddr;
+use std::num::NonZeroU32;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use jiff::tz::TimeZone;
+use serde_json::Value as Json;
+use url::Url;
+
+/// A type that a setting can have.
+pub(crate) trait Value: Sized {
+    fn parse(text: &str) -> Result<Self, Refusal>;
+}
+
+/// Why a text is not a value of the type. It is the end of a sentence that
+/// starts with the name of the variable.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Refusal {
+    /// What the value must be. The message also shows the text, so this is
+    /// only for types that a password cannot get into by a small mistake.
+    Expected(String),
+    /// The whole reason. The message does not show the text.
+    Hidden(String),
+}
+
+impl Refusal {
+    fn expected<T>(what: impl Into<String>) -> Result<T, Self> {
+        Err(Self::Expected(what.into()))
+    }
+
+    fn hidden<T>(what: impl Into<String>) -> Result<T, Self> {
+        Err(Self::Hidden(what.into()))
+    }
+}
+
+impl Value for String {
+    fn parse(text: &str) -> Result<Self, Refusal> {
+        Ok(text.into())
+    }
+}
+
+impl Value for bool {
+    fn parse(text: &str) -> Result<Self, Refusal> {
+        match text.trim().to_lowercase().as_str() {
+            "true" | "1" | "t" | "y" | "yes" => Ok(true),
+            "false" | "0" | "f" | "n" | "no" => Ok(false),
+            _ => Refusal::expected("true, 1, t, y or yes for on, or false, 0, f, n or no for off"),
+        }
+    }
+}
+
+macro_rules! whole_number {
+    ($($type:ty)*) => {$(
+        impl Value for $type {
+            fn parse(text: &str) -> Result<Self, Refusal> {
+                let range = if <$type>::MIN == 0 { " from 0" } else { "" };
+                text.trim().parse().or_else(|_| Refusal::expected(format!("a whole number{range}")))
+            }
+        }
+    )*};
+}
+
+whole_number!(i64 u32 u64);
+
+impl Value for NonZeroU32 {
+    fn parse(text: &str) -> Result<Self, Refusal> {
+        let number = text.trim().parse();
+        number.or_else(|_| Refusal::expected("a whole number from 1"))
+    }
+}
+
+impl Value for f64 {
+    fn parse(text: &str) -> Result<Self, Refusal> {
+        match text.trim().parse() {
+            Ok(number) if f64::is_finite(number) => Ok(number),
+            _ => Refusal::expected("a number"),
+        }
+    }
+}
+
+/// The number of a network port.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Port(pub u16);
+
+impl Value for Port {
+    fn parse(text: &str) -> Result<Self, Refusal> {
+        match text.trim().parse() {
+            Ok(port) => Ok(Self(port)),
+            Err(_) => Refusal::expected("a port number from 0 to 65535"),
+        }
+    }
+}
+
+impl Value for IpAddr {
+    fn parse(text: &str) -> Result<Self, Refusal> {
+        let address = text.trim().parse();
+        address.or_else(|_| Refusal::expected("an IP address, such as 0.0.0.0 or ::"))
+    }
+}
+
+/// A list, separated by commas.
+impl Value for Vec<String> {
+    fn parse(text: &str) -> Result<Self, Refusal> {
+        let items = text.split(',').map(str::trim);
+        Ok(items
+            .filter(|item| !item.is_empty())
+            .map(Into::into)
+            .collect())
+    }
+}
+
+/// An absolute path. Links are followed as far as the path exists.
+impl Value for PathBuf {
+    fn parse(text: &str) -> Result<Self, Refusal> {
+        match std::path::absolute(text) {
+            Ok(path) => Ok(resolve(&path)),
+            Err(_) => Refusal::hidden("must be a path"),
+        }
+    }
+}
+
+fn resolve(path: &Path) -> PathBuf {
+    if let Ok(path) = path.canonicalize() {
+        return path;
+    }
+    match (path.parent(), path.file_name()) {
+        (Some(parent), Some(name)) => resolve(parent).join(name),
+        // The path ends with "..", below a directory that does not exist.
+        _ => path.into(),
+    }
+}
+
+/// A file that must exist at the start.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ExistingFile(pub PathBuf);
+
+impl Value for ExistingFile {
+    fn parse(text: &str) -> Result<Self, Refusal> {
+        let path = PathBuf::parse(text)?;
+        if path.is_file() {
+            Ok(Self(path))
+        } else {
+            Refusal::hidden("must be the path of a file that exists")
+        }
+    }
+}
+
+impl Value for TimeZone {
+    fn parse(text: &str) -> Result<Self, Refusal> {
+        TimeZone::get(text).or_else(|_| {
+            Refusal::expected("a name from the IANA time zone database, such as Europe/Berlin")
+        })
+    }
+}
+
+/// An address with a protocol and a host. It can contain a password, so the
+/// message does not show it.
+impl Value for Url {
+    fn parse(text: &str) -> Result<Self, Refusal> {
+        match Url::parse(text.trim()) {
+            Ok(url) if url.has_host() => Ok(url),
+            _ => Refusal::hidden(
+                "must be an address with protocol and host name, such as https://docs.example.com",
+            ),
+        }
+    }
+}
+
+/// A text that is a JSON object.
+#[derive(Debug)]
+pub(crate) struct JsonObject;
+
+impl Value for JsonObject {
+    fn parse(text: &str) -> Result<Self, Refusal> {
+        match json(text)? {
+            Json::Object(_) => Ok(Self),
+            _ => Refusal::hidden("must be a JSON object"),
+        }
+    }
+}
+
+/// A JSON object, or an empty text that means none.
+#[derive(Debug)]
+pub(crate) struct OptionalJsonObject;
+
+impl Value for OptionalJsonObject {
+    fn parse(text: &str) -> Result<Self, Refusal> {
+        if !text.is_empty() {
+            JsonObject::parse(text)?;
+        }
+        Ok(Self)
+    }
+}
+
+/// A text that is a JSON array of texts.
+#[derive(Debug, PartialEq)]
+pub(crate) struct JsonTexts(pub Vec<String>);
+
+impl Value for JsonTexts {
+    fn parse(text: &str) -> Result<Self, Refusal> {
+        serde_json::from_value(json(text)?).map_or_else(
+            |_| Refusal::hidden("must be a JSON array of texts"),
+            |texts| Ok(Self(texts)),
+        )
+    }
+}
+
+/// The message gives the position of a mistake and never a part of the text,
+/// because the text can contain the secrets of sign-in providers.
+fn json(text: &str) -> Result<Json, Refusal> {
+    serde_json::from_str(text).or_else(|error| {
+        Refusal::hidden(format!(
+            "is not valid JSON, the mistake is in line {} at column {}",
+            error.line(),
+            error.column()
+        ))
+    })
+}
+
+/// Defines a type with a fixed set of values. The message of a refusal lists
+/// the first text of each value. The others are old names.
+macro_rules! choice {
+    (
+        $(#[$attribute:meta])*
+        $visibility:vis enum $name:ident { $($value:ident = $text:literal $(| $old:literal)*),* $(,)? }
+    ) => {
+        $(#[$attribute])*
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        $visibility enum $name { $($value),* }
+
+        impl $crate::value::Value for $name {
+            fn parse(text: &str) -> Result<Self, $crate::value::Refusal> {
+                match text {
+                    $($text $(| $old)* => Ok(Self::$value),)*
+                    _ => Err($crate::value::unknown_choice(&[$($text),*])),
+                }
+            }
+        }
+    };
+}
+
+pub(crate) fn unknown_choice(allowed: &[&str]) -> Refusal {
+    let list = match allowed {
+        [first @ .., last] => format!("{} or {last}", first.join(", ")),
+        [] => String::new(),
+    };
+    Refusal::Expected(list)
+}
+
+choice! {
+    /// When the server reads the text of a document with OCR.
+    pub enum OcrMode {
+        Auto = "auto" | "skip" | "skip_noarchive",
+        Redo = "redo",
+        Force = "force",
+        Off = "off",
+    }
+}
+
+choice! {
+    /// When a document gets an archive file.
+    pub enum ArchiveFileGeneration {
+        Auto = "auto",
+        Always = "always",
+        Never = "never",
+    }
+}
+
+choice! {
+    /// The format of an archive file.
+    pub enum OutputType {
+        PdfA = "pdfa",
+        Pdf = "pdf",
+        PdfA1 = "pdfa-1",
+        PdfA2 = "pdfa-2",
+        PdfA3 = "pdfa-3",
+    }
+}
+
+choice! {
+    /// The colors of an archive file.
+    pub enum ColorConversion {
+        Rgb = "RGB",
+        LeaveUnchanged = "LeaveColorUnchanged",
+        DeviceIndependent = "UseDeviceIndependentColor",
+        Gray = "Gray",
+        Cmyk = "CMYK",
+    }
+}
+
+choice! {
+    /// The database system.
+    pub(crate) enum Engine {
+        Sqlite = "sqlite",
+        Postgres = "postgresql",
+        MariaDb = "mariadb",
+    }
+}
+
+/// The key that signs data which leaves the server. It does not appear in
+/// debug output.
+#[derive(Clone, PartialEq, Eq)]
+pub struct SecretKey(String);
+
+impl SecretKey {
+    /// The key itself. It must not get into a log or a message.
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for SecretKey {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("[hidden]")
+    }
+}
+
+impl Value for SecretKey {
+    fn parse(text: &str) -> Result<Self, Refusal> {
+        match text.trim() {
+            "" | "change-me" => Refusal::hidden(
+                "is empty or the example \"change-me\"; set it to a long random text that nobody \
+                 else knows, for example the output of `openssl rand -hex 32`",
+            ),
+            _ => Ok(Self(text.into())),
+        }
+    }
+}
+
+/// How often something is allowed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Rate {
+    pub count: u32,
+    pub period: Duration,
+}
+
+impl Value for Rate {
+    fn parse(text: &str) -> Result<Self, Refusal> {
+        let seconds = |period| match period {
+            "s" | "sec" | "second" => Some(1),
+            "m" | "min" | "minute" => Some(60),
+            "h" | "hour" => Some(60 * 60),
+            "d" | "day" => Some(24 * 60 * 60),
+            _ => None,
+        };
+        text.split_once('/')
+            .and_then(|(count, period)| {
+                Some(Self {
+                    count: count.trim().parse().ok()?,
+                    period: Duration::from_secs(seconds(period.trim())?),
+                })
+            })
+            .map_or_else(
+                || Refusal::expected("a number and sec, min, hour or day, such as 5/min"),
+                Ok,
+            )
+    }
+}
+
+/// A request header, and the value that means that the client uses HTTPS.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HttpsHeader {
+    pub name: String,
+    pub value: String,
+}
+
+impl Value for HttpsHeader {
+    fn parse(text: &str) -> Result<Self, Refusal> {
+        match serde_json::from_value::<[String; 2]>(json(text)?) {
+            Ok([name, value]) => Ok(Self { name, value }),
+            Err(_) => Refusal::hidden(
+                "must be a JSON array of two texts, such as [\"HTTP_X_FORWARDED_PROTO\", \"https\"]",
+            ),
+        }
+    }
+}

@@ -44,9 +44,12 @@ To start the server with an SQLite database in a directory of your choice:
 
 ```sh
 mkdir -p target/data
-DEPAPER_PTAH=target/ptah/ptah PAPERLESS_DATA_DIR=target/data cargo run -p depaper -- serve
+export DEPAPER_PTAH=target/ptah/ptah PAPERLESS_DATA_DIR=target/data
+PAPERLESS_SECRET_KEY=$(openssl rand -hex 32) cargo run -p depaper -- serve
 curl http://localhost:8000/healthz
 ```
+
+[Settings](docs/settings.md) explains the variables, and `crates/config/src/names.rs` how to add one.
 
 [Database changes](docs/database-changes.md) explains how to change the tables. A new dependency needs a license from the list in `deny.toml`.
 

@@ -1,19 +1,17 @@
 //! The one program of Depaper: the server and its maintenance commands.
 
-mod settings;
-
 use std::io::IsTerminal;
 use std::pin::Pin;
 use std::process::ExitCode;
 
 use anyhow::{Context, bail};
 use clap::{Parser, Subcommand};
+use depaper_config::{Listen, Loaded, Settings};
 use depaper_database::{Database, Ptah};
 use tokio::net::TcpListener;
 use tokio::runtime::Runtime;
 use tokio::signal::unix::{SignalKind, signal};
-
-use crate::settings::Settings;
+use tracing::Level;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -34,17 +32,43 @@ enum Command {
 
 fn main() -> ExitCode {
     let arguments = Arguments::parse();
-    tracing_subscriber::fmt()
-        .with_writer(std::io::stderr)
-        .with_ansi(std::io::stderr().is_terminal())
-        .init();
-    match block_on(run(&arguments.command)) {
+    let Loaded {
+        settings,
+        warnings,
+        notes,
+    } = depaper_config::load(std::env::vars_os());
+    start_log(settings.as_ref().is_ok_and(|settings| settings.debug));
+    for note in notes {
+        tracing::info!("{note}");
+    }
+    for warning in warnings {
+        tracing::warn!("{warning}");
+    }
+    let settings = match settings {
+        Ok(settings) => settings,
+        Err(problems) => {
+            for problem in problems.0 {
+                tracing::error!("{problem}");
+            }
+            return ExitCode::FAILURE;
+        }
+    };
+    match block_on(run(&arguments.command, &settings)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             tracing::error!("{error:#}");
             ExitCode::FAILURE
         }
     }
+}
+
+fn start_log(debug: bool) {
+    let level = if debug { Level::DEBUG } else { Level::INFO };
+    tracing_subscriber::fmt()
+        .with_max_level(level)
+        .with_writer(std::io::stderr)
+        .with_ansi(std::io::stderr().is_terminal())
+        .init();
 }
 
 /// Runs the future, and does not wait for other work that it leaves behind.
@@ -56,13 +80,15 @@ fn block_on<T>(future: impl Future<Output = anyhow::Result<T>>) -> anyhow::Resul
     result
 }
 
-async fn run(command: &Command) -> anyhow::Result<()> {
-    let settings = Settings::read(|name| std::env::var_os(name))?;
+async fn run(command: &Command, settings: &Settings) -> anyhow::Result<()> {
+    if let Command::Serve = command {
+        settings.secret_key()?;
+    }
     let mut stop = stop_signal().context("cannot receive signals")?;
     // A stop is safe at every moment of the preparation: the next start
     // continues a migration that did not end.
     let database = tokio::select! {
-        database = prepare(&settings) => database?,
+        database = prepare(settings) => database?,
         () = &mut stop => match command {
             Command::Serve => return Ok(()),
             // The next step of the caller needs the database.
@@ -71,7 +97,7 @@ async fn run(command: &Command) -> anyhow::Result<()> {
     };
     match command {
         Command::Serve => {
-            let (address, port) = settings.listen;
+            let Listen { address, port } = settings.listen;
             let listener = TcpListener::bind((address, port))
                 .await
                 .with_context(|| format!("cannot listen on {address} port {port}"))?;

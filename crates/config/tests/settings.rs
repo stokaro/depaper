@@ -1,0 +1,385 @@
+//! What the settings mean, from the names in the environment to the types.
+
+#[allow(dead_code)]
+#[path = "../../database/tests/common/password.rs"]
+mod password;
+
+use std::ffi::OsString;
+use std::num::NonZeroU32;
+use std::os::unix::ffi::OsStringExt;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use depaper_config::{
+    ArchiveFileGeneration, ColorConversion, HttpsHeader, Loaded, OcrMode, OutputType, Password,
+    Rate, Settings, load,
+};
+use depaper_database::{DatabaseSettings, ServerSettings};
+use password::random_password;
+use tempfile::TempDir;
+
+fn load_text(variables: &[(&str, &str)]) -> Loaded {
+    load(
+        variables
+            .iter()
+            .map(|(name, value)| (name.into(), value.into())),
+    )
+}
+
+fn settings(variables: &[(&str, &str)]) -> Settings {
+    load_text(variables).settings.unwrap()
+}
+
+fn problem(variables: &[(&str, &str)]) -> String {
+    load_text(variables).settings.unwrap_err().to_string()
+}
+
+/// A directory for the files that a test names.
+struct Files(TempDir);
+
+impl Files {
+    fn new() -> Self {
+        Self(tempfile::tempdir().unwrap())
+    }
+
+    fn write(&self, name: &str, content: impl AsRef<[u8]>) -> String {
+        let path = self.0.path().join(name);
+        std::fs::write(&path, content).unwrap();
+        path.to_str().unwrap().into()
+    }
+}
+
+#[test]
+fn defaults_are_the_ones_of_the_container() {
+    let settings = settings(&[]);
+    assert!(!settings.debug);
+    assert_eq!(settings.time_zone.iana_name(), Some("UTC"));
+    assert_eq!(settings.listen.address.to_string(), "::");
+    assert_eq!(settings.listen.port, 8000);
+    let file = "/usr/src/paperless/data/depaper.sqlite3".into();
+    assert_eq!(settings.database, DatabaseSettings::Sqlite { file });
+    assert_eq!(
+        settings.directories.media,
+        Path::new("/usr/src/paperless/media")
+    );
+    assert_eq!(
+        settings.directories.consumption,
+        Path::new("/usr/src/paperless/consume")
+    );
+    assert_eq!(settings.proxy.allowed_hosts, None);
+    assert_eq!(
+        settings.sign_in.token_rate,
+        Rate {
+            count: 5,
+            period: Duration::from_secs(60)
+        }
+    );
+    assert_eq!(
+        settings.sign_in.session_age,
+        Duration::from_secs(21 * 24 * 60 * 60)
+    );
+    assert!(settings.sign_in.remember);
+    assert_eq!(settings.ocr.mode, OcrMode::Auto);
+    assert_eq!(settings.ocr.language, "eng");
+    assert_eq!(settings.ocr.archive_files, ArchiveFileGeneration::Auto);
+    assert_eq!(settings.ocr.output_type, OutputType::PdfA);
+    assert_eq!(settings.ocr.colors, ColorConversion::Rgb);
+}
+
+#[test]
+fn a_command_that_signs_nothing_works_without_the_key() {
+    let loaded = settings(&[]);
+    let error = loaded.secret_key().unwrap_err().to_string();
+    assert!(
+        error.starts_with("PAPERLESS_SECRET_KEY is not set"),
+        "{error}"
+    );
+    let key = random_password();
+    let loaded = settings(&[("PAPERLESS_SECRET_KEY", &key)]);
+    assert_eq!(loaded.secret_key().unwrap().expose(), key);
+    assert!(!password::reveals(&format!("{loaded:?}"), &key));
+}
+
+#[test]
+fn a_secret_file_replaces_the_variable() {
+    let files = Files::new();
+    let path = files.write("zone", "Europe/Prague");
+    let variables = [
+        ("PAPERLESS_TIME_ZONE", "UTC"),
+        ("PAPERLESS_TIME_ZONE_FILE", &path),
+    ];
+    let loaded = load_text(&variables);
+    let zone = loaded.settings.unwrap().time_zone;
+    assert_eq!(zone.iana_name(), Some("Europe/Prague"));
+    let both = "PAPERLESS_TIME_ZONE and PAPERLESS_TIME_ZONE_FILE are both set";
+    assert!(loaded.warnings[0].contains(both), "{:?}", loaded.warnings);
+}
+
+#[test]
+fn one_newline_at_the_end_of_a_secret_file_does_not_count() {
+    let files = Files::new();
+    for (content, expected) in [
+        ("a\n", "a"),
+        ("a\r\n", "a"),
+        ("a\n\n", "a\n"),
+        (" a ", " a "),
+    ] {
+        let path = files.write("title", content);
+        let title = settings(&[("PAPERLESS_APP_TITLE_FILE", &path)]).app_title;
+        assert_eq!(title.as_deref(), Some(expected));
+    }
+}
+
+/// A container runtime creates a directory for a file that is not there.
+#[test]
+fn a_secret_file_that_cannot_be_read_has_no_effect() {
+    let files = Files::new();
+    let directory = files.0.path().to_str().unwrap();
+    for path in ["/nonexistent", directory, ""] {
+        let loaded = load_text(&[("PAPERLESS_PORT", "1"), ("PAPERLESS_PORT_FILE", path)]);
+        assert_eq!(loaded.settings.unwrap().listen.port, 1);
+        let warning = &loaded.warnings[0];
+        assert!(
+            warning.starts_with("PAPERLESS_PORT_FILE has no effect"),
+            "{warning}"
+        );
+        assert!(path.is_empty() || !warning.contains(path), "{warning}");
+    }
+}
+
+#[test]
+fn two_settings_end_in_file_and_name_no_secret_file() {
+    let files = Files::new();
+    let path = files.write("model", "content");
+    let loaded = load_text(&[
+        ("PAPERLESS_MODEL_FILE", &path),
+        ("PAPERLESS_OCR_SKIP_ARCHIVE_FILE", "always"),
+    ]);
+    loaded.settings.unwrap();
+    let [replaced, planned] = &loaded.warnings[..] else {
+        panic!("{:?}", loaded.warnings)
+    };
+    assert!(
+        replaced.contains("PAPERLESS_ARCHIVE_FILE_GENERATION"),
+        "{replaced}"
+    );
+    assert!(planned.ends_with(": PAPERLESS_MODEL_FILE"), "{planned}");
+}
+
+#[test]
+fn values_that_are_not_text_are_refused() {
+    let bytes = || OsString::from_vec(vec![b'a', 0xff]);
+    let files = Files::new();
+    let secret = files.write("title", [0xff]);
+    let conf = files.write("conf", b"# \xff\nPAPERLESS_APP_TITLE=\xff\n");
+    for variable in [
+        ("PAPERLESS_APP_TITLE".into(), bytes()),
+        ("PAPERLESS_APP_TITLE_FILE".into(), secret.into()),
+        ("PAPERLESS_CONFIGURATION_PATH".into(), conf.into()),
+    ] {
+        // Other programs can have such variables.
+        let other = ("OTHER".into(), bytes());
+        let error = load([variable, other]).settings.unwrap_err().to_string();
+        assert_eq!(
+            error,
+            "PAPERLESS_APP_TITLE contains bytes that are not valid UTF-8"
+        );
+    }
+}
+
+#[test]
+fn the_configuration_file_fills_in_what_is_not_set() {
+    let files = Files::new();
+    let port = files.write("port", "9000\n");
+    let conf = files.write(
+        "paperless.conf",
+        format!(
+            "# comment\nexport PAPERLESS_TIME_ZONE='Europe/Berlin'\nPAPERLESS_PORT_FILE={port}\n\
+             PAPERLESS_APP_TITLE=file\nPAPERLESS_OCR_LANGUGE=deu\nnonsense\n"
+        ),
+    );
+    let loaded = load_text(&[
+        ("PAPERLESS_CONFIGURATION_PATH", &conf),
+        ("PAPERLESS_APP_TITLE", ""),
+    ]);
+    let settings = loaded.settings.unwrap();
+    assert_eq!(settings.time_zone.iana_name(), Some("Europe/Berlin"));
+    assert_eq!(settings.listen.port, 9000);
+    assert_eq!(settings.app_title, None);
+    assert!(loaded.notes[0].contains(&conf), "{:?}", loaded.notes);
+    assert!(
+        loaded.warnings[0].ends_with("not used: 6"),
+        "{:?}",
+        loaded.warnings
+    );
+    assert!(
+        loaded.warnings[1].ends_with("PAPERLESS_OCR_LANGUGE"),
+        "{:?}",
+        loaded.warnings
+    );
+}
+
+#[test]
+fn a_configuration_file_that_is_missing_or_a_directory_does_not_stop_the_start() {
+    let files = Files::new();
+    for path in [
+        "/nonexistent/paperless.conf",
+        files.0.path().to_str().unwrap(),
+    ] {
+        let loaded = load_text(&[("PAPERLESS_CONFIGURATION_PATH", path)]);
+        loaded.settings.unwrap();
+        assert_eq!(loaded.warnings.len(), 1);
+    }
+}
+
+#[test]
+fn truth_values_have_five_spellings_each() {
+    for (texts, expected) in [
+        (["true", "1", "t", " Y ", "YES"], true),
+        (["false", "0", "F", "n", "No\n"], false),
+    ] {
+        for text in texts {
+            assert_eq!(
+                settings(&[("PAPERLESS_COOKIE_SECURE", text)])
+                    .proxy
+                    .cookie_secure,
+                expected
+            );
+        }
+    }
+    for text in ["", "on", "2"] {
+        let error = problem(&[("PAPERLESS_COOKIE_SECURE", text)]);
+        assert!(error.starts_with("PAPERLESS_COOKIE_SECURE is "), "{error}");
+    }
+}
+
+#[test]
+fn numbers_lists_and_json_have_their_types() {
+    let settings = settings(&[
+        ("PAPERLESS_OCR_IMAGE_DPI", " 300 "),
+        ("PAPERLESS_OCR_MAX_IMAGE_PIXELS", "1.5e6"),
+        ("PAPERLESS_ALLOWED_HOSTS", " a.test, ,b.test,"),
+        (
+            "PAPERLESS_PROXY_SSL_HEADER",
+            r#"["HTTP_X_FORWARDED_PROTO", "https"]"#,
+        ),
+        ("PAPERLESS_TOKEN_THROTTLE_RATE", "100/day"),
+    ]);
+    assert_eq!(settings.ocr.image_dpi, NonZeroU32::new(300));
+    assert_eq!(settings.ocr.max_image_pixels, Some(1_500_000.0));
+    assert_eq!(settings.proxy.allowed_hosts.unwrap(), ["a.test", "b.test"]);
+    let header = HttpsHeader {
+        name: "HTTP_X_FORWARDED_PROTO".into(),
+        value: "https".into(),
+    };
+    assert_eq!(settings.proxy.https_header, Some(header));
+    let rate = Rate {
+        count: 100,
+        period: Duration::from_secs(24 * 60 * 60),
+    };
+    assert_eq!(settings.sign_in.token_rate, rate);
+}
+
+#[test]
+fn a_wrong_value_names_the_variable() {
+    for (name, value) in [
+        ("PAPERLESS_AI_LLM_EXTRA_PARAMS", "[1]"),
+        ("PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT", "-1"),
+        ("PAPERLESS_ARCHIVE_FILE_GENERATION", "Auto"),
+        ("PAPERLESS_BIND_ADDR", "localhost"),
+        ("PAPERLESS_CLASSIFIER_MATCH_THRESHOLD", "nan"),
+        ("PAPERLESS_CONSUMER_IGNORE_DIRS", "[1]"),
+        ("PAPERLESS_DBENGINE", "oracle"),
+        ("PAPERLESS_EMAIL_CERTIFICATE_LOCATION", "/nonexistent"),
+        ("PAPERLESS_OCR_IMAGE_DPI", ""),
+        ("PAPERLESS_OCR_IMAGE_DPI", "0"),
+        ("PAPERLESS_OCR_USER_ARGS", "{bad"),
+        ("PAPERLESS_OCR_USER_ARGS", "[1]"),
+        ("PAPERLESS_SANITY_TASK_CRON", "nonsense"),
+        ("PAPERLESS_SEARCH_LANGUAGE", "German"),
+        ("PAPERLESS_TIME_ZONE", "Europe/Atlantis"),
+        ("PAPERLESS_TOKEN_THROTTLE_RATE", "5/year"),
+        ("PAPERLESS_URL", "docs.example.com"),
+        ("PAPERLESS_URL", "docs.example.com:8000"),
+    ] {
+        let error = problem(&[(name, value)]);
+        assert!(
+            error.starts_with(&format!("{name} ")) && !error.contains('\n'),
+            "{error}"
+        );
+    }
+}
+
+/// Compose files pass on variables that the user did not fill in. The
+/// reference starts with these empty values.
+#[test]
+fn an_empty_value_of_these_settings_counts_as_not_set() {
+    let settings = settings(&[
+        ("PAPERLESS_BIND_ADDR", ""),
+        ("PAPERLESS_PORT", ""),
+        ("PAPERLESS_URL", ""),
+        ("PAPERLESS_TOKEN_THROTTLE_RATE", ""),
+        ("PAPERLESS_SCRATCH_DIR", ""),
+        ("PAPERLESS_FORCE_SCRIPT_NAME", ""),
+        ("PAPERLESS_REMOTE_OCR_ENGINE", ""),
+        ("PAPERLESS_OCR_USER_ARGS", ""),
+    ]);
+    assert_eq!(settings.listen.port, 8000);
+    assert_eq!(settings.proxy.url, None);
+    assert_eq!(settings.proxy.base_path, None);
+    assert_eq!(settings.sign_in.token_rate.count, 5);
+    assert_eq!(
+        settings.directories.scratch,
+        std::env::temp_dir().join("paperless")
+    );
+}
+
+#[test]
+fn paths_are_absolute_and_follow_links() {
+    let files = Files::new();
+    let root = files.0.path().canonicalize().unwrap();
+    std::fs::create_dir(root.join("real")).unwrap();
+    std::os::unix::fs::symlink("real", root.join("link")).unwrap();
+    let link = root.join("link/new/data");
+    let settings = settings(&[
+        ("PAPERLESS_MEDIA_ROOT", link.to_str().unwrap()),
+        ("PAPERLESS_CONSUMPTION_DIR", "consume"),
+    ]);
+    assert_eq!(settings.directories.media, root.join("real/new/data"));
+    let current: PathBuf = std::env::current_dir().unwrap().canonicalize().unwrap();
+    assert_eq!(settings.directories.consumption, current.join("consume"));
+}
+
+#[test]
+fn the_names_of_the_web_server_win() {
+    let settings = settings(&[
+        ("PAPERLESS_BIND_ADDR", "0.0.0.0"),
+        ("GRANIAN_HOST", "127.0.0.1"),
+        ("PAPERLESS_PORT", "1"),
+        ("GRANIAN_PORT", "2"),
+    ]);
+    assert_eq!(settings.listen.address.to_string(), "127.0.0.1");
+    assert_eq!(settings.listen.port, 2);
+}
+
+#[test]
+fn a_host_without_an_engine_selects_postgresql() {
+    let password = random_password();
+    let settings = settings(&[("PAPERLESS_DBHOST", "db"), ("PAPERLESS_DBPASS", &password)]);
+    let expected = ServerSettings {
+        host: "db".into(),
+        port: 5432,
+        name: "paperless".into(),
+        user: "paperless".into(),
+        password: Password::new(password),
+    };
+    assert_eq!(settings.database, DatabaseSettings::Postgres(expected));
+}
+
+#[test]
+fn mariadb_has_its_own_default_port_and_needs_a_host() {
+    let engine = ("PAPERLESS_DBENGINE", "mariadb");
+    let settings = settings(&[engine, ("PAPERLESS_DBHOST", "db")]);
+    assert!(matches!(settings.database, DatabaseSettings::MariaDb(server) if server.port == 3306));
+    assert!(problem(&[engine]).starts_with("PAPERLESS_DBHOST is not set"));
+}
