@@ -1,6 +1,6 @@
 # Client versions
 
-What do existing clients do with the version that a server reports? This trial belongs to the decision [0030](../../docs/decisions/0030-reported-version.md).
+What do existing clients do with the version that a server reports? This trial belongs to the [decision about the reported version](../../docs/decisions/reported-version.md).
 
 `fake_server.py` answers like the start of the REST API and reports the version that it is given. `run.sh` connects four clients to it, once for each form of the version, and prints what they show. The clients are pinned and run in containers without access to the internet:
 

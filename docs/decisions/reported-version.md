@@ -1,8 +1,8 @@
-# 0030: The version number and the releases that Depaper reports
+# The version number and the releases that Depaper reports
 
-- Issue: [#30](https://github.com/stokaro/depaper/issues/30)
-- Date: 2026-12-22
-- Approval: the owner asked on 2026-12-22 to resolve the P0 backlog, and the record follows the recommendation of the issue.
+Issue: [#30](https://github.com/stokaro/depaper/issues/30). Date: 2026-12-22.
+
+Approval: the owner asked on 2026-12-22 to resolve the P0 backlog, and the record follows the recommendation of the issue.
 
 ## Decision
 

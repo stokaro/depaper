@@ -38,7 +38,7 @@ git worktree add .claude/worktrees/<task> -b <branch> origin/main
 
 - The first target is the server with its web interface. Desktop and mobile applications are a later target. Do not build for them yet, and do not make a choice that blocks them.
 - The web interface, and later every other application, is a client of one HTTP API. Rules, permissions and validation live on the server.
-- The web interface is TypeScript with React in `web/`. [web/README.md](web/README.md) has its rules, and [the decision record](docs/decisions/0016-web-stack.md) has the reasons.
+- The web interface is TypeScript with React in `web/`. [web/README.md](web/README.md) has its rules, and the [decision record](docs/decisions/web-stack.md) has the reasons.
 - A stored original is never changed and never lost. [depaper-document-safety](.agents/skills/depaper-document-safety/SKILL.md) has the rules.
 - Keep planned, partial and built apart, in documentation, in the API and in the interface.
 - `docs/decisions/` has the decisions about the [architecture](docs/decisions/server-architecture.md), the [database](docs/decisions/database.md) and the [takeover of an existing database](docs/decisions/takeover.md). Follow them. Another choice needs a changed record and the owner's approval.

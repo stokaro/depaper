@@ -1,6 +1,6 @@
 # The web interface of Depaper
 
-The interface is TypeScript with React. It is one application that is loaded once and talks to the HTTP API. [The decision record](../docs/decisions/0016-web-stack.md) explains the choice of the libraries.
+The interface is TypeScript with React. It is one application that is loaded once and talks to the HTTP API. [The decision record](../docs/decisions/web-stack.md) explains the choice of the libraries.
 
 It is a start, not a product. It shows the document list, one document with its fields, and the PDF preview. There is no Depaper server yet, so everything here runs against synthetic documents from `dev/`.
 

@@ -1,8 +1,8 @@
-# 0016: The web interface stack
+# The web interface stack
 
-- Issue: [#16](https://github.com/stokaro/depaper/issues/16)
-- Date: 2026-12-22
-- Approval: the owner asked on 2026-12-22 to resolve the P0 backlog, and the record follows the recommendation of the issue.
+Issue: [#16](https://github.com/stokaro/depaper/issues/16). Date: 2026-12-22.
+
+Approval: the owner asked on 2026-12-22 to resolve the P0 backlog, and the record follows the recommendation of the issue.
 
 ## Decision
 
