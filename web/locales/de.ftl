@@ -79,3 +79,7 @@ preview-failed = Diese Datei kann nicht angezeigt werden.
 request-failed = Der Server hat nicht wie erwartet geantwortet. Ihre Eingaben sind noch da. Versuchen Sie es erneut.
 load-failed = Der Server hat nicht wie erwartet geantwortet.
 try-again = Erneut versuchen
+page-missing = Unter dieser Adresse gibt es keine Seite.
+page-failed = Diese Seite konnte nicht geladen werden.
+page-failed-reason = Die Verbindung ist unterbrochen, oder Depaper wurde inzwischen aktualisiert.
+load-again = Neu laden

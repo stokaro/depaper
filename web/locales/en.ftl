@@ -90,3 +90,7 @@ preview-failed = This file cannot be shown.
 request-failed = The server did not answer as expected. Your entries are still here. Try again.
 load-failed = The server did not answer as expected.
 try-again = Try again
+page-missing = There is no page at this address.
+page-failed = This page could not be loaded.
+page-failed-reason = The connection may be down, or Depaper was updated in the meantime.
+load-again = Load again

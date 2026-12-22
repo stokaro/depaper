@@ -64,7 +64,7 @@ It is the start of the real interface. It shows a list of 10,000 synthetic docum
 
 | Check | Result |
 | --- | --- |
-| Browser tests in Chromium, Firefox and WebKit, and in a phone window of WebKit | 81 passed |
+| Browser tests in Chromium, Firefox and WebKit, and in a phone window of WebKit | 87 passed |
 | WCAG 2.2 check of the list, the form, the preview, an open choice and an open calendar, each light and dark, at 1440 and 390 pixels | no violation |
 | Keyboard only: skip link, list, open a document, change a field, save | passed in the three browsers |
 | From right to left, at 1440 and 390 pixels | mirrored, nothing wider than the window |

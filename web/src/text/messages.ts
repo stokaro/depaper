@@ -60,4 +60,8 @@ export interface Messages {
   'request-failed': undefined;
   'load-failed': undefined;
   'try-again': undefined;
+  'page-missing': undefined;
+  'page-failed': undefined;
+  'page-failed-reason': undefined;
+  'load-again': undefined;
 }

@@ -298,3 +298,23 @@ test.describe('a preview that cannot start', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Typed before the failure');
   });
 });
+
+test.describe('an address without a page', () => {
+  test.use({ expectedMessages: [/./] });
+
+  test('says so and leads back', async ({ page }) => {
+    await page.goto('no/such/page');
+    await expect(page.getByRole('alert')).toContainText('There is no page at this address.');
+    await page.getByRole('link', { name: 'Back to the documents' }).click();
+    await expect(page.getByRole('status')).toHaveText(allDocuments);
+  });
+
+  test('or whose script cannot be loaded offers to load it again', async ({ page }) => {
+    await page.route('**/assets/document-page-*.js', (route) => route.abort());
+    await page.goto('documents/12/details');
+    await expect(page.getByRole('alert')).toContainText('This page could not be loaded.');
+    await page.unroute('**/assets/document-page-*.js');
+    await page.getByRole('button', { name: 'Load again' }).click();
+    await expect(page.getByRole('textbox', { name: 'Title' })).toBeVisible();
+  });
+});

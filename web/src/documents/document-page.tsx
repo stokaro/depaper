@@ -76,6 +76,7 @@ export function DocumentPage() {
       </div>
       {(!narrow || preview) && (
         <Boundary
+          key={id}
           fallback={
             <p role="alert" className={styles.message}>
               {text('preview-failed')}
