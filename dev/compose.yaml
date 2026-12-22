@@ -1,0 +1,34 @@
+# Database servers for the tests. Their data is in memory and ends with the
+# containers.
+#
+#   docker compose -f dev/compose.yaml up --wait
+#   cargo xtask check --databases
+#
+# POSTGRES_VERSION and MARIADB_VERSION select other versions.
+name: depaper-dev
+
+services:
+  postgres:
+    image: postgres:${POSTGRES_VERSION:-18}
+    environment:
+      POSTGRES_PASSWORD: depaper
+      POSTGRES_DB: depaper_replay
+      PGDATA: /data
+    ports: ["127.0.0.1:${POSTGRES_PORT:-55432}:5432"]
+    tmpfs: [/data]
+    healthcheck:
+      test: [CMD, pg_isready, --host=127.0.0.1, --username=postgres]
+      interval: 1s
+      retries: 60
+
+  mariadb:
+    image: mariadb:${MARIADB_VERSION:-12.3}
+    environment:
+      MARIADB_ROOT_PASSWORD: depaper
+      MARIADB_DATABASE: depaper_replay
+    ports: ["127.0.0.1:${MARIADB_PORT:-53306}:3306"]
+    tmpfs: [/var/lib/mysql]
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 1s
+      retries: 60

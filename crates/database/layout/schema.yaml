@@ -1,0 +1,13 @@
+# The desired layout of the database of Depaper, for all supported systems.
+# docs/database-changes.md explains how a change of this file becomes a
+# migration.
+tables:
+  # One row about this installation. The server writes it at the first start.
+  depaper_installation:
+    platform: { mariadb: { charset: utf8mb4, collate: utf8mb4_nopad_bin } }
+    columns:
+      id: { type: BIGINT, primary: true, check: "id = 1" }
+      uuid: { type: VARCHAR(36), not_null: true }
+      # Microseconds since 1970-01-01 UTC, like every point in time.
+      created_at: { type: BIGINT, not_null: true }
+      created_by_version: { type: VARCHAR(32), not_null: true }

@@ -1,0 +1,170 @@
+use std::fmt;
+use std::path::PathBuf;
+
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_encode, utf8_percent_encode};
+
+use crate::System;
+
+/// The characters that need no encoding in any part of a URL.
+const ENCODE: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'_')
+    .remove(b'~');
+
+/// The same for a whole path.
+const PATH: &AsciiSet = &ENCODE.remove(b'/');
+
+/// Where the database is and how to sign in to it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DatabaseSettings {
+    Sqlite { file: PathBuf },
+    Postgres(ServerSettings),
+    MariaDb(ServerSettings),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ServerSettings {
+    pub host: String,
+    pub port: u16,
+    pub name: String,
+    pub user: String,
+    pub password: Password,
+}
+
+/// A password that does not appear in debug output, so that a log of the
+/// settings is safe.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Password(String);
+
+impl Password {
+    pub fn new(password: impl Into<String>) -> Self {
+        Self(password.into())
+    }
+
+    pub(crate) fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for Password {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("[hidden]")
+    }
+}
+
+/// The description for messages. It has no password.
+impl fmt::Display for DatabaseSettings {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Sqlite { file } => write!(formatter, "the SQLite file {}", file.display()),
+            Self::Postgres(server) => write!(formatter, "the PostgreSQL database {server}"),
+            Self::MariaDb(server) => write!(formatter, "the MariaDB database {server}"),
+        }
+    }
+}
+
+impl fmt::Display for ServerSettings {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self {
+            host,
+            port,
+            name,
+            user,
+            ..
+        } = self;
+        write!(formatter, "{name} on {host}:{port} as user {user}")
+    }
+}
+
+impl DatabaseSettings {
+    pub fn system(&self) -> System {
+        match self {
+            Self::Sqlite { .. } => System::Sqlite,
+            Self::Postgres(_) => System::Postgres,
+            Self::MariaDb(_) => System::MariaDb,
+        }
+    }
+
+    /// The address in the form that Ptah reads. It contains the password.
+    pub(crate) fn ptah_url(&self) -> String {
+        match self {
+            Self::Sqlite { file } => {
+                // Ptah runs in another directory.
+                let file = std::path::absolute(file).unwrap_or_else(|_| file.clone());
+                // The form without "file:" selects another file when the path
+                // contains a question mark.
+                let path = percent_encode(file.as_os_str().as_encoded_bytes(), PATH);
+                format!("sqlite:file:{path}")
+            }
+            Self::Postgres(server) => server.url("postgres"),
+            Self::MariaDb(server) => server.url("mariadb"),
+        }
+    }
+}
+
+impl ServerSettings {
+    fn url(&self, scheme: &str) -> String {
+        let encode = |part| utf8_percent_encode(part, ENCODE);
+        // An IPv6 address contains colons and needs brackets in a URL.
+        let host = if self.host.contains(':') {
+            format!("[{}]", self.host)
+        } else {
+            self.host.clone()
+        };
+        format!(
+            "{scheme}://{}:{}@{host}:{}/{}",
+            encode(&self.user),
+            encode(self.password.expose()),
+            self.port,
+            encode(&self.name),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn server(host: &str) -> ServerSettings {
+        ServerSettings {
+            host: host.into(),
+            port: 5432,
+            name: "my archive".into(),
+            user: "paper".into(),
+            password: Password::new("p@ss/word:1?"),
+        }
+    }
+
+    #[test]
+    fn a_password_stays_out_of_messages_and_debug_output() {
+        let settings = DatabaseSettings::Postgres(server("db"));
+        assert!(!format!("{settings:?} {settings}").contains("p@ss"));
+    }
+
+    #[test]
+    fn special_characters_are_encoded_for_ptah() {
+        let settings = DatabaseSettings::Postgres(server("db"));
+        assert_eq!(
+            settings.ptah_url(),
+            "postgres://paper:p%40ss%2Fword%3A1%3F@db:5432/my%20archive"
+        );
+    }
+
+    #[test]
+    fn special_characters_in_a_file_name_are_encoded_for_ptah() {
+        let settings = DatabaseSettings::Sqlite {
+            file: "/data/my docs?/a%b.sqlite3".into(),
+        };
+        assert_eq!(
+            settings.ptah_url(),
+            "sqlite:file:/data/my%20docs%3F/a%25b.sqlite3"
+        );
+    }
+
+    #[test]
+    fn an_ipv6_address_gets_brackets_for_ptah() {
+        let url = DatabaseSettings::MariaDb(server("::1")).ptah_url();
+        assert!(url.contains("@[::1]:5432/"), "{url}");
+    }
+}

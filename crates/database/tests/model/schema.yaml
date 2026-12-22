@@ -1,0 +1,97 @@
+# A model of the tables behind a document list. The tests of the access layer
+# and examples/measure.rs use it. It follows the rules for the layout, but it
+# is not the layout of Depaper: that one is in crates/database/layout.
+tables:
+  model_users:
+    platform: &table { mariadb: { charset: utf8mb4, collate: utf8mb4_nopad_bin } }
+    columns:
+      id: { type: BIGSERIAL, primary: true, auto_increment: true }
+      name: { type: VARCHAR(150), not_null: true }
+  model_groups:
+    platform: *table
+    columns:
+      id: { type: BIGSERIAL, primary: true, auto_increment: true }
+      name: { type: VARCHAR(150), not_null: true }
+  model_user_groups:
+    platform: *table
+    primary_key: [user_id, group_id]
+    columns:
+      user_id: { type: BIGINT, not_null: true, foreign: model_users(id), on_delete: CASCADE }
+      group_id: { type: BIGINT, not_null: true, foreign: model_groups(id), on_delete: CASCADE }
+    indexes:
+      model_user_groups_group: { fields: [group_id, user_id] }
+  model_correspondents:
+    platform: *table
+    columns:
+      id: { type: BIGSERIAL, primary: true, auto_increment: true }
+      name: { type: VARCHAR(128), not_null: true }
+  model_tags:
+    platform: *table
+    columns:
+      id: { type: BIGSERIAL, primary: true, auto_increment: true }
+      name: { type: VARCHAR(128), not_null: true }
+      # No action on delete: MariaDB refuses SET NULL below a stored column.
+      owner_id: { type: BIGINT, foreign: model_users(id) }
+      # A unique index treats two NULL values as different. This column makes
+      # a name unique among the tags without an owner too.
+      owner_key: { type: BIGINT, generated: "COALESCE(owner_id, 0)", generated_kind: STORED }
+    indexes:
+      model_tags_name: { fields: [name, owner_key], unique: true }
+  model_documents:
+    platform: *table
+    columns:
+      id: { type: BIGSERIAL, primary: true, auto_increment: true }
+      title: { type: VARCHAR(128), not_null: true }
+      created: { type: DATE, not_null: true }
+      added_at: { type: BIGINT, not_null: true }
+      correspondent_id: { type: BIGINT, foreign: model_correspondents(id), on_delete: SET NULL }
+      owner_id: { type: BIGINT, foreign: model_users(id), on_delete: SET NULL }
+      archive_serial_number: { type: BIGINT }
+      mime_type: { type: VARCHAR(255), not_null: true }
+      deleted_at: { type: BIGINT }
+    indexes:
+      model_documents_created: { fields: [created, id] }
+      model_documents_correspondent: { fields: [correspondent_id] }
+      model_documents_owner: { fields: [owner_id] }
+      model_documents_serial_number: { fields: [archive_serial_number], unique: true }
+  # The text is large and few queries read it, so it has its own table.
+  model_document_texts:
+    platform: *table
+    columns:
+      document_id: { type: BIGINT, primary: true, foreign: model_documents(id), on_delete: CASCADE }
+      content: { type: TEXT, not_null: true, platform: { mariadb: { type: LONGTEXT } } }
+  model_document_tags:
+    platform: *table
+    primary_key: [document_id, tag_id]
+    columns:
+      document_id: { type: BIGINT, not_null: true, foreign: model_documents(id), on_delete: CASCADE }
+      tag_id: { type: BIGINT, not_null: true, foreign: model_tags(id), on_delete: CASCADE }
+    indexes:
+      model_document_tags_tag: { fields: [tag_id, document_id] }
+  model_document_user_grants:
+    platform: *table
+    primary_key: [document_id, user_id]
+    columns:
+      document_id: { type: BIGINT, not_null: true, foreign: model_documents(id), on_delete: CASCADE }
+      user_id: { type: BIGINT, not_null: true, foreign: model_users(id), on_delete: CASCADE }
+      can_change: { type: BOOLEAN, not_null: true }
+    indexes:
+      model_document_user_grants_user: { fields: [user_id, document_id] }
+  model_document_group_grants:
+    platform: *table
+    primary_key: [document_id, group_id]
+    columns:
+      document_id: { type: BIGINT, not_null: true, foreign: model_documents(id), on_delete: CASCADE }
+      group_id: { type: BIGINT, not_null: true, foreign: model_groups(id), on_delete: CASCADE }
+      can_change: { type: BOOLEAN, not_null: true }
+    indexes:
+      model_document_group_grants_group: { fields: [group_id, document_id] }
+  model_field_values:
+    platform: *table
+    primary_key: [document_id, field_id]
+    columns:
+      document_id: { type: BIGINT, not_null: true, foreign: model_documents(id), on_delete: CASCADE }
+      field_id: { type: BIGINT, not_null: true }
+      amount: { type: DOUBLE PRECISION }
+    indexes:
+      model_field_values_field: { fields: [field_id, amount, document_id] }

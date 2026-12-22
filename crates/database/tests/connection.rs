@@ -1,0 +1,245 @@
+//! The access layer behaves the same on every system.
+
+mod common;
+
+use common::TestDatabase;
+use depaper_database::sea_query::{
+    Alias, Expr, ExprTrait, Iden, InsertStatement, Query, SelectStatement,
+};
+use depaper_database::{Database, Error, FromRow};
+use time::{Date, Month};
+
+#[derive(Clone, Copy, Iden)]
+enum ModelDocuments {
+    Table,
+    Id,
+    Title,
+    Created,
+    AddedAt,
+    OwnerId,
+    MimeType,
+}
+
+#[derive(Clone, Copy, Iden)]
+enum ModelTags {
+    Table,
+    Name,
+    OwnerId,
+}
+
+#[derive(Debug, PartialEq, FromRow)]
+struct Document {
+    id: i64,
+    title: String,
+    created: Date,
+    added_at: i64,
+    owner_id: Option<i64>,
+}
+
+fn new_document(title: &str) -> InsertStatement {
+    Query::insert()
+        .into_table(ModelDocuments::Table)
+        .columns([
+            ModelDocuments::Title,
+            ModelDocuments::Created,
+            ModelDocuments::AddedAt,
+            ModelDocuments::OwnerId,
+            ModelDocuments::MimeType,
+        ])
+        .values_panic([
+            title.into(),
+            Date::from_calendar_date(1969, Month::February, 28)
+                .unwrap()
+                .into(),
+            1_797_967_301_123_456_i64.into(),
+            None::<i64>.into(),
+            "application/pdf".into(),
+        ])
+        .take()
+}
+
+fn new_tag(name: &str, owner_id: Option<i64>) -> InsertStatement {
+    Query::insert()
+        .into_table(ModelTags::Table)
+        .columns([ModelTags::Name, ModelTags::OwnerId])
+        .values_panic([name.into(), owner_id.into()])
+        .take()
+}
+
+fn select_document(id: i64) -> SelectStatement {
+    Query::select()
+        .columns([
+            ModelDocuments::Id,
+            ModelDocuments::Title,
+            ModelDocuments::Created,
+            ModelDocuments::AddedAt,
+            ModelDocuments::OwnerId,
+        ])
+        .from(ModelDocuments::Table)
+        .and_where(Expr::col(ModelDocuments::Id).eq(id))
+        .take()
+}
+
+async fn count(database: &Database, table: impl Iden + 'static) -> i64 {
+    let statement = Query::select()
+        .expr(Expr::cust("COUNT(*)"))
+        .from(Alias::new(table.to_string()))
+        .take();
+    let (count,): (i64,) = database
+        .connection()
+        .await
+        .unwrap()
+        .fetch_one(&statement)
+        .await
+        .unwrap();
+    count
+}
+
+on_every_system! {
+    async fn stored_values_come_back_unchanged(test: TestDatabase) {
+        let database = test.with_model().await;
+        let mut connection = database.connection().await.unwrap();
+        let title = "Straße 📄 'a' \"b\" \\ % _ ?1 $1";
+        let id = connection.insert(&new_document(title)).await.unwrap();
+        let next = connection.insert(&new_document("next")).await.unwrap();
+        assert!(next > id && id > 0, "{id} and {next}");
+        let document: Document = connection.fetch_one(&select_document(id)).await.unwrap();
+        let created = Date::from_calendar_date(1969, Month::February, 28).unwrap();
+        let expected =
+            Document { id, title: title.into(), created, added_at: 1_797_967_301_123_456, owner_id: None };
+        assert_eq!(document, expected);
+        assert_eq!(connection.fetch_optional::<Document>(&select_document(-1)).await.unwrap(), None);
+        assert!(connection.fetch_all::<Document>(&select_document(-1)).await.unwrap().is_empty());
+    }
+
+    async fn names_are_equal_only_when_all_their_characters_are(test: TestDatabase) {
+        let database = test.with_model().await;
+        let mut connection = database.connection().await.unwrap();
+        for name in ["a", "A", "ä", "a "] {
+            connection.insert(&new_tag(name, None)).await.unwrap();
+        }
+        let statement = Query::select()
+            .column(ModelTags::Name)
+            .from(ModelTags::Table)
+            .and_where(Expr::col(ModelTags::Name).eq("a"))
+            .take();
+        let found: Vec<(String,)> = connection.fetch_all(&statement).await.unwrap();
+        assert_eq!(found, [("a".to_owned(),)]);
+    }
+
+    async fn a_value_that_is_too_long_is_refused_or_kept_whole(test: TestDatabase) {
+        let database = test.with_model().await;
+        let mut connection = database.connection().await.unwrap();
+        let name = "x".repeat(129);
+        if connection.insert(&new_tag(&name, None)).await.is_ok() {
+            let statement = Query::select().column(ModelTags::Name).from(ModelTags::Table).take();
+            assert_eq!(connection.fetch_one::<(String,)>(&statement).await.unwrap(), (name,));
+        }
+    }
+
+    async fn one_of_twenty_simultaneous_inserts_of_a_name_wins(test: TestDatabase) {
+        let database = test.with_model().await;
+        let inserts: Vec<_> = (0..20)
+            .map(|_| {
+                let database = database.clone();
+                tokio::spawn(async move {
+                    database.connection().await?.insert(&new_tag("invoice", None)).await
+                })
+            })
+            .collect();
+        let mut created = 0;
+        for insert in inserts {
+            match insert.await.unwrap() {
+                Ok(_) => created += 1,
+                Err(error) => assert!(error.is_unique_violation(), "{error:?}"),
+            }
+        }
+        assert_eq!((created, count(&database, ModelTags::Table).await), (1, 1));
+    }
+
+    async fn one_of_twenty_workers_gets_a_task(test: TestDatabase) {
+        let database = test.with_model().await;
+        let id = database.connection().await.unwrap().insert(&new_document("waiting")).await.unwrap();
+        let claims: Vec<_> = (0..20)
+            .map(|_| {
+                let database = database.clone();
+                tokio::spawn(async move {
+                    let claim = Query::update()
+                        .table(ModelDocuments::Table)
+                        .value(ModelDocuments::Title, "running")
+                        .and_where(Expr::col(ModelDocuments::Id).eq(id))
+                        .and_where(Expr::col(ModelDocuments::Title).eq("waiting"))
+                        .take();
+                    database.connection().await?.execute(&claim).await
+                })
+            })
+            .collect();
+        let mut changed = 0;
+        for claim in claims {
+            changed += claim.await.unwrap().unwrap();
+        }
+        assert_eq!(changed, 1);
+    }
+
+    async fn an_update_counts_rows_that_had_the_value_before(test: TestDatabase) {
+        let database = test.with_model().await;
+        let mut connection = database.connection().await.unwrap();
+        connection.insert(&new_document("same")).await.unwrap();
+        let update =
+            Query::update().table(ModelDocuments::Table).value(ModelDocuments::Title, "same").take();
+        assert_eq!(connection.execute(&update).await.unwrap(), 1);
+    }
+
+    async fn a_transaction_without_commit_changes_nothing(test: TestDatabase) {
+        let database = test.with_model().await;
+        let mut transaction = database.begin().await.unwrap();
+        transaction.insert(&new_document("lost")).await.unwrap();
+        drop(transaction);
+        let mut transaction = database.begin().await.unwrap();
+        transaction.insert(&new_document("kept")).await.unwrap();
+        transaction.commit().await.unwrap();
+        assert_eq!(count(&database, ModelDocuments::Table).await, 1);
+    }
+
+    async fn simultaneous_transactions_that_read_first_all_succeed(test: TestDatabase) {
+        let database = test.with_model().await;
+        let id = database.connection().await.unwrap().insert(&new_document("counter")).await.unwrap();
+        let changes: Vec<_> = (0..20)
+            .map(|_| {
+                let database = database.clone();
+                tokio::spawn(async move {
+                    let mut transaction = database.begin().await?;
+                    transaction.fetch_one::<Document>(&select_document(id)).await?;
+                    let update = Query::update()
+                        .table(ModelDocuments::Table)
+                        .value(ModelDocuments::AddedAt, Expr::col(ModelDocuments::AddedAt).add(1))
+                        .and_where(Expr::col(ModelDocuments::Id).eq(id))
+                        .take();
+                    transaction.execute(&update).await?;
+                    transaction.commit().await
+                })
+            })
+            .collect();
+        for change in changes {
+            change.await.unwrap().unwrap();
+        }
+        let document: Document =
+            database.connection().await.unwrap().fetch_one(&select_document(id)).await.unwrap();
+        assert_eq!(document.added_at, 1_797_967_301_123_456 + 20);
+    }
+
+    async fn an_unknown_password_or_file_names_the_database_and_not_the_password(test: TestDatabase) {
+        use depaper_database::{DatabaseSettings, Password};
+        let mut settings = test.settings.clone();
+        match &mut settings {
+            DatabaseSettings::Sqlite { file } => *file = file.join("missing/depaper.sqlite3"),
+            DatabaseSettings::Postgres(server) | DatabaseSettings::MariaDb(server) => {
+                server.password = Password::new("wrong-secret");
+            }
+        }
+        let error = Database::connect(&settings).await.unwrap_err();
+        assert!(matches!(error, Error::Connect { .. }), "{error:?}");
+        assert!(error.to_string().contains("depaper"), "{error}");
+        assert!(!format!("{error:?}").contains("wrong-secret"));
+    }
+}

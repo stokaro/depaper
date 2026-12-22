@@ -1,0 +1,71 @@
+CREATE TABLE "model_correspondents" (
+  "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+  "name" TEXT NOT NULL
+);
+CREATE TABLE "model_groups" (
+  "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+  "name" TEXT NOT NULL
+);
+CREATE TABLE "model_users" (
+  "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+  "name" TEXT NOT NULL
+);
+CREATE TABLE "model_documents" (
+  "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+  "title" TEXT NOT NULL,
+  "created" DATE NOT NULL,
+  "added_at" BIGINT NOT NULL,
+  "correspondent_id" BIGINT CONSTRAINT "fk_model_documents_correspondent_id" REFERENCES "model_correspondents" ("id") ON DELETE SET NULL,
+  "owner_id" BIGINT CONSTRAINT "fk_model_documents_owner_id" REFERENCES "model_users" ("id") ON DELETE SET NULL,
+  "archive_serial_number" BIGINT,
+  "mime_type" TEXT NOT NULL,
+  "deleted_at" BIGINT
+);
+CREATE TABLE "model_document_group_grants" (
+  "document_id" BIGINT NOT NULL CONSTRAINT "fk_model_document_group_grants_document_id" REFERENCES "model_documents" ("id") ON DELETE CASCADE,
+  "group_id" BIGINT NOT NULL CONSTRAINT "fk_model_document_group_grants_group_id" REFERENCES "model_groups" ("id") ON DELETE CASCADE,
+  "can_change" INTEGER NOT NULL,
+  PRIMARY KEY ("document_id", "group_id")
+);
+CREATE TABLE "model_document_texts" (
+  "document_id" BIGINT PRIMARY KEY CONSTRAINT "fk_model_document_texts_document_id" REFERENCES "model_documents" ("id") ON DELETE CASCADE,
+  "content" TEXT NOT NULL
+);
+CREATE TABLE "model_document_user_grants" (
+  "document_id" BIGINT NOT NULL CONSTRAINT "fk_model_document_user_grants_document_id" REFERENCES "model_documents" ("id") ON DELETE CASCADE,
+  "user_id" BIGINT NOT NULL CONSTRAINT "fk_model_document_user_grants_user_id" REFERENCES "model_users" ("id") ON DELETE CASCADE,
+  "can_change" INTEGER NOT NULL,
+  PRIMARY KEY ("document_id", "user_id")
+);
+CREATE TABLE "model_field_values" (
+  "document_id" BIGINT NOT NULL CONSTRAINT "fk_model_field_values_document_id" REFERENCES "model_documents" ("id") ON DELETE CASCADE,
+  "field_id" BIGINT NOT NULL,
+  "amount" REAL,
+  PRIMARY KEY ("document_id", "field_id")
+);
+CREATE TABLE "model_tags" (
+  "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+  "name" TEXT NOT NULL,
+  "owner_id" BIGINT CONSTRAINT "fk_model_tags_owner_id" REFERENCES "model_users" ("id"),
+  "owner_key" BIGINT GENERATED ALWAYS AS (COALESCE(owner_id, 0)) STORED
+);
+CREATE TABLE "model_document_tags" (
+  "document_id" BIGINT NOT NULL CONSTRAINT "fk_model_document_tags_document_id" REFERENCES "model_documents" ("id") ON DELETE CASCADE,
+  "tag_id" BIGINT NOT NULL CONSTRAINT "fk_model_document_tags_tag_id" REFERENCES "model_tags" ("id") ON DELETE CASCADE,
+  PRIMARY KEY ("document_id", "tag_id")
+);
+CREATE TABLE "model_user_groups" (
+  "user_id" BIGINT NOT NULL CONSTRAINT "fk_model_user_groups_user_id" REFERENCES "model_users" ("id") ON DELETE CASCADE,
+  "group_id" BIGINT NOT NULL CONSTRAINT "fk_model_user_groups_group_id" REFERENCES "model_groups" ("id") ON DELETE CASCADE,
+  PRIMARY KEY ("user_id", "group_id")
+);
+CREATE INDEX "model_document_group_grants_group" ON "model_document_group_grants" ("group_id", "document_id");
+CREATE INDEX "model_document_tags_tag" ON "model_document_tags" ("tag_id", "document_id");
+CREATE INDEX "model_document_user_grants_user" ON "model_document_user_grants" ("user_id", "document_id");
+CREATE INDEX "model_documents_correspondent" ON "model_documents" ("correspondent_id");
+CREATE INDEX "model_documents_created" ON "model_documents" ("created", "id");
+CREATE INDEX "model_documents_owner" ON "model_documents" ("owner_id");
+CREATE UNIQUE INDEX "model_documents_serial_number" ON "model_documents" ("archive_serial_number");
+CREATE INDEX "model_field_values_field" ON "model_field_values" ("field_id", "amount", "document_id");
+CREATE UNIQUE INDEX "model_tags_name" ON "model_tags" ("name", "owner_key");
+CREATE INDEX "model_user_groups_group" ON "model_user_groups" ("group_id", "user_id");

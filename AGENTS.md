@@ -1,6 +1,6 @@
 # Working on Depaper
 
-Depaper is a self-hosted document archive in Rust. It follows the external contracts of paperless-ngx in an independent code base under the MIT License. The project is in planning: there is no application code yet. [README.md](README.md) has the goal and the scope.
+Depaper is a self-hosted document archive in Rust. It follows the external contracts of paperless-ngx in an independent code base under the MIT License. The project is at its start: the server runs, but it has no functions for documents yet. [README.md](README.md) has the goal and the scope.
 
 These rules apply to people and to coding agents.
 
@@ -40,7 +40,10 @@ git worktree add .claude/worktrees/<task> -b <branch> origin/main
 - The web interface, and later every other application, is a client of one HTTP API. Rules, permissions and validation live on the server.
 - A stored original is never changed and never lost. [depaper-document-safety](.agents/skills/depaper-document-safety/SKILL.md) has the rules.
 - Keep planned, partial and built apart, in documentation, in the API and in the interface.
-- The architecture, the database and the web stack are not decided. Do not settle them in passing. Write the options and the choice to `docs/decisions/` and get the owner's approval.
+- `docs/decisions/` has the decisions about the [architecture](docs/decisions/server-architecture.md), the [database](docs/decisions/database.md) and the [takeover of an existing database](docs/decisions/takeover.md). Follow them. Another choice needs a changed record and the owner's approval.
+- The web stack is not decided. Do not settle it in passing. Write the options and the choice to `docs/decisions/` and get the owner's approval.
+- Database migrations use [Ptah](https://github.com/stokaro/ptah), and no other migration tool. [docs/database-changes.md](docs/database-changes.md) has the steps.
+- Everything that reads or writes archives uses [ArcForge](https://github.com/stokaro/arcforge), through its crate `arcforge-sdk`, and no other archive library.
 - Implement the smallest complete change. Do not add speculative frameworks or unrelated cleanup.
 
 ## Load only the skills that apply
@@ -62,7 +65,7 @@ Do not preload the catalog. Edit the canonical files under `.agents/skills`, the
 
 ## Checks and pull requests
 
-`cargo xtask check` runs formatting, the skill checks, Clippy and the tests. Run it before a pull request that changes code or skills. Report failed and skipped checks as they are.
+`cargo xtask check` runs formatting, the skill checks, Clippy and the tests. Run it before a pull request that changes code or skills. `cargo xtask check --databases` adds the tests for PostgreSQL and MariaDB, and needs the servers of `dev/compose.yaml`. CI runs all of them, and checks the licenses of dependencies with `deny.toml`. Report failed and skipped checks as they are.
 
 Use the [pull request template](.github/pull_request_template.md) and keep its headings. Begin with the problem in plain words. Read the complete diff before you publish, and update the description when the scope changes. The template asks where the change comes from. Answer that truthfully, or do not open the pull request.
 

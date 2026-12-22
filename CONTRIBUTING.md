@@ -1,6 +1,6 @@
 # Contributing to Depaper
 
-Depaper is in planning. The most useful contributions now are use cases, corrections, and observations of how existing clients and scripts use paperless-ngx.
+Depaper is in early development. The most useful contributions now are use cases, corrections, and observations of how existing clients and scripts use paperless-ngx.
 
 [AGENTS.md](AGENTS.md) has the rules for work in this repository. They apply to people as well as to coding agents. This page covers what you need before you open an issue or a pull request.
 
@@ -30,7 +30,25 @@ Work on a branch from `origin/main`. Use an imperative subject under about 72 ch
 cargo xtask check
 ```
 
-This runs formatting, the skill checks, Clippy and the tests. rustup installs the pinned toolchain.
+This runs formatting, the skill checks, Clippy and the tests. rustup installs the pinned toolchain, and the command downloads the pinned version of [Ptah](https://github.com/stokaro/ptah), which applies the database migrations. You need a C compiler for SQLite.
+
+The tests for PostgreSQL and MariaDB need Docker:
+
+```sh
+docker compose -f dev/compose.yaml up --wait
+cargo xtask check --databases
+docker compose -f dev/compose.yaml down
+```
+
+To start the server with an SQLite database in a directory of your choice:
+
+```sh
+mkdir -p target/data
+DEPAPER_PTAH=target/ptah/ptah PAPERLESS_DATA_DIR=target/data cargo run -p depaper -- serve
+curl http://localhost:8000/healthz
+```
+
+[Database changes](docs/database-changes.md) explains how to change the tables. A new dependency needs a license from the list in `deny.toml`.
 
 ## License
 

@@ -1,0 +1,268 @@
+//! Creates one database for each test, on each supported system.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use depaper_database::{Database, DatabaseSettings, Password, Ptah, ServerSettings, System};
+use sqlx::{AssertSqlSafe, Connection, MySqlConnection, PgConnection, SqliteConnection};
+use tempfile::TempDir;
+use uuid::Uuid;
+
+/// Runs a test on every supported system. The servers come from
+/// dev/compose.yaml, so only the test for SQLite runs without preparation.
+#[macro_export]
+macro_rules! on_every_system {
+    ($($(#[$attribute:meta])* async fn $name:ident($database:ident: TestDatabase) $body:block)*) => {$(
+        mod $name {
+            use super::*;
+
+            async fn test($database: TestDatabase) $body
+
+            #[tokio::test]
+            async fn sqlite() {
+                test(TestDatabase::create(depaper_database::System::Sqlite).await).await;
+            }
+
+            #[tokio::test]
+            #[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
+            async fn postgres() {
+                test(TestDatabase::create(depaper_database::System::Postgres).await).await;
+            }
+
+            #[tokio::test]
+            #[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+            async fn mariadb() {
+                test(TestDatabase::create(depaper_database::System::MariaDb).await).await;
+            }
+        }
+    )*};
+}
+
+/// An empty database. The user has the rights that the usual container images
+/// give, and on PostgreSQL only the right to create tables.
+pub struct TestDatabase {
+    pub settings: DatabaseSettings,
+    #[allow(dead_code, reason = "it keeps the SQLite file until the test ends")]
+    pub directory: TempDir,
+}
+
+impl TestDatabase {
+    pub async fn create(system: System) -> Self {
+        let directory = tempfile::tempdir().unwrap();
+        // The name starts with a letter, and a test run can be told apart.
+        let name = format!("depaper_test_{}", Uuid::new_v4().simple());
+        let settings = match system {
+            System::Sqlite => DatabaseSettings::Sqlite {
+                file: directory.path().join("depaper.sqlite3"),
+            },
+            System::Postgres => {
+                let server = server("DEPAPER_TEST_POSTGRES", "127.0.0.1:55432", &name);
+                postgres(
+                    "postgres",
+                    &server,
+                    &[
+                        format!("CREATE ROLE {name} LOGIN PASSWORD '{PASSWORD}'"),
+                        format!("CREATE DATABASE {name}"),
+                    ],
+                )
+                .await;
+                postgres(
+                    &name,
+                    &server,
+                    &[format!("GRANT ALL ON SCHEMA public TO {name}")],
+                )
+                .await;
+                DatabaseSettings::Postgres(server)
+            }
+            System::MariaDb => {
+                let server = server("DEPAPER_TEST_MARIADB", "127.0.0.1:53306", &name);
+                mariadb(
+                    &server,
+                    &[
+                        format!("CREATE DATABASE {name}"),
+                        format!("CREATE USER {name} IDENTIFIED BY '{PASSWORD}'"),
+                        format!("GRANT ALL ON {name}.* TO {name}"),
+                    ],
+                )
+                .await;
+                DatabaseSettings::MariaDb(server)
+            }
+        };
+        Self {
+            settings,
+            directory,
+        }
+    }
+
+    /// A database with the tables of `tests/model`.
+    #[allow(dead_code, reason = "not every test file needs the model")]
+    pub async fn with_model(&self) -> Database {
+        let database = Database::connect(&self.settings).await.unwrap();
+        ptah()
+            .await
+            .migrate(
+                &self.settings,
+                &layout("tests/model", self.settings.system()),
+            )
+            .await
+            .unwrap();
+        database
+    }
+}
+
+impl TestDatabase {
+    /// Runs SQL that is not part of the access layer.
+    #[allow(dead_code, reason = "not every test file needs it")]
+    pub async fn run_sql(&self, statement: &str) {
+        let statements = [statement.to_owned()];
+        match &self.settings {
+            DatabaseSettings::Sqlite { file } => {
+                let options = sqlx::sqlite::SqliteConnectOptions::new().filename(file);
+                let mut connection = SqliteConnection::connect_with(&options).await.unwrap();
+                sqlx::raw_sql(AssertSqlSafe(statement))
+                    .execute(&mut connection)
+                    .await
+                    .unwrap();
+            }
+            DatabaseSettings::Postgres(server) => postgres(&server.name, server, &statements).await,
+            DatabaseSettings::MariaDb(server) => {
+                let statement = format!("USE {}; {statement}", server.name);
+                mariadb(server, &[statement]).await;
+            }
+        }
+    }
+}
+
+/// Removes what `create` added to the server, also after a failed test.
+impl Drop for TestDatabase {
+    fn drop(&mut self) {
+        let settings = self.settings.clone();
+        let removal = async move {
+            match &settings {
+                DatabaseSettings::Sqlite { .. } => {}
+                DatabaseSettings::Postgres(server) => {
+                    let name = &server.name;
+                    let statements = [
+                        format!("DROP DATABASE {name} WITH (FORCE)"),
+                        format!("DROP ROLE {name}"),
+                    ];
+                    postgres("postgres", server, &statements).await;
+                }
+                DatabaseSettings::MariaDb(server) => {
+                    let name = &server.name;
+                    // A connection with an open transaction would block the
+                    // removal of its tables.
+                    let statements = [
+                        format!("KILL USER {name}"),
+                        format!("DROP DATABASE {name}"),
+                        format!("DROP USER {name}"),
+                    ];
+                    mariadb(server, &statements).await;
+                }
+            }
+        };
+        // The runtime of the test cannot wait for a future here.
+        let removed = std::thread::spawn(|| {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap()
+                .block_on(removal);
+        });
+        assert!(
+            removed.join().is_ok() || std::thread::panicking(),
+            "a test database remains"
+        );
+    }
+}
+
+/// Passwords of real installations contain characters that are special in a
+/// URL.
+pub const PASSWORD: &str = "p@ss/w%rd:?#";
+
+fn server(variable: &str, default: &str, name: &str) -> ServerSettings {
+    let address = std::env::var(variable).unwrap_or_else(|_| default.into());
+    let (host, port) = address.rsplit_once(':').unwrap();
+    ServerSettings {
+        host: host.into(),
+        port: port.parse().unwrap(),
+        name: name.into(),
+        user: name.into(),
+        password: Password::new(PASSWORD),
+    }
+}
+
+async fn postgres(database: &str, server: &ServerSettings, statements: &[String]) {
+    let url = format!(
+        "postgres://postgres:depaper@{}:{}/{database}",
+        server.host, server.port
+    );
+    let mut connection = PgConnection::connect(&url).await.unwrap();
+    for statement in statements {
+        sqlx::raw_sql(AssertSqlSafe(statement.as_str()))
+            .execute(&mut connection)
+            .await
+            .unwrap();
+    }
+}
+
+async fn mariadb(server: &ServerSettings, statements: &[String]) {
+    let url = format!("mysql://root:depaper@{}:{}", server.host, server.port);
+    let mut connection = MySqlConnection::connect(&url).await.unwrap();
+    for statement in statements {
+        sqlx::raw_sql(AssertSqlSafe(statement.as_str()))
+            .execute(&mut connection)
+            .await
+            .unwrap();
+    }
+}
+
+/// The program that `cargo xtask check` installs.
+pub fn ptah_program() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/ptah/ptah")
+}
+
+pub async fn ptah() -> Ptah {
+    Ptah::find(Some(ptah_program())).await.unwrap()
+}
+
+/// The migration files of a layout for one system.
+pub fn layout(directory: &str, system: System) -> PathBuf {
+    let system = match system {
+        System::Sqlite => "sqlite",
+        System::Postgres => "postgres",
+        System::MariaDb => "mariadb",
+    };
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(directory)
+        .join(system)
+}
+
+/// Runs Ptah like a developer does, and returns its output.
+#[allow(dead_code, reason = "not every test file needs it")]
+pub fn run_ptah(settings: Option<&DatabaseSettings>, arguments: &[&str]) -> std::process::Output {
+    let mut command = Command::new(ptah_program());
+    command.args(arguments);
+    if let Some(settings) = settings {
+        command.env("PTAH_DB_URL", ptah_url(settings));
+    }
+    command.output().unwrap()
+}
+
+fn ptah_url(settings: &DatabaseSettings) -> String {
+    match settings {
+        DatabaseSettings::Sqlite { file } => format!("sqlite:file:{}", file.display()),
+        DatabaseSettings::Postgres(server) => {
+            format!(
+                "postgres://postgres:depaper@{}:{}/{}",
+                server.host, server.port, server.name
+            )
+        }
+        DatabaseSettings::MariaDb(server) => {
+            format!(
+                "mariadb://root:depaper@{}:{}/{}",
+                server.host, server.port, server.name
+            )
+        }
+    }
+}

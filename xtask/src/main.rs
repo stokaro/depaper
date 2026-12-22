@@ -1,8 +1,9 @@
 //! Repository checks. Run them with `cargo xtask <command>`.
 
+mod migration;
 mod skills;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -10,15 +11,26 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const USAGE: &str = "\
 Usage: cargo xtask <command>
 
-  check        Run formatting, the skill checks, Clippy and the tests
-  skills       Check the agent skills and their generated entry points
-  skills-sync  Write the generated entry points from the canonical skills";
+  check                  Run formatting, the skill checks, Clippy and the tests
+  check --databases      The same, with the tests for PostgreSQL and MariaDB
+  migration <name>       Write a migration for each database system from the
+                         changes in crates/database/layout/schema.yaml
+  migration <name> <dir> The same for another layout directory
+  skills                 Check the agent skills and their generated entry points
+  skills-sync            Write the generated entry points from the canonical skills
+
+`check --databases` and `migration` need the servers of dev/compose.yaml.";
 
 fn main() -> ExitCode {
     let arguments: Vec<_> = std::env::args().skip(1).collect();
     let arguments: Vec<_> = arguments.iter().map(String::as_str).collect();
     let result = match arguments.as_slice() {
-        ["check"] => check(root()),
+        ["check"] => check(root(), false),
+        ["check", "--databases"] => check(root(), true),
+        ["migration", name] => {
+            migration::write(root(), name, &root().join("crates/database/layout"))
+        }
+        ["migration", name, directory] => migration::write(root(), name, Path::new(directory)),
         ["skills"] => skills::check(root()),
         ["skills-sync"] => skills::sync(root()),
         ["help" | "--help" | "-h"] => {
@@ -45,12 +57,38 @@ fn root() -> &'static Path {
         .expect("xtask is a direct child of the workspace root")
 }
 
-fn check(root: &Path) -> Result<()> {
+fn check(root: &Path, databases: bool) -> Result<()> {
     cargo(root, &["fmt", "--all", "--", "--check"])?;
     skills::check(root)?;
     let clippy = "clippy --workspace --all-targets --locked -- -D warnings";
     cargo(root, &clippy.split(' ').collect::<Vec<_>>())?;
-    cargo(root, &["test", "--workspace", "--locked"])
+    install_ptah(root)?;
+    let mut test = vec!["test", "--workspace", "--locked"];
+    if databases {
+        test.extend(["--", "--include-ignored"]);
+    }
+    cargo(root, &test)
+}
+
+/// Returns the path of the pinned Ptah program. The tests look for it at the
+/// same place.
+fn install_ptah(root: &Path) -> Result<PathBuf> {
+    let directory = root.join("target/ptah");
+    let status = Command::new(root.join("tools/install-ptah.sh"))
+        .arg(&directory)
+        .status()?;
+    if !status.success() {
+        return Err("tools/install-ptah.sh failed".into());
+    }
+    Ok(directory.join("ptah"))
+}
+
+fn postgres_server() -> String {
+    std::env::var("DEPAPER_TEST_POSTGRES").unwrap_or_else(|_| "127.0.0.1:55432".into())
+}
+
+fn mariadb_server() -> String {
+    std::env::var("DEPAPER_TEST_MARIADB").unwrap_or_else(|_| "127.0.0.1:53306".into())
 }
 
 fn cargo(root: &Path, arguments: &[&str]) -> Result<()> {
