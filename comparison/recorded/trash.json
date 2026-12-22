@@ -1,0 +1,419 @@
+{
+  "trash/list": {
+    "checksum": "d84a2279ac8bcb2d",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": [
+                "{document.old-offer}"
+              ],
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "added": "<local time>",
+                  "archive_serial_number": null,
+                  "archived_file_name": null,
+                  "content": "An old offer for a bicycle that nobody needs anymore.\n",
+                  "correspondent": null,
+                  "created": "2014-01-01",
+                  "created_date": "2014-01-01",
+                  "custom_fields": [],
+                  "deleted_at": "<local time>",
+                  "document_type": null,
+                  "duplicate_documents": [],
+                  "id": "{document.old-offer}",
+                  "is_shared_by_requester": false,
+                  "mime_type": "text/plain",
+                  "modified": "<local time>",
+                  "notes": [],
+                  "original_file_name": "old offer.txt",
+                  "owner": "{user.admin}",
+                  "page_count": null,
+                  "root_document": null,
+                  "storage_path": null,
+                  "tags": [
+                    "{tag.inbox}"
+                  ],
+                  "title": "Old offer",
+                  "user_can_change": true,
+                  "versions": [
+                    {
+                      "added": "<time in UTC>",
+                      "checksum": "3835d45251f7cb652b07ccfd3abc1feba38db827c79d9bfb8070394e35a509ea",
+                      "id": "{document.old-offer}",
+                      "is_root": true,
+                      "version_index": null,
+                      "version_label": null
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "editor v9",
+          "viewer v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": [],
+              "count": 0,
+              "next": null,
+              "previous": null,
+              "results": []
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "added": "<local time>",
+                  "archive_serial_number": null,
+                  "archived_file_name": null,
+                  "content": "An old offer for a bicycle that nobody needs anymore.\n",
+                  "correspondent": null,
+                  "created": "2014-01-01",
+                  "created_date": "2014-01-01",
+                  "custom_fields": [],
+                  "deleted_at": "<local time>",
+                  "document_type": null,
+                  "duplicate_documents": [],
+                  "id": "{document.old-offer}",
+                  "is_shared_by_requester": false,
+                  "mime_type": "text/plain",
+                  "modified": "<local time>",
+                  "notes": [],
+                  "original_file_name": "old offer.txt",
+                  "owner": "{user.admin}",
+                  "page_count": null,
+                  "root_document": null,
+                  "storage_path": null,
+                  "tags": [
+                    "{tag.inbox}"
+                  ],
+                  "title": "Old offer",
+                  "user_can_change": true,
+                  "versions": [
+                    {
+                      "added": "<time in UTC>",
+                      "checksum": "3835d45251f7cb652b07ccfd3abc1feba38db827c79d9bfb8070394e35a509ea",
+                      "id": "{document.old-offer}",
+                      "is_root": true,
+                      "version_index": null,
+                      "version_label": null
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "editor v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "next": null,
+              "previous": null,
+              "results": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "trash/requests that are refused: POST /api/trash/ {\"action\":\"burn\"}": {
+    "checksum": "2e160c8c2daba59b",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "action": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "trash/requests that are refused: POST /api/trash/ {\"action\":\"restore\",\"documents\":[\"{document.old-offer}\"]} as viewer": {
+    "checksum": "3b7ee2ebbff0d187",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "trash/requests that are refused: POST /api/trash/ {\"action\":\"restore\",\"documents\":[4711]}": {
+    "checksum": "8bd74445d63b7179",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "documents": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "trash/requests that are refused: POST /api/trash/ {}": {
+    "checksum": "edc24a6889304d3f",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "action": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "trash/restore and delete again": {
+    "checksum": "d5763f760a1b089a",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.old-offer}"
+              ],
+              "result": "OK"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "deleted_at": null,
+              "title": "Old offer"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].title": [
+                "Old offer"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "trash/rights to delete a document: DELETE /api/documents/4711/": {
+    "checksum": "b5c066a962bde294",
+    "results": [
+      {
+        "for": [
+          "viewer v10",
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "trash/rights to delete a document: DELETE /api/documents/{document.contract}/": {
+    "checksum": "5e123293a7b1a286",
+    "results": [
+      {
+        "for": [
+          "viewer v10",
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "trash/rights to delete a document: DELETE /api/documents/{document.payslip}/": {
+    "checksum": "6ad6578d0a62e3f3",
+    "results": [
+      {
+        "for": [
+          "viewer v10",
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

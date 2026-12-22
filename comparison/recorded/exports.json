@@ -1,0 +1,58 @@
+{
+  "exports/folder": {
+    "checksum": "2f8cfedcf11624ee",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "body": {
+              "exit code": 0
+            }
+          },
+          {
+            "status": 200,
+            "body": {
+              "2014-01-01 Old offer-thumbnail.webp": "<WebP picture>",
+              "2014-01-01 Old offer.txt": "text 54 bytes, 3835d45251f7cb652b07ccfd3abc1feba38db827c79d9bfb8070394e35a509ea",
+              "2015-10-03 Apple cake-thumbnail.webp": "<WebP picture>",
+              "2015-10-03 Apple cake.txt": "text 732 bytes, 77e3534cbb6269052c76cba53cf3b3e16515219b457651d0daaf02fc962cc35c",
+              "2016-11-02 washing machine-thumbnail.webp": "<WebP picture>",
+              "2016-11-02 washing machine.txt": "text 119 bytes, 42a05f8083c0b21f29df05e2e60c9685083bcd91ca9997597c3b1ca14919cf64",
+              "2017-07-07 Cake for the party-thumbnail.webp": "<WebP picture>",
+              "2017-07-07 Cake for the party.txt": "text 732 bytes, 77e3534cbb6269052c76cba53cf3b3e16515219b457651d0daaf02fc962cc35c",
+              "2018-01-20 garden club Annual report 2017-thumbnail.webp": "<WebP picture>",
+              "2018-01-20 garden club Annual report 2017.pdf": "PDF 1321 bytes, 0e69bf33dc9ba90193e63065a28cf0c2ce9b636b54e6672de977290d212500fa",
+              "2018-06-01 Marlow & Finch Rental contract-thumbnail.webp": "<WebP picture>",
+              "2018-06-01 Marlow & Finch Rental contract.pdf": "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3",
+              "2019-03-17 Hollow Pine Energy Electricity March 2019-thumbnail.webp": "<WebP picture>",
+              "2019-03-17 Hollow Pine Energy Electricity March 2019.pdf": "PDF 789 bytes, d93435779cfa27d34820276857260c550cabd0926a31633ec603424a8ebf9ffc",
+              "2019-04-18 Hollow Pine Energy Electricity April 2019-thumbnail.webp": "<WebP picture>",
+              "2019-04-18 Hollow Pine Energy Electricity April 2019.pdf": "PDF 789 bytes, 698bd2bc4679fd664aca29c875720141bccd4647efe8e954a8f1193055985cd5",
+              "2020-05-05 Stadtwerke Übersee Zählerstand-thumbnail.webp": "<WebP picture>",
+              "2020-05-05 Stadtwerke Übersee Zählerstand.pdf": "PDF 715 bytes, 777b9dd77179b2ced6b98dadc8bee99eae6c0d58ffb25a3788c19f17d15356b3",
+              "2020-09-30 Tax notice 2019-thumbnail.webp": "<WebP picture>",
+              "2020-09-30 Tax notice 2019.pdf": "PDF 722 bytes, e2b052b3ceabbd75f2848d0dd945c45b80d0a9d17bc40b78381fc78de9030fc5",
+              "2021-01-31 Employer Payslip January 2021-thumbnail.webp": "<WebP picture>",
+              "2021-01-31 Employer Payslip January 2021.pdf": "PDF 683 bytes, 1011d1d43c00263c238bf52d86b7b61ec46023df8181fbf98d0201bd01e4f052",
+              "2022-08-14 Train to Lake Harrow-thumbnail.webp": "<WebP picture>",
+              "2022-08-14 Train to Lake Harrow.csv": "text 57 bytes, bf491c0579d8b567baf5e2dfeb758c289e5dd349c8cfb8fc900321da44377198",
+              "manifest.json": "<file of an export>",
+              "metadata.json": "<file of an export>",
+              "share_link_bundles/{slug.editor-bundle}.zip": {
+                "2018-06-01 Marlow & Finch Rental contract.pdf": "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3, compressed"
+              },
+              "share_link_bundles/{slug.open-bundle}.zip": {
+                "2016-11-02 washing machine.txt": "text 119 bytes, 42a05f8083c0b21f29df05e2e60c9685083bcd91ca9997597c3b1ca14919cf64, compressed",
+                "2019-03-17 Hollow Pine Energy Electricity March 2019.pdf": "PDF 789 bytes, d93435779cfa27d34820276857260c550cabd0926a31633ec603424a8ebf9ffc, compressed"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

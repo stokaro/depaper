@@ -1,0 +1,5045 @@
+{
+  "tasks/filter of version 9: GET /api/tasks/": {
+    "checksum": "c834ad28beef6a85",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[].status": [
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "FAILURE",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS"
+              ],
+              "[].task_file_name": [
+                null,
+                null,
+                null,
+                "damaged.pdf",
+                "old offer.txt",
+                "recipe.txt",
+                "ticket.csv",
+                "tax-2019.pdf",
+                "recipe.txt",
+                "report.pdf",
+                "washing machine.txt",
+                "payslip-2021-01.pdf",
+                "Brief an Frau Müller.pdf",
+                "contract.pdf",
+                "Invoice April 2019.pdf",
+                "invoice-2019-03.pdf"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter of version 9: GET /api/tasks/?acknowledged=false": {
+    "checksum": "56fec5477ed5c180",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[].status": [
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "FAILURE",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS"
+              ],
+              "[].task_file_name": [
+                null,
+                null,
+                null,
+                "damaged.pdf",
+                "old offer.txt",
+                "recipe.txt",
+                "ticket.csv",
+                "tax-2019.pdf",
+                "recipe.txt",
+                "report.pdf",
+                "washing machine.txt",
+                "payslip-2021-01.pdf",
+                "Brief an Frau Müller.pdf",
+                "contract.pdf",
+                "Invoice April 2019.pdf"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter of version 9: GET /api/tasks/?acknowledged=true": {
+    "checksum": "4f32ad742c6a88e2",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[].status": [
+                "SUCCESS"
+              ],
+              "[].task_file_name": [
+                "invoice-2019-03.pdf"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter of version 9: GET /api/tasks/?status=SUCCESS": {
+    "checksum": "46bfe028a5e0d43d",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "status": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter of version 9: GET /api/tasks/?status=failure": {
+    "checksum": "45e984b2be9ecaa9",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[].status": [
+                "FAILURE"
+              ],
+              "[].task_file_name": [
+                "damaged.pdf"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter of version 9: GET /api/tasks/?status=success": {
+    "checksum": "5939db53b15e1a37",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[].status": [
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS"
+              ],
+              "[].task_file_name": [
+                null,
+                null,
+                null,
+                "old offer.txt",
+                "recipe.txt",
+                "ticket.csv",
+                "tax-2019.pdf",
+                "recipe.txt",
+                "report.pdf",
+                "washing machine.txt",
+                "payslip-2021-01.pdf",
+                "Brief an Frau Müller.pdf",
+                "contract.pdf",
+                "Invoice April 2019.pdf",
+                "invoice-2019-03.pdf"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter of version 9: GET /api/tasks/?task_name=check_sanity": {
+    "checksum": "4dbd953cd7f33e9a",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[].status": [
+                "SUCCESS"
+              ],
+              "[].task_file_name": [
+                null
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter of version 9: GET /api/tasks/?task_name=consume_file": {
+    "checksum": "bd519d65a5a0ae49",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[].status": [
+                "FAILURE",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS"
+              ],
+              "[].task_file_name": [
+                "damaged.pdf",
+                "old offer.txt",
+                "recipe.txt",
+                "ticket.csv",
+                "tax-2019.pdf",
+                "recipe.txt",
+                "report.pdf",
+                "washing machine.txt",
+                "payslip-2021-01.pdf",
+                "Brief an Frau Müller.pdf",
+                "contract.pdf",
+                "Invoice April 2019.pdf",
+                "invoice-2019-03.pdf"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter of version 9: GET /api/tasks/?type=auto_task": {
+    "checksum": "123a54625d6bf1ef",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[].status": [],
+              "[].task_file_name": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter of version 9: GET /api/tasks/?type=manual_task": {
+    "checksum": "3603ce626b7419ae",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[].status": [
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "FAILURE",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS"
+              ],
+              "[].task_file_name": [
+                null,
+                null,
+                null,
+                "damaged.pdf",
+                "old offer.txt",
+                "recipe.txt",
+                "ticket.csv",
+                "tax-2019.pdf",
+                "recipe.txt",
+                "report.pdf",
+                "washing machine.txt",
+                "payslip-2021-01.pdf",
+                "Brief an Frau Müller.pdf",
+                "contract.pdf",
+                "Invoice April 2019.pdf",
+                "invoice-2019-03.pdf"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter: GET /api/tasks/": {
+    "checksum": "050542d770f54cc3",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 16,
+              "results[].input_data": [
+                {},
+                {},
+                {},
+                {
+                  "filename": "damaged.pdf",
+                  "mime_type": "application/octet-stream",
+                  "overrides": {
+                    "filename": "damaged.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false
+                  }
+                },
+                {
+                  "filename": "old offer.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2014-01-01",
+                    "filename": "old offer.txt",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "title": "Old offer"
+                  }
+                },
+                {
+                  "filename": "recipe.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2017-07-07",
+                    "filename": "recipe.txt",
+                    "owner_id": "{user.editor}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "title": "Cake for the party"
+                  }
+                },
+                {
+                  "filename": "ticket.csv",
+                  "mime_type": "text/csv",
+                  "overrides": {
+                    "created": "2022-08-14",
+                    "filename": "ticket.csv",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.hotel}",
+                      "{tag.travel}"
+                    ],
+                    "title": "Train to Lake Harrow"
+                  }
+                },
+                {
+                  "filename": "tax-2019.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "asn": 7,
+                    "created": "2020-09-30",
+                    "custom_fields": {
+                      "{custom_field.reference}": "47/113/0815",
+                      "{custom_field.state}": "'{option.done}'"
+                    },
+                    "filename": "tax-2019.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.inbox}",
+                      "{tag.paid}"
+                    ],
+                    "title": "Tax notice 2019"
+                  }
+                },
+                {
+                  "filename": "recipe.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2015-10-03",
+                    "filename": "recipe.txt",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.private}"
+                    ],
+                    "title": "Apple cake"
+                  }
+                },
+                {
+                  "filename": "report.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.garden}",
+                    "created": "2018-01-20",
+                    "custom_fields": {
+                      "{custom_field.related}": [
+                        "3",
+                        "6"
+                      ],
+                      "{custom_field.remark}": "Two lines\nof text"
+                    },
+                    "filename": "report.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.shared}"
+                    ],
+                    "title": "Annual report 2017"
+                  }
+                },
+                {
+                  "filename": "washing machine.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2016-11-02",
+                    "filename": "washing machine.txt",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "title": "washing machine"
+                  }
+                },
+                {
+                  "filename": "payslip-2021-01.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.employer}",
+                    "created": "2021-01-31",
+                    "custom_fields": {
+                      "{custom_field.amount}": "EUR2310.00",
+                      "{custom_field.hours}": 160.5
+                    },
+                    "document_type_id": "{document_type.payslip}",
+                    "filename": "payslip-2021-01.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "storage_path_id": "{storage_path.private}",
+                    "title": "Payslip January 2021"
+                  }
+                },
+                {
+                  "filename": "Brief an Frau Müller.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.uebersee}",
+                    "created": "2020-05-05",
+                    "filename": "Brief an Frau Müller.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.inbox}",
+                      "{tag.uebersee}"
+                    ],
+                    "title": "Zählerstand"
+                  }
+                },
+                {
+                  "filename": "contract.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.finch}",
+                    "created": "2018-06-01",
+                    "custom_fields": {
+                      "{custom_field.pages}": 2,
+                      "{custom_field.state}": "'{option.open}'",
+                      "{custom_field.website}": "https://example.org/contract"
+                    },
+                    "document_type_id": "{document_type.contract}",
+                    "filename": "contract.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "storage_path_id": "{storage_path.archive}",
+                    "tag_ids": [
+                      "{tag.paid}"
+                    ],
+                    "title": "Rental contract"
+                  }
+                },
+                {
+                  "filename": "Invoice April 2019.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "asn": 102,
+                    "correspondent_id": "{correspondent.energy}",
+                    "created": "2019-04-18",
+                    "custom_fields": {
+                      "{custom_field.amount}": "EUR92.65",
+                      "{custom_field.checked}": false,
+                      "{custom_field.reference}": "2019-0418"
+                    },
+                    "document_type_id": "{document_type.invoice}",
+                    "filename": "Invoice April 2019.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.invoice}"
+                    ],
+                    "title": "Electricity April 2019"
+                  }
+                },
+                {
+                  "filename": "invoice-2019-03.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "asn": 101,
+                    "correspondent_id": "{correspondent.energy}",
+                    "created": "2019-03-17",
+                    "custom_fields": {
+                      "{custom_field.amount}": "EUR98.40",
+                      "{custom_field.checked}": true,
+                      "{custom_field.due}": "2019-04-16",
+                      "{custom_field.reference}": "2019-0317"
+                    },
+                    "document_type_id": "{document_type.invoice}",
+                    "filename": "invoice-2019-03.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.invoice}",
+                      "{tag.paid}"
+                    ],
+                    "title": "Electricity March 2019"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter: GET /api/tasks/?acknowledged=false": {
+    "checksum": "3ad71415c691b646",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 15,
+              "results[].input_data": [
+                {},
+                {},
+                {},
+                {
+                  "filename": "damaged.pdf",
+                  "mime_type": "application/octet-stream",
+                  "overrides": {
+                    "filename": "damaged.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false
+                  }
+                },
+                {
+                  "filename": "old offer.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2014-01-01",
+                    "filename": "old offer.txt",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "title": "Old offer"
+                  }
+                },
+                {
+                  "filename": "recipe.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2017-07-07",
+                    "filename": "recipe.txt",
+                    "owner_id": "{user.editor}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "title": "Cake for the party"
+                  }
+                },
+                {
+                  "filename": "ticket.csv",
+                  "mime_type": "text/csv",
+                  "overrides": {
+                    "created": "2022-08-14",
+                    "filename": "ticket.csv",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.hotel}",
+                      "{tag.travel}"
+                    ],
+                    "title": "Train to Lake Harrow"
+                  }
+                },
+                {
+                  "filename": "tax-2019.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "asn": 7,
+                    "created": "2020-09-30",
+                    "custom_fields": {
+                      "{custom_field.reference}": "47/113/0815",
+                      "{custom_field.state}": "'{option.done}'"
+                    },
+                    "filename": "tax-2019.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.inbox}",
+                      "{tag.paid}"
+                    ],
+                    "title": "Tax notice 2019"
+                  }
+                },
+                {
+                  "filename": "recipe.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2015-10-03",
+                    "filename": "recipe.txt",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.private}"
+                    ],
+                    "title": "Apple cake"
+                  }
+                },
+                {
+                  "filename": "report.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.garden}",
+                    "created": "2018-01-20",
+                    "custom_fields": {
+                      "{custom_field.related}": [
+                        "3",
+                        "6"
+                      ],
+                      "{custom_field.remark}": "Two lines\nof text"
+                    },
+                    "filename": "report.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.shared}"
+                    ],
+                    "title": "Annual report 2017"
+                  }
+                },
+                {
+                  "filename": "washing machine.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2016-11-02",
+                    "filename": "washing machine.txt",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "title": "washing machine"
+                  }
+                },
+                {
+                  "filename": "payslip-2021-01.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.employer}",
+                    "created": "2021-01-31",
+                    "custom_fields": {
+                      "{custom_field.amount}": "EUR2310.00",
+                      "{custom_field.hours}": 160.5
+                    },
+                    "document_type_id": "{document_type.payslip}",
+                    "filename": "payslip-2021-01.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "storage_path_id": "{storage_path.private}",
+                    "title": "Payslip January 2021"
+                  }
+                },
+                {
+                  "filename": "Brief an Frau Müller.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.uebersee}",
+                    "created": "2020-05-05",
+                    "filename": "Brief an Frau Müller.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.inbox}",
+                      "{tag.uebersee}"
+                    ],
+                    "title": "Zählerstand"
+                  }
+                },
+                {
+                  "filename": "contract.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.finch}",
+                    "created": "2018-06-01",
+                    "custom_fields": {
+                      "{custom_field.pages}": 2,
+                      "{custom_field.state}": "'{option.open}'",
+                      "{custom_field.website}": "https://example.org/contract"
+                    },
+                    "document_type_id": "{document_type.contract}",
+                    "filename": "contract.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "storage_path_id": "{storage_path.archive}",
+                    "tag_ids": [
+                      "{tag.paid}"
+                    ],
+                    "title": "Rental contract"
+                  }
+                },
+                {
+                  "filename": "Invoice April 2019.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "asn": 102,
+                    "correspondent_id": "{correspondent.energy}",
+                    "created": "2019-04-18",
+                    "custom_fields": {
+                      "{custom_field.amount}": "EUR92.65",
+                      "{custom_field.checked}": false,
+                      "{custom_field.reference}": "2019-0418"
+                    },
+                    "document_type_id": "{document_type.invoice}",
+                    "filename": "Invoice April 2019.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.invoice}"
+                    ],
+                    "title": "Electricity April 2019"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter: GET /api/tasks/?acknowledged=true": {
+    "checksum": "fa662fe99152d318",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].input_data": [
+                {
+                  "filename": "invoice-2019-03.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "asn": 101,
+                    "correspondent_id": "{correspondent.energy}",
+                    "created": "2019-03-17",
+                    "custom_fields": {
+                      "{custom_field.amount}": "EUR98.40",
+                      "{custom_field.checked}": true,
+                      "{custom_field.due}": "2019-04-16",
+                      "{custom_field.reference}": "2019-0317"
+                    },
+                    "document_type_id": "{document_type.invoice}",
+                    "filename": "invoice-2019-03.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.invoice}",
+                      "{tag.paid}"
+                    ],
+                    "title": "Electricity March 2019"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter: GET /api/tasks/?date_created_after={date_created.contract}": {
+    "checksum": "0a9042d29c94e751",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 14,
+              "results[].input_data": [
+                {},
+                {},
+                {},
+                {
+                  "filename": "damaged.pdf",
+                  "mime_type": "application/octet-stream",
+                  "overrides": {
+                    "filename": "damaged.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false
+                  }
+                },
+                {
+                  "filename": "old offer.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2014-01-01",
+                    "filename": "old offer.txt",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "title": "Old offer"
+                  }
+                },
+                {
+                  "filename": "recipe.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2017-07-07",
+                    "filename": "recipe.txt",
+                    "owner_id": "{user.editor}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "title": "Cake for the party"
+                  }
+                },
+                {
+                  "filename": "ticket.csv",
+                  "mime_type": "text/csv",
+                  "overrides": {
+                    "created": "2022-08-14",
+                    "filename": "ticket.csv",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.hotel}",
+                      "{tag.travel}"
+                    ],
+                    "title": "Train to Lake Harrow"
+                  }
+                },
+                {
+                  "filename": "tax-2019.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "asn": 7,
+                    "created": "2020-09-30",
+                    "custom_fields": {
+                      "{custom_field.reference}": "47/113/0815",
+                      "{custom_field.state}": "'{option.done}'"
+                    },
+                    "filename": "tax-2019.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.inbox}",
+                      "{tag.paid}"
+                    ],
+                    "title": "Tax notice 2019"
+                  }
+                },
+                {
+                  "filename": "recipe.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2015-10-03",
+                    "filename": "recipe.txt",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.private}"
+                    ],
+                    "title": "Apple cake"
+                  }
+                },
+                {
+                  "filename": "report.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.garden}",
+                    "created": "2018-01-20",
+                    "custom_fields": {
+                      "{custom_field.related}": [
+                        "3",
+                        "6"
+                      ],
+                      "{custom_field.remark}": "Two lines\nof text"
+                    },
+                    "filename": "report.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.shared}"
+                    ],
+                    "title": "Annual report 2017"
+                  }
+                },
+                {
+                  "filename": "washing machine.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2016-11-02",
+                    "filename": "washing machine.txt",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "title": "washing machine"
+                  }
+                },
+                {
+                  "filename": "payslip-2021-01.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.employer}",
+                    "created": "2021-01-31",
+                    "custom_fields": {
+                      "{custom_field.amount}": "EUR2310.00",
+                      "{custom_field.hours}": 160.5
+                    },
+                    "document_type_id": "{document_type.payslip}",
+                    "filename": "payslip-2021-01.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "storage_path_id": "{storage_path.private}",
+                    "title": "Payslip January 2021"
+                  }
+                },
+                {
+                  "filename": "Brief an Frau Müller.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.uebersee}",
+                    "created": "2020-05-05",
+                    "filename": "Brief an Frau Müller.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.inbox}",
+                      "{tag.uebersee}"
+                    ],
+                    "title": "Zählerstand"
+                  }
+                },
+                {
+                  "filename": "contract.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.finch}",
+                    "created": "2018-06-01",
+                    "custom_fields": {
+                      "{custom_field.pages}": 2,
+                      "{custom_field.state}": "'{option.open}'",
+                      "{custom_field.website}": "https://example.org/contract"
+                    },
+                    "document_type_id": "{document_type.contract}",
+                    "filename": "contract.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "storage_path_id": "{storage_path.archive}",
+                    "tag_ids": [
+                      "{tag.paid}"
+                    ],
+                    "title": "Rental contract"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter: GET /api/tasks/?date_created_before={date_created.contract}": {
+    "checksum": "e544f0220e9f2fcf",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 3,
+              "results[].input_data": [
+                {
+                  "filename": "contract.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.finch}",
+                    "created": "2018-06-01",
+                    "custom_fields": {
+                      "{custom_field.pages}": 2,
+                      "{custom_field.state}": "'{option.open}'",
+                      "{custom_field.website}": "https://example.org/contract"
+                    },
+                    "document_type_id": "{document_type.contract}",
+                    "filename": "contract.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "storage_path_id": "{storage_path.archive}",
+                    "tag_ids": [
+                      "{tag.paid}"
+                    ],
+                    "title": "Rental contract"
+                  }
+                },
+                {
+                  "filename": "Invoice April 2019.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "asn": 102,
+                    "correspondent_id": "{correspondent.energy}",
+                    "created": "2019-04-18",
+                    "custom_fields": {
+                      "{custom_field.amount}": "EUR92.65",
+                      "{custom_field.checked}": false,
+                      "{custom_field.reference}": "2019-0418"
+                    },
+                    "document_type_id": "{document_type.invoice}",
+                    "filename": "Invoice April 2019.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.invoice}"
+                    ],
+                    "title": "Electricity April 2019"
+                  }
+                },
+                {
+                  "filename": "invoice-2019-03.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "asn": 101,
+                    "correspondent_id": "{correspondent.energy}",
+                    "created": "2019-03-17",
+                    "custom_fields": {
+                      "{custom_field.amount}": "EUR98.40",
+                      "{custom_field.checked}": true,
+                      "{custom_field.due}": "2019-04-16",
+                      "{custom_field.reference}": "2019-0317"
+                    },
+                    "document_type_id": "{document_type.invoice}",
+                    "filename": "invoice-2019-03.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.invoice}",
+                      "{tag.paid}"
+                    ],
+                    "title": "Electricity March 2019"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter: GET /api/tasks/?is_complete=false": {
+    "checksum": "a96ff0f4de3012f3",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "results[].input_data": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter: GET /api/tasks/?is_complete=true": {
+    "checksum": "83805555055ca7e9",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 16,
+              "results[].input_data": [
+                {},
+                {},
+                {},
+                {
+                  "filename": "damaged.pdf",
+                  "mime_type": "application/octet-stream",
+                  "overrides": {
+                    "filename": "damaged.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false
+                  }
+                },
+                {
+                  "filename": "old offer.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2014-01-01",
+                    "filename": "old offer.txt",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "title": "Old offer"
+                  }
+                },
+                {
+                  "filename": "recipe.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2017-07-07",
+                    "filename": "recipe.txt",
+                    "owner_id": "{user.editor}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "title": "Cake for the party"
+                  }
+                },
+                {
+                  "filename": "ticket.csv",
+                  "mime_type": "text/csv",
+                  "overrides": {
+                    "created": "2022-08-14",
+                    "filename": "ticket.csv",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.hotel}",
+                      "{tag.travel}"
+                    ],
+                    "title": "Train to Lake Harrow"
+                  }
+                },
+                {
+                  "filename": "tax-2019.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "asn": 7,
+                    "created": "2020-09-30",
+                    "custom_fields": {
+                      "{custom_field.reference}": "47/113/0815",
+                      "{custom_field.state}": "'{option.done}'"
+                    },
+                    "filename": "tax-2019.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.inbox}",
+                      "{tag.paid}"
+                    ],
+                    "title": "Tax notice 2019"
+                  }
+                },
+                {
+                  "filename": "recipe.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2015-10-03",
+                    "filename": "recipe.txt",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.private}"
+                    ],
+                    "title": "Apple cake"
+                  }
+                },
+                {
+                  "filename": "report.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.garden}",
+                    "created": "2018-01-20",
+                    "custom_fields": {
+                      "{custom_field.related}": [
+                        "3",
+                        "6"
+                      ],
+                      "{custom_field.remark}": "Two lines\nof text"
+                    },
+                    "filename": "report.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.shared}"
+                    ],
+                    "title": "Annual report 2017"
+                  }
+                },
+                {
+                  "filename": "washing machine.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2016-11-02",
+                    "filename": "washing machine.txt",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "title": "washing machine"
+                  }
+                },
+                {
+                  "filename": "payslip-2021-01.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.employer}",
+                    "created": "2021-01-31",
+                    "custom_fields": {
+                      "{custom_field.amount}": "EUR2310.00",
+                      "{custom_field.hours}": 160.5
+                    },
+                    "document_type_id": "{document_type.payslip}",
+                    "filename": "payslip-2021-01.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "storage_path_id": "{storage_path.private}",
+                    "title": "Payslip January 2021"
+                  }
+                },
+                {
+                  "filename": "Brief an Frau Müller.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.uebersee}",
+                    "created": "2020-05-05",
+                    "filename": "Brief an Frau Müller.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.inbox}",
+                      "{tag.uebersee}"
+                    ],
+                    "title": "Zählerstand"
+                  }
+                },
+                {
+                  "filename": "contract.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.finch}",
+                    "created": "2018-06-01",
+                    "custom_fields": {
+                      "{custom_field.pages}": 2,
+                      "{custom_field.state}": "'{option.open}'",
+                      "{custom_field.website}": "https://example.org/contract"
+                    },
+                    "document_type_id": "{document_type.contract}",
+                    "filename": "contract.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "storage_path_id": "{storage_path.archive}",
+                    "tag_ids": [
+                      "{tag.paid}"
+                    ],
+                    "title": "Rental contract"
+                  }
+                },
+                {
+                  "filename": "Invoice April 2019.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "asn": 102,
+                    "correspondent_id": "{correspondent.energy}",
+                    "created": "2019-04-18",
+                    "custom_fields": {
+                      "{custom_field.amount}": "EUR92.65",
+                      "{custom_field.checked}": false,
+                      "{custom_field.reference}": "2019-0418"
+                    },
+                    "document_type_id": "{document_type.invoice}",
+                    "filename": "Invoice April 2019.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.invoice}"
+                    ],
+                    "title": "Electricity April 2019"
+                  }
+                },
+                {
+                  "filename": "invoice-2019-03.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "asn": 101,
+                    "correspondent_id": "{correspondent.energy}",
+                    "created": "2019-03-17",
+                    "custom_fields": {
+                      "{custom_field.amount}": "EUR98.40",
+                      "{custom_field.checked}": true,
+                      "{custom_field.due}": "2019-04-16",
+                      "{custom_field.reference}": "2019-0317"
+                    },
+                    "document_type_id": "{document_type.invoice}",
+                    "filename": "invoice-2019-03.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.invoice}",
+                      "{tag.paid}"
+                    ],
+                    "title": "Electricity March 2019"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter: GET /api/tasks/?name=INVOICE": {
+    "checksum": "cb5a384be7924afc",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 2,
+              "results[].input_data": [
+                {
+                  "filename": "Invoice April 2019.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "asn": 102,
+                    "correspondent_id": "{correspondent.energy}",
+                    "created": "2019-04-18",
+                    "custom_fields": {
+                      "{custom_field.amount}": "EUR92.65",
+                      "{custom_field.checked}": false,
+                      "{custom_field.reference}": "2019-0418"
+                    },
+                    "document_type_id": "{document_type.invoice}",
+                    "filename": "Invoice April 2019.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.invoice}"
+                    ],
+                    "title": "Electricity April 2019"
+                  }
+                },
+                {
+                  "filename": "invoice-2019-03.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "asn": 101,
+                    "correspondent_id": "{correspondent.energy}",
+                    "created": "2019-03-17",
+                    "custom_fields": {
+                      "{custom_field.amount}": "EUR98.40",
+                      "{custom_field.checked}": true,
+                      "{custom_field.due}": "2019-04-16",
+                      "{custom_field.reference}": "2019-0317"
+                    },
+                    "document_type_id": "{document_type.invoice}",
+                    "filename": "invoice-2019-03.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.invoice}",
+                      "{tag.paid}"
+                    ],
+                    "title": "Electricity March 2019"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter: GET /api/tasks/?ordering=-date_created": {
+    "checksum": "b928168a0d7120e9",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 16,
+              "results[].input_data": [
+                {},
+                {},
+                {},
+                {
+                  "filename": "damaged.pdf",
+                  "mime_type": "application/octet-stream",
+                  "overrides": {
+                    "filename": "damaged.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false
+                  }
+                },
+                {
+                  "filename": "old offer.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2014-01-01",
+                    "filename": "old offer.txt",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "title": "Old offer"
+                  }
+                },
+                {
+                  "filename": "recipe.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2017-07-07",
+                    "filename": "recipe.txt",
+                    "owner_id": "{user.editor}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "title": "Cake for the party"
+                  }
+                },
+                {
+                  "filename": "ticket.csv",
+                  "mime_type": "text/csv",
+                  "overrides": {
+                    "created": "2022-08-14",
+                    "filename": "ticket.csv",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.hotel}",
+                      "{tag.travel}"
+                    ],
+                    "title": "Train to Lake Harrow"
+                  }
+                },
+                {
+                  "filename": "tax-2019.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "asn": 7,
+                    "created": "2020-09-30",
+                    "custom_fields": {
+                      "{custom_field.reference}": "47/113/0815",
+                      "{custom_field.state}": "'{option.done}'"
+                    },
+                    "filename": "tax-2019.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.inbox}",
+                      "{tag.paid}"
+                    ],
+                    "title": "Tax notice 2019"
+                  }
+                },
+                {
+                  "filename": "recipe.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2015-10-03",
+                    "filename": "recipe.txt",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.private}"
+                    ],
+                    "title": "Apple cake"
+                  }
+                },
+                {
+                  "filename": "report.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.garden}",
+                    "created": "2018-01-20",
+                    "custom_fields": {
+                      "{custom_field.related}": [
+                        "3",
+                        "6"
+                      ],
+                      "{custom_field.remark}": "Two lines\nof text"
+                    },
+                    "filename": "report.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.shared}"
+                    ],
+                    "title": "Annual report 2017"
+                  }
+                },
+                {
+                  "filename": "washing machine.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2016-11-02",
+                    "filename": "washing machine.txt",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "title": "washing machine"
+                  }
+                },
+                {
+                  "filename": "payslip-2021-01.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.employer}",
+                    "created": "2021-01-31",
+                    "custom_fields": {
+                      "{custom_field.amount}": "EUR2310.00",
+                      "{custom_field.hours}": 160.5
+                    },
+                    "document_type_id": "{document_type.payslip}",
+                    "filename": "payslip-2021-01.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "storage_path_id": "{storage_path.private}",
+                    "title": "Payslip January 2021"
+                  }
+                },
+                {
+                  "filename": "Brief an Frau Müller.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.uebersee}",
+                    "created": "2020-05-05",
+                    "filename": "Brief an Frau Müller.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.inbox}",
+                      "{tag.uebersee}"
+                    ],
+                    "title": "Zählerstand"
+                  }
+                },
+                {
+                  "filename": "contract.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.finch}",
+                    "created": "2018-06-01",
+                    "custom_fields": {
+                      "{custom_field.pages}": 2,
+                      "{custom_field.state}": "'{option.open}'",
+                      "{custom_field.website}": "https://example.org/contract"
+                    },
+                    "document_type_id": "{document_type.contract}",
+                    "filename": "contract.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "storage_path_id": "{storage_path.archive}",
+                    "tag_ids": [
+                      "{tag.paid}"
+                    ],
+                    "title": "Rental contract"
+                  }
+                },
+                {
+                  "filename": "Invoice April 2019.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "asn": 102,
+                    "correspondent_id": "{correspondent.energy}",
+                    "created": "2019-04-18",
+                    "custom_fields": {
+                      "{custom_field.amount}": "EUR92.65",
+                      "{custom_field.checked}": false,
+                      "{custom_field.reference}": "2019-0418"
+                    },
+                    "document_type_id": "{document_type.invoice}",
+                    "filename": "Invoice April 2019.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.invoice}"
+                    ],
+                    "title": "Electricity April 2019"
+                  }
+                },
+                {
+                  "filename": "invoice-2019-03.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "asn": 101,
+                    "correspondent_id": "{correspondent.energy}",
+                    "created": "2019-03-17",
+                    "custom_fields": {
+                      "{custom_field.amount}": "EUR98.40",
+                      "{custom_field.checked}": true,
+                      "{custom_field.due}": "2019-04-16",
+                      "{custom_field.reference}": "2019-0317"
+                    },
+                    "document_type_id": "{document_type.invoice}",
+                    "filename": "invoice-2019-03.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.invoice}",
+                      "{tag.paid}"
+                    ],
+                    "title": "Electricity March 2019"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter: GET /api/tasks/?ordering=date_created": {
+    "checksum": "5d65ea1b13f92f99",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 16,
+              "results[].input_data": [
+                {
+                  "filename": "invoice-2019-03.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "asn": 101,
+                    "correspondent_id": "{correspondent.energy}",
+                    "created": "2019-03-17",
+                    "custom_fields": {
+                      "{custom_field.amount}": "EUR98.40",
+                      "{custom_field.checked}": true,
+                      "{custom_field.due}": "2019-04-16",
+                      "{custom_field.reference}": "2019-0317"
+                    },
+                    "document_type_id": "{document_type.invoice}",
+                    "filename": "invoice-2019-03.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.invoice}",
+                      "{tag.paid}"
+                    ],
+                    "title": "Electricity March 2019"
+                  }
+                },
+                {
+                  "filename": "Invoice April 2019.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "asn": 102,
+                    "correspondent_id": "{correspondent.energy}",
+                    "created": "2019-04-18",
+                    "custom_fields": {
+                      "{custom_field.amount}": "EUR92.65",
+                      "{custom_field.checked}": false,
+                      "{custom_field.reference}": "2019-0418"
+                    },
+                    "document_type_id": "{document_type.invoice}",
+                    "filename": "Invoice April 2019.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.invoice}"
+                    ],
+                    "title": "Electricity April 2019"
+                  }
+                },
+                {
+                  "filename": "contract.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.finch}",
+                    "created": "2018-06-01",
+                    "custom_fields": {
+                      "{custom_field.pages}": 2,
+                      "{custom_field.state}": "'{option.open}'",
+                      "{custom_field.website}": "https://example.org/contract"
+                    },
+                    "document_type_id": "{document_type.contract}",
+                    "filename": "contract.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "storage_path_id": "{storage_path.archive}",
+                    "tag_ids": [
+                      "{tag.paid}"
+                    ],
+                    "title": "Rental contract"
+                  }
+                },
+                {
+                  "filename": "Brief an Frau Müller.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.uebersee}",
+                    "created": "2020-05-05",
+                    "filename": "Brief an Frau Müller.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.inbox}",
+                      "{tag.uebersee}"
+                    ],
+                    "title": "Zählerstand"
+                  }
+                },
+                {
+                  "filename": "payslip-2021-01.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.employer}",
+                    "created": "2021-01-31",
+                    "custom_fields": {
+                      "{custom_field.amount}": "EUR2310.00",
+                      "{custom_field.hours}": 160.5
+                    },
+                    "document_type_id": "{document_type.payslip}",
+                    "filename": "payslip-2021-01.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "storage_path_id": "{storage_path.private}",
+                    "title": "Payslip January 2021"
+                  }
+                },
+                {
+                  "filename": "washing machine.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2016-11-02",
+                    "filename": "washing machine.txt",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "title": "washing machine"
+                  }
+                },
+                {
+                  "filename": "report.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.garden}",
+                    "created": "2018-01-20",
+                    "custom_fields": {
+                      "{custom_field.related}": [
+                        "3",
+                        "6"
+                      ],
+                      "{custom_field.remark}": "Two lines\nof text"
+                    },
+                    "filename": "report.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.shared}"
+                    ],
+                    "title": "Annual report 2017"
+                  }
+                },
+                {
+                  "filename": "recipe.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2015-10-03",
+                    "filename": "recipe.txt",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.private}"
+                    ],
+                    "title": "Apple cake"
+                  }
+                },
+                {
+                  "filename": "tax-2019.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "asn": 7,
+                    "created": "2020-09-30",
+                    "custom_fields": {
+                      "{custom_field.reference}": "47/113/0815",
+                      "{custom_field.state}": "'{option.done}'"
+                    },
+                    "filename": "tax-2019.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.inbox}",
+                      "{tag.paid}"
+                    ],
+                    "title": "Tax notice 2019"
+                  }
+                },
+                {
+                  "filename": "ticket.csv",
+                  "mime_type": "text/csv",
+                  "overrides": {
+                    "created": "2022-08-14",
+                    "filename": "ticket.csv",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.hotel}",
+                      "{tag.travel}"
+                    ],
+                    "title": "Train to Lake Harrow"
+                  }
+                },
+                {
+                  "filename": "recipe.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2017-07-07",
+                    "filename": "recipe.txt",
+                    "owner_id": "{user.editor}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "title": "Cake for the party"
+                  }
+                },
+                {
+                  "filename": "old offer.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2014-01-01",
+                    "filename": "old offer.txt",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "title": "Old offer"
+                  }
+                },
+                {
+                  "filename": "damaged.pdf",
+                  "mime_type": "application/octet-stream",
+                  "overrides": {
+                    "filename": "damaged.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false
+                  }
+                },
+                {},
+                {},
+                {}
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter: GET /api/tasks/?owner={user.admin}": {
+    "checksum": "26fb6378709be717",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 12,
+              "results[].input_data": [
+                {
+                  "filename": "damaged.pdf",
+                  "mime_type": "application/octet-stream",
+                  "overrides": {
+                    "filename": "damaged.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false
+                  }
+                },
+                {
+                  "filename": "old offer.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2014-01-01",
+                    "filename": "old offer.txt",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "title": "Old offer"
+                  }
+                },
+                {
+                  "filename": "ticket.csv",
+                  "mime_type": "text/csv",
+                  "overrides": {
+                    "created": "2022-08-14",
+                    "filename": "ticket.csv",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.hotel}",
+                      "{tag.travel}"
+                    ],
+                    "title": "Train to Lake Harrow"
+                  }
+                },
+                {
+                  "filename": "tax-2019.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "asn": 7,
+                    "created": "2020-09-30",
+                    "custom_fields": {
+                      "{custom_field.reference}": "47/113/0815",
+                      "{custom_field.state}": "'{option.done}'"
+                    },
+                    "filename": "tax-2019.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.inbox}",
+                      "{tag.paid}"
+                    ],
+                    "title": "Tax notice 2019"
+                  }
+                },
+                {
+                  "filename": "recipe.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2015-10-03",
+                    "filename": "recipe.txt",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.private}"
+                    ],
+                    "title": "Apple cake"
+                  }
+                },
+                {
+                  "filename": "report.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.garden}",
+                    "created": "2018-01-20",
+                    "custom_fields": {
+                      "{custom_field.related}": [
+                        "3",
+                        "6"
+                      ],
+                      "{custom_field.remark}": "Two lines\nof text"
+                    },
+                    "filename": "report.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.shared}"
+                    ],
+                    "title": "Annual report 2017"
+                  }
+                },
+                {
+                  "filename": "washing machine.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2016-11-02",
+                    "filename": "washing machine.txt",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "title": "washing machine"
+                  }
+                },
+                {
+                  "filename": "payslip-2021-01.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.employer}",
+                    "created": "2021-01-31",
+                    "custom_fields": {
+                      "{custom_field.amount}": "EUR2310.00",
+                      "{custom_field.hours}": 160.5
+                    },
+                    "document_type_id": "{document_type.payslip}",
+                    "filename": "payslip-2021-01.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "storage_path_id": "{storage_path.private}",
+                    "title": "Payslip January 2021"
+                  }
+                },
+                {
+                  "filename": "Brief an Frau Müller.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.uebersee}",
+                    "created": "2020-05-05",
+                    "filename": "Brief an Frau Müller.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.inbox}",
+                      "{tag.uebersee}"
+                    ],
+                    "title": "Zählerstand"
+                  }
+                },
+                {
+                  "filename": "contract.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.finch}",
+                    "created": "2018-06-01",
+                    "custom_fields": {
+                      "{custom_field.pages}": 2,
+                      "{custom_field.state}": "'{option.open}'",
+                      "{custom_field.website}": "https://example.org/contract"
+                    },
+                    "document_type_id": "{document_type.contract}",
+                    "filename": "contract.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "storage_path_id": "{storage_path.archive}",
+                    "tag_ids": [
+                      "{tag.paid}"
+                    ],
+                    "title": "Rental contract"
+                  }
+                },
+                {
+                  "filename": "Invoice April 2019.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "asn": 102,
+                    "correspondent_id": "{correspondent.energy}",
+                    "created": "2019-04-18",
+                    "custom_fields": {
+                      "{custom_field.amount}": "EUR92.65",
+                      "{custom_field.checked}": false,
+                      "{custom_field.reference}": "2019-0418"
+                    },
+                    "document_type_id": "{document_type.invoice}",
+                    "filename": "Invoice April 2019.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.invoice}"
+                    ],
+                    "title": "Electricity April 2019"
+                  }
+                },
+                {
+                  "filename": "invoice-2019-03.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "asn": 101,
+                    "correspondent_id": "{correspondent.energy}",
+                    "created": "2019-03-17",
+                    "custom_fields": {
+                      "{custom_field.amount}": "EUR98.40",
+                      "{custom_field.checked}": true,
+                      "{custom_field.due}": "2019-04-16",
+                      "{custom_field.reference}": "2019-0317"
+                    },
+                    "document_type_id": "{document_type.invoice}",
+                    "filename": "invoice-2019-03.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.invoice}",
+                      "{tag.paid}"
+                    ],
+                    "title": "Electricity March 2019"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter: GET /api/tasks/?owner={user.editor}": {
+    "checksum": "74d10816a2c421a6",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].input_data": [
+                {
+                  "filename": "recipe.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2017-07-07",
+                    "filename": "recipe.txt",
+                    "owner_id": "{user.editor}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "title": "Cake for the party"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter: GET /api/tasks/?result=nonsense": {
+    "checksum": "e2bbfb23d29c2df7",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "results[].input_data": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter: GET /api/tasks/?result={document.contract}": {
+    "checksum": "f121947b9db6e296",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].input_data": [
+                {
+                  "filename": "contract.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.finch}",
+                    "created": "2018-06-01",
+                    "custom_fields": {
+                      "{custom_field.pages}": 2,
+                      "{custom_field.state}": "'{option.open}'",
+                      "{custom_field.website}": "https://example.org/contract"
+                    },
+                    "document_type_id": "{document_type.contract}",
+                    "filename": "contract.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "storage_path_id": "{storage_path.archive}",
+                    "tag_ids": [
+                      "{tag.paid}"
+                    ],
+                    "title": "Rental contract"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter: GET /api/tasks/?status=failure": {
+    "checksum": "49efc8798c72936b",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].input_data": [
+                {
+                  "filename": "damaged.pdf",
+                  "mime_type": "application/octet-stream",
+                  "overrides": {
+                    "filename": "damaged.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter: GET /api/tasks/?status=failure&status=pending": {
+    "checksum": "6d083eefc77927ac",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].input_data": [
+                {
+                  "filename": "damaged.pdf",
+                  "mime_type": "application/octet-stream",
+                  "overrides": {
+                    "filename": "damaged.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter: GET /api/tasks/?status=nonsense": {
+    "checksum": "b403d10ba711db31",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "status": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter: GET /api/tasks/?status=success": {
+    "checksum": "32946e65b5f001c4",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 15,
+              "results[].input_data": [
+                {},
+                {},
+                {},
+                {
+                  "filename": "old offer.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2014-01-01",
+                    "filename": "old offer.txt",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "title": "Old offer"
+                  }
+                },
+                {
+                  "filename": "recipe.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2017-07-07",
+                    "filename": "recipe.txt",
+                    "owner_id": "{user.editor}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "title": "Cake for the party"
+                  }
+                },
+                {
+                  "filename": "ticket.csv",
+                  "mime_type": "text/csv",
+                  "overrides": {
+                    "created": "2022-08-14",
+                    "filename": "ticket.csv",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.hotel}",
+                      "{tag.travel}"
+                    ],
+                    "title": "Train to Lake Harrow"
+                  }
+                },
+                {
+                  "filename": "tax-2019.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "asn": 7,
+                    "created": "2020-09-30",
+                    "custom_fields": {
+                      "{custom_field.reference}": "47/113/0815",
+                      "{custom_field.state}": "'{option.done}'"
+                    },
+                    "filename": "tax-2019.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.inbox}",
+                      "{tag.paid}"
+                    ],
+                    "title": "Tax notice 2019"
+                  }
+                },
+                {
+                  "filename": "recipe.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2015-10-03",
+                    "filename": "recipe.txt",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.private}"
+                    ],
+                    "title": "Apple cake"
+                  }
+                },
+                {
+                  "filename": "report.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.garden}",
+                    "created": "2018-01-20",
+                    "custom_fields": {
+                      "{custom_field.related}": [
+                        "3",
+                        "6"
+                      ],
+                      "{custom_field.remark}": "Two lines\nof text"
+                    },
+                    "filename": "report.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.shared}"
+                    ],
+                    "title": "Annual report 2017"
+                  }
+                },
+                {
+                  "filename": "washing machine.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2016-11-02",
+                    "filename": "washing machine.txt",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "title": "washing machine"
+                  }
+                },
+                {
+                  "filename": "payslip-2021-01.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.employer}",
+                    "created": "2021-01-31",
+                    "custom_fields": {
+                      "{custom_field.amount}": "EUR2310.00",
+                      "{custom_field.hours}": 160.5
+                    },
+                    "document_type_id": "{document_type.payslip}",
+                    "filename": "payslip-2021-01.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "storage_path_id": "{storage_path.private}",
+                    "title": "Payslip January 2021"
+                  }
+                },
+                {
+                  "filename": "Brief an Frau Müller.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.uebersee}",
+                    "created": "2020-05-05",
+                    "filename": "Brief an Frau Müller.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.inbox}",
+                      "{tag.uebersee}"
+                    ],
+                    "title": "Zählerstand"
+                  }
+                },
+                {
+                  "filename": "contract.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.finch}",
+                    "created": "2018-06-01",
+                    "custom_fields": {
+                      "{custom_field.pages}": 2,
+                      "{custom_field.state}": "'{option.open}'",
+                      "{custom_field.website}": "https://example.org/contract"
+                    },
+                    "document_type_id": "{document_type.contract}",
+                    "filename": "contract.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "storage_path_id": "{storage_path.archive}",
+                    "tag_ids": [
+                      "{tag.paid}"
+                    ],
+                    "title": "Rental contract"
+                  }
+                },
+                {
+                  "filename": "Invoice April 2019.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "asn": 102,
+                    "correspondent_id": "{correspondent.energy}",
+                    "created": "2019-04-18",
+                    "custom_fields": {
+                      "{custom_field.amount}": "EUR92.65",
+                      "{custom_field.checked}": false,
+                      "{custom_field.reference}": "2019-0418"
+                    },
+                    "document_type_id": "{document_type.invoice}",
+                    "filename": "Invoice April 2019.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.invoice}"
+                    ],
+                    "title": "Electricity April 2019"
+                  }
+                },
+                {
+                  "filename": "invoice-2019-03.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "asn": 101,
+                    "correspondent_id": "{correspondent.energy}",
+                    "created": "2019-03-17",
+                    "custom_fields": {
+                      "{custom_field.amount}": "EUR98.40",
+                      "{custom_field.checked}": true,
+                      "{custom_field.due}": "2019-04-16",
+                      "{custom_field.reference}": "2019-0317"
+                    },
+                    "document_type_id": "{document_type.invoice}",
+                    "filename": "invoice-2019-03.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.invoice}",
+                      "{tag.paid}"
+                    ],
+                    "title": "Electricity March 2019"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter: GET /api/tasks/?task_id={task.contract}": {
+    "checksum": "95c03ebe93b9d396",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].input_data": [
+                {
+                  "filename": "contract.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.finch}",
+                    "created": "2018-06-01",
+                    "custom_fields": {
+                      "{custom_field.pages}": 2,
+                      "{custom_field.state}": "'{option.open}'",
+                      "{custom_field.website}": "https://example.org/contract"
+                    },
+                    "document_type_id": "{document_type.contract}",
+                    "filename": "contract.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "storage_path_id": "{storage_path.archive}",
+                    "tag_ids": [
+                      "{tag.paid}"
+                    ],
+                    "title": "Rental contract"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter: GET /api/tasks/?task_type=consume_file": {
+    "checksum": "cb3f253537dd0255",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 13,
+              "results[].input_data": [
+                {
+                  "filename": "damaged.pdf",
+                  "mime_type": "application/octet-stream",
+                  "overrides": {
+                    "filename": "damaged.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false
+                  }
+                },
+                {
+                  "filename": "old offer.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2014-01-01",
+                    "filename": "old offer.txt",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "title": "Old offer"
+                  }
+                },
+                {
+                  "filename": "recipe.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2017-07-07",
+                    "filename": "recipe.txt",
+                    "owner_id": "{user.editor}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "title": "Cake for the party"
+                  }
+                },
+                {
+                  "filename": "ticket.csv",
+                  "mime_type": "text/csv",
+                  "overrides": {
+                    "created": "2022-08-14",
+                    "filename": "ticket.csv",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.hotel}",
+                      "{tag.travel}"
+                    ],
+                    "title": "Train to Lake Harrow"
+                  }
+                },
+                {
+                  "filename": "tax-2019.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "asn": 7,
+                    "created": "2020-09-30",
+                    "custom_fields": {
+                      "{custom_field.reference}": "47/113/0815",
+                      "{custom_field.state}": "'{option.done}'"
+                    },
+                    "filename": "tax-2019.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.inbox}",
+                      "{tag.paid}"
+                    ],
+                    "title": "Tax notice 2019"
+                  }
+                },
+                {
+                  "filename": "recipe.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2015-10-03",
+                    "filename": "recipe.txt",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.private}"
+                    ],
+                    "title": "Apple cake"
+                  }
+                },
+                {
+                  "filename": "report.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.garden}",
+                    "created": "2018-01-20",
+                    "custom_fields": {
+                      "{custom_field.related}": [
+                        "3",
+                        "6"
+                      ],
+                      "{custom_field.remark}": "Two lines\nof text"
+                    },
+                    "filename": "report.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.shared}"
+                    ],
+                    "title": "Annual report 2017"
+                  }
+                },
+                {
+                  "filename": "washing machine.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2016-11-02",
+                    "filename": "washing machine.txt",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "title": "washing machine"
+                  }
+                },
+                {
+                  "filename": "payslip-2021-01.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.employer}",
+                    "created": "2021-01-31",
+                    "custom_fields": {
+                      "{custom_field.amount}": "EUR2310.00",
+                      "{custom_field.hours}": 160.5
+                    },
+                    "document_type_id": "{document_type.payslip}",
+                    "filename": "payslip-2021-01.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "storage_path_id": "{storage_path.private}",
+                    "title": "Payslip January 2021"
+                  }
+                },
+                {
+                  "filename": "Brief an Frau Müller.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.uebersee}",
+                    "created": "2020-05-05",
+                    "filename": "Brief an Frau Müller.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.inbox}",
+                      "{tag.uebersee}"
+                    ],
+                    "title": "Zählerstand"
+                  }
+                },
+                {
+                  "filename": "contract.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.finch}",
+                    "created": "2018-06-01",
+                    "custom_fields": {
+                      "{custom_field.pages}": 2,
+                      "{custom_field.state}": "'{option.open}'",
+                      "{custom_field.website}": "https://example.org/contract"
+                    },
+                    "document_type_id": "{document_type.contract}",
+                    "filename": "contract.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "storage_path_id": "{storage_path.archive}",
+                    "tag_ids": [
+                      "{tag.paid}"
+                    ],
+                    "title": "Rental contract"
+                  }
+                },
+                {
+                  "filename": "Invoice April 2019.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "asn": 102,
+                    "correspondent_id": "{correspondent.energy}",
+                    "created": "2019-04-18",
+                    "custom_fields": {
+                      "{custom_field.amount}": "EUR92.65",
+                      "{custom_field.checked}": false,
+                      "{custom_field.reference}": "2019-0418"
+                    },
+                    "document_type_id": "{document_type.invoice}",
+                    "filename": "Invoice April 2019.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.invoice}"
+                    ],
+                    "title": "Electricity April 2019"
+                  }
+                },
+                {
+                  "filename": "invoice-2019-03.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "asn": 101,
+                    "correspondent_id": "{correspondent.energy}",
+                    "created": "2019-03-17",
+                    "custom_fields": {
+                      "{custom_field.amount}": "EUR98.40",
+                      "{custom_field.checked}": true,
+                      "{custom_field.due}": "2019-04-16",
+                      "{custom_field.reference}": "2019-0317"
+                    },
+                    "document_type_id": "{document_type.invoice}",
+                    "filename": "invoice-2019-03.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.invoice}",
+                      "{tag.paid}"
+                    ],
+                    "title": "Electricity March 2019"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter: GET /api/tasks/?task_type=sanity_check": {
+    "checksum": "c2437e0f80a785b8",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].input_data": [
+                {}
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter: GET /api/tasks/?trigger_source=api_upload": {
+    "checksum": "6bd8e52125140653",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 13,
+              "results[].input_data": [
+                {
+                  "filename": "damaged.pdf",
+                  "mime_type": "application/octet-stream",
+                  "overrides": {
+                    "filename": "damaged.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false
+                  }
+                },
+                {
+                  "filename": "old offer.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2014-01-01",
+                    "filename": "old offer.txt",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "title": "Old offer"
+                  }
+                },
+                {
+                  "filename": "recipe.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2017-07-07",
+                    "filename": "recipe.txt",
+                    "owner_id": "{user.editor}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "title": "Cake for the party"
+                  }
+                },
+                {
+                  "filename": "ticket.csv",
+                  "mime_type": "text/csv",
+                  "overrides": {
+                    "created": "2022-08-14",
+                    "filename": "ticket.csv",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.hotel}",
+                      "{tag.travel}"
+                    ],
+                    "title": "Train to Lake Harrow"
+                  }
+                },
+                {
+                  "filename": "tax-2019.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "asn": 7,
+                    "created": "2020-09-30",
+                    "custom_fields": {
+                      "{custom_field.reference}": "47/113/0815",
+                      "{custom_field.state}": "'{option.done}'"
+                    },
+                    "filename": "tax-2019.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.inbox}",
+                      "{tag.paid}"
+                    ],
+                    "title": "Tax notice 2019"
+                  }
+                },
+                {
+                  "filename": "recipe.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2015-10-03",
+                    "filename": "recipe.txt",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.private}"
+                    ],
+                    "title": "Apple cake"
+                  }
+                },
+                {
+                  "filename": "report.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.garden}",
+                    "created": "2018-01-20",
+                    "custom_fields": {
+                      "{custom_field.related}": [
+                        "3",
+                        "6"
+                      ],
+                      "{custom_field.remark}": "Two lines\nof text"
+                    },
+                    "filename": "report.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.shared}"
+                    ],
+                    "title": "Annual report 2017"
+                  }
+                },
+                {
+                  "filename": "washing machine.txt",
+                  "mime_type": "text/plain",
+                  "overrides": {
+                    "created": "2016-11-02",
+                    "filename": "washing machine.txt",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "title": "washing machine"
+                  }
+                },
+                {
+                  "filename": "payslip-2021-01.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.employer}",
+                    "created": "2021-01-31",
+                    "custom_fields": {
+                      "{custom_field.amount}": "EUR2310.00",
+                      "{custom_field.hours}": 160.5
+                    },
+                    "document_type_id": "{document_type.payslip}",
+                    "filename": "payslip-2021-01.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "storage_path_id": "{storage_path.private}",
+                    "title": "Payslip January 2021"
+                  }
+                },
+                {
+                  "filename": "Brief an Frau Müller.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.uebersee}",
+                    "created": "2020-05-05",
+                    "filename": "Brief an Frau Müller.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.inbox}",
+                      "{tag.uebersee}"
+                    ],
+                    "title": "Zählerstand"
+                  }
+                },
+                {
+                  "filename": "contract.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "correspondent_id": "{correspondent.finch}",
+                    "created": "2018-06-01",
+                    "custom_fields": {
+                      "{custom_field.pages}": 2,
+                      "{custom_field.state}": "'{option.open}'",
+                      "{custom_field.website}": "https://example.org/contract"
+                    },
+                    "document_type_id": "{document_type.contract}",
+                    "filename": "contract.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "storage_path_id": "{storage_path.archive}",
+                    "tag_ids": [
+                      "{tag.paid}"
+                    ],
+                    "title": "Rental contract"
+                  }
+                },
+                {
+                  "filename": "Invoice April 2019.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "asn": 102,
+                    "correspondent_id": "{correspondent.energy}",
+                    "created": "2019-04-18",
+                    "custom_fields": {
+                      "{custom_field.amount}": "EUR92.65",
+                      "{custom_field.checked}": false,
+                      "{custom_field.reference}": "2019-0418"
+                    },
+                    "document_type_id": "{document_type.invoice}",
+                    "filename": "Invoice April 2019.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.invoice}"
+                    ],
+                    "title": "Electricity April 2019"
+                  }
+                },
+                {
+                  "filename": "invoice-2019-03.pdf",
+                  "mime_type": "application/pdf",
+                  "overrides": {
+                    "asn": 101,
+                    "correspondent_id": "{correspondent.energy}",
+                    "created": "2019-03-17",
+                    "custom_fields": {
+                      "{custom_field.amount}": "EUR98.40",
+                      "{custom_field.checked}": true,
+                      "{custom_field.due}": "2019-04-16",
+                      "{custom_field.reference}": "2019-0317"
+                    },
+                    "document_type_id": "{document_type.invoice}",
+                    "filename": "invoice-2019-03.pdf",
+                    "owner_id": "{user.admin}",
+                    "remote_ocr": false,
+                    "skip_asn_if_exists": false,
+                    "tag_ids": [
+                      "{tag.invoice}",
+                      "{tag.paid}"
+                    ],
+                    "title": "Electricity March 2019"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter: GET /api/tasks/?trigger_source=manual": {
+    "checksum": "32fb10dd99215891",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 3,
+              "results[].input_data": [
+                {},
+                {},
+                {}
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter: GET /api/tasks/?trigger_source=scheduled": {
+    "checksum": "014615977e57ff37",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "results[].input_data": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/import that fails": {
+    "checksum": "65a1cc217effb8d4",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time of this case>",
+                  "date_done": "<local time of this case>",
+                  "date_started": "<local time of this case>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {
+                    "filename": "damaged.pdf",
+                    "mime_type": "application/octet-stream",
+                    "overrides": {
+                      "filename": "damaged.pdf",
+                      "owner_id": "{user.admin}",
+                      "remote_ocr": false,
+                      "skip_asn_if_exists": false
+                    }
+                  },
+                  "owner": "{user.admin}",
+                  "related_document_ids": [],
+                  "result_data": {
+                    "error_message": "damaged.pdf: <text>",
+                    "error_type": "ConsumerError",
+                    "traceback": "<error trace>"
+                  },
+                  "status": "failure",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "consume_file",
+                  "task_type_display": "<words>",
+                  "trigger_source": "api_upload",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "acknowledged": false,
+              "date_created": "<local time of this case>",
+              "date_done": "<local time of this case>",
+              "date_started": "<local time of this case>",
+              "duration_seconds": "<number>",
+              "id": "<whole number>",
+              "input_data": {
+                "filename": "damaged.pdf",
+                "mime_type": "application/octet-stream",
+                "overrides": {
+                  "filename": "damaged.pdf",
+                  "owner_id": "{user.admin}",
+                  "remote_ocr": false,
+                  "skip_asn_if_exists": false
+                }
+              },
+              "owner": "{user.admin}",
+              "related_document_ids": [],
+              "result_data": {
+                "error_message": "damaged.pdf: <text>",
+                "error_type": "ConsumerError",
+                "traceback": "<error trace>"
+              },
+              "status": "failure",
+              "status_display": "<words>",
+              "task_id": "<uuid>",
+              "task_type": "consume_file",
+              "task_type_display": "<words>",
+              "trigger_source": "api_upload",
+              "trigger_source_display": "<words>",
+              "wait_time_seconds": "<number>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "result": 1
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "acknowledged": true
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "tasks": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "non_field_errors": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/import that fails in version 9": {
+    "checksum": "0d5f40a3ac309b3c",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": [
+              {
+                "acknowledged": false,
+                "date_created": "<local time of this case>",
+                "date_done": "<local time of this case>",
+                "duplicate_documents": [],
+                "id": "<whole number>",
+                "owner": "{user.admin}",
+                "related_document": null,
+                "result": "contract.pdf: <text>",
+                "status": "FAILURE",
+                "task_file_name": "contract.pdf",
+                "task_id": "<uuid>",
+                "task_name": "consume_file",
+                "type": "manual_task"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/list": {
+    "checksum": "aef3f8575144f44e",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": [
+              {
+                "acknowledged": false,
+                "date_created": "<local time>",
+                "date_done": "<local time>",
+                "duplicate_documents": [],
+                "id": "<whole number>",
+                "owner": null,
+                "related_document": null,
+                "result": null,
+                "status": "SUCCESS",
+                "task_file_name": null,
+                "task_id": "<uuid>",
+                "task_name": "build_share_link",
+                "type": "manual_task"
+              },
+              {
+                "acknowledged": false,
+                "date_created": "<local time>",
+                "date_done": "<local time>",
+                "duplicate_documents": [],
+                "id": "<whole number>",
+                "owner": null,
+                "related_document": null,
+                "result": null,
+                "status": "SUCCESS",
+                "task_file_name": null,
+                "task_id": "<uuid>",
+                "task_name": "build_share_link",
+                "type": "manual_task"
+              },
+              {
+                "acknowledged": false,
+                "date_created": "<local time>",
+                "date_done": "<local time>",
+                "duplicate_documents": [],
+                "id": "<whole number>",
+                "owner": null,
+                "related_document": null,
+                "result": null,
+                "status": "SUCCESS",
+                "task_file_name": null,
+                "task_id": "<uuid>",
+                "task_name": "check_sanity",
+                "type": "manual_task"
+              },
+              {
+                "acknowledged": false,
+                "date_created": "<local time>",
+                "date_done": "<local time>",
+                "duplicate_documents": [],
+                "id": "<whole number>",
+                "owner": "{user.admin}",
+                "related_document": null,
+                "result": "damaged.pdf: <text>",
+                "status": "FAILURE",
+                "task_file_name": "damaged.pdf",
+                "task_id": "<uuid>",
+                "task_name": "consume_file",
+                "type": "manual_task"
+              },
+              {
+                "acknowledged": false,
+                "date_created": "<local time>",
+                "date_done": "<local time>",
+                "duplicate_documents": [],
+                "id": "<whole number>",
+                "owner": "{user.admin}",
+                "related_document": "{document.old-offer}",
+                "result": "Success. New document id <number> created",
+                "status": "SUCCESS",
+                "task_file_name": "old offer.txt",
+                "task_id": "<uuid>",
+                "task_name": "consume_file",
+                "type": "manual_task"
+              },
+              {
+                "acknowledged": false,
+                "date_created": "<local time>",
+                "date_done": "<local time>",
+                "duplicate_documents": [],
+                "id": "<whole number>",
+                "owner": "{user.editor}",
+                "related_document": "{document.copy}",
+                "result": "Success. New document id <number> created",
+                "status": "SUCCESS",
+                "task_file_name": "recipe.txt",
+                "task_id": "<uuid>",
+                "task_name": "consume_file",
+                "type": "manual_task"
+              },
+              {
+                "acknowledged": false,
+                "date_created": "<local time>",
+                "date_done": "<local time>",
+                "duplicate_documents": [],
+                "id": "<whole number>",
+                "owner": "{user.admin}",
+                "related_document": "{document.ticket}",
+                "result": "Success. New document id <number> created",
+                "status": "SUCCESS",
+                "task_file_name": "ticket.csv",
+                "task_id": "<uuid>",
+                "task_name": "consume_file",
+                "type": "manual_task"
+              },
+              {
+                "acknowledged": false,
+                "date_created": "<local time>",
+                "date_done": "<local time>",
+                "duplicate_documents": [],
+                "id": "<whole number>",
+                "owner": "{user.admin}",
+                "related_document": "{document.tax}",
+                "result": "Success. New document id <number> created",
+                "status": "SUCCESS",
+                "task_file_name": "tax-2019.pdf",
+                "task_id": "<uuid>",
+                "task_name": "consume_file",
+                "type": "manual_task"
+              },
+              {
+                "acknowledged": false,
+                "date_created": "<local time>",
+                "date_done": "<local time>",
+                "duplicate_documents": [],
+                "id": "<whole number>",
+                "owner": "{user.admin}",
+                "related_document": "{document.recipe}",
+                "result": "Success. New document id <number> created",
+                "status": "SUCCESS",
+                "task_file_name": "recipe.txt",
+                "task_id": "<uuid>",
+                "task_name": "consume_file",
+                "type": "manual_task"
+              },
+              {
+                "acknowledged": false,
+                "date_created": "<local time>",
+                "date_done": "<local time>",
+                "duplicate_documents": [],
+                "id": "<whole number>",
+                "owner": "{user.admin}",
+                "related_document": "{document.report}",
+                "result": "Success. New document id <number> created",
+                "status": "SUCCESS",
+                "task_file_name": "report.pdf",
+                "task_id": "<uuid>",
+                "task_name": "consume_file",
+                "type": "manual_task"
+              },
+              {
+                "acknowledged": false,
+                "date_created": "<local time>",
+                "date_done": "<local time>",
+                "duplicate_documents": [],
+                "id": "<whole number>",
+                "owner": "{user.admin}",
+                "related_document": "{document.manual}",
+                "result": "Success. New document id <number> created",
+                "status": "SUCCESS",
+                "task_file_name": "washing machine.txt",
+                "task_id": "<uuid>",
+                "task_name": "consume_file",
+                "type": "manual_task"
+              },
+              {
+                "acknowledged": false,
+                "date_created": "<local time>",
+                "date_done": "<local time>",
+                "duplicate_documents": [],
+                "id": "<whole number>",
+                "owner": "{user.admin}",
+                "related_document": "{document.payslip}",
+                "result": "Success. New document id <number> created",
+                "status": "SUCCESS",
+                "task_file_name": "payslip-2021-01.pdf",
+                "task_id": "<uuid>",
+                "task_name": "consume_file",
+                "type": "manual_task"
+              },
+              {
+                "acknowledged": false,
+                "date_created": "<local time>",
+                "date_done": "<local time>",
+                "duplicate_documents": [],
+                "id": "<whole number>",
+                "owner": "{user.admin}",
+                "related_document": "{document.letter}",
+                "result": "Success. New document id <number> created",
+                "status": "SUCCESS",
+                "task_file_name": "Brief an Frau Müller.pdf",
+                "task_id": "<uuid>",
+                "task_name": "consume_file",
+                "type": "manual_task"
+              },
+              {
+                "acknowledged": false,
+                "date_created": "<local time>",
+                "date_done": "<local time>",
+                "duplicate_documents": [],
+                "id": "<whole number>",
+                "owner": "{user.admin}",
+                "related_document": "{document.contract}",
+                "result": "Success. New document id <number> created",
+                "status": "SUCCESS",
+                "task_file_name": "contract.pdf",
+                "task_id": "<uuid>",
+                "task_name": "consume_file",
+                "type": "manual_task"
+              },
+              {
+                "acknowledged": false,
+                "date_created": "<local time>",
+                "date_done": "<local time>",
+                "duplicate_documents": [],
+                "id": "<whole number>",
+                "owner": "{user.admin}",
+                "related_document": "{document.invoice-april}",
+                "result": "Success. New document id <number> created",
+                "status": "SUCCESS",
+                "task_file_name": "Invoice April 2019.pdf",
+                "task_id": "<uuid>",
+                "task_name": "consume_file",
+                "type": "manual_task"
+              },
+              {
+                "acknowledged": true,
+                "date_created": "<local time>",
+                "date_done": "<local time>",
+                "duplicate_documents": [],
+                "id": "<whole number>",
+                "owner": "{user.admin}",
+                "related_document": "{document.invoice-march}",
+                "result": "Success. New document id <number> created",
+                "status": "SUCCESS",
+                "task_file_name": "invoice-2019-03.pdf",
+                "task_id": "<uuid>",
+                "task_name": "consume_file",
+                "type": "manual_task"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "for": [
+          "editor v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": [
+              {
+                "acknowledged": false,
+                "date_created": "<local time>",
+                "date_done": "<local time>",
+                "duplicate_documents": [],
+                "id": "<whole number>",
+                "owner": null,
+                "related_document": null,
+                "result": null,
+                "status": "SUCCESS",
+                "task_file_name": null,
+                "task_id": "<uuid>",
+                "task_name": "build_share_link",
+                "type": "manual_task"
+              },
+              {
+                "acknowledged": false,
+                "date_created": "<local time>",
+                "date_done": "<local time>",
+                "duplicate_documents": [],
+                "id": "<whole number>",
+                "owner": null,
+                "related_document": null,
+                "result": null,
+                "status": "SUCCESS",
+                "task_file_name": null,
+                "task_id": "<uuid>",
+                "task_name": "build_share_link",
+                "type": "manual_task"
+              },
+              {
+                "acknowledged": false,
+                "date_created": "<local time>",
+                "date_done": "<local time>",
+                "duplicate_documents": [],
+                "id": "<whole number>",
+                "owner": null,
+                "related_document": null,
+                "result": null,
+                "status": "SUCCESS",
+                "task_file_name": null,
+                "task_id": "<uuid>",
+                "task_name": "check_sanity",
+                "type": "manual_task"
+              },
+              {
+                "acknowledged": false,
+                "date_created": "<local time>",
+                "date_done": "<local time>",
+                "duplicate_documents": [],
+                "id": "<whole number>",
+                "owner": "{user.editor}",
+                "related_document": "{document.copy}",
+                "result": "Success. New document id <number> created",
+                "status": "SUCCESS",
+                "task_file_name": "recipe.txt",
+                "task_id": "<uuid>",
+                "task_name": "consume_file",
+                "type": "manual_task"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": [
+              {
+                "acknowledged": false,
+                "date_created": "<local time>",
+                "date_done": "<local time>",
+                "duplicate_documents": [],
+                "id": "<whole number>",
+                "owner": null,
+                "related_document": null,
+                "result": null,
+                "status": "SUCCESS",
+                "task_file_name": null,
+                "task_id": "<uuid>",
+                "task_name": "build_share_link",
+                "type": "manual_task"
+              },
+              {
+                "acknowledged": false,
+                "date_created": "<local time>",
+                "date_done": "<local time>",
+                "duplicate_documents": [],
+                "id": "<whole number>",
+                "owner": null,
+                "related_document": null,
+                "result": null,
+                "status": "SUCCESS",
+                "task_file_name": null,
+                "task_id": "<uuid>",
+                "task_name": "build_share_link",
+                "type": "manual_task"
+              },
+              {
+                "acknowledged": false,
+                "date_created": "<local time>",
+                "date_done": "<local time>",
+                "duplicate_documents": [],
+                "id": "<whole number>",
+                "owner": null,
+                "related_document": null,
+                "result": null,
+                "status": "SUCCESS",
+                "task_file_name": null,
+                "task_id": "<uuid>",
+                "task_name": "check_sanity",
+                "type": "manual_task"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 16,
+              "next": "<server>/api/tasks/?page=2&page_size=3",
+              "previous": null,
+              "results": [
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time>",
+                  "date_done": "<local time>",
+                  "date_started": "<local time>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {},
+                  "owner": null,
+                  "related_document_ids": [],
+                  "result_data": null,
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "build_share_link",
+                  "task_type_display": "<words>",
+                  "trigger_source": "manual",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                },
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time>",
+                  "date_done": "<local time>",
+                  "date_started": "<local time>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {},
+                  "owner": null,
+                  "related_document_ids": [],
+                  "result_data": null,
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "build_share_link",
+                  "task_type_display": "<words>",
+                  "trigger_source": "manual",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                },
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time>",
+                  "date_done": "<local time>",
+                  "date_started": "<local time>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {},
+                  "owner": null,
+                  "related_document_ids": [],
+                  "result_data": null,
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "sanity_check",
+                  "task_type_display": "<words>",
+                  "trigger_source": "manual",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "editor v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 4,
+              "next": "<server>/api/tasks/?page=2&page_size=3",
+              "previous": null,
+              "results": [
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time>",
+                  "date_done": "<local time>",
+                  "date_started": "<local time>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {},
+                  "owner": null,
+                  "related_document_ids": [],
+                  "result_data": null,
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "build_share_link",
+                  "task_type_display": "<words>",
+                  "trigger_source": "manual",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                },
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time>",
+                  "date_done": "<local time>",
+                  "date_started": "<local time>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {},
+                  "owner": null,
+                  "related_document_ids": [],
+                  "result_data": null,
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "build_share_link",
+                  "task_type_display": "<words>",
+                  "trigger_source": "manual",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                },
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time>",
+                  "date_done": "<local time>",
+                  "date_started": "<local time>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {},
+                  "owner": null,
+                  "related_document_ids": [],
+                  "result_data": null,
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "sanity_check",
+                  "task_type_display": "<words>",
+                  "trigger_source": "manual",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 3,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time>",
+                  "date_done": "<local time>",
+                  "date_started": "<local time>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {},
+                  "owner": null,
+                  "related_document_ids": [],
+                  "result_data": null,
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "build_share_link",
+                  "task_type_display": "<words>",
+                  "trigger_source": "manual",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                },
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time>",
+                  "date_done": "<local time>",
+                  "date_started": "<local time>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {},
+                  "owner": null,
+                  "related_document_ids": [],
+                  "result_data": null,
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "build_share_link",
+                  "task_type_display": "<words>",
+                  "trigger_source": "manual",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                },
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time>",
+                  "date_done": "<local time>",
+                  "date_started": "<local time>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {},
+                  "owner": null,
+                  "related_document_ids": [],
+                  "result_data": null,
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "sanity_check",
+                  "task_type_display": "<words>",
+                  "trigger_source": "manual",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/numbers: GET /api/tasks/4711/": {
+    "checksum": "679870410946acc3",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/numbers: GET /api/tasks/active/": {
+    "checksum": "37dc08fb15c6e3ad",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": []
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/numbers: GET /api/tasks/status_counts/": {
+    "checksum": "78e6dbde4428c1ef",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": 16,
+              "completed": 15,
+              "in_progress": 0,
+              "needs_attention": 1
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": 3,
+              "completed": 3,
+              "in_progress": 0,
+              "needs_attention": 0
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/numbers: GET /api/tasks/summary/": {
+    "checksum": "95e01393afd7947a",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": [
+              {
+                "avg_duration_seconds": "<number>",
+                "avg_wait_time_seconds": "<number>",
+                "failure_count": 0,
+                "last_failure": null,
+                "last_run": "<local time>",
+                "last_success": "<local time>",
+                "pending_count": 0,
+                "success_count": 2,
+                "task_type": "build_share_link",
+                "total_count": 2
+              },
+              {
+                "avg_duration_seconds": "<number>",
+                "avg_wait_time_seconds": "<number>",
+                "failure_count": 1,
+                "last_failure": "<local time>",
+                "last_run": "<local time>",
+                "last_success": "<local time>",
+                "pending_count": 0,
+                "success_count": 12,
+                "task_type": "consume_file",
+                "total_count": 13
+              },
+              {
+                "avg_duration_seconds": "<number>",
+                "avg_wait_time_seconds": "<number>",
+                "failure_count": 0,
+                "last_failure": null,
+                "last_run": "<local time>",
+                "last_success": "<local time>",
+                "pending_count": 0,
+                "success_count": 1,
+                "task_type": "sanity_check",
+                "total_count": 1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": [
+              {
+                "avg_duration_seconds": "<number>",
+                "avg_wait_time_seconds": "<number>",
+                "failure_count": 0,
+                "last_failure": null,
+                "last_run": "<local time>",
+                "last_success": "<local time>",
+                "pending_count": 0,
+                "success_count": 2,
+                "task_type": "build_share_link",
+                "total_count": 2
+              },
+              {
+                "avg_duration_seconds": "<number>",
+                "avg_wait_time_seconds": "<number>",
+                "failure_count": 0,
+                "last_failure": null,
+                "last_run": "<local time>",
+                "last_success": "<local time>",
+                "pending_count": 0,
+                "success_count": 1,
+                "task_type": "sanity_check",
+                "total_count": 1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/numbers: GET /api/tasks/summary/?days=1": {
+    "checksum": "18ecc38c096b7b07",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": [
+              {
+                "avg_duration_seconds": "<number>",
+                "avg_wait_time_seconds": "<number>",
+                "failure_count": 0,
+                "last_failure": null,
+                "last_run": "<local time>",
+                "last_success": "<local time>",
+                "pending_count": 0,
+                "success_count": 2,
+                "task_type": "build_share_link",
+                "total_count": 2
+              },
+              {
+                "avg_duration_seconds": "<number>",
+                "avg_wait_time_seconds": "<number>",
+                "failure_count": 1,
+                "last_failure": "<local time>",
+                "last_run": "<local time>",
+                "last_success": "<local time>",
+                "pending_count": 0,
+                "success_count": 12,
+                "task_type": "consume_file",
+                "total_count": 13
+              },
+              {
+                "avg_duration_seconds": "<number>",
+                "avg_wait_time_seconds": "<number>",
+                "failure_count": 0,
+                "last_failure": null,
+                "last_run": "<local time>",
+                "last_success": "<local time>",
+                "pending_count": 0,
+                "success_count": 1,
+                "task_type": "sanity_check",
+                "total_count": 1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": [
+              {
+                "avg_duration_seconds": "<number>",
+                "avg_wait_time_seconds": "<number>",
+                "failure_count": 0,
+                "last_failure": null,
+                "last_run": "<local time>",
+                "last_success": "<local time>",
+                "pending_count": 0,
+                "success_count": 2,
+                "task_type": "build_share_link",
+                "total_count": 2
+              },
+              {
+                "avg_duration_seconds": "<number>",
+                "avg_wait_time_seconds": "<number>",
+                "failure_count": 0,
+                "last_failure": null,
+                "last_run": "<local time>",
+                "last_success": "<local time>",
+                "pending_count": 0,
+                "success_count": 1,
+                "task_type": "sanity_check",
+                "total_count": 1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/numbers: GET /api/tasks/summary/?days=x": {
+    "checksum": "04edfcd8f74f59b7",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "days": "<text>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/one task": {
+    "checksum": "6db663d743160932",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": [
+              {
+                "acknowledged": false,
+                "date_created": "<local time>",
+                "date_done": "<local time>",
+                "duplicate_documents": [],
+                "id": "<whole number>",
+                "owner": "{user.admin}",
+                "related_document": "{document.contract}",
+                "result": "Success. New document id <number> created",
+                "status": "SUCCESS",
+                "task_file_name": "contract.pdf",
+                "task_id": "<uuid>",
+                "task_name": "consume_file",
+                "type": "manual_task"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": []
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v9",
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time>",
+                  "date_done": "<local time>",
+                  "date_started": "<local time>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {
+                    "filename": "contract.pdf",
+                    "mime_type": "application/pdf",
+                    "overrides": {
+                      "correspondent_id": "{correspondent.finch}",
+                      "created": "2018-06-01",
+                      "custom_fields": {
+                        "{custom_field.pages}": 2,
+                        "{custom_field.state}": "'{option.open}'",
+                        "{custom_field.website}": "https://example.org/contract"
+                      },
+                      "document_type_id": "{document_type.contract}",
+                      "filename": "contract.pdf",
+                      "owner_id": "{user.admin}",
+                      "remote_ocr": false,
+                      "skip_asn_if_exists": false,
+                      "storage_path_id": "{storage_path.archive}",
+                      "tag_ids": [
+                        "{tag.paid}"
+                      ],
+                      "title": "Rental contract"
+                    }
+                  },
+                  "owner": "{user.admin}",
+                  "related_document_ids": [
+                    "{document.contract}"
+                  ],
+                  "result_data": {
+                    "document_id": "{document.contract}"
+                  },
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "consume_file",
+                  "task_type_display": "<words>",
+                  "trigger_source": "api_upload",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "next": null,
+              "previous": null,
+              "results": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/start by hand": {
+    "checksum": "30b2c39578ecdd1c",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "task_id": "<uuid>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].owner": [
+                null
+              ],
+              "results[].status": [
+                "success"
+              ],
+              "results[].task_type": [
+                "sanity_check"
+              ],
+              "results[].trigger_source": [
+                "manual"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "error": "<text>"
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "task_type": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

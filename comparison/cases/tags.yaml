@@ -1,0 +1,153 @@
+# The contract that tags, correspondents, document types and storage paths
+# share, and the fields of this kind of object.
+
+- case: list
+  as: [admin, editor, viewer, stranger]
+  steps: [GET /api/tags/]
+- case: full permissions
+  as: [admin, editor, viewer]
+  steps: [GET /api/tags/?full_perms=true, "GET /api/tags/{tag.invoice}/?full_perms=1"]
+- case: order
+  version: 10
+  only: ["results[].name"]
+  each:
+    - GET /api/tags/
+    - GET /api/tags/?ordering=name
+    - GET /api/tags/?ordering=-name
+    - GET /api/tags/?ordering=document_count
+    - GET /api/tags/?ordering=-document_count
+    - GET /api/tags/?ordering=matching_algorithm
+    - GET /api/tags/?ordering=-match
+    - GET /api/tags/?ordering=nonsense
+- case: filter
+  version: 10
+  only: [count, "results[].name"]
+  each:
+    - GET /api/tags/
+    - GET /api/tags/?name__icontains=d
+    - GET /api/tags/?name__istartswith=d
+    - GET /api/tags/?name__iendswith=d
+    - GET /api/tags/?name__iexact=d
+    - GET /api/tags/?name__icontains=IN
+    - GET /api/tags/?name__istartswith=p
+    - GET /api/tags/?name__iendswith=E
+    - GET /api/tags/?name__iexact=invoice
+    - GET /api/tags/?name__icontains=ü
+    - GET /api/tags/?name=Invoice
+    - GET /api/tags/?id={tag.invoice}
+    - GET /api/tags/?id__in={tag.invoice},{tag.private}
+    - GET /api/tags/?id__in=a
+    - GET /api/tags/?id=a
+- case: one object
+  as: [admin, editor, viewer, stranger]
+  each: ["GET /api/tags/{tag.invoice}/", "GET /api/tags/{tag.private}/"]
+- case: options
+  version: 10
+  steps: [{request: OPTIONS /api/tags/, only: ["actions.POST.name.type", "actions.POST.name.required", "actions.POST.name.max_length"]}]
+- case: create, change and delete
+  steps:
+    - request: POST /api/tags/
+      json: {name: Ünï & Söhne/GmbH, match: one two, matching_algorithm: 2, is_insensitive: false}
+      name: tag.new
+    - GET /api/tags/{tag.new}/
+    - {request: "PATCH /api/tags/{tag.new}/", json: {name: Another name}}
+    - {request: "PUT /api/tags/{tag.new}/", json: {name: Only a name}}
+    - {request: "PUT /api/tags/{tag.new}/", json: {match: no name}}
+    - DELETE /api/tags/{tag.new}/
+    - GET /api/tags/{tag.new}/
+    - DELETE /api/tags/{tag.new}/
+- case: values that are refused
+  version: 10
+  each:
+    - {request: POST /api/tags/, json: {}}
+    - {request: POST /api/tags/, json: {name: ""}}
+    - {request: POST /api/tags/, json: {name: null}}
+    - {request: POST /api/tags/, json: {name: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx}}
+    - {request: POST /api/tags/, json: {name: new, match: null}}
+    - {request: POST /api/tags/, json: {name: new, matching_algorithm: 9}}
+    - {request: POST /api/tags/, json: {name: new, match: "[", matching_algorithm: 4}}
+    - {request: POST /api/tags/, json: {name: new, owner: 4711}}
+    - {request: POST /api/tags/, json: {name: new, is_insensitive: maybe}}
+- case: same name twice
+  version: 10
+  steps:
+    - {request: POST /api/tags/, json: {name: Twice}, name: tag.first}
+    - {request: POST /api/tags/, json: {name: Twice}}
+    - {request: POST /api/tags/, json: {name: Twice, owner: null}, name: tag.second}
+    - {request: POST /api/tags/, json: {name: Twice, owner: "{user.editor}"}, name: tag.third}
+    - DELETE /api/tags/{tag.first}/
+    - DELETE /api/tags/{tag.second}/
+    - DELETE /api/tags/{tag.third}/
+- case: owner and shared access
+  as: editor
+  version: 10
+  steps:
+    - {request: POST /api/tags/, json: {name: Mine}, name: tag.mine}
+    - {request: "GET /api/tags/{tag.mine}/", as: viewer}
+    - {request: "PATCH /api/tags/{tag.mine}/", json: {set_permissions: {view: {users: ["{user.viewer}"]}}}}
+    - {request: "GET /api/tags/{tag.mine}/", as: viewer}
+    - {request: "GET /api/tags/{tag.mine}/?full_perms=true"}
+    - {request: "PATCH /api/tags/{tag.mine}/", as: viewer, json: {name: Yours}}
+    - {request: "PATCH /api/tags/{tag.mine}/", json: {set_permissions: {change: {users: ["{user.admin}"], groups: ["{group.garden}"]}}}}
+    - {request: "GET /api/tags/{tag.mine}/?full_perms=true"}
+    - {request: "PATCH /api/tags/{tag.mine}/", json: {set_permissions: {read: {users: []}}}}
+    - {request: "PATCH /api/tags/{tag.mine}/", json: {set_permissions: {view: {users: [4711]}}}}
+    - {request: "PATCH /api/tags/{tag.mine}/", json: {set_permissions: {view: {users: ["{user.viewer}", "{user.viewer}"]}}}}
+    - {request: "PATCH /api/tags/{tag.mine}/", json: {set_permissions: null}}
+    - {request: "PATCH /api/tags/{tag.mine}/", json: {owner: null}}
+    - {request: "GET /api/tags/{tag.mine}/", as: viewer}
+    - DELETE /api/tags/{tag.mine}/
+- case: permission to change and delete
+  as: [viewer, stranger]
+  version: 10
+  steps:
+    - {request: "PATCH /api/tags/{tag.invoice}/", json: {name: No}}
+    - DELETE /api/tags/{tag.invoice}/
+- case: colors
+  version: 10
+  each:
+    - {request: POST /api/tags/, json: {name: new, color: red}}
+    - {request: POST /api/tags/, json: {name: new, color: "#abc"}}
+    - {request: POST /api/tags/, json: {name: new, color: "#1234567"}}
+    - {request: POST /api/tags/, json: {name: new, color: ""}}
+    - {request: POST /api/tags/, json: {name: new, color: null}}
+- case: color of the text
+  version: 10
+  steps:
+    - {request: POST /api/tags/, json: {name: colors}, name: tag.colors}
+    - {request: "PATCH /api/tags/{tag.colors}/", json: {color: "#1f78b4"}, only: [color, text_color]}
+    - {request: "PATCH /api/tags/{tag.colors}/", json: {color: "#808080"}, only: [color, text_color]}
+    - {request: "PATCH /api/tags/{tag.colors}/", json: {color: "#878787"}, only: [color, text_color]}
+    - {request: "PATCH /api/tags/{tag.colors}/", json: {color: "#888888"}, only: [color, text_color]}
+    - {request: "PATCH /api/tags/{tag.colors}/", json: {color: "#ff0000"}, only: [color, text_color]}
+    - {request: "PATCH /api/tags/{tag.colors}/", json: {color: "#00FF00"}, only: [color, text_color]}
+    - {request: "PATCH /api/tags/{tag.colors}/", json: {color: "#0000ff"}, only: [color, text_color]}
+    - DELETE /api/tags/{tag.colors}/
+- case: tree
+  as: [admin, viewer]
+  steps:
+    - GET /api/tags/{tag.travel}/
+    - GET /api/tags/{tag.hotel}/
+- case: part of the tree
+  as: [admin, viewer]
+  only: [count, display_count, "results[].name"]
+  each: [GET /api/tags/, GET /api/tags/?is_root=true, GET /api/tags/?is_root=false, GET /api/tags/?name__iexact=travel]
+- case: numbers of the tree in version 9
+  version: 9
+  only: ["all[]"]
+  each: [GET /api/tags/, GET /api/tags/?is_root=true, GET /api/tags/?is_root=false, GET /api/tags/?name__iexact=travel]
+- case: depth of the tree
+  version: 10
+  steps:
+    - {request: POST /api/tags/, json: {name: level 1}, name: tag.level1}
+    - {request: POST /api/tags/, json: {name: level 2, parent: "{tag.level1}"}, name: tag.level2}
+    - {request: POST /api/tags/, json: {name: level 3, parent: "{tag.level2}"}, name: tag.level3}
+    - {request: POST /api/tags/, json: {name: level 4, parent: "{tag.level3}"}, name: tag.level4}
+    - {request: POST /api/tags/, json: {name: level 5, parent: "{tag.level4}"}, name: tag.level5}
+    - {request: POST /api/tags/, json: {name: level 6, parent: "{tag.level5}"}}
+    - GET /api/tags/{tag.level1}/
+    - {request: "PATCH /api/tags/{tag.level1}/", json: {parent: "{tag.level1}"}}
+    - {request: "PATCH /api/tags/{tag.level1}/", json: {parent: "{tag.level5}"}}
+    - {request: "PATCH /api/tags/{tag.level1}/", json: {parent: 4711}}
+    - DELETE /api/tags/{tag.level1}/
+    - GET /api/tags/{tag.level5}/

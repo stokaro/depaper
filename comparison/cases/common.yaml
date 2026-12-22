@@ -1,0 +1,95 @@
+# The common rules of the API: versions, pages, errors and unknown paths (#25).
+
+- case: version header
+  steps: [GET /api/tags/?page_size=1]
+- case: version
+  version: 10
+  steps:
+    - {request: GET /api/tags/, headers: {Accept: application/json; version=8}}
+    - {request: GET /api/tags/, headers: {Accept: application/json; version=11}}
+    - {request: GET /api/tags/, headers: {Accept: application/json; version=x}}
+    - {request: GET /api/tags/, headers: {Accept: application/json}, only: [count]}
+    - {request: GET /api/tags/, headers: {Accept: "*/*"}, only: [count]}
+- case: unsupported type of an answer
+  version: 10
+  steps:
+    - {request: GET /api/tags/, headers: {Accept: application/xml}}
+- case: unknown path
+  as: [admin, nobody]
+  each: [GET /api/nope/, POST /api/nope/, GET /api/tags, GET /api/tags/4711/, GET /api/tags/nope/]
+- case: method that is not allowed
+  each: [POST /api/documents/, DELETE /api/tags/, PUT /api/statistics/, PATCH /api/token/]
+- case: head
+  each: [HEAD /api/tags/]
+- case: broken body
+  steps:
+    - {request: POST /api/tags/, headers: {Content-Type: application/json}, text: '{"name": '}
+    - {request: POST /api/tags/, headers: {Content-Type: application/xml}, text: <name>x</name>}
+    - {request: POST /api/tags/, headers: {Content-Type: application/json}, text: '[1]'}
+    - {request: POST /api/tags/, headers: {Content-Type: application/json}, text: ''}
+- case: pages
+  version: 10
+  only: [count, next, previous, "results[].name"]
+  each:
+    - GET /api/custom_fields/
+    - GET /api/custom_fields/?page_size=3
+    - GET /api/custom_fields/?page_size=3&page=2
+    - GET /api/custom_fields/?page_size=3&page=last
+    - GET /api/custom_fields/?page_size=3&page=5
+    - GET /api/custom_fields/?page=0
+    - GET /api/custom_fields/?page=x
+    - GET /api/custom_fields/?page_size=0
+    - GET /api/custom_fields/?page_size=x
+    - GET /api/custom_fields/?page_size=-1
+    - GET /api/custom_fields/?page_size=200000
+    - GET /api/custom_fields/?page_size=2&page=2&name__icontains=a&ordering=-name
+# Only version 9 has the numbers of all objects.
+- case: pages in version 9
+  version: 9
+  only: [count, next, previous, "results[].name", "all[]"]
+  each:
+    - GET /api/custom_fields/
+    - GET /api/custom_fields/?page_size=3
+    - GET /api/custom_fields/?page_size=3&page=2
+    - GET /api/custom_fields/?page_size=2&page=2&name__icontains=a&ordering=-name
+- case: pages of each list
+  version: 10
+  only: [count, next, previous, "results[].id"]
+  each:
+    - GET /api/documents/?page_size=1&page=2
+    - GET /api/correspondents/?page_size=1&page=2
+    - GET /api/document_types/?page_size=1&page=2
+    - GET /api/storage_paths/?page_size=1&page=2
+    - GET /api/tags/?page_size=1&page=2
+    - GET /api/groups/?page_size=1&page=2
+    - GET /api/users/?page_size=1&page=2
+    - GET /api/saved_views/?page_size=1&page=2
+    - GET /api/mail_accounts/?page_size=1&page=2
+    - GET /api/mail_rules/?page_size=1&page=2
+    - GET /api/processed_mail/?page_size=1&page=2
+    - GET /api/ocr_templates/?page_size=1&page=2
+    - GET /api/share_links/?page_size=1&page=2
+    - GET /api/share_link_bundles/?page_size=1&page=2
+    - GET /api/tasks/?page_size=1&page=2
+    - GET /api/trash/?page_size=1&page=2
+    - GET /api/workflows/?page_size=1&page=2
+    - GET /api/workflow_actions/?page_size=1&page=2
+    - GET /api/workflow_triggers/?page_size=1&page=2
+    # A plain list, which has no pages.
+    - {request: "GET /api/documents/{document.tax}/history/?page_size=1&page=2", only: ["[].action"]}
+- case: form data
+  steps:
+    - request: POST /api/correspondents/
+      form: {name: From a form, match: a b, is_insensitive: "false"}
+      name: correspondent.form
+    - DELETE /api/correspondents/{correspondent.form}/
+- case: multipart form
+  steps:
+    - request: POST /api/correspondents/
+      multipart: {name: From a multipart form}
+      name: correspondent.form
+    - DELETE /api/correspondents/{correspondent.form}/
+- case: description
+  as: nobody
+  version: 10
+  each: [GET /api/, GET /api/schema/view/]

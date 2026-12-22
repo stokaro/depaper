@@ -1,0 +1,1287 @@
+{
+  "saved_views/create, change and delete": {
+    "checksum": "9335f8bd83db7f45",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": [
+                "title",
+                "tag"
+              ],
+              "display_mode": "smallCards",
+              "filter_rules": [
+                {
+                  "rule_type": 3,
+                  "value": "1"
+                }
+              ],
+              "icon": "funnel",
+              "id": "{saved_view.new}",
+              "name": "New view",
+              "owner": "{user.admin}",
+              "page_size": 50,
+              "show_in_sidebar": false,
+              "show_on_dashboard": false,
+              "sort_field": "added",
+              "sort_reverse": true,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": [
+                "title",
+                "tag"
+              ],
+              "display_mode": "smallCards",
+              "filter_rules": [
+                {
+                  "rule_type": 0,
+                  "value": "x"
+                },
+                {
+                  "rule_type": 1,
+                  "value": null
+                }
+              ],
+              "icon": "funnel",
+              "id": "{saved_view.new}",
+              "name": "Renamed",
+              "owner": "{user.admin}",
+              "page_size": 50,
+              "show_in_sidebar": false,
+              "show_on_dashboard": false,
+              "sort_field": "added",
+              "sort_reverse": true,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": [
+                "title",
+                "tag"
+              ],
+              "display_mode": "smallCards",
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.new}",
+              "name": "Replaced",
+              "owner": "{user.admin}",
+              "page_size": 50,
+              "show_in_sidebar": false,
+              "show_on_dashboard": false,
+              "sort_field": "title",
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": [
+                "title",
+                "tag"
+              ],
+              "display_mode": "smallCards",
+              "filter_rules": [
+                {
+                  "rule_type": 3,
+                  "value": "1"
+                }
+              ],
+              "icon": "funnel",
+              "id": "{saved_view.new}",
+              "name": "New view",
+              "owner": "{user.admin}",
+              "page_size": 50,
+              "sort_field": "added",
+              "sort_reverse": true,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": [
+                "title",
+                "tag"
+              ],
+              "display_mode": "smallCards",
+              "filter_rules": [
+                {
+                  "rule_type": 0,
+                  "value": "x"
+                },
+                {
+                  "rule_type": 1,
+                  "value": null
+                }
+              ],
+              "icon": "funnel",
+              "id": "{saved_view.new}",
+              "name": "Renamed",
+              "owner": "{user.admin}",
+              "page_size": 50,
+              "sort_field": "added",
+              "sort_reverse": true,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": [
+                "title",
+                "tag"
+              ],
+              "display_mode": "smallCards",
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.new}",
+              "name": "Replaced",
+              "owner": "{user.admin}",
+              "page_size": 50,
+              "sort_field": "title",
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/full permissions": {
+    "checksum": "ecb3843841978dfc",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 2,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "display_fields": [
+                    "title",
+                    "created",
+                    "correspondent"
+                  ],
+                  "display_mode": "table",
+                  "filter_rules": [
+                    {
+                      "rule_type": 0,
+                      "value": "electricity"
+                    },
+                    {
+                      "rule_type": 6,
+                      "value": "1"
+                    }
+                  ],
+                  "icon": "receipt",
+                  "id": "{saved_view.invoices}",
+                  "name": "Open invoices",
+                  "owner": "{user.admin}",
+                  "page_size": 10,
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [],
+                      "users": []
+                    }
+                  },
+                  "sort_field": "created",
+                  "sort_reverse": true
+                },
+                {
+                  "display_fields": null,
+                  "display_mode": null,
+                  "filter_rules": [],
+                  "icon": "funnel",
+                  "id": "{saved_view.editor}",
+                  "name": "all contracts",
+                  "owner": "{user.editor}",
+                  "page_size": null,
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [],
+                      "users": [
+                        "{user.viewer}"
+                      ]
+                    }
+                  },
+                  "sort_field": "title",
+                  "sort_reverse": false
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.editor}",
+              "name": "all contracts",
+              "owner": "{user.editor}",
+              "page_size": null,
+              "permissions": {
+                "change": {
+                  "groups": [],
+                  "users": []
+                },
+                "view": {
+                  "groups": [],
+                  "users": [
+                    "{user.viewer}"
+                  ]
+                }
+              },
+              "sort_field": "title",
+              "sort_reverse": false
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "editor v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "display_fields": null,
+                  "display_mode": null,
+                  "filter_rules": [],
+                  "icon": "funnel",
+                  "id": "{saved_view.editor}",
+                  "name": "all contracts",
+                  "owner": "{user.editor}",
+                  "page_size": null,
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [],
+                      "users": [
+                        "{user.viewer}"
+                      ]
+                    }
+                  },
+                  "sort_field": "title",
+                  "sort_reverse": false
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.editor}",
+              "name": "all contracts",
+              "owner": "{user.editor}",
+              "page_size": null,
+              "permissions": {
+                "change": {
+                  "groups": [],
+                  "users": []
+                },
+                "view": {
+                  "groups": [],
+                  "users": [
+                    "{user.viewer}"
+                  ]
+                }
+              },
+              "sort_field": "title",
+              "sort_reverse": false
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/list": {
+    "checksum": "ae8c5758928642b5",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": [
+                "{saved_view.invoices}",
+                "{saved_view.editor}"
+              ],
+              "count": 2,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "display_fields": [
+                    "title",
+                    "created",
+                    "correspondent"
+                  ],
+                  "display_mode": "table",
+                  "filter_rules": [
+                    {
+                      "rule_type": 0,
+                      "value": "electricity"
+                    },
+                    {
+                      "rule_type": 6,
+                      "value": "1"
+                    }
+                  ],
+                  "icon": "receipt",
+                  "id": "{saved_view.invoices}",
+                  "name": "Open invoices",
+                  "owner": "{user.admin}",
+                  "page_size": 10,
+                  "show_in_sidebar": false,
+                  "show_on_dashboard": false,
+                  "sort_field": "created",
+                  "sort_reverse": true,
+                  "user_can_change": true
+                },
+                {
+                  "display_fields": null,
+                  "display_mode": null,
+                  "filter_rules": [],
+                  "icon": "funnel",
+                  "id": "{saved_view.editor}",
+                  "name": "all contracts",
+                  "owner": "{user.editor}",
+                  "page_size": null,
+                  "show_in_sidebar": false,
+                  "show_on_dashboard": false,
+                  "sort_field": "title",
+                  "sort_reverse": false,
+                  "user_can_change": true
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "editor v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": [
+                "{saved_view.editor}"
+              ],
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "display_fields": null,
+                  "display_mode": null,
+                  "filter_rules": [],
+                  "icon": "funnel",
+                  "id": "{saved_view.editor}",
+                  "name": "all contracts",
+                  "owner": "{user.editor}",
+                  "page_size": null,
+                  "show_in_sidebar": false,
+                  "show_on_dashboard": false,
+                  "sort_field": "title",
+                  "sort_reverse": false,
+                  "user_can_change": true
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": [
+                "{saved_view.editor}"
+              ],
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "display_fields": null,
+                  "display_mode": null,
+                  "filter_rules": [],
+                  "icon": "funnel",
+                  "id": "{saved_view.editor}",
+                  "name": "all contracts",
+                  "owner": "{user.editor}",
+                  "page_size": null,
+                  "show_in_sidebar": false,
+                  "show_on_dashboard": false,
+                  "sort_field": "title",
+                  "sort_reverse": false,
+                  "user_can_change": false
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v9",
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 2,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "display_fields": [
+                    "title",
+                    "created",
+                    "correspondent"
+                  ],
+                  "display_mode": "table",
+                  "filter_rules": [
+                    {
+                      "rule_type": 0,
+                      "value": "electricity"
+                    },
+                    {
+                      "rule_type": 6,
+                      "value": "1"
+                    }
+                  ],
+                  "icon": "receipt",
+                  "id": "{saved_view.invoices}",
+                  "name": "Open invoices",
+                  "owner": "{user.admin}",
+                  "page_size": 10,
+                  "sort_field": "created",
+                  "sort_reverse": true,
+                  "user_can_change": true
+                },
+                {
+                  "display_fields": null,
+                  "display_mode": null,
+                  "filter_rules": [],
+                  "icon": "funnel",
+                  "id": "{saved_view.editor}",
+                  "name": "all contracts",
+                  "owner": "{user.editor}",
+                  "page_size": null,
+                  "sort_field": "title",
+                  "sort_reverse": false,
+                  "user_can_change": true
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "editor v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "display_fields": null,
+                  "display_mode": null,
+                  "filter_rules": [],
+                  "icon": "funnel",
+                  "id": "{saved_view.editor}",
+                  "name": "all contracts",
+                  "owner": "{user.editor}",
+                  "page_size": null,
+                  "sort_field": "title",
+                  "sort_reverse": false,
+                  "user_can_change": true
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "display_fields": null,
+                  "display_mode": null,
+                  "filter_rules": [],
+                  "icon": "funnel",
+                  "id": "{saved_view.editor}",
+                  "name": "all contracts",
+                  "owner": "{user.editor}",
+                  "page_size": null,
+                  "sort_field": "title",
+                  "sort_reverse": false,
+                  "user_can_change": false
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/one view: GET /api/saved_views/{saved_view.editor}/": {
+    "checksum": "31da2cd30ad61418",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.editor}",
+              "name": "all contracts",
+              "owner": "{user.editor}",
+              "page_size": null,
+              "show_in_sidebar": false,
+              "show_on_dashboard": false,
+              "sort_field": "title",
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.editor}",
+              "name": "all contracts",
+              "owner": "{user.editor}",
+              "page_size": null,
+              "show_in_sidebar": false,
+              "show_on_dashboard": false,
+              "sort_field": "title",
+              "sort_reverse": false,
+              "user_can_change": false
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v9",
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.editor}",
+              "name": "all contracts",
+              "owner": "{user.editor}",
+              "page_size": null,
+              "sort_field": "title",
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.editor}",
+              "name": "all contracts",
+              "owner": "{user.editor}",
+              "page_size": null,
+              "sort_field": "title",
+              "sort_reverse": false,
+              "user_can_change": false
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/one view: GET /api/saved_views/{saved_view.invoices}/": {
+    "checksum": "46d61d8699d8eec5",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": [
+                "title",
+                "created",
+                "correspondent"
+              ],
+              "display_mode": "table",
+              "filter_rules": [
+                {
+                  "rule_type": 0,
+                  "value": "electricity"
+                },
+                {
+                  "rule_type": 6,
+                  "value": "1"
+                }
+              ],
+              "icon": "receipt",
+              "id": "{saved_view.invoices}",
+              "name": "Open invoices",
+              "owner": "{user.admin}",
+              "page_size": 10,
+              "show_in_sidebar": false,
+              "show_on_dashboard": false,
+              "sort_field": "created",
+              "sort_reverse": true,
+              "user_can_change": true
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v9",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v9",
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": [
+                "title",
+                "created",
+                "correspondent"
+              ],
+              "display_mode": "table",
+              "filter_rules": [
+                {
+                  "rule_type": 0,
+                  "value": "electricity"
+                },
+                {
+                  "rule_type": 6,
+                  "value": "1"
+                }
+              ],
+              "icon": "receipt",
+              "id": "{saved_view.invoices}",
+              "name": "Open invoices",
+              "owner": "{user.admin}",
+              "page_size": 10,
+              "sort_field": "created",
+              "sort_reverse": true,
+              "user_can_change": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/order: GET /api/saved_views/": {
+    "checksum": "1eeb5676ece22bfd",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Open invoices",
+                "all contracts"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/order: GET /api/saved_views/?ordering=-name": {
+    "checksum": "27a7279569c41c52",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "all contracts",
+                "Open invoices"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/order: GET /api/saved_views/?ordering=name": {
+    "checksum": "08d8df8ccf2c0dcc",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Open invoices",
+                "all contracts"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/rights to change": {
+    "checksum": "f16700c625fb6be5",
+    "results": [
+      {
+        "for": [
+          "viewer v10",
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/values that are refused: POST /api/saved_views/ {\"display_fields\":[\"nonsense\"],\"filter_rules\":[],\"name\":\"x\"}": {
+    "checksum": "5281a1eb0ae42be0",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "non_field_errors": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/values that are refused: POST /api/saved_views/ {\"display_mode\":\"list\",\"filter_rules\":[],\"name\":\"x\"}": {
+    "checksum": "13a6e5331348b187",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_mode": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/values that are refused: POST /api/saved_views/ {\"filter_rules\":[],\"icon\":\"dragon\",\"name\":\"x\"}": {
+    "checksum": "997e7bfbaa029b03",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "icon": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/values that are refused: POST /api/saved_views/ {\"filter_rules\":[{\"rule_type\":99,\"value\":\"x\"}],\"name\":\"x\"}": {
+    "checksum": "1911d3ffc071a146",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "filter_rules": {
+                "0": {
+                  "rule_type": [
+                    "<text>"
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/values that are refused: POST /api/saved_views/ {}": {
+    "checksum": "e3a8045233a894a0",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "filter_rules": [
+                "<text>"
+              ],
+              "name": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

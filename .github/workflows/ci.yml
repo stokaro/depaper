@@ -40,6 +40,36 @@ jobs:
       - run: docker compose -f dev/compose.yaml up --wait
       - run: cargo xtask check --databases
 
+  comparison:
+    # The recorded answers are enough here. comparison.yml runs the reference.
+    # The search part imports 614 documents, so it has a job of its own.
+    name: comparison (${{ matrix.part }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: cases, arguments: --skip-corpus }
+          - { part: search, arguments: corpus/ }
+    env:
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # Two pull requests can each pass, and make one more case pass together.
+      # That is no reason to fail on main.
+      - run: >-
+          cargo xtask compare check ${{ matrix.arguments }}
+          ${{ github.event_name == 'push' && '--allow-unlisted' || '' }}
+      - run: cat target/comparison/report.md >> "$GITHUB_STEP_SUMMARY"
+        if: ${{ !cancelled() }}
+
   dependencies:
     runs-on: ubuntu-latest
     timeout-minutes: 10

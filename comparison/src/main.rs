@@ -1,0 +1,323 @@
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use anyhow::Result;
+use clap::{Args, Parser, Subcommand};
+use depaper_comparison::check::{Changes, PassedBefore, Results};
+use depaper_comparison::corpus::{self, Answers, Corpus};
+use depaper_comparison::depaper::Depaper;
+use depaper_comparison::reference::{self, Part, Reference};
+use depaper_comparison::replay::{Mistake, NoMistake, Rename, Replay};
+use depaper_comparison::run::Server;
+use depaper_comparison::{Case, Suite, report};
+
+/// Compares the external behavior of Depaper with paperless-ngx
+#[derive(Parser)]
+struct Arguments {
+    /// The folder for logs, reports and the state of a kept reference
+    #[arg(long, default_value = "target/comparison", global = true)]
+    output: PathBuf,
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Compare Depaper with the recorded answers
+    Check {
+        #[command(flatten)]
+        filter: Filter,
+        /// The program of Depaper. The default is the one that Cargo built
+        /// beside this suite
+        #[arg(long)]
+        program: Option<PathBuf>,
+        #[arg(long, default_value = "target/ptah/ptah")]
+        ptah: PathBuf,
+        /// Add the cases that pass now to passing.txt
+        #[arg(long)]
+        accept: bool,
+        /// Remove a case from passing.txt, for example `tags/list` or only
+        /// `tags/list (viewer, v9)`. It passed before, so say why in the pull
+        /// request
+        #[arg(long, value_name = "CASE")]
+        remove: Vec<String>,
+        /// Do not fail when a case passes that is not in passing.txt
+        #[arg(long)]
+        allow_unlisted: bool,
+    },
+    /// Start the reference and compare it with its recorded answers
+    CheckReference {
+        #[command(flatten)]
+        filter: Filter,
+        /// Leave the reference running for the next command
+        #[arg(long)]
+        keep: bool,
+    },
+    /// Start the reference and record its answers
+    Record {
+        #[command(flatten)]
+        filter: Filter,
+        /// Only the cases without a valid recording: the new ones, and the ones
+        /// whose steps or files changed
+        #[arg(long)]
+        changed: bool,
+        /// Leave the reference running for the next command
+        #[arg(long)]
+        keep: bool,
+    },
+    /// Remove a reference that was left running
+    Stop,
+    /// Serve the recorded answers
+    Replay {
+        #[arg(long, default_value_t = 18018)]
+        port: u16,
+        /// Change the name of a field in all answers
+        #[arg(long, value_name = "OLD=NEW")]
+        rename: Option<Rename>,
+    },
+}
+
+#[derive(Args)]
+struct Filter {
+    /// Only the cases whose names begin like this, for example `tags/`
+    filter: Option<String>,
+    /// Leave the search part out. It has its own data and takes some minutes
+    #[arg(long)]
+    skip_corpus: bool,
+}
+
+impl Filter {
+    fn wants(&self, id: &str) -> bool {
+        self.filter
+            .as_ref()
+            .is_none_or(|start| id.starts_with(start))
+    }
+
+    /// The search part has its own data. It runs only as a whole.
+    fn wants_corpus(&self) -> bool {
+        !self.skip_corpus
+            && self
+                .filter
+                .as_ref()
+                .is_none_or(|filter| filter.starts_with("corpus"))
+    }
+
+    fn wants_cases(&self) -> bool {
+        let filter = self.filter.as_ref();
+        filter.is_none_or(|filter| !filter.starts_with("corpus"))
+    }
+
+    /// Whether the case ran. The synthetic data is always created.
+    fn ran(&self, id: &str) -> bool {
+        if id.starts_with(corpus::PREFIX) {
+            return self.wants_corpus();
+        }
+        self.wants_cases() && (id.starts_with("data/") || self.wants(id))
+    }
+}
+
+fn main() -> ExitCode {
+    match run(&Arguments::parse()) {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::FAILURE,
+        Err(error) => {
+            eprintln!("error: {error:#}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Returns whether everything is as expected.
+fn run(arguments: &Arguments) -> Result<bool> {
+    let output = &arguments.output;
+    std::fs::create_dir_all(output)?;
+    let mut suite = Suite::read()?;
+    match &arguments.command {
+        Command::Check {
+            filter,
+            program,
+            ptah,
+            accept,
+            remove,
+            allow_unlisted,
+        } => {
+            let program = match program {
+                Some(program) => program,
+                None => &std::env::current_exe()?.with_file_name("depaper"),
+            };
+            let start = |log: &str| Depaper::start(&suite, program, ptah, &output.join(log));
+            let mut results = Results::default();
+            if filter.wants_cases() {
+                let depaper = start("depaper.log")?;
+                results.add_cases(&suite, &mut depaper.server(), true, |case| {
+                    filter.wants(&case.id)
+                })?;
+            }
+            if filter.wants_corpus() {
+                let depaper = start("depaper-corpus.log")?;
+                let server = depaper.server();
+                let answers = suite.corpus.fill(&server);
+                let answers = answers.and_then(|()| suite.corpus.ask(&server));
+                results.add_search(&suite, answers.map_err(|error| format!("{error:#}")))?;
+            }
+            let text = report::write(&suite, &results, "Depaper");
+            let mut failures = String::new();
+            for (variant, problems) in results.failures() {
+                failures += &format!("{variant}\n");
+                for problem in problems {
+                    failures += &format!("    {problem}\n");
+                }
+            }
+            std::fs::write(output.join("report.md"), &text)?;
+            std::fs::write(output.join("failures.txt"), failures)?;
+            println!("{}", text.split("<details>").next().unwrap_or_default());
+            println!(
+                "The whole report is in {0}/report.md, and all differences are in {0}/failures.txt.",
+                output.display()
+            );
+            let mut before = PassedBefore::read(&suite)?;
+            for case in remove {
+                before.remove(case)?;
+            }
+            let changes = before.compare(&results, |line| filter.ran(line));
+            if *accept {
+                before.accept(&changes);
+                println!("{} cases added to passing.txt", changes.won.len());
+            }
+            if *accept || !remove.is_empty() {
+                before.write(&suite)?;
+            }
+            Ok(judge(&results, &changes, *accept || *allow_unlisted))
+        }
+        Command::CheckReference { filter, keep } => {
+            let mut results = Results::default();
+            let mut leftovers = Ok(());
+            if filter.wants_cases() {
+                let wanted = |case: &Case| filter.wants(&case.id);
+                let reference = Reference::start_for(&suite, output, wanted)?;
+                let mut server = reference.server(&suite)?;
+                let fill = !reference.is_filled(&suite.checksum()?)?;
+                results.add_cases(&suite, &mut server, fill, wanted)?;
+                finish(reference, *keep, suite.checksum()?, &server)?;
+                leftovers = server.check_leftovers();
+            }
+            if filter.wants_corpus() {
+                let reference = Reference::start(&suite, output, Part::Corpus)?;
+                let server = reference.server(&suite)?;
+                let answers = corpus_answers(&suite, &reference, &server)?;
+                results.add_search(&suite, Ok(answers))?;
+                finish(reference, *keep, suite.corpus.checksum(), &server)?;
+            }
+            show(&results);
+            leftovers?;
+            Ok(results.failures().count() == 0)
+        }
+        Command::Record {
+            filter,
+            changed,
+            keep,
+        } => {
+            let stale = suite.without_recording()?;
+            let wanted =
+                |case: &Case| filter.wants(&case.id) && (!changed || stale.contains(&case.id));
+            let mut cases = suite.cases.iter().flat_map(|(_, cases)| cases);
+            if filter.wants_cases() && (!changed || cases.any(wanted)) {
+                let reference = Reference::start_for(&suite, output, wanted)?;
+                let mut server = reference.server(&suite)?;
+                suite.description = reference::record_operations(
+                    &server,
+                    &suite.directory.join("operations.json"),
+                )?;
+                let fill = !reference.is_filled(&suite.checksum()?)?;
+                let recorded = reference::record(&suite, &mut server, fill, wanted);
+                finish(reference, *keep, suite.checksum()?, &server)?;
+                recorded?;
+            }
+            if filter.wants_corpus() && (!changed || !suite.corpus.is_current(&suite.corpus_file()))
+            {
+                let reference = Reference::start(&suite, output, Part::Corpus)?;
+                let server = reference.server(&suite)?;
+                let answers = corpus_answers(&suite, &reference, &server)?;
+                finish(reference, *keep, suite.corpus.checksum(), &server)?;
+                suite.corpus.write(&suite.corpus_file(), answers)?;
+            }
+            Ok(true)
+        }
+        Command::Stop => {
+            for part in [Part::Cases, Part::Corpus] {
+                Reference::stop_kept(&suite, output, part)?;
+            }
+            Ok(true)
+        }
+        Command::Replay { port, rename } => {
+            let mistake: Box<dyn Mistake> = match rename.clone() {
+                Some(rename) => Box::new(rename),
+                None => Box::new(NoMistake),
+            };
+            println!("{}", Replay::start(suite, *port, mistake)?);
+            loop {
+                std::thread::park();
+            }
+        }
+    }
+}
+
+fn corpus_answers(suite: &Suite, reference: &Reference, server: &Server) -> Result<Answers> {
+    if !reference.is_filled(&suite.corpus.checksum())? {
+        suite.corpus.fill(server)?;
+        Corpus::wait_for_similar_documents(server)?;
+    }
+    suite.corpus.ask(server)
+}
+
+fn finish(reference: Reference, keep: bool, data: String, server: &Server) -> Result<()> {
+    if keep {
+        reference.keep(data, server)
+    } else {
+        reference.stop()
+    }
+}
+
+fn show(results: &Results) {
+    for (variant, problems) in results.failures() {
+        println!("{variant}");
+        for problem in problems {
+            println!("    {problem}");
+        }
+    }
+    println!(
+        "{} of {} cases differ",
+        results.failures().count(),
+        results.checked.len()
+    );
+}
+
+/// A case that passed before must pass now, and a new one must be in the list.
+/// Otherwise nobody would see when it fails later.
+fn judge(results: &Results, changes: &Changes, allow_unlisted: bool) -> bool {
+    for line in &changes.lost {
+        let mut failures = results.failures();
+        match failures.find(|(variant, _)| variant.to_string() == *line) {
+            Some((_, problems)) => {
+                println!("passed before and fails now: {line}");
+                for problem in problems {
+                    println!("    {problem}");
+                }
+            }
+            None => println!("is in passing.txt, but there is no such case: {line}"),
+        }
+    }
+    if !changes.lost.is_empty() {
+        println!(
+            "If this is right, run `cargo xtask compare check --remove <case>` and say why in the \
+             pull request."
+        );
+    }
+    if !allow_unlisted && !changes.won.is_empty() {
+        for line in &changes.won {
+            println!("passes now, but is not in passing.txt: {line}");
+        }
+        println!("Run `cargo xtask compare check --accept` and commit passing.txt.");
+    }
+    changes.lost.is_empty() && (allow_unlisted || changes.won.is_empty())
+}

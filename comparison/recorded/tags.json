@@ -1,0 +1,4256 @@
+{
+  "tags/color of the text": {
+    "checksum": "efebccc00588b696",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "id": "{tag.colors}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "colors",
+              "owner": "{user.admin}",
+              "parent": null,
+              "slug": "colors",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "color": "#1f78b4",
+              "text_color": "#ffffff"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "color": "#808080",
+              "text_color": "#ffffff"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "color": "#878787",
+              "text_color": "#ffffff"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "color": "#888888",
+              "text_color": "#000000"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "color": "#ff0000",
+              "text_color": "#000000"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "color": "#00FF00",
+              "text_color": "#000000"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "color": "#0000ff",
+              "text_color": "#ffffff"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/colors: POST /api/tags/ {\"color\":\"\",\"name\":\"new\"}": {
+    "checksum": "72dc4b4066ca309d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "color": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/colors: POST /api/tags/ {\"color\":\"#1234567\",\"name\":\"new\"}": {
+    "checksum": "e69b100100ec5d82",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "color": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/colors: POST /api/tags/ {\"color\":\"#abc\",\"name\":\"new\"}": {
+    "checksum": "35580f8002d67203",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "color": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/colors: POST /api/tags/ {\"color\":\"red\",\"name\":\"new\"}": {
+    "checksum": "acdfc63611bb59af",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "color": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/colors: POST /api/tags/ {\"color\":null,\"name\":\"new\"}": {
+    "checksum": "550c76f724dcbe82",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "color": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/create, change and delete": {
+    "checksum": "70014ffa5d55ed60",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "id": "{tag.new}",
+              "is_inbox_tag": false,
+              "is_insensitive": false,
+              "match": "one two",
+              "matching_algorithm": 2,
+              "name": "Ünï & Söhne/GmbH",
+              "owner": "{user.admin}",
+              "parent": null,
+              "slug": "uni-sohnegmbh",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "document_count": 0,
+              "id": "{tag.new}",
+              "is_inbox_tag": false,
+              "is_insensitive": false,
+              "match": "one two",
+              "matching_algorithm": 2,
+              "name": "Ünï & Söhne/GmbH",
+              "owner": "{user.admin}",
+              "parent": null,
+              "slug": "uni-sohnegmbh",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "document_count": 0,
+              "id": "{tag.new}",
+              "is_inbox_tag": false,
+              "is_insensitive": false,
+              "match": "one two",
+              "matching_algorithm": 2,
+              "name": "Another name",
+              "owner": "{user.admin}",
+              "parent": null,
+              "slug": "another-name",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "document_count": 0,
+              "id": "{tag.new}",
+              "is_inbox_tag": false,
+              "is_insensitive": false,
+              "match": "one two",
+              "matching_algorithm": 2,
+              "name": "Only a name",
+              "owner": null,
+              "parent": null,
+              "slug": "only-a-name",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "name": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/depth of the tree": {
+    "checksum": "42252adf284d9ef7",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "id": "{tag.level1}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "level 1",
+              "owner": "{user.admin}",
+              "parent": null,
+              "slug": "level-1",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "id": "{tag.level2}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "level 2",
+              "owner": "{user.admin}",
+              "parent": "{tag.level1}",
+              "slug": "level-2",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "id": "{tag.level3}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "level 3",
+              "owner": "{user.admin}",
+              "parent": "{tag.level2}",
+              "slug": "level-3",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "id": "{tag.level4}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "level 4",
+              "owner": "{user.admin}",
+              "parent": "{tag.level3}",
+              "slug": "level-4",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "id": "{tag.level5}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "level 5",
+              "owner": "{user.admin}",
+              "parent": "{tag.level4}",
+              "slug": "level-5",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "parent": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "children": [
+                        {
+                          "children": [
+                            {
+                              "children": [],
+                              "color": "#a6cee3",
+                              "document_count": 0,
+                              "id": "{tag.level5}",
+                              "is_inbox_tag": false,
+                              "is_insensitive": true,
+                              "match": "",
+                              "matching_algorithm": 1,
+                              "name": "level 5",
+                              "owner": "{user.admin}",
+                              "parent": "{tag.level4}",
+                              "slug": "level-5",
+                              "text_color": "#000000",
+                              "user_can_change": true
+                            }
+                          ],
+                          "color": "#a6cee3",
+                          "document_count": 0,
+                          "id": "{tag.level4}",
+                          "is_inbox_tag": false,
+                          "is_insensitive": true,
+                          "match": "",
+                          "matching_algorithm": 1,
+                          "name": "level 4",
+                          "owner": "{user.admin}",
+                          "parent": "{tag.level3}",
+                          "slug": "level-4",
+                          "text_color": "#000000",
+                          "user_can_change": true
+                        }
+                      ],
+                      "color": "#a6cee3",
+                      "document_count": 0,
+                      "id": "{tag.level3}",
+                      "is_inbox_tag": false,
+                      "is_insensitive": true,
+                      "match": "",
+                      "matching_algorithm": 1,
+                      "name": "level 3",
+                      "owner": "{user.admin}",
+                      "parent": "{tag.level2}",
+                      "slug": "level-3",
+                      "text_color": "#000000",
+                      "user_can_change": true
+                    }
+                  ],
+                  "color": "#a6cee3",
+                  "document_count": 0,
+                  "id": "{tag.level2}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "level 2",
+                  "owner": "{user.admin}",
+                  "parent": "{tag.level1}",
+                  "slug": "level-2",
+                  "text_color": "#000000",
+                  "user_can_change": true
+                }
+              ],
+              "color": "#a6cee3",
+              "document_count": 0,
+              "id": "{tag.level1}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "level 1",
+              "owner": "{user.admin}",
+              "parent": null,
+              "slug": "level-1",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "parent": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "parent": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "parent": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/filter: GET /api/tags/": {
+    "checksum": "86b04bd88b309475",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 8,
+              "results[].name": [
+                "Hotel",
+                "Inbox",
+                "Invoice",
+                "paid",
+                "private of the editor",
+                "shared by the editor",
+                "Travel",
+                "Übersee"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/filter: GET /api/tags/?id=a": {
+    "checksum": "a8eeceafc2b9537d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/filter: GET /api/tags/?id={tag.invoice}": {
+    "checksum": "ee79e96f45fe77ba",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].name": [
+                "Invoice"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/filter: GET /api/tags/?id__in=a": {
+    "checksum": "a057b554d3938f97",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id__in": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/filter: GET /api/tags/?id__in={tag.invoice},{tag.private}": {
+    "checksum": "22870a31b10df7e9",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 2,
+              "results[].name": [
+                "Invoice",
+                "private of the editor"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/filter: GET /api/tags/?name=Invoice": {
+    "checksum": "8ba0f806f8525333",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 8,
+              "results[].name": [
+                "Hotel",
+                "Inbox",
+                "Invoice",
+                "paid",
+                "private of the editor",
+                "shared by the editor",
+                "Travel",
+                "Übersee"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/filter: GET /api/tags/?name__icontains=IN": {
+    "checksum": "311734e3c51905cc",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 2,
+              "results[].name": [
+                "Inbox",
+                "Invoice"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/filter: GET /api/tags/?name__icontains=d": {
+    "checksum": "a59b554db20cc6ff",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 3,
+              "results[].name": [
+                "paid",
+                "private of the editor",
+                "shared by the editor"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/filter: GET /api/tags/?name__icontains=ü": {
+    "checksum": "0f5c0b3129920e60",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "results[].name": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/filter: GET /api/tags/?name__iendswith=E": {
+    "checksum": "f4fb2c0628883b88",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 2,
+              "results[].name": [
+                "Invoice",
+                "Übersee"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/filter: GET /api/tags/?name__iendswith=d": {
+    "checksum": "86bbba25a4bf5be5",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].name": [
+                "paid"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/filter: GET /api/tags/?name__iexact=d": {
+    "checksum": "6400e085477d92c7",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "results[].name": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/filter: GET /api/tags/?name__iexact=invoice": {
+    "checksum": "e13f92330dce4151",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].name": [
+                "Invoice"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/filter: GET /api/tags/?name__istartswith=d": {
+    "checksum": "9fd93827dc927ebf",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "results[].name": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/filter: GET /api/tags/?name__istartswith=p": {
+    "checksum": "cba09429f814291d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 2,
+              "results[].name": [
+                "paid",
+                "private of the editor"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/full permissions": {
+    "checksum": "f539000f58f5879b",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": [
+                "{tag.hotel}",
+                "{tag.inbox}",
+                "{tag.invoice}",
+                "{tag.paid}",
+                "{tag.private}",
+                "{tag.shared}",
+                "{tag.travel}",
+                "{tag.uebersee}"
+              ],
+              "count": 8,
+              "display_count": 8,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 1,
+                  "id": "{tag.hotel}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Hotel",
+                  "owner": "{user.admin}",
+                  "parent": "{tag.travel}",
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [],
+                      "users": []
+                    }
+                  },
+                  "slug": "hotel",
+                  "text_color": "#000000"
+                },
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 10,
+                  "id": "{tag.inbox}",
+                  "is_inbox_tag": true,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Inbox",
+                  "owner": "{user.admin}",
+                  "parent": null,
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [],
+                      "users": []
+                    }
+                  },
+                  "slug": "inbox",
+                  "text_color": "#000000"
+                },
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 2,
+                  "id": "{tag.invoice}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "invoice",
+                  "matching_algorithm": 1,
+                  "name": "Invoice",
+                  "owner": "{user.admin}",
+                  "parent": null,
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [],
+                      "users": []
+                    }
+                  },
+                  "slug": "invoice",
+                  "text_color": "#000000"
+                },
+                {
+                  "children": [],
+                  "color": "#33a02c",
+                  "document_count": 3,
+                  "id": "{tag.paid}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "paid",
+                  "owner": "{user.admin}",
+                  "parent": null,
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [],
+                      "users": []
+                    }
+                  },
+                  "slug": "paid",
+                  "text_color": "#ffffff"
+                },
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 1,
+                  "id": "{tag.private}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "private of the editor",
+                  "owner": "{user.editor}",
+                  "parent": null,
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [],
+                      "users": []
+                    }
+                  },
+                  "slug": "private-of-the-editor",
+                  "text_color": "#000000"
+                },
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 1,
+                  "id": "{tag.shared}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "shared by the editor",
+                  "owner": "{user.editor}",
+                  "parent": null,
+                  "permissions": {
+                    "change": {
+                      "groups": [
+                        "{group.accounting}"
+                      ],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [
+                        "{group.accounting}"
+                      ],
+                      "users": [
+                        "{user.viewer}"
+                      ]
+                    }
+                  },
+                  "slug": "shared-by-the-editor",
+                  "text_color": "#000000"
+                },
+                {
+                  "children": [
+                    {
+                      "children": [],
+                      "color": "#a6cee3",
+                      "document_count": 1,
+                      "id": "{tag.hotel}",
+                      "is_inbox_tag": false,
+                      "is_insensitive": true,
+                      "match": "",
+                      "matching_algorithm": 1,
+                      "name": "Hotel",
+                      "owner": "{user.admin}",
+                      "parent": "{tag.travel}",
+                      "permissions": {
+                        "change": {
+                          "groups": [],
+                          "users": []
+                        },
+                        "view": {
+                          "groups": [],
+                          "users": []
+                        }
+                      },
+                      "slug": "hotel",
+                      "text_color": "#000000"
+                    }
+                  ],
+                  "color": "#ffffff",
+                  "document_count": 1,
+                  "id": "{tag.travel}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Travel",
+                  "owner": "{user.admin}",
+                  "parent": null,
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [],
+                      "users": []
+                    }
+                  },
+                  "slug": "travel",
+                  "text_color": "#000000"
+                },
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 1,
+                  "id": "{tag.uebersee}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Übersee",
+                  "owner": "{user.admin}",
+                  "parent": null,
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [],
+                      "users": []
+                    }
+                  },
+                  "slug": "ubersee",
+                  "text_color": "#000000"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "document_count": 2,
+              "id": "{tag.invoice}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "invoice",
+              "matching_algorithm": 1,
+              "name": "Invoice",
+              "owner": "{user.admin}",
+              "parent": null,
+              "permissions": {
+                "change": {
+                  "groups": [],
+                  "users": []
+                },
+                "view": {
+                  "groups": [],
+                  "users": []
+                }
+              },
+              "slug": "invoice",
+              "text_color": "#000000"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "editor v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": [
+                "{tag.private}",
+                "{tag.shared}"
+              ],
+              "count": 2,
+              "display_count": 2,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 1,
+                  "id": "{tag.private}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "private of the editor",
+                  "owner": "{user.editor}",
+                  "parent": null,
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [],
+                      "users": []
+                    }
+                  },
+                  "slug": "private-of-the-editor",
+                  "text_color": "#000000"
+                },
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 0,
+                  "id": "{tag.shared}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "shared by the editor",
+                  "owner": "{user.editor}",
+                  "parent": null,
+                  "permissions": {
+                    "change": {
+                      "groups": [
+                        "{group.accounting}"
+                      ],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [
+                        "{group.accounting}"
+                      ],
+                      "users": [
+                        "{user.viewer}"
+                      ]
+                    }
+                  },
+                  "slug": "shared-by-the-editor",
+                  "text_color": "#000000"
+                }
+              ]
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": [
+                "{tag.shared}"
+              ],
+              "count": 1,
+              "display_count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 1,
+                  "id": "{tag.shared}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "shared by the editor",
+                  "owner": "{user.editor}",
+                  "parent": null,
+                  "permissions": {
+                    "change": {
+                      "groups": [
+                        "{group.accounting}"
+                      ],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [
+                        "{group.accounting}"
+                      ],
+                      "users": [
+                        "{user.viewer}"
+                      ]
+                    }
+                  },
+                  "slug": "shared-by-the-editor",
+                  "text_color": "#000000"
+                }
+              ]
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 8,
+              "display_count": 8,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 1,
+                  "id": "{tag.hotel}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Hotel",
+                  "owner": "{user.admin}",
+                  "parent": "{tag.travel}",
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [],
+                      "users": []
+                    }
+                  },
+                  "slug": "hotel",
+                  "text_color": "#000000"
+                },
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 10,
+                  "id": "{tag.inbox}",
+                  "is_inbox_tag": true,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Inbox",
+                  "owner": "{user.admin}",
+                  "parent": null,
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [],
+                      "users": []
+                    }
+                  },
+                  "slug": "inbox",
+                  "text_color": "#000000"
+                },
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 2,
+                  "id": "{tag.invoice}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "invoice",
+                  "matching_algorithm": 1,
+                  "name": "Invoice",
+                  "owner": "{user.admin}",
+                  "parent": null,
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [],
+                      "users": []
+                    }
+                  },
+                  "slug": "invoice",
+                  "text_color": "#000000"
+                },
+                {
+                  "children": [],
+                  "color": "#33a02c",
+                  "document_count": 3,
+                  "id": "{tag.paid}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "paid",
+                  "owner": "{user.admin}",
+                  "parent": null,
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [],
+                      "users": []
+                    }
+                  },
+                  "slug": "paid",
+                  "text_color": "#ffffff"
+                },
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 1,
+                  "id": "{tag.private}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "private of the editor",
+                  "owner": "{user.editor}",
+                  "parent": null,
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [],
+                      "users": []
+                    }
+                  },
+                  "slug": "private-of-the-editor",
+                  "text_color": "#000000"
+                },
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 1,
+                  "id": "{tag.shared}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "shared by the editor",
+                  "owner": "{user.editor}",
+                  "parent": null,
+                  "permissions": {
+                    "change": {
+                      "groups": [
+                        "{group.accounting}"
+                      ],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [
+                        "{group.accounting}"
+                      ],
+                      "users": [
+                        "{user.viewer}"
+                      ]
+                    }
+                  },
+                  "slug": "shared-by-the-editor",
+                  "text_color": "#000000"
+                },
+                {
+                  "children": [
+                    {
+                      "children": [],
+                      "color": "#a6cee3",
+                      "document_count": 1,
+                      "id": "{tag.hotel}",
+                      "is_inbox_tag": false,
+                      "is_insensitive": true,
+                      "match": "",
+                      "matching_algorithm": 1,
+                      "name": "Hotel",
+                      "owner": "{user.admin}",
+                      "parent": "{tag.travel}",
+                      "permissions": {
+                        "change": {
+                          "groups": [],
+                          "users": []
+                        },
+                        "view": {
+                          "groups": [],
+                          "users": []
+                        }
+                      },
+                      "slug": "hotel",
+                      "text_color": "#000000"
+                    }
+                  ],
+                  "color": "#ffffff",
+                  "document_count": 1,
+                  "id": "{tag.travel}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Travel",
+                  "owner": "{user.admin}",
+                  "parent": null,
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [],
+                      "users": []
+                    }
+                  },
+                  "slug": "travel",
+                  "text_color": "#000000"
+                },
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 1,
+                  "id": "{tag.uebersee}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Übersee",
+                  "owner": "{user.admin}",
+                  "parent": null,
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [],
+                      "users": []
+                    }
+                  },
+                  "slug": "ubersee",
+                  "text_color": "#000000"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "document_count": 2,
+              "id": "{tag.invoice}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "invoice",
+              "matching_algorithm": 1,
+              "name": "Invoice",
+              "owner": "{user.admin}",
+              "parent": null,
+              "permissions": {
+                "change": {
+                  "groups": [],
+                  "users": []
+                },
+                "view": {
+                  "groups": [],
+                  "users": []
+                }
+              },
+              "slug": "invoice",
+              "text_color": "#000000"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "editor v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 2,
+              "display_count": 2,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 1,
+                  "id": "{tag.private}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "private of the editor",
+                  "owner": "{user.editor}",
+                  "parent": null,
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [],
+                      "users": []
+                    }
+                  },
+                  "slug": "private-of-the-editor",
+                  "text_color": "#000000"
+                },
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 0,
+                  "id": "{tag.shared}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "shared by the editor",
+                  "owner": "{user.editor}",
+                  "parent": null,
+                  "permissions": {
+                    "change": {
+                      "groups": [
+                        "{group.accounting}"
+                      ],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [
+                        "{group.accounting}"
+                      ],
+                      "users": [
+                        "{user.viewer}"
+                      ]
+                    }
+                  },
+                  "slug": "shared-by-the-editor",
+                  "text_color": "#000000"
+                }
+              ]
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "display_count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 1,
+                  "id": "{tag.shared}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "shared by the editor",
+                  "owner": "{user.editor}",
+                  "parent": null,
+                  "permissions": {
+                    "change": {
+                      "groups": [
+                        "{group.accounting}"
+                      ],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [
+                        "{group.accounting}"
+                      ],
+                      "users": [
+                        "{user.viewer}"
+                      ]
+                    }
+                  },
+                  "slug": "shared-by-the-editor",
+                  "text_color": "#000000"
+                }
+              ]
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/list": {
+    "checksum": "b710a2fb70ffa6a1",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": [
+                "{tag.hotel}",
+                "{tag.inbox}",
+                "{tag.invoice}",
+                "{tag.paid}",
+                "{tag.private}",
+                "{tag.shared}",
+                "{tag.travel}",
+                "{tag.uebersee}"
+              ],
+              "count": 8,
+              "display_count": 8,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 1,
+                  "id": "{tag.hotel}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Hotel",
+                  "owner": "{user.admin}",
+                  "parent": "{tag.travel}",
+                  "slug": "hotel",
+                  "text_color": "#000000",
+                  "user_can_change": true
+                },
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 10,
+                  "id": "{tag.inbox}",
+                  "is_inbox_tag": true,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Inbox",
+                  "owner": "{user.admin}",
+                  "parent": null,
+                  "slug": "inbox",
+                  "text_color": "#000000",
+                  "user_can_change": true
+                },
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 2,
+                  "id": "{tag.invoice}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "invoice",
+                  "matching_algorithm": 1,
+                  "name": "Invoice",
+                  "owner": "{user.admin}",
+                  "parent": null,
+                  "slug": "invoice",
+                  "text_color": "#000000",
+                  "user_can_change": true
+                },
+                {
+                  "children": [],
+                  "color": "#33a02c",
+                  "document_count": 3,
+                  "id": "{tag.paid}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "paid",
+                  "owner": "{user.admin}",
+                  "parent": null,
+                  "slug": "paid",
+                  "text_color": "#ffffff",
+                  "user_can_change": true
+                },
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 1,
+                  "id": "{tag.private}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "private of the editor",
+                  "owner": "{user.editor}",
+                  "parent": null,
+                  "slug": "private-of-the-editor",
+                  "text_color": "#000000",
+                  "user_can_change": true
+                },
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 1,
+                  "id": "{tag.shared}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "shared by the editor",
+                  "owner": "{user.editor}",
+                  "parent": null,
+                  "slug": "shared-by-the-editor",
+                  "text_color": "#000000",
+                  "user_can_change": true
+                },
+                {
+                  "children": [
+                    {
+                      "children": [],
+                      "color": "#a6cee3",
+                      "document_count": 1,
+                      "id": "{tag.hotel}",
+                      "is_inbox_tag": false,
+                      "is_insensitive": true,
+                      "match": "",
+                      "matching_algorithm": 1,
+                      "name": "Hotel",
+                      "owner": "{user.admin}",
+                      "parent": "{tag.travel}",
+                      "slug": "hotel",
+                      "text_color": "#000000",
+                      "user_can_change": true
+                    }
+                  ],
+                  "color": "#ffffff",
+                  "document_count": 1,
+                  "id": "{tag.travel}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Travel",
+                  "owner": "{user.admin}",
+                  "parent": null,
+                  "slug": "travel",
+                  "text_color": "#000000",
+                  "user_can_change": true
+                },
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 1,
+                  "id": "{tag.uebersee}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Übersee",
+                  "owner": "{user.admin}",
+                  "parent": null,
+                  "slug": "ubersee",
+                  "text_color": "#000000",
+                  "user_can_change": true
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "editor v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": [
+                "{tag.private}",
+                "{tag.shared}"
+              ],
+              "count": 2,
+              "display_count": 2,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 1,
+                  "id": "{tag.private}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "private of the editor",
+                  "owner": "{user.editor}",
+                  "parent": null,
+                  "slug": "private-of-the-editor",
+                  "text_color": "#000000",
+                  "user_can_change": true
+                },
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 0,
+                  "id": "{tag.shared}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "shared by the editor",
+                  "owner": "{user.editor}",
+                  "parent": null,
+                  "slug": "shared-by-the-editor",
+                  "text_color": "#000000",
+                  "user_can_change": true
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": [
+                "{tag.shared}"
+              ],
+              "count": 1,
+              "display_count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 1,
+                  "id": "{tag.shared}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "shared by the editor",
+                  "owner": "{user.editor}",
+                  "parent": null,
+                  "slug": "shared-by-the-editor",
+                  "text_color": "#000000",
+                  "user_can_change": true
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v9",
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 8,
+              "display_count": 8,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 1,
+                  "id": "{tag.hotel}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Hotel",
+                  "owner": "{user.admin}",
+                  "parent": "{tag.travel}",
+                  "slug": "hotel",
+                  "text_color": "#000000",
+                  "user_can_change": true
+                },
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 10,
+                  "id": "{tag.inbox}",
+                  "is_inbox_tag": true,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Inbox",
+                  "owner": "{user.admin}",
+                  "parent": null,
+                  "slug": "inbox",
+                  "text_color": "#000000",
+                  "user_can_change": true
+                },
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 2,
+                  "id": "{tag.invoice}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "invoice",
+                  "matching_algorithm": 1,
+                  "name": "Invoice",
+                  "owner": "{user.admin}",
+                  "parent": null,
+                  "slug": "invoice",
+                  "text_color": "#000000",
+                  "user_can_change": true
+                },
+                {
+                  "children": [],
+                  "color": "#33a02c",
+                  "document_count": 3,
+                  "id": "{tag.paid}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "paid",
+                  "owner": "{user.admin}",
+                  "parent": null,
+                  "slug": "paid",
+                  "text_color": "#ffffff",
+                  "user_can_change": true
+                },
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 1,
+                  "id": "{tag.private}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "private of the editor",
+                  "owner": "{user.editor}",
+                  "parent": null,
+                  "slug": "private-of-the-editor",
+                  "text_color": "#000000",
+                  "user_can_change": true
+                },
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 1,
+                  "id": "{tag.shared}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "shared by the editor",
+                  "owner": "{user.editor}",
+                  "parent": null,
+                  "slug": "shared-by-the-editor",
+                  "text_color": "#000000",
+                  "user_can_change": true
+                },
+                {
+                  "children": [
+                    {
+                      "children": [],
+                      "color": "#a6cee3",
+                      "document_count": 1,
+                      "id": "{tag.hotel}",
+                      "is_inbox_tag": false,
+                      "is_insensitive": true,
+                      "match": "",
+                      "matching_algorithm": 1,
+                      "name": "Hotel",
+                      "owner": "{user.admin}",
+                      "parent": "{tag.travel}",
+                      "slug": "hotel",
+                      "text_color": "#000000",
+                      "user_can_change": true
+                    }
+                  ],
+                  "color": "#ffffff",
+                  "document_count": 1,
+                  "id": "{tag.travel}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Travel",
+                  "owner": "{user.admin}",
+                  "parent": null,
+                  "slug": "travel",
+                  "text_color": "#000000",
+                  "user_can_change": true
+                },
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 1,
+                  "id": "{tag.uebersee}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Übersee",
+                  "owner": "{user.admin}",
+                  "parent": null,
+                  "slug": "ubersee",
+                  "text_color": "#000000",
+                  "user_can_change": true
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "editor v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 2,
+              "display_count": 2,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 1,
+                  "id": "{tag.private}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "private of the editor",
+                  "owner": "{user.editor}",
+                  "parent": null,
+                  "slug": "private-of-the-editor",
+                  "text_color": "#000000",
+                  "user_can_change": true
+                },
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 0,
+                  "id": "{tag.shared}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "shared by the editor",
+                  "owner": "{user.editor}",
+                  "parent": null,
+                  "slug": "shared-by-the-editor",
+                  "text_color": "#000000",
+                  "user_can_change": true
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "display_count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 1,
+                  "id": "{tag.shared}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "shared by the editor",
+                  "owner": "{user.editor}",
+                  "parent": null,
+                  "slug": "shared-by-the-editor",
+                  "text_color": "#000000",
+                  "user_can_change": true
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/numbers of the tree in version 9: GET /api/tags/": {
+    "checksum": "2015db3938b8de21",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all[]": [
+                "{tag.hotel}",
+                "{tag.inbox}",
+                "{tag.invoice}",
+                "{tag.paid}",
+                "{tag.private}",
+                "{tag.shared}",
+                "{tag.travel}",
+                "{tag.uebersee}"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/numbers of the tree in version 9: GET /api/tags/?is_root=false": {
+    "checksum": "375ae88e691d1e1c",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all[]": [
+                "{tag.hotel}"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/numbers of the tree in version 9: GET /api/tags/?is_root=true": {
+    "checksum": "ea69d1b367a4cef6",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all[]": [
+                "{tag.hotel}",
+                "{tag.inbox}",
+                "{tag.invoice}",
+                "{tag.paid}",
+                "{tag.private}",
+                "{tag.shared}",
+                "{tag.travel}",
+                "{tag.uebersee}"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/numbers of the tree in version 9: GET /api/tags/?name__iexact=travel": {
+    "checksum": "daa46dec40b72167",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all[]": [
+                "{tag.hotel}",
+                "{tag.travel}"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/one object: GET /api/tags/{tag.invoice}/": {
+    "checksum": "a82aa32fab8bed87",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "document_count": 2,
+              "id": "{tag.invoice}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "invoice",
+              "matching_algorithm": 1,
+              "name": "Invoice",
+              "owner": "{user.admin}",
+              "parent": null,
+              "slug": "invoice",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "editor v9",
+          "viewer v9",
+          "editor v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v9",
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/one object: GET /api/tags/{tag.private}/": {
+    "checksum": "4dce329cd733eb5b",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "editor v9",
+          "admin v10",
+          "editor v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "document_count": 1,
+              "id": "{tag.private}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "private of the editor",
+              "owner": "{user.editor}",
+              "parent": null,
+              "slug": "private-of-the-editor",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v9",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v9",
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/options": {
+    "checksum": "e4b55742515cd8f4",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "actions.POST.name.max_length": 128,
+              "actions.POST.name.required": true,
+              "actions.POST.name.type": "string"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/order: GET /api/tags/": {
+    "checksum": "598deb6ba446f3e2",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Hotel",
+                "Inbox",
+                "Invoice",
+                "paid",
+                "private of the editor",
+                "shared by the editor",
+                "Travel",
+                "Übersee"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/order: GET /api/tags/?ordering=-document_count": {
+    "checksum": "73058d436068a5e0",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Inbox",
+                "paid",
+                "Invoice",
+                "Travel",
+                "Hotel",
+                "Übersee",
+                "private of the editor",
+                "shared by the editor"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/order: GET /api/tags/?ordering=-match": {
+    "checksum": "0264a546a8ef556b",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Invoice",
+                "paid",
+                "Inbox",
+                "Travel",
+                "Hotel",
+                "Übersee",
+                "private of the editor",
+                "shared by the editor"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/order: GET /api/tags/?ordering=-name": {
+    "checksum": "7001b423f3661d6a",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Übersee",
+                "shared by the editor",
+                "private of the editor",
+                "paid",
+                "Travel",
+                "Invoice",
+                "Inbox",
+                "Hotel"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/order: GET /api/tags/?ordering=document_count": {
+    "checksum": "6fd905c36d23d538",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Travel",
+                "Hotel",
+                "Übersee",
+                "private of the editor",
+                "shared by the editor",
+                "Invoice",
+                "paid",
+                "Inbox"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/order: GET /api/tags/?ordering=matching_algorithm": {
+    "checksum": "057e9f324fb12312",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Invoice",
+                "paid",
+                "Inbox",
+                "Travel",
+                "Hotel",
+                "Übersee",
+                "private of the editor",
+                "shared by the editor"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/order: GET /api/tags/?ordering=name": {
+    "checksum": "b8c6f0f167555e5f",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Hotel",
+                "Inbox",
+                "Invoice",
+                "Travel",
+                "paid",
+                "private of the editor",
+                "shared by the editor",
+                "Übersee"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/order: GET /api/tags/?ordering=nonsense": {
+    "checksum": "adaded7aae879e47",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Hotel",
+                "Inbox",
+                "Invoice",
+                "paid",
+                "private of the editor",
+                "shared by the editor",
+                "Travel",
+                "Übersee"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/owner and shared access": {
+    "checksum": "894efef109ed6b9f",
+    "results": [
+      {
+        "for": [
+          "editor v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "id": "{tag.mine}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Mine",
+              "owner": "{user.editor}",
+              "parent": null,
+              "slug": "mine",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "document_count": 0,
+              "id": "{tag.mine}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Mine",
+              "owner": "{user.editor}",
+              "parent": null,
+              "slug": "mine",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "document_count": 0,
+              "id": "{tag.mine}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Mine",
+              "owner": "{user.editor}",
+              "parent": null,
+              "slug": "mine",
+              "text_color": "#000000",
+              "user_can_change": false
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "document_count": 0,
+              "id": "{tag.mine}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Mine",
+              "owner": "{user.editor}",
+              "parent": null,
+              "permissions": {
+                "change": {
+                  "groups": [],
+                  "users": []
+                },
+                "view": {
+                  "groups": [],
+                  "users": [
+                    "{user.viewer}"
+                  ]
+                }
+              },
+              "slug": "mine",
+              "text_color": "#000000"
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "document_count": 0,
+              "id": "{tag.mine}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Mine",
+              "owner": "{user.editor}",
+              "parent": null,
+              "slug": "mine",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "document_count": 0,
+              "id": "{tag.mine}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Mine",
+              "owner": "{user.editor}",
+              "parent": null,
+              "permissions": {
+                "change": {
+                  "groups": [
+                    "{group.garden}"
+                  ],
+                  "users": [
+                    "{user.admin}"
+                  ]
+                },
+                "view": {
+                  "groups": [
+                    "{group.garden}"
+                  ],
+                  "users": [
+                    "{user.admin}",
+                    "{user.viewer}"
+                  ]
+                }
+              },
+              "slug": "mine",
+              "text_color": "#000000"
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "set_permissions": {
+                "read": "<text>"
+              }
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "set_permissions": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "set_permissions": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "set_permissions": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "document_count": 0,
+              "id": "{tag.mine}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Mine",
+              "owner": null,
+              "parent": null,
+              "slug": "mine",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "document_count": 0,
+              "id": "{tag.mine}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Mine",
+              "owner": null,
+              "parent": null,
+              "slug": "mine",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/part of the tree: GET /api/tags/": {
+    "checksum": "c67424035b531db1",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 8,
+              "display_count": 8,
+              "results[].name": [
+                "Hotel",
+                "Inbox",
+                "Invoice",
+                "paid",
+                "private of the editor",
+                "shared by the editor",
+                "Travel",
+                "Übersee"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v9",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "display_count": 1,
+              "results[].name": [
+                "shared by the editor"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/part of the tree: GET /api/tags/?is_root=false": {
+    "checksum": "6f33dcfc66ef3f48",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "display_count": 1,
+              "results[].name": [
+                "Hotel"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v9",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "display_count": 0,
+              "results[].name": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/part of the tree: GET /api/tags/?is_root=true": {
+    "checksum": "1971bef76a2ed510",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 7,
+              "display_count": 8,
+              "results[].name": [
+                "Inbox",
+                "Invoice",
+                "paid",
+                "private of the editor",
+                "shared by the editor",
+                "Travel",
+                "Übersee"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v9",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "display_count": 1,
+              "results[].name": [
+                "shared by the editor"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/part of the tree: GET /api/tags/?name__iexact=travel": {
+    "checksum": "0dce05d926e867c7",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "display_count": 2,
+              "results[].name": [
+                "Travel"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v9",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "display_count": 0,
+              "results[].name": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/permission to change and delete": {
+    "checksum": "729e09829ccb9073",
+    "results": [
+      {
+        "for": [
+          "viewer v10",
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/same name twice": {
+    "checksum": "7d4f90926f91faea",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "id": "{tag.first}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Twice",
+              "owner": "{user.admin}",
+              "parent": null,
+              "slug": "twice",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "error": "<text>"
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "id": "{tag.second}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Twice",
+              "owner": null,
+              "parent": null,
+              "slug": "twice",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "id": "{tag.third}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Twice",
+              "owner": "{user.editor}",
+              "parent": null,
+              "slug": "twice",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/tree": {
+    "checksum": "3f5446ee8e497b1c",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 1,
+                  "id": "{tag.hotel}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Hotel",
+                  "owner": "{user.admin}",
+                  "parent": "{tag.travel}",
+                  "slug": "hotel",
+                  "text_color": "#000000",
+                  "user_can_change": true
+                }
+              ],
+              "color": "#ffffff",
+              "document_count": 1,
+              "id": "{tag.travel}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Travel",
+              "owner": "{user.admin}",
+              "parent": null,
+              "slug": "travel",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "document_count": 1,
+              "id": "{tag.hotel}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Hotel",
+              "owner": "{user.admin}",
+              "parent": "{tag.travel}",
+              "slug": "hotel",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v9",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/values that are refused: POST /api/tags/ {\"is_insensitive\":\"maybe\",\"name\":\"new\"}": {
+    "checksum": "2f50967098cf1a14",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "is_insensitive": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/values that are refused: POST /api/tags/ {\"match\":\"[\",\"matching_algorithm\":4,\"name\":\"new\"}": {
+    "checksum": "7277b36198f84b5b",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "match": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/values that are refused: POST /api/tags/ {\"match\":null,\"name\":\"new\"}": {
+    "checksum": "d9215bec3b09bed5",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "match": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/values that are refused: POST /api/tags/ {\"matching_algorithm\":9,\"name\":\"new\"}": {
+    "checksum": "5451db102eb94a53",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "matching_algorithm": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/values that are refused: POST /api/tags/ {\"name\":\"\"}": {
+    "checksum": "db5effe930048e47",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "name": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/values that are refused: POST /api/tags/ {\"name\":\"new\",\"owner\":4711}": {
+    "checksum": "3221d690474681f3",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "owner": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/values that are refused: POST /api/tags/ {\"name\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}": {
+    "checksum": "d8743afffe039235",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "name": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/values that are refused: POST /api/tags/ {\"name\":null}": {
+    "checksum": "186a81b1d89d48ac",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "name": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/values that are refused: POST /api/tags/ {}": {
+    "checksum": "c2435193a0414a84",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "name": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

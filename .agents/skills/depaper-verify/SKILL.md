@@ -10,7 +10,7 @@ A command proves only what it runs. A build does not prove behavior, a unit test
 1. **List the claims** you are going to make, and what each of them needs.
 2. **Record the state**: the revision, uncommitted changes, the platform and the versions of external programs that took part.
 3. **Check during work** with the affected package or the named regression.
-4. **Check the final state** with `cargo xtask check` before a pull request with code. Read the whole result and the exit status. For documentation and skills, check the content, the links and `cargo xtask skills`.
+4. **Check the final state** with `cargo xtask check` before a pull request with code. Read the whole result and the exit status. For a change of the API, run `cargo xtask compare` too, and add the cases that pass now to the list with `--accept`. For documentation and skills, check the content, the links and `cargo xtask skills`.
 5. **Exercise the real path** for a change that users or clients see: a request to the running server, a file through the import, a flow in the browser.
 6. **Use CI results only for the exact head commit.** Pending, skipped, canceled and missing checks are not passed checks.
 

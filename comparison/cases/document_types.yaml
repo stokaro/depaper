@@ -1,0 +1,105 @@
+# The contract that tags, correspondents, document types and storage paths
+# share, and the fields of this kind of object.
+
+- case: list
+  as: [admin, editor, viewer, stranger]
+  steps: [GET /api/document_types/]
+- case: full permissions
+  as: [admin, editor, viewer]
+  steps: [GET /api/document_types/?full_perms=true, "GET /api/document_types/{document_type.invoice}/?full_perms=1"]
+- case: order
+  version: 10
+  only: ["results[].name"]
+  each:
+    - GET /api/document_types/
+    - GET /api/document_types/?ordering=name
+    - GET /api/document_types/?ordering=-name
+    - GET /api/document_types/?ordering=document_count
+    - GET /api/document_types/?ordering=-document_count
+    - GET /api/document_types/?ordering=matching_algorithm
+    - GET /api/document_types/?ordering=-match
+    - GET /api/document_types/?ordering=nonsense
+- case: filter
+  version: 10
+  only: [count, "results[].name"]
+  each:
+    - GET /api/document_types/
+    - GET /api/document_types/?name__icontains=i
+    - GET /api/document_types/?name__istartswith=i
+    - GET /api/document_types/?name__iendswith=i
+    - GET /api/document_types/?name__iexact=i
+    - GET /api/document_types/?name__icontains=IN
+    - GET /api/document_types/?name__istartswith=p
+    - GET /api/document_types/?name__iendswith=E
+    - GET /api/document_types/?name__iexact=invoice
+    - GET /api/document_types/?name__icontains=ü
+    - GET /api/document_types/?name=Invoice
+    - GET /api/document_types/?id={document_type.invoice}
+    - GET /api/document_types/?id__in={document_type.invoice},{document_type.payslip}
+    - GET /api/document_types/?id__in=a
+    - GET /api/document_types/?id=a
+- case: one object
+  as: [admin, editor, viewer, stranger]
+  each: ["GET /api/document_types/{document_type.invoice}/", "GET /api/document_types/{document_type.payslip}/"]
+- case: options
+  version: 10
+  steps: [{request: OPTIONS /api/document_types/, only: ["actions.POST.name.type", "actions.POST.name.required", "actions.POST.name.max_length"]}]
+- case: create, change and delete
+  steps:
+    - request: POST /api/document_types/
+      json: {name: Ünï & Söhne/GmbH, match: one two, matching_algorithm: 2, is_insensitive: false}
+      name: document_type.new
+    - GET /api/document_types/{document_type.new}/
+    - {request: "PATCH /api/document_types/{document_type.new}/", json: {name: Another name}}
+    - {request: "PUT /api/document_types/{document_type.new}/", json: {name: Only a name}}
+    - {request: "PUT /api/document_types/{document_type.new}/", json: {match: no name}}
+    - DELETE /api/document_types/{document_type.new}/
+    - GET /api/document_types/{document_type.new}/
+    - DELETE /api/document_types/{document_type.new}/
+- case: values that are refused
+  version: 10
+  each:
+    - {request: POST /api/document_types/, json: {}}
+    - {request: POST /api/document_types/, json: {name: ""}}
+    - {request: POST /api/document_types/, json: {name: null}}
+    - {request: POST /api/document_types/, json: {name: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx}}
+    - {request: POST /api/document_types/, json: {name: new, match: null}}
+    - {request: POST /api/document_types/, json: {name: new, matching_algorithm: 9}}
+    - {request: POST /api/document_types/, json: {name: new, match: "[", matching_algorithm: 4}}
+    - {request: POST /api/document_types/, json: {name: new, owner: 4711}}
+    - {request: POST /api/document_types/, json: {name: new, is_insensitive: maybe}}
+- case: same name twice
+  version: 10
+  steps:
+    - {request: POST /api/document_types/, json: {name: Twice}, name: document_type.first}
+    - {request: POST /api/document_types/, json: {name: Twice}}
+    - {request: POST /api/document_types/, json: {name: Twice, owner: null}, name: document_type.second}
+    - {request: POST /api/document_types/, json: {name: Twice, owner: "{user.editor}"}, name: document_type.third}
+    - DELETE /api/document_types/{document_type.first}/
+    - DELETE /api/document_types/{document_type.second}/
+    - DELETE /api/document_types/{document_type.third}/
+- case: owner and shared access
+  as: editor
+  version: 10
+  steps:
+    - {request: POST /api/document_types/, json: {name: Mine}, name: document_type.mine}
+    - {request: "GET /api/document_types/{document_type.mine}/", as: viewer}
+    - {request: "PATCH /api/document_types/{document_type.mine}/", json: {set_permissions: {view: {users: ["{user.viewer}"]}}}}
+    - {request: "GET /api/document_types/{document_type.mine}/", as: viewer}
+    - {request: "GET /api/document_types/{document_type.mine}/?full_perms=true"}
+    - {request: "PATCH /api/document_types/{document_type.mine}/", as: viewer, json: {name: Yours}}
+    - {request: "PATCH /api/document_types/{document_type.mine}/", json: {set_permissions: {change: {users: ["{user.admin}"], groups: ["{group.garden}"]}}}}
+    - {request: "GET /api/document_types/{document_type.mine}/?full_perms=true"}
+    - {request: "PATCH /api/document_types/{document_type.mine}/", json: {set_permissions: {read: {users: []}}}}
+    - {request: "PATCH /api/document_types/{document_type.mine}/", json: {set_permissions: {view: {users: [4711]}}}}
+    - {request: "PATCH /api/document_types/{document_type.mine}/", json: {set_permissions: {view: {users: ["{user.viewer}", "{user.viewer}"]}}}}
+    - {request: "PATCH /api/document_types/{document_type.mine}/", json: {set_permissions: null}}
+    - {request: "PATCH /api/document_types/{document_type.mine}/", json: {owner: null}}
+    - {request: "GET /api/document_types/{document_type.mine}/", as: viewer}
+    - DELETE /api/document_types/{document_type.mine}/
+- case: permission to change and delete
+  as: [viewer, stranger]
+  version: 10
+  steps:
+    - {request: "PATCH /api/document_types/{document_type.invoice}/", json: {name: No}}
+    - DELETE /api/document_types/{document_type.invoice}/

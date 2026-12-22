@@ -1,0 +1,67 @@
+# Changes of many documents or objects in one request (#91 to #95, #189,
+# #191). The changes themselves come with the issues; here are the answers and
+# the refusals.
+
+- case: permissions of objects
+  version: 10
+  steps:
+    - {request: POST /api/tags/, json: {name: bulk one}, name: tag.one}
+    - {request: POST /api/tags/, json: {name: bulk two}, name: tag.two}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{tag.one}", "{tag.two}"], object_type: tags, operation: set_permissions, owner: "{user.editor}", permissions: {view: {users: ["{user.viewer}"], groups: []}, change: {users: [], groups: []}}, merge: false}}
+    - {request: GET /api/tags/?name__istartswith=bulk&full_perms=true, only: ["results[].owner", "results[].permissions"]}
+    - {request: POST /api/bulk_edit_objects/, as: viewer, json: {objects: ["{tag.one}"], object_type: tags, operation: delete}}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{tag.one}", "{tag.two}"], object_type: tags, operation: delete}}
+    - {request: GET /api/tags/?name__istartswith=bulk, only: [count]}
+- case: objects that are refused
+  version: 10
+  each:
+    - {request: POST /api/bulk_edit_objects/, json: {}}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: [4711], object_type: tags, operation: delete}}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: [], object_type: planets, operation: delete}}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: [], object_type: tags, operation: paint}}
+- case: tags of documents
+  version: 10
+  steps:
+    - request: POST /api/documents/bulk_edit/
+      json: {documents: ["{document.manual}", "{document.recipe}"], method: modify_tags, parameters: {add_tags: ["{tag.travel}"], remove_tags: []}}
+      name: {task.bulk: task_id}
+    # The change comes after the answer.
+    - {request: "GET /api/tasks/?task_id={task.bulk}", until: {"results[0].status": [success, failure]}, only: ["results[].status", "results[].result_data"]}
+    - request: GET /api/documents/?tags__id={tag.travel}&ordering=title
+      only: ["results[].title"]
+    - request: POST /api/documents/bulk_edit/
+      json: {documents: ["{document.manual}", "{document.recipe}"], method: remove_tag, parameters: {tag: "{tag.travel}"}}
+      name: {task.bulk: task_id}
+    - {request: "GET /api/tasks/?task_id={task.bulk}", until: {"results[0].status": [success, failure]}, only: ["results[].status", "results[].result_data"]}
+    - request: GET /api/documents/?tags__id={tag.travel}&ordering=title
+      only: ["results[].title"]
+- case: documents that are refused
+  version: 10
+  each:
+    - {request: POST /api/documents/bulk_edit/, json: {}}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: [4711], method: add_tag, parameters: {tag: "{tag.paid}"}}}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.manual}"], method: fold, parameters: {}}}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.manual}"], method: add_tag, parameters: {tag: 4711}}}
+    - {request: POST /api/documents/bulk_edit/, as: viewer, json: {documents: ["{document.contract}"], method: add_tag, parameters: {tag: "{tag.paid}"}}}
+    - {request: POST /api/documents/delete/, json: {documents: [4711]}}
+    - {request: POST /api/documents/delete/, as: viewer, json: {documents: ["{document.contract}"]}}
+    - {request: POST /api/documents/reprocess/, json: {documents: [4711]}}
+    - {request: POST /api/documents/reprocess/, as: viewer, json: {documents: ["{document.contract}"]}}
+    - {request: POST /api/documents/rotate/, json: {documents: ["{document.contract}"], degrees: 45}}
+    - {request: POST /api/documents/rotate/, json: {documents: [4711], degrees: 90}}
+    - {request: POST /api/documents/merge/, json: {documents: [4711]}}
+    - {request: POST /api/documents/merge/, json: {}}
+    - {request: POST /api/documents/merge_as_versions/, json: {}}
+    - {request: POST /api/documents/merge_as_versions/, json: {documents: [4711], root_document_id: 4711}}
+    - {request: POST /api/documents/edit_pdf/, json: {documents: ["{document.contract}"], operations: []}}
+    - {request: POST /api/documents/edit_pdf/, json: {documents: ["{document.contract}"], operations: [{page: 99}]}}
+    - {request: POST /api/documents/remove_password/, json: {documents: ["{document.contract}"]}}
+    - {request: POST /api/documents/email/, json: {documents: ["{document.contract}"], addresses: "", subject: x, message: x}}
+    - {request: POST /api/documents/chat/, json: {q: What is the rent?}}
+- case: download
+  version: 10
+  each:
+    - {request: POST /api/documents/bulk_download/, json: {documents: ["{document.contract}", "{document.manual}"], content: originals}}
+    - {request: POST /api/documents/bulk_download/, json: {documents: [4711]}}
+    - {request: POST /api/documents/bulk_download/, as: viewer, json: {documents: ["{document.payslip}"]}}
+    - {request: POST /api/documents/bulk_download/, json: {documents: ["{document.contract}"], compression: rar}}

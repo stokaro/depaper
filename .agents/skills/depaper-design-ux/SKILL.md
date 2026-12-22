@@ -15,7 +15,7 @@ Follow [provenance](../depaper-provenance/SKILL.md). Look at a running instance,
 
 1. Name the action and its states: entry, selection, focus, loading, empty, success, failure, cancellation and the way back.
 2. See how the reference solves the task, and how other strong tools do.
-3. Prefer the familiar behavior. Depart from it when another one is clearly better, and record the reason. A difference that surprises an existing user goes into `docs/reference/differences.md`.
+3. Prefer the familiar behavior. Depart from it when another one is clearly better, and record the reason. A difference that surprises an existing user goes into the migration guide ([#74](https://github.com/stokaro/depaper/issues/74)).
 
 ## Web first, other applications later
 

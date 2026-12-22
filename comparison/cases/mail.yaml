@@ -1,0 +1,48 @@
+# Mail accounts, mail rules and processed mails (#119, #121, #124). There is no
+# mail server, so nothing is fetched.
+
+- case: lists
+  as: [admin, editor, viewer]
+  each: [GET /api/mail_accounts/, GET /api/mail_rules/, GET /api/processed_mail/]
+- case: one object
+  version: 10
+  each: ["GET /api/mail_accounts/{mail_account.box}/", "GET /api/mail_rules/{mail_rule.invoices}/", GET /api/processed_mail/4711/, GET /api/mail_accounts/4711/]
+- case: account
+  version: 10
+  steps:
+    - request: POST /api/mail_accounts/
+      json: {name: New box, imap_server: mail.invalid, imap_port: 143, imap_security: 1, username: tom, password: "{password.mail}", character_set: UTF-8}
+      name: mail_account.new
+    - {request: "PATCH /api/mail_accounts/{mail_account.new}/", json: {name: Renamed, password: "**********"}}
+    - {request: "PUT /api/mail_accounts/{mail_account.new}/", json: {name: Replaced, imap_server: mail.invalid, imap_port: 993, username: tom, password: "{password.mail}"}}
+    - {request: "PATCH /api/mail_accounts/{mail_account.new}/", as: viewer, json: {name: No}}
+    - DELETE /api/mail_accounts/{mail_account.new}/
+    - {request: POST /api/mail_accounts/, json: {}}
+    - {request: POST /api/mail_accounts/, json: {name: x, imap_server: mail.invalid, imap_port: port, username: x, password: x, imap_security: 7}}
+- case: test of an account
+  version: 10
+  each:
+    - {request: POST /api/mail_accounts/test/, json: {}}
+    - {request: "POST /api/mail_accounts/4711/process/", json: {}}
+- case: rule
+  version: 10
+  steps:
+    - request: POST /api/mail_rules/
+      json: {name: New rule, account: "{mail_account.box}", enabled: false, folder: INBOX, action: 2, action_parameter: Done, assign_title_from: 2, assign_tags: ["{tag.paid}", "{tag.travel}"], assign_correspondent_from: 4, assign_correspondent: "{correspondent.finch}", assign_document_type: "{document_type.contract}", order: 5, attachment_type: 2, consumption_scope: 3, maximum_age: 10, pdf_layout: 2, stop_processing: true, filter_attachment_filename_include: "*.pdf"}
+      name: mail_rule.new
+    - {request: "PATCH /api/mail_rules/{mail_rule.new}/", json: {name: Renamed, order: 2}}
+    - {request: "PUT /api/mail_rules/{mail_rule.new}/", json: {name: Replaced, account: "{mail_account.box}", folder: INBOX, enabled: false}}
+    - DELETE /api/mail_rules/{mail_rule.new}/
+    - {request: POST /api/mail_rules/, json: {}}
+    - {request: POST /api/mail_rules/, json: {name: x, account: 4711}}
+    - {request: POST /api/mail_rules/, json: {name: x, account: "{mail_account.box}", folder: INBOX, action: 2}}
+- case: processed mails
+  version: 10
+  each:
+    - GET /api/processed_mail/
+    - GET /api/processed_mail/?rule={mail_rule.invoices}&status=SUCCESS&ordering=-processed
+    - {request: POST /api/processed_mail/bulk_delete/, json: {mail_ids: [4711]}}
+    - {request: POST /api/processed_mail/bulk_delete/, json: {}}
+- case: sign-in at a mail provider
+  version: 10
+  each: [GET /api/oauth/callback/, GET /api/oauth/callback/?code=x&state=y&scope=z]

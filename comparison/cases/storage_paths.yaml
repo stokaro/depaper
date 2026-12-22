@@ -1,0 +1,132 @@
+# The contract that tags, correspondents, document types and storage paths
+# share, and the fields of this kind of object.
+
+- case: list
+  as: [admin, editor, viewer, stranger]
+  steps: [GET /api/storage_paths/]
+- case: full permissions
+  as: [admin, editor, viewer]
+  steps: [GET /api/storage_paths/?full_perms=true, "GET /api/storage_paths/{storage_path.archive}/?full_perms=1"]
+- case: order
+  version: 10
+  only: ["results[].name"]
+  each:
+    - GET /api/storage_paths/
+    - GET /api/storage_paths/?ordering=name
+    - GET /api/storage_paths/?ordering=-name
+    - GET /api/storage_paths/?ordering=document_count
+    - GET /api/storage_paths/?ordering=-document_count
+    - GET /api/storage_paths/?ordering=matching_algorithm
+    - GET /api/storage_paths/?ordering=-match
+    - GET /api/storage_paths/?ordering=nonsense
+- case: filter
+  version: 10
+  only: [count, "results[].name"]
+  each:
+    - GET /api/storage_paths/
+    - GET /api/storage_paths/?name__icontains=a
+    - GET /api/storage_paths/?name__istartswith=a
+    - GET /api/storage_paths/?name__iendswith=a
+    - GET /api/storage_paths/?name__iexact=a
+    - GET /api/storage_paths/?name__icontains=YEAR
+    - GET /api/storage_paths/?name__istartswith=p
+    - GET /api/storage_paths/?name__iendswith=E
+    - GET /api/storage_paths/?name__iexact=PRIVATE
+    - GET /api/storage_paths/?name__icontains=ü
+    - GET /api/storage_paths/?name=Private
+    - GET /api/storage_paths/?id={storage_path.archive}
+    - GET /api/storage_paths/?id__in={storage_path.archive},4711
+    - GET /api/storage_paths/?id__in=a
+    - GET /api/storage_paths/?id=a
+- case: one object
+  as: [admin, editor, viewer, stranger]
+  each: ["GET /api/storage_paths/{storage_path.archive}/", "GET /api/storage_paths/{storage_path.private}/"]
+- case: options
+  version: 10
+  steps: [{request: OPTIONS /api/storage_paths/, only: ["actions.POST.name.type", "actions.POST.name.required", "actions.POST.name.max_length"]}]
+- case: create, change and delete
+  steps:
+    - request: POST /api/storage_paths/
+      json: {name: Ünï & Söhne/GmbH, match: one two, matching_algorithm: 2, is_insensitive: false, path: "x/{{ title }}"}
+      name: storage_path.new
+    - GET /api/storage_paths/{storage_path.new}/
+    - {request: "PATCH /api/storage_paths/{storage_path.new}/", json: {name: Another name}}
+    - {request: "PUT /api/storage_paths/{storage_path.new}/", json: {name: Only a name, path: "x/{{ title }}"}}
+    - {request: "PUT /api/storage_paths/{storage_path.new}/", json: {match: no name}}
+    - DELETE /api/storage_paths/{storage_path.new}/
+    - GET /api/storage_paths/{storage_path.new}/
+    - DELETE /api/storage_paths/{storage_path.new}/
+- case: values that are refused
+  version: 10
+  each:
+    - {request: POST /api/storage_paths/, json: {}}
+    - {request: POST /api/storage_paths/, json: {name: "", path: "x/{{ title }}"}}
+    - {request: POST /api/storage_paths/, json: {name: null, path: "x/{{ title }}"}}
+    - {request: POST /api/storage_paths/, json: {name: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx, path: "x/{{ title }}"}}
+    - {request: POST /api/storage_paths/, json: {name: new, match: null, path: "x/{{ title }}"}}
+    - {request: POST /api/storage_paths/, json: {name: new, matching_algorithm: 9, path: "x/{{ title }}"}}
+    - {request: POST /api/storage_paths/, json: {name: new, match: "[", matching_algorithm: 4, path: "x/{{ title }}"}}
+    - {request: POST /api/storage_paths/, json: {name: new, owner: 4711, path: "x/{{ title }}"}}
+    - {request: POST /api/storage_paths/, json: {name: new, is_insensitive: maybe, path: "x/{{ title }}"}}
+- case: same name twice
+  version: 10
+  steps:
+    - {request: POST /api/storage_paths/, json: {name: Twice, path: "x/{{ title }}"}, name: storage_path.first}
+    - {request: POST /api/storage_paths/, json: {name: Twice, path: "x/{{ title }}"}}
+    - {request: POST /api/storage_paths/, json: {name: Twice, owner: null, path: "x/{{ title }}"}, name: storage_path.second}
+    - {request: POST /api/storage_paths/, json: {name: Twice, owner: "{user.editor}", path: "x/{{ title }}"}, name: storage_path.third}
+    - DELETE /api/storage_paths/{storage_path.first}/
+    - DELETE /api/storage_paths/{storage_path.second}/
+    - DELETE /api/storage_paths/{storage_path.third}/
+- case: owner and shared access
+  as: editor
+  version: 10
+  steps:
+    - {request: POST /api/storage_paths/, json: {name: Mine, path: "x/{{ title }}"}, name: storage_path.mine}
+    - {request: "GET /api/storage_paths/{storage_path.mine}/", as: viewer}
+    - {request: "PATCH /api/storage_paths/{storage_path.mine}/", json: {set_permissions: {view: {users: ["{user.viewer}"]}}}}
+    - {request: "GET /api/storage_paths/{storage_path.mine}/", as: viewer}
+    - {request: "GET /api/storage_paths/{storage_path.mine}/?full_perms=true"}
+    - {request: "PATCH /api/storage_paths/{storage_path.mine}/", as: viewer, json: {name: Yours}}
+    - {request: "PATCH /api/storage_paths/{storage_path.mine}/", json: {set_permissions: {change: {users: ["{user.admin}"], groups: ["{group.garden}"]}}}}
+    - {request: "GET /api/storage_paths/{storage_path.mine}/?full_perms=true"}
+    - {request: "PATCH /api/storage_paths/{storage_path.mine}/", json: {set_permissions: {read: {users: []}}}}
+    - {request: "PATCH /api/storage_paths/{storage_path.mine}/", json: {set_permissions: {view: {users: [4711]}}}}
+    - {request: "PATCH /api/storage_paths/{storage_path.mine}/", json: {set_permissions: {view: {users: ["{user.viewer}", "{user.viewer}"]}}}}
+    - {request: "PATCH /api/storage_paths/{storage_path.mine}/", json: {set_permissions: null}}
+    - {request: "PATCH /api/storage_paths/{storage_path.mine}/", json: {owner: null}}
+    - {request: "GET /api/storage_paths/{storage_path.mine}/", as: viewer}
+    - DELETE /api/storage_paths/{storage_path.mine}/
+- case: permission to change and delete
+  as: [viewer, stranger]
+  version: 10
+  steps:
+    - {request: "PATCH /api/storage_paths/{storage_path.archive}/", json: {name: No}}
+    - DELETE /api/storage_paths/{storage_path.archive}/
+- case: filter by path
+  version: 10
+  only: [count, "results[].name"]
+  each:
+    - GET /api/storage_paths/
+    - GET /api/storage_paths/?path__icontains=a
+    - GET /api/storage_paths/?path__istartswith=a
+    - GET /api/storage_paths/?path__iendswith=a
+    - GET /api/storage_paths/?path__iexact=a
+    - GET /api/storage_paths/?path__icontains=CREATED
+    - GET /api/storage_paths/?path__istartswith=archive
+    - GET /api/storage_paths/?path__iendswith=title }}
+    - GET /api/storage_paths/?path__iexact=ARCHIVE/{{ created_year }}/{{ title }}
+- case: test of a path
+  version: 10
+  each:
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ created_year }}/{{ correspondent }}/{{ title }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ nonsense", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "x", document: 4711}}
+    - {request: POST /api/storage_paths/test/, json: {}}
+- case: broken path
+  version: 10
+  each:
+    - {request: POST /api/storage_paths/, json: {name: new}}
+    - {request: POST /api/storage_paths/, json: {name: new, path: ""}}
+    - {request: POST /api/storage_paths/, json: {name: new, path: "{{ title"}}
+    - {request: POST /api/storage_paths/, json: {name: new, path: "{old_style}/{title}"}}

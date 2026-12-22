@@ -1,0 +1,3871 @@
+{
+  "data/bundle of the editor": {
+    "checksum": "06046deac837c52f",
+    "results": [
+      {
+        "for": [
+          "editor v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document_count": 1,
+              "documents": [
+                "{document.contract}"
+              ],
+              "expiration": "<local time of this case in 30 days>",
+              "file_version": "archive"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "built_at": "<local time of this case>",
+              "created": "<local time of this case>",
+              "document_count": 1,
+              "documents": [
+                "{document.contract}"
+              ],
+              "expiration": "<local time of this case in 30 days>",
+              "file_version": "archive",
+              "id": "{share_link_bundle.editor}",
+              "last_error": null,
+              "size_bytes": 689,
+              "slug": "<random name of an address>",
+              "status": "ready"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/bundle without an end": {
+    "checksum": "3a3defd2ae2bc67c",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document_count": 2,
+              "documents": [
+                "{document.invoice-march}",
+                "{document.manual}"
+              ],
+              "expiration": null,
+              "file_version": "original"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "built_at": "<local time of this case>",
+              "created": "<local time of this case>",
+              "document_count": 2,
+              "documents": [
+                "{document.invoice-march}",
+                "{document.manual}"
+              ],
+              "expiration": null,
+              "file_version": "original",
+              "id": "{share_link_bundle.open}",
+              "last_error": null,
+              "size_bytes": 878,
+              "slug": "<random name of an address>",
+              "status": "ready"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/check of the archive": {
+    "checksum": "4196a74b1078c663",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "task_id": "<uuid>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/correspondent employer": {
+    "checksum": "4a5ec0d0c1d4e7b3",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": "{correspondent.employer}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Employer",
+              "owner": "{user.admin}",
+              "slug": "employer",
+              "user_can_change": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/correspondent energy": {
+    "checksum": "b7e7e146ca6e8cf6",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": "{correspondent.energy}",
+              "is_insensitive": true,
+              "match": "Hollow Pine Energy",
+              "matching_algorithm": 3,
+              "name": "Hollow Pine Energy",
+              "owner": "{user.admin}",
+              "slug": "hollow-pine-energy",
+              "user_can_change": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/correspondent finch": {
+    "checksum": "4a2762c0f7c0512f",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": "{correspondent.finch}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Marlow & Finch",
+              "owner": "{user.admin}",
+              "slug": "marlow-finch",
+              "user_can_change": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/correspondent garden": {
+    "checksum": "8093ae10a1929881",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": "{correspondent.garden}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "garden club",
+              "owner": "{user.editor}",
+              "slug": "garden-club",
+              "user_can_change": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/correspondent uebersee": {
+    "checksum": "fee802a7a4f79bfe",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": "{correspondent.uebersee}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Stadtwerke Übersee",
+              "owner": "{user.admin}",
+              "slug": "stadtwerke-ubersee",
+              "user_can_change": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/custom field amount": {
+    "checksum": "6b4d32cc305b7ee3",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "data_type": "monetary",
+              "extra_data": {
+                "default_currency": "EUR"
+              },
+              "id": "{custom_field.amount}",
+              "name": "Amount"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/custom field checked": {
+    "checksum": "371a2cf1128b1673",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "data_type": "boolean",
+              "extra_data": null,
+              "id": "{custom_field.checked}",
+              "name": "Checked"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/custom field due": {
+    "checksum": "8c76b0979e3be582",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "data_type": "date",
+              "extra_data": null,
+              "id": "{custom_field.due}",
+              "name": "Due date"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/custom field hours": {
+    "checksum": "a2f2ae409bfba013",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "data_type": "float",
+              "extra_data": null,
+              "id": "{custom_field.hours}",
+              "name": "Hours"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/custom field pages": {
+    "checksum": "569505b12939b01d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "data_type": "integer",
+              "extra_data": null,
+              "id": "{custom_field.pages}",
+              "name": "Pages"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/custom field reference": {
+    "checksum": "fbf4bd7ea2f44fa8",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "data_type": "string",
+              "extra_data": null,
+              "id": "{custom_field.reference}",
+              "name": "Reference"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/custom field related": {
+    "checksum": "46c607c340aa1769",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "data_type": "documentlink",
+              "extra_data": null,
+              "id": "{custom_field.related}",
+              "name": "Related documents"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/custom field remark": {
+    "checksum": "b0c90bf84ed99ebd",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "data_type": "longtext",
+              "extra_data": null,
+              "id": "{custom_field.remark}",
+              "name": "Remark"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/custom field state": {
+    "checksum": "22c60c147e36d7a2",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "data_type": "select",
+              "extra_data": {
+                "select_options": [
+                  {
+                    "id": "'{option.open}'",
+                    "label": "open"
+                  },
+                  {
+                    "id": "'{option.done}'",
+                    "label": "done"
+                  }
+                ]
+              },
+              "id": "{custom_field.state}",
+              "name": "State"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/custom field website": {
+    "checksum": "3341daed41e339ae",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "data_type": "url",
+              "extra_data": null,
+              "id": "{custom_field.website}",
+              "name": "Website"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/document contract": {
+    "checksum": "3ad2e7eb475d0e82",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time of this case>",
+                  "date_done": "<local time of this case>",
+                  "date_started": "<local time of this case>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {
+                    "filename": "contract.pdf",
+                    "mime_type": "application/pdf",
+                    "overrides": {
+                      "correspondent_id": "{correspondent.finch}",
+                      "created": "2018-06-01",
+                      "custom_fields": {
+                        "{custom_field.pages}": 2,
+                        "{custom_field.state}": "'{option.open}'",
+                        "{custom_field.website}": "https://example.org/contract"
+                      },
+                      "document_type_id": "{document_type.contract}",
+                      "filename": "contract.pdf",
+                      "owner_id": "{user.admin}",
+                      "remote_ocr": false,
+                      "skip_asn_if_exists": false,
+                      "storage_path_id": "{storage_path.archive}",
+                      "tag_ids": [
+                        "{tag.paid}"
+                      ],
+                      "title": "Rental contract"
+                    }
+                  },
+                  "owner": "{user.admin}",
+                  "related_document_ids": [
+                    "{document.contract}"
+                  ],
+                  "result_data": {
+                    "document_id": "{document.contract}"
+                  },
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "consume_file",
+                  "task_type_display": "<words>",
+                  "trigger_source": "api_upload",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<local time of this case>",
+              "archive_serial_number": null,
+              "archived_file_name": null,
+              "content": "Rental contract\nBetween Marlow & Finch and Ada Brennan\nThe storage room number 14 is rented from 1 June 2018.\nTerms (page 2)\nThe rent is 75.00 EUR for each month.\nEither side can end the contract with three months of notice.",
+              "correspondent": "{correspondent.finch}",
+              "created": "2018-06-01",
+              "created_date": "2018-06-01",
+              "custom_fields": [
+                {
+                  "field": "{custom_field.website}",
+                  "value": "https://example.org/contract"
+                },
+                {
+                  "field": "{custom_field.pages}",
+                  "value": 2
+                },
+                {
+                  "field": "{custom_field.state}",
+                  "value": "'{option.open}'"
+                }
+              ],
+              "deleted_at": null,
+              "document_type": "{document_type.contract}",
+              "duplicate_documents": [],
+              "id": "{document.contract}",
+              "mime_type": "application/pdf",
+              "modified": "<local time of this case>",
+              "notes": [],
+              "original_file_name": "contract.pdf",
+              "owner": "{user.editor}",
+              "page_count": 2,
+              "permissions": {
+                "change": {
+                  "groups": [],
+                  "users": []
+                },
+                "view": {
+                  "groups": [],
+                  "users": [
+                    "{user.viewer}"
+                  ]
+                }
+              },
+              "root_document": null,
+              "storage_path": "{storage_path.archive}",
+              "tags": [
+                "{tag.inbox}",
+                "{tag.paid}"
+              ],
+              "title": "Rental contract",
+              "versions": [
+                {
+                  "added": "<time in UTC of this case>",
+                  "checksum": "53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3",
+                  "id": "{document.contract}",
+                  "is_root": true,
+                  "version_index": null,
+                  "version_label": null
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/document copy": {
+    "checksum": "c3fdf076a158587d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time of this case>",
+                  "date_done": "<local time of this case>",
+                  "date_started": "<local time of this case>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {
+                    "filename": "recipe.txt",
+                    "mime_type": "text/plain",
+                    "overrides": {
+                      "created": "2017-07-07",
+                      "filename": "recipe.txt",
+                      "owner_id": "{user.editor}",
+                      "remote_ocr": false,
+                      "skip_asn_if_exists": false,
+                      "title": "Cake for the party"
+                    }
+                  },
+                  "owner": "{user.editor}",
+                  "related_document_ids": [
+                    "{document.copy}"
+                  ],
+                  "result_data": {
+                    "document_id": "{document.copy}"
+                  },
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "consume_file",
+                  "task_type_display": "<words>",
+                  "trigger_source": "api_upload",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<local time of this case>",
+              "archive_serial_number": null,
+              "archived_file_name": null,
+              "content": "Apple cake\nFour apples, 200 g flour, 100 g sugar, two eggs.\nBake for 45 minutes at 180 degrees.\nPeel the apples, remove the core and cut them into thin slices.\nMix the soft butter with the sugar until the mixture is light and smooth.\nAdd the eggs one after the other, and then the flour with a spoon of baking powder.\nGrease a round tin of 26 cm, fill in the dough and spread it to the edge.\nLay the slices on the dough in circles, from the outside to the middle.\nMix two spoons of brown sugar with a little cinnamon and put it on the apples.\nThe cake is ready when a wooden stick comes out dry.\nLeave it in the tin for ten minutes, and then let it cool on a grid.\nIt tastes best on the second day. Whipped cream goes well with it.\n",
+              "correspondent": null,
+              "created": "2017-07-07",
+              "created_date": "2017-07-07",
+              "custom_fields": [],
+              "deleted_at": null,
+              "document_type": null,
+              "duplicate_documents": [],
+              "id": "{document.copy}",
+              "mime_type": "text/plain",
+              "modified": "<local time of this case>",
+              "notes": [],
+              "original_file_name": "recipe.txt",
+              "owner": null,
+              "page_count": null,
+              "permissions": {
+                "change": {
+                  "groups": [],
+                  "users": []
+                },
+                "view": {
+                  "groups": [],
+                  "users": []
+                }
+              },
+              "root_document": null,
+              "storage_path": null,
+              "tags": [],
+              "title": "Cake for the party",
+              "versions": [
+                {
+                  "added": "<time in UTC of this case>",
+                  "checksum": "77e3534cbb6269052c76cba53cf3b3e16515219b457651d0daaf02fc962cc35c",
+                  "id": "{document.copy}",
+                  "is_root": true,
+                  "version_index": null,
+                  "version_label": null
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/document invoice-april": {
+    "checksum": "7569b1a6293fd2c5",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time of this case>",
+                  "date_done": "<local time of this case>",
+                  "date_started": "<local time of this case>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {
+                    "filename": "Invoice April 2019.pdf",
+                    "mime_type": "application/pdf",
+                    "overrides": {
+                      "asn": 102,
+                      "correspondent_id": "{correspondent.energy}",
+                      "created": "2019-04-18",
+                      "custom_fields": {
+                        "{custom_field.amount}": "EUR92.65",
+                        "{custom_field.checked}": false,
+                        "{custom_field.reference}": "2019-0418"
+                      },
+                      "document_type_id": "{document_type.invoice}",
+                      "filename": "Invoice April 2019.pdf",
+                      "owner_id": "{user.admin}",
+                      "remote_ocr": false,
+                      "skip_asn_if_exists": false,
+                      "tag_ids": [
+                        "{tag.invoice}"
+                      ],
+                      "title": "Electricity April 2019"
+                    }
+                  },
+                  "owner": "{user.admin}",
+                  "related_document_ids": [
+                    "{document.invoice-april}"
+                  ],
+                  "result_data": {
+                    "document_id": "{document.invoice-april}"
+                  },
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "consume_file",
+                  "task_type_display": "<words>",
+                  "trigger_source": "api_upload",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<local time of this case>",
+              "archive_serial_number": 102,
+              "archived_file_name": null,
+              "content": "Hollow Pine Energy\n12 Quarry Lane, Eastmoor\nInvoice 2019-0418\nDate: 18 April 2019\nElectricity for the workshop, 388 kWh\nTotal: 92.65 EUR",
+              "correspondent": "{correspondent.energy}",
+              "created": "2019-04-18",
+              "created_date": "2019-04-18",
+              "custom_fields": [
+                {
+                  "field": "{custom_field.reference}",
+                  "value": "2019-0418"
+                },
+                {
+                  "field": "{custom_field.checked}",
+                  "value": false
+                },
+                {
+                  "field": "{custom_field.amount}",
+                  "value": "EUR92.65"
+                }
+              ],
+              "deleted_at": null,
+              "document_type": "{document_type.invoice}",
+              "duplicate_documents": [],
+              "id": "{document.invoice-april}",
+              "mime_type": "application/pdf",
+              "modified": "<local time of this case>",
+              "notes": [],
+              "original_file_name": "Invoice April 2019.pdf",
+              "owner": null,
+              "page_count": 1,
+              "permissions": {
+                "change": {
+                  "groups": [],
+                  "users": []
+                },
+                "view": {
+                  "groups": [],
+                  "users": []
+                }
+              },
+              "root_document": null,
+              "storage_path": null,
+              "tags": [
+                "{tag.inbox}",
+                "{tag.invoice}"
+              ],
+              "title": "Electricity April 2019",
+              "versions": [
+                {
+                  "added": "<time in UTC of this case>",
+                  "checksum": "698bd2bc4679fd664aca29c875720141bccd4647efe8e954a8f1193055985cd5",
+                  "id": "{document.invoice-april}",
+                  "is_root": true,
+                  "version_index": null,
+                  "version_label": null
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/document invoice-march": {
+    "checksum": "b92ab52fa382a1ad",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time of this case>",
+                  "date_done": "<local time of this case>",
+                  "date_started": "<local time of this case>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {
+                    "filename": "invoice-2019-03.pdf",
+                    "mime_type": "application/pdf",
+                    "overrides": {
+                      "asn": 101,
+                      "correspondent_id": "{correspondent.energy}",
+                      "created": "2019-03-17",
+                      "custom_fields": {
+                        "{custom_field.amount}": "EUR98.40",
+                        "{custom_field.checked}": true,
+                        "{custom_field.due}": "2019-04-16",
+                        "{custom_field.reference}": "2019-0317"
+                      },
+                      "document_type_id": "{document_type.invoice}",
+                      "filename": "invoice-2019-03.pdf",
+                      "owner_id": "{user.admin}",
+                      "remote_ocr": false,
+                      "skip_asn_if_exists": false,
+                      "tag_ids": [
+                        "{tag.invoice}",
+                        "{tag.paid}"
+                      ],
+                      "title": "Electricity March 2019"
+                    }
+                  },
+                  "owner": "{user.admin}",
+                  "related_document_ids": [
+                    "{document.invoice-march}"
+                  ],
+                  "result_data": {
+                    "document_id": "{document.invoice-march}"
+                  },
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "consume_file",
+                  "task_type_display": "<words>",
+                  "trigger_source": "api_upload",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<local time of this case>",
+              "archive_serial_number": 101,
+              "archived_file_name": null,
+              "content": "Hollow Pine Energy\n12 Quarry Lane, Eastmoor\nInvoice 2019-0317\nDate: 17 March 2019\nElectricity for the workshop, 412 kWh\nTotal: 98.40 EUR",
+              "correspondent": "{correspondent.energy}",
+              "created": "2019-03-17",
+              "created_date": "2019-03-17",
+              "custom_fields": [
+                {
+                  "field": "{custom_field.reference}",
+                  "value": "2019-0317"
+                },
+                {
+                  "field": "{custom_field.due}",
+                  "value": "2019-04-16"
+                },
+                {
+                  "field": "{custom_field.checked}",
+                  "value": true
+                },
+                {
+                  "field": "{custom_field.amount}",
+                  "value": "EUR98.40"
+                }
+              ],
+              "deleted_at": null,
+              "document_type": "{document_type.invoice}",
+              "duplicate_documents": [],
+              "id": "{document.invoice-march}",
+              "mime_type": "application/pdf",
+              "modified": "<local time of this case>",
+              "notes": [],
+              "original_file_name": "invoice-2019-03.pdf",
+              "owner": null,
+              "page_count": 1,
+              "permissions": {
+                "change": {
+                  "groups": [],
+                  "users": []
+                },
+                "view": {
+                  "groups": [],
+                  "users": []
+                }
+              },
+              "root_document": null,
+              "storage_path": null,
+              "tags": [
+                "{tag.inbox}",
+                "{tag.invoice}",
+                "{tag.paid}"
+              ],
+              "title": "Electricity March 2019",
+              "versions": [
+                {
+                  "added": "<time in UTC of this case>",
+                  "checksum": "d93435779cfa27d34820276857260c550cabd0926a31633ec603424a8ebf9ffc",
+                  "id": "{document.invoice-march}",
+                  "is_root": true,
+                  "version_index": null,
+                  "version_label": null
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/document letter": {
+    "checksum": "45ffda68c475342f",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time of this case>",
+                  "date_done": "<local time of this case>",
+                  "date_started": "<local time of this case>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {
+                    "filename": "Brief an Frau Müller.pdf",
+                    "mime_type": "application/pdf",
+                    "overrides": {
+                      "correspondent_id": "{correspondent.uebersee}",
+                      "created": "2020-05-05",
+                      "filename": "Brief an Frau Müller.pdf",
+                      "owner_id": "{user.admin}",
+                      "remote_ocr": false,
+                      "skip_asn_if_exists": false,
+                      "tag_ids": [
+                        "{tag.inbox}",
+                        "{tag.uebersee}"
+                      ],
+                      "title": "Zählerstand"
+                    }
+                  },
+                  "owner": "{user.admin}",
+                  "related_document_ids": [
+                    "{document.letter}"
+                  ],
+                  "result_data": {
+                    "document_id": "{document.letter}"
+                  },
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "consume_file",
+                  "task_type_display": "<words>",
+                  "trigger_source": "api_upload",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<local time of this case>",
+              "archive_serial_number": null,
+              "archived_file_name": null,
+              "content": "Stadtwerke Übersee\nSehr geehrte Frau Müller,\nIhr Zähler wird am 5. Mai 2020 abgelesen.",
+              "correspondent": "{correspondent.uebersee}",
+              "created": "2020-05-05",
+              "created_date": "2020-05-05",
+              "custom_fields": [],
+              "deleted_at": null,
+              "document_type": null,
+              "duplicate_documents": [],
+              "id": "{document.letter}",
+              "mime_type": "application/pdf",
+              "modified": "<local time of this case>",
+              "notes": [],
+              "original_file_name": "Brief an Frau Müller.pdf",
+              "owner": "{user.editor}",
+              "page_count": 1,
+              "permissions": {
+                "change": {
+                  "groups": [
+                    "{group.accounting}"
+                  ],
+                  "users": []
+                },
+                "view": {
+                  "groups": [
+                    "{group.accounting}",
+                    "{group.garden}"
+                  ],
+                  "users": []
+                }
+              },
+              "root_document": null,
+              "storage_path": null,
+              "tags": [
+                "{tag.inbox}",
+                "{tag.uebersee}"
+              ],
+              "title": "Zählerstand",
+              "versions": [
+                {
+                  "added": "<time in UTC of this case>",
+                  "checksum": "777b9dd77179b2ced6b98dadc8bee99eae6c0d58ffb25a3788c19f17d15356b3",
+                  "id": "{document.letter}",
+                  "is_root": true,
+                  "version_index": null,
+                  "version_label": null
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/document manual": {
+    "checksum": "818e40aeaa5755c6",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time of this case>",
+                  "date_done": "<local time of this case>",
+                  "date_started": "<local time of this case>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {
+                    "filename": "washing machine.txt",
+                    "mime_type": "text/plain",
+                    "overrides": {
+                      "created": "2016-11-02",
+                      "filename": "washing machine.txt",
+                      "owner_id": "{user.admin}",
+                      "remote_ocr": false,
+                      "skip_asn_if_exists": false,
+                      "title": "washing machine"
+                    }
+                  },
+                  "owner": "{user.admin}",
+                  "related_document_ids": [
+                    "{document.manual}"
+                  ],
+                  "result_data": {
+                    "document_id": "{document.manual}"
+                  },
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "consume_file",
+                  "task_type_display": "<words>",
+                  "trigger_source": "api_upload",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<local time of this case>",
+              "archive_serial_number": null,
+              "archived_file_name": null,
+              "content": "Washing machine WM-300, short manual\n1. Close the door.\n2. Fill in the detergent.\n3. Choose a program and press Start.\n",
+              "correspondent": null,
+              "created": "2016-11-02",
+              "created_date": "2016-11-02",
+              "custom_fields": [],
+              "deleted_at": null,
+              "document_type": null,
+              "duplicate_documents": [],
+              "id": "{document.manual}",
+              "mime_type": "text/plain",
+              "modified": "<local time of this case>",
+              "notes": [],
+              "original_file_name": "washing machine.txt",
+              "owner": null,
+              "page_count": null,
+              "permissions": {
+                "change": {
+                  "groups": [],
+                  "users": []
+                },
+                "view": {
+                  "groups": [],
+                  "users": []
+                }
+              },
+              "root_document": null,
+              "storage_path": null,
+              "tags": [
+                "{tag.inbox}"
+              ],
+              "title": "washing machine",
+              "versions": [
+                {
+                  "added": "<time in UTC of this case>",
+                  "checksum": "42a05f8083c0b21f29df05e2e60c9685083bcd91ca9997597c3b1ca14919cf64",
+                  "id": "{document.manual}",
+                  "is_root": true,
+                  "version_index": null,
+                  "version_label": null
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/document old-offer": {
+    "checksum": "dcd0d38309840848",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time of this case>",
+                  "date_done": "<local time of this case>",
+                  "date_started": "<local time of this case>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {
+                    "filename": "old offer.txt",
+                    "mime_type": "text/plain",
+                    "overrides": {
+                      "created": "2014-01-01",
+                      "filename": "old offer.txt",
+                      "owner_id": "{user.admin}",
+                      "remote_ocr": false,
+                      "skip_asn_if_exists": false,
+                      "title": "Old offer"
+                    }
+                  },
+                  "owner": "{user.admin}",
+                  "related_document_ids": [
+                    "{document.old-offer}"
+                  ],
+                  "result_data": {
+                    "document_id": "{document.old-offer}"
+                  },
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "consume_file",
+                  "task_type_display": "<words>",
+                  "trigger_source": "api_upload",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/document payslip": {
+    "checksum": "f4d4afdc5908e01f",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time of this case>",
+                  "date_done": "<local time of this case>",
+                  "date_started": "<local time of this case>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {
+                    "filename": "payslip-2021-01.pdf",
+                    "mime_type": "application/pdf",
+                    "overrides": {
+                      "correspondent_id": "{correspondent.employer}",
+                      "created": "2021-01-31",
+                      "custom_fields": {
+                        "{custom_field.amount}": "EUR2310.00",
+                        "{custom_field.hours}": 160.5
+                      },
+                      "document_type_id": "{document_type.payslip}",
+                      "filename": "payslip-2021-01.pdf",
+                      "owner_id": "{user.admin}",
+                      "remote_ocr": false,
+                      "skip_asn_if_exists": false,
+                      "storage_path_id": "{storage_path.private}",
+                      "title": "Payslip January 2021"
+                    }
+                  },
+                  "owner": "{user.admin}",
+                  "related_document_ids": [
+                    "{document.payslip}"
+                  ],
+                  "result_data": {
+                    "document_id": "{document.payslip}"
+                  },
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "consume_file",
+                  "task_type_display": "<words>",
+                  "trigger_source": "api_upload",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<local time of this case>",
+              "archive_serial_number": null,
+              "archived_file_name": null,
+              "content": "Payslip January 2021\nAda Brennan\nNet pay: 2,310.00 EUR",
+              "correspondent": "{correspondent.employer}",
+              "created": "2021-01-31",
+              "created_date": "2021-01-31",
+              "custom_fields": [
+                {
+                  "field": "{custom_field.hours}",
+                  "value": 160.5
+                },
+                {
+                  "field": "{custom_field.amount}",
+                  "value": "EUR2310.00"
+                }
+              ],
+              "deleted_at": null,
+              "document_type": "{document_type.payslip}",
+              "duplicate_documents": [],
+              "id": "{document.payslip}",
+              "mime_type": "application/pdf",
+              "modified": "<local time of this case>",
+              "notes": [],
+              "original_file_name": "payslip-2021-01.pdf",
+              "owner": "{user.admin}",
+              "page_count": 1,
+              "permissions": {
+                "change": {
+                  "groups": [],
+                  "users": []
+                },
+                "view": {
+                  "groups": [],
+                  "users": []
+                }
+              },
+              "root_document": null,
+              "storage_path": "{storage_path.private}",
+              "tags": [
+                "{tag.inbox}"
+              ],
+              "title": "Payslip January 2021",
+              "versions": [
+                {
+                  "added": "<time in UTC of this case>",
+                  "checksum": "1011d1d43c00263c238bf52d86b7b61ec46023df8181fbf98d0201bd01e4f052",
+                  "id": "{document.payslip}",
+                  "is_root": true,
+                  "version_index": null,
+                  "version_label": null
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/document recipe": {
+    "checksum": "febd130833248168",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time of this case>",
+                  "date_done": "<local time of this case>",
+                  "date_started": "<local time of this case>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {
+                    "filename": "recipe.txt",
+                    "mime_type": "text/plain",
+                    "overrides": {
+                      "created": "2015-10-03",
+                      "filename": "recipe.txt",
+                      "owner_id": "{user.admin}",
+                      "remote_ocr": false,
+                      "skip_asn_if_exists": false,
+                      "tag_ids": [
+                        "{tag.private}"
+                      ],
+                      "title": "Apple cake"
+                    }
+                  },
+                  "owner": "{user.admin}",
+                  "related_document_ids": [
+                    "{document.recipe}"
+                  ],
+                  "result_data": {
+                    "document_id": "{document.recipe}"
+                  },
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "consume_file",
+                  "task_type_display": "<words>",
+                  "trigger_source": "api_upload",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<local time of this case>",
+              "archive_serial_number": null,
+              "archived_file_name": null,
+              "content": "Apple cake\nFour apples, 200 g flour, 100 g sugar, two eggs.\nBake for 45 minutes at 180 degrees.\nPeel the apples, remove the core and cut them into thin slices.\nMix the soft butter with the sugar until the mixture is light and smooth.\nAdd the eggs one after the other, and then the flour with a spoon of baking powder.\nGrease a round tin of 26 cm, fill in the dough and spread it to the edge.\nLay the slices on the dough in circles, from the outside to the middle.\nMix two spoons of brown sugar with a little cinnamon and put it on the apples.\nThe cake is ready when a wooden stick comes out dry.\nLeave it in the tin for ten minutes, and then let it cool on a grid.\nIt tastes best on the second day. Whipped cream goes well with it.\n",
+              "correspondent": null,
+              "created": "2015-10-03",
+              "created_date": "2015-10-03",
+              "custom_fields": [],
+              "deleted_at": null,
+              "document_type": null,
+              "duplicate_documents": [],
+              "id": "{document.recipe}",
+              "mime_type": "text/plain",
+              "modified": "<local time of this case>",
+              "notes": [],
+              "original_file_name": "recipe.txt",
+              "owner": "{user.editor}",
+              "page_count": null,
+              "permissions": {
+                "change": {
+                  "groups": [],
+                  "users": []
+                },
+                "view": {
+                  "groups": [],
+                  "users": []
+                }
+              },
+              "root_document": null,
+              "storage_path": null,
+              "tags": [
+                "{tag.inbox}",
+                "{tag.private}"
+              ],
+              "title": "Apple cake",
+              "versions": [
+                {
+                  "added": "<time in UTC of this case>",
+                  "checksum": "77e3534cbb6269052c76cba53cf3b3e16515219b457651d0daaf02fc962cc35c",
+                  "id": "{document.recipe}",
+                  "is_root": true,
+                  "version_index": null,
+                  "version_label": null
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/document report": {
+    "checksum": "b805b343ece83a8a",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time of this case>",
+                  "date_done": "<local time of this case>",
+                  "date_started": "<local time of this case>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {
+                    "filename": "report.pdf",
+                    "mime_type": "application/pdf",
+                    "overrides": {
+                      "correspondent_id": "{correspondent.garden}",
+                      "created": "2018-01-20",
+                      "custom_fields": {
+                        "{custom_field.related}": [
+                          "3",
+                          "6"
+                        ],
+                        "{custom_field.remark}": "Two lines\nof text"
+                      },
+                      "filename": "report.pdf",
+                      "owner_id": "{user.admin}",
+                      "remote_ocr": false,
+                      "skip_asn_if_exists": false,
+                      "tag_ids": [
+                        "{tag.shared}"
+                      ],
+                      "title": "Annual report 2017"
+                    }
+                  },
+                  "owner": "{user.admin}",
+                  "related_document_ids": [
+                    "{document.report}"
+                  ],
+                  "result_data": {
+                    "document_id": "{document.report}"
+                  },
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "consume_file",
+                  "task_type_display": "<words>",
+                  "trigger_source": "api_upload",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<local time of this case>",
+              "archive_serial_number": null,
+              "archived_file_name": null,
+              "content": "Annual report 2017 of the garden club\nMembers: 48\nFinances\nIncome: 1,204.50 EUR\nExpenses: 987.10 EUR\nPlans for 2018\nA new greenhouse and a summer party",
+              "correspondent": "{correspondent.garden}",
+              "created": "2018-01-20",
+              "created_date": "2018-01-20",
+              "custom_fields": [
+                {
+                  "field": "{custom_field.related}",
+                  "value": [
+                    "3",
+                    "6"
+                  ]
+                },
+                {
+                  "field": "{custom_field.remark}",
+                  "value": "Two lines\nof text"
+                }
+              ],
+              "deleted_at": null,
+              "document_type": null,
+              "duplicate_documents": [],
+              "id": "{document.report}",
+              "mime_type": "application/pdf",
+              "modified": "<local time of this case>",
+              "notes": [],
+              "original_file_name": "report.pdf",
+              "owner": "{user.viewer}",
+              "page_count": 3,
+              "permissions": {
+                "change": {
+                  "groups": [],
+                  "users": []
+                },
+                "view": {
+                  "groups": [],
+                  "users": []
+                }
+              },
+              "root_document": null,
+              "storage_path": null,
+              "tags": [
+                "{tag.inbox}",
+                "{tag.shared}"
+              ],
+              "title": "Annual report 2017",
+              "versions": [
+                {
+                  "added": "<time in UTC of this case>",
+                  "checksum": "0e69bf33dc9ba90193e63065a28cf0c2ce9b636b54e6672de977290d212500fa",
+                  "id": "{document.report}",
+                  "is_root": true,
+                  "version_index": null,
+                  "version_label": null
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/document tax": {
+    "checksum": "29dfcbdf46b715a2",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time of this case>",
+                  "date_done": "<local time of this case>",
+                  "date_started": "<local time of this case>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {
+                    "filename": "tax-2019.pdf",
+                    "mime_type": "application/pdf",
+                    "overrides": {
+                      "asn": 7,
+                      "created": "2020-09-30",
+                      "custom_fields": {
+                        "{custom_field.reference}": "47/113/0815",
+                        "{custom_field.state}": "'{option.done}'"
+                      },
+                      "filename": "tax-2019.pdf",
+                      "owner_id": "{user.admin}",
+                      "remote_ocr": false,
+                      "skip_asn_if_exists": false,
+                      "tag_ids": [
+                        "{tag.inbox}",
+                        "{tag.paid}"
+                      ],
+                      "title": "Tax notice 2019"
+                    }
+                  },
+                  "owner": "{user.admin}",
+                  "related_document_ids": [
+                    "{document.tax}"
+                  ],
+                  "result_data": {
+                    "document_id": "{document.tax}"
+                  },
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "consume_file",
+                  "task_type_display": "<words>",
+                  "trigger_source": "api_upload",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<local time of this case>",
+              "archive_serial_number": 7,
+              "archived_file_name": null,
+              "content": "Tax office Eastmoor\nNotice for the year 2019\nReference 47/113/0815\nRefund: 312.00 EUR",
+              "correspondent": null,
+              "created": "2020-09-30",
+              "created_date": "2020-09-30",
+              "custom_fields": [
+                {
+                  "field": "{custom_field.reference}",
+                  "value": "47/113/0815"
+                },
+                {
+                  "field": "{custom_field.state}",
+                  "value": "'{option.done}'"
+                }
+              ],
+              "deleted_at": null,
+              "document_type": null,
+              "duplicate_documents": [],
+              "id": "{document.tax}",
+              "mime_type": "application/pdf",
+              "modified": "<local time of this case>",
+              "notes": [],
+              "original_file_name": "tax-2019.pdf",
+              "owner": null,
+              "page_count": 1,
+              "permissions": {
+                "change": {
+                  "groups": [],
+                  "users": []
+                },
+                "view": {
+                  "groups": [],
+                  "users": []
+                }
+              },
+              "root_document": null,
+              "storage_path": null,
+              "tags": [
+                "{tag.inbox}",
+                "{tag.paid}"
+              ],
+              "title": "Tax notice 2019",
+              "versions": [
+                {
+                  "added": "<time in UTC of this case>",
+                  "checksum": "e2b052b3ceabbd75f2848d0dd945c45b80d0a9d17bc40b78381fc78de9030fc5",
+                  "id": "{document.tax}",
+                  "is_root": true,
+                  "version_index": null,
+                  "version_label": null
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/document ticket": {
+    "checksum": "42079c170884da0a",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time of this case>",
+                  "date_done": "<local time of this case>",
+                  "date_started": "<local time of this case>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {
+                    "filename": "ticket.csv",
+                    "mime_type": "text/csv",
+                    "overrides": {
+                      "created": "2022-08-14",
+                      "filename": "ticket.csv",
+                      "owner_id": "{user.admin}",
+                      "remote_ocr": false,
+                      "skip_asn_if_exists": false,
+                      "tag_ids": [
+                        "{tag.hotel}",
+                        "{tag.travel}"
+                      ],
+                      "title": "Train to Lake Harrow"
+                    }
+                  },
+                  "owner": "{user.admin}",
+                  "related_document_ids": [
+                    "{document.ticket}"
+                  ],
+                  "result_data": {
+                    "document_id": "{document.ticket}"
+                  },
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "consume_file",
+                  "task_type_display": "<words>",
+                  "trigger_source": "api_upload",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<local time of this case>",
+              "archive_serial_number": null,
+              "archived_file_name": null,
+              "content": "date,from,to,price\n2022-08-14,Eastmoor,Lake Harrow,23.80\n",
+              "correspondent": null,
+              "created": "2022-08-14",
+              "created_date": "2022-08-14",
+              "custom_fields": [],
+              "deleted_at": null,
+              "document_type": null,
+              "duplicate_documents": [],
+              "id": "{document.ticket}",
+              "mime_type": "text/csv",
+              "modified": "<local time of this case>",
+              "notes": [],
+              "original_file_name": "ticket.csv",
+              "owner": "{user.stranger}",
+              "page_count": null,
+              "permissions": {
+                "change": {
+                  "groups": [],
+                  "users": []
+                },
+                "view": {
+                  "groups": [],
+                  "users": []
+                }
+              },
+              "root_document": null,
+              "storage_path": null,
+              "tags": [
+                "{tag.hotel}",
+                "{tag.inbox}",
+                "{tag.travel}"
+              ],
+              "title": "Train to Lake Harrow",
+              "versions": [
+                {
+                  "added": "<time in UTC of this case>",
+                  "checksum": "bf491c0579d8b567baf5e2dfeb758c289e5dd349c8cfb8fc900321da44377198",
+                  "id": "{document.ticket}",
+                  "is_root": true,
+                  "version_index": null,
+                  "version_label": null
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/document type contract": {
+    "checksum": "b4cfc2f9fc984538",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": "{document_type.contract}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Contract",
+              "owner": "{user.admin}",
+              "slug": "contract",
+              "user_can_change": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/document type invoice": {
+    "checksum": "72ac30403ad017eb",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": "{document_type.invoice}",
+              "is_insensitive": true,
+              "match": "invoice total",
+              "matching_algorithm": 2,
+              "name": "Invoice",
+              "owner": "{user.admin}",
+              "slug": "invoice",
+              "user_can_change": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/document type payslip": {
+    "checksum": "4f3b7d0039969ff8",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": "{document_type.payslip}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "payslip",
+              "owner": "{user.admin}",
+              "slug": "payslip",
+              "user_can_change": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/group accounting": {
+    "checksum": "b5036c4a69bc1618",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": "{group.accounting}",
+              "name": "accounting",
+              "permissions": [
+                "add_uisettings",
+                "change_uisettings",
+                "view_correspondent",
+                "view_customfield",
+                "view_document",
+                "view_documenttype",
+                "view_group",
+                "view_logentry",
+                "view_note",
+                "view_paperlesstask",
+                "view_savedview",
+                "view_sharelink",
+                "view_sharelinkbundle",
+                "view_storagepath",
+                "view_tag",
+                "view_uisettings",
+                "view_user"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/group garden": {
+    "checksum": "94ac81bc18e6495e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": "{group.garden}",
+              "name": "garden",
+              "permissions": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/import that fails": {
+    "checksum": "f4f684b264530f64",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "failure"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/limits for documents": {
+    "checksum": "c1bf06d50f9dcb54",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "title": "Rental contract"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "title": "Payslip January 2021"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "original_filename": "recipe.txt"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/limits for other objects": {
+    "checksum": "ecb292b2f15daa5d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "file_version": "archive"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "file_version": "archive"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/mail account": {
+    "checksum": "71567619e2747f62",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account_type": 1,
+              "character_set": "UTF-8",
+              "expiration": null,
+              "id": "{mail_account.box}",
+              "imap_port": 993,
+              "imap_security": 2,
+              "imap_server": "mail.invalid",
+              "is_token": false,
+              "name": "Post box",
+              "owner": "{user.admin}",
+              "password": "**********",
+              "user_can_change": true,
+              "username": "ada"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/mail rule": {
+    "checksum": "48d94ce5fa181c65",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.box}",
+              "action": 3,
+              "action_parameter": "",
+              "assign_correspondent": null,
+              "assign_correspondent_from": 1,
+              "assign_document_type": null,
+              "assign_owner_from_rule": true,
+              "assign_tags": [
+                "{tag.invoice}"
+              ],
+              "assign_title_from": 1,
+              "attachment_type": 1,
+              "consumption_scope": 1,
+              "enabled": false,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": null,
+              "filter_body": null,
+              "filter_from": null,
+              "filter_subject": "invoice",
+              "filter_to": null,
+              "folder": "INBOX",
+              "id": "{mail_rule.invoices}",
+              "maximum_age": 30,
+              "name": "Invoices by mail",
+              "order": 1,
+              "owner": "{user.admin}",
+              "pdf_layout": 0,
+              "stop_processing": false,
+              "user_can_change": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/note of admin": {
+    "checksum": "bbce4e3a0dda7f6a",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": [
+              {
+                "created": "<local time of this case>",
+                "format": "plain",
+                "id": "{note.admin}",
+                "note": "Paid by bank transfer",
+                "user": {
+                  "first_name": "",
+                  "id": "{user.admin}",
+                  "last_name": "",
+                  "username": "admin"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "data/note of editor": {
+    "checksum": "c31fed4f2161bc39",
+    "results": [
+      {
+        "for": [
+          "editor v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": [
+              {
+                "created": "<local time of this case>",
+                "format": "markdown",
+                "id": "{note.editor}",
+                "note": "Ask for a *longer* notice",
+                "user": {
+                  "first_name": "Ada",
+                  "id": "{user.editor}",
+                  "last_name": "Brennan",
+                  "username": "editor"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "data/numbers of the first users": {
+    "checksum": "0fd8633c6ce2d5cf",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[username=admin].username": [
+                "admin"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/ocr template": {
+    "checksum": "d66169eeb1e828d3",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "combine_formats": {},
+              "created": "<local time of this case>",
+              "enabled": false,
+              "id": "{ocr_template.invoice}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 0,
+              "name": "Invoice head",
+              "owner": "{user.admin}",
+              "sample_document": "{document.invoice-march}",
+              "source_height": 842,
+              "source_width": 595,
+              "updated": "<local time of this case>",
+              "user_can_change": true,
+              "zones": [
+                {
+                  "custom_field": "{custom_field.reference}",
+                  "date_format": "",
+                  "height": 30,
+                  "id": "{ocr_zone.number}",
+                  "name": "number",
+                  "ocr_language": "eng",
+                  "order": 0,
+                  "page": 1,
+                  "target": "custom_field",
+                  "transform": "strip",
+                  "validation_regex": "",
+                  "width": 300,
+                  "x": 50,
+                  "y": 90,
+                  "zone_source_height": null,
+                  "zone_source_width": null
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/old offer in the trash": {
+    "checksum": "e2900825c2293a26",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/saved view of open invoices": {
+    "checksum": "ad8698c756a89eb1",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": [
+                "title",
+                "created",
+                "correspondent"
+              ],
+              "display_mode": "table",
+              "filter_rules": [
+                {
+                  "rule_type": 0,
+                  "value": "electricity"
+                },
+                {
+                  "rule_type": 6,
+                  "value": "1"
+                }
+              ],
+              "icon": "receipt",
+              "id": "{saved_view.invoices}",
+              "name": "Open invoices",
+              "owner": "{user.admin}",
+              "page_size": 10,
+              "sort_field": "created",
+              "sort_reverse": true,
+              "user_can_change": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/saved view of the editor": {
+    "checksum": "7023eba7f246a897",
+    "results": [
+      {
+        "for": [
+          "editor v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.editor}",
+              "name": "all contracts",
+              "owner": "{user.editor}",
+              "page_size": null,
+              "sort_field": "title",
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/share link of the editor": {
+    "checksum": "4655a7d9dd77c690",
+    "results": [
+      {
+        "for": [
+          "editor v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "created": "<local time of this case>",
+              "document": "{document.contract}",
+              "document_title": "Rental contract",
+              "expiration": "2099-01-01T05:30:00+05:30",
+              "file_version": "archive",
+              "id": "{share_link.editor}",
+              "slug": "<random name of an address>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/share link that ended": {
+    "checksum": "a044f35c2a3d2472",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "created": "<local time of this case>",
+              "document": "{document.tax}",
+              "document_title": "Tax notice 2019",
+              "expiration": "2020-01-01T05:30:00+05:30",
+              "file_version": "original",
+              "id": "{share_link.ended}",
+              "slug": "<random name of an address>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/share link without an end": {
+    "checksum": "8651c9aeb4577212",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "created": "<local time of this case>",
+              "document": "{document.invoice-march}",
+              "document_title": "Electricity March 2019",
+              "expiration": null,
+              "file_version": "original",
+              "id": "{share_link.open}",
+              "slug": "<random name of an address>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/storage path archive": {
+    "checksum": "60cdb0563990cf82",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": "{storage_path.archive}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Archive by year",
+              "owner": "{user.admin}",
+              "path": "archive/{{ created_year }}/{{ title }}",
+              "slug": "archive-by-year",
+              "user_can_change": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/storage path private": {
+    "checksum": "5a0a72db4c1c7766",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": "{storage_path.private}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Private",
+              "owner": "{user.admin}",
+              "path": "private/{{ title }} by {{ correspondent }}",
+              "slug": "private",
+              "user_can_change": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/tag hotel": {
+    "checksum": "11be2ac8ea8c5961",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "id": "{tag.hotel}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Hotel",
+              "owner": "{user.admin}",
+              "parent": "{tag.travel}",
+              "slug": "hotel",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/tag inbox": {
+    "checksum": "6ad83261d75edf8a",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "id": "{tag.inbox}",
+              "is_inbox_tag": true,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Inbox",
+              "owner": "{user.admin}",
+              "parent": null,
+              "slug": "inbox",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/tag invoice": {
+    "checksum": "da887d1557f8862c",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "id": "{tag.invoice}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "invoice",
+              "matching_algorithm": 1,
+              "name": "Invoice",
+              "owner": "{user.admin}",
+              "parent": null,
+              "slug": "invoice",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/tag paid": {
+    "checksum": "144d90eac06a9ef6",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#33a02c",
+              "id": "{tag.paid}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "paid",
+              "owner": "{user.admin}",
+              "parent": null,
+              "slug": "paid",
+              "text_color": "#ffffff",
+              "user_can_change": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/tag private": {
+    "checksum": "125ff13d9815bc6e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "id": "{tag.private}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "private of the editor",
+              "owner": "{user.editor}",
+              "parent": null,
+              "slug": "private-of-the-editor",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/tag shared": {
+    "checksum": "6e9324b718af9242",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "id": "{tag.shared}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "shared by the editor",
+              "owner": "{user.editor}",
+              "parent": null,
+              "slug": "shared-by-the-editor",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/tag travel": {
+    "checksum": "fe62b0301bd36ecc",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#ffffff",
+              "id": "{tag.travel}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Travel",
+              "owner": "{user.admin}",
+              "parent": null,
+              "slug": "travel",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/tag uebersee": {
+    "checksum": "aaefd4e807b651b4",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "id": "{tag.uebersee}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Übersee",
+              "owner": "{user.admin}",
+              "parent": null,
+              "slug": "ubersee",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/task that somebody has seen": {
+    "checksum": "aafac217072ae0c5",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].acknowledged": [
+                false
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "result": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/token of admin": {
+    "checksum": "943ec0b3b63e3b84",
+    "results": [
+      {
+        "for": [
+          "nobody v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json"
+            },
+            "body": {
+              "token": "<token>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/token of editor": {
+    "checksum": "9b703348844813cb",
+    "results": [
+      {
+        "for": [
+          "nobody v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json"
+            },
+            "body": {
+              "token": "<token>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/token of stranger": {
+    "checksum": "92a68eeb08a0ecfd",
+    "results": [
+      {
+        "for": [
+          "nobody v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json"
+            },
+            "body": {
+              "token": "<token>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/token of viewer": {
+    "checksum": "99b5e747de1d0299",
+    "results": [
+      {
+        "for": [
+          "nobody v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json"
+            },
+            "body": {
+              "token": "<token>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/user editor": {
+    "checksum": "43c66ebeb2808795",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "date_joined": "<local time of this case>",
+              "email": "editor@example.org",
+              "first_name": "Ada",
+              "groups": [
+                "{group.accounting}"
+              ],
+              "id": "{user.editor}",
+              "inherited_permissions": [
+                "auditlog.view_logentry",
+                "auth.view_group",
+                "auth.view_user",
+                "documents.add_uisettings",
+                "documents.change_uisettings",
+                "documents.view_correspondent",
+                "documents.view_customfield",
+                "documents.view_document",
+                "documents.view_documenttype",
+                "documents.view_note",
+                "documents.view_paperlesstask",
+                "documents.view_savedview",
+                "documents.view_sharelink",
+                "documents.view_sharelinkbundle",
+                "documents.view_storagepath",
+                "documents.view_tag",
+                "documents.view_uisettings"
+              ],
+              "is_active": true,
+              "is_mfa_enabled": false,
+              "is_staff": false,
+              "is_superuser": false,
+              "last_name": "Brennan",
+              "password": "**********",
+              "user_permissions": [
+                "add_correspondent",
+                "add_customfield",
+                "add_document",
+                "add_documenttype",
+                "add_note",
+                "add_savedview",
+                "add_sharelink",
+                "add_sharelinkbundle",
+                "add_storagepath",
+                "add_tag",
+                "change_correspondent",
+                "change_customfield",
+                "change_document",
+                "change_documenttype",
+                "change_note",
+                "change_paperlesstask",
+                "change_savedview",
+                "change_sharelink",
+                "change_sharelinkbundle",
+                "change_storagepath",
+                "change_tag",
+                "delete_correspondent",
+                "delete_customfield",
+                "delete_document",
+                "delete_documenttype",
+                "delete_note",
+                "delete_savedview",
+                "delete_sharelink",
+                "delete_sharelinkbundle",
+                "delete_storagepath",
+                "delete_tag"
+              ],
+              "username": "editor"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/user inactive": {
+    "checksum": "e88c0350b5cb5ec4",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "date_joined": "<local time of this case>",
+              "email": "inactive@example.org",
+              "first_name": "Old",
+              "groups": [
+                "{group.accounting}"
+              ],
+              "id": "{user.inactive}",
+              "inherited_permissions": [],
+              "is_active": false,
+              "is_mfa_enabled": false,
+              "is_staff": false,
+              "is_superuser": false,
+              "last_name": "Account",
+              "password": "**********",
+              "user_permissions": [],
+              "username": "inactive"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/user stranger": {
+    "checksum": "cf12eac199bedf2c",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "date_joined": "<local time of this case>",
+              "email": "stranger@example.org",
+              "first_name": "Ines",
+              "groups": [
+                "{group.garden}"
+              ],
+              "id": "{user.stranger}",
+              "inherited_permissions": [],
+              "is_active": true,
+              "is_mfa_enabled": false,
+              "is_staff": false,
+              "is_superuser": false,
+              "last_name": "Falk",
+              "password": "**********",
+              "user_permissions": [],
+              "username": "stranger"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/user viewer": {
+    "checksum": "111801397227a573",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "date_joined": "<local time of this case>",
+              "email": "viewer@example.org",
+              "first_name": "Tom",
+              "groups": [
+                "{group.accounting}"
+              ],
+              "id": "{user.viewer}",
+              "inherited_permissions": [
+                "auditlog.view_logentry",
+                "auth.view_group",
+                "auth.view_user",
+                "documents.add_uisettings",
+                "documents.change_uisettings",
+                "documents.view_correspondent",
+                "documents.view_customfield",
+                "documents.view_document",
+                "documents.view_documenttype",
+                "documents.view_note",
+                "documents.view_paperlesstask",
+                "documents.view_savedview",
+                "documents.view_sharelink",
+                "documents.view_sharelinkbundle",
+                "documents.view_storagepath",
+                "documents.view_tag",
+                "documents.view_uisettings"
+              ],
+              "is_active": true,
+              "is_mfa_enabled": false,
+              "is_staff": false,
+              "is_superuser": false,
+              "last_name": "Marlow",
+              "password": "**********",
+              "user_permissions": [],
+              "username": "viewer"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/workflow": {
+    "checksum": "542f7519cecb344d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "actions": [
+                {
+                  "ai_create_missing": false,
+                  "ai_overwrite_existing": false,
+                  "ai_suggestion_fields": null,
+                  "assign_change_groups": [],
+                  "assign_change_users": [],
+                  "assign_correspondent": "{correspondent.finch}",
+                  "assign_custom_fields": [],
+                  "assign_custom_fields_values": {},
+                  "assign_document_type": null,
+                  "assign_owner": null,
+                  "assign_storage_path": null,
+                  "assign_tags": [
+                    "{tag.paid}"
+                  ],
+                  "assign_title": "{{ original_filename }}",
+                  "assign_view_groups": [],
+                  "assign_view_users": [],
+                  "email": null,
+                  "id": "{workflow_action.rare}",
+                  "passwords": null,
+                  "remove_all_correspondents": false,
+                  "remove_all_custom_fields": false,
+                  "remove_all_document_types": false,
+                  "remove_all_owners": false,
+                  "remove_all_permissions": false,
+                  "remove_all_storage_paths": false,
+                  "remove_all_tags": false,
+                  "remove_change_groups": [],
+                  "remove_change_users": [],
+                  "remove_correspondents": [],
+                  "remove_custom_fields": [],
+                  "remove_document_types": [],
+                  "remove_owners": [],
+                  "remove_storage_paths": [],
+                  "remove_tags": [],
+                  "remove_view_groups": [],
+                  "remove_view_users": [],
+                  "type": 1,
+                  "webhook": null
+                }
+              ],
+              "enabled": true,
+              "id": "{workflow.rare}",
+              "name": "Tag files with a rare name",
+              "order": 3,
+              "triggers": [
+                {
+                  "filter_custom_field_query": null,
+                  "filter_filename": "*rare-name*",
+                  "filter_has_all_tags": [],
+                  "filter_has_any_correspondents": [],
+                  "filter_has_any_document_types": [],
+                  "filter_has_any_storage_paths": [],
+                  "filter_has_correspondent": null,
+                  "filter_has_document_type": null,
+                  "filter_has_not_correspondents": [],
+                  "filter_has_not_document_types": [],
+                  "filter_has_not_storage_paths": [],
+                  "filter_has_not_tags": [],
+                  "filter_has_storage_path": null,
+                  "filter_has_tags": [],
+                  "filter_mailrule": null,
+                  "filter_path": null,
+                  "id": "{workflow_trigger.rare}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 0,
+                  "schedule_date_custom_field": null,
+                  "schedule_date_field": "added",
+                  "schedule_is_recurring": false,
+                  "schedule_offset_days": 0,
+                  "schedule_recurring_interval_days": 1,
+                  "sources": [
+                    2
+                  ],
+                  "type": 1
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data/workflow that is turned off": {
+    "checksum": "d78cde4533d893ba",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "actions": [
+                {
+                  "ai_create_missing": false,
+                  "ai_overwrite_existing": false,
+                  "ai_suggestion_fields": null,
+                  "assign_change_groups": [],
+                  "assign_change_users": [],
+                  "assign_correspondent": null,
+                  "assign_custom_fields": [],
+                  "assign_custom_fields_values": {},
+                  "assign_document_type": null,
+                  "assign_owner": null,
+                  "assign_storage_path": null,
+                  "assign_tags": [
+                    "{tag.travel}"
+                  ],
+                  "assign_title": null,
+                  "assign_view_groups": [],
+                  "assign_view_users": [],
+                  "email": null,
+                  "id": "{workflow_action.paid}",
+                  "passwords": null,
+                  "remove_all_correspondents": false,
+                  "remove_all_custom_fields": false,
+                  "remove_all_document_types": false,
+                  "remove_all_owners": false,
+                  "remove_all_permissions": false,
+                  "remove_all_storage_paths": false,
+                  "remove_all_tags": false,
+                  "remove_change_groups": [],
+                  "remove_change_users": [],
+                  "remove_correspondents": [],
+                  "remove_custom_fields": [],
+                  "remove_document_types": [],
+                  "remove_owners": [],
+                  "remove_storage_paths": [],
+                  "remove_tags": [],
+                  "remove_view_groups": [],
+                  "remove_view_users": [],
+                  "type": 1,
+                  "webhook": null
+                }
+              ],
+              "enabled": false,
+              "id": "{workflow.paid}",
+              "name": "Mark paid documents",
+              "order": 1,
+              "triggers": [
+                {
+                  "filter_custom_field_query": null,
+                  "filter_filename": null,
+                  "filter_has_all_tags": [],
+                  "filter_has_any_correspondents": [],
+                  "filter_has_any_document_types": [],
+                  "filter_has_any_storage_paths": [],
+                  "filter_has_correspondent": null,
+                  "filter_has_document_type": null,
+                  "filter_has_not_correspondents": [],
+                  "filter_has_not_document_types": [],
+                  "filter_has_not_storage_paths": [],
+                  "filter_has_not_tags": [],
+                  "filter_has_storage_path": null,
+                  "filter_has_tags": [
+                    "{tag.paid}"
+                  ],
+                  "filter_mailrule": null,
+                  "filter_path": null,
+                  "id": "{workflow_trigger.paid}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 0,
+                  "schedule_date_custom_field": null,
+                  "schedule_date_field": "added",
+                  "schedule_is_recurring": false,
+                  "schedule_offset_days": 0,
+                  "schedule_recurring_interval_days": 1,
+                  "sources": [
+                    1,
+                    2,
+                    3
+                  ],
+                  "type": 3
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

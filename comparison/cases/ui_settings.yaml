@@ -1,0 +1,14 @@
+# The settings of the web interface for each user (#29, #58).
+
+- case: read
+  as: [admin, editor, viewer, stranger]
+  steps: [GET /api/ui_settings/]
+- case: write
+  version: 10
+  as: editor
+  steps:
+    - {request: POST /api/ui_settings/, json: {settings: {language: de-de, general-settings: {documentListSize: 25}, own_key: [1, null, "x"]}}}
+    - GET /api/ui_settings/
+    - {request: POST /api/ui_settings/, json: {settings: {}}}
+    - GET /api/ui_settings/
+    - {request: POST /api/ui_settings/, json: {}}

@@ -1,0 +1,252 @@
+//! Finds the differences between a recorded answer and a new one, and sorts
+//! out the deliberate ones from `differences.yaml`.
+
+use std::fmt;
+
+use anyhow::{Context, Result, ensure};
+use serde::{Deserialize, Deserializer};
+use serde_json::Value;
+
+use crate::path::{Path, Pattern};
+use crate::rules::Answer;
+
+/// One field that is not the same.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Difference {
+    pub step: String,
+    pub field: Path,
+    /// Nothing means that the field is not there.
+    pub reference: Option<Value>,
+    pub found: Option<Value>,
+}
+
+/// A value in a message. A long one is cut.
+pub(crate) fn show(value: Option<&Value>) -> String {
+    let text = value.map_or_else(|| "nothing".into(), Value::to_string);
+    if text.chars().count() > 300 {
+        return text.chars().take(300).chain("...".chars()).collect();
+    }
+    text
+}
+
+impl fmt::Display for Difference {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self {
+            step,
+            field,
+            reference,
+            found,
+        } = self;
+        write!(
+            formatter,
+            "{step}: the field {field} is {} in the reference and {} here",
+            show(reference.as_ref()),
+            show(found.as_ref())
+        )
+    }
+}
+
+pub fn differences(step: &str, reference: &Answer, found: &Answer) -> Result<Vec<Difference>> {
+    let mut all = Vec::new();
+    let values = (
+        serde_json::to_value(reference)?,
+        serde_json::to_value(found)?,
+    );
+    compare(
+        step,
+        &Path::default(),
+        Some(&values.0),
+        Some(&values.1),
+        &mut all,
+    );
+    Ok(all)
+}
+
+pub(crate) fn compare(
+    step: &str,
+    path: &Path,
+    reference: Option<&Value>,
+    found: Option<&Value>,
+    all: &mut Vec<Difference>,
+) {
+    match (reference, found) {
+        (Some(Value::Object(reference)), Some(Value::Object(found))) => {
+            for (key, value) in reference {
+                compare(step, &path.key(key), Some(value), found.get(key), all);
+            }
+            for (key, value) in found
+                .iter()
+                .filter(|(key, _)| !reference.contains_key(*key))
+            {
+                compare(step, &path.key(key), None, Some(value), all);
+            }
+        }
+        (Some(Value::Array(reference)), Some(Value::Array(found))) => {
+            for index in 0..reference.len().max(found.len()) {
+                compare(
+                    step,
+                    &path.index(index),
+                    reference.get(index),
+                    found.get(index),
+                    all,
+                );
+            }
+        }
+        (reference, found) if reference == found => {}
+        (reference, found) => all.push(Difference {
+            step: step.into(),
+            field: path.clone(),
+            reference: reference.cloned(),
+            found: found.cloned(),
+        }),
+    }
+}
+
+/// A difference that somebody decided.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Deliberate {
+    /// The name of a case. `*` stands for any text.
+    pub case: String,
+    /// The field, for example `status` or `body.results[].name`.
+    pub field: String,
+    /// The value in the reference. Without it, the field is not there.
+    #[serde(default, deserialize_with = "also_null")]
+    pub reference: Option<Value>,
+    #[serde(default, deserialize_with = "also_null")]
+    pub depaper: Option<Value>,
+    /// The issue with the decision.
+    pub issue: u32,
+    pub reason: String,
+}
+
+/// `null` is a value here. It is not the same as a field that is not there.
+fn also_null<'de, D: Deserializer<'de>>(value: D) -> Result<Option<Value>, D::Error> {
+    Value::deserialize(value).map(Some)
+}
+
+pub struct DeliberateList(Vec<(Deliberate, Pattern)>);
+
+impl DeliberateList {
+    pub fn read(text: &str) -> Result<Self> {
+        let entries: Vec<Deliberate> = serde_saphyr::from_str(text).context("differences.yaml")?;
+        let entries = entries.into_iter().map(|entry| {
+            ensure!(
+                !entry.reason.trim().is_empty(),
+                "the difference in {} has no reason",
+                entry.case
+            );
+            let pattern = entry.field.parse().map_err(anyhow::Error::msg)?;
+            Ok((entry, pattern))
+        });
+        Ok(Self(entries.collect::<Result<_>>()?))
+    }
+
+    pub fn entries(&self) -> impl Iterator<Item = &Deliberate> {
+        self.0.iter().map(|(entry, _)| entry)
+    }
+
+    /// The position of the entry that allows the difference. It must name both
+    /// values, so that another change of the same field is still found.
+    pub fn find(&self, case: &str, difference: &Difference) -> Option<usize> {
+        self.0.iter().position(|(entry, field)| {
+            fits(&entry.case, case)
+                && field.matches(&difference.field)
+                && entry.reference == difference.reference
+                && entry.depaper == difference.found
+        })
+    }
+}
+
+/// Whether the pattern describes the text. `*` stands for any text.
+pub fn fits(pattern: &str, text: &str) -> bool {
+    match pattern.split_once('*') {
+        None => pattern == text,
+        Some((start, rest)) => text.strip_prefix(start).is_some_and(|text| {
+            let ends = text
+                .char_indices()
+                .map(|(position, _)| position)
+                .chain([text.len()]);
+            ends.into_iter()
+                .any(|position| fits(rest, &text[position..]))
+        }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn answer(body: Value) -> Answer {
+        Answer {
+            status: 200,
+            headers: [].into(),
+            body,
+        }
+    }
+
+    #[test]
+    fn each_different_field_is_named() {
+        let reference = answer(json!({"results": [{"id": 1, "name": "a"}], "count": 1}));
+        let found = answer(json!({"results": [{"id": 1, "title": "a"}], "count": 1.0}));
+        let all = differences("GET /api/tags/", &reference, &found).unwrap();
+        let fields: Vec<_> = all
+            .iter()
+            .map(|difference| difference.field.to_string())
+            .collect();
+        assert_eq!(
+            fields,
+            [
+                "body.count",
+                "body.results[0].name",
+                "body.results[0].title"
+            ]
+        );
+        assert_eq!(all[1].found, None);
+        assert!(
+            all[1]
+                .to_string()
+                .contains("\"a\" in the reference and nothing here")
+        );
+    }
+
+    #[test]
+    fn a_deliberate_difference_is_for_one_pair_of_values() {
+        let list = "- {case: auth/*, field: status, reference: 403, depaper: 401, issue: 24, reason: one rule}";
+        let list = DeliberateList::read(list).unwrap();
+        let mut difference = Difference {
+            step: "GET /api/tags/".into(),
+            field: Path::default().key("status"),
+            reference: Some(403.into()),
+            found: Some(401.into()),
+        };
+        assert_eq!(list.find("auth/none", &difference), Some(0));
+        assert_eq!(list.find("tags/none", &difference), None);
+        difference.found = Some(500.into());
+        assert_eq!(list.find("auth/none", &difference), None);
+    }
+
+    #[test]
+    fn null_is_not_a_field_that_is_missing() {
+        let read = |text: &str| DeliberateList::read(text).unwrap();
+        let missing = read("- {case: a, field: x, reference: 1, issue: 1, reason: r}");
+        let null = read("- {case: a, field: x, reference: 1, depaper: null, issue: 1, reason: r}");
+        let mut difference = Difference {
+            step: String::new(),
+            field: Path::default().key("x"),
+            reference: Some(1.into()),
+            found: None,
+        };
+        assert!(missing.find("a", &difference).is_some() && null.find("a", &difference).is_none());
+        difference.found = Some(Value::Null);
+        assert!(missing.find("a", &difference).is_none() && null.find("a", &difference).is_some());
+    }
+
+    #[test]
+    fn a_star_stands_for_any_text() {
+        assert!(fits("tags/*", "tags/list") && fits("*", "x") && fits("a*c*e", "abcde"));
+        assert!(!fits("tags/*", "users/list") && !fits("a*c", "ab"));
+    }
+}

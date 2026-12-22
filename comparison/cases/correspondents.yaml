@@ -1,0 +1,113 @@
+# The contract that tags, correspondents, document types and storage paths
+# share, and the fields of this kind of object.
+
+- case: list
+  as: [admin, editor, viewer, stranger]
+  steps: [GET /api/correspondents/]
+- case: full permissions
+  as: [admin, editor, viewer]
+  steps: [GET /api/correspondents/?full_perms=true, "GET /api/correspondents/{correspondent.energy}/?full_perms=1"]
+- case: order
+  version: 10
+  only: ["results[].name"]
+  each:
+    - GET /api/correspondents/
+    - GET /api/correspondents/?ordering=name
+    - GET /api/correspondents/?ordering=-name
+    - GET /api/correspondents/?ordering=document_count
+    - GET /api/correspondents/?ordering=-document_count
+    - GET /api/correspondents/?ordering=matching_algorithm
+    - GET /api/correspondents/?ordering=-match
+    - GET /api/correspondents/?ordering=nonsense
+- case: filter
+  version: 10
+  only: [count, "results[].name"]
+  each:
+    - GET /api/correspondents/
+    - GET /api/correspondents/?name__icontains=e
+    - GET /api/correspondents/?name__istartswith=e
+    - GET /api/correspondents/?name__iendswith=e
+    - GET /api/correspondents/?name__iexact=e
+    - GET /api/correspondents/?name__icontains=IN
+    - GET /api/correspondents/?name__istartswith=STADT
+    - GET /api/correspondents/?name__istartswith=p
+    - GET /api/correspondents/?name__iendswith=E
+    - GET /api/correspondents/?name__iexact=employer
+    - GET /api/correspondents/?name__icontains=ü
+    - GET /api/correspondents/?name=Employer
+    - GET /api/correspondents/?id={correspondent.energy}
+    - GET /api/correspondents/?id__in={correspondent.energy},{correspondent.employer}
+    - GET /api/correspondents/?id__in=a
+    - GET /api/correspondents/?id=a
+- case: one object
+  as: [admin, editor, viewer, stranger]
+  each: ["GET /api/correspondents/{correspondent.energy}/", "GET /api/correspondents/{correspondent.employer}/"]
+- case: options
+  version: 10
+  steps: [{request: OPTIONS /api/correspondents/, only: ["actions.POST.name.type", "actions.POST.name.required", "actions.POST.name.max_length"]}]
+- case: create, change and delete
+  steps:
+    - request: POST /api/correspondents/
+      json: {name: Ünï & Söhne/GmbH, match: one two, matching_algorithm: 2, is_insensitive: false}
+      name: correspondent.new
+    - GET /api/correspondents/{correspondent.new}/
+    - {request: "PATCH /api/correspondents/{correspondent.new}/", json: {name: Another name}}
+    - {request: "PUT /api/correspondents/{correspondent.new}/", json: {name: Only a name}}
+    - {request: "PUT /api/correspondents/{correspondent.new}/", json: {match: no name}}
+    - DELETE /api/correspondents/{correspondent.new}/
+    - GET /api/correspondents/{correspondent.new}/
+    - DELETE /api/correspondents/{correspondent.new}/
+- case: values that are refused
+  version: 10
+  each:
+    - {request: POST /api/correspondents/, json: {}}
+    - {request: POST /api/correspondents/, json: {name: ""}}
+    - {request: POST /api/correspondents/, json: {name: null}}
+    - {request: POST /api/correspondents/, json: {name: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx}}
+    - {request: POST /api/correspondents/, json: {name: new, match: null}}
+    - {request: POST /api/correspondents/, json: {name: new, matching_algorithm: 9}}
+    - {request: POST /api/correspondents/, json: {name: new, match: "[", matching_algorithm: 4}}
+    - {request: POST /api/correspondents/, json: {name: new, owner: 4711}}
+    - {request: POST /api/correspondents/, json: {name: new, is_insensitive: maybe}}
+- case: same name twice
+  version: 10
+  steps:
+    - {request: POST /api/correspondents/, json: {name: Twice}, name: correspondent.first}
+    - {request: POST /api/correspondents/, json: {name: Twice}}
+    - {request: POST /api/correspondents/, json: {name: Twice, owner: null}, name: correspondent.second}
+    - {request: POST /api/correspondents/, json: {name: Twice, owner: "{user.editor}"}, name: correspondent.third}
+    - DELETE /api/correspondents/{correspondent.first}/
+    - DELETE /api/correspondents/{correspondent.second}/
+    - DELETE /api/correspondents/{correspondent.third}/
+- case: owner and shared access
+  as: editor
+  version: 10
+  steps:
+    - {request: POST /api/correspondents/, json: {name: Mine}, name: correspondent.mine}
+    - {request: "GET /api/correspondents/{correspondent.mine}/", as: viewer}
+    - {request: "PATCH /api/correspondents/{correspondent.mine}/", json: {set_permissions: {view: {users: ["{user.viewer}"]}}}}
+    - {request: "GET /api/correspondents/{correspondent.mine}/", as: viewer}
+    - {request: "GET /api/correspondents/{correspondent.mine}/?full_perms=true"}
+    - {request: "PATCH /api/correspondents/{correspondent.mine}/", as: viewer, json: {name: Yours}}
+    - {request: "PATCH /api/correspondents/{correspondent.mine}/", json: {set_permissions: {change: {users: ["{user.admin}"], groups: ["{group.garden}"]}}}}
+    - {request: "GET /api/correspondents/{correspondent.mine}/?full_perms=true"}
+    - {request: "PATCH /api/correspondents/{correspondent.mine}/", json: {set_permissions: {read: {users: []}}}}
+    - {request: "PATCH /api/correspondents/{correspondent.mine}/", json: {set_permissions: {view: {users: [4711]}}}}
+    - {request: "PATCH /api/correspondents/{correspondent.mine}/", json: {set_permissions: {view: {users: ["{user.viewer}", "{user.viewer}"]}}}}
+    - {request: "PATCH /api/correspondents/{correspondent.mine}/", json: {set_permissions: null}}
+    - {request: "PATCH /api/correspondents/{correspondent.mine}/", json: {owner: null}}
+    - {request: "GET /api/correspondents/{correspondent.mine}/", as: viewer}
+    - DELETE /api/correspondents/{correspondent.mine}/
+- case: permission to change and delete
+  as: [viewer, stranger]
+  version: 10
+  steps:
+    - {request: "PATCH /api/correspondents/{correspondent.energy}/", json: {name: No}}
+    - DELETE /api/correspondents/{correspondent.energy}/
+- case: last correspondence
+  as: [admin, viewer]
+  version: 10
+  each:
+    - GET /api/correspondents/
+    - GET /api/correspondents/?last_correspondence=true
+    - {request: "GET /api/correspondents/?last_correspondence=true&ordering=-last_correspondence", only: ["results[].name"]}

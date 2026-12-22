@@ -1,0 +1,83 @@
+# Background tasks in the forms of both API versions (#40, #110, #111).
+
+- case: list
+  as: [admin, editor, viewer]
+  steps: [GET /api/tasks/?page_size=3]
+- case: one task
+  as: [admin, viewer, stranger]
+  steps: ["GET /api/tasks/?task_id={task.contract}"]
+- case: filter
+  version: 10
+  only: [count, "results[].input_data"]
+  each:
+    - GET /api/tasks/
+    - GET /api/tasks/?ordering=date_created
+    - GET /api/tasks/?ordering=-date_created
+    - GET /api/tasks/?status=success
+    - GET /api/tasks/?task_id={task.contract}
+    - GET /api/tasks/?status=failure
+    - GET /api/tasks/?status=failure&status=pending
+    - GET /api/tasks/?status=nonsense
+    - GET /api/tasks/?task_type=consume_file
+    - GET /api/tasks/?task_type=sanity_check
+    - GET /api/tasks/?trigger_source=api_upload
+    - GET /api/tasks/?trigger_source=manual
+    - GET /api/tasks/?trigger_source=scheduled
+    - GET /api/tasks/?acknowledged=false
+    - GET /api/tasks/?acknowledged=true
+    - GET /api/tasks/?is_complete=true
+    - GET /api/tasks/?is_complete=false
+    - GET /api/tasks/?owner={user.admin}
+    - GET /api/tasks/?owner={user.editor}
+    - GET /api/tasks/?name=INVOICE
+    - GET /api/tasks/?result={document.contract}
+    - GET /api/tasks/?result=nonsense
+    - GET /api/tasks/?date_created_after={date_created.contract}
+    - GET /api/tasks/?date_created_before={date_created.contract}
+- case: filter of version 9
+  version: 9
+  only: ["[].task_file_name", "[].status"]
+  each:
+    - GET /api/tasks/
+    - GET /api/tasks/?status=success
+    - GET /api/tasks/?status=failure
+    - GET /api/tasks/?status=SUCCESS
+    - GET /api/tasks/?acknowledged=false
+    - GET /api/tasks/?acknowledged=true
+    - GET /api/tasks/?task_name=consume_file
+    - GET /api/tasks/?task_name=check_sanity
+    - GET /api/tasks/?type=manual_task
+    - GET /api/tasks/?type=auto_task
+- case: numbers
+  as: [admin, viewer, stranger]
+  version: 10
+  each: [GET /api/tasks/active/, GET /api/tasks/status_counts/, GET /api/tasks/summary/, GET /api/tasks/summary/?days=1, GET /api/tasks/summary/?days=x, GET /api/tasks/4711/]
+- case: import that fails
+  version: 10
+  steps:
+    - {request: POST /api/documents/post_document/, multipart: {document: "@damaged"}, name: {task.failed: $}}
+    - request: GET /api/tasks/?task_id={task.failed}
+      until: {"results[0].status": [success, failure]}
+      name: {task_number.failed: "results[0].id"}
+    - GET /api/tasks/{task_number.failed}/
+    - {request: POST /api/tasks/acknowledge/, json: {tasks: ["{task_number.failed}"]}}
+    - {request: "GET /api/tasks/{task_number.failed}/", only: [acknowledged]}
+    - {request: POST /api/tasks/acknowledge/, as: viewer, json: {tasks: ["{task_number.failed}"]}}
+    - {request: POST /api/tasks/acknowledge/, json: {tasks: [4711]}}
+    - {request: POST /api/tasks/acknowledge/, json: {}}
+- case: import that fails in version 9
+  version: 9
+  steps:
+    - {request: POST /api/documents/post_document/, multipart: {document: "@contract", archive_serial_number: "101"}, name: {task.failed: $}}
+    - request: GET /api/tasks/?task_id={task.failed}
+      until: {"[0].status": [SUCCESS, FAILURE]}
+- case: start by hand
+  version: 10
+  steps:
+    - {request: POST /api/tasks/run/, json: {task_type: sanity_check}, name: {task.check: task_id}}
+    - request: GET /api/tasks/?task_id={task.check}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status", "results[].task_type", "results[].trigger_source", "results[].owner"]
+    - {request: POST /api/tasks/run/, json: {task_type: consume_file}}
+    - {request: POST /api/tasks/run/, json: {task_type: nonsense}}
+    - {request: POST /api/tasks/run/, as: viewer, json: {task_type: sanity_check}}

@@ -1,0 +1,616 @@
+{
+  "ocr_templates/create, change and delete": {
+    "checksum": "9bab4d428363cd95",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "combine_formats": {},
+              "created": "<local time of this case>",
+              "enabled": false,
+              "id": "{ocr_template.new}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "New template",
+              "owner": "{user.admin}",
+              "sample_document": null,
+              "source_height": 100,
+              "source_width": 100,
+              "updated": "<local time of this case>",
+              "user_can_change": true,
+              "zones": []
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Invoice head",
+                "New template"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "New template",
+                "Invoice head"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "name": "Renamed"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "enabled": false,
+              "name": "Replaced",
+              "source_height": 60,
+              "source_width": 50
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "name": [
+                "<text>"
+              ],
+              "source_height": [
+                "<text>"
+              ],
+              "source_width": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "zones": {
+                "0": {
+                  "height": [
+                    "<text>"
+                  ],
+                  "target": [
+                    "<text>"
+                  ],
+                  "width": [
+                    "<text>"
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "ocr_templates/lists": {
+    "checksum": "327f16789639e992",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": [
+                "{ocr_template.invoice}"
+              ],
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "combine_formats": {},
+                  "created": "<local time>",
+                  "enabled": false,
+                  "id": "{ocr_template.invoice}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 0,
+                  "name": "Invoice head",
+                  "owner": "{user.admin}",
+                  "sample_document": "{document.invoice-march}",
+                  "source_height": 842,
+                  "source_width": 595,
+                  "updated": "<local time>",
+                  "user_can_change": true,
+                  "zones": [
+                    {
+                      "custom_field": "{custom_field.reference}",
+                      "date_format": "",
+                      "height": 30,
+                      "id": "{ocr_zone.number}",
+                      "name": "number",
+                      "ocr_language": "eng",
+                      "order": 0,
+                      "page": 1,
+                      "target": "custom_field",
+                      "transform": "strip",
+                      "validation_regex": "",
+                      "width": 300,
+                      "x": 50,
+                      "y": 90,
+                      "zone_source_height": null,
+                      "zone_source_width": null
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v9",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "combine_formats": {},
+                  "created": "<local time>",
+                  "enabled": false,
+                  "id": "{ocr_template.invoice}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 0,
+                  "name": "Invoice head",
+                  "owner": "{user.admin}",
+                  "sample_document": "{document.invoice-march}",
+                  "source_height": 842,
+                  "source_width": 595,
+                  "updated": "<local time>",
+                  "user_can_change": true,
+                  "zones": [
+                    {
+                      "custom_field": "{custom_field.reference}",
+                      "date_format": "",
+                      "height": 30,
+                      "id": "{ocr_zone.number}",
+                      "name": "number",
+                      "ocr_language": "eng",
+                      "order": 0,
+                      "page": 1,
+                      "target": "custom_field",
+                      "transform": "strip",
+                      "validation_regex": "",
+                      "width": 300,
+                      "x": 50,
+                      "y": 90,
+                      "zone_source_height": null,
+                      "zone_source_width": null
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "ocr_templates/one template: GET /api/ocr_templates/4711/": {
+    "checksum": "5186725315ecea66",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "ocr_templates/one template: GET /api/ocr_templates/{ocr_template.invoice}/": {
+    "checksum": "c95c2941eac36ae9",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "combine_formats": {},
+              "created": "<local time>",
+              "enabled": false,
+              "id": "{ocr_template.invoice}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 0,
+              "name": "Invoice head",
+              "owner": "{user.admin}",
+              "sample_document": "{document.invoice-march}",
+              "source_height": 842,
+              "source_width": 595,
+              "updated": "<local time>",
+              "user_can_change": true,
+              "zones": [
+                {
+                  "custom_field": "{custom_field.reference}",
+                  "date_format": "",
+                  "height": 30,
+                  "id": "{ocr_zone.number}",
+                  "name": "number",
+                  "ocr_language": "eng",
+                  "order": 0,
+                  "page": 1,
+                  "target": "custom_field",
+                  "transform": "strip",
+                  "validation_regex": "",
+                  "width": 300,
+                  "x": 50,
+                  "y": 90,
+                  "zone_source_height": null,
+                  "zone_source_width": null
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "ocr_templates/preview: GET /api/ocr_templates/document-page-image/4711/1/": {
+    "checksum": "49634d57a229074d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "ocr_templates/preview: GET /api/ocr_templates/document-page-image/{document.invoice-march}/1/": {
+    "checksum": "fe6a82275ab969bf",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "image/jpeg",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "file": "<JPEG picture>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "ocr_templates/preview: GET /api/ocr_templates/document-page-image/{document.invoice-march}/9/": {
+    "checksum": "f16d400686eda44c",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "ocr_templates/preview: POST /api/ocr_templates/test-zone/ {\"document\":4711,\"zone\":{\"height\":10,\"width\":10,\"x\":1,\"y\":1}}": {
+    "checksum": "ed1144c579686e7b",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "ocr_templates/preview: POST /api/ocr_templates/test-zone/ {}": {
+    "checksum": "b88ed9fde3d17872",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document": [
+                "<text>"
+              ],
+              "zone": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "ocr_templates/run: POST /api/documents/4711/run-zone-ocr/ {}": {
+    "checksum": "461df5b3a698cb82",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "ocr_templates/run: POST /api/documents/run_zone_ocr/ {\"documents\":[4711]}": {
+    "checksum": "b25a05b4e611611c",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "documents": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "ocr_templates/run: POST /api/documents/{document.manual}/run-zone-ocr/ {}": {
+    "checksum": "3641477de6d0c273",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "reason": "no_template",
+              "result": "skipped"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

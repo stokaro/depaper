@@ -1,0 +1,1007 @@
+{
+  "documents-upload/file versions": {
+    "checksum": "70e5a9aadecc4843",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time of this case>",
+                  "date_done": "<local time of this case>",
+                  "date_started": "<local time of this case>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {
+                    "filename": "upload.txt",
+                    "mime_type": "text/plain",
+                    "overrides": {
+                      "filename": "upload.txt",
+                      "owner_id": "{user.admin}",
+                      "remote_ocr": false,
+                      "skip_asn_if_exists": false
+                    }
+                  },
+                  "owner": "{user.admin}",
+                  "related_document_ids": [
+                    "{document.upload}"
+                  ],
+                  "result_data": {
+                    "document_id": "{document.upload}"
+                  },
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "consume_file",
+                  "task_type_display": "<words>",
+                  "trigger_source": "api_upload",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time of this case>",
+                  "date_done": "<local time of this case>",
+                  "date_started": "<local time of this case>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {
+                    "filename": "contract-signed.pdf",
+                    "mime_type": "application/pdf",
+                    "overrides": {
+                      "actor_id": "{user.admin}",
+                      "owner_id": "{user.admin}",
+                      "remote_ocr": false,
+                      "skip_asn_if_exists": false,
+                      "version_label": "signed"
+                    }
+                  },
+                  "owner": "{user.admin}",
+                  "related_document_ids": [
+                    "{document.version}"
+                  ],
+                  "result_data": {
+                    "document_id": "{document.version}"
+                  },
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "consume_file",
+                  "task_type_display": "<words>",
+                  "trigger_source": "web_ui",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<local time of this case>",
+              "archive_serial_number": null,
+              "archived_file_name": null,
+              "content": "Rental contract, signed copy\nStorage room number 14",
+              "correspondent": null,
+              "created": "<today>",
+              "created_date": "<today>",
+              "custom_fields": [],
+              "deleted_at": null,
+              "document_type": null,
+              "duplicate_documents": [],
+              "id": "{document.upload}",
+              "is_shared_by_requester": false,
+              "mime_type": "text/plain",
+              "modified": "<local time of this case>",
+              "notes": [],
+              "original_file_name": "upload.txt",
+              "owner": "{user.admin}",
+              "page_count": 1,
+              "root_document": null,
+              "storage_path": null,
+              "tags": [
+                "{tag.inbox}"
+              ],
+              "title": "upload",
+              "user_can_change": true,
+              "versions": [
+                {
+                  "added": "<time in UTC of this case>",
+                  "checksum": "bda89bae8f4f5d91917d8898b50ba8b43a8c6d1d5ce8bfdef518477ae9530b02",
+                  "id": "{document.version}",
+                  "is_root": false,
+                  "version_index": 1,
+                  "version_label": "signed"
+                },
+                {
+                  "added": "<time in UTC of this case>",
+                  "checksum": "1345c62e9324514ef6bc31af99003b0dd575751d136ad6f63062bb75ba0b7ac1",
+                  "id": "{document.upload}",
+                  "is_root": true,
+                  "version_index": null,
+                  "version_label": null
+                }
+              ]
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "root_id": "{document.upload}"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-disposition": "attachment; filename=\"<today> upload.pdf\"; filename*=utf-8''<today>%20upload.pdf",
+              "content-type": "application/pdf",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "file": "PDF 671 bytes, bda89bae8f4f5d91917d8898b50ba8b43a8c6d1d5ce8bfdef518477ae9530b02"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-disposition": "attachment; filename=\"<today> upload.txt\"; filename*=utf-8''<today>%20upload.txt",
+              "content-type": "text/plain; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "A note for the test of an upload.\nThe number is 4711.\n"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<time in UTC of this case>",
+              "checksum": "bda89bae8f4f5d91917d8898b50ba8b43a8c6d1d5ce8bfdef518477ae9530b02",
+              "id": "{document.version}",
+              "is_root": false,
+              "version_index": 1,
+              "version_label": "renamed"
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "text/html; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<page>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "current_version_id": "{document.upload}",
+              "result": "OK"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.upload}"
+              ],
+              "result": "OK"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-upload/same file twice": {
+    "checksum": "12735f480dc67930",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time of this case>",
+                  "date_done": "<local time of this case>",
+                  "date_started": "<local time of this case>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {
+                    "filename": "recipe.txt",
+                    "mime_type": "text/plain",
+                    "overrides": {
+                      "filename": "recipe.txt",
+                      "owner_id": "{user.admin}",
+                      "remote_ocr": false,
+                      "skip_asn_if_exists": false
+                    }
+                  },
+                  "owner": "{user.admin}",
+                  "related_document_ids": [
+                    "{document.upload}"
+                  ],
+                  "result_data": {
+                    "document_id": "{document.upload}"
+                  },
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "consume_file",
+                  "task_type_display": "<words>",
+                  "trigger_source": "api_upload",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "duplicate_documents": [
+                {
+                  "deleted_at": null,
+                  "id": "{document.copy}",
+                  "title": "Cake for the party"
+                },
+                {
+                  "deleted_at": null,
+                  "id": "{document.recipe}",
+                  "title": "Apple cake"
+                }
+              ]
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.upload}"
+              ],
+              "result": "OK"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-upload/values that are refused: POST /api/documents/post_document/ {\"archive_serial_number\":\"-1\",\"document\":\"@upload\"}": {
+    "checksum": "c717bd898a03d361",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "archive_serial_number": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-upload/values that are refused: POST /api/documents/post_document/ {\"correspondent\":\"4711\",\"document\":\"@upload\"}": {
+    "checksum": "422c94991ab7ab8f",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "correspondent": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-upload/values that are refused: POST /api/documents/post_document/ {\"created\":\"garbage\",\"document\":\"@upload\"}": {
+    "checksum": "f81ae6958c03cad9",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "created": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-upload/values that are refused: POST /api/documents/post_document/ {\"custom_fields\":\"[4711]\",\"document\":\"@upload\"}": {
+    "checksum": "61db91bdf753a3c9",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "custom_fields": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-upload/values that are refused: POST /api/documents/post_document/ {\"custom_fields\":\"{\",\"document\":\"@upload\"}": {
+    "checksum": "b94f05ebd9c69876",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "custom_fields": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-upload/values that are refused: POST /api/documents/post_document/ {\"document\":\"@empty\"}": {
+    "checksum": "48f91560844203c4",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-upload/values that are refused: POST /api/documents/post_document/ {\"document\":\"@unknown-type\"}": {
+    "checksum": "466f246091a09ab9",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-upload/values that are refused: POST /api/documents/post_document/ {\"document\":\"@upload\",\"document_type\":\"abc\"}": {
+    "checksum": "27e007677a7cb06e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document_type": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-upload/values that are refused: POST /api/documents/post_document/ {\"document\":\"@upload\",\"storage_path\":\"4711\"}": {
+    "checksum": "f333d280bfb93674",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "storage_path": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-upload/values that are refused: POST /api/documents/post_document/ {\"document\":\"@upload\",\"tags\":\"4711\"}": {
+    "checksum": "a173ae888ac088fb",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "tags": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-upload/values that are refused: POST /api/documents/post_document/ {\"title\":\"no file\"}": {
+    "checksum": "08106cefb9c44c75",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-upload/values that are refused: POST /api/documents/post_document/ {\"title\":\"no form\"}": {
+    "checksum": "f687ffa099912c1b",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 415,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-upload/with metadata": {
+    "checksum": "d80ecc921c5662c3",
+    "results": [
+      {
+        "for": [
+          "editor v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time of this case>",
+                  "date_done": "<local time of this case>",
+                  "date_started": "<local time of this case>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {
+                    "filename": "upload.txt",
+                    "mime_type": "text/plain",
+                    "overrides": {
+                      "asn": 900,
+                      "correspondent_id": "{correspondent.finch}",
+                      "created": "2019-05-07",
+                      "custom_fields": {
+                        "{custom_field.pages}": 42,
+                        "{custom_field.reference}": null
+                      },
+                      "document_type_id": "{document_type.contract}",
+                      "filename": "upload.txt",
+                      "owner_id": "{user.editor}",
+                      "remote_ocr": false,
+                      "skip_asn_if_exists": false,
+                      "storage_path_id": "{storage_path.archive}",
+                      "tag_ids": [
+                        "{tag.paid}",
+                        "{tag.travel}"
+                      ],
+                      "title": "A new title"
+                    }
+                  },
+                  "owner": "{user.editor}",
+                  "related_document_ids": [
+                    "{document.upload}"
+                  ],
+                  "result_data": {
+                    "document_id": "{document.upload}"
+                  },
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "consume_file",
+                  "task_type_display": "<words>",
+                  "trigger_source": "web_ui",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<local time of this case>",
+              "archive_serial_number": 900,
+              "archived_file_name": null,
+              "content": "A note for the test of an upload.\nThe number is 4711.\n",
+              "correspondent": "{correspondent.finch}",
+              "created": "2019-05-07",
+              "created_date": "2019-05-07",
+              "custom_fields": [
+                {
+                  "field": "{custom_field.reference}",
+                  "value": null
+                },
+                {
+                  "field": "{custom_field.pages}",
+                  "value": 42
+                }
+              ],
+              "deleted_at": null,
+              "document_type": "{document_type.contract}",
+              "duplicate_documents": [],
+              "id": "{document.upload}",
+              "is_shared_by_requester": false,
+              "mime_type": "text/plain",
+              "modified": "<local time of this case>",
+              "notes": [],
+              "original_file_name": "upload.txt",
+              "owner": "{user.editor}",
+              "page_count": null,
+              "root_document": null,
+              "storage_path": "{storage_path.archive}",
+              "tags": [
+                "{tag.paid}",
+                "{tag.travel}"
+              ],
+              "title": "A new title",
+              "user_can_change": true,
+              "versions": [
+                {
+                  "added": "<time in UTC of this case>",
+                  "checksum": "1345c62e9324514ef6bc31af99003b0dd575751d136ad6f63062bb75ba0b7ac1",
+                  "id": "{document.upload}",
+                  "is_root": true,
+                  "version_index": null,
+                  "version_label": null
+                }
+              ]
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.upload}"
+              ],
+              "result": "OK"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-upload/without metadata": {
+    "checksum": "8df2a8230bfda179",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time of this case>",
+                  "date_done": "<local time of this case>",
+                  "date_started": "<local time of this case>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {
+                    "filename": "upload.txt",
+                    "mime_type": "text/plain",
+                    "overrides": {
+                      "filename": "upload.txt",
+                      "owner_id": "{user.admin}",
+                      "remote_ocr": false,
+                      "skip_asn_if_exists": false
+                    }
+                  },
+                  "owner": "{user.admin}",
+                  "related_document_ids": [
+                    "{document.upload}"
+                  ],
+                  "result_data": {
+                    "document_id": "{document.upload}"
+                  },
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "consume_file",
+                  "task_type_display": "<words>",
+                  "trigger_source": "api_upload",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "archived_file_name": null,
+              "content": "A note for the test of an upload.\nThe number is 4711.\n",
+              "correspondent": null,
+              "mime_type": "text/plain",
+              "original_file_name": "upload.txt",
+              "owner": "{user.admin}",
+              "page_count": null,
+              "tags": [
+                "{tag.inbox}"
+              ],
+              "title": "upload"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.upload}"
+              ],
+              "result": "OK"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,39 @@
+# Saved views (#101).
+
+- case: list
+  as: [admin, editor, viewer, stranger]
+  steps: [GET /api/saved_views/]
+- case: full permissions
+  as: [admin, editor]
+  version: 10
+  steps: [GET /api/saved_views/?full_perms=true, "GET /api/saved_views/{saved_view.editor}/?full_perms=true"]
+- case: one view
+  as: [admin, viewer, stranger]
+  each: ["GET /api/saved_views/{saved_view.editor}/", "GET /api/saved_views/{saved_view.invoices}/"]
+- case: order
+  version: 10
+  only: ["results[].name"]
+  each: [GET /api/saved_views/, GET /api/saved_views/?ordering=name, GET /api/saved_views/?ordering=-name]
+- case: create, change and delete
+  steps:
+    - request: POST /api/saved_views/
+      json: {name: New view, sort_field: added, sort_reverse: true, filter_rules: [{rule_type: 3, value: "{correspondent.energy}"}], page_size: 50, display_mode: smallCards, display_fields: [title, tag]}
+      name: saved_view.new
+    - {request: "PATCH /api/saved_views/{saved_view.new}/", json: {name: Renamed, filter_rules: [{rule_type: 0, value: x}, {rule_type: 1, value: null}]}}
+    - {request: "PUT /api/saved_views/{saved_view.new}/", json: {name: Replaced, sort_field: title, sort_reverse: false, filter_rules: []}}
+    - DELETE /api/saved_views/{saved_view.new}/
+    - GET /api/saved_views/{saved_view.new}/
+- case: values that are refused
+  version: 10
+  each:
+    - {request: POST /api/saved_views/, json: {}}
+    - {request: POST /api/saved_views/, json: {name: x, filter_rules: [{rule_type: 99, value: x}]}}
+    - {request: POST /api/saved_views/, json: {name: x, filter_rules: [], display_mode: list}}
+    - {request: POST /api/saved_views/, json: {name: x, filter_rules: [], icon: dragon}}
+    - {request: POST /api/saved_views/, json: {name: x, filter_rules: [], display_fields: [nonsense]}}
+- case: rights to change
+  version: 10
+  as: [viewer, stranger]
+  steps:
+    - {request: "PATCH /api/saved_views/{saved_view.editor}/", json: {name: No}}
+    - DELETE /api/saved_views/{saved_view.editor}/

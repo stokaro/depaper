@@ -1,0 +1,2101 @@
+{
+  "document_types/create, change and delete": {
+    "checksum": "67239d8a49d5464c",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": "{document_type.new}",
+              "is_insensitive": false,
+              "match": "one two",
+              "matching_algorithm": 2,
+              "name": "Ünï & Söhne/GmbH",
+              "owner": "{user.admin}",
+              "slug": "uni-sohnegmbh",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document_count": 0,
+              "id": "{document_type.new}",
+              "is_insensitive": false,
+              "match": "one two",
+              "matching_algorithm": 2,
+              "name": "Ünï & Söhne/GmbH",
+              "owner": "{user.admin}",
+              "slug": "uni-sohnegmbh",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document_count": 0,
+              "id": "{document_type.new}",
+              "is_insensitive": false,
+              "match": "one two",
+              "matching_algorithm": 2,
+              "name": "Another name",
+              "owner": "{user.admin}",
+              "slug": "another-name",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document_count": 0,
+              "id": "{document_type.new}",
+              "is_insensitive": false,
+              "match": "one two",
+              "matching_algorithm": 2,
+              "name": "Only a name",
+              "owner": null,
+              "slug": "only-a-name",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "name": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/filter: GET /api/document_types/": {
+    "checksum": "97278f770fe459b6",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 3,
+              "results[].name": [
+                "Contract",
+                "Invoice",
+                "payslip"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/filter: GET /api/document_types/?id=a": {
+    "checksum": "66807065a9855098",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/filter: GET /api/document_types/?id={document_type.invoice}": {
+    "checksum": "d3a35c0e0fae69d0",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].name": [
+                "Invoice"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/filter: GET /api/document_types/?id__in=a": {
+    "checksum": "0af32d69eefc81c3",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id__in": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/filter: GET /api/document_types/?id__in={document_type.invoice},{document_type.payslip}": {
+    "checksum": "2be44f68f6c78853",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 2,
+              "results[].name": [
+                "Invoice",
+                "payslip"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/filter: GET /api/document_types/?name=Invoice": {
+    "checksum": "65647ed0c6e007f8",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 3,
+              "results[].name": [
+                "Contract",
+                "Invoice",
+                "payslip"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/filter: GET /api/document_types/?name__icontains=IN": {
+    "checksum": "a1e8b8f6345204f9",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].name": [
+                "Invoice"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/filter: GET /api/document_types/?name__icontains=i": {
+    "checksum": "5409920986186f47",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 2,
+              "results[].name": [
+                "Invoice",
+                "payslip"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/filter: GET /api/document_types/?name__icontains=ü": {
+    "checksum": "8d29c5724fb61694",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "results[].name": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/filter: GET /api/document_types/?name__iendswith=E": {
+    "checksum": "2387ca185e477ae2",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].name": [
+                "Invoice"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/filter: GET /api/document_types/?name__iendswith=i": {
+    "checksum": "9ab040eed22ddbb0",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "results[].name": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/filter: GET /api/document_types/?name__iexact=i": {
+    "checksum": "0e6933c55fecb1f7",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "results[].name": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/filter: GET /api/document_types/?name__iexact=invoice": {
+    "checksum": "0864ee0f82fa49d2",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].name": [
+                "Invoice"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/filter: GET /api/document_types/?name__istartswith=i": {
+    "checksum": "36050c74013f7827",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].name": [
+                "Invoice"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/filter: GET /api/document_types/?name__istartswith=p": {
+    "checksum": "be3be706b3cc6e81",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].name": [
+                "payslip"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/full permissions": {
+    "checksum": "c0a5720e502f7884",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": [
+                "{document_type.contract}",
+                "{document_type.invoice}",
+                "{document_type.payslip}"
+              ],
+              "count": 3,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "document_count": 1,
+                  "id": "{document_type.contract}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Contract",
+                  "owner": "{user.admin}",
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [],
+                      "users": []
+                    }
+                  },
+                  "slug": "contract"
+                },
+                {
+                  "document_count": 2,
+                  "id": "{document_type.invoice}",
+                  "is_insensitive": true,
+                  "match": "invoice total",
+                  "matching_algorithm": 2,
+                  "name": "Invoice",
+                  "owner": "{user.admin}",
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [],
+                      "users": []
+                    }
+                  },
+                  "slug": "invoice"
+                },
+                {
+                  "document_count": 1,
+                  "id": "{document_type.payslip}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "payslip",
+                  "owner": "{user.admin}",
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [],
+                      "users": []
+                    }
+                  },
+                  "slug": "payslip"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document_count": 2,
+              "id": "{document_type.invoice}",
+              "is_insensitive": true,
+              "match": "invoice total",
+              "matching_algorithm": 2,
+              "name": "Invoice",
+              "owner": "{user.admin}",
+              "permissions": {
+                "change": {
+                  "groups": [],
+                  "users": []
+                },
+                "view": {
+                  "groups": [],
+                  "users": []
+                }
+              },
+              "slug": "invoice"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "editor v9",
+          "viewer v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": [],
+              "count": 0,
+              "next": null,
+              "previous": null,
+              "results": []
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 3,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "document_count": 1,
+                  "id": "{document_type.contract}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Contract",
+                  "owner": "{user.admin}",
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [],
+                      "users": []
+                    }
+                  },
+                  "slug": "contract"
+                },
+                {
+                  "document_count": 2,
+                  "id": "{document_type.invoice}",
+                  "is_insensitive": true,
+                  "match": "invoice total",
+                  "matching_algorithm": 2,
+                  "name": "Invoice",
+                  "owner": "{user.admin}",
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [],
+                      "users": []
+                    }
+                  },
+                  "slug": "invoice"
+                },
+                {
+                  "document_count": 1,
+                  "id": "{document_type.payslip}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "payslip",
+                  "owner": "{user.admin}",
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [],
+                      "users": []
+                    }
+                  },
+                  "slug": "payslip"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document_count": 2,
+              "id": "{document_type.invoice}",
+              "is_insensitive": true,
+              "match": "invoice total",
+              "matching_algorithm": 2,
+              "name": "Invoice",
+              "owner": "{user.admin}",
+              "permissions": {
+                "change": {
+                  "groups": [],
+                  "users": []
+                },
+                "view": {
+                  "groups": [],
+                  "users": []
+                }
+              },
+              "slug": "invoice"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "editor v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "next": null,
+              "previous": null,
+              "results": []
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/list": {
+    "checksum": "e9382bf489c7f655",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": [
+                "{document_type.contract}",
+                "{document_type.invoice}",
+                "{document_type.payslip}"
+              ],
+              "count": 3,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "document_count": 1,
+                  "id": "{document_type.contract}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Contract",
+                  "owner": "{user.admin}",
+                  "slug": "contract",
+                  "user_can_change": true
+                },
+                {
+                  "document_count": 2,
+                  "id": "{document_type.invoice}",
+                  "is_insensitive": true,
+                  "match": "invoice total",
+                  "matching_algorithm": 2,
+                  "name": "Invoice",
+                  "owner": "{user.admin}",
+                  "slug": "invoice",
+                  "user_can_change": true
+                },
+                {
+                  "document_count": 1,
+                  "id": "{document_type.payslip}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "payslip",
+                  "owner": "{user.admin}",
+                  "slug": "payslip",
+                  "user_can_change": true
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "editor v9",
+          "viewer v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": [],
+              "count": 0,
+              "next": null,
+              "previous": null,
+              "results": []
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v9",
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 3,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "document_count": 1,
+                  "id": "{document_type.contract}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Contract",
+                  "owner": "{user.admin}",
+                  "slug": "contract",
+                  "user_can_change": true
+                },
+                {
+                  "document_count": 2,
+                  "id": "{document_type.invoice}",
+                  "is_insensitive": true,
+                  "match": "invoice total",
+                  "matching_algorithm": 2,
+                  "name": "Invoice",
+                  "owner": "{user.admin}",
+                  "slug": "invoice",
+                  "user_can_change": true
+                },
+                {
+                  "document_count": 1,
+                  "id": "{document_type.payslip}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "payslip",
+                  "owner": "{user.admin}",
+                  "slug": "payslip",
+                  "user_can_change": true
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "editor v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "next": null,
+              "previous": null,
+              "results": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/one object: GET /api/document_types/{document_type.invoice}/": {
+    "checksum": "08351abb8a571783",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document_count": 2,
+              "id": "{document_type.invoice}",
+              "is_insensitive": true,
+              "match": "invoice total",
+              "matching_algorithm": 2,
+              "name": "Invoice",
+              "owner": "{user.admin}",
+              "slug": "invoice",
+              "user_can_change": true
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "editor v9",
+          "viewer v9",
+          "editor v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v9",
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/one object: GET /api/document_types/{document_type.payslip}/": {
+    "checksum": "549945a5b683ac66",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document_count": 1,
+              "id": "{document_type.payslip}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "payslip",
+              "owner": "{user.admin}",
+              "slug": "payslip",
+              "user_can_change": true
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "editor v9",
+          "viewer v9",
+          "editor v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v9",
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/options": {
+    "checksum": "f5f92996c554637d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "actions.POST.name.max_length": 128,
+              "actions.POST.name.required": true,
+              "actions.POST.name.type": "string"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/order: GET /api/document_types/": {
+    "checksum": "8998e30563ce91c8",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Contract",
+                "Invoice",
+                "payslip"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/order: GET /api/document_types/?ordering=-document_count": {
+    "checksum": "442ec24b707e5f6f",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Invoice",
+                "Contract",
+                "payslip"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/order: GET /api/document_types/?ordering=-match": {
+    "checksum": "977b195694db9041",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Invoice",
+                "Contract",
+                "payslip"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/order: GET /api/document_types/?ordering=-name": {
+    "checksum": "50041004efd48229",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "payslip",
+                "Invoice",
+                "Contract"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/order: GET /api/document_types/?ordering=document_count": {
+    "checksum": "d25476e44d6bca10",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Contract",
+                "payslip",
+                "Invoice"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/order: GET /api/document_types/?ordering=matching_algorithm": {
+    "checksum": "775a5bd6c960a999",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Contract",
+                "payslip",
+                "Invoice"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/order: GET /api/document_types/?ordering=name": {
+    "checksum": "feb2d68f288aa28c",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Contract",
+                "Invoice",
+                "payslip"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/order: GET /api/document_types/?ordering=nonsense": {
+    "checksum": "264d4abd71a61f09",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Contract",
+                "Invoice",
+                "payslip"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/owner and shared access": {
+    "checksum": "803b624337eb607f",
+    "results": [
+      {
+        "for": [
+          "editor v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": "{document_type.mine}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Mine",
+              "owner": "{user.editor}",
+              "slug": "mine",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document_count": 0,
+              "id": "{document_type.mine}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Mine",
+              "owner": "{user.editor}",
+              "slug": "mine",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document_count": 0,
+              "id": "{document_type.mine}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Mine",
+              "owner": "{user.editor}",
+              "slug": "mine",
+              "user_can_change": false
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document_count": 0,
+              "id": "{document_type.mine}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Mine",
+              "owner": "{user.editor}",
+              "permissions": {
+                "change": {
+                  "groups": [],
+                  "users": []
+                },
+                "view": {
+                  "groups": [],
+                  "users": [
+                    "{user.viewer}"
+                  ]
+                }
+              },
+              "slug": "mine"
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document_count": 0,
+              "id": "{document_type.mine}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Mine",
+              "owner": "{user.editor}",
+              "slug": "mine",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document_count": 0,
+              "id": "{document_type.mine}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Mine",
+              "owner": "{user.editor}",
+              "permissions": {
+                "change": {
+                  "groups": [
+                    "{group.garden}"
+                  ],
+                  "users": [
+                    "{user.admin}"
+                  ]
+                },
+                "view": {
+                  "groups": [
+                    "{group.garden}"
+                  ],
+                  "users": [
+                    "{user.admin}",
+                    "{user.viewer}"
+                  ]
+                }
+              },
+              "slug": "mine"
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "set_permissions": {
+                "read": "<text>"
+              }
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "set_permissions": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "set_permissions": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "set_permissions": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document_count": 0,
+              "id": "{document_type.mine}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Mine",
+              "owner": null,
+              "slug": "mine",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document_count": 0,
+              "id": "{document_type.mine}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Mine",
+              "owner": null,
+              "slug": "mine",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/permission to change and delete": {
+    "checksum": "f0fa3dc26786fbd0",
+    "results": [
+      {
+        "for": [
+          "viewer v10",
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/same name twice": {
+    "checksum": "f712ce7d662fd497",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": "{document_type.first}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Twice",
+              "owner": "{user.admin}",
+              "slug": "twice",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "error": "<text>"
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": "{document_type.second}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Twice",
+              "owner": null,
+              "slug": "twice",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": "{document_type.third}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Twice",
+              "owner": "{user.editor}",
+              "slug": "twice",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/values that are refused: POST /api/document_types/ {\"is_insensitive\":\"maybe\",\"name\":\"new\"}": {
+    "checksum": "a4a52cf93de7c8c2",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "is_insensitive": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/values that are refused: POST /api/document_types/ {\"match\":\"[\",\"matching_algorithm\":4,\"name\":\"new\"}": {
+    "checksum": "e6573c4113a294d0",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "match": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/values that are refused: POST /api/document_types/ {\"match\":null,\"name\":\"new\"}": {
+    "checksum": "6a40ab34fb3b57e2",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "match": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/values that are refused: POST /api/document_types/ {\"matching_algorithm\":9,\"name\":\"new\"}": {
+    "checksum": "1c7ab01f345c428d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "matching_algorithm": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/values that are refused: POST /api/document_types/ {\"name\":\"\"}": {
+    "checksum": "dc88f8a2de109317",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "name": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/values that are refused: POST /api/document_types/ {\"name\":\"new\",\"owner\":4711}": {
+    "checksum": "91a6aba85b1755af",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "owner": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/values that are refused: POST /api/document_types/ {\"name\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…": {
+    "checksum": "86e05383d7d72239",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "name": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/values that are refused: POST /api/document_types/ {\"name\":null}": {
+    "checksum": "a700b599d811dfc2",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "name": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_types/values that are refused: POST /api/document_types/ {}": {
+    "checksum": "179bcb985d0ab264",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "name": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

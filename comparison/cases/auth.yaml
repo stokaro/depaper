@@ -1,0 +1,104 @@
+# Who may use the API, and how a client proves who it is (#24, #28).
+
+- case: without a credential
+  as: nobody
+  each:
+    - GET /api/documents/
+    - GET /api/tags/{tag.invoice}/
+    - POST /api/tags/
+    - GET /api/ui_settings/
+    - GET /api/documents/{document.invoice-march}/download/
+    - GET /api/documents/{document.invoice-march}/thumb/
+- case: methods
+  as: nobody
+  version: 10
+  only: [count]
+  each:
+    - {request: GET /api/documents/, headers: {Authorization: "Basic {basic.viewer}"}}
+    - {request: GET /api/documents/, headers: {Authorization: "Token {token.viewer}"}}
+    - {request: GET /api/documents/, headers: {Authorization: Basic YWRtaW46d3Jvbmc=}}
+    - {request: GET /api/documents/, headers: {Authorization: Basic}}
+    - {request: GET /api/documents/, headers: {Authorization: "Basic !!!"}}
+    - {request: GET /api/documents/, headers: {Authorization: Token 0000000000000000000000000000000000000000}}
+    - {request: GET /api/documents/, headers: {Authorization: Token}}
+    - {request: GET /api/documents/, headers: {Authorization: Token a b}}
+    - {request: GET /api/documents/, headers: {Authorization: "Bearer {token.viewer}"}}
+    - {request: GET /api/documents/, headers: {Authorization: "Basic {basic.inactive}"}}
+- case: token
+  as: nobody
+  version: 10
+  steps:
+    - {request: POST /api/token/, form: {username: viewer, password: "{password.viewer}"}}
+    - {request: POST /api/token/, multipart: {username: viewer, password: "{password.viewer}"}}
+    - {request: POST /api/token/, json: {username: viewer, password: wrong}}
+    - {request: POST /api/token/, json: {username: inactive, password: "{password.inactive}"}}
+    - {request: POST /api/token/, json: {username: viewer}}
+    - {request: POST /api/token/, json: {}}
+    - {request: GET /api/token/}
+- case: session
+  as: nobody
+  version: 10
+  steps:
+    - sign_in: editor
+    - {request: GET /api/documents/, headers: {Cookie: "{cookie.editor}"}, only: [count]}
+    - {request: POST /api/correspondents/, headers: {Cookie: "{cookie.editor}"}, json: {name: Without a token}}
+    - {request: POST /api/correspondents/, headers: {Cookie: "{cookie.editor}", X-CSRFToken: wrong}, json: {name: Wrong token}}
+    - {request: POST /api/correspondents/, headers: {Cookie: "{cookie.editor}", X-CSRFToken: "{csrf.editor}", Origin: "http://evil.test"}, json: {name: Foreign page}}
+    - request: POST /api/correspondents/
+      headers: {Cookie: "{cookie.editor}", X-CSRFToken: "{csrf.editor}"}
+      json: {name: From a session}
+      name: correspondent.session
+    - {request: "DELETE /api/correspondents/{correspondent.session}/", headers: {Cookie: "{cookie.editor}", X-CSRFToken: "{csrf.editor}"}}
+    # The first kind of credential decides.
+    - {request: GET /api/documents/, headers: {Cookie: "{cookie.editor}", Authorization: Token 00}}
+    - {request: GET /accounts/logout/, headers: {Cookie: "{cookie.editor}"}}
+    - {request: GET /api/documents/, headers: {Cookie: "{cookie.editor}"}}
+- case: pages without a session
+  as: nobody
+  version: 10
+  each: [GET /, GET /documents, GET /accounts/login/?next=/documents, GET /api/auth/login/]
+- case: permissions on lists
+  as: [admin, editor, viewer, stranger]
+  version: 10
+  only: [count]
+  each:
+    - GET /api/documents/
+    - GET /api/tags/
+    - GET /api/correspondents/
+    - GET /api/document_types/
+    - GET /api/storage_paths/
+    - GET /api/custom_fields/
+    - GET /api/saved_views/
+    - GET /api/share_links/
+    - GET /api/share_link_bundles/
+    - GET /api/users/
+    - GET /api/groups/
+    - GET /api/tasks/
+    - GET /api/trash/
+    - GET /api/mail_accounts/
+    - GET /api/mail_rules/
+    - GET /api/processed_mail/
+    - GET /api/workflows/
+    - GET /api/workflow_triggers/
+    - GET /api/workflow_actions/
+    - GET /api/ocr_templates/
+    - {request: GET /api/config/, only: ["[].output_type"]}
+    - {request: GET /api/logs/, only: ["[0]"]}
+    - {request: GET /api/status/, only: [pngx_version]}
+    - {request: GET /api/statistics/, only: [documents_total]}
+    - {request: GET /api/profile/, only: [email]}
+    - {request: GET /api/ui_settings/, only: [user.username]}
+- case: permission to add
+  as: [viewer, stranger]
+  version: 10
+  each:
+    - {request: POST /api/tags/, json: {name: Not allowed}}
+    - {request: POST /api/correspondents/, json: {name: Not allowed}}
+    - {request: POST /api/document_types/, json: {name: Not allowed}}
+    - {request: POST /api/storage_paths/, json: {name: Not allowed, path: x}}
+    - {request: POST /api/custom_fields/, json: {name: Not allowed, data_type: string}}
+    - {request: POST /api/users/, json: {username: not-allowed}}
+    - {request: POST /api/groups/, json: {name: Not allowed, permissions: []}}
+    - {request: POST /api/workflows/, json: {name: Not allowed, triggers: [], actions: []}}
+    - {request: POST /api/mail_accounts/, json: {name: Not allowed}}
+    - {request: POST /api/documents/post_document/, multipart: {document: "@upload"}}

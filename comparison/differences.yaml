@@ -1,0 +1,9 @@
+# Where Depaper differs from the reference on purpose. Each entry names both
+# values, the issue with the decision and a reason for readers of the migration
+# guide. docs/comparison.md explains the fields.
+
+- case: tasks/*
+  field: body.**.traceback
+  reference: <error trace>
+  issue: 110
+  reason: A failed task has no error trace, because a trace shows the inside of the program.

@@ -1,0 +1,294 @@
+# The documents and queries of the search part (#47). The suite makes the
+# documents from these words. The same file always gives the same documents.
+
+documents: 600
+
+# Common words come first. The later a word stands here, the rarer it is.
+words: [
+  payment, service, letter, contract, month, office, account, number, garden, delivery,
+  meeting, customer, repair, water, house, report, order, price, school, window,
+  payments, services, letters, contracts, months, offices, accounts, orders, repairs, reports,
+  kitchen, insurance, project, paper, travel, member, train, energy, doctor, library,
+  heating, workshop, electricity, vehicle, bicycle, holiday, furniture, machine, printer, battery,
+  apartment, neighbor, landlord, deposit, warranty, reminder, discount, refund, balance, transfer,
+  café, façade, résumé, Müller, Zürich, Übersee, señor, crème, naïve, Ångström,
+  running, runs, runner, organization, organizations, organize, universities, university, copies, copy,
+  bakery, orchard, lantern, compass, harbor, meadow, quarry, pigeon, walnut, copper,
+  telescope, umbrella, violin, marble, ladder, saddle, cabinet, blanket, kettle, pepper,
+  glacier, lighthouse, submarine, trombone, porcelain, tapestry, sundial, gondola, chandelier, almanac,
+]
+
+# Some sentences come back in many documents.
+sentences:
+  - Please send your answer within two weeks.
+  - The terms and conditions apply.
+  - Thank you for your order.
+  - The annual statement is enclosed.
+  - Our office is closed on public holidays.
+
+# Every fourth document has a sentence about one of these topics. The query for
+# similar documents needs words that only a few documents have.
+topics:
+  - [sourdough, rye, oven, yeast, flour, crust]
+  - [saxophone, melody, rehearsal, concert, chorus, tempo]
+  - [greenhouse, tomato, seedling, compost, trellis, mulch]
+  - [sailing, anchor, rudder, mast, regatta, buoy]
+  - [pottery, glaze, kiln, clay, vase, wheel]
+  - [astronomy, comet, orbit, eclipse, nebula, meteor]
+  - [beekeeping, honey, hive, swarm, nectar, wax]
+  - [chess, bishop, rook, opening, endgame, tournament]
+  - [plumbing, valve, faucet, gasket, drain, boiler]
+  - [photography, shutter, tripod, lens, exposure, darkroom]
+
+correspondents: [Alder Bank, Birch Insurance, Cedar School, Dogwood Garden Center, Elm Street Clinic, Fir Tree Travel]
+document_types: [Invoice, Contract, Letter, Statement]
+storage_paths: [Household, Work]
+tags: [paid, open, important, archive, tax, family]
+# The words of the notes that every eighth document has.
+notes: [callback, urgent, checked, forwarded, signed]
+
+# Documents with words that no other document has. The clear cases are about
+# them.
+more:
+  zebra-title: {title: Zebra, content: This page is about an animal.}
+  zebra-text: {title: Animals, content: This page is about a zebra.}
+  falcon-and-heron: {title: Birds one, content: A falcon and a heron live near the lake.}
+  falcon-only: {title: Birds two, content: A falcon and a crow live near the lake.}
+  rare-word: {title: Notes one, content: The word quokka is here with twelve other words in one line.}
+  common-word: {title: Notes two, content: The word wombat is here with twelve other words in one line.}
+  common-word-2: {title: Notes three, content: The word wombat is here with twelve other words in one line.}
+  common-word-3: {title: Notes four, content: The word wombat is here with twelve other words in one line.}
+  short-text: {title: Size one, content: A lynx.}
+  long-text:
+    title: Size two
+    content: >-
+      A lynx. This text goes on for a long time and says nothing new. It has many words, and none of them
+      is a second match. The reader learns that a longer text with one match is worth less than a short
+      one with the same match, because the match is a smaller part of it. That is all there is to say.
+  twin-1: {title: Twin, content: A narwhal swims here.}
+  twin-2: {title: Twin, content: A narwhal swims here.}
+  tokyo: {title: 報告書, content: 東京都の報告書です。}
+  number-one: {title: Order ORD-2003, content: The order ORD-2003 has the number A-1312/99.}
+
+queries:
+  # The set is the same, and the first ten and the first result agree as #47
+  # says. Each query needs more than ten results.
+  order:
+    - query=payment
+    - query=service
+    - query=letter
+    - query=garden
+    - query=insurance
+    - query=kitchen
+    - query=heating
+    - query=electricity
+    - query=landlord
+    - query=reminder
+    - query=refund
+    - query=cafe
+    - query=Müller
+    - query=muller
+    - query=zurich
+    - query=resume
+    - query=running
+    - query=organization
+    - query=university
+    - query=copy
+    - query=bakery
+    - query=harbor
+    - query=copper
+    - query=telescope
+    - query=kettle
+    - query=glacier
+    - query=lighthouse
+    - query=almanac
+    - query=payment service
+    - query=payment letter contract
+    - query=garden water
+    - query=office meeting
+    - query=customer repair
+    - query=insurance account
+    - query=house window
+    - query=school report
+    - query=travel train
+    - query=doctor library
+    - query=energy project
+    - query=machine printer
+    - query=battery OR bicycle
+    - query=walnut OR pigeon OR quarry
+    - query=glacier OR payment
+    - query=violin OR marble OR ladder
+    - query=heating OR electricity OR energy
+    - query=(garden OR meadow) water
+    - query=house AND (kitchen OR window)
+    - query=landlord deposit OR refund
+    - query=payment NOT service
+    - query=letter NOT (contract OR account)
+    - query=garden ANDNOT water
+    - query=payment ANDMAYBE glacier
+    - query=letter ANDMAYBE Zürich
+    - query=garden ANDMAYBE orchard
+    - query=payment REQUIRE garden
+    - query=house REQUIRE kitchen
+    - query="terms and conditions"
+    - query="annual statement"
+    - query="public holidays"
+    - query="your order"
+    - query="statement enclosed"~3
+    - query="terms conditions"~2
+    - query=thank order
+    - query=payment^3 garden
+    - query=garden^5 OR payment
+    - query=title:payment
+    - query=title:garden
+    - query=title:(letter OR contract)
+    - query=content:insurance
+    - query=content:lantern
+    - query=title:service OR content:compass
+    - query=organi*
+    - query=light*
+    - query=*house
+    - query=un*
+    - query=c?pper
+    - query=repair*
+    - query=type:invoice payment
+    - query=type:contract insurance
+    - query=correspondent:alder letter
+    - query=correspondent:birch payment
+    - query=tag:paid garden
+    - query=tag:important,open
+    - query=tag:(tax OR family) letter
+    - query=alder
+    - query=dogwood
+    - query=clinic
+    - query=statement
+    - query=invoice
+    - query=birch
+    - text=payment
+    - text=garden water
+    - text=lantern
+    - text=ment
+    - text=hous
+    - text=cafe
+    - text=office account
+    - title_search=payment
+    - title_search=garden
+    - title_search=lette
+    - title_search=serv
+  # Only the set is compared.
+  set:
+    - query=nothingofthiskind
+    - query=narwhal
+    - query=household
+    - query=trombone chandelier
+    - query=title:glacier
+    - query=title:payment title:garden
+    - query="glacier payment"
+    - query=notes:callback
+    - query=notes.note:signed
+    - query=notes.user:admin
+    - query=custom_fields:cellar
+    - query=custom_fields.name:room
+    - query=custom_fields.value:attic
+    - query=custom_fields.name:"Contract Number"
+    - query=custom_fields.name:"Number Contract"
+    - query=custom_fields.name:contract
+    - query=custom_fields.name:"Contract Number" custom_fields.value:cellar
+    - query=custom_fields:K-12
+    - query=path:household
+    - query=storage_path:work type:letter
+    - query=original_filename:zebra
+    - query=ORD-2003
+    - query=2003
+    - query=A-1312/99
+    - query=東京
+    - query=報告
+    - query=大阪
+    - query=asn:*
+    - query=asn:1012
+    - query=asn:[1010 to 1030]
+    - query=asn:{1010 to 1030}
+    - query=asn:{1010 to 1030]
+    - query=asn:[1010 to 1030}
+    - query=asn:[1030 to 1010]
+    - query=num_notes:1
+    - query=num_notes:[1 to]
+    - query=tag:*
+    - query=NOT tag:*
+    - query=correspondent:*
+    - query=*
+    - query=payment or garden
+    - query=unknown:garden
+    - query=[kl]ettle
+    - query=[!kl]arden
+    - query=[!g]arden
+    - query=*:*
+    # The operators && and ||.
+    - query=garden %26%26 water
+    - query=garden %7C%7C trombone
+    # Names of fields are in lower case, and there is no space after the colon.
+    - query=Title:garden
+    - "query=title: garden"
+    # Nobody can search for owners.
+    - query=owner:admin
+    # The checksum of the document `zebra-title`.
+    - query=checksum:6371404505d563ffe6b7b86c5ae9e20c0e9856db44ce16afc3bcc4341c7e1076
+    - query=checksum:63714045
+    - query=checksum:63714045*
+    - query=(garden
+    - query=garden AND
+    - query=,.
+    - text=NOT garden
+    - text=fox*
+    - text=ORD-2003
+    - text=1312
+    - text=order 131
+    - text=京都
+    - title_search=zebra
+    - title_search=animal
+  # The dates of the documents decide, not the answer of the reference, see
+  # #134.
+  dates:
+    - {ask: "query=created:2005", from: 2005-01-01, to: 2005-12-31}
+    - {ask: "query=created:2005-03", from: 2005-03-01, to: 2005-03-31}
+    - {ask: "query=created:200811", from: 2008-11-01, to: 2008-11-30}
+    - {ask: "query=created:2012/02", from: 2012-02-01, to: 2012-02-29}
+    - {ask: "query=created:2005.03", from: 2005-03-01, to: 2005-03-31}
+    - {ask: "query=created:[2005 to 2009]", from: 2005-01-01, to: 2009-12-31}
+    - {ask: "query=created:{2005 to 2009}", from: 2005-01-01, to: 2009-12-31}
+    - {ask: "query=created:[2020 to]", from: 2020-01-01, to: 2999-12-31}
+    - {ask: "query=created:[to 2002-06-30]", from: 0001-01-01, to: 2002-06-30}
+    - {ask: "query=created:[2010-05 to 2008-02]", from: 2008-02-01, to: 2010-05-31}
+    - {ask: "query=created:[20150115 to 2015-09-20]", from: 2015-01-15, to: 2015-09-20}
+    - {ask: "query=created:tomorrow", from: 2999-12-31, to: 2999-12-31}
+    # All documents were added and changed today.
+    - {ask: "query=added:today", from: 0001-01-01, to: 2999-12-31}
+    - {ask: "query=added:yesterday", from: 2999-12-31, to: 2999-12-31}
+    - {ask: "query=added:2005", from: 2999-12-31, to: 2999-12-31}
+    - {ask: "query=added:[2005 to]", from: 0001-01-01, to: 2999-12-31}
+    - {ask: "query=added:[-1 day to now]", from: 0001-01-01, to: 2999-12-31}
+    - {ask: "query=modified:today", from: 0001-01-01, to: 2999-12-31}
+    - {ask: "query=modified:[to 2005]", from: 2999-12-31, to: 2999-12-31}
+  # The same order, except among equal values of the field.
+  sorted:
+    - {ask: query=payment&ordering=created, by: created}
+    - {ask: query=payment&ordering=-created, by: created}
+    - {ask: query=garden&ordering=title, by: title}
+    - {ask: query=garden&ordering=-title, by: title}
+    - {ask: query=letter&ordering=archive_serial_number, by: archive_serial_number}
+    - {ask: query=letter&ordering=-archive_serial_number, by: archive_serial_number}
+    - {ask: query=service&ordering=correspondent__name, by: correspondent}
+    - {ask: query=service&ordering=-document_type__name, by: document_type}
+    - {ask: query=house&ordering=num_notes, by: notes}
+    - {ask: query=house&ordering=-num_notes, by: notes}
+    - {ask: text=water&ordering=-created, by: created}
+    - {ask: title_search=garden&ordering=created, by: created}
+  # The first document must come before the second one.
+  clear:
+    - {ask: query=zebra, first: zebra-title, second: zebra-text}
+    - {ask: text=zebra, first: zebra-title, second: zebra-text}
+    - {ask: query=falcon OR heron, first: falcon-and-heron, second: falcon-only}
+    - {ask: query=quokka OR wombat, first: rare-word, second: common-word}
+    - {ask: query=lynx, first: short-text, second: long-text}
+  # At least five of the first ten agree.
+  similar: ["0000", "0044", "0088", "0132", "0216", "0300", "0404", "0408", "0512", "0596"]

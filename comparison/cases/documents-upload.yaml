@@ -1,0 +1,84 @@
+# Uploads (#35) and what becomes of them (#39). Each case that imports a file
+# removes it again, also from the trash.
+
+- case: without metadata
+  version: 10
+  steps:
+    - {request: POST /api/documents/post_document/, multipart: {document: "@upload"}, name: {task.upload: $}}
+    - request: GET /api/tasks/?task_id={task.upload}
+      until: {"results[0].status": [success, failure]}
+      name: {document.upload: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.upload}/", only: [title, content, tags, owner, correspondent, original_file_name, archived_file_name, mime_type, page_count]}
+    - DELETE /api/documents/{document.upload}/
+    - {request: POST /api/trash/, json: {documents: ["{document.upload}"], action: empty}}
+- case: with metadata
+  version: 10
+  as: editor
+  steps:
+    - request: POST /api/documents/post_document/
+      multipart:
+        document: "@upload"
+        title: A new title
+        created: "2019-05-06T23:00:00Z"
+        correspondent: "{correspondent.finch}"
+        document_type: "{document_type.contract}"
+        storage_path: "{storage_path.archive}"
+        tags: ["{tag.paid}", "{tag.travel}"]
+        archive_serial_number: "900"
+        custom_fields: '{"{custom_field.pages}": 42, "{custom_field.reference}": null}'
+        from_webui: "true"
+      name: {task.upload: $}
+    - request: GET /api/tasks/?task_id={task.upload}
+      until: {"results[0].status": [success, failure]}
+      name: {document.upload: "results[0].related_document_ids[0]"}
+    - GET /api/documents/{document.upload}/
+    - DELETE /api/documents/{document.upload}/
+    - {request: POST /api/trash/, json: {documents: ["{document.upload}"], action: empty}}
+- case: same file twice
+  version: 10
+  steps:
+    - {request: POST /api/documents/post_document/, multipart: {document: "@recipe"}, name: {task.upload: $}}
+    - request: GET /api/tasks/?task_id={task.upload}
+      until: {"results[0].status": [success, failure]}
+      name: {document.upload: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.upload}/", only: [duplicate_documents]}
+    - DELETE /api/documents/{document.upload}/
+    - {request: POST /api/trash/, json: {documents: ["{document.upload}"], action: empty}}
+- case: values that are refused
+  version: 10
+  each:
+    - {request: POST /api/documents/post_document/, multipart: {title: no file}}
+    - {request: POST /api/documents/post_document/, json: {title: no form}}
+    - {request: POST /api/documents/post_document/, multipart: {document: "@empty"}}
+    - {request: POST /api/documents/post_document/, multipart: {document: "@unknown-type"}}
+    - {request: POST /api/documents/post_document/, multipart: {document: "@upload", tags: "4711"}}
+    - {request: POST /api/documents/post_document/, multipart: {document: "@upload", correspondent: "4711"}}
+    - {request: POST /api/documents/post_document/, multipart: {document: "@upload", document_type: abc}}
+    - {request: POST /api/documents/post_document/, multipart: {document: "@upload", storage_path: "4711"}}
+    - {request: POST /api/documents/post_document/, multipart: {document: "@upload", created: garbage}}
+    - {request: POST /api/documents/post_document/, multipart: {document: "@upload", archive_serial_number: "-1"}}
+    - {request: POST /api/documents/post_document/, multipart: {document: "@upload", custom_fields: "[4711]"}}
+    - {request: POST /api/documents/post_document/, multipart: {document: "@upload", custom_fields: "{"}}
+- case: file versions
+  version: 10
+  steps:
+    - {request: POST /api/documents/post_document/, multipart: {document: "@upload"}, name: {task.upload: $}}
+    - request: GET /api/tasks/?task_id={task.upload}
+      until: {"results[0].status": [success, failure]}
+      name: {document.upload: "results[0].related_document_ids[0]"}
+    - request: POST /api/documents/{document.upload}/update_version/
+      multipart: {document: "@second-version", version_label: signed}
+      name: {task.version: $}
+    - request: GET /api/tasks/?task_id={task.version}
+      until: {"results[0].status": [success, failure]}
+      name: {document.version: "results[0].related_document_ids[0]"}
+    - GET /api/documents/{document.upload}/
+    - GET /api/documents/{document.version}/
+    - GET /api/documents/{document.version}/root/
+    - GET /api/documents/{document.upload}/download/
+    - GET /api/documents/{document.upload}/download/?version={document.upload}
+    - {request: "PATCH /api/documents/{document.upload}/versions/{document.version}/", json: {version_label: renamed}}
+    - DELETE /api/documents/{document.upload}/versions/{document.upload}/
+    - DELETE /api/documents/{document.upload}/versions/{document.version}/
+    - DELETE /api/documents/{document.upload}/
+    - {request: POST /api/trash/, json: {documents: ["{document.upload}"], action: empty}}

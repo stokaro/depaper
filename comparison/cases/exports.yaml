@@ -1,0 +1,8 @@
+# Exports to a folder or a ZIP file (#142). The suite drops everything that a
+# command prints.
+
+- case: folder
+  version: 10
+  steps:
+    - run: document_exporter ../export
+    - files: export

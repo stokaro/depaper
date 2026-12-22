@@ -1,0 +1,192 @@
+# Comparison with paperless-ngx
+
+`comparison/` holds a suite that sends the same requests to paperless-ngx v3.6.3, called the reference here, and to Depaper, and shows the differences ([#17](https://github.com/stokaro/depaper/issues/17)). It uses HTTP, WebSocket, the documented commands, and the files in the media and export folders. It uses nothing from inside either program. So an implementer may write cases and run them.
+
+```sh
+cargo xtask compare                       # Depaper against the recorded answers, without Docker
+cargo xtask compare check tags/           # only the cases whose names begin like this
+cargo xtask compare check --accept        # add the cases that pass now to comparison/passing.txt
+cargo xtask compare record --changed      # ask the reference for the answers that are missing
+cargo xtask compare check-reference       # compare a new reference with the stored answers
+cargo xtask compare stop                  # remove a reference that --keep left
+```
+
+A pull request runs only the first command, because it needs no reference. CI splits it into two jobs, `check --skip-corpus` and `check corpus/`, because the [search part](#search) has to import many documents. The workflow `comparison.yml` runs `check-reference` and the first command every week. Start it by hand before a release.
+
+The report is in `target/comparison/report.md` and in the summary of the CI run. It counts all operations of the API description, also those without a case. `target/comparison/failures.txt` names each difference with the case, the request and the field.
+
+## What makes a run fail
+
+`comparison/passing.txt` lists the cases that Depaper passes. A run fails when
+
+- a case in this list has a difference or does not exist anymore, or
+- a case passes and is not in the list. Nobody would notice when it breaks later. Run `check --accept` and commit the list. On `main` this is only a message, because two pull requests can each be right and make one more case pass together.
+
+`--accept` only adds cases. If a case must leave the list, name it with `check --remove "tags/list"`, or only one line of it with `check --remove "tags/list (viewer, v9)"`, and say in the pull request why Depaper does less than before.
+
+All other failing cases are work that is still to do. They are in the report, and they do not fail the run.
+
+## Add a case
+
+1. Write it in `comparison/cases/<area>.yaml`.
+2. Run `cargo xtask compare record --changed --keep`. It records the new cases and the ones that you changed, and nothing else. Docker must run. A new reference takes a minute, and `--keep` leaves it for the next command. A case that only reads needs a reference that no other case has changed, so the suite starts a new one if it must.
+3. Read the change in `comparison/recorded/`. It must show only what the case is about, no text of the reference beyond names of the contract, and nothing that changes with each run. Add a rule to `comparison/rules.yaml` if it does.
+4. Run `cargo test -p depaper-comparison`. Its tests give wrong answers to the cases, see [Cases that find mistakes](#cases-that-find-mistakes).
+5. Run `cargo xtask compare check <area>/ --accept` if Depaper has the function already.
+
+A case is a list of steps. The short form of a step is a method and an address:
+
+```yaml
+- case: list                      # tags/list, for the user admin and the API versions 9 and 10
+  steps: [GET /api/tags/]
+
+- case: filter                    # one case for each step
+  as: [admin, viewer]
+  version: 10
+  only: [count, "results[].name"] # compare only these fields of an answer without an error
+  each:
+    - GET /api/tags/                # the list without a filter, for the comparison
+    - GET /api/tags/?name__icontains=a
+    - GET /api/tags/?name__icontains=nothing
+
+- case: rename                    # one case, the steps run in this order
+  steps:
+    - request: POST /api/tags/
+      json: {name: New, parent: "{tag.travel}"}
+      name: tag.new               # later steps can use {tag.new}
+    - {request: "PATCH /api/tags/{tag.new}/", as: viewer, json: {name: x}}
+    - DELETE /api/tags/{tag.new}/
+```
+
+Quote a request in `{ }` if its address has a name in it.
+
+| Key of a step | Meaning |
+| --- | --- |
+| `request` | Method and address. Spaces and quotes are encoded, `%`, `&`, `#` and `+` are not. |
+| `as` | Another user than the one of the case. `nobody` sends no credential. |
+| `headers`, `json`, `form`, `multipart`, `text` | The request. In `multipart`, `"@upload"` is a file of `data/documents.yaml`, and an object describes a [file of the case](#files-to-upload). A list sends a part several times. |
+| `name` | A name for the `id` of the answer, or names with paths: `{document.new: "results[0].id"}`. If the value is a time, `{added.new:date}`, `:year`, `:month` and `:day` are parts of it. |
+| `until` | Repeat until a field has one of these values: `{"results[0].status": [success, failure]}`. |
+| `only` | Compare only these fields. `record` refuses a field that the answer of the reference does not have. |
+| `exact_text` | Compare the words of an error message too. See [Texts](#texts). |
+| `sign_in` | Signs a user in on the web page. Then `{cookie.<user>}` and `{csrf.<user>}` exist. |
+| `listen`, `heard` | Opens the live connection of a user who signed in, and compares the messages since then. `until` names the last one. |
+| `files` | Compares the names, sizes and checksums of the files below a folder of `media` or `export`. |
+| `run` | Runs a maintenance command such as `document_exporter ../export`, and compares its exit code. Nobody sees what it prints. |
+| `variables` | Compares the variables that the scripts before and after an import got: `after-import/{task.new}`. |
+
+Rules for cases:
+
+- A case that changes something undoes it. Otherwise the next cases see other data, and a case recorded alone has another answer than in a full run. `record` compares all objects before and after each case, and names what a case leaves behind. If something cannot be undone, use a document of the case.
+- The cases that only read run first, so they see the synthetic data as it was created.
+- Compare lists of a filter with `only`. A new field then changes one recording and not a hundred.
+- After a request that starts a task, wait with `until` and compare `results[].status`. Otherwise success and failure look the same.
+- A request that makes the reference fail with a status of 500 or more cannot be a case. Its behavior is not a contract.
+
+### Cases that find mistakes
+
+A case is only worth something if a wrong answer fails it. `comparison/tests/mistakes.rs` plays the recorded answers back with mistakes, and fails when no case finds one of them:
+
+- The server ignores a parameter. So each filter needs the same request without it, and a value that only a part of the objects has. `/api/tags/?is_root=true` proves nothing if all tags are roots.
+- A filter finds nothing. So one value must find something.
+- `gt` includes the limit, or `gte` does not. So take the value of an object as the limit. For the times of a run, `data/objects.yaml` gives names to some of them, such as `{added.contract}`.
+- `istartswith`, `iendswith` or `iexact` work like `icontains`. So use the same letters for all of them, and letters that one object has at the begin and another one in the middle.
+- A time does not belong to the run, or the server does not renew it.
+- A task fails, or the files in a ZIP file are different.
+
+If a parameter cannot be shown, add it to `EXEMPT` in this file with the reason.
+
+### Files to upload
+
+A file that only one case needs belongs into this case, and not into `data/documents.yaml`:
+
+```yaml
+- case: two pages
+  version: 10
+  steps:
+    - request: POST /api/documents/post_document/
+      multipart: {document: {file: invoice.pdf, pages: ["First page", "Second page"]}}
+      name: {task.new: $}
+    - request: GET /api/tasks/?task_id={task.new}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+```
+
+The ending of `file` decides the type: `pdf`, `txt` or `csv`. A text file has one page. `{file: scan.pdf, from: scan-gray.pdf}` takes a document of `crates/test-documents`, for example a scan.
+
+### Two pull requests at the same time
+
+Each recorded case has a checksum of its steps, of the files that it uploads, and of the synthetic data. An answer is valid as long as this checksum is right, so a new case or a new file never touches the recordings of other cases. What this means for two branches that both add a file, a case and passes:
+
+| File | Conflict | What to do |
+| --- | --- | --- |
+| `cases/<area>.yaml`, `data/documents.yaml`, `rules.yaml` | only when both add lines at the same place, so put a case beside a similar one and not always at the end | Keep both. Git shows lines that both cases share only once, so copy them. |
+| `recorded/<area>.json` | only when the new cases are neighbors in the file | Take one side, for example with `git checkout --theirs`, and run `record --changed`. It asks only for the cases that this side does not have. |
+| `passing.txt` | never in a local rebase, Git keeps the lines of both | Nothing. If GitHub shows a conflict, rebase locally. If a case passes only with both changes together, the next pull request adds it with `--accept`. |
+| `data/objects.yaml` | when both add an object at the same place | Keep both, and record all cases again. |
+
+So do not change `data/objects.yaml` for one case. All answers depend on it, because a new tag is in each list of tags. Create the object in the first step of the case and delete it in the last. A pull request that needs a change of `data/objects.yaml` should come alone and be merged soon.
+
+A change of `rules.yaml` does not change the checksums. `cargo test -p depaper-comparison` names the cases whose recorded form does not follow the new rule. Record these.
+
+## Synthetic data
+
+`data/objects.yaml` creates users, documents and one or more objects of each kind. Its steps are cases too. `data/documents.yaml` has the texts of the files, and the suite makes the PDFs from them. All names and texts are invented, and the same files always give the same data. The users are:
+
+| User | Rights |
+| --- | --- |
+| `admin` | superuser |
+| `editor` | may see, add, change and delete most things |
+| `viewer` | may only see, member of the group `accounting` |
+| `stranger` | has no permission at all |
+| `inactive` | cannot sign in |
+
+Passwords are new for each run. `{code.<name>}` is the code of an authenticator app with the secret `{secret.<name>}`, and `{used_code.<name>}` is the code that was sent before.
+
+## Recorded answers
+
+Two servers never give the same bytes. `rules.yaml` says for each field what may differ, and why: an ID becomes the name of the object, such as `{tag.invoice}`, or `{tag.?}` when the case has no name for it. A list without an order is sorted. The words of error messages become `<text>`, because they belong to the reference. A value that does not have the expected form or type stays as it is, and the difference shows.
+
+A time must have the right form and belong to this run. It becomes `<local time>` if it is older than the case and `<local time of this case>` if the case made it. A time in the future also gets the number of days, as in `<local time of this case in 30 days>`. The clock of the server may differ, the suite measures that. A time from another year stays as it is and fails the case.
+
+A ZIP file becomes a list of its files with their names, sizes and checksums, and whether they are compressed. The order in the ZIP file and its times are not compared. Bytes after its end are an error.
+
+### Texts
+
+The words of errors are not compared. Clients cannot rely on them, because the reference translates them into the language of the header `Accept-Language`. Depaper writes its own. There are two exceptions so far, and `exact_text` or a rule compares them:
+
+- `POST /api/token/` for a user with a second factor. The text is the only sign that the client must ask for a code, and not for another password ([#24](https://github.com/stokaro/depaper/issues/24)).
+- The sentence about a new document in the tasks of version 9, which contains its ID ([#111](https://github.com/stokaro/depaper/issues/111)).
+
+The issues about documents ([#90](https://github.com/stokaro/depaper/issues/90) to [#100](https://github.com/stokaro/depaper/issues/100)) name no other text that a client reads. If you find one, add `exact_text` to its case and name the client.
+
+### No source of the reference
+
+The suite keeps lines of the source of the reference away from everybody who works on Depaper:
+
+- The answer for a failed task has a field `traceback`. It is replaced when the answer arrives, before anything is written or shown. A trace in any other text cannot be recorded.
+- The body of an answer with a status of 500 or more is dropped, and an HTML page becomes `<page>`.
+- A command that runs in the container prints to nowhere.
+- Never read the logs of the reference or its database, and do not open a shell in its container.
+
+## Deliberate differences
+
+`differences.yaml` lists where Depaper differs on purpose. Each entry has a case (`*` stands for any text), a field, the value in the reference, the value in Depaper, the issue with the decision and a reason. A value that is left out means that the field is not there. The entry allows only this pair of values, so another change of the field is still found. The report shows all entries, and the migration guide ([#74](https://github.com/stokaro/depaper/issues/74)) uses them.
+
+## Search
+
+Two search engines cannot give the same scores. `data/corpus.yaml` describes 614 documents and more than 200 queries, and the names of these cases begin with `corpus/`. This part has its own server, because the documents would change the other cases. [search-engine.md](decisions/search-engine.md) has the rules for an equal result. Add a query to the group that fits, and run `cargo xtask compare record corpus/`.
+
+This part imports all documents each time, and its CI job ends after 15 minutes. The suite gives the import eight minutes and then fails with a message. That is less than a second for each of these short texts. Until Depaper has an import and a search, the job ends at once. If Depaper cannot keep this time one day, move the job from `ci.yml` to `comparison.yml`, which runs every week.
+
+## Docker on another computer
+
+The suite uses the current Docker context. The port of the reference is bound to `127.0.0.1` of the computer with Docker, so forward it:
+
+```sh
+export DOCKER_CONTEXT=my-server
+ssh -N -L 18017:127.0.0.1:18017 -L 18018:127.0.0.1:18018 my-server &
+cargo xtask compare record tags/ --keep
+```
+
+`REFERENCE_PORT` changes the first port, and the search part uses the next one. `REFERENCE_PROJECT` changes the name of the Docker Compose project. Two people who share a computer need both.

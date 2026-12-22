@@ -1,0 +1,34 @@
+# Templates that read zones of a page (#201, #202, #203).
+
+- case: lists
+  as: [admin, viewer]
+  steps: [GET /api/ocr_templates/]
+- case: one template
+  as: [admin, viewer]
+  version: 10
+  each: ["GET /api/ocr_templates/{ocr_template.invoice}/", GET /api/ocr_templates/4711/]
+- case: create, change and delete
+  version: 10
+  steps:
+    - {request: POST /api/ocr_templates/, json: {name: New template, source_width: 100, source_height: 100, enabled: false, zones: []}, name: ocr_template.new}
+    - {request: GET /api/ocr_templates/?ordering=name, only: ["results[].name"]}
+    - {request: GET /api/ocr_templates/?ordering=-name, only: ["results[].name"]}
+    - {request: "PATCH /api/ocr_templates/{ocr_template.new}/", json: {name: Renamed}, only: [name]}
+    - {request: "PUT /api/ocr_templates/{ocr_template.new}/", json: {name: Replaced, source_width: 50, source_height: 60}, only: [name, source_width, source_height, enabled]}
+    - DELETE /api/ocr_templates/{ocr_template.new}/
+    - {request: POST /api/ocr_templates/, json: {}}
+    - {request: POST /api/ocr_templates/, json: {name: x, source_width: 1, source_height: 1, zones: [{name: z, x: 1, y: 1, width: 0, height: 0, target: nonsense}]}}
+- case: preview
+  version: 10
+  each:
+    - GET /api/ocr_templates/document-page-image/{document.invoice-march}/1/
+    - GET /api/ocr_templates/document-page-image/{document.invoice-march}/9/
+    - GET /api/ocr_templates/document-page-image/4711/1/
+    - {request: POST /api/ocr_templates/test-zone/, json: {document: 4711, zone: {x: 1, y: 1, width: 10, height: 10}}}
+    - {request: POST /api/ocr_templates/test-zone/, json: {}}
+- case: run
+  version: 10
+  each:
+    - {request: "POST /api/documents/{document.manual}/run-zone-ocr/", json: {}}
+    - {request: "POST /api/documents/4711/run-zone-ocr/", json: {}}
+    - {request: POST /api/documents/run_zone_ocr/, json: {documents: [4711]}}

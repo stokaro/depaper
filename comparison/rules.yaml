@@ -1,0 +1,404 @@
+# The rules for values that can differ between two servers or two runs. This is
+# the only place for them. A value that has not the described form stays in the
+# answer, so a rule never hides a wrong type or a wrong format.
+#
+# A rule applies to the operations that begin with `on`. The first rule that fits
+# the value counts:
+#
+#   is      the value has this shape
+#   id      the number of an object of this kind, written as `{tag.invoice}`
+#   known   the same, but the value can also be something else. A text gets
+#           quotes: `'{option.open}'`
+#   keys    the names of the fields are such numbers, or files with a known value
+#           as their name: `{slug.open-bundle}.zip`
+#   sorted  the order of the list has no meaning
+#
+# A shape with `offset` is a time. It must belong to this run. `<local time>`
+# is older than the case, and `<local time of this case>` is not.
+
+# These headers are compared. All others belong to the web server.
+headers:
+  - access-control-allow-origin
+  - allow
+  - cache-control
+  - content-disposition
+  - content-type
+  - location
+  - retry-after
+  - set-cookie
+  - www-authenticate
+  - x-api-version
+  - x-version
+
+shapes:
+  # The reference runs in a time zone with this offset, see compose.yaml.
+  local time:
+    like: '\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}\+05:30'
+    sample: "2026-12-22T18:30:00.123456+05:30"
+    offset: "+05:30"
+  time in UTC:
+    like: '\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z'
+    sample: "2026-12-22T13:00:00.123456Z"
+    offset: "+00:00"
+  token:
+    like: '[0-9a-f]{40}'
+    sample: 00112233445566778899aabbccddeeff00112233
+  uuid:
+    like: '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+    sample: 01234567-89ab-cdef-0123-456789abcdef
+  random name of an address:
+    like: '[A-Za-z0-9]{50}'
+    sample: ABCDEFGHIJabcdefghij0123456789ABCDEFGHIJabcdefghij
+  ID of an option:
+    like: '[A-Za-z0-9]{16}'
+    sample: ABCDabcd01234567
+  number:
+    like: '\d+(\.\d+)?(e-?\d+)?'
+    sample: 1.5
+  whole number:
+    like: '\d+'
+    sample: 7
+  # Words for people. Depaper writes its own.
+  words:
+    like: '(?s).+'
+    sample: Some words
+  # Depaper makes its own pictures and archive files.
+  picture:
+    like: '(WebP|JPEG|PNG) \d+ bytes, [0-9a-f]{64}'
+    write: '<$1 picture>'
+    sample: 'WebP 12 bytes, 0000000000000000000000000000000000000000000000000000000000000000'
+
+  # Names that contain something random or the number of an object.
+  file of a bundle:
+    like: "attachment; filename='paperless-share-[A-Za-z0-9]{12}\\.zip'; filename\\*=utf-8''paperless-share-[A-Za-z0-9]{12}\\.zip"
+    write: "attachment; filename='paperless-share-<random>.zip'"
+    sample: "attachment; filename='paperless-share-ABCDEFabcdef.zip'; filename*=utf-8''paperless-share-ABCDEFabcdef.zip"
+  file of a thumbnail:
+    like: 'inline; filename="\d{7}\.webp"'
+    write: 'inline; filename="<number with seven digits>.webp"'
+    sample: 'inline; filename="0000001.webp"'
+  # Messages of version 9 that clients read.
+  success of an import:
+    like: 'Success\. New document id \d+ created'
+    write: 'Success. New document id <number> created'
+    sample: Success. New document id 1 created
+  sentence about a file:
+    like: '(?s)([^:/]+\.\w+): .+'
+    write: '$1: <text>'
+    sample: 'scan.pdf: The file is damaged.'
+  time in a history:
+    like: '\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(\.\d+)?'
+    sample: '2020-01-02 03:04:05.678901'
+    offset: "+00:00"
+  # The history of a new document names some values that are empty.
+  empty value in a history:
+    like: 'documents\.\w+\.None'
+    sample: documents.X.None
+
+# The first rule that fits a field is used. `on` is the begin of an operation
+# or of its path. `sorted` is for lists whose order has no meaning.
+  secret of an authenticator app:
+    like: '[A-Z2-7]{16,}'
+    sample: ABCDEFGHABCDEFGH
+  recovery code:
+    like: '\d{8}'
+    sample: "01234567"
+  address for an authenticator app:
+    like: 'otpauth://totp/([^?]+)\?secret=[A-Z2-7]{16,}&issuer=[^&]+'
+    write: "otpauth://totp/$1?secret=<secret>&issuer=<name of the program>"
+    sample: otpauth://totp/admin?secret=ABCDEFGHABCDEFGH&issuer=Depaper
+  SVG picture:
+    like: '(?s)(<\?xml[^>]*\?>\s*)?<svg.*</svg>\s*'
+    sample: "<svg xmlns='http://www.w3.org/2000/svg'></svg>"
+  # The variables of a script.
+  time for a script:
+    like: '\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{6}\+00:00'
+    sample: "2026-12-22 13:00:00.123456+00:00"
+    offset: "+00:00"
+  path of a new file:
+    like: '/.+/([^/]+)'
+    write: "<folder>/$1"
+    sample: /tmp/new/upload.txt
+  path of a stored file:
+    like: '<media>/documents/(\w+)/\d{7}\.(\w+)'
+    write: "<media>/documents/$1/<number with seven digits>.$2"
+    sample: <media>/documents/originals/0000001.txt
+  address of a file:
+    like: '/api/documents/\d+/(\w+)/'
+    write: "/api/documents/<number>/$1/"
+    sample: /api/documents/1/download/
+  file of an export:
+    like: 'text \d+ bytes, \w+'
+    sample: text 2 bytes, 0
+
+fields:
+  # Objects. An address with an ID has the object, a list has it in `results`.
+  - {on: /api/tags/, field: id, id: tag}
+  - {on: /api/tags/, field: "results[].id", id: tag}
+  - {on: /api/tags/, field: "**.children[].id", id: tag}
+  - {on: /api/tags/, field: "all[]", id: tag}
+  - {on: /api/correspondents/, field: id, id: correspondent}
+  - {on: /api/correspondents/, field: "results[].id", id: correspondent}
+  - {on: /api/correspondents/, field: "all[]", id: correspondent}
+  - {on: /api/document_types/, field: id, id: document_type}
+  - {on: /api/document_types/, field: "results[].id", id: document_type}
+  - {on: /api/document_types/, field: "all[]", id: document_type}
+  - {on: /api/storage_paths/, field: id, id: storage_path}
+  - {on: /api/storage_paths/, field: "results[].id", id: storage_path}
+  - {on: /api/storage_paths/, field: "all[]", id: storage_path}
+  - {on: /api/custom_fields/, field: id, id: custom_field}
+  - {on: /api/custom_fields/, field: "results[].id", id: custom_field}
+  - {on: /api/custom_fields/, field: "all[]", id: custom_field}
+  - {on: /api/custom_fields/, field: "**.select_options[].id", known: option}
+  - {on: /api/custom_fields/, field: "**.select_options[].id", is: ID of an option}
+  - {on: /api/saved_views/, field: id, id: saved_view}
+  - {on: /api/saved_views/, field: "results[].id", id: saved_view}
+  - {on: /api/saved_views/, field: "all[]", id: saved_view}
+  - {on: /api/share_links/, field: id, id: share_link}
+  - {on: /api/share_links/, field: "results[].id", id: share_link}
+  - {on: /api/share_links/, field: "all[]", id: share_link}
+  - {on: /api/share_link_bundles/, field: id, id: share_link_bundle}
+  - {on: /api/share_link_bundles/, field: "results[].id", id: share_link_bundle}
+  - {on: /api/share_link_bundles/, field: "all[]", id: share_link_bundle}
+  - {on: /api/users/, field: id, id: user}
+  - {on: /api/users/, field: "results[].id", id: user}
+  - {on: /api/users/, field: "all[]", id: user}
+  - {on: /api/groups/, field: id, id: group}
+  - {on: /api/groups/, field: "results[].id", id: group}
+  - {on: /api/groups/, field: "all[]", id: group}
+  - {on: /api/mail_accounts/, field: id, id: mail_account}
+  - {on: /api/mail_accounts/, field: "results[].id", id: mail_account}
+  - {on: /api/mail_accounts/, field: "all[]", id: mail_account}
+  - {on: /api/mail_rules/, field: id, id: mail_rule}
+  - {on: /api/mail_rules/, field: "results[].id", id: mail_rule}
+  - {on: /api/mail_rules/, field: "all[]", id: mail_rule}
+  - {on: /api/workflows/, field: id, id: workflow}
+  - {on: /api/workflows/, field: "results[].id", id: workflow}
+  - {on: /api/workflows/, field: "all[]", id: workflow}
+  - {on: /api/workflow_triggers/, field: id, id: workflow_trigger}
+  - {on: /api/workflow_triggers/, field: "results[].id", id: workflow_trigger}
+  - {on: /api/workflow_triggers/, field: "all[]", id: workflow_trigger}
+  - {on: /api/workflow_actions/, field: id, id: workflow_action}
+  - {on: /api/workflow_actions/, field: "results[].id", id: workflow_action}
+  - {on: /api/workflow_actions/, field: "all[]", id: workflow_action}
+  - {field: "**.triggers[].id", id: workflow_trigger}
+  - {field: "**.actions[].id", id: workflow_action}
+  - {on: /api/ocr_templates/, field: id, id: ocr_template}
+  - {on: /api/ocr_templates/, field: "results[].id", id: ocr_template}
+  - {on: /api/ocr_templates/, field: "all[]", id: ocr_template}
+  - {field: "**.zones[].id", id: ocr_zone}
+  - {on: "/api/documents/{id}/notes/", field: "[].id", id: note}
+  - {on: "/api/documents/{id}/share_links/", field: "[].id", id: share_link}
+  - {on: "/api/documents/{id}/history/", field: "**.actor.id", id: user}
+  - {on: "/api/documents/{id}/history/", field: "**.id", is: whole number}
+  # The history has numbers as texts, and "None".
+  - {on: "/api/documents/{id}/history/", field: "**.changes.owner[]", known: user}
+  - {on: "/api/documents/{id}/history/", field: "**.changes.correspondent[]", known: correspondent}
+  - {on: "/api/documents/{id}/history/", field: "**.changes.document_type[]", known: document_type}
+  - {on: "/api/documents/{id}/history/", field: "**.changes.storage_path[]", known: storage_path}
+  - {on: "/api/documents/{id}/history/", field: "**.changes.id[]", known: document}
+  - {on: "/api/documents/{id}/history/", field: "**.changes.*[]", is: time in a history}
+  - {on: "/api/documents/{id}/history/", field: "**.changes.*[]", is: empty value in a history}
+  - {on: "/api/documents/{id}/versions/", field: id, id: document}
+  - {on: /api/documents/, field: "**.selected_tags[].id", id: tag}
+  - {on: /api/documents/, field: "**.selected_correspondents[].id", id: correspondent}
+  - {on: /api/documents/, field: "**.selected_document_types[].id", id: document_type}
+  - {on: /api/documents/, field: "**.selected_storage_paths[].id", id: storage_path}
+  - {on: /api/documents/, field: "**.selected_custom_fields[].id", id: custom_field}
+  - {on: /api/documents/, field: "**.notes[].id", id: note}
+  - {on: /api/documents/, field: "**.user.id", id: user}
+  - {on: /api/documents/, field: "**.versions[].id", id: document}
+  - {on: /api/documents/, field: "**.duplicate_documents[].id", id: document}
+  - {on: /api/documents/, field: id, id: document}
+  - {on: /api/documents/, field: "results[].id", id: document}
+  - {on: /api/documents/, field: "all[]", id: document}
+  - {on: /api/trash/, field: "**.notes[].id", id: note}
+  - {on: /api/trash/, field: "**.user.id", id: user}
+  - {on: /api/trash/, field: "**.versions[].id", id: document}
+  - {on: /api/trash/, field: "results[].id", id: document}
+  - {on: /api/trash/, field: "all[]", id: document}
+  - {on: /api/search/, field: "documents[].id", id: document}
+  - {on: /api/search/, field: "documents[].versions[].id", id: document}
+  - {on: /api/search/, field: "documents[].notes[].id", id: note}
+  - {on: /api/search/, field: "documents[].notes[].user.id", id: user}
+  - {on: /api/search/, field: "tags[].id", id: tag}
+  - {on: /api/search/, field: "correspondents[].id", id: correspondent}
+  - {on: /api/search/, field: "document_types[].id", id: document_type}
+  - {on: /api/search/, field: "storage_paths[].id", id: storage_path}
+  - {on: /api/search/, field: "custom_fields[].id", id: custom_field}
+  - {on: /api/search/, field: "saved_views[].id", id: saved_view}
+  - {on: /api/search/, field: "users[].id", id: user}
+  - {on: /api/search/, field: "groups[].id", id: group}
+  - {on: /api/search/, field: "workflows[].id", id: workflow}
+  - {on: /api/search/, field: "mail_accounts[].id", id: mail_account}
+  - {on: /api/search/, field: "mail_rules[].id", id: mail_rule}
+  - {on: /api/tasks/, field: "**.id", is: whole number}
+  - {on: /api/ui_settings/, field: "user.id", id: user}
+  - {on: /api/ui_settings/, field: "id", id: user}
+
+  # Fields with the ID of another object.
+  - {field: "**.owner", id: user}
+  - {field: "**.owner_id", id: user}
+  - {field: "**.requester_id", id: user}
+  - {field: "**.actor_id", id: user}
+  - {on: /api/ui_settings/, field: "user.groups[]", id: group}
+  - {field: "**.permissions.*.users[]", id: user}
+  - {field: "**.permissions.*.groups[]", id: group}
+  - {on: /api/users/, field: "**.groups[]", id: group}
+  - {field: "**.users_can_view[]", id: user}
+  - {field: "**.groups_can_view[]", id: group}
+  - {field: "**.assign_owner", id: user}
+  - {field: "**.assign_view_users[]", id: user}
+  - {field: "**.assign_change_users[]", id: user}
+  - {field: "**.assign_view_groups[]", id: group}
+  - {field: "**.assign_change_groups[]", id: group}
+  - {field: "**.assign_tags[]", id: tag}
+  - {field: "**.assign_correspondent", id: correspondent}
+  - {field: "**.assign_document_type", id: document_type}
+  - {field: "**.assign_storage_path", id: storage_path}
+  - {field: "**.remove_view_users[]", id: user}
+  - {field: "**.remove_change_users[]", id: user}
+  - {field: "**.remove_owners[]", id: user}
+  - {field: "**.remove_view_groups[]", id: group}
+  - {field: "**.remove_change_groups[]", id: group}
+  - {field: "**.remove_tags[]", id: tag}
+  - {field: "**.remove_correspondents[]", id: correspondent}
+  - {field: "**.remove_document_types[]", id: document_type}
+  - {field: "**.remove_storage_paths[]", id: storage_path}
+  - {field: "**.remove_custom_fields[]", id: custom_field}
+  - {field: "**.filter_has_tags[]", id: tag}
+  - {field: "**.filter_has_all_tags[]", id: tag}
+  - {field: "**.filter_has_not_tags[]", id: tag}
+  - {field: "**.filter_has_correspondent", id: correspondent}
+  - {field: "**.filter_has_any_correspondents[]", id: correspondent}
+  - {field: "**.filter_has_not_correspondents[]", id: correspondent}
+  - {field: "**.filter_has_document_type", id: document_type}
+  - {field: "**.filter_has_any_document_types[]", id: document_type}
+  - {field: "**.filter_has_not_document_types[]", id: document_type}
+  - {field: "**.filter_has_storage_path", id: storage_path}
+  - {field: "**.filter_has_any_storage_paths[]", id: storage_path}
+  - {field: "**.filter_has_not_storage_paths[]", id: storage_path}
+  - {field: "**.filter_mailrule", id: mail_rule}
+  - {field: "**.schedule_date_custom_field", id: custom_field}
+  - {field: "**.webhook.id", id: webhook}
+  - {field: "**.email.id", id: email}
+  - {on: /api/tags/, field: "**.parent", id: tag}
+  - {on: /api/search/, field: "tags[].parent", id: tag}
+  - {on: /api/search/, field: "tags[].children[]", id: tag}
+  - {field: "**.tags[]", id: tag}
+  - {field: "**.tag_ids[]", id: tag}
+  - {field: "**.inbox_tags[]", id: tag}
+  - {field: "**.inbox_tag", id: tag}
+  - {on: "/api/documents/{id}/suggestions/", field: "correspondents[]", id: correspondent}
+  - {on: "/api/documents/{id}/suggestions/", field: "document_types[]", id: document_type}
+  - {on: "/api/documents/{id}/suggestions/", field: "storage_paths[]", id: storage_path}
+  - {field: "**.correspondent", id: correspondent}
+  - {field: "**.correspondent_id", id: correspondent}
+  - {field: "**.document_type", id: document_type}
+  - {field: "**.document_type_id", id: document_type}
+  - {field: "**.storage_path", id: storage_path}
+  - {field: "**.storage_path_id", id: storage_path}
+  - {field: "**.custom_fields[].field", id: custom_field}
+  - {field: "**.custom_field", id: custom_field}
+  - {field: "**.custom_fields[].value", known: option}
+  - {field: "**.overrides.custom_fields.*", known: option}
+  - {field: "**.overrides.custom_fields.*[]", id: document}
+  - {field: "**.overrides.custom_fields", keys: custom_field}
+  - {field: "**.assign_custom_fields_values", keys: custom_field}
+  - {field: "**.assign_custom_fields[]", id: custom_field}
+  - {field: "**.custom_fields[].value[]", id: document}
+  - {field: "**.document", id: document}
+  - {field: "**.documents[]", id: document}
+  - {field: "**.document_id", id: document}
+  - {field: "**.document_ids[]", id: document}
+  - {field: "**.related_document_ids[]", id: document}
+  - {field: "**.related_document", id: document}
+  - {field: "**.doc_ids[]", id: document}
+  - {field: "**.root_document", id: document}
+  - {field: "**.current_version_id", id: document}
+  - {field: "**.root_id", id: document}
+  - {field: "**.sample_document", id: document}
+  - {field: "**.account", id: mail_account}
+
+  # Lists without an order. Documents with equal scores come in any order, and
+  # the search part compares the order of results.
+  - {on: /api/search/, field: documents, sorted: true}
+  - {field: "**.tags", sorted: true}
+  - {field: "**.tag_ids", sorted: true}
+  - {field: "**.inbox_tags", sorted: true}
+  - {field: "**.groups", sorted: true}
+  - {field: "**.users", sorted: true}
+  - {field: "**.permissions", sorted: true}
+  - {field: "**.user_permissions", sorted: true}
+  - {field: "**.inherited_permissions", sorted: true}
+  - {field: "**.assign_tags", sorted: true}
+
+  # Times and random values.
+  - {on: POST /api/token/, field: token, is: token}
+  - {field: "**.auth_token", is: token}
+  - {on: POST /api/profile/generate_auth_token/, field: $, is: token}
+  - {field: "**.slug", is: random name of an address}
+  - {on: POST /api/documents/post_document/, field: $, is: uuid}
+  - {on: "POST /api/documents/{id}/update_version/", field: $, is: uuid}
+  - {field: "**.task_id", is: uuid}
+  - {field: "**.version_added", is: time in UTC}
+  - {field: "**.versions[].added", is: time in UTC}
+  - {on: "PATCH /api/documents/{id}/versions/", field: added, is: time in UTC}
+  - {field: "**.added", is: local time}
+  - {field: "**.modified", is: local time}
+  - {field: "**.created", is: local time}
+  - {field: "**.updated", is: local time}
+  - {on: /api/share_link_bundles/, field: "**.expiration", is: local time}
+  - {on: /api/share_link_bundles/, field: "**.built_at", is: local time}
+  - {field: "**.deleted_at", is: local time}
+  - {field: "**.date_joined", is: local time}
+  - {field: "**.date_created", is: local time}
+  - {field: "**.date_started", is: local time}
+  - {field: "**.date_done", is: local time}
+  - {field: "**.date_created", is: time in UTC}
+  - {field: "**.timestamp", is: local time}
+  - {field: "**.timestamp", is: time in UTC}
+  - {field: "**.duration_seconds", is: number}
+  - {field: "**.wait_time_seconds", is: number}
+  - {field: "**.avg_duration_seconds", is: number}
+  - {field: "**.avg_wait_time_seconds", is: number}
+  - {field: "**.last_run", is: local time}
+  - {field: "**.last_success", is: local time}
+  - {field: "**.last_failure", is: local time}
+  # A score has a meaning only within one answer (#47).
+  - {field: "**.__search_hit__.score", is: number}
+  - {field: headers.retry-after, is: whole number}
+
+  # Words.
+  - {on: /api/tasks/, field: "**.result", is: success of an import}
+  - {on: /api/tasks/, field: "**.result", is: sentence about a file}
+  - {on: /api/tasks/, field: "**.error_message", is: sentence about a file}
+  - {field: "**.task_type_display", is: words}
+  - {field: "**.status_display", is: words}
+  - {field: "**.trigger_source_display", is: words}
+
+  # Files.
+  - {field: headers.content-disposition, is: file of a bundle}
+  - {field: headers.content-disposition, is: file of a thumbnail}
+  - {on: files media/documents, field: $, keys: document}
+  - {on: "GET /api/documents/{id}/thumb/", field: file, is: picture}
+  - {on: /api/ocr_templates/document-page-image/, field: file, is: picture}
+  - {on: files media/documents/thumbnails, field: "*", is: picture}
+  - {on: files export, field: $, keys: slug}
+  - {on: files export, field: "*", is: picture}
+  - {on: files export, field: '["manifest.json"]', is: file of an export}
+  - {on: files export, field: '["metadata.json"]', is: file of an export}
+
+  - {on: GET /api/profile/totp/, field: secret, is: secret of an authenticator app}
+  - {on: GET /api/profile/totp/, field: url, is: address for an authenticator app}
+  - {on: GET /api/profile/totp/, field: qr_svg, is: SVG picture}
+  - {on: POST /api/profile/totp/, field: "recovery_codes[]", is: recovery code}
+
+  # The variables of a script.
+  - {on: variables, field: TASK_ID, is: uuid}
+  - {on: variables, field: DOCUMENT_ID, known: document}
+  - {on: variables, field: DOCUMENT_ADDED, is: time for a script}
+  - {on: variables, field: DOCUMENT_MODIFIED, is: time for a script}
+  - {on: variables before-import/, field: "*", is: path of a new file}
+  - {on: variables, field: "*", is: path of a stored file}
+  - {on: variables, field: "*", is: address of a file}

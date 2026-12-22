@@ -1,0 +1,343 @@
+# The list of documents with its filters and orders, and one document (#32,
+# #33). Changes are in documents-change.yaml.
+
+- case: list
+  as: [admin, editor, viewer, stranger]
+  steps: [GET /api/documents/?page_size=100]
+- case: visible documents
+  as: [admin, editor, viewer, stranger]
+  only: [count, "results[].title", "results[].user_can_change", "results[].is_shared_by_requester"]
+  steps: [GET /api/documents/]
+- case: full permissions
+  as: [admin, editor, viewer]
+  only: ["results[].title", "results[].owner", "results[].permissions"]
+  steps: [GET /api/documents/?full_perms=true]
+- case: selected fields
+  version: 10
+  each:
+    - GET /api/documents/
+    - GET /api/documents/?fields=id,title
+    - GET /api/documents/?fields=id,nonsense&page_size=2
+    - GET /api/documents/?fields=&page_size=1
+    - GET /api/documents/?fields=id&fields=title&page_size=2
+    - GET /api/documents/{document.contract}/?fields=id,created,tags
+- case: short contents
+  version: 10
+  only: ["results[].content"]
+  each: [GET /api/documents/, GET /api/documents/?truncate_content=true]
+- case: selection data
+  as: [admin, viewer]
+  version: 10
+  only: [count, selection_data]
+  each:
+    - GET /api/documents/?include_selection_data=true&page_size=1
+    - GET /api/documents/?include_selection_data=true&title__icontains=2019&page_size=1
+- case: selection data by request
+  as: [admin, viewer]
+  version: 10
+  each:
+    - {request: POST /api/documents/selection_data/, json: {documents: ["{document.invoice-march}", "{document.manual}"]}}
+    - {request: POST /api/documents/selection_data/, json: {documents: ["{document.payslip}"]}}
+    - {request: POST /api/documents/selection_data/, json: {all: true, filters: {title__icontains: "2019"}}}
+    - {request: POST /api/documents/selection_data/, json: {documents: [4711]}}
+    - {request: POST /api/documents/selection_data/, json: {}}
+- case: one document
+  as: [admin, editor, viewer, stranger]
+  each:
+    - GET /api/documents/{document.invoice-march}/
+    - GET /api/documents/{document.contract}/
+    - GET /api/documents/{document.letter}/
+    - GET /api/documents/{document.letter}/?full_perms=true
+    - GET /api/documents/{document.payslip}/
+    - GET /api/documents/{document.report}/
+- case: unknown document
+  version: 10
+  each: [GET /api/documents/4711/, "GET /api/documents/{document.old-offer}/", GET /api/documents/abc/, GET /api/documents/-1/]
+- case: content of a version
+  version: 10
+  each:
+    - {request: "GET /api/documents/{document.contract}/?version={document.contract}", only: [content, page_count]}
+    - GET /api/documents/{document.contract}/?version={document.tax}
+    - GET /api/documents/{document.contract}/?version=x
+- case: main document
+  as: [admin, viewer, stranger]
+  version: 10
+  each: ["GET /api/documents/{document.contract}/root/", "GET /api/documents/{document.payslip}/root/", GET /api/documents/4711/root/]
+- case: next serial number
+  as: [admin, viewer, stranger]
+  version: 10
+  steps: [GET /api/documents/next_asn/]
+- case: old addresses
+  version: 10
+  each: ["GET /fetch/doc/{document.contract}", "GET /fetch/preview/{document.contract}", "GET /fetch/thumb/{document.contract}"]
+- case: count for each object
+  as: [admin, editor, viewer]
+  version: 10
+  only: ["results[].name", "results[].document_count"]
+  each: [GET /api/tags/, GET /api/correspondents/, GET /api/document_types/, GET /api/storage_paths/, GET /api/custom_fields/]
+- case: filter by text
+  version: 10
+  only: [count, "results[].title"]
+  each:
+    - GET /api/documents/
+    - GET /api/documents/?title__icontains=w
+    - GET /api/documents/?title__istartswith=w
+    - GET /api/documents/?title__iendswith=w
+    - GET /api/documents/?title__iexact=w
+    - GET /api/documents/?title__icontains=ELECTRICITY
+    - GET /api/documents/?title__istartswith=rental
+    - GET /api/documents/?title__iendswith=2019
+    - GET /api/documents/?title__iexact=apple cake
+    - GET /api/documents/?title__icontains=zähler
+    - GET /api/documents/?title__icontains=ZÄHLER
+    - GET /api/documents/?content__icontains=r
+    - GET /api/documents/?content__istartswith=r
+    - GET /api/documents/?content__iendswith=r
+    - GET /api/documents/?content__iexact=r
+    - GET /api/documents/?content__icontains=storage room
+    - GET /api/documents/?content__istartswith=rental
+    - GET /api/documents/?content__iendswith=notice.
+    - GET /api/documents/?content__iexact={content.payslip}
+    - GET /api/documents/?content__iexact=nothing
+    - GET /api/documents/?original_filename__icontains=t
+    - GET /api/documents/?original_filename__istartswith=t
+    - GET /api/documents/?original_filename__iendswith=t
+    - GET /api/documents/?original_filename__iexact=t
+    - GET /api/documents/?original_filename__icontains=INVOICE
+    - GET /api/documents/?original_filename__istartswith=invoice
+    - GET /api/documents/?original_filename__iendswith=.TXT
+    - GET /api/documents/?original_filename__iexact=report.pdf
+    - GET /api/documents/?checksum__icontains=d
+    - GET /api/documents/?checksum__istartswith=d
+    - GET /api/documents/?checksum__iendswith=d
+    - GET /api/documents/?checksum__iexact=d
+    - GET /api/documents/?checksum__icontains=D9
+    - GET /api/documents/?checksum__istartswith=0E
+    - GET /api/documents/?checksum__iendswith=D5
+    - GET /api/documents/?checksum__iexact={checksum.recipe}
+    - GET /api/documents/?checksum__iexact=x
+    - GET /api/documents/?mime_type=text
+    - GET /api/documents/?mime_type=application/pdf
+    - GET /api/documents/?search=2019
+    - GET /api/documents/?search=energy
+    - GET /api/documents/?title_content=electricity
+    - GET /api/documents/?title=Apple cake
+    - GET /api/documents/?title__contains=Apple
+- case: filter by ids
+  version: 10
+  only: [count, "results[].title"]
+  each:
+    - GET /api/documents/
+    - GET /api/documents/?id={document.contract}
+    - GET /api/documents/?id__in={document.contract},{document.tax}
+    - GET /api/documents/?id=a
+    - GET /api/documents/?id__in=a
+    - GET /api/documents/?correspondent__id={correspondent.energy}
+    - GET /api/documents/?correspondent__id__in={correspondent.energy},{correspondent.finch}
+    - GET /api/documents/?correspondent__id__none={correspondent.energy},{correspondent.finch}
+    - GET /api/documents/?correspondent__isnull=true
+    - GET /api/documents/?correspondent__isnull=0
+    - GET /api/documents/?correspondent__id=4711
+    - GET /api/documents/?correspondent__id=x
+    - GET /api/documents/?correspondent__name__icontains=e
+    - GET /api/documents/?correspondent__name__istartswith=e
+    - GET /api/documents/?correspondent__name__iendswith=e
+    - GET /api/documents/?correspondent__name__iexact=e
+    - GET /api/documents/?correspondent__name__icontains=ENERGY
+    - GET /api/documents/?correspondent__name__istartswith=marlow
+    - GET /api/documents/?correspondent__name__iendswith=finch
+    - GET /api/documents/?correspondent__name__iexact=employer
+    - GET /api/documents/?document_type__id={document_type.invoice}
+    - GET /api/documents/?document_type__id__in={document_type.invoice},{document_type.contract}
+    - GET /api/documents/?document_type__id__none={document_type.invoice}
+    - GET /api/documents/?document_type__isnull=TRUE
+    - GET /api/documents/?document_type__name__icontains=c
+    - GET /api/documents/?document_type__name__istartswith=c
+    - GET /api/documents/?document_type__name__iendswith=c
+    - GET /api/documents/?document_type__name__iexact=c
+    - GET /api/documents/?document_type__name__icontains=voice
+    - GET /api/documents/?document_type__name__istartswith=con
+    - GET /api/documents/?document_type__name__iendswith=slip
+    - GET /api/documents/?document_type__name__iexact=contract
+    - GET /api/documents/?storage_path__id={storage_path.archive}
+    - GET /api/documents/?storage_path__id__in={storage_path.archive},{storage_path.private}
+    - GET /api/documents/?storage_path__id__none={storage_path.archive}
+    - GET /api/documents/?storage_path__isnull=1
+    - GET /api/documents/?storage_path__name__icontains=a
+    - GET /api/documents/?storage_path__name__istartswith=a
+    - GET /api/documents/?storage_path__name__iendswith=a
+    - GET /api/documents/?storage_path__name__iexact=a
+    - GET /api/documents/?storage_path__name__icontains=year
+    - GET /api/documents/?storage_path__name__istartswith=arch
+    - GET /api/documents/?storage_path__name__iendswith=ate
+    - GET /api/documents/?storage_path__name__iexact=private
+    - GET /api/documents/?owner__id={user.editor}
+    - GET /api/documents/?owner__id__in={user.editor},{user.viewer}
+    - GET /api/documents/?owner__id__none={user.editor}
+    - GET /api/documents/?owner__isnull=true
+    - GET /api/documents/?owner__isnull=false
+    - GET /api/documents/?shared_by__id={user.editor}
+    - GET /api/documents/?shared_by__id={user.admin}
+- case: filter by tags
+  version: 10
+  only: [count, "results[].title"]
+  each:
+    - GET /api/documents/
+    - GET /api/documents/?tags__id={tag.paid}
+    - GET /api/documents/?tags__id__in={tag.invoice},{tag.travel}
+    - GET /api/documents/?tags__id__all={tag.invoice},{tag.paid}
+    - GET /api/documents/?tags__id__none={tag.invoice},{tag.paid}
+    - GET /api/documents/?tags__id__all=x
+    - GET /api/documents/?tags__id__none=x
+    - GET /api/documents/?tags__name__icontains=d
+    - GET /api/documents/?tags__name__istartswith=d
+    - GET /api/documents/?tags__name__iendswith=d
+    - GET /api/documents/?tags__name__iexact=d
+    - GET /api/documents/?tags__name__icontains=PAID
+    - GET /api/documents/?tags__name__istartswith=in
+    - GET /api/documents/?tags__name__iendswith=box
+    - GET /api/documents/?tags__name__iexact=invoice
+    - GET /api/documents/?is_tagged=true
+    - GET /api/documents/?is_tagged=false
+    - GET /api/documents/?is_tagged=maybe
+    - GET /api/documents/?is_in_inbox=true
+    - GET /api/documents/?is_in_inbox=false
+    - GET /api/documents/?is_in_inbox=True
+- case: filter by numbers
+  version: 10
+  only: [count, "results[].title"]
+  each:
+    - GET /api/documents/
+    - GET /api/documents/?archive_serial_number=101
+    - GET /api/documents/?archive_serial_number=x
+    - GET /api/documents/?archive_serial_number__gt=101
+    - GET /api/documents/?archive_serial_number__gte=101
+    - GET /api/documents/?archive_serial_number__lt=101
+    - GET /api/documents/?archive_serial_number__lte=101
+    - GET /api/documents/?archive_serial_number__isnull=true
+    - GET /api/documents/?archive_serial_number__isnull=false
+- case: filter by dates
+  version: 10
+  only: [count, "results[].title"]
+  each:
+    - GET /api/documents/
+    - GET /api/documents/?created__year=2019
+    - GET /api/documents/?created__month=4
+    - GET /api/documents/?created__day=17
+    - GET /api/documents/?created__gt=2020-05-05
+    - GET /api/documents/?created__gte=2020-05-05
+    - GET /api/documents/?created__lt=2016-11-02
+    - GET /api/documents/?created__lte=2016-11-02
+    - GET /api/documents/?created__date__gt=2020-05-05
+    - GET /api/documents/?created__date__gte=2020-05-05
+    - GET /api/documents/?created__date__lt=2016-11-02
+    - GET /api/documents/?created__date__lte=2016-11-02
+    - GET /api/documents/?created__gt=yesterday
+    - GET /api/documents/?created__year=x
+    - GET /api/documents/?created=2019-03-17
+    - GET /api/documents/?added__year={added.contract:year}
+    - GET /api/documents/?added__year=1999
+    - GET /api/documents/?added__month={added.contract:month}
+    - GET /api/documents/?added__month=13
+    - GET /api/documents/?added__day={added.contract:day}
+    - GET /api/documents/?added__day=0
+    - GET /api/documents/?added__gt={added.contract}
+    - GET /api/documents/?added__gte={added.contract}
+    - GET /api/documents/?added__lt={added.contract}
+    - GET /api/documents/?added__lte={added.contract}
+    - GET /api/documents/?added__gte={added.contract:date}
+    - GET /api/documents/?added__lt={added.contract:date}
+    - GET /api/documents/?added__date__gt={added.contract:date}
+    - GET /api/documents/?added__date__gt=2020-01-01
+    - GET /api/documents/?added__date__gte={added.contract:date}
+    - GET /api/documents/?added__date__gte=2999-01-01
+    - GET /api/documents/?added__date__lt={added.contract:date}
+    - GET /api/documents/?added__date__lt=2999-01-01
+    - GET /api/documents/?added__date__lte={added.contract:date}
+    - GET /api/documents/?added__date__lte=2020-01-01
+    - GET /api/documents/?added__date__gt=x
+    - GET /api/documents/?modified__year={modified.payslip:year}
+    - GET /api/documents/?modified__year=1999
+    - GET /api/documents/?modified__month={modified.payslip:month}
+    - GET /api/documents/?modified__month=13
+    - GET /api/documents/?modified__day={modified.payslip:day}
+    - GET /api/documents/?modified__day=0
+    - GET /api/documents/?modified__gt={modified.payslip}
+    - GET /api/documents/?modified__gte={modified.payslip}
+    - GET /api/documents/?modified__lt={modified.payslip}
+    - GET /api/documents/?modified__lte={modified.payslip}
+    - GET /api/documents/?modified__gte={modified.payslip:date}
+    - GET /api/documents/?modified__lt={modified.payslip:date}
+    - GET /api/documents/?modified__date__gt={modified.payslip:date}
+    - GET /api/documents/?modified__date__gt=2020-01-01
+    - GET /api/documents/?modified__date__gte={modified.payslip:date}
+    - GET /api/documents/?modified__date__gte=2999-01-01
+    - GET /api/documents/?modified__date__lt={modified.payslip:date}
+    - GET /api/documents/?modified__date__lt=2999-01-01
+    - GET /api/documents/?modified__date__lte={modified.payslip:date}
+    - GET /api/documents/?modified__date__lte=2020-01-01
+    - GET /api/documents/?modified__date__gt=x
+- case: filter by custom fields
+  version: 10
+  only: [count, "results[].title"]
+  each:
+    - GET /api/documents/
+    - GET /api/documents/?has_custom_fields=true
+    - GET /api/documents/?has_custom_fields=false
+    - GET /api/documents/?custom_fields__id__in={custom_field.amount},{custom_field.pages}
+    - GET /api/documents/?custom_fields__id__all={custom_field.reference},{custom_field.amount}
+    - GET /api/documents/?custom_fields__id__none={custom_field.reference}
+    - GET /api/documents/?custom_fields__id__all=x
+    - GET /api/documents/?custom_fields__icontains=0815
+    - GET /api/documents/?custom_fields__icontains=done
+    - GET /api/documents/?custom_fields__icontains=reference
+    - 'GET /api/documents/?custom_field_query=["{custom_field.checked}","exact",true]'
+    - 'GET /api/documents/?custom_field_query=["Reference","icontains","2019"]'
+    - 'GET /api/documents/?custom_field_query=["AND",[["Amount","gt",95],["Checked","exact",true]]]'
+    - 'GET /api/documents/?custom_field_query=["OR",[["State","exact","{option.done}"],["Pages","range",[1,3]]]]'
+    - 'GET /api/documents/?custom_field_query=["NOT",["Reference","exists",true]]'
+    - 'GET /api/documents/?custom_field_query=["Hours","isnull",false]'
+    - 'GET /api/documents/?custom_field_query=["Due date","lt","2020-01-01"]'
+    - 'GET /api/documents/?custom_field_query=["Related documents","contains",[{document.contract}]]'
+    - 'GET /api/documents/?custom_field_query=["Website","istartswith","https"]'
+    - 'GET /api/documents/?custom_field_query=["Nonsense","exact",1]'
+    - 'GET /api/documents/?custom_field_query=["Amount","like",1]'
+    - GET /api/documents/?custom_field_query=[
+    - GET /api/documents/?has_duplicates=true
+    - GET /api/documents/?has_duplicates=false
+- case: order
+  version: 10
+  only: [count, "results[].title"]
+  each:
+    - GET /api/documents/
+    - GET /api/documents/?ordering=id
+    - GET /api/documents/?ordering=-id
+    - GET /api/documents/?ordering=title
+    - GET /api/documents/?ordering=-title
+    - GET /api/documents/?ordering=correspondent__name,id
+    - GET /api/documents/?ordering=-correspondent__name,id
+    - GET /api/documents/?ordering=document_type__name,id
+    - GET /api/documents/?ordering=storage_path__name,id
+    - GET /api/documents/?ordering=created
+    - GET /api/documents/?ordering=-created
+    - GET /api/documents/?ordering=added
+    - GET /api/documents/?ordering=-modified
+    - GET /api/documents/?ordering=archive_serial_number,id
+    - GET /api/documents/?ordering=-archive_serial_number,id
+    - GET /api/documents/?ordering=num_notes,id
+    - GET /api/documents/?ordering=-num_notes,-id
+    - GET /api/documents/?ordering=owner,id
+    - GET /api/documents/?ordering=page_count,id
+    - GET /api/documents/?ordering=custom_field_{custom_field.amount}
+    - GET /api/documents/?ordering=-custom_field_{custom_field.reference}
+    - GET /api/documents/?ordering=nonsense
+    - GET /api/documents/?ordering=nonsense,-title
+- case: several filters
+  version: 10
+  only: [count, "results[].title"]
+  each:
+    - GET /api/documents/
+    - GET /api/documents/?correspondent__id={correspondent.energy}&tags__id={tag.paid}&created__year=2019
+    - GET /api/documents/?title__icontains=2019&ordering=title&page_size=2
+    - GET /api/documents/?title__icontains=2019&ordering=title&page_size=2&page=2
+    - GET /api/documents/?nonsense=1&created__year=2018

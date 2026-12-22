@@ -49,6 +49,8 @@ PAPERLESS_SECRET_KEY=$(openssl rand -hex 32) cargo run -p depaper -- serve
 curl http://localhost:8000/healthz
 ```
 
+A change of the API also needs `cargo xtask compare`. It sends requests to Depaper and compares the answers with recorded ones of paperless-ngx. [Comparison with paperless-ngx](docs/comparison.md) explains how to add a case.
+
 [Settings](docs/settings.md) explains the variables, and `crates/config/src/names.rs` how to add one.
 
 [Database changes](docs/database-changes.md) explains how to change the tables. A new dependency needs a license from the list in `deny.toml`.
