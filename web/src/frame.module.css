@@ -1,0 +1,113 @@
+.frame {
+  display: grid;
+  grid-template-columns: 11.5rem minmax(0, 1fr);
+  height: 100dvh;
+  padding: var(--space-3) var(--space-3) 0 0;
+}
+
+.skip {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: var(--space-2);
+  inset-inline-start: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  background: var(--petrol);
+  color: var(--on-petrol);
+}
+
+.skip:not(:focus) {
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.cabinet {
+  padding-block-start: var(--space-2);
+}
+
+.name {
+  padding-inline: var(--space-4);
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.tabs {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-6) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The tabs stand at the edge of the sheet like the index tabs of a binder. */
+.tabs a {
+  display: flex;
+  align-items: center;
+  min-height: var(--control);
+  margin-inline-start: var(--space-2);
+  padding-inline: var(--space-3);
+  border-start-start-radius: var(--radius-tab);
+  border-end-start-radius: var(--radius-tab);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.tabs a:hover {
+  text-decoration: underline;
+}
+
+.tabs a[aria-current="page"] {
+  background: var(--manila);
+  color: var(--on-manila);
+  font-weight: var(--weight-strong);
+}
+
+.content {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  background: var(--sheet);
+  border-start-start-radius: var(--radius-control);
+  border-start-end-radius: var(--radius-control);
+}
+
+.content:focus {
+  outline: none;
+}
+
+@media (width < 48rem) {
+  .frame {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    padding: 0;
+  }
+
+  .cabinet {
+    display: flex;
+    gap: var(--space-4);
+    align-items: end;
+    padding: var(--space-2) var(--space-3) 0;
+  }
+
+  .name {
+    padding: 0 0 var(--space-2);
+  }
+
+  .tabs {
+    display: flex;
+    margin: 0;
+  }
+
+  .tabs a {
+    margin: 0;
+    border-end-start-radius: 0;
+    border-start-end-radius: var(--radius-tab);
+  }
+
+  .content {
+    border-radius: 0;
+  }
+}

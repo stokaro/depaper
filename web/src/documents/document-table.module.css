@@ -1,0 +1,109 @@
+.scroller {
+  overflow: auto;
+  height: 100%;
+}
+
+.table {
+  font-size: var(--text-table);
+  outline: none;
+}
+
+.head {
+  background: var(--well);
+}
+
+.column {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  padding-inline: var(--space-3);
+  border-block-end: 1px solid var(--line);
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+  outline-offset: -2px;
+  white-space: nowrap;
+}
+
+.column[data-allows-sorting] {
+  cursor: pointer;
+}
+
+.column[data-sort-direction] {
+  color: var(--ink);
+  font-weight: var(--weight-strong);
+}
+
+.column[data-sort-direction="ascending"]::after {
+  content: "▲" / "";
+  font-size: 0.5rem;
+}
+
+.column[data-sort-direction="descending"]::after {
+  content: "▼" / "";
+  font-size: 0.5rem;
+}
+
+.row {
+  width: inherit;
+  height: inherit;
+  cursor: default;
+  outline-offset: -2px;
+}
+
+.row[data-hovered] {
+  background: var(--well);
+}
+
+.row[data-selected] {
+  background: var(--manila-wash);
+  box-shadow: inset 4px 0 0 var(--manila);
+}
+
+[dir="rtl"] .row[data-selected] {
+  box-shadow: inset -4px 0 0 var(--manila);
+}
+
+.cell {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  padding-inline: var(--space-3);
+  border-block-end: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+  outline-offset: -2px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cell a {
+  overflow: hidden;
+  color: var(--ink);
+  font-weight: 550;
+  text-decoration: none;
+  text-overflow: ellipsis;
+}
+
+.cell a:hover {
+  color: var(--petrol);
+  text-decoration: underline;
+}
+
+/* Looks like the printed label on the paper original. */
+.serial {
+  padding: 0 0.375rem;
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+}
+
+.pages {
+  justify-content: end;
+}
+
+.empty {
+  padding: var(--space-6);
+  color: var(--ink-soft);
+}

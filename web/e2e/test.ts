@@ -1,0 +1,59 @@
+import { test as base, expect, type Page } from '@playwright/test';
+
+interface Checks {
+  /** Messages in the console that a test expects, for example after a refused request. */
+  expectedMessages: RegExp[];
+  /** Fails a test that leaves an error in the console or asks another server for something. */
+  quiet: undefined;
+}
+
+export const test = base.extend<Checks>({
+  expectedMessages: [[], { option: true }],
+  quiet: [
+    async ({ page, baseURL, expectedMessages }, use) => {
+      const problems: string[] = [];
+      page.on('console', (message) => {
+        if (message.type() === 'error') problems.push(message.text());
+      });
+      page.on('pageerror', (error) => {
+        // WebKit reports it when a table measures itself again in the next frame. Nothing is lost.
+        if (!error.message.startsWith('ResizeObserver loop completed')) problems.push(error.message);
+      });
+      page.on('request', (request) => {
+        const { protocol, origin } = new URL(request.url());
+        if (protocol.startsWith('http') && origin !== new URL(baseURL ?? '').origin) {
+          problems.push(`request to ${request.url()}`);
+        }
+      });
+      await use(undefined);
+      expect(problems.filter((text) => !expectedMessages.some((expected) => expected.test(text)))).toEqual(
+        [],
+      );
+    },
+    { auto: true },
+  ],
+});
+
+export { expect };
+
+/** Fluent puts invisible marks around inserted values, so that writing directions do not mix. */
+export const allDocuments = /^\u206810,000\u2069 documents$/;
+
+/**
+ * An own document for each test and browser, because they share one server. A
+ * repeated test gets another one.
+ */
+export function ownDocument(number: number): number {
+  const { project, retry, repeatEachIndex } = test.info();
+  const index = ['chromium', 'firefox', 'webkit', 'phone'].indexOf(project.name);
+  return 2000 + index * 1000 + number * 20 + retry + repeatEachIndex * 2;
+}
+
+/** The changes that the page sends, in the order of the requests. */
+export function sentChanges(page: Page): unknown[] {
+  const changes: unknown[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'PATCH') changes.push(request.postDataJSON());
+  });
+  return changes;
+}

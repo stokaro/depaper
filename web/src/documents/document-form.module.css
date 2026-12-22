@@ -1,0 +1,18 @@
+.form {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-3);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.failure {
+  padding: var(--space-3);
+  border-inline-start: 4px solid var(--alarm);
+  background: var(--well);
+}

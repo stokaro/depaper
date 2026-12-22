@@ -1,0 +1,116 @@
+.list {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+}
+
+.order {
+  display: flex;
+  gap: var(--space-2);
+  padding: 0 var(--space-3) var(--space-3);
+}
+
+.field {
+  display: flex;
+  flex: 1;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+}
+
+.field > :first-child {
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+.button {
+  display: flex;
+  flex: 1;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+  min-width: var(--control);
+  min-height: var(--control);
+  padding-inline: var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: none;
+}
+
+.order > .button {
+  flex: none;
+  justify-content: center;
+  font-size: 0.625rem;
+}
+
+.popover {
+  min-width: var(--trigger-width);
+  padding: var(--space-1);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  box-shadow: 0 6px 20px var(--shadow);
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  min-height: var(--control);
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-control);
+}
+
+.choice[data-focused] {
+  background: var(--petrol);
+  color: var(--on-petrol);
+}
+
+.rows {
+  overflow: auto;
+  border-block-start: 1px solid var(--line);
+  outline: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--space-3);
+  align-content: center;
+  height: 100%;
+  padding-inline: var(--space-3);
+  border-block-end: 1px solid var(--line);
+  outline-offset: -2px;
+}
+
+.row[data-pressed] {
+  background: var(--manila-wash);
+}
+
+.title,
+.correspondent {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title {
+  font-weight: 550;
+}
+
+/* The date and the tags stand at the end of their line. */
+.date,
+.correspondent + * {
+  justify-self: end;
+}
+
+.date,
+.correspondent {
+  color: var(--ink-soft);
+  font-size: var(--text-table);
+  font-variant-numeric: tabular-nums;
+}
+
+.empty {
+  padding: var(--space-6);
+  color: var(--ink-soft);
+}

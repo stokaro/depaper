@@ -1,0 +1,99 @@
+/**
+ * Serves the built interface the way the Depaper server has to serve it: below
+ * a path prefix, with a strict content policy, and with index.html for every
+ * address of the interface.
+ *
+ *     node dev/server.ts --folder dist --port 4173 --prefix /paperless/
+ */
+
+import { randomBytes } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { extname, join, normalize } from 'node:path';
+import { parseArgs } from 'node:util';
+import { createApi } from './api.ts';
+
+const { values } = parseArgs({
+  options: {
+    folder: { type: 'string', default: 'dist' },
+    port: { type: 'string', default: '4173' },
+    prefix: { type: 'string', default: '/' },
+  },
+});
+const folder = join(import.meta.dirname, '..', values.folder);
+
+/**
+ * Nothing from another place and no inline script. React Aria adds one small
+ * style element and gives it the nonce. PDF.js decodes images with WebAssembly.
+ */
+const contentPolicy = (nonce: string) =>
+  [
+    "default-src 'none'",
+    "script-src 'self' 'wasm-unsafe-eval'",
+    "worker-src 'self'",
+    `style-src 'self' 'nonce-${nonce}'`,
+    "img-src 'self' blob: data:",
+    "font-src 'self' data:",
+    "connect-src 'self'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join('; ');
+
+const types: Record<string, string> = {
+  '.css': 'text/css; charset=utf-8',
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.md': 'text/plain; charset=utf-8',
+  '.wasm': 'application/wasm',
+  '.woff2': 'font/woff2',
+};
+
+const api = createApi();
+const page = (await readFile(join(folder, 'index.html'), 'utf8')).replace(
+  '<base href="/">',
+  `<base href="${values.prefix}">`,
+);
+
+async function answer(request: Request, path: string): Promise<Response> {
+  if (path.startsWith('/api/')) {
+    const url = new URL(request.url);
+    url.pathname = path;
+    return api(new Request(url, request));
+  }
+  const extension = extname(path);
+  if (extension && extension in types) {
+    try {
+      const body = await readFile(join(folder, normalize(path)));
+      return new Response(body, { headers: { 'Content-Type': types[extension] ?? '' } });
+    } catch {
+      return new Response('Not found', { status: 404 });
+    }
+  }
+  const nonce = randomBytes(16).toString('base64');
+  const headers = {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Content-Security-Policy': contentPolicy(nonce),
+  };
+  return new Response(page.replace('content="">', `content="${nonce}">`), { headers });
+}
+
+createServer(async (incoming, outgoing) => {
+  const url = new URL(incoming.url ?? '/', `http://${incoming.headers.host}`);
+  if (!url.pathname.startsWith(values.prefix)) {
+    outgoing.writeHead(404).end('Outside of the path prefix');
+    return;
+  }
+  const chunks: Buffer[] = [];
+  for await (const chunk of incoming) chunks.push(chunk);
+  const request = new Request(url, {
+    method: incoming.method ?? 'GET',
+    ...(chunks.length ? { body: Buffer.concat(chunks) } : {}),
+  });
+  const response = await answer(request, `/${url.pathname.slice(values.prefix.length)}`);
+  outgoing.writeHead(response.status, Object.fromEntries(response.headers));
+  outgoing.end(Buffer.from(await response.arrayBuffer()));
+}).listen(Number(values.port), '127.0.0.1', () => {
+  console.log(`http://127.0.0.1:${values.port}${values.prefix}`);
+});

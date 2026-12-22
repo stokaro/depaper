@@ -38,10 +38,10 @@ git worktree add .claude/worktrees/<task> -b <branch> origin/main
 
 - The first target is the server with its web interface. Desktop and mobile applications are a later target. Do not build for them yet, and do not make a choice that blocks them.
 - The web interface, and later every other application, is a client of one HTTP API. Rules, permissions and validation live on the server.
+- The web interface is TypeScript with React in `web/`. [web/README.md](web/README.md) has its rules, and [the decision record](docs/decisions/0016-web-stack.md) has the reasons.
 - A stored original is never changed and never lost. [depaper-document-safety](.agents/skills/depaper-document-safety/SKILL.md) has the rules.
 - Keep planned, partial and built apart, in documentation, in the API and in the interface.
 - `docs/decisions/` has the decisions about the [architecture](docs/decisions/server-architecture.md), the [database](docs/decisions/database.md) and the [takeover of an existing database](docs/decisions/takeover.md). Follow them. Another choice needs a changed record and the owner's approval.
-- The web stack is not decided. Do not settle it in passing. Write the options and the choice to `docs/decisions/` and get the owner's approval.
 - Database migrations use [Ptah](https://github.com/stokaro/ptah), and no other migration tool. [docs/database-changes.md](docs/database-changes.md) has the steps.
 - Everything that reads or writes archives uses [ArcForge](https://github.com/stokaro/arcforge), through its crate `arcforge-sdk`, and no other archive library.
 - Implement the smallest complete change. Do not add speculative frameworks or unrelated cleanup.

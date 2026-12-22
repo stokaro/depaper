@@ -1,0 +1,112 @@
+import {
+  Cell,
+  Column,
+  ResizableTableContainer,
+  Row,
+  Table,
+  TableBody,
+  TableHeader,
+  TableLayout,
+  Virtualizer,
+} from 'react-aria-components';
+import { Link } from 'react-router';
+import { useLanguage } from '../text/language.tsx';
+import styles from './document-table.module.css';
+import { formatDate } from './format.ts';
+import type { ListProps } from './list-page.tsx';
+import type { OrderField } from './order.ts';
+import { TagLabels } from './tag-label.tsx';
+
+const rowHeight = 34;
+
+/** The table for wide windows. Only the visible rows are in the page, so 10,000 of them stay fast. */
+export function DocumentTable({
+  documents,
+  correspondents,
+  documentTypes,
+  tags,
+  order,
+  onOrder,
+  onOpen,
+}: ListProps) {
+  const { text, code } = useLanguage();
+  return (
+    <ResizableTableContainer
+      className={styles.scroller}
+      // Firefox stops with Tab at each area that scrolls. The rows take the keyboard here.
+      ref={(area) => area?.setAttribute('tabindex', '-1')}
+    >
+      <Virtualizer layout={TableLayout} layoutOptions={{ rowHeight, headingHeight: rowHeight }}>
+        <Table
+          aria-label={text('documents')}
+          className={styles.table}
+          selectionMode="single"
+          selectionBehavior="replace"
+          sortDescriptor={{ column: order.field, direction: order.descending ? 'descending' : 'ascending' }}
+          onSortChange={({ column, direction }) =>
+            onOrder({ field: column as OrderField, descending: direction === 'descending' })
+          }
+          onRowAction={(key) => onOpen(Number(key))}
+        >
+          <TableHeader className={styles.head}>
+            <Column id="title" isRowHeader allowsSorting width="3fr" minWidth={220} className={styles.column}>
+              {text('column-title')}
+            </Column>
+            <Column
+              id="correspondent__name"
+              allowsSorting
+              width="2fr"
+              minWidth={150}
+              className={styles.column}
+            >
+              {text('column-correspondent')}
+            </Column>
+            <Column id="created" allowsSorting width={112} className={styles.column}>
+              {text('column-created')}
+            </Column>
+            <Column id="document_type__name" allowsSorting width={136} className={styles.column}>
+              {text('column-type')}
+            </Column>
+            <Column id="tags" width="2fr" minWidth={180} className={styles.column}>
+              {text('column-tags')}
+            </Column>
+            <Column id="archive_serial_number" allowsSorting width={104} className={styles.column}>
+              {text('column-serial')}
+            </Column>
+            <Column id="page_count" allowsSorting width={84} className={`${styles.column} ${styles.pages}`}>
+              {text('column-pages')}
+            </Column>
+          </TableHeader>
+          <TableBody
+            items={documents}
+            dependencies={[correspondents, documentTypes, tags]}
+            renderEmptyState={() => <p className={styles.empty}>{text('no-documents')}</p>}
+          >
+            {(document) => {
+              const title = document.title || text('untitled', { id: document.id });
+              return (
+                <Row className={styles.row} textValue={title}>
+                  <Cell className={styles.cell}>
+                    <Link to={`/documents/${document.id}/details`}>{title}</Link>
+                  </Cell>
+                  <Cell className={styles.cell}>{correspondents.get(document.correspondent ?? 0)?.name}</Cell>
+                  <Cell className={styles.cell}>{formatDate(document.created, code)}</Cell>
+                  <Cell className={styles.cell}>{documentTypes.get(document.document_type ?? 0)?.name}</Cell>
+                  <Cell className={styles.cell}>
+                    <TagLabels ids={document.tags} tags={tags} limit={2} />
+                  </Cell>
+                  <Cell className={styles.cell}>
+                    {document.archive_serial_number !== null && (
+                      <span className={styles.serial}>{document.archive_serial_number}</span>
+                    )}
+                  </Cell>
+                  <Cell className={`${styles.cell} ${styles.pages}`}>{document.page_count}</Cell>
+                </Row>
+              );
+            }}
+          </TableBody>
+        </Table>
+      </Virtualizer>
+    </ResizableTableContainer>
+  );
+}

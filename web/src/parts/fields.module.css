@@ -1,0 +1,226 @@
+.field {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.label {
+  font-size: var(--text-small);
+  font-weight: var(--weight-strong);
+}
+
+.input {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: var(--control);
+  padding-inline: var(--space-2);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+}
+
+.input input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  outline: none;
+}
+
+.input:focus-within,
+.input:focus-visible {
+  outline: var(--focus);
+  outline-offset: -1px;
+}
+
+.input[data-invalid],
+[data-invalid] > .input {
+  border-color: var(--alarm);
+}
+
+.number {
+  width: 9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.hint {
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+.error {
+  color: var(--alarm);
+  font-size: var(--text-small);
+  font-weight: var(--weight-strong);
+}
+
+.inner {
+  display: grid;
+  place-items: center;
+  min-width: calc(var(--control) - 0.5rem);
+  height: calc(var(--control) - 0.5rem);
+  margin-inline-end: calc(-1 * var(--space-1));
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--ink-soft);
+}
+
+.inner[data-hovered] {
+  background: var(--well);
+  color: var(--ink);
+}
+
+.date {
+  display: flex;
+  flex: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.segment {
+  padding-inline: 2px;
+  border-radius: 2px;
+}
+
+.segment[data-focused] {
+  outline: none;
+  background: var(--petrol);
+  color: var(--on-petrol);
+}
+
+.popover {
+  min-width: var(--trigger-width);
+  max-width: min(24rem, 100vw - 2rem);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  box-shadow: 0 6px 20px var(--shadow);
+}
+
+.calendar {
+  padding: var(--space-3);
+  outline: none;
+}
+
+.calendar header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-block-end: var(--space-2);
+}
+
+.calendar h2 {
+  font-size: var(--text-body);
+  font-weight: var(--weight-strong);
+}
+
+.calendar table {
+  border-spacing: 0;
+}
+
+.calendar th {
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+  font-weight: 400;
+}
+
+.day {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--radius-control);
+  font-variant-numeric: tabular-nums;
+}
+
+.day[data-outside-month] {
+  display: none;
+}
+
+.day[data-hovered] {
+  background: var(--well);
+}
+
+.day[data-selected] {
+  background: var(--manila);
+  color: var(--on-manila);
+  font-weight: var(--weight-strong);
+}
+
+.choices {
+  max-height: 18rem;
+  overflow: auto;
+  padding: var(--space-1);
+  outline: none;
+}
+
+.choice {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: var(--control);
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-control);
+  cursor: default;
+}
+
+.choice[data-focused] {
+  background: var(--petrol);
+  color: var(--on-petrol);
+}
+
+/* The mark at the end tells the chosen entries apart without color. */
+.choice[data-selected]::after {
+  content: "✓" / "";
+  margin-inline-start: auto;
+}
+
+.nothing {
+  padding: var(--space-2);
+  color: var(--ink-soft);
+}
+
+.swatch {
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding-block-start: var(--space-1);
+}
+
+.tag {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  min-height: 1.5rem;
+  padding-inline-start: var(--space-2);
+  border-radius: var(--radius-control);
+  font-size: var(--text-small);
+}
+
+.tag button {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+@media (pointer: coarse) {
+  .tag,
+  .tag button {
+    min-width: 2rem;
+    min-height: 2rem;
+  }
+}

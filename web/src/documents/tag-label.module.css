@@ -1,0 +1,21 @@
+.labels {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  min-width: 0;
+}
+
+.label {
+  overflow: hidden;
+  padding: 0.0625rem 0.4375rem;
+  border-radius: var(--radius-control);
+  font-size: var(--text-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.more {
+  flex-shrink: 0;
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}

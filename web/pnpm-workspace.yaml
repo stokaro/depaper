@@ -1,0 +1,5 @@
+savePrefix: ""
+# Depaper uses packages with permissive licenses only. Vite needs lightningcss
+# (MPL-2.0) just to shrink CSS files, and vite.config.ts turns that step off.
+overrides:
+  lightningcss: "-"

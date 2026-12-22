@@ -1,0 +1,53 @@
+import { keepPreviousData, queryOptions } from '@tanstack/react-query';
+import { api, body, type Name } from './client.ts';
+
+/** Largest page that the API allows. Lists of names are loaded at once. */
+const everything = 100_000;
+
+function byId<Item extends Name>(page: { results: Item[] }): Map<number, Item> {
+  return new Map(page.results.map((item) => [item.id, item]));
+}
+
+export const documentsQuery = (ordering: string) =>
+  queryOptions({
+    queryKey: ['documents', { ordering }],
+    queryFn: async ({ signal }) =>
+      // #53 adds pages. Until then the list loads everything, which is the hardest case for the table.
+      body(
+        await api.GET('/api/documents/', {
+          params: { query: { page_size: everything, ordering, truncate_content: true } },
+          signal,
+        }),
+      ),
+    placeholderData: keepPreviousData,
+  });
+
+export const documentQuery = (id: number) =>
+  queryOptions({
+    queryKey: ['document', id],
+    queryFn: async ({ signal }) =>
+      body(await api.GET('/api/documents/{id}/', { params: { path: { id } }, signal })),
+  });
+
+const names = { staleTime: 60_000 };
+
+export const correspondentsQuery = queryOptions({
+  queryKey: ['correspondents'],
+  queryFn: async () =>
+    byId(body(await api.GET('/api/correspondents/', { params: { query: { page_size: everything } } }))),
+  ...names,
+});
+
+export const documentTypesQuery = queryOptions({
+  queryKey: ['document-types'],
+  queryFn: async () =>
+    byId(body(await api.GET('/api/document_types/', { params: { query: { page_size: everything } } }))),
+  ...names,
+});
+
+export const tagsQuery = queryOptions({
+  queryKey: ['tags'],
+  queryFn: async () =>
+    byId(body(await api.GET('/api/tags/', { params: { query: { page_size: everything } } }))),
+  ...names,
+});
