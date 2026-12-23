@@ -3,8 +3,11 @@
 mod migration;
 mod skills;
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
+
+use serde_json::Value;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -17,6 +20,11 @@ Usage: cargo xtask <command>
   check --part <part>    One part of `check --databases`, as CI runs them at the
                          same time: `postgres` and `mariadb` have the tests with
                          this word in their name, `rules` has everything else
+  check --part <part> <half>
+                         Only the test programs of one half: `a-p` or `q-z`, by
+                         the first letter. `a-p` also has the unit tests and the
+                         tests in the documentation, and `q-z` of `rules` has
+                         the checks that are no tests.
   compare                Compare Depaper with the recorded answers of
                          paperless-ngx. docs/comparison.md has the other
                          commands, `compare --help` lists them.
@@ -37,18 +45,13 @@ fn main() -> ExitCode {
     let arguments: Vec<_> = std::env::args().skip(1).collect();
     let arguments: Vec<_> = arguments.iter().map(String::as_str).collect();
     let result = match arguments.as_slice() {
-        ["check"] => rules(root()).and_then(|()| test(root(), &[])),
+        ["check"] => rules(root()).and_then(|()| test(root(), None, &[])),
         ["check", "--databases"] => {
-            rules(root()).and_then(|()| test(root(), &["--include-ignored"]))
+            rules(root()).and_then(|()| test(root(), None, &["--include-ignored"]))
         }
-        ["check", "--part", "rules"] => {
-            let [postgres, mariadb] = SERVERS;
-            let others = ["--include-ignored", "--skip", postgres, "--skip", mariadb];
-            rules(root()).and_then(|()| test(root(), &others))
-        }
-        ["check", "--part", server] if SERVERS.contains(server) => {
-            test(root(), &["--include-ignored", server])
-        }
+        ["check", "--part", part] => check_part(root(), part, None),
+        ["check", "--part", part, "a-p"] => check_part(root(), part, Some(Half::First)),
+        ["check", "--part", part, "q-z"] => check_part(root(), part, Some(Half::Second)),
         ["compare"] => compare(root(), &["check"]),
         ["compare", arguments @ ..] => compare(root(), arguments),
         ["check", "--engines"] => check_engines(root()),
@@ -95,10 +98,66 @@ fn rules(root: &Path) -> Result<()> {
     cargo(root, &clippy.split(' ').collect::<Vec<_>>())
 }
 
-fn test(root: &Path, selection: &[&str]) -> Result<()> {
+/// CI divides the test programs of each part over two jobs. A program is in a half
+/// by the first letter of its name, so CI forgets no new one.
+#[derive(Clone, Copy, PartialEq)]
+enum Half {
+    First,
+    Second,
+}
+
+fn check_part(root: &Path, part: &str, half: Option<Half>) -> Result<()> {
+    let [postgres, mariadb] = SERVERS;
+    if SERVERS.contains(&part) {
+        return test(root, half, &["--include-ignored", part]);
+    }
+    if part != "rules" {
+        return Err(format!("there is no part {part}").into());
+    }
+    if half != Some(Half::First) {
+        rules(root)?;
+    }
+    let others = ["--include-ignored", "--skip", postgres, "--skip", mariadb];
+    test(root, half, &others)
+}
+
+fn test(root: &Path, half: Option<Half>, selection: &[&str]) -> Result<()> {
     install_ptah(root)?;
-    let test = ["test", "--workspace", "--locked", "--"];
-    cargo(root, &[&test[..], selection].concat())
+    let run = |targets: &[&str]| {
+        // With `--package`, the dependencies would get other features, and the
+        // two halves could not share the cache of CI.
+        let test = ["test", "--workspace", "--locked"];
+        cargo(root, &[&test, targets, &["--"], selection].concat())
+    };
+    let Some(half) = half else { return run(&[]) };
+    let programs = test_programs(root, half)?;
+    let mut targets: Vec<_> = programs.iter().flat_map(|name| ["--test", name]).collect();
+    if half == Half::First {
+        targets.extend(["--lib", "--bins"]);
+        run(&["--doc"])?;
+    }
+    run(&targets)
+}
+
+/// The names of all test programs in one half, without those that need a feature.
+fn test_programs(root: &Path, half: Half) -> Result<BTreeSet<String>> {
+    let metadata = "metadata --no-deps --format-version 1 --locked";
+    let output = Command::new(env!("CARGO"))
+        .args(metadata.split(' '))
+        .current_dir(root)
+        .output()?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).into());
+    }
+    let metadata: Value = serde_json::from_slice(&output.stdout)?;
+    let packages = metadata["packages"].as_array().into_iter().flatten();
+    let targets = packages.filter_map(|package| package["targets"].as_array());
+    let programs = targets
+        .flatten()
+        .filter(|target| target["kind"][0] == "test" && target.get("required-features").is_none());
+    let names = programs.filter_map(|target| target["name"].as_str());
+    let of_half = names.filter(|name| (*name < "q") == (half == Half::First));
+    Ok(of_half.map(String::from).collect())
 }
 
 fn compare(root: &Path, arguments: &[&str]) -> Result<()> {
