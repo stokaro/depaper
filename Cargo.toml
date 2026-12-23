@@ -16,7 +16,9 @@ unsafe_code = "forbid"
 [profile.dev.package.depaper-test-documents]
 opt-level = 3
 
-# A check of a password takes several seconds without this.
+# A check of a password takes several seconds without these two.
+[profile.dev.package.argon2]
+opt-level = 3
 [profile.dev.package.ring]
 opt-level = 3
 

@@ -461,6 +461,33 @@ async fn a_new_password_ends_every_session() {
     admin.get(TYPES).await.ok();
 }
 
+/// The first sign-in with a password from an old installation stores it in
+/// another form. That is no new password.
+#[tokio::test]
+async fn a_new_form_of_the_password_ends_no_session() {
+    let server = server().await;
+    let user = server.user("anna", &["view_documenttype"]).await;
+    let earlier = Browser::new(&server);
+    earlier.sign_in(LOGIN, "anna", &user.password).await;
+    server.test.make_old(user.id, &user.password).await;
+    // A browser and an app at the same moment.
+    let browser = Browser::new(&server);
+    let basic = server.get(TYPES).basic("anna", &user.password);
+    let (page, app) = tokio::join!(browser.sign_in(LOGIN, "anna", &user.password), basic.send());
+    assert_eq!(page.leads_to(), "/dashboard");
+    app.ok();
+    let stored = server.test.password_hash(user.id).await;
+    assert!(stored.starts_with("$argon2id$"), "{stored}");
+    for browser in [&earlier, &browser] {
+        browser.get(TYPES).await.ok();
+    }
+    user.get(TYPES).await.ok();
+    let answer = Browser::new(&server)
+        .sign_in(LOGIN, "anna", &user.password)
+        .await;
+    assert_eq!(answer.leads_to(), "/dashboard");
+}
+
 #[tokio::test]
 async fn a_session_can_end_with_the_browser() {
     let server = server_with(&[

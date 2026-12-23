@@ -16,7 +16,7 @@ use tokio::time::timeout;
 
 use crate::Error;
 
-/// How much work can wait for each slot. A full queue takes about 20 seconds.
+/// How much work can wait for each slot. A full queue takes 4 to 30 seconds.
 const WAITING: usize = 64;
 
 /// After this time the client has probably given up.
