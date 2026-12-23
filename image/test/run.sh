@@ -215,22 +215,47 @@ test_starts_without_a_network_and_stops() {
     equal "the API after a restart" 200 "$(status_of offline "$api" --user "admin:$password")"
 }
 
-test_signs_in_and_shows_the_interface() {
+# What a person does first, with the requests of a browser.
+test_signs_in_uploads_and_shows_the_document() {
     start web
     healthy web
-    # The sign-in form is for browsers, so this reads its hidden field.
-    local answer
-    answer=$(inside web bash -c '
-        address=http://localhost:8000/accounts/login/
-        form=$(curl --silent --fail --cookie-jar /tmp/cookies "$address")
-        token=$(sed -n "s/.*name=\"csrfmiddlewaretoken\" value=\"\([^\"]*\)\".*/\1/p" <<<"$form")
-        curl --silent --fail --location --cookie /tmp/cookies --cookie-jar /tmp/cookies \
-            --header "Referer: $address" --data-urlencode "csrfmiddlewaretoken=$token" \
-            --data-urlencode "login=$1" --data-urlencode "password=$2" \
-            --write-out "%{url_effective}" "$address"
-    ' - admin "$password")
+    local server=http://localhost:8000 answer token script
+    browser() { # path, options of curl...
+        local address=$server$1
+        shift
+        inside_with_input web curl --silent --show-error --fail-with-body \
+            --cookie /tmp/cookies --cookie-jar /tmp/cookies --header "Origin: $server" \
+            "$@" "$address"
+    }
+    answer=$(browser / --location --write-out '%{url_effective}')
+    contains "$answer" "$server/accounts/login/?next="
+    # The form has a hidden field.
+    token=$(sed -n 's/.*name="csrfmiddlewaretoken" value="\([^"]*\)".*/\1/p' <<<"$answer")
+    answer=$(browser /accounts/login/ --location --write-out '%{url_effective}' \
+        --data-urlencode "csrfmiddlewaretoken=$token" \
+        --data-urlencode "login=admin" --data-urlencode "password=$password")
+    contains "$answer" "$server/dashboard"
     contains "$answer" '<div id="root">'
-    contains "$answer" 'http://localhost:8000/dashboard'
+    script=$(grep --only-matching --max-count 1 'assets/[^"]*\.js' <<<"$answer" | head -n 1)
+    contains "$(browser "/$script" --output /dev/null --write-out '%{http_code} %{content_type}')" \
+        "200 text/javascript"
+
+    token=$(inside web cat /tmp/cookies | awk '$6 == "csrftoken" { print $7 }')
+    browser /api/documents/post_document/ --output /dev/null --header "X-CSRFToken: $token" \
+        --header "Idempotency-Key: $run" --form from_webui=true \
+        --form "document=@-;filename=scan-gray.pdf" <"$documents/scan-gray.pdf"
+    equal "the upload" success "$(imported web)"
+    equal "the list of the documents" "1 scan-gray" \
+        "$(browser /api/documents/ | jq --raw-output '.results[] | "\(.id) \(.title)"')"
+    equal "the document" "200 application/pdf" "$(browser /api/documents/1/preview/ \
+        --output /dev/null --write-out '%{http_code} %{content_type}')"
+    equal "the small picture" "200 image/webp" "$(browser /api/documents/1/thumb/ \
+        --output /dev/null --write-out '%{http_code} %{content_type}')"
+    equal "the documents with a word" 1 "$(found web boiler)"
+    local page
+    for page in /documents /documents/1 /signed-in; do
+        contains "$(browser "$page")" '<div id="root">'
+    done
 }
 
 test_maps_the_user() {
