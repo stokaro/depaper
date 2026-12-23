@@ -661,8 +661,9 @@ on_every_system! {
         assert!(importer.is_tidy().await);
         assert_eq!(fs::read(importer.kept_file(&record)).unwrap(), b"text");
         assert_eq!(importer.files("data").len(), 1);
-        assert_eq!(importer.files("scratch"), [""; 0]);
+        // The record comes before the end of the program and of its files.
         working.stop().await;
+        assert_eq!(importer.files("scratch"), [""; 0]);
     }
 }
 
