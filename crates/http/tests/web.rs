@@ -131,6 +131,57 @@ async fn files_are_for_everybody() {
     }
 }
 
+#[tokio::test]
+async fn a_browser_gets_the_small_copy_of_a_file() {
+    let Installation {
+        server,
+        folder: _folder,
+    } = installation(&[]).await;
+    let get = async |path: &str, accepted: &str| {
+        let call = server.get(path).header("accept-encoding", accepted);
+        call.send().await
+    };
+    let varies = |answer: &Answer| {
+        let mut names = answer.headers.get_all("vary").iter();
+        names.any(|name| name == "Accept-Encoding")
+    };
+    for (path, accepted, encoding, text) in [
+        (FILE, "gzip, br", "gzip", "the small copy"),
+        ("/static/assets/index-a1.js", "*", "gzip", "the small copy"),
+        (FILE, "gzip;q=0", "", "export {}"),
+        (FILE, "", "", "export {}"),
+    ] {
+        let answer = get(path, accepted).await;
+        assert_eq!(answer.status, 200);
+        assert_eq!(answer.text, text, "{path} {accepted}");
+        assert_eq!(answer.header("content-encoding"), encoding);
+        assert_eq!(
+            answer.header("content-type"),
+            "text/javascript; charset=utf-8"
+        );
+        assert!(varies(&answer), "{:?}", answer.headers);
+    }
+    // This one has no copy.
+    let answer = get("/licenses/font.txt", "gzip").await;
+    assert_eq!(answer.header("content-encoding"), "");
+    assert!(!varies(&answer), "{:?}", answer.headers);
+
+    // The size of these answers would tell something about their secrets.
+    let browser = signed_in(&server).await;
+    for path in ["/documents", LOGIN, "/api/ui_settings/", "/api/users/"] {
+        for answer in [
+            get(path, "gzip").await,
+            browser
+                .request("GET", path)
+                .header("accept-encoding", "gzip")
+                .send()
+                .await,
+        ] {
+            assert_eq!(answer.header("content-encoding"), "", "{path}");
+        }
+    }
+}
+
 /// A browser must not take a page for a missing script, and nothing outside of
 /// the folder can be read.
 #[tokio::test]

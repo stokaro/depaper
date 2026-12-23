@@ -1,5 +1,6 @@
-import { createReadStream, readdirSync, readFileSync } from 'node:fs';
+import { createReadStream, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import react from '@vitejs/plugin-react';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
@@ -75,6 +76,26 @@ function assetLicenses(): Plugin {
   };
 }
 
+/**
+ * Puts a copy in the format gzip next to each file that gets at least 1 KB
+ * smaller, for the server to send. index.html has none, because the server
+ * changes it.
+ */
+function compressedFiles(): Plugin {
+  return {
+    name: 'depaper-compressed-files',
+    writeBundle({ dir = '' }, bundle) {
+      for (const name of Object.keys(bundle)) {
+        const path = join(dir, name);
+        const content = readFileSync(path);
+        const small = gzipSync(content, { level: 9 });
+        const saved = content.length - small.length;
+        if (name !== 'index.html' && saved >= 1024) writeFileSync(`${path}.gz`, small);
+      }
+    },
+  };
+}
+
 /** The test languages exist while developing and in the build for the browser tests, never in a release. */
 function testLanguages(enabled: boolean): Plugin {
   const name = 'virtual:test-languages';
@@ -115,7 +136,14 @@ function syntheticApi(): Plugin {
 export default defineConfig(({ mode }) => ({
   // All addresses are relative to <base href>, which the server sets to its path prefix.
   base: './',
-  plugins: [react(), pdfFiles(), assetLicenses(), testLanguages(mode !== 'production'), syntheticApi()],
+  plugins: [
+    react(),
+    pdfFiles(),
+    assetLicenses(),
+    compressedFiles(),
+    testLanguages(mode !== 'production'),
+    syntheticApi(),
+  ],
   server: { host: '127.0.0.1' },
   build: {
     outDir: mode === 'test' ? 'dist-test' : 'dist',

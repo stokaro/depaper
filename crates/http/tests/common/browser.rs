@@ -135,6 +135,7 @@ pub fn web_folder(folder: &Path) -> WebFiles {
     write("index.html", &index);
     write("icon.svg", "<svg/>");
     write("assets/index-a1.js", "export {}");
+    write("assets/index-a1.js.gz", "the small copy");
     write("assets/pdf/6/openjpeg.wasm", "wasm");
     write("assets/pdf/6/LICENSE", "text");
     write("licenses/font.txt", "text");

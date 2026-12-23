@@ -6,9 +6,12 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use axum::extract::Request;
-use axum::http::header::{ALLOW, CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, SET_COOKIE};
+use axum::http::header::{
+    ACCEPT_ENCODING, ALLOW, CACHE_CONTROL, CONTENT_ENCODING, CONTENT_SECURITY_POLICY, CONTENT_TYPE,
+    SET_COOKIE, VARY,
+};
 use axum::http::uri::PathAndQuery;
-use axum::http::{HeaderValue, Method, StatusCode};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 
 use crate::pages::{self, server_problem};
@@ -174,7 +177,7 @@ pub(crate) async fn answer(state: &State, request: Request) -> Response {
     if let Some(name) = state.web.file_name(request.uri().path())
         && is_reading
     {
-        return file(&state.web, name).await;
+        return file(&state.web, name, headers).await;
     }
     match authentication::session(state, headers).await {
         Ok(Some(_)) => {}
@@ -216,13 +219,17 @@ fn to_sign_in(state: &State, request: &Request) -> Response {
     answer
 }
 
-async fn file(web: &Web, name: &str) -> Response {
-    let path = web.files.as_ref().and_then(|web| web.files.get(name));
-    let content = match path {
-        Some(path) => tokio::fs::read(path).await,
-        None => return (StatusCode::NOT_FOUND, "There is no such file.").into_response(),
+async fn file(web: &Web, name: &str, request: &HeaderMap) -> Response {
+    let find = |name: &str| web.files.as_ref().and_then(|web| web.files.get(name));
+    let Some(path) = find(name) else {
+        return (StatusCode::NOT_FOUND, "There is no such file.").into_response();
     };
-    let content = match content {
+    // The build has a smaller copy of many files. Nothing else that the server
+    // sends is compressed: the size of a page or of an answer of the API would
+    // tell something about the secrets in it.
+    let copy = find(&format!("{name}.gz"));
+    let sent = copy.filter(|_| accepts_gzip(request));
+    let content = match tokio::fs::read(sent.unwrap_or(path)).await {
         Ok(content) => content,
         Err(error) => {
             tracing::error!(%error, name, "a file of the web interface cannot be read");
@@ -234,7 +241,34 @@ async fn file(web: &Web, name: &str) -> Response {
         false => "public, max-age=3600",
     };
     let headers = [(CONTENT_TYPE, content_type(name)), (CACHE_CONTROL, caching)];
-    (headers, content).into_response()
+    let mut answer = (headers, content).into_response();
+    let headers = answer.headers_mut();
+    if copy.is_some() {
+        headers.append(VARY, HeaderValue::from_static("Accept-Encoding"));
+    }
+    if sent.is_some() {
+        headers.insert(CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+    }
+    answer
+}
+
+fn accepts_gzip(headers: &HeaderMap) -> bool {
+    let values = headers.get_all(ACCEPT_ENCODING).iter();
+    let entries = values.flat_map(|value| value.to_str().unwrap_or_default().split(','));
+    let entries: Vec<_> = entries
+        .map(|entry| {
+            let (name, weight) = entry.split_once(';').unwrap_or((entry, ""));
+            let weight = weight.trim().strip_prefix("q=").unwrap_or("1");
+            (name.trim(), weight.parse().unwrap_or(1.0) > 0.0)
+        })
+        .collect();
+    // The star means everything that has no entry of its own.
+    let find = |wanted: &str| {
+        let mut entries = entries.iter();
+        let entry = entries.find(|(name, _)| name.eq_ignore_ascii_case(wanted));
+        entry.map(|(_, is_accepted)| *is_accepted)
+    };
+    find("gzip").or_else(|| find("*")).unwrap_or(false)
 }
 
 fn content_type(name: &str) -> &'static str {
@@ -285,4 +319,39 @@ pub(crate) async fn logo(state: &State, name: &str) -> Response {
         ),
     ];
     (headers, content).into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_client_says_whether_it_can_unpack_a_file() {
+        let accepts = |values: &[&'static str]| {
+            let values = values.iter().map(|value| HeaderValue::from_static(value));
+            accepts_gzip(&values.map(|value| (ACCEPT_ENCODING, value)).collect())
+        };
+        for good in [
+            &["gzip, deflate, br, zstd"][..],
+            &["br;q=1.0, GZIP; q=0.5"],
+            &["br", "gzip"],
+            &["*"],
+            &["*;q=0, gzip"],
+            &["gzip;q=1.000"],
+        ] {
+            assert!(accepts(good), "{good:?}");
+        }
+        for wrong in [
+            &[][..],
+            &[""],
+            &["br"],
+            &["identity"],
+            &["gzip;q=0"],
+            &["gzip; q=0.000, *"],
+            &["*;q=0"],
+            &["gzipped"],
+        ] {
+            assert!(!accepts(wrong), "{wrong:?}");
+        }
+    }
 }

@@ -91,6 +91,15 @@ for (const { name, origin, path, prefix } of places) {
       // The icon and each script came from the right place, and no policy was in the way.
       expect(await page.locator('base').getAttribute('href')).toBe(`${path}/`);
       expect(problems).toEqual([]);
+      const isSmall = await page.evaluate(() =>
+        performance
+          .getEntriesByType('resource')
+          .filter((entry): entry is PerformanceResourceTiming => /\.(css|js)$/.test(entry.name))
+          .filter(({ decodedBodySize }) => decodedBodySize > 5000)
+          .map(({ encodedBodySize, decodedBodySize }) => encodedBodySize < decodedBodySize / 2),
+      );
+      expect(isSmall).toContain(true);
+      expect(isSmall).not.toContain(false);
 
       await page.getByRole('link', { name: 'Sign out' }).click();
       await expect(page).toHaveURL(`${base}/accounts/login/?loggedout=1`);
