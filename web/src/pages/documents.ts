@@ -63,5 +63,7 @@ export async function findSerialNumber({ params }: LoaderFunctionArgs) {
   if (!number) return missing();
   const query = { archive_serial_number: number, page_size: 1 };
   const { results } = body(await api.GET('/api/documents/', { params: { query } }));
-  return results[0] ? replace(`/documents/${results[0].id}/details`) : missing();
+  // A server that does not know a filter leaves it out. A label must never open another document.
+  const document = results.find(({ archive_serial_number }) => archive_serial_number === number);
+  return document ? replace(`/documents/${document.id}/details`) : missing();
 }

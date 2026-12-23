@@ -109,6 +109,11 @@ export function openPdf({ container, address, pageName, onChange, onFailure }: O
   loading.promise.then(
     (file) => {
       if (closing.signal.aborted) return;
+      // PDF.js reports each page that is still on its way when the reader leaves. That is no failure.
+      const getPage = file.getPage.bind(file);
+      const never = new Promise<never>(() => {});
+      file.getPage = (page) =>
+        getPage(page).catch((error) => (closing.signal.aborted ? never : Promise.reject(error)));
       viewer.setDocument(file);
       linkService.setDocument(file, null);
     },

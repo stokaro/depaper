@@ -101,6 +101,12 @@ test.describe('documents', () => {
       await page.goto(`asn/${number}`);
       await endsAt(page, '404');
     }
+    // A server that ignores the filter sends any document.
+    await page.route('**/api/documents/?archive_serial_number=5&*', async (route) =>
+      route.continue({ url: route.request().url().replace('archive_serial_number=5&', '') }),
+    );
+    await page.goto('asn/5');
+    await endsAt(page, '404');
   });
 
   test('an unknown document leads to the same page as an unknown address', async ({ page }) => {
@@ -125,6 +131,15 @@ test.describe('documents', () => {
     await page.route('**/api/documents/900001/root/', (route) => route.fulfill({ json: { root_id: 12 } }));
     await page.goto('documents/900001/notes');
     await endsAt(page, 'documents/12/notes');
+  });
+
+  test('a slow click on a title opens the document', async ({ page }) => {
+    await page.goto('documents');
+    await page.getByRole('row').nth(1).getByRole('link').hover();
+    await page.mouse.down();
+    await page.waitForTimeout(800);
+    await page.mouse.up();
+    await expect(page.getByRole('textbox', { name: 'Title' })).toBeVisible();
   });
 
   test('the back button returns to the list with its filter', async ({ page }) => {

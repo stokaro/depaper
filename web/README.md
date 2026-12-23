@@ -73,6 +73,7 @@ A page itself shows only that its own request failed: with `Failure` in the plac
 - **A control changes only its own parameters.** Write a function like `orderParameters()`, which copies the address and leaves the rest alone. Each choice is a step for the back button. Typing is not: use `setAddress(next, { replace: true })` there. A new filter also deletes `page`.
 - **The key of the query has the order and the filters.** So an answer that arrives late never replaces a newer one, and TanStack Query cancels the request that nobody needs. `keepPreviousData` shows the old rows until the new ones are there.
 - **Only visible rows are in the page.** `Virtualizer` does this for the table, the rows of a phone and the choice fields. A test shows that a list of 10,000 documents and a field with 5,000 tags stay fast. With `aria-setsize`, a screen reader still hears the real length. A row needs a known height, or `estimatedRowHeight` if a name can have several lines.
+- **A link in a row is a `RowLink`.** The row has an action itself, and React Aria takes a press of half a second for a long one. A normal link then does nothing after a slow click.
 - **Names come from maps.** A document has only the IDs of its tags, correspondent and type. `tagsQuery` and its neighbors load all names once and keep them for a minute. Look a name up in the map, and never search the whole list for each row. An ID that is not in the map is private or deleted.
 
 A selection over several pages is not decided by the frame. Three facts matter for #150:

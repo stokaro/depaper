@@ -9,7 +9,7 @@ import {
   TableLayout,
   Virtualizer,
 } from 'react-aria-components';
-import { Link } from 'react-router';
+import { RowLink } from '../parts/row-link.tsx';
 import { UserText } from '../parts/user-text.tsx';
 import { useLanguage } from '../text/language.tsx';
 import styles from './document-table.module.css';
@@ -91,9 +91,9 @@ export function DocumentTable({
               return (
                 <Row className={styles.row} textValue={title}>
                   <Cell className={styles.cell}>
-                    <Link to={`/documents/${document.id}/details`}>
+                    <RowLink to={`/documents/${document.id}/details`}>
                       <UserText>{title}</UserText>
-                    </Link>
+                    </RowLink>
                   </Cell>
                   <Cell className={styles.cell}>
                     <UserText>{correspondents.get(document.correspondent ?? 0)?.name}</UserText>
