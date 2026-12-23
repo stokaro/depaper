@@ -103,6 +103,23 @@ jobs:
       - run: grep -hE ' (WARN|ERROR) ' target/comparison/*.log || true
         if: ${{ failure() }}
 
+  image:
+    # Builds and tests the image. No job publishes it, see #63.
+    name: image (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: amd64, runner: ubuntu-24.04 }
+          - { platform: arm64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build --file image/Dockerfile --tag depaper:test .
+
   dependencies:
     runs-on: ubuntu-latest
     timeout-minutes: 10
