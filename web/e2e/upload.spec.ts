@@ -398,6 +398,34 @@ test.describe('a transfer', () => {
       });
     }
 
+    test('is found also when the question for another document fails', async ({ page, baseURL }) => {
+      const relay = await startRelay(baseURL ?? '');
+      await page.goto(`${relay.address}dashboard`);
+      await expect(button(page)).toBeVisible();
+      const [scan, last] = ['scan', 'last'].map((name) => file(`${name} ${randomUUID()}.pdf`));
+      if (!scan || !last) throw new Error('no files');
+      // Another program has imported a file since the last question. Its task is older than the one of the lost file.
+      await page.request.post(`${baseURL}api/documents/post_document/`, { multipart: { document: scan } });
+      let failures = 0;
+      await page.route(/\/api\/documents\/\d+\/$/, (route) => {
+        failures += 1;
+        return failures === 1 ? route.fulfill({ status: 500 }) : route.fallback();
+      });
+      relay.breakAtNextEnd();
+      await choose(page, [last]);
+      await expect(entry(page, last.name)).toContainText(/The connection (is|was) lost/);
+      // The import of the other file has to end before the first question.
+      await page.waitForTimeout(3000);
+      relay.repair();
+      for (const { name } of [scan, last]) {
+        await expect(entry(page, name).getByRole('link')).toBeVisible();
+      }
+      expect(failures).toBeGreaterThan(1);
+      await expect(panel(page).getByRole('listitem')).toHaveCount(2);
+      expect((await imported(page, baseURL)).toSorted()).toEqual([last.name, scan.name]);
+      relay.close();
+    });
+
     test('in a folder of small files imports none of them twice', async ({ page, baseURL }) => {
       const relay = await startRelay(baseURL ?? '');
       await page.goto(`${relay.address}dashboard`);

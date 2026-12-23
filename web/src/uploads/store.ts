@@ -59,6 +59,8 @@ interface Entry {
    * it has answered since then without a task for the file.
    */
   missing?: number | undefined;
+  /** A new task with this name came during the transfer. It can belong to this file or to another program. */
+  hasNamesake?: boolean;
 }
 
 /** Files at the same time. More of them would not be faster, and the page needs connections too. */
@@ -171,7 +173,8 @@ export class UploadStore {
     }
     if (!this.maySeeTasks()) return;
     const open = this.entries.filter(({ taskId, upload }) => taskId && !isFinished(upload));
-    const tasks = await this.server.readTasks(tasksAtOnce + open.length);
+    const count = tasksAtOnce + open.length;
+    const tasks = await this.server.readTasks(count);
     const known = new Map(this.entries.flatMap((entry) => (entry.taskId ? [[entry.taskId, entry]] : [])));
     const before = this.newestTask;
     // The server can have a file whose answer is still on its way here. The next question finds the task again.
@@ -187,13 +190,25 @@ export class UploadStore {
       Math.max(before ?? 0, ...tasks.map(({ id }) => id)),
       ...early.map((id) => id - 1),
     );
-    // The oldest first, so that the newest ends at the top.
+    // The next question can fail, and these tasks are not new for a second time. So all of them get their
+    // entry now. The oldest first, so that the newest ends at the top.
     for (const task of tasks.toReversed()) {
-      const entry = known.get(task.task_id);
       // At the start, only an import that is not at its end is news.
       const isNews = before === undefined ? isUnfinishedTask(task) : task.id > before;
+      if (isNews && !known.has(task.task_id) && !isEarly(task)) known.set(task.task_id, this.arrive(task));
+    }
+    // With very many new tasks, the ones of the lost files can be missing in the answer.
+    const isComplete = tasks.length < count || tasks.some(({ id }) => id <= (before ?? 0));
+    for (const entry of inDoubt) {
+      if (!isInDoubt(entry)) continue;
+      if (!isComplete) this.change(entry, { step: 'unknown', canRepeat: true });
+      // While another file with this name is on its way, a new task can belong to both of them.
+      else if (!expected.has(entry.upload.name)) this.miss(entry);
+    }
+    this.sendNext();
+    for (const task of tasks.toReversed()) {
+      const entry = known.get(task.task_id);
       if (entry) await this.follow(entry, task);
-      else if (isNews && !isEarly(task)) await this.arrive(task);
     }
     const listed = new Set(tasks.map(({ task_id }) => task_id));
     for (const entry of open) {
@@ -201,11 +216,6 @@ export class UploadStore {
       const task = await this.server.readTask(entry.taskId);
       if (task) await this.follow(entry, task);
     }
-    for (const entry of inDoubt) {
-      // While another file with this name is on its way, a new task can belong to both of them.
-      if (isInDoubt(entry) && !expected.has(entry.upload.name)) this.miss(entry);
-    }
-    this.sendNext();
   }
 
   /** The server has answered without a task for this file. */
@@ -218,7 +228,7 @@ export class UploadStore {
   }
 
   /** A task that this tab does not know. */
-  private async arrive(task: Task): Promise<void> {
+  private arrive(task: Task): Entry {
     const name = task.input_data.filename ?? task.task_id;
     // The answer to an own upload got lost, and this is the file.
     const [lost, ...others] = this.entries.filter((entry) => isLost(entry) && entry.upload.name === name);
@@ -230,9 +240,12 @@ export class UploadStore {
     } else {
       // Of several files with one name, only the user can say which one has arrived.
       for (const one of lost ? [lost, ...others] : []) this.change(one, { step: 'unknown', canRepeat: true });
+      for (const one of this.entries) {
+        if (one.upload.step === 'sending' && one.upload.name === name) one.hasNamesake = true;
+      }
       this.put([entry, ...this.entries]);
     }
-    await this.follow(entry, task);
+    return entry;
   }
 
   private async follow(entry: Entry, task: Task): Promise<void> {
@@ -258,6 +271,7 @@ export class UploadStore {
   private async send(entry: Entry): Promise<void> {
     const { file } = entry;
     if (!file) return;
+    entry.hasNamesake = false;
     this.change(entry, { step: 'sending', sent: 0 });
     entry.attempts += 1;
     try {
@@ -282,11 +296,11 @@ export class UploadStore {
 
   private stop(entry: Entry, error: unknown): void {
     const kind = error instanceof RequestError ? error.kind : 'broken';
-    const isWhole = entry.upload.sent === 1;
+    const canHaveArrived = entry.upload.sent === 1 || entry.hasNamesake;
     if (kind === 'signed-out') {
       entry.attempts = 0;
       this.change(entry, { step: 'interrupted' });
-    } else if (kind === 'away' && isWhole) {
+    } else if (kind === 'away' && canHaveArrived) {
       // The server can have the file. Sending it again could make a second document.
       this.change(entry, { step: 'unknown', canRepeat: true });
     } else if (kind === 'away') {

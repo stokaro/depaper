@@ -19,6 +19,8 @@ let tasks: Task[];
 let documents: Map<number, Partial<Document>>;
 let finished: Upload[];
 let maySeeTasks: boolean;
+/** Questions that fail once: `tasks`, or the ID of a document. */
+let failures: Set<number | 'tasks'>;
 let store: UploadStore;
 
 const task = (id: number, filename: string, changes: Partial<Task> = {}): Task => ({
@@ -54,14 +56,24 @@ beforeEach(() => {
   documents = new Map();
   finished = [];
   maySeeTasks = true;
+  failures = new Set();
+  const failOnce = (question: number | 'tasks') => {
+    if (failures.delete(question)) throw new RequestError(500);
+  };
   const server: UploadServer = {
     send: ({ name }, sent) =>
       new Promise((accept, fail) => {
         transfers.push({ name, sent, accept, fail });
       }),
-    readTasks: async (count) => tasks.toSorted((one, other) => other.id - one.id).slice(0, count),
+    readTasks: async (count) => {
+      failOnce('tasks');
+      return tasks.toSorted((one, other) => other.id - one.id).slice(0, count);
+    },
     readTask: async (taskId) => tasks.find(({ task_id }) => task_id === taskId),
-    readDocument: async (id) => documents.get(id) as Document | undefined,
+    readDocument: async (id) => {
+      failOnce(id);
+      return documents.get(id) as Document | undefined;
+    },
   };
   store = new UploadStore(
     server,
@@ -177,6 +189,56 @@ describe('a lost connection', () => {
     await askTwice();
     await settle();
     expect(transfers.map(({ name }) => name)).toEqual(['a', 'b', 'c', 'a', 'd']);
+  });
+
+  test('finds the file also when the question for a document fails', async () => {
+    store.add([file('a')]);
+    (await transfer('a')).fail(lost);
+    await settle();
+    tasks.push(task(6, 'mail', imported(5)), task(7, 'a'));
+    failures.add(5);
+    await expect(store.ask()).rejects.toThrow();
+    await askTwice();
+    expect(steps()).toEqual(['mail: done', 'a: waiting']);
+    expect(transfers).toHaveLength(1);
+  });
+
+  test('lets the user decide when a task with this name came before the browser saw the end', async () => {
+    store.add([file('a')]);
+    const { sent, fail } = await transfer('a');
+    sent(0.9);
+    tasks.push(task(7, 'a'));
+    await store.ask();
+    fail(lost);
+    await settle();
+    await askTwice();
+    expect(steps()).toEqual(['a: waiting', 'a: unknown']);
+    expect(transfers).toHaveLength(1);
+  });
+
+  test('does not count a question that fails as an answer', async () => {
+    store.add([file('a')]);
+    (await transfer('a')).fail(lost);
+    await settle();
+    for (let question = 0; question < 3; question += 1) {
+      failures.add('tasks');
+      await expect(store.ask()).rejects.toThrow();
+    }
+    await store.ask();
+    await settle();
+    expect(steps()).toEqual(['a: interrupted']);
+    expect(transfers).toHaveLength(1);
+  });
+
+  test('lets the user decide when there are more new tasks than in one answer', async () => {
+    store.add([file('a')]);
+    (await transfer('a')).fail(lost);
+    await settle();
+    const others = Array.from({ length: 200 }, (_, index) => task(index + 8, `other ${index}`));
+    tasks.push(task(7, 'a'), ...others);
+    await askTwice();
+    expect(steps().filter((step) => step.startsWith('a: '))).toEqual(['a: unknown']);
+    expect(transfers).toHaveLength(1);
   });
 
   test('of two files with one name lets the user decide', async () => {
