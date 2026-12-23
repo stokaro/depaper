@@ -1,6 +1,6 @@
-//! The pool, the lock for the preparation and Ptah protect their connections
-//! in the same way, and none of them falls back to less than the settings
-//! demand.
+//! The pool, the lock for the preparation, the reader of old tables and Ptah
+//! protect their connections in the same way, and none of them falls back to
+//! less than the settings demand.
 
 #[allow(dead_code)]
 mod common;
@@ -14,14 +14,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use common::{Demand, TestDatabase, layout, ptah};
 use depaper_database::{
-    Database, DatabaseSettings, Encryption, Error, Password, ServerSettings, SetupLock, System,
+    Database, DatabaseSettings, Encryption, Error, Password, ServerSettings, SetupLock, Snapshot,
+    System,
 };
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use rustls::{ServerConfig, ServerConnection};
 use tokio::io::copy_bidirectional;
 
-const USERS: [&str; 3] = ["pool", "lock", "Ptah"];
+const USERS: [&str; 4] = ["pool", "lock", "reader", "Ptah"];
 
 async fn connect(user: &str, settings: &DatabaseSettings) -> Result<(), Error> {
     match user {
@@ -31,6 +32,7 @@ async fn connect(user: &str, settings: &DatabaseSettings) -> Result<(), Error> {
             database.close().await;
         }
         "lock" => drop(SetupLock::acquire(settings).await?),
+        "reader" => drop(Snapshot::open(settings).await?),
         _ => {
             let layout = layout("tests/model", settings.system());
             ptah().await.migrate(settings, &layout).await?;
@@ -105,7 +107,7 @@ async fn every_connection_to_mariadb_checks_what_the_settings_demand() {
 }
 
 /// Tries all users with a client certificate, on a server that demands one.
-async fn with_client_certificate(system: System) -> [Result<(), Error>; 3] {
+async fn with_client_certificate(system: System) -> [Result<(), Error>; 4] {
     let test = TestDatabase::create(system).await;
     test.demand(Demand::ClientCertificate).await;
     let files = test.certificates().await;
@@ -121,10 +123,11 @@ async fn with_client_certificate(system: System) -> [Result<(), Error>; 3] {
     if let DatabaseSettings::Postgres(server) | DatabaseSettings::MariaDb(server) = &mut with {
         server.client_certificate = Some(files.client);
     }
-    let [pool, lock, ptah] = USERS;
+    let [pool, lock, reader, ptah] = USERS;
     [
         connect(pool, &with).await,
         connect(lock, &with).await,
+        connect(reader, &with).await,
         connect(ptah, &with).await,
     ]
 }
@@ -142,9 +145,10 @@ async fn every_connection_to_postgresql_shows_the_client_certificate() {
 #[tokio::test]
 #[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
 async fn only_ptah_cannot_show_a_client_certificate_to_mariadb() {
-    let [pool, lock, ptah] = with_client_certificate(System::MariaDb).await;
-    pool.unwrap();
-    lock.unwrap();
+    let [pool, lock, reader, ptah] = with_client_certificate(System::MariaDb).await;
+    for result in [pool, lock, reader] {
+        result.unwrap();
+    }
     let error = text(&ptah.unwrap_err());
     assert!(
         error.contains("Ptah sends no client certificate"),

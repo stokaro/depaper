@@ -45,9 +45,9 @@ The layer has five operations, `fetch_all`, `fetch_optional`, `fetch_one`, `exec
 
 ## Connections to a server
 
-Three users open connections: the pool, the lock for the preparation, and Ptah. All of them follow the same settings, and none may end with less protection than the settings demand. `sqlx` encrypts with `rustls` and the certificate authorities of the operating system. The alternative `native-tls` needs OpenSSL on Linux.
+Four users open connections: the pool, the lock for the preparation, the reader of old tables, and Ptah. All of them follow the same settings, and none may end with less protection than the settings demand. `sqlx` encrypts with `rustls` and the certificate authorities of the operating system. The alternative `native-tls` needs OpenSSL on Linux.
 
-| Setting | Pool and lock | Ptah 0.44.0 |
+| Setting | Pool, lock and reader | Ptah 0.44.0 |
 | --- | --- | --- |
 | PostgreSQL `prefer` | encrypted when the server can | the same |
 | PostgreSQL `require` | encrypted, the server is not checked | the same |
@@ -61,10 +61,10 @@ Three users open connections: the pool, the lock for the preparation, and Ptah. 
 `crates/database/tests/encryption.rs` tries each row with real servers, and with servers that only pretend to have no encryption. These rules follow:
 
 - **A client certificate for MariaDB stops the start** with a message. Without the migrations Depaper cannot run, and a connection without the certificate would be a surprise. A test fails as soon as Ptah can send one.
-- **`VERIFY_CA` with MariaDB also checks the host name** in all three users, because Ptah does.
+- **`VERIFY_CA` with MariaDB also checks the host name** for all users, because Ptah does.
 - **A certificate authority or a client certificate raises the mode.** With PostgreSQL's own library, `prefer` and an authority give a connection that can end without encryption. Depaper treats an authority as `verify-ca` and a client certificate as `require`.
 - **`verify-ca` with PostgreSQL gives a warning.** `sqlx` always adds the authorities of the operating system to the one in the settings. Without a check of the host name, the holder of any public certificate could pretend to be the server. `verify-full` does not have this problem.
-- **`prefer` goes on without encryption, with a warning, when the handshake fails.** `rustls` refuses certificates of X.509 version 1 and protocols before TLS 1.2, which old set-ups with their own certificates still have. Programs with OpenSSL accept such a certificate when they do not check the server. Without this rule, an installation with a server like that would not start with its unchanged settings.
+- **`prefer` goes on without encryption, with a warning, when the handshake fails.** `rustls` refuses certificates of X.509 version 1 and protocols before TLS 1.2, which old set-ups with their own certificates still have. Programs with OpenSSL accept such a certificate when they do not check the server. Without this rule, an installation with a server like that would not start with its unchanged settings. A connection that ends without an answer is no such sign, because a restart of the server looks the same. Depaper tries it a second time first.
 
 The pool has at most ten connections by default. A connection that the server closed is found by a short question before its next use, and replaced.
 
