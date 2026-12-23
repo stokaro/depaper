@@ -106,7 +106,7 @@ Depaper limits the requests for a token for each address. The addresses take tur
 
 - Everybody together has 5 requests for a token in a minute. Somebody who sends wrong ones all the time takes them from the others.
 - A filter such as fail2ban blocks the proxy, and by that everybody.
-- With many wrong passwords, a sign-in takes some seconds, because only the names of the accounts take turns. A program that tries very many names at the same time can use the whole queue, and then the others get the answer 503.
+- With many wrong passwords, a sign-in takes some seconds, because only the names of the accounts take turns. The queue has 64 places for each check that runs at the same time. A program that keeps more requests than that open can use them all, and then others get the answer 503. This stops everybody if each request has another name, and only one user if all requests have the name of this user.
 
 An API token that an app has already works in all these cases. These settings name the proxy:
 

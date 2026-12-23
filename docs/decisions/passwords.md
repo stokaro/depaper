@@ -25,7 +25,7 @@ The name of the algorithm is a part of the stored text. So a later version can a
 - An unknown name costs the same time as a wrong password, and so does an old password with fewer rounds.
 - A check runs outside of the threads that answer requests, on at most half of the processors.
 - The other checks wait up to 30 seconds. The addresses of the clients take turns, and for each address the names of the accounts. So a program that guesses the password of one name does not stop the others, also when a proxy hides the addresses.
-- For each check that runs, 64 can wait, which is about 20 seconds of work. When the queue is full, the client with most requests loses its newest one. It gets the answer 503 with `Retry-After`.
+- For each check that runs, 64 can wait, which is about 20 seconds of work. When the queue is full, the address with most requests loses its newest one. It gets the answer 503 with `Retry-After`. IPv6 addresses with the same first 48 bits count as one here, because one customer of a provider can have that many.
 - The queue treats a name without an account in the same way, because the time must not tell which names exist.
 - New passwords have at least 8 characters, are not only digits, are not in a list of common passwords, and are not close to the name or the mail address of the user.
 

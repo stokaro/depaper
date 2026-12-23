@@ -6,8 +6,8 @@
 //! delays another name by a few checks only, also when both come from the same
 //! address.
 
-use std::collections::VecDeque;
-use std::net::IpAddr;
+use std::collections::{HashMap, VecDeque};
+use std::net::{IpAddr, Ipv6Addr};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -59,8 +59,8 @@ impl Queue {
         })))
     }
 
-    /// Waits for a slot. If there is too much work, the client that waits with
-    /// most requests loses one of them.
+    /// Waits for a slot. If there is too much work, the block of addresses that
+    /// waits with most requests loses one of them.
     pub async fn slot(&self, client: Option<IpAddr>, name: &str) -> Result<Slot, Error> {
         let turn = {
             let mut state = self.lock();
@@ -125,7 +125,16 @@ impl State {
         if self.waiting() > self.most_waiting {
             // Between equal ones, the new request is refused, so that the others
             // do not wait in vain.
+            let mut blocks = HashMap::<_, usize>::new();
+            for client in &self.clients {
+                *blocks.entry(client.address.map(block)).or_default() += client.waiting();
+            }
+            let new = address.map(block);
+            let blocks = blocks.into_iter();
+            let largest = blocks.max_by_key(|(block, waiting)| (*waiting, *block == new));
+            let largest = largest.map(|(block, _)| block);
             let clients = self.clients.iter_mut();
+            let clients = clients.filter(|client| Some(client.address.map(block)) == largest);
             let largest = clients.max_by_key(|client| (client.waiting(), is_client(client)));
             let names = largest.into_iter().flat_map(|client| &mut client.names);
             let largest = names.max_by_key(|name| (name.waiting.len(), is_name(name)));
@@ -173,6 +182,18 @@ impl Client {
     }
 }
 
+/// One customer of a provider can have 65,536 networks of IPv6, each with an
+/// address of its own here. Together they are one block.
+fn block(address: IpAddr) -> IpAddr {
+    match address {
+        IpAddr::V4(_) => address,
+        IpAddr::V6(address) => {
+            let [a, b, c, ..] = address.segments();
+            Ipv6Addr::new(a, b, c, 0, 0, 0, 0, 0).into()
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::pin::pin;
@@ -201,10 +222,19 @@ mod tests {
         }
 
         async fn wait(&self, client: u8, name: &str, number: u32) -> JoinHandle<bool> {
+            self.wait_from(address(client), name, number).await
+        }
+
+        async fn wait_from(
+            &self,
+            client: Option<IpAddr>,
+            name: &str,
+            number: u32,
+        ) -> JoinHandle<bool> {
             let (queue, done) = (self.queue.clone(), Arc::clone(&self.done));
             let name = name.to_owned();
             let work = tokio::spawn(async move {
-                let slot = queue.slot(address(client), &name).await;
+                let slot = queue.slot(client, &name).await;
                 if slot.is_ok() {
                     done.lock().unwrap().push(number);
                 }
@@ -282,6 +312,31 @@ mod tests {
         for (number, other) in others.into_iter().enumerate() {
             assert_eq!(other.await.unwrap(), number < WAITING - 1);
         }
+    }
+
+    #[tokio::test]
+    async fn many_networks_of_one_customer_do_not_push_out_others() {
+        let test = Test::new();
+        let first = test.queue.slot(None, "").await.unwrap();
+        let mut flood = Vec::new();
+        for number in 0..2 * WAITING {
+            let network = u16::try_from(number).unwrap();
+            let address = Ipv6Addr::new(0x2001, 0xdb8, 1, network, 0, 0, 0, 1);
+            let name = number.to_string();
+            flood.push(test.wait_from(Some(address.into()), &name, 0).await);
+        }
+        let mut others = vec![test.wait(1, "a", 1).await];
+        let neighbor = Ipv6Addr::new(0x2001, 0xdb8, 2, 0, 0, 0, 0, 1);
+        others.push(test.wait_from(Some(neighbor.into()), "b", 1).await);
+        drop(first);
+        for other in others {
+            assert!(other.await.unwrap());
+        }
+        let mut accepted = 0;
+        for work in flood {
+            accepted += usize::from(work.await.unwrap());
+        }
+        assert_eq!(accepted, WAITING - 2);
     }
 
     #[tokio::test]
