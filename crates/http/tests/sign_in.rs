@@ -476,7 +476,8 @@ async fn a_strange_form_does_no_harm() {
     let user = server.user("anna", &[]).await;
     let browser = Browser::new(&server);
     let form = browser.get(LOGIN).await;
-    for (name, password) in [("", ""), ("anna", ""), ("", &*user.password)] {
+    let empty = String::new();
+    for (name, password) in [("", &empty), ("anna", &empty), ("", &user.password)] {
         let answer = browser.submit(&form, name, password).await;
         assert_eq!(answer.status, StatusCode::OK);
         assert!(
