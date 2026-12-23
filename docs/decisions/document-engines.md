@@ -348,6 +348,7 @@ Depaper does not begin with a further page if all pages in work would have more 
 | Pictures, and pages that were leveled or cleaned | smaller files | up to 2.3 times as large | none |
 | Dirty scans | unpaper has more filters, for example for dark borders and shadows | only dots are removed | none |
 | Attachments of a PDF | kept, also where the result is not valid | not in the archive file. The original keeps them. | #44 |
+| A page with some millions of lines | imported | the import fails at the limit of 1 GB for one process, and the reason names the limit | see [The boundary](#the-boundary) |
 | PDFs that everybody can open but not print or copy | archive file without this protection, if one is wanted | never an archive file. The text is the same. | #115 |
 | Letters that no free font has, in a PDF without its fonts | archive file without these letters | no archive file | see [above](#fonts-that-are-not-in-the-file) |
 
