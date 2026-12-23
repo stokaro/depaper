@@ -232,3 +232,36 @@ async fn the_log_names_what_the_server_refuses() {
     let lines = rest.lines().filter(|line| line.contains("refused"));
     assert_eq!(lines.count(), 18, "{rest}");
 }
+
+#[tokio::test]
+async fn the_log_says_when_the_number_of_the_proxies_is_necessary() {
+    let test = TestDatabase::create(System::Sqlite).await;
+    let start = |list: &str| {
+        let mut serve = program("serve", &test.settings);
+        let serve = serve
+            .env("PAPERLESS_ALLOWED_HOSTS", "localhost")
+            .env("PAPERLESS_TRUSTED_PROXIES", list);
+        let server = Server::run(serve);
+        let address = server.wait_for("listening on ");
+        (server, address)
+    };
+    let (server, _) = start("127.0.0.0/8,10.0.0.1");
+    server.wait_for("PAPERLESS_TRUSTED_PROXIES has a network next to other entries");
+    drop(server);
+
+    let (server, address) = start("127.0.0.0/8");
+    let headers = "Host: localhost\r\nX-Forwarded-For: 192.0.2.1, 127.0.0.9\r\n";
+    for _ in 0..2 {
+        let answer = send_headers(&address, "GET /healthz", headers);
+        assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    }
+    let expected = "Depaper takes `127.0.0.9` for the address of a visitor";
+    let (before, line) = server.read_until(expected);
+    // One network alone has only one meaning, so the start has no warning.
+    assert_eq!(before, "");
+    let setting = "PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT";
+    assert!(line.contains(setting), "{line}");
+    server.signal("-TERM");
+    let rest = server.rest_of_log();
+    assert!(!rest.contains("127.0.0.9"), "{rest}");
+}

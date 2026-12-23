@@ -27,7 +27,7 @@ PAPERLESS_COOKIE_PREFIX=paperless_
 | `PAPERLESS_URL` | The public address, with the protocol and without a path. It is an allowed host, and its pages may use the API with a session. |
 | `PAPERLESS_ALLOWED_HOSTS` | More host names, with commas between them, without a protocol and a port. `.example.com` stands for the domain and all its subdomains, and `*` for every name. |
 | `PAPERLESS_TRUSTED_PROXIES` | All IP addresses of your proxies, or networks such as `172.20.0.0/16`. Host names have no effect. |
-| `PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT` | How many proxies add an address to `X-Forwarded-For`. You need it only for a network in the list above, see [below](#which-headers-count). |
+| `PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT` | How many proxies add an address to `X-Forwarded-For`. Without it, the list above decides, see [below](#which-headers-count). |
 | `PAPERLESS_ALLAUTH_TRUSTED_CLIENT_IP_HEADER` | A header in which your proxy writes the address of the client, for example `X-Real-IP`. Your proxy must replace a header that the client sends. |
 | `PAPERLESS_PROXY_SSL_HEADER` | The header that says whether the client uses HTTPS, and the value that means yes. |
 | `PAPERLESS_USE_X_FORWARD_HOST` | `true` if the proxy changes `Host` and writes the original into `X-Forwarded-Host` |
@@ -46,8 +46,11 @@ One middleware decides for each request who the client is and which address it u
 The address of the client:
 
 - `X-Forwarded-For` counts only when the connection comes from an address in `PAPERLESS_TRUSTED_PROXIES`. Without the setting it never counts.
-- Each proxy adds the address that it sees at the right end. Depaper reads from there and takes the first address that is not in the list. So an entry that a visitor adds has no effect, and the list can have more addresses than you have proxies, for example the IPv4 and the IPv6 address of the same one.
-- Whoever has an address in the list can choose the address that Depaper sees. With a network in the list, that is every computer in it. Docker can show visitors with the address of its gateway, which is in the network of the containers. Name the single address of the proxy, or set `PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT` to the number of your proxies. Then Depaper takes the address at this place from the right end, whatever it is.
+- Each proxy adds the address that it sees at the right end. Depaper reads from there, skips the addresses of your proxies and takes the next one. So an entry that a visitor adds has no effect, and the list can have more addresses than you have proxies, for example the IPv4 and the IPv6 address of the same one.
+- Each entry of the list explains one proxy, also a network. The proxy that connects to Depaper uses the first one. So with `172.20.0.0/16` alone, the last address of the header is the client, also if it is in this network. This matters because Docker can show visitors with the address of its gateway.
+- For two proxies in one network, name both addresses or set `PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT=2`. Otherwise the outer one counts as the client, and all visitors behind it count as one. The log names its address once.
+- With a network and more entries that fit, a visitor in the network can look like a second proxy and choose the address that Depaper sees. The start has a warning about such a list. Name the single addresses of your proxies, or set the number.
+- With `PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT`, Depaper takes the address at this place from the right end, whatever it is.
 - The header in `PAPERLESS_ALLAUTH_TRUSTED_CLIENT_IP_HEADER` follows the same list. Without a list, its address is only in the log, and the limits use the address of the connection.
 
 The host, the port and the protocol:
@@ -141,4 +144,4 @@ example.com {
 | Links to the next page of a list in the API start with `http://` | `PAPERLESS_PROXY_SSL_HEADER` is missing, or the proxy does not send the header. |
 | All failed attempts in the log have the address of the proxy | The proxy is not in `PAPERLESS_TRUSTED_PROXIES`, or it sends no `X-Forwarded-For`. In the first case the log says once for each address that its header has no effect. |
 
-The log has at most 20 lines in a minute for refused hosts and 20 for refused pages, and names at most 100 unknown addresses after a start. So a program that sends many wrong requests does not fill the disk.
+The log has at most 20 lines in a minute for refused hosts and 20 for refused pages, and after a start it names at most 100 unknown addresses and 100 listed ones that count as a client. So a program that sends many wrong requests does not fill the disk.

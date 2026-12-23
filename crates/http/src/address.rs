@@ -115,11 +115,14 @@ impl Addresses {
                  one until then"
             );
         }
-        if proxy.trusted_proxy_count.is_none() && proxies.iter().any(|proxy| !proxy.is_single()) {
+        // One entry alone stands for one proxy, and that is the direct sender.
+        let has_network = proxies.iter().any(|proxy| !proxy.is_single());
+        if proxy.trusted_proxy_count.is_none() && has_network && proxies.len() > 1 {
             tracing::warn!(
-                "PAPERLESS_TRUSTED_PROXIES has a network, so Depaper takes every computer in it \
-                 for a proxy; set PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT to the number of your \
-                 proxies if visitors can have an address in this network"
+                "PAPERLESS_TRUSTED_PROXIES has a network next to other entries, so Depaper can \
+                 take a visitor in this network for a second proxy and believe the address that \
+                 the visitor writes; set PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT to the number of \
+                 your proxies"
             );
         }
         Self {
@@ -160,8 +163,8 @@ impl Addresses {
             address: connection,
             to_count: connection,
         };
-        let is_proxy = connection.is_some_and(|address| self.is_proxy(address));
-        if self.has_list && !is_proxy {
+        let proxy = connection.filter(|address| self.is_proxy(*address));
+        if self.has_list && proxy.is_none() {
             let header = self.client_header.as_ref();
             let header = header.map_or(FORWARDED_FOR, HeaderName::as_str);
             if let Some(connection) = connection
@@ -179,36 +182,60 @@ impl Addresses {
             let mut values = headers.get_all(name).iter();
             let value = values.next().filter(|_| values.next().is_none());
             let address = value.and_then(|value| address(value.to_str().ok()?));
-            let trusted = address.filter(|_| is_proxy);
+            let trusted = address.filter(|_| proxy.is_some());
             return Client {
                 address,
                 to_count: trusted.or(connection),
             };
         }
-        if !is_proxy || self.count == Some(0) {
+        let Some(proxy) = proxy.filter(|_| self.count != Some(0)) else {
             return direct;
-        }
+        };
         let forwarded = headers.get_all(FORWARDED_FOR).iter();
         let forwarded: Vec<_> = forwarded
             .flat_map(|value| value.to_str().unwrap_or_default().split(','))
             .map(address)
             .collect();
-        let place = match self.count {
-            Some(count) => forwarded.len().checked_sub(count),
-            // Each proxy adds the address that it sees on the right. So the
-            // first one that is not a proxy is the client, and everything on
-            // the left of it can be a lie.
-            None => forwarded
-                .iter()
-                .rposition(|address| !address.is_some_and(|address| self.is_proxy(address)))
-                // The request comes from a proxy itself.
-                .or((!forwarded.is_empty()).then_some(0)),
+        let address = match self.count {
+            Some(count) => {
+                let place = forwarded.len().checked_sub(count);
+                place.and_then(|place| forwarded[place])
+            }
+            None => self.first_visitor(proxy, &forwarded),
         };
-        let address = place.and_then(|place| forwarded[place]);
         Client {
             address,
             to_count: address.or(connection),
         }
+    }
+
+    /// Finds the client without the number of the proxies. Each proxy adds the
+    /// address that it sees on the right, so everything on the left of the
+    /// client can be a lie.
+    ///
+    /// Each entry of the list stands for one proxy, also a network. So the
+    /// second address in the same network is a visitor. It can be another proxy
+    /// too, and then its visitors count as one. That is better than a visitor
+    /// who chooses the address.
+    fn first_visitor(&self, proxy: IpAddr, forwarded: &[Option<IpAddr>]) -> Option<IpAddr> {
+        let mut entries = self.proxies.clone();
+        let mut is_next_proxy = |address: IpAddr| {
+            let fitting = entries.iter().enumerate();
+            let fitting = fitting.filter(|(_, entry)| entry.contains(address));
+            // The entry that says most about this address.
+            let best = fitting.max_by_key(|(_, entry)| entry.length);
+            let place = best.map(|(place, _)| place);
+            place.map(|place| entries.swap_remove(place)).is_some()
+        };
+        is_next_proxy(proxy);
+        let mut chain = forwarded.iter().rev();
+        let visitor = chain.find(|address| !address.is_some_and(&mut is_next_proxy));
+        // Without one, the request comes from the last proxy itself.
+        let address = visitor.or(forwarded.first()).copied().flatten();
+        if let Some(address) = address.filter(|address| self.is_proxy(*address)) {
+            self.notices.listed_visitor(address);
+        }
+        address
     }
 
     /// Reads the headers that the settings name, whoever sends them. The list
@@ -594,7 +621,7 @@ mod tests {
             }
         }
 
-        // Two proxies in a row, and the first one uses IPv6.
+        // Two proxies in a row, and one of them uses IPv6.
         proxy.trusted_proxies = vec!["10.0.0.1".into(), "fd00::/64".into()];
         let chain = [("x-forwarded-for", "8.8.8.8, 9.9.9.9, fd00::7")];
         let from_chain = client(&proxy, "10.0.0.1", &chain);
@@ -606,6 +633,51 @@ mod tests {
         proxy.trusted_proxy_count = Some(0);
         let direct = client(&proxy, "10.0.0.1", &chain);
         assert_eq!(direct.address, ip("10.0.0.1"));
+    }
+
+    /// Docker shows some visitors with the address of its gateway, which is in
+    /// the network of the proxy.
+    #[test]
+    fn each_entry_of_the_list_is_one_proxy() {
+        let mut proxy = proxy();
+        let mut check = |list: &[&str], count, forwarded, expected| {
+            proxy.trusted_proxies = list.iter().map(|entry| (*entry).into()).collect();
+            proxy.trusted_proxy_count = count;
+            let client = client(&proxy, "172.18.0.5", &[("x-forwarded-for", forwarded)]);
+            assert_eq!(
+                client.address,
+                ip(expected),
+                "{list:?} {count:?} {forwarded}"
+            );
+            assert_eq!(client.to_count, ip(expected));
+        };
+        let network = &["172.18.0.0/16"][..];
+        for list in [
+            network,
+            // Other entries do not explain a second proxy in this network.
+            &["127.0.0.1", "172.18.0.0/16"],
+            &["172.16.0.0/12", "192.168.0.0/16", "10.0.0.0/8"],
+        ] {
+            check(list, None, "8.8.8.8, 172.18.0.1", "172.18.0.1");
+            check(list, None, "8.8.8.8, 172.18.0.6, 172.18.0.1", "172.18.0.1");
+            check(list, None, "8.8.8.8, 9.9.9.9", "9.9.9.9");
+        }
+
+        // Two proxies in one network. Nobody can see that the second address is
+        // no visitor, but the number of the proxies says it.
+        let chain = "8.8.8.8, 9.9.9.9, 172.18.0.6";
+        check(network, None, chain, "172.18.0.6");
+        check(network, Some(2), chain, "9.9.9.9");
+        for list in [
+            &["172.18.0.5", "172.18.0.6"][..],
+            &["172.18.0.6", "172.18.0.5"],
+            // The one that says more explains the direct sender.
+            &["172.18.0.0/16", "172.18.0.5"],
+            &["172.18.0.5", "172.18.0.0/16"],
+        ] {
+            check(list, None, chain, "9.9.9.9");
+        }
+        check(network, None, "172.18.0.6", "172.18.0.6");
     }
 
     #[test]

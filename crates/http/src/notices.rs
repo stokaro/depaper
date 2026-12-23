@@ -19,8 +19,8 @@ const LINES: Rate = Rate {
     period: Duration::from_secs(60),
 };
 
-/// How many addresses get a line of their own.
-const MOST_SENDERS: usize = 100;
+/// How many addresses get a line of their own, for each kind of line.
+const MOST_ADDRESSES: usize = 100;
 
 /// How much of a text from a request is in the line.
 const LONGEST: usize = 200;
@@ -28,15 +28,32 @@ const LONGEST: usize = 200;
 #[derive(Debug)]
 pub(crate) struct Notices {
     refused: Limit<&'static str>,
-    /// The addresses that have a line already.
-    senders: Mutex<HashSet<IpAddr>>,
+    unknown_proxies: Addresses,
+    listed_visitors: Addresses,
+}
+
+/// The addresses that have a line already.
+#[derive(Debug, Default)]
+struct Addresses(Mutex<HashSet<IpAddr>>);
+
+impl Addresses {
+    /// The end of the line for a new address, and nothing if it gets no line.
+    fn add(&self, address: IpAddr) -> Option<&'static str> {
+        let mut known = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let is_new = known.len() < MOST_ADDRESSES && known.insert(limit::network(address));
+        is_new.then_some(match known.len() {
+            MOST_ADDRESSES => "; other addresses get no line until the next start",
+            _ => "",
+        })
+    }
 }
 
 impl Notices {
     pub fn new() -> Self {
         Self {
             refused: Limit::new(LINES),
-            senders: Mutex::default(),
+            unknown_proxies: Addresses::default(),
+            listed_visitors: Addresses::default(),
         }
     }
 
@@ -49,21 +66,29 @@ impl Notices {
     }
 
     fn unknown_proxy_line(&self, address: IpAddr, header: &str) -> Option<String> {
-        let mut senders = self.senders.lock().unwrap_or_else(PoisonError::into_inner);
-        let is_new = senders.len() < MOST_SENDERS && senders.insert(limit::network(address));
-        let is_last = senders.len() == MOST_SENDERS;
-        drop(senders);
-        is_new.then(|| {
-            let end = match is_last {
-                true => "; other addresses get no line until the next start",
-                false => "",
-            };
-            format!(
-                "`{address}` sends the header {header}, which has no effect, because \
-                 PAPERLESS_TRUSTED_PROXIES does not have this address; add it if it belongs to \
-                 your proxy{end}"
-            )
-        })
+        let end = self.unknown_proxies.add(address)?;
+        Some(format!(
+            "`{address}` sends the header {header}, which has no effect, because \
+             PAPERLESS_TRUSTED_PROXIES does not have this address; add it if it belongs to your \
+             proxy{end}"
+        ))
+    }
+
+    /// The list of the proxies has the address, but no more entry for another
+    /// proxy, so it counts as the one of the client.
+    pub fn listed_visitor(&self, address: IpAddr) {
+        if let Some(line) = self.listed_visitor_line(address) {
+            tracing::warn!("{line}");
+        }
+    }
+
+    fn listed_visitor_line(&self, address: IpAddr) -> Option<String> {
+        let end = self.listed_visitors.add(address)?;
+        Some(format!(
+            "Depaper takes `{address}` for the address of a visitor, although it is in \
+             PAPERLESS_TRUSTED_PROXIES, so all visitors behind it count as one; set \
+             PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT to the number of your proxies{end}"
+        ))
     }
 
     /// `seen` is the value of the header, if the request has one.
@@ -135,10 +160,16 @@ mod tests {
         let numbers = 0..10_000_u32;
         let addresses = numbers.map(|number| Ipv4Addr::from(number << 8).to_string());
         let lines: Vec<_> = addresses.filter_map(|address| line(&address)).collect();
-        assert_eq!(lines.len(), MOST_SENDERS - 3);
+        assert_eq!(lines.len(), MOST_ADDRESSES - 3);
         assert!(lines.last().unwrap().contains("next start"));
-        assert_eq!(notices.senders.lock().unwrap().len(), MOST_SENDERS);
+        let known = notices.unknown_proxies.0.lock().unwrap().len();
+        assert_eq!(known, MOST_ADDRESSES);
         assert_eq!(line("10.0.0.3"), None);
+
+        // The other kind of line has its own limit.
+        let listed = || notices.listed_visitor_line("172.18.0.1".parse().unwrap());
+        assert!(listed().unwrap().contains("takes `172.18.0.1` for"));
+        assert_eq!(listed(), None);
     }
 
     #[test]

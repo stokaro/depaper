@@ -357,6 +357,16 @@ async fn a_visitor_cannot_avoid_the_token_limit() {
         let honest = attempt(&server, "10.0.0.1", "198.51.100.77".into()).await;
         assert_eq!(honest, 400, "{list}");
     }
+    // Docker can show the visitors with its gateway, which is in the network of
+    // the proxy.
+    for list in ["10.0.0.0/8", "127.0.0.1,10.0.0.0/8"] {
+        let server = server_with(&[limit, ("PAPERLESS_TRUSTED_PROXIES", list)]).await;
+        for (number, status) in [400, 400, 429, 429].into_iter().enumerate() {
+            let forwarded = format!("198.51.100.{number}, 10.0.0.254");
+            let answer = attempt(&server, "10.0.0.1", forwarded).await;
+            assert_eq!(answer, status, "{list}");
+        }
+    }
 }
 
 #[tokio::test]
