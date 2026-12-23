@@ -45,8 +45,11 @@ const older = {
   'settings/savedviews': 'savedviews',
 };
 
-const endsAt = (page: Page, path: string) =>
-  expect(page).toHaveURL(new RegExp(`/paperless/${path.replace(/[?.]/g, '\\$&')}$`));
+const endsAt = async (page: Page, path: string) => {
+  await expect(page).toHaveURL(new RegExp(`/paperless/${path.replace(/[?.]/g, '\\$&')}$`));
+  // A test that leaves while the PDF file is loading stops it, and browsers report that as an error.
+  if (path.startsWith('documents/')) await expect(page.locator('.page canvas').first()).toBeVisible();
+};
 
 test('every address has its page, with its name in the browser tab', async ({ page }) => {
   for (const [address, name] of Object.entries(addresses)) {
