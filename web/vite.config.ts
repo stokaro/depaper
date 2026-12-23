@@ -150,6 +150,21 @@ function sizeLimit(): Plugin {
   };
 }
 
+/** The comments in the text catalogs are for translators. A browser does not need them. */
+function textsWithoutComments(): Plugin {
+  return {
+    name: 'depaper-texts',
+    enforce: 'pre',
+    async load(id) {
+      const [file = '', query] = id.split('?');
+      if (!file.endsWith('.ftl') || query !== 'raw') return null;
+      this.addWatchFile(file);
+      const texts = readFileSync(file, 'utf8').replace(/^#.*\n/gm, '');
+      return { code: `export default ${JSON.stringify(texts)}`, map: null };
+    },
+  };
+}
+
 /** The test languages exist while developing and in the build for the browser tests, never in a release. */
 function testLanguages(enabled: boolean): Plugin {
   const name = 'virtual:test-languages';
@@ -197,6 +212,7 @@ export default defineConfig(({ mode }) => ({
     assetLicenses(),
     compressedFiles(),
     sizeLimit(),
+    textsWithoutComments(),
     testLanguages(mode !== 'production'),
     syntheticApi(),
   ],
