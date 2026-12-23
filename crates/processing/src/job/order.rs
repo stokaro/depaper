@@ -140,7 +140,10 @@ fn by_place(line: &[Letter]) -> Vec<Sign> {
     let mut signs: Vec<Sign> = Vec::new();
     let mut end = f32::INFINITY;
     for glyph in bases {
-        if left(&glyph) - end > SPACE * glyph[0].size {
+        // For some letters PDFium gives only the edge of the ink. White space
+        // that belongs to the glyph, as before an alef, is no gap.
+        let start = left(&glyph).min(glyph[0].origin);
+        if start - end > SPACE * glyph[0].size {
             signs.push(None);
         }
         end = right(&glyph);
@@ -354,6 +357,15 @@ mod tests {
         assert_eq!(read(&line), "\u{645}\u{644}\u{627}");
         line.swap(0, 1);
         assert_eq!(read(&line), "\u{645}\u{644}\u{627}");
+    }
+
+    #[test]
+    fn white_space_inside_a_glyph_is_no_gap() {
+        let mut line = drawn("\u{62a}\u{627}\u{641}");
+        line[1].left += 0.5;
+        assert_eq!(read(&line), "\u{641}\u{627}\u{62a}");
+        line[1].origin += 0.5;
+        assert_eq!(read(&line), "\u{641}\u{627} \u{62a}");
     }
 
     #[test]
