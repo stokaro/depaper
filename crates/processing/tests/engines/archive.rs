@@ -567,9 +567,9 @@ fn a_protected_pdf_gets_no_archive_file() {
     // The test needs any password. It is new each time.
     let password = format!("{:?}", std::time::Instant::now());
     let folder = folder("protected");
-    let original = sample("text.pdf").file.clone();
-    let protect = |name: &str, user: &str| {
-        let file = folder.join(name);
+    let protect = |name: &'static str, user: &str| {
+        let file = folder.join(format!("{}-{name}", user.len()));
+        let original = &sample(name).file;
         let (from, to) = (original.to_str().unwrap(), file.to_str().unwrap());
         run(
             "qpdf",
@@ -587,21 +587,20 @@ fn a_protected_pdf_gets_no_archive_file() {
         file
     };
     let process = |file: &Path| {
-        let settings = settings(|settings| {
-            always(settings);
-            settings.mode = Mode::Force;
-        });
         PROCESSING
-            .process(file, Source::Pdf, &settings, &Stop::default())
+            .process(file, Source::Pdf, &settings(always), &Stop::default())
             .unwrap()
     };
-    let processed = process(&protect("restricted.pdf", ""));
-    assert!(processed.archive.is_none() && processed.page_count == Some(2));
-    assert_eq!(
-        found(words(&sample("text.pdf").facts), &processed.text),
-        1.0
-    );
-    let processed = process(&protect("closed.pdf", &password));
+    // Everybody can open these two, so the text recognition reads the scan.
+    for (name, least) in [("text.pdf", 1.0), ("scan-gray.pdf", 0.95)] {
+        let processed = process(&protect(name, ""));
+        let facts = &sample(name).facts;
+        assert!(processed.archive.is_none(), "{name}");
+        assert!(processed.page_count.is_some(), "{name}");
+        assert!(found(words(facts), &processed.text) >= least, "{name}");
+        assert!(processed.report.to_string().contains("protected"), "{name}");
+    }
+    let processed = process(&protect("text.pdf", &password));
     assert!(processed.archive.is_none() && processed.page_count.is_none());
     assert_eq!(processed.text, "");
     assert!(processed.report.to_string().contains("password"));

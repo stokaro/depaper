@@ -43,9 +43,10 @@ impl Facts {
         letters > FEW_LETTERS || (self.is_tagged && letters > 0)
     }
 
-    /// Whether a change would destroy a signature or ignore the protection.
+    /// Whether the file is stored with its own text and nothing else: nobody
+    /// can open it, or it has a signature.
     fn is_sealed(&self, settings: &Settings) -> bool {
-        self.protection != Protection::None || (self.is_signed && !settings.ignore_signatures)
+        self.protection == Protection::Password || (self.is_signed && !settings.ignore_signatures)
     }
 }
 
@@ -80,6 +81,9 @@ pub fn plan_pdf(facts: &Facts, settings: &Settings) -> Plan {
     }
     let is_usable = facts.has_usable_text();
     let archive = match settings.archive_files {
+        // A copy without the protection would ignore the wish of the author.
+        // To read the file is allowed.
+        _ if facts.protection == Protection::Restricted => false,
         ArchiveFiles::Auto => !is_usable,
         ArchiveFiles::Always => true,
         ArchiveFiles::Never => false,
@@ -238,10 +242,9 @@ mod tests {
     }
 
     #[test]
-    fn signed_and_protected_files_are_never_converted() {
+    fn signed_files_and_those_with_a_password_are_never_converted() {
         for change in [
             |facts: &mut Facts| facts.is_signed = true,
-            |facts: &mut Facts| facts.protection = Protection::Restricted,
             |facts: &mut Facts| facts.protection = Protection::Password,
         ] {
             let mut facts = facts(&[""]);
@@ -258,6 +261,23 @@ mod tests {
             ..Settings::default()
         };
         assert!(plan_pdf(&signed, &settings).archive);
+    }
+
+    #[test]
+    fn a_file_that_everybody_can_open_is_read_and_gets_no_archive_file() {
+        let restricted = |pages| Facts {
+            protection: Protection::Restricted,
+            ..facts(pages)
+        };
+        let always = |facts, mode| plan(&facts, mode, ArchiveFiles::Always);
+        let scan = restricted(&[""]);
+        assert_eq!(
+            always(scan.clone(), Mode::Auto),
+            (Some(Reading::Missing), false)
+        );
+        assert_eq!(always(scan, Mode::Off), (None, false));
+        let digital = restricted(&[&"text ".repeat(20)]);
+        assert_eq!(always(digital, Mode::Auto), (None, false));
     }
 
     #[test]
