@@ -6,13 +6,14 @@ use std::io::{IsTerminal, Write};
 use anyhow::{Context, bail};
 use clap::Args;
 use depaper_config::Administrator;
-use depaper_core::{Archive, FirstAdministrator, NewAdministrator, password_problem};
+use depaper_core::{Archive, FirstAdministrator, NewAdministrator, is_username, password_problem};
 use tokio::task::spawn_blocking;
 
 /// Creates the administrator of a new installation, or says why not. The start
 /// of the server goes on in both cases.
 pub async fn from_settings(archive: &Archive, settings: &Administrator) -> anyhow::Result<()> {
-    let name = settings.name.as_deref().unwrap_or("admin");
+    // The sign-in ignores spaces around a name too.
+    let name = settings.name.as_deref().unwrap_or("admin").trim();
     let Some(password) = &settings.password else {
         tracing::warn!(
             "no administrator was created, because PAPERLESS_ADMIN_PASSWORD is not set; set it, \
@@ -27,7 +28,15 @@ pub async fn from_settings(archive: &Archive, settings: &Administrator) -> anyho
     };
     let result = archive.create_first_administrator(new).await;
     match result.context("cannot create the administrator from PAPERLESS_ADMIN_USER")? {
-        FirstAdministrator::Created => tracing::info!("created the administrator `{name}`"),
+        FirstAdministrator::Created => {
+            tracing::info!("created the administrator `{name}`");
+            if !is_username(name) {
+                tracing::warn!(
+                    "the name `{name}` works, but new users can only have letters, digits, and \
+                     @ . + - _ in their names; better change it in the settings of the user"
+                );
+            }
+        }
         FirstAdministrator::NameExists => tracing::info!(
             "no administrator was created, because the user `{name}` exists; Depaper does not \
              change an existing account"

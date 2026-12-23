@@ -24,8 +24,17 @@ pub enum FirstAdministrator {
 
 impl Archive {
     pub async fn create_administrator(&self, new: NewAdministrator) -> Result<(), Error> {
+        self.insert_administrator(new, false).await
+    }
+
+    async fn insert_administrator(
+        &self,
+        new: NewAdministrator,
+        has_any_name: bool,
+    ) -> Result<(), Error> {
         let input = UserInput {
             username: Some(new.username),
+            has_any_name,
             email: Some(new.email),
             is_staff: Some(true),
             is_superuser: Some(true),
@@ -38,7 +47,8 @@ impl Archive {
     }
 
     /// Creates the administrator only in an archive that has none, and never
-    /// changes an existing account.
+    /// changes an existing account. The name can break the rule for new users,
+    /// because the settings of an existing installation must not stop the start.
     pub async fn create_first_administrator(
         &self,
         new: NewAdministrator,
@@ -47,7 +57,7 @@ impl Archive {
         if let Some(reason) = self.reason_against(&username).await? {
             return Ok(reason);
         }
-        match self.create_administrator(new).await {
+        match self.insert_administrator(new, true).await {
             Ok(()) => Ok(FirstAdministrator::Created),
             // Another process can have done the same at this moment.
             Err(error) => self.reason_against(&username).await?.ok_or(error),

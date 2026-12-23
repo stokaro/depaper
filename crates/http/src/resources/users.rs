@@ -62,6 +62,7 @@ impl Resource for User {
         let password = fields.field("password").secret();
         UserInput {
             username: fields.field("username").required().text(150),
+            has_any_name: false,
             email: fields.field("email").email_or_empty(),
             password: password
                 .filter(|password| !is_hidden(password))

@@ -97,7 +97,7 @@ pub(crate) static SETTINGS: &[Setting] = &[
     used("PAPERLESS_CONFIGURATION_PATH"),
     used("PAPERLESS_DEBUG"),
     used("PAPERLESS_SECRET_KEY"),
-    planned("PAPERLESS_TIME_ZONE", 72),
+    used("PAPERLESS_TIME_ZONE"),
     // Web server and container
     used("PAPERLESS_BIND_ADDR"),
     used("GRANIAN_HOST"),

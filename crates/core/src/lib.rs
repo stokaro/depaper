@@ -39,7 +39,7 @@ pub use password::problem as password_problem;
 pub use right::{Action, Kind, Right};
 pub use sharing::{Grants, GrantsInput, Holders, HoldersInput, Sharing, SharingInput};
 pub use sign_in::{PasswordCheck, PasswordOnly};
-pub use user::{NewPassword, User, UserInput};
+pub use user::{NewPassword, User, UserInput, is_username};
 
 /// The current time in microseconds since 1970.
 pub(crate) fn now() -> i64 {

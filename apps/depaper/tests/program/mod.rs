@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use depaper_database::DatabaseSettings;
+use serde_json::Value;
 use tempfile::TempDir;
 
 use crate::common::{ptah_program, random_password};
@@ -171,10 +172,23 @@ pub fn get_with(address: &str, path: &str, credential: &str) -> String {
         "" => String::new(),
         value => format!("Authorization: {value}\r\n"),
     };
+    send(address, &format!("GET {path}"), &credential, "")
+}
+
+pub fn post(address: &str, path: &str, json: &Value) -> String {
+    let json = json.to_string();
+    let headers = format!(
+        "Content-Type: application/json\r\nContent-Length: {}\r\n",
+        json.len()
+    );
+    send(address, &format!("POST {path}"), &headers, &json)
+}
+
+fn send(address: &str, line: &str, headers: &str, content: &str) -> String {
     let mut stream = TcpStream::connect(address).unwrap();
     write!(
         stream,
-        "GET {path} HTTP/1.1\r\nHost: {address}\r\n{credential}Connection: close\r\n\r\n"
+        "{line} HTTP/1.1\r\nHost: {address}\r\n{headers}Connection: close\r\n\r\n{content}"
     )
     .unwrap();
     let mut answer = String::new();

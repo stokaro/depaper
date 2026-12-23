@@ -96,13 +96,19 @@ PAPERLESS_ADMIN_PASSWORD_FILE=/run/secrets/administrator
 PAPERLESS_ADMIN_MAIL=admin@example.com
 ```
 
-With `PAPERLESS_ADMIN_USER`, a start creates this administrator if there is no user with the name and no superuser. It never changes an existing account, so another password in the settings has no effect later. `depaper manage_superuser` does the same without the server, with `admin` as the default name.
+With `PAPERLESS_ADMIN_USER`, a start creates this administrator if there is no user with the name and no superuser. A name such as `my admin`, which a new user cannot have, works here with a warning in the log. It never changes an existing account, so another password in the settings has no effect later. `depaper manage_superuser` does the same without the server, with `admin` as the default name.
 
 `depaper createsuperuser` creates another superuser at any time, also while the server runs. This is the way back when no administrator can sign in. It asks for the name, the mail address and the password. For scripts, use `--noinput --username <name>` and put the password into `DJANGO_SUPERUSER_PASSWORD`. Without this variable, the command uses `PAPERLESS_ADMIN_PASSWORD`.
 
 ## Sign-in behind a proxy
 
-Depaper limits the requests for a token and the passwords in work for each address. It writes the address of each failed attempt to the log. Behind a proxy it sees only the address of the proxy, until you name it:
+Depaper limits the requests for a token for each address. The addresses take turns when many passwords wait for a check, and the log has the address of each failed attempt. Behind a proxy, Depaper sees only the address of the proxy until you name it. Then all users count as one:
+
+- Everybody together has 5 requests for a token in a minute. Somebody who sends wrong ones all the time takes them from the others.
+- A filter such as fail2ban blocks the proxy, and by that everybody.
+- With many wrong passwords, a sign-in takes some seconds, because only the names of the accounts take turns. A program that tries very many names at the same time can use the whole queue, and then the others get the answer 503.
+
+An API token that an app has already works in all these cases. These settings name the proxy:
 
 | Setting | Meaning |
 | --- | --- |
@@ -111,7 +117,7 @@ Depaper limits the requests for a token and the passwords in work for each addre
 | `PAPERLESS_ALLAUTH_TRUSTED_CLIENT_IP_HEADER` | A header in which your proxy writes the address of the client. Your proxy must replace a header that the client sends. |
 | `PAPERLESS_TOKEN_THROTTLE_RATE` | How many requests for a token one address may send, for example `5/min`, which is the default |
 
-The count has no effect without `PAPERLESS_TRUSTED_PROXIES`. The header has one, and then every client that reaches Depaper directly can choose the address in the log. The limits use the address of the connection in that case.
+The count has no effect without `PAPERLESS_TRUSTED_PROXIES`. The header has one, and then every client that reaches Depaper directly can choose the address in the log. The limits use the address of the connection in that case. With the list, they use the address from the header too.
 
 The line for a failed attempt is the same as in paperless-ngx, so a filter for the texts works with both. The time and the level before it have another form:
 

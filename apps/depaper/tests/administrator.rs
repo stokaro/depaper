@@ -12,7 +12,8 @@ use std::process::{Child, Command, Stdio};
 
 use common::{TestDatabase, random_password, reveals};
 use depaper_database::System;
-use program::{MEDIA, Server, basic, get_with, program};
+use program::{MEDIA, Server, basic, get_with, post, program};
+use serde_json::json;
 
 const NAME: &str = "PAPERLESS_ADMIN_USER";
 const PASSWORD: &str = "PAPERLESS_ADMIN_PASSWORD";
@@ -102,6 +103,34 @@ async fn a_missing_password_does_not_stop_the_start() {
     let (log, address) = server.read_until("listening on ");
     assert!(log.contains("PAPERLESS_ADMIN_PASSWORD is not set"), "{log}");
     assert_eq!(status(&address, "admin", &random_password()), "401");
+}
+
+#[tokio::test]
+async fn an_unusual_name_does_not_stop_the_start() {
+    let password = random_password();
+    for (given, name) in [
+        ("my admin", "my admin"),
+        (" admin ", "admin"),
+        ("a:b", "a:b"),
+    ] {
+        let test = TestDatabase::create(System::Sqlite).await;
+        let mut serve = program("serve", &test.settings);
+        let server = Server::run(serve.env(NAME, given).env(PASSWORD, &password));
+        let (log, address) = server.read_until("listening on ");
+        assert!(
+            log.contains(&format!("created the administrator `{name}`")),
+            "{log}"
+        );
+        let is_unusual = log.contains(&format!("the name `{name}` works, but"));
+        assert_eq!(is_unusual, name != "admin", "{log}");
+        let json = json!({ "username": name, "password": password });
+        let answer = post(&address, "/api/token/", &json);
+        assert!(answer.starts_with("HTTP/1.1 200 "), "{answer}");
+    }
+    // The command is for a new name, so it keeps the rule.
+    let test = TestDatabase::create(System::Sqlite).await;
+    let (code, log) = output(&mut create(&test, &["--noinput", "--username", "my admin"]));
+    assert_eq!(code, Some(1), "{log}");
 }
 
 #[tokio::test]
@@ -265,4 +294,34 @@ async fn a_wrong_password_has_a_line_in_the_log() {
     let (before, line) = server.read_until(" INFO paperless.auth: ");
     let expected = "Login failed for user `x_ from IP _9.9.9.9_._y` from private IP `127.0.0.1`.";
     assert_eq!((before.as_str(), line.as_str()), ("", expected));
+}
+
+#[tokio::test]
+async fn a_wrong_code_has_the_same_line() {
+    let test = TestDatabase::create(System::Sqlite).await;
+    let password = random_password();
+    let mut anna = create(&test, &["--noinput", "--username", "anna"]);
+    let (code, log) = output(anna.env("DJANGO_SUPERUSER_PASSWORD", &password));
+    assert_eq!(code, Some(0), "{log}");
+    test.run_sql(
+        "INSERT INTO depaper_second_factors (user_id, kind, secret, created_at) \
+         SELECT id, 'totp', '{\"secret\": \"ABCDEFGHABCDEFGH\"}', 0 FROM depaper_users \
+         WHERE username = 'anna'",
+    )
+    .await;
+    let server = Server::start("serve", &test.settings);
+    let address = server.wait_for("listening on ");
+    // A client asks without a code first, so this is no attempt.
+    let mut json = json!({ "username": "anna", "password": password });
+    let answer = post(&address, "/api/token/", &json);
+    assert!(answer.contains("MFA code is required"), "{answer}");
+    json["code"] = "wrong".into();
+    let answer = post(&address, "/api/token/", &json);
+    assert!(answer.contains("Invalid MFA code"), "{answer}");
+    let (before, line) = server.read_until(" INFO paperless.auth: ");
+    let expected = "Login failed for user `anna` from private IP `127.0.0.1`.";
+    assert_eq!((before.as_str(), line.as_str()), ("", expected));
+    server.signal("-TERM");
+    let rest = server.rest_of_log();
+    assert!(!rest.contains("paperless.auth"), "{rest}");
 }

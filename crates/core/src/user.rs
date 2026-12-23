@@ -40,6 +40,9 @@ pub struct User {
 #[derive(Clone, Default)]
 pub struct UserInput {
     pub username: Option<String>,
+    /// Allows a name that breaks the rule for new users. It is for the settings
+    /// of an existing installation.
+    pub has_any_name: bool,
     pub email: Option<String>,
     pub first_name: Option<String>,
     pub last_name: Option<String>,
@@ -99,9 +102,18 @@ impl User {
     }
 }
 
-fn is_username(name: &str) -> bool {
+/// Whether a new user can have this name.
+pub fn is_username(name: &str) -> bool {
     let allowed = |character: char| character.is_alphanumeric() || "@.+-_".contains(character);
-    (1..=150).contains(&name.chars().count()) && name.chars().all(allowed)
+    is_possible_username(name) && name.chars().all(allowed)
+}
+
+/// Whether an account with this name works. The sign-in ignores spaces around a
+/// name.
+fn is_possible_username(name: &str) -> bool {
+    (1..=150).contains(&name.chars().count())
+        && name.trim() == name
+        && !name.contains(char::is_control)
 }
 
 impl Object for User {
@@ -164,7 +176,11 @@ impl Object for User {
         match input.username {
             // An old installation can have a name that breaks the rule.
             Some(name) if is_new || name != user.username => {
-                if !is_username(&name) {
+                let is_possible = match input.has_any_name {
+                    true => is_possible_username(&name),
+                    false => is_username(&name),
+                };
+                if !is_possible {
                     let message =
                         "A name has at most 150 characters: letters, digits, and @ . + - _";
                     problems.add("username", message);
