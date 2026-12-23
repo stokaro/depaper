@@ -52,3 +52,14 @@ input {
 [dir="rtl"] svg[data-mirrored] {
   transform: scaleX(-1);
 }
+
+.loading {
+  padding: var(--space-6);
+  color: var(--ink-soft);
+}
+
+@media (scripting: none) {
+  .loading {
+    display: none;
+  }
+}

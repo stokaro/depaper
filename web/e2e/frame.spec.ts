@@ -308,3 +308,38 @@ test('the keyboard reaches the content at once, and each new page begins at its 
   await page.keyboard.press('Enter');
   await expect(page.locator('main')).toBeFocused();
 });
+
+test('something is there before the scripts and the first answer', async ({ page }) => {
+  const held: (() => void)[] = [];
+  await page.route('**/api/ui_settings/', async (route) => {
+    await new Promise<void>((done) => held.push(done));
+    await route.continue();
+  });
+  await page.route('**/assets/index-*.js', async (route) => {
+    await new Promise<void>((done) => held.push(done));
+    await route.continue();
+  });
+  const loading = page.getByRole('status').filter({ hasText: 'Loading' });
+  await page.goto('dashboard', { waitUntil: 'commit' });
+  await expect(loading).toBeVisible();
+  const { x, y } = (await loading.boundingBox()) ?? {};
+  await expect.poll(() => held.length).toBe(1);
+  held[0]?.();
+  // The script runs now and asks who the user is.
+  await expect.poll(() => held.length).toBe(2);
+  await expect(loading).toBeVisible();
+  expect(await loading.boundingBox()).toMatchObject({ x, y });
+  held[1]?.();
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  await expect(loading).toHaveCount(0);
+});
+
+test.describe('without scripts', () => {
+  test.use({ javaScriptEnabled: false });
+  test('the page says what it needs and does not load for ever', async ({ page }) => {
+    await page.goto('dashboard');
+    // A search by text skips everything in this element.
+    await expect(page.locator('noscript p').first()).toBeVisible();
+    await expect(page.getByText('Loading')).toBeHidden();
+  });
+});
