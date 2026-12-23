@@ -11,12 +11,16 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 use std::ptr::from_ref;
+use std::rc::Rc;
+
+use unicode_normalization::UnicodeNormalization;
 
 use super::edit::{copy_objects, keep_numbers};
 use super::fonts::{child, composite_widths, differences, simple_widths};
 use super::glyph_names::{Named, dingbat, name_of, named_letter, symbol, usual_letter};
 use super::pieces::{self, Meaning, Meanings, Pieces, pieces};
 use super::source::pages;
+use super::viewer::Viewer;
 use crate::error::Result;
 use crate::pdf::{Dictionary, Object, Parser, PdfFile, Stream, Token, Writer, compressed};
 
@@ -46,18 +50,30 @@ pub struct Explained {
 
 /// Writes a copy of `file`, one that qpdf wrote, in which the codes of all
 /// fonts have a meaning. There is no copy if all fonts are in the file.
-pub fn explain(file: &Path, copy: &Path) -> Result<Explained> {
+pub fn explain(viewer: &Viewer, file: &Path, copy: &Path) -> Result<Explained> {
     let source = PdfFile::open(file)?;
+    let places = places_of_fonts(&source)?;
+    let mut named = HashSet::new();
+    for id in &places {
+        for_each_font(&source, source.object(*id), &mut |font| {
+            if !has_program(&source, font) {
+                named.insert(name_of_font(&source, font));
+            }
+        });
+    }
     let mut search = Search {
         file: &source,
+        viewer,
+        folder: copy.parent().unwrap_or(copy),
+        named,
         first: source.ids().max().map_or(1, |last| last + 1),
         tables: Vec::new(),
         meanings: Meanings::new(),
         result: Explained::default(),
     };
     let mut changed = BTreeMap::new();
-    for id in places_of_fonts(&source)? {
-        let object = search.explained(source.object(id));
+    for id in places {
+        let object = search.explained(source.object(id))?;
         changed.extend(object.map(|object| (id, object)));
     }
     let Search {
@@ -135,7 +151,16 @@ fn follow_entries(file: &PdfFile, entries: &Dictionary, waiting: &mut Vec<u32>) 
         }
     }
     // The appearances of a note can be lists for its states.
-    for key in ["XObject", "Font", "Pattern", "N", "D", "R", "Annots"] {
+    for key in [
+        "XObject",
+        "Font",
+        "Pattern",
+        "ExtGState",
+        "N",
+        "D",
+        "R",
+        "Annots",
+    ] {
         let Some(list) = entries.get(key) else {
             continue;
         };
@@ -156,8 +181,53 @@ fn follow_entries(file: &PdfFile, entries: &Dictionary, waiting: &mut Vec<u32>) 
     }
 }
 
+/// Calls `found` for the fonts that are a part of an object, or the object. For
+/// a font with codes of several bytes this is the inner one.
+fn for_each_font<'a>(file: &'a PdfFile, object: &'a Object, found: &mut dyn FnMut(&'a Dictionary)) {
+    match object {
+        Object::Array(items) => {
+            for item in items {
+                for_each_font(file, item, found);
+            }
+        }
+        Object::Dictionary(entries) => match kind(file, entries) {
+            Some(Kind::Simple) => found(entries),
+            Some(Kind::Composite) => {
+                if let Some(child) = child(file, entries) {
+                    found(child);
+                }
+            }
+            None => {
+                for (_, value) in entries.iter() {
+                    for_each_font(file, value, found);
+                }
+            }
+        },
+        _ => {}
+    }
+}
+
+enum Kind {
+    /// The codes have one byte.
+    Simple,
+    /// The codes have two bytes, or different lengths.
+    Composite,
+}
+
+fn kind(file: &PdfFile, entries: &Dictionary) -> Option<Kind> {
+    match file.entry(entries, "Subtype")?.as_name()? {
+        b"Type1" | b"MMType1" | b"TrueType" => Some(Kind::Simple),
+        b"Type0" => Some(Kind::Composite),
+        _ => None,
+    }
+}
+
 struct Search<'a> {
     file: &'a PdfFile,
+    viewer: &'a Viewer,
+    folder: &'a Path,
+    /// The names of the fonts that are not in the file.
+    named: HashSet<String>,
     /// The number of the first new table.
     first: u32,
     tables: Vec<String>,
@@ -168,34 +238,53 @@ struct Search<'a> {
 impl Search<'_> {
     /// The object with a meaning for the codes of the fonts in it, or nothing if
     /// it stays as it is.
-    fn explained(&mut self, object: &Object) -> Option<Object> {
-        match object {
+    fn explained(&mut self, object: &Object) -> Result<Option<Object>> {
+        Ok(match object {
             Object::Array(items) => {
-                let new: Vec<_> = items.iter().map(|item| self.explained(item)).collect();
+                let new = items.iter().map(|item| self.explained(item));
+                let new = new.collect::<Result<Vec<_>>>()?;
                 let items = new.iter().zip(items);
                 let items = items.map(|(new, old)| new.as_ref().unwrap_or(old).clone());
                 let items = items.collect::<Vec<_>>();
                 new.iter().any(Option::is_some).then(|| items.into())
             }
             Object::Dictionary(entries) => {
-                let kind = self.file.entry(entries, "Subtype");
-                match kind.and_then(Object::as_name) {
-                    Some(b"Type1" | b"MMType1" | b"TrueType") => {
-                        return self.simple(entries).map(Object::Dictionary);
+                match kind(self.file, entries) {
+                    Some(Kind::Simple) => {
+                        return Ok(self.simple(entries).map(Object::Dictionary));
                     }
-                    Some(b"Type0") => return self.composite(entries).map(Object::Dictionary),
-                    _ => {}
+                    Some(Kind::Composite) => {
+                        return Ok(self.composite(entries)?.map(Object::Dictionary));
+                    }
+                    None => {}
                 }
                 let mut new = None;
                 for (key, value) in entries.iter() {
-                    if let Some(value) = self.explained(value) {
+                    if let Some(value) = self.explained(value)? {
                         new.get_or_insert_with(|| entries.clone()).set(key, value);
                     }
                 }
                 new.map(Object::Dictionary)
             }
             _ => None,
+        })
+    }
+
+    /// PDFium replaces a font from the file only if its program is damaged, and
+    /// then the letters can be wrong. Another font with the same name can be
+    /// right, so this one gets a name of its own if necessary.
+    fn distrust_program(&mut self, font: &Dictionary, name: String) -> Option<Dictionary> {
+        if !self.named.contains(&name) {
+            self.result.doubtful.insert(name);
+            return None;
         }
+        // Messages leave out such a mark.
+        let start = name.split_once('+').map_or(0, |(mark, _)| mark.len() + 1);
+        let name = format!("INSIDE+{}", &name[start..]);
+        let new = font.clone().with("BaseFont", Object::name(&name));
+        self.result.doubtful.insert(name);
+        self.result.is_needed = true;
+        Some(new)
     }
 
     /// A font for codes of one byte.
@@ -204,11 +293,10 @@ impl Search<'_> {
         let name = name_of_font(file, font);
         let codes = Codes::of(file, font, &name);
         if has_program(file, font) {
-            // PDFium replaces it only if the program of the font is damaged.
-            if !codes.is_usual {
-                self.result.doubtful.insert(name);
+            if codes.is_usual {
+                return None;
             }
-            return None;
+            return self.distrust_program(font, name);
         }
         let mut new = font.clone();
         let readable = readable_name(file, font);
@@ -226,6 +314,8 @@ impl Search<'_> {
             codes: pieces::Codes::Short(codes.letters.clone()),
             widths: simple_widths(file, font).unwrap_or_default(),
             default_width: 500.0,
+            name: signs.map_or_else(|| name.clone(), str::to_owned),
+            joined: codes.joined,
         };
         self.meanings.insert(from_ref(font), meaning);
         self.result.is_needed |= has_new_name || !codes.is_usual;
@@ -272,23 +362,29 @@ impl Search<'_> {
     /// A font for codes of several bytes. PDFium draws the letters from the
     /// table for the text, or from the public lists for Chinese, Japanese and
     /// Korean.
-    fn composite(&mut self, font: &Dictionary) -> Option<Dictionary> {
-        const PUBLIC: [&[u8]; 5] = [b"Japan1", b"GB1", b"CNS1", b"Korea1", b"KR"];
+    fn composite(&mut self, font: &Dictionary) -> Result<Option<Dictionary>> {
+        const PUBLIC: [&str; 5] = ["Japan1", "GB1", "CNS1", "Korea1", "KR"];
         let file = self.file;
-        let child = child(file, font)?;
+        let (Some(child), Some(encoding)) = (child(file, font), file.entry(font, "Encoding"))
+        else {
+            return Ok(None);
+        };
         // This is the name that PDFium has for the font.
         let name = name_of_font(file, child);
         let system = file.dictionary(child, "CIDSystemInfo");
         let list = system.and_then(|system| file.entry(system, "Ordering")?.as_text());
-        let is_public = list.is_some_and(|list| PUBLIC.contains(&list));
-        let encoding = file.entry(font, "Encoding")?.as_name();
+        let list = PUBLIC
+            .into_iter()
+            .find(|public| list == Some(public.as_bytes()));
+        let is_public = list.is_some();
+        let encoding = encoding.as_name();
         let encoding = encoding.map(|name| String::from_utf8_lossy(name).into_owned());
         let has_glyphs = child
             .get("CIDToGIDMap")
             .is_some_and(|map| file.stream(map).is_some());
         let mut texts = all_texts(file, font);
         let family = Family::of(&name);
-        let mut is_wrong = false;
+        let (mut is_wrong, mut has_contradiction) = (false, false);
         for text in texts.values_mut() {
             if let Some(better) = family.better(text) {
                 *text = better.into();
@@ -297,10 +393,43 @@ impl Search<'_> {
         }
         let is_known = encoding.is_some() && (is_public || !has_glyphs && !texts.is_empty());
         if has_program(file, child) {
-            if !is_known || is_wrong {
-                self.result.doubtful.insert(name);
+            if is_known && !is_wrong {
+                return Ok(None);
             }
-            return None;
+            let child = self.distrust_program(child, name);
+            let child = child.map(|child| vec![child.into()]);
+            return Ok(child.map(|child| font.clone().with("DescendantFonts", child)));
+        }
+        for text in texts.values_mut() {
+            // PDFium shows only the first letter of a text.
+            if let Some(letter) = single(text)
+                && text.chars().nth(1).is_some()
+                && !text.starts_with(letter)
+            {
+                *text = letter.into();
+                is_wrong = true;
+            }
+        }
+        let mut public = Rc::default();
+        if let (Some(encoding), Some(list)) = (&encoding, list) {
+            if !is_unicode(encoding) {
+                public = self.viewer.public_letters(self.folder, encoding, list)?;
+            }
+            for (code, text) in &mut texts {
+                let letter = if is_unicode(encoding) {
+                    char::from_u32(*code).filter(|letter| !is_private(&letter.to_string()))
+                } else {
+                    public.get(code).copied()
+                };
+                if let Some(letter) = letter
+                    && !is_same_in_lists(text, letter)
+                {
+                    // A real viewer shows what the code says.
+                    has_contradiction |= has_sense(text);
+                    is_wrong = true;
+                    *text = letter.into();
+                }
+            }
         }
         let signs = match family {
             Family::Symbol => Some(SYMBOL_BY_LETTER),
@@ -309,6 +438,9 @@ impl Search<'_> {
         let signs = signs.filter(|signs| *signs != name).map(str::to_owned);
         let new_name = signs.or_else(|| readable_name(file, child));
         let shown = new_name.clone().unwrap_or(name);
+        if has_contradiction || family == Family::Bars {
+            self.result.doubtful.insert(shown.clone());
+        }
         let mut new = font.clone();
         if is_wrong {
             let texts = texts.iter().map(|(code, text)| (*code, text.clone()));
@@ -316,17 +448,25 @@ impl Search<'_> {
             new.set("ToUnicode", self.add_table(table));
         }
         let has_no_texts = texts.is_empty();
+        let joined = texts.iter().filter_map(|(code, text)| {
+            let letter = joined(text)?;
+            Some((*code, letter))
+        });
+        let joined = joined.collect();
         let meaning = Meaning {
             codes: pieces::Codes::Long {
                 texts,
                 encoding: encoding.clone().unwrap_or_default(),
+                public,
             },
             widths: composite_widths(file, child).unwrap_or_default(),
             default_width: file.number(child, "DW").unwrap_or(1000.0),
+            name: shown.clone(),
+            joined,
         };
         self.meanings.insert(from_ref(font), meaning);
         if is_known && !is_wrong && new_name.is_none() {
-            return None;
+            return Ok(None);
         }
         self.result.is_needed = true;
         if encoding.is_none() {
@@ -345,7 +485,7 @@ impl Search<'_> {
             new.set("BaseFont", Object::name(&name));
         }
         new.set("DescendantFonts", vec![child.into()]);
-        Some(new)
+        Ok(Some(new))
     }
 
     fn add_table(&mut self, table: String) -> Object {
@@ -399,8 +539,10 @@ pub enum Family {
     Symbol,
     /// ZapfDingbats, also with own codes, and also a part of PDFium.
     Dingbats,
-    /// Another font with signs or bars in the places of the letters.
+    /// Another font with signs in the places of the letters.
     Signs,
+    /// The codes are letters, but the font shows them as bars.
+    Bars,
     Other,
 }
 
@@ -408,10 +550,39 @@ impl Family {
     pub fn of(name: &str) -> Self {
         const SYMBOL: [&str; 3] = ["symbol", "standardsymbols", "standardsyml"];
         const DINGBATS: [&str; 3] = ["zapfdingbats", "dingbats", "itczapfdingbats"];
-        const SIGNS: [&str; 14] = [
-            "dings", "dingbat", "symbol", "marlett", "mtextra", "sorts", "ornament", "icon",
-            "emoji", "awesome", "barcode", "code39", "code128", "3of9",
+        /// The names of whole families.
+        const SIGNS: [&str; 11] = [
+            "wingdings",
+            "webdings",
+            "marlett",
+            "mtextra",
+            "monotypesorts",
+            "bookshelfsymbol",
+            "msoutlook",
+            "fontawesome",
+            "glyphicons",
+            "ionicons",
+            "icomoon",
         ];
+        const BARS: [&str; 6] = [
+            "code39",
+            "code128",
+            "3of9",
+            "free3of9",
+            "ean13",
+            "idautomation",
+        ];
+        /// One of the words of a name. "Lexicon" and "Headings" are not here.
+        const SIGN_WORDS: [&str; 7] = [
+            "dingbat",
+            "dingbats",
+            "symbol",
+            "ornament",
+            "ornaments",
+            "icon",
+            "icons",
+        ];
+        const BAR_WORDS: [&str; 2] = ["barcode", "barcodes"];
         const TEXT: [&str; 36] = [
             "arial",
             "helvetica",
@@ -459,8 +630,15 @@ impl Family {
             Some((mark, name)) if mark.len() == 6 => name,
             _ => name,
         };
-        let letters = name.chars().filter(char::is_ascii_alphanumeric);
-        let name = letters.collect::<String>().to_lowercase();
+        let words = words(name);
+        let name = words.concat();
+        let is_one = |starts: &[&str], parts: &[&str]| {
+            starts.iter().any(|start| name.starts_with(start))
+                || words.iter().any(|word| {
+                    let word = word.trim_end_matches(|letter: char| letter.is_ascii_digit());
+                    parts.contains(&word)
+                })
+        };
         let mut short = name.as_str();
         while let Some(rest) = ENDS.iter().find_map(|end| short.strip_suffix(end)) {
             short = rest;
@@ -472,8 +650,10 @@ impl Family {
         } else if name.starts_with("segoeuisymbol") {
             // It has signs in addition to all letters.
             Self::Text
-        } else if SIGNS.iter().any(|part| name.contains(part)) {
+        } else if is_one(&SIGNS, &SIGN_WORDS) {
             Self::Signs
+        } else if is_one(&BARS, &BAR_WORDS) {
+            Self::Bars
         } else if TEXT.iter().any(|start| name.starts_with(start)) {
             Self::Text
         } else {
@@ -506,7 +686,6 @@ impl Family {
         if known.is_some() {
             return known;
         }
-        let is_blank = |letter: char| letter.is_whitespace() || letter.is_control();
         let has_meaning = text.chars().all(is_blank) || !is_private(text) && self.can_have(text);
         (!has_meaning).then_some(UNKNOWN)
     }
@@ -519,7 +698,7 @@ impl Family {
             all.any(|letter| is_same(text, letter))
         };
         match self {
-            Self::Text | Self::Other => true,
+            Self::Text | Self::Bars | Self::Other => true,
             Self::Symbol => is_in(symbol),
             Self::Dingbats => is_in(dingbat),
             Self::Signs => !text
@@ -527,6 +706,29 @@ impl Family {
                 .any(|letter| letter.is_alphabetic() || ('!'..='\u{ff}').contains(&letter)),
         }
     }
+}
+
+/// The words of a name in small letters: "ABC-MTExtraBold2" has the words "abc",
+/// "mt", "extra" and "bold2".
+fn words(name: &str) -> Vec<String> {
+    let mut words = vec![String::new()];
+    let letters: Vec<_> = name.chars().collect();
+    for (index, letter) in letters.iter().enumerate() {
+        let before = index.checked_sub(1).map(|index| letters[index]);
+        let starts_word = letter.is_ascii_uppercase()
+            && (before.is_some_and(|before| !before.is_ascii_uppercase())
+                || letters.get(index + 1).is_some_and(char::is_ascii_lowercase));
+        if starts_word || !letter.is_ascii_alphanumeric() {
+            words.push(String::new());
+        }
+        if letter.is_ascii_alphanumeric()
+            && let Some(word) = words.last_mut()
+        {
+            word.push(letter.to_ascii_lowercase());
+        }
+    }
+    words.retain(|word| !word.is_empty());
+    words
 }
 
 /// The meaning of the codes of a font for single bytes.
@@ -542,13 +744,16 @@ struct Codes {
     is_doubtful: bool,
     /// Signs of Symbol or ZapfDingbats have other codes than usual.
     has_moved: bool,
+    /// The codes for several letters, with the one letter for all of them.
+    joined: HashMap<u32, Option<char>>,
 }
 
 impl Codes {
     fn of(file: &PdfFile, font: &Dictionary, name: &str) -> Self {
         let family = Family::of(name);
         let Own {
-            letters: own,
+            letters: mut own,
+            guessed,
             is_usual,
             is_unsure,
             has_moved,
@@ -560,9 +765,30 @@ impl Codes {
             is_usual,
             is_doubtful: is_unsure,
             has_moved,
+            joined: HashMap::new(),
         };
         let mut told = texts(file, font);
         told.retain(|_, text| family.can_have(text));
+        let says = |code: u8| told.get(&u32::from(code));
+        let is_wrong = |code: &u8| {
+            let guess = own[usize::from(*code)];
+            let pair = says(*code).zip(guess);
+            pair.is_some_and(|(text, letter)| !is_same(text, letter))
+        };
+        if guessed.iter().any(is_wrong) {
+            // The font has codes of its own, and only the table knows them.
+            for code in guessed {
+                own[usize::from(code)] = None;
+            }
+        } else if !guessed.is_empty() && told.is_empty() && is_part(name) {
+            // A part of a font often has codes of its own.
+            result.is_doubtful = true;
+        }
+        if matches!(family, Family::Text | Family::Other) && !told.is_empty() {
+            // Two sources are better than one, as long as they agree.
+            result.is_doubtful = false;
+        }
+        result.is_doubtful |= family == Family::Bars;
         let has_own = own.iter().skip(1).any(Option::is_some);
         for (code, own) in (0..=255_u8).zip(own) {
             let told = told.remove(&u32::from(code));
@@ -573,13 +799,16 @@ impl Codes {
                     Some(own)
                 }
                 (Some(text), None) => {
-                    let letter = single(text);
-                    // The letters stay in the text, but nothing can draw them.
-                    result.is_doubtful |= letter.is_none();
                     result.is_usual = false;
-                    letter
+                    single(text)
                 }
             };
+            // What the picture needs. In its own text, PDFium has all letters.
+            let shown = letter.map(String::from).or_else(|| told.clone());
+            let joined = shown.and_then(|shown| joined(&shown));
+            result
+                .joined
+                .extend(joined.map(|letter| (code.into(), letter)));
             let text = match (told, own) {
                 (Some(text), _) => Some(text),
                 (None, Some(own)) => (!result.is_usual).then(|| own.into()),
@@ -599,6 +828,8 @@ impl Codes {
 #[derive(Default)]
 struct Own {
     letters: Vec<Option<char>>,
+    /// The codes whose letters are only the usual ones for such a font.
+    guessed: BTreeSet<u8>,
     /// PDFium finds the same letters.
     is_usual: bool,
     /// It is not certain that the letters are the right ones.
@@ -619,7 +850,7 @@ fn own_letters(file: &PdfFile, font: &Dictionary, family: Family) -> Own {
                 ..Own::default()
             };
         }
-        Family::Text | Family::Other => {
+        Family::Text | Family::Bars | Family::Other => {
             return letters_of_text(file, font, family, names);
         }
     };
@@ -685,6 +916,10 @@ fn letters_of_text(
     // For a Type 1 font with own signs, PDFium does not go by the letters.
     is_usual &= list.is_some() && !(is_type_1 && has_signs);
     let is_guess = base.is_none() && !is_type_1 && !has_latin;
+    let mut guessed = BTreeSet::new();
+    if base.is_none() && !has_latin && (!is_type_1 || descriptor.is_some()) {
+        guessed.extend(0..=255);
+    }
     let mut letters = Vec::new();
     for code in 0..=255_u8 {
         let letter = list.and_then(|list| list.letter(code));
@@ -702,9 +937,11 @@ fn letters_of_text(
         let letter = letter.or_else(|| named_letter(&name));
         is_usual &= letter.is_some();
         letters[usize::from(code)] = letter;
+        guessed.remove(&code);
     }
     Own {
         letters,
+        guessed,
         is_usual,
         is_unsure,
         has_moved: false,
@@ -714,10 +951,24 @@ fn letters_of_text(
 /// The table for the text, without entries that say nothing.
 fn texts(file: &PdfFile, font: &Dictionary) -> HashMap<u32, String> {
     let mut texts = all_texts(file, font);
-    texts.retain(|_, text| {
-        !text.is_empty() && !text.contains(char::is_control) && !is_private(text)
-    });
+    texts.retain(|_, text| has_sense(text));
     texts
+}
+
+/// Whether an entry of the table says which letter it is.
+fn has_sense(text: &str) -> bool {
+    !text.is_empty() && !text.contains(char::is_control) && !is_private(text)
+}
+
+/// Whether the codes of an encoding are the letters in UTF-16.
+pub fn is_unicode(encoding: &str) -> bool {
+    encoding.contains("UCS2") || encoding.contains("UTF16")
+}
+
+/// Whether the name has a mark for a font with only some of its letters.
+fn is_part(name: &str) -> bool {
+    name.split_once('+')
+        .is_some_and(|(mark, _)| mark.len() == 6)
 }
 
 fn all_texts(file: &PdfFile, font: &Dictionary) -> HashMap<u32, String> {
@@ -826,26 +1077,38 @@ fn table(texts: &BTreeMap<u32, String>, digits: usize) -> String {
     table + "endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n"
 }
 
-/// The one letter of a text. Two of the usual fonts join "fi" and "fl".
+/// The one letter of a text, also if it has several parts, such as an accent.
+/// Most fonts have a sign for "fi" and "fl", but not for other joined letters.
 fn single(text: &str) -> Option<char> {
-    let mut letters = text.chars();
-    match (letters.next(), letters.next()) {
-        (Some(letter), None) => Some(letter),
-        _ => match text {
-            "fi" => Some('ﬁ'),
-            "fl" => Some('ﬂ'),
-            _ => None,
-        },
+    let only = |letters: &mut dyn Iterator<Item = char>| {
+        let letter = letters.next();
+        letter.filter(|_| letters.next().is_none())
+    };
+    let visible = || text.chars().filter(|letter| !is_blank(*letter));
+    match text {
+        "fi" => Some('ﬁ'),
+        "fl" => Some('ﬂ'),
+        _ => only(&mut text.chars()).or_else(|| only(&mut visible().nfc())),
     }
+}
+
+/// If a text needs a sign for several letters, the one letter for them, or
+/// nothing in it if there is none. In its own text, PDFium has the letters.
+fn joined(text: &str) -> Option<Option<char>> {
+    match single(text) {
+        Some(letter) => matches!(letter, '\u{fb00}'..='\u{fb06}').then_some(Some(letter)),
+        None => text.chars().any(|letter| !is_blank(letter)).then_some(None),
+    }
+}
+
+/// Without ink. Some of these have not even a width.
+fn is_blank(letter: char) -> bool {
+    let has_no_width = matches!(letter, '\u{200b}'..='\u{200f}' | '\u{2060}' | '\u{feff}');
+    letter.is_whitespace() || letter.is_control() || has_no_width
 }
 
 /// Whether the table for the text and the name of a letter say the same.
 fn is_same(text: &str, letter: char) -> bool {
-    // Without a width of its own, or a space for a special use.
-    let is_blank = |letter: char| {
-        let has_no_width = matches!(letter, '\u{200b}'..='\u{200f}' | '\u{2060}' | '\u{feff}');
-        letter.is_whitespace() || letter.is_control() || has_no_width
-    };
     let joined = match letter {
         'ﬀ' => "ff",
         'ﬃ' => "ffi",
@@ -862,6 +1125,31 @@ fn is_same(text: &str, letter: char) -> bool {
         _ if letter == ' ' && text.chars().all(is_blank) => true,
         _ => text == joined || single(text).is_some_and(same),
     }
+}
+
+/// The same for a letter of a public list. Unicode has several forms of some
+/// letters, and the lists of the makers do not take the same one.
+fn is_same_in_lists(text: &str, letter: char) -> bool {
+    let usual = |letter: char| match letter {
+        '\u{301c}' => '~',
+        '\u{2016}' => '\u{2225}',
+        '\u{2015}' | '\u{2500}' => '\u{2014}',
+        '\u{2027}' | '\u{30fb}' | '\u{ff65}' => '\u{b7}',
+        '\u{22ef}' => '\u{2026}',
+        '\u{2236}' => ':',
+        '\u{203e}' | '\u{ffe3}' => '\u{af}',
+        // Shift-JIS has the sign for yen in the place of the backslash.
+        '\u{a5}' | '\u{ffe5}' => '\\',
+        '\u{a6}' | '\u{ffe4}' => '|',
+        letter => usual_letter(letter),
+    };
+    let is_selector =
+        |letter: &char| matches!(letter, '\u{fe00}'..='\u{fe0f}' | '\u{e0100}'..='\u{e01ef}');
+    let normal = |text: &str| -> String {
+        let letters = text.chars().filter(|letter| !is_selector(letter));
+        letters.map(usual).nfkc().map(usual).collect()
+    };
+    is_same(text, letter) || normal(text) == normal(&letter.to_string())
 }
 
 #[cfg(test)]
@@ -900,14 +1188,41 @@ mod tests {
             ),
             (
                 Family::Signs,
-                &["Wingdings-Regular", "Webdings", "Symbol2", "SegoeUIEmoji"],
+                &[
+                    "Wingdings-Regular",
+                    "ABCDEF+Webdings",
+                    "Symbol2",
+                    "MTExtra",
+                    "LucidaNewMath-Symbol",
+                    "CompanyIcons-Regular",
+                ],
+            ),
+            (
+                Family::Bars,
+                &["Code39", "IDAutomationHC39M", "Libre Barcode 128"],
             ),
             // The last one has all letters, and signs in addition.
             (
                 Family::Text,
                 &["ArialMT", "Times New Roman", "SegoeUISymbol"],
             ),
-            (Family::Other, &["Plates", "SimSun", ""]),
+            (
+                Family::Text,
+                &["GillSansMT-ExtraCondensedBold", "NotoSansSymbols-Regular"],
+            ),
+            // Parts of these names mean something else.
+            (
+                Family::Other,
+                &[
+                    "Plates",
+                    "SimSun",
+                    "",
+                    "Lexicon-Regular",
+                    "Helicon",
+                    "SiliconSans",
+                    "Headings-Bold",
+                ],
+            ),
         ] {
             for name in names {
                 assert_eq!(Family::of(name), family, "{name}");

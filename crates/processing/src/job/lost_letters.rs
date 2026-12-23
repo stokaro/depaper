@@ -16,7 +16,7 @@ use pdfium_render::prelude::*;
 use super::geometry::Frame;
 use super::named_fonts::UNKNOWN;
 use super::order::{Letter, SPACE};
-use super::pieces::{Piece, Pieces};
+use super::pieces::Piece;
 
 /// PDFium has the same limit for a text without ink.
 const NOTHING: f32 = 0.01;
@@ -45,7 +45,7 @@ pub struct Unclear {
 /// result has only the number of the letters.
 pub fn lost_letters(
     page: &PdfPage<'_>,
-    pieces: &Pieces,
+    pieces: &[Piece],
     found: &mut dyn FnMut(&PdfFont<'_>, Lost),
 ) -> Unclear {
     let letters = pieces.iter();
@@ -180,8 +180,23 @@ impl Lost {
 }
 
 fn insert(lines: &mut Vec<Vec<Letter>>, new: Letter) {
+    /// Programs draw a letter again beside itself to make it bold, or for a
+    /// shadow. No letter is so narrow that two of them can be this near.
+    const SAME_PLACE: f32 = 0.125;
+    let is_same = |letter: &Letter| {
+        let far = SAME_PLACE * new.size;
+        letter.unicode == new.unicode
+            && letter.hidden == new.hidden
+            && (letter.origin - new.origin).abs() < far
+            && (letter.baseline - new.baseline).abs() < far
+    };
+    if lines.iter().flatten().any(is_same) {
+        return;
+    }
+    // An exponent stands above its line.
     let is_near = |letter: &Letter| {
-        !letter.unicode.is_whitespace() && (letter.baseline - new.baseline).abs() < new.size / 2.0
+        let far = letter.size.max(new.size) / 2.0;
+        !letter.unicode.is_whitespace() && (letter.baseline - new.baseline).abs() < far
     };
     let distance = |letter: &Letter| (letter.left - new.right).max(new.left - letter.right);
     let distances = lines.iter().enumerate().filter_map(|(index, line)| {

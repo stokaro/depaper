@@ -31,6 +31,49 @@ pub struct Letter {
 /// for a space.
 pub const SPACE: f32 = 0.15;
 
+/// Joins the parts of a line. PDFium has one direction for all letters of a page
+/// that are drawn alone. On a page with gaps it can take the wrong one, and then
+/// each of these letters gets a line of its own.
+pub fn joined(lines: Vec<Vec<Letter>>) -> Vec<Vec<Letter>> {
+    /// The parts of the font size for the same line and for the next letter.
+    const LEVEL: f32 = 0.1;
+    const NEAR: f32 = 0.5;
+    let is_letter = |letter: &&Letter| !letter.unicode.is_whitespace();
+    let mut result: Vec<Vec<Letter>> = Vec::new();
+    for line in lines {
+        let next = line.iter().find(is_letter);
+        let last = result.last_mut().and_then(|line| {
+            let place = line.iter().rposition(|letter| is_letter(&letter))?;
+            line.truncate(place + 1);
+            Some((line[place], line))
+        });
+        let (Some((last, whole)), Some(next)) = (last, next) else {
+            result.push(line);
+            continue;
+        };
+        let size = last.size.max(next.size);
+        let from_right = is_right_to_left(last.unicode) || is_right_to_left(next.unicode);
+        let gap = if from_right {
+            last.left - next.right
+        } else {
+            next.left - last.right
+        };
+        let is_level = (last.baseline - next.baseline).abs() < LEVEL * size;
+        if !is_level || gap.abs() > NEAR * size {
+            result.push(line);
+            continue;
+        }
+        if gap > SPACE * size {
+            whole.push(Letter {
+                unicode: ' ',
+                ..last
+            });
+        }
+        whole.extend(line);
+    }
+    result
+}
+
 /// A letter with the marks above and below it, or a space.
 type Sign = Option<Vec<Letter>>;
 
@@ -307,6 +350,35 @@ mod tests {
         let words = words(line).into_iter();
         let words = words.map(|word| word.iter().map(|letter| letter.unicode).collect());
         words.collect::<Vec<String>>().join(" ")
+    }
+
+    #[test]
+    fn a_line_break_inside_of_a_line_is_removed() {
+        let part = |text: &str, left: f32, baseline: f32| -> Vec<Letter> {
+            let mut letters = drawn(text);
+            for letter in &mut letters {
+                letter.left += left;
+                letter.right += left;
+                letter.baseline = baseline;
+            }
+            letters
+        };
+        let text = |lines: Vec<Vec<Letter>>| -> Vec<String> {
+            let text = |line: &Vec<Letter>| line.iter().map(|letter| letter.unicode).collect();
+            joined(lines).iter().map(text).collect()
+        };
+        let next = |left, baseline| text(vec![part("a ", 0.0, 5.0), part("b", left, baseline)]);
+        assert_eq!(next(1.0, 5.0), ["ab"]);
+        assert_eq!(next(1.8, 5.0), ["a b"]);
+        // Another column, the next line, and letters from top to bottom.
+        assert_eq!(next(4.0, 5.0), ["a", "b"]);
+        assert_eq!(next(0.0, 8.0), ["a", "b"]);
+        assert_eq!(next(1.0, 7.0), ["a", "b"]);
+        // The second letter from right to left is on the left side.
+        let lines = vec![part("\u{5d0}", 5.0, 5.0), part("\u{5d1}", 4.0, 5.0)];
+        assert_eq!(text(lines), ["\u{5d0}\u{5d1}"]);
+        let lines = vec![part("a", 0.0, 5.0), Vec::new(), part("b", 1.0, 5.0)];
+        assert_eq!(text(lines), ["a", "", "b"]);
     }
 
     #[test]

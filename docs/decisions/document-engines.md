@@ -133,14 +133,17 @@ The widths come from the PDF, so each word stays in its place. The letters look 
 
 - `Symbol` and `ZapfDingbats` belong to the 14 standard fonts, and the PDF standard lists their signs. PDFium has both fonts, but it finds them only by some spellings of the names. With `SymbolMT` as a TrueType font, "5 µg" became "5 mg" in the archive page and "5 g" in the text. Now all spellings lead to the same font, for example `SymbolMT`, `Symbol,Bold` or a name with the mark for a part of a font. The encoding in the PDF can put a sign at another code. A test compares the drawn signs with the ones of another font.
 - For `Wingdings`, for fonts with signs of a company and for every other font with codes of its own, there is no public list. Their letters count as unknown, unless the PDF has a table with the meaning of its codes (`ToUnicode`).
-- If two statements in the PDF contradict each other, for example such a table and the encoding, Depaper stores the text of the table and makes no archive file. Two spellings of the same letter are no contradiction, for example "ﬃ" and "ffi", or a wide space and a normal one.
+- If two statements in the PDF contradict each other, Depaper makes no archive file. In a font with an encoding for single bytes, the text comes from the table. In a font with a public encoding or list for Chinese, Japanese or Korean, page and text follow the codes, as in other viewers and in the reference: with the codes of "1250" and a table that says "9874", the text is "1250". PDFium has these public lists, and Depaper reads them from it.
+- Two spellings of the same letter are no contradiction, for example "ﬃ" and "ffi", or a wide space and a normal one. If a font has a table but no encoding, the usual letters for its codes are only a guess, and a guess contradicts nothing. LibreOffice writes such fonts.
+- The name of a font tells whether it has signs instead of letters. Whole words count: `Lexicon` and `Headings` are fonts for text. If the encoding and the table agree on letters, they are letters, except for Wingdings, Webdings and Marlett, where both only name the key.
+- A font for bar codes has a known text, but its replacement would show digits instead of bars. The text is stored, and there is no archive file.
 - Old Chinese programs write the name of a font in GBK. The binding of PDFium does not ask for a replacement of a font with such a name, so the font gets a name in ASCII.
 
 A letter without a known meaning is `�` in the text, and the report says how many there are. So nobody reads a wrong dose, and nobody takes the text for complete.
 
-PDFium also leaves some letters out of its text without a word, although it draws them: a single letter that only a second replacement font has, for example the "1" of "第1页". Depaper compares the text of PDFium with the operations of the page and puts such a letter back into its line. If the two do not agree, it reports the number of missing letters.
+PDFium also leaves some letters out of its text without a word, although it draws them: a single letter that only a second replacement font has, for example the "1" of "第1页". Depaper compares the text of PDFium with the operations of the page and puts such a letter back into its line. If the two do not agree, it reports the number of missing letters. A letter that is drawn twice at the same place, to make it bold or for a shadow, is in the text once.
 
-**Is it in the replacement?** Then Depaper checks each visible letter: is it in the font that takes its place? If not, or if nobody can know which letter a code means, then
+**Is it in the replacement?** Then Depaper checks each visible letter: is it in the font that takes its place? Some fonts have one sign for several letters, such as "ti" or "ffi". PDFium has all of these letters in its text and draws only the first one, so such a sign counts as missing. Only "fi" and "fl" have a sign in the free fonts. If a letter is not in the font, or if nobody can know which letter a code means, then
 
 - there is no archive file, also with `PAPERLESS_ARCHIVE_FILE_GENERATION=always`, because its picture would show less than the original. The import succeeds. The report names the page, the font and the number of letters.
 - the own text of the PDF is stored if the PDF says what its letters are, because the recognition would read a picture without them.
@@ -159,6 +162,10 @@ The places of the letters are right. So Depaper orders each line with at least o
 This is the text that Depaper stores and searches for every digital PDF, with default settings. #43 has a check for it.
 
 The invisible text over a picture needs the opposite step. Viewers read by place, so the letters of an Arabic or Hebrew word must stand on the page as they would be drawn, the first one at the right, each with its marks. Written in reading order, 52 of the 66 words came out reversed when `producer-chrome-arabic.pdf` was turned into a picture. Now poppler and PDFium find all of them in the picture page.
+
+PDFium takes one direction for all letters of a page that are drawn alone. On a page with few lines and some gaps it can take "from top to bottom" for a normal text, and then each letter has a line of its own. Depaper joins two such lines again if the second one goes on at the same height, where the first one ends.
+
+The text has an empty line where the next line does not stand directly below the last one: after a gap of more than three line heights, and at the start of another column. `pdftotext` writes such lines, and the reference stores them. In 253 files of the tests and the reviews, Depaper agreed with `pdftotext` in 682 of 693 places. In the other 11, a table begins after a smaller gap.
 
 Text recognition has the same step. Tesseract adds signs for the direction (U+200E and U+200F), which must be removed, or a search does not find the word. In Chinese and Japanese it gives nearly each letter as a word of its own. Depaper joins the letters that stand side by side, or a search for a word of two letters finds nothing.
 

@@ -32,6 +32,7 @@ mod picture;
 mod picture_file;
 mod pieces;
 mod profile;
+mod public_lists;
 mod qpdf;
 mod scan;
 mod source;

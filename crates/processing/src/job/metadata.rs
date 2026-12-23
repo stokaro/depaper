@@ -252,6 +252,10 @@ fn clean(text: &str) -> Option<String> {
     const LONGEST: usize = 8000;
     let is_allowed =
         |letter: &char| !letter.is_control() && !matches!(letter, '\u{fffe}' | '\u{ffff}');
+    // A line break stands between two words.
+    let words = text.split(['\r', '\n', '\t']).map(str::trim);
+    let words = words.filter(|part| !part.is_empty()).collect::<Vec<_>>();
+    let text = words.join(" ");
     let text: String = text.chars().filter(is_allowed).take(LONGEST).collect();
     let text = text.trim();
     (!text.is_empty()).then(|| text.to_owned())
@@ -420,7 +424,7 @@ mod tests {
     #[test]
     fn text_in_the_metadata_cannot_become_markup() {
         let metadata = Metadata {
-            title: clean("a <b> & \u{1}c\n"),
+            title: clean("a <b>\n & \u{1}c\n"),
             ..Metadata::default()
         };
         let xmp = String::from_utf8(metadata.xmp(Output::PdfA2)).unwrap();

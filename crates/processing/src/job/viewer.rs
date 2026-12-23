@@ -3,8 +3,10 @@
 //! PDFium is C++ and reads files from strangers. It is loaded only here, in a
 //! child process with limits that lives for one document.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use pdfium_render::prelude::*;
 
@@ -15,6 +17,7 @@ use super::named_fonts::UNKNOWN;
 use super::order::{self, Letter};
 use super::picture::Picture;
 use super::pieces::Pieces;
+use super::public_lists::{self, Letters};
 use crate::child::OUT_OF_MEMORY;
 use crate::error::{Error, InstallationError, Result};
 use crate::rules::{Facts, Protection};
@@ -27,6 +30,8 @@ const LONGEST_SIDE: f32 = 32_000.0;
 pub struct Viewer {
     library: Pdfium,
     free: FreeFonts,
+    /// By the names of the encoding and of the list.
+    public: RefCell<HashMap<(String, String), Rc<Letters>>>,
 }
 
 pub struct OpenFile<'a> {
@@ -137,7 +142,34 @@ impl Viewer {
         let free = FreeFonts::find(fonts);
         let mut library = Pdfium::new(library);
         library.set_custom_font_provider(Box::new(free.clone()));
-        Ok(Self { library, free })
+        Ok(Self {
+            library,
+            free,
+            public: RefCell::default(),
+        })
+    }
+
+    /// What the codes of a public encoding mean. `folder` is for a file that
+    /// nobody needs afterwards.
+    pub fn public_letters(&self, folder: &Path, encoding: &str, list: &str) -> Result<Rc<Letters>> {
+        // The codes for vertical lines have the same meaning, but other places.
+        let encoding = match encoding.strip_suffix('V') {
+            Some(start) if start.is_empty() || start.ends_with('-') => format!("{start}H"),
+            _ => encoding.to_owned(),
+        };
+        let names = (encoding, list.to_owned());
+        if let Some(known) = self.public.borrow().get(&names) {
+            return Ok(Rc::clone(known));
+        }
+        let file = folder.join("codes.pdf");
+        public_lists::write(&file, &names.0, list)?;
+        let wrong = || Error::answer("PDFium", "it cannot read a list of codes");
+        let codes = self.open(&file).map_err(|_| wrong())?;
+        let page = codes.page(0)?;
+        let text = guarded(|| page.text()).map_err(page_error)?;
+        let letters = Rc::new(guarded(|| public_lists::letters(&text)));
+        self.public.borrow_mut().insert(names, Rc::clone(&letters));
+        Ok(letters)
     }
 
     pub fn open(&self, file: &Path) -> std::result::Result<OpenFile<'_>, NotOpened> {
@@ -379,13 +411,21 @@ impl OpenFile<'_> {
         let page = self.page(page)?;
         let text = guarded(|| page.text()).map_err(page_error)?;
         let mut lines = guarded(|| lines_of(&text, frame))?;
-        guarded(|| lost_letters(&page, pieces, &mut |_, lost| lost.insert(&mut lines, frame)));
+        guarded(|| {
+            lost_letters(&page, &pieces.operations, &mut |_, lost| {
+                lost.insert(&mut lines, frame);
+            })
+        });
+        let lines = order::joined(lines);
         Ok(lines.iter().map(|line| order::words(line)).collect())
     }
 
     /// What the page shows in the fonts that are not in the file.
     pub fn pieces(&self, page: usize) -> &Pieces {
-        static NONE: Pieces = Vec::new();
+        static NONE: Pieces = Pieces {
+            operations: Vec::new(),
+            joined: Vec::new(),
+        };
         self.pieces.get(page).unwrap_or(&NONE)
     }
 }
@@ -454,7 +494,7 @@ fn undrawn_letters(
         }
         undrawn.fonts.insert(own_name(&name));
     }
-    let unclear = lost_letters(page, pieces, &mut |font, lost| {
+    let unclear = lost_letters(page, &pieces.operations, &mut |font, lost| {
         if lost.hidden {
             return;
         }
@@ -469,6 +509,16 @@ fn undrawn_letters(
         }
         undrawn.fonts.insert(own_name(&name));
     });
+    for joined in &pieces.joined {
+        let mut fonts = replacements.known.iter();
+        let is_drawn = joined.letter.is_some_and(|letter| {
+            fonts.any(|((name, _), font)| is_same_font(name, &joined.font) && font.has(letter))
+        });
+        if !is_drawn {
+            undrawn.known += 1;
+            undrawn.fonts.insert(own_name(&joined.font));
+        }
+    }
     undrawn.unknown += unclear.count;
     undrawn.unlisted = unclear.count;
     if unclear.count > 0 {
@@ -479,7 +529,7 @@ fn undrawn_letters(
 }
 
 /// Whether PDFium found a letter for the code.
-fn has_meaning(letter: &PdfPageTextChar<'_>) -> bool {
+pub fn has_meaning(letter: &PdfPageTextChar<'_>) -> bool {
     // The binding gives the opposite of what PDFium says.
     letter.has_unicode_map_error().unwrap_or(true)
 }

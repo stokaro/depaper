@@ -34,9 +34,9 @@ pub struct Document<'a> {
     facts: Facts,
     /// The fonts that a picture can show with wrong letters.
     doubtful: HashSet<String>,
-    pub warnings: Vec<String>,
     /// The pages that became pictures.
     pub pictures: Pictures,
+    pub warnings: Vec<String>,
 }
 
 struct Structure {
@@ -155,7 +155,7 @@ impl<'a> Document<'a> {
                 } else {
                     qpdf::repair(context, input, &repaired)?
                 };
-                Ok((more, explain(&repaired, &named)?))
+                Ok((more, explain(viewer, &repaired, &named)?))
             };
             match explain() {
                 Ok((more, explained)) => {
@@ -187,7 +187,7 @@ impl<'a> Document<'a> {
         if shown.has_drawn_annotations() {
             let flatten = || {
                 qpdf::flatten(context, best, &path)?;
-                explain(&path, &named)
+                explain(viewer, &path, &named)
             };
             match flatten() {
                 Ok(Explained {
@@ -236,12 +236,12 @@ impl<'a> Document<'a> {
             was_damaged,
             facts,
             doubtful,
+            pictures: Pictures::new(context.folder)?,
             warnings,
         })
     }
 
     /// The file whose pages contain all text.
-            pictures: Pictures::new(context.folder)?,
     pub fn texts(&self) -> &OpenFile<'a> {
         self.flat.as_ref().unwrap_or(&self.shown)
     }
@@ -258,7 +258,7 @@ impl<'a> Document<'a> {
     /// What is wrong with the own text of a page.
     pub fn problems_of_text(&self, page: usize, text: &str) -> Result<Vec<String>> {
         let unknown = text.chars().filter(|letter| *letter == UNKNOWN).count();
-        if unknown == 0 && self.texts().pieces(page).is_empty() {
+        if unknown == 0 && self.texts().pieces(page).operations.is_empty() {
             return Ok(Vec::new());
         }
         let undrawn = self.undrawn(page)?;

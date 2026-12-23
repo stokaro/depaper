@@ -1271,6 +1271,7 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tiff",
+ "unicode-normalization",
 ]
 
 [[package]]
