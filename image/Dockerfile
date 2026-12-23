@@ -23,9 +23,8 @@ RUN set -eu; \
     sed -i '/libjbig-dev,/d' debian/control; \
     sed -i 's/--enable-ld-version-script/--disable-jbig &/' debian/rules; \
     sed -i '1s/(\(.*\))/(\1+depaper1)/' debian/changelog; \
-    export DEB_BUILD_PROFILES=nodoc DEB_BUILD_OPTIONS="nocheck nodoc parallel=$(nproc)"; \
     apt-get build-dep --yes --quiet --no-install-recommends ./; \
-    dpkg-buildpackage -B -uc -us; \
+    DEB_BUILD_OPTIONS="nocheck nodoc parallel=$(nproc)" dpkg-buildpackage -b -uc -us; \
     mkdir /packages; \
     mv ../libtiff6_*.deb /packages/
 
