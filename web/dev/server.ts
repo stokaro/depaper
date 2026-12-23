@@ -99,7 +99,12 @@ createServer(async (incoming, outgoing) => {
     return;
   }
   const chunks: Buffer[] = [];
-  for await (const chunk of incoming) chunks.push(chunk);
+  try {
+    for await (const chunk of incoming) chunks.push(chunk);
+  } catch {
+    // The connection has ended in the middle of the request, so nobody waits for an answer.
+    return;
+  }
   const request = new Request(url, {
     method: incoming.method ?? 'GET',
     headers: sentHeaders(incoming.headers),

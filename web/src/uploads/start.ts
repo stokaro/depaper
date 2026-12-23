@@ -81,7 +81,12 @@ export function startUploads(app: Omit<App, 'uploads'>): UploadStore {
     hadOpenTasks = uploads.hasOpenTasks();
   });
   document.addEventListener('visibilitychange', () => !document.hidden && ask());
-  subscribeToServer((state) => state === 'ready' && uploads.resume());
+  subscribeToServer((state) => {
+    if (state !== 'ready') return;
+    uploads.resume();
+    // The server can have a file whose answer got lost.
+    void ask();
+  });
   window.addEventListener('beforeunload', (event) => uploads.hasTransfers() && event.preventDefault());
   return uploads;
 }

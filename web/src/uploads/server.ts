@@ -16,8 +16,9 @@ const send: UploadServer['send'] = (file, onSent) =>
     request.open('POST', apiAddress('/api/documents/post_document/'));
     request.setRequestHeader('Accept', 'application/json; version=10');
     for (const [name, value] of Object.entries(changeHeaders())) request.setRequestHeader(name, value);
-    // The end is not 1 here: only the event `load` says that everything has left.
-    request.upload.onprogress = ({ loaded, total }) => onSent(Math.min(loaded / total, 0.99));
+    // Firefox fires `load` only with the answer. If the answer gets lost, the last progress is the only
+    // sign that the server can have the whole file, and sending it again could make a second document.
+    request.upload.onprogress = ({ loaded, total }) => onSent(loaded / total);
     request.upload.onload = () => onSent(1);
     const fail = (error: RequestError) => {
       report(error.kind);

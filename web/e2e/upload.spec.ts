@@ -1,4 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
+import { startRelay } from './relay.ts';
 import { asUser, expect, ownUser, test } from './test.ts';
 
 test.use({ expectedMessages: [/400|401|403|413|Failed to load|network|Load failed|access control/] });
@@ -320,6 +321,44 @@ test.describe('a transfer', () => {
     await expect.poll(() => held.length).toBe(attempts + 1);
     held.at(-1)?.end('continue');
     await expect(entry(page, 'lost.pdf').getByRole('link')).toBeVisible();
+  });
+
+  test.describe('whose connection breaks', () => {
+    // The page comes from the address of the relay.
+    test.use({ expectedMessages: [/request to|Failed to load|Load failed|NetworkError/] });
+    const size = 20_000_000;
+
+    test('in the middle is sent again by itself', async ({ page, baseURL }) => {
+      const relay = await startRelay(baseURL ?? '');
+      await page.goto(`${relay.address}dashboard`);
+      relay.breakAfter(size / 2);
+      await choose(page, [{ ...file('early.pdf'), buffer: Buffer.alloc(size, 'a') }]);
+      await expect(entry(page, 'early.pdf')).toContainText('The connection is lost. It goes on by itself.');
+      relay.repair();
+      await expect(entry(page, 'early.pdf').getByRole('link')).toBeVisible();
+      relay.close();
+    });
+
+    test('before the answer is not sent again', async ({ page, baseURL }) => {
+      const relay = await startRelay(baseURL ?? '');
+      const sent: string[] = [];
+      page.on('request', (request) => {
+        if (request.url().endsWith('/api/documents/post_document/')) sent.push(request.method());
+      });
+      await page.goto(`${relay.address}dashboard`);
+      const hasLeft = relay.muteAfter(size);
+      await choose(page, [{ ...file('late.pdf'), buffer: Buffer.alloc(size, 'b') }]);
+      await hasLeft;
+      // The server has the file and works on it, but the browser does not know that.
+      await page.waitForTimeout(500);
+      relay.breakOff();
+      await expect(entry(page, 'late.pdf')).toContainText('The connection was lost at the end.');
+      relay.repair();
+      await expect(entry(page, 'late.pdf').getByRole('link')).toBeVisible();
+      await expect(panel(page).getByRole('listitem')).toHaveCount(1);
+      expect(sent).toHaveLength(1);
+      relay.close();
+    });
   });
 
   test('that is too large for a proxy says so', async ({ page }) => {
