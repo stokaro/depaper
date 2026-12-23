@@ -271,7 +271,10 @@ impl Imports {
         // locked.
         let needed = self.needed_files().await?;
         let finished = contents.finished.iter();
-        let unknown = finished.filter(|name| !needed.contains(*name)).count();
+        let unknown = finished.filter(|(name, _)| !needed.contains(name));
+        let (unknown, size) = unknown.fold((0, 0_u64), |(count, sum), (_, size)| {
+            (count + 1, sum + size)
+        });
         let area = self.0.area.clone();
         let removed = blocking(move || area.remove(contents, &needed)).await;
         if removed > 0 {
@@ -279,8 +282,9 @@ impl Imports {
         }
         if unknown > 0 {
             tracing::warn!(
-                "{unknown} files in {} wait for no import; their imports failed, or the database \
-                 is older than they are; docs/imports.md explains what to do with them",
+                "{unknown} files with {} MiB in {} wait for no import; their imports failed, or \
+                 the database is older than they are; docs/imports.md explains what to do with them",
+                size.div_ceil(1 << 20),
                 self.0.area.folder().display()
             );
         }

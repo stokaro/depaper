@@ -290,8 +290,11 @@ on_every_system! {
             };
             let records: Vec<_> = records.iter().map(|(_, record)| record).filter(of_file).collect();
             assert_eq!(records.len(), 3, "{records:?}");
-            let place = records[2].kept_file();
-            assert_eq!(fs::read(place).unwrap(), given.content);
+            let place = match &given.path {
+                Some(path) => path.clone(),
+                None => importer.kept_file(records[2]),
+            };
+            assert_eq!(fs::read(&place).unwrap(), given.content);
             if given.path.is_none() {
                 kept.push(place.strip_prefix(importer.path("data")).unwrap().to_str().unwrap().to_owned());
             }

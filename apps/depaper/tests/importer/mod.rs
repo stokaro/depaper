@@ -119,6 +119,17 @@ impl Importer {
         self.folder.path().join(name)
     }
 
+    /// The upload that a failed import has left. The record says where it is,
+    /// and does not show the folders of the server.
+    pub fn kept_file(&self, record: &Record) -> PathBuf {
+        let message = record.message();
+        let place = message.split_once("Depaper keeps the file as ");
+        let place = place.and_then(|(_, rest)| rest.split_once(" in the data folder."));
+        let (place, _) = place.unwrap_or_else(|| panic!("no place in {message:?}"));
+        assert!(place.starts_with("depaper-imports/"), "{message}");
+        self.path("data").join(place)
+    }
+
     /// The files below a folder, without the ones for locks.
     pub fn files(&self, name: &str) -> Vec<String> {
         let mut found = Vec::new();
@@ -323,15 +334,9 @@ impl Record {
         self.result["error_message"].as_str().unwrap()
     }
 
-    /// The file that a failed import has left. The record says where it is.
-    pub fn kept_file(&self) -> &Path {
-        let message = self.message();
-        let places = ["upload it again from ", "The file stays at "].map(|text| {
-            let (_, place) = message.split_once(text)?;
-            place.strip_suffix('.')
-        });
-        let place = places.into_iter().flatten().next();
-        Path::new(place.unwrap_or_else(|| panic!("no place in {message:?}")))
+    /// The failed import of a file in the consumption folder has left it there.
+    pub fn stays_in_its_folder(&self) -> bool {
+        self.message().ends_with("The file stays in its folder.")
     }
 }
 

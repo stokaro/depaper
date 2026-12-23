@@ -324,12 +324,10 @@ async fn a_program_that_does_not_work_is_not_the_fault_of_the_file() {
         let working = importer.start().await;
         let path = importer.file(name, content);
         let stored = importer.files("media");
-        for task in [
-            working
-                .upload(&ada, name, content, ImportValues::default())
-                .await
-                .unwrap(),
-            working.consume(&path).await,
+        let upload = working.upload(&ada, name, content, ImportValues::default());
+        for (task, is_upload) in [
+            (upload.await.unwrap(), true),
+            (working.consume(&path).await, false),
         ] {
             let record = importer.end_of(&task).await;
             let reason = failure(&record);
@@ -337,7 +335,11 @@ async fn a_program_that_does_not_work_is_not_the_fault_of_the_file() {
                 reason.contains(words) && !reason.contains("is damaged"),
                 "{reason}"
             );
-            assert_eq!(&fs::read(record.kept_file()).unwrap(), content);
+            let place = match is_upload {
+                true => importer.kept_file(&record),
+                false => path.clone(),
+            };
+            assert_eq!(&fs::read(place).unwrap(), content);
         }
         assert!(importer.is_tidy().await);
         assert!(path.exists());
@@ -402,7 +404,10 @@ async fn a_picture_that_is_too_large_leaves_only_its_file() {
     assert!(importer.is_tidy().await);
     assert_eq!(importer.document_ids().await, [0; 0]);
     // Another limit can be right for this file.
-    assert_eq!(fs::read(record.kept_file()).unwrap(), sample("page.png"));
+    assert_eq!(
+        fs::read(importer.kept_file(&record)).unwrap(),
+        sample("page.png")
+    );
     for folder in ["media", "scratch"] {
         assert_eq!(importer.files(folder), [""; 0]);
     }
@@ -444,7 +449,8 @@ async fn after_many_imports_no_temporary_file_is_left() {
         let record = importer.end_of(&task).await;
         let is_failure = record.status == "failure";
         if is_failure {
-            kept.push((index, record.kept_file().to_owned()));
+            let place = path.clone().unwrap_or_else(|| importer.kept_file(&record));
+            kept.push((index, place));
         }
         of_folder.extend(path.map(|path| (path, is_failure)));
     }

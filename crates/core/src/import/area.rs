@@ -24,7 +24,7 @@ use uuid::Uuid;
 use crate::Error;
 
 /// The name of the area in the data folder.
-const FOLDER: &str = "depaper-imports";
+pub(super) const FOLDER: &str = "depaper-imports";
 
 const UNFINISHED: &str = ".part";
 
@@ -133,7 +133,10 @@ impl Area {
             let name = entry.file_name();
             let Some(name) = name.to_str() else { continue };
             let Some(part) = name.strip_suffix(UNFINISHED) else {
-                contents.finished.push(name.into());
+                // Another server can delete it at this moment.
+                if let Ok(metadata) = entry.metadata() {
+                    contents.finished.push((name.into(), metadata.len()));
+                }
                 continue;
             };
             match File::open(entry.path()) {
@@ -165,7 +168,8 @@ impl Area {
 
 #[derive(Default)]
 pub(crate) struct Contents {
-    pub finished: Vec<String>,
+    /// The names and the sizes.
+    pub finished: Vec<(String, u64)>,
     unfinished: Vec<(String, File)>,
 }
 
@@ -362,7 +366,7 @@ mod tests {
         finished.keep().unwrap();
         let needed = HashSet::from([waiting_name.clone()]);
         let contents = area.contents().unwrap();
-        assert_eq!(contents.finished, [&*finished_name]);
+        assert_eq!(contents.finished, [(finished_name.clone(), 0)]);
         assert_eq!(area.remove(contents, &needed), 1);
         let mut expected = vec![
             format!("{}.part", in_work.name()),

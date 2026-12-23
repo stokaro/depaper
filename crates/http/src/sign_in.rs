@@ -268,16 +268,24 @@ async fn check_form(state: &State, request: Request) -> Response {
     // The attempt counts before the check. So many attempts at the same moment
     // are not more attempts than the limit.
     let account = same_account(&attempt.username);
-    if let Err(wait) = state.sign_in_limit.count(account.clone()) {
-        let minutes = wait.as_secs().div_ceil(60).max(1);
-        let unit = if minutes == 1 { "minute" } else { "minutes" };
-        let alarm = format!(
-            "There were too many attempts for this account. Try again in {minutes} {unit}."
-        );
-        return attempt.refused(alarm).await;
-    }
+    let started = match state.sign_in_limit.start(account.clone()) {
+        Ok(started) => started,
+        Err(wait) => {
+            let minutes = wait.as_secs().div_ceil(60).max(1);
+            let unit = if minutes == 1 { "minute" } else { "minutes" };
+            let alarm = format!(
+                "There were too many attempts for this account. Try again in {minutes} {unit}."
+            );
+            return attempt.refused(alarm).await;
+        }
+    };
     let check =
         authentication::check_password(state, &attempt.username, &password, visit.client).await;
+    // Nothing may wait between the check and this line. Otherwise a client that
+    // leaves in time could try passwords without a limit.
+    if check.is_ok() {
+        started.end();
+    }
     match check {
         Ok(PasswordCheck::Right(actor)) => {
             state.sign_in_limit.forget(&account);
@@ -296,8 +304,8 @@ async fn check_form(state: &State, request: Request) -> Response {
         Ok(PasswordCheck::Inactive) => redirect(&format!("{}{INACTIVE}", state.base())),
         Ok(PasswordCheck::Wrong) => attempt.refused(WRONG).await,
         Err(failure) => {
-            // The server was busy, and did not look at the password.
-            state.sign_in_limit.take_back(&account);
+            // The server was busy, and did not look at the password. So the
+            // attempt does not count.
             attempt.username.clear();
             server_problem(failure)
         }

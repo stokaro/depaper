@@ -55,7 +55,7 @@ Depaper deletes a file only after a success, or when it refuses a duplicate, bec
 - A file in the consumption folder stays where it is.
 - An upload stays in the folder `depaper-imports` in the data folder. Its name there is a random number.
 
-The reason in the task ends with the place of the file, and the log has the same text. The filter `result` of `/api/tasks/` does not search the place, because the digits of a random name would fit the number of any document. Depaper does not try the file again by itself, and it never deletes it. This is what an administrator does:
+The reason in the task ends with the place of the file in the data folder. Only the log has the full path. The filter `result` of `/api/tasks/` does not search the place, because the digits of a random name would fit the number of any document. Depaper does not try the file again by itself, and it never deletes it. This is what an administrator does:
 
 1. Find the failed tasks with `GET /api/tasks/?status=failure`, or in the log with the words "Depaper keeps the file".
 2. Remove the cause that the reason names, for example a full disk or a missing language.
@@ -69,7 +69,7 @@ The reason in the task ends with the place of the file, and the log has the same
 
 4. Delete the kept file when the new task has the status `success`, or when nobody needs the file.
 
-At each start, the log has the number of the files that wait for no import. They need space on the disk. An upload is refused when less than 512 MiB are free, so they cannot fill it.
+At each start, the log has the number and the size of the files that wait for no import. They need space on the disk. An upload is refused when less than 512 MiB are free, so they cannot fill it.
 
 ### A media folder without the documents
 
@@ -77,9 +77,11 @@ A volume that is not mounted looks like an empty folder. An import would store i
 
 One original is enough, because single files can be lost. If the newest five are missing and older ones are there, the log has a warning. If all files are lost for good and you still want to read the texts, create the folder in the message, and then an empty file with the name in the next message.
 
-### Long texts in MariaDB
+### Long texts in a database
 
 MariaDB closes the connection when a statement is larger than `max_allowed_packet`, which is 16 MiB by default. The text of a document is there twice, as it is and folded for searches. So a text can have a little less than half of this limit. The import of a longer one fails with this reason, and the next one goes on. Depaper accepts at most 64 MiB of text for a document. The limits of PostgreSQL and SQLite are far above that.
+
+PostgreSQL ends an import when one statement needs more than 60 seconds to arrive, for example with 15 MB of text and a connection that carries 400 kB/s. Depaper keeps the file.
 
 ### Ubuntu without a container
 

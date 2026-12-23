@@ -72,12 +72,15 @@ impl Installation {
         Client::sign_in(&address, "ada", &self.password)
     }
 
-    /// How many uploads have a file in the data folder.
-    fn uploads(&self) -> usize {
+    fn uploads_folder(&self) -> PathBuf {
         let mut variables = self.command.get_envs();
         let data = variables.find(|(name, _)| *name == "PAPERLESS_DATA_DIR");
-        let area = Path::new(data.unwrap().1.unwrap()).join("depaper-imports");
-        fs::read_dir(area).unwrap().count()
+        Path::new(data.unwrap().1.unwrap()).join("depaper-imports")
+    }
+
+    /// How many uploads have a file in the data folder.
+    fn uploads(&self) -> usize {
+        fs::read_dir(self.uploads_folder()).unwrap().count()
     }
 
     /// The files of the media folder, without the ones for locks.
@@ -544,6 +547,34 @@ async fn a_new_text_has_the_chosen_font_in_its_thumbnail() {
         "both pictures are the same"
     );
     assert!(fs::read(&old).unwrap() == before, "the old picture changed");
+}
+
+/// A user learns that the file is still there, and an administrator finds it.
+#[tokio::test]
+async fn only_the_log_has_the_full_place_of_a_kept_file() {
+    let database = TestDatabase::create(System::Sqlite).await;
+    let mut installation = Installation::new(&database.settings);
+    let server = installation.start();
+    let ada = installation.client(&server);
+    let content = vec![0; 2 << 20];
+    let task = ada.upload("a.pdf", &content).unwrap();
+    let task = ada.end_of(&task, SOON);
+    assert_eq!(task["status"], "FAILURE", "{task}");
+    let area = installation.uploads_folder();
+    let kept = fs::read_dir(&area).unwrap().next().unwrap().unwrap().path();
+    assert_eq!(fs::read(&kept).unwrap(), content);
+    let name = kept.file_name().unwrap().to_str().unwrap();
+    let place = format!("depaper-imports/{name} in the data folder");
+    let task = task.to_string();
+    assert!(task.contains(&place), "{task}");
+    assert!(!task.contains(area.to_str().unwrap()), "{task}");
+    server.signal("-TERM");
+    let log = server.rest_of_log();
+    assert!(log.contains(kept.to_str().unwrap()), "{log}");
+
+    let line = installation.start().wait_for("1 files with ");
+    let start = format!("2 MiB in {} wait for no import", area.display());
+    assert!(line.starts_with(&start), "{line}");
 }
 
 /// A filter such as fail2ban blocks the address that a line about a failed

@@ -15,7 +15,7 @@ use depaper_storage::{Folder, MediaLock, MediaStore, default_name, extension, th
 use depaper_tasks::{ATTEMPTS, Cause, Failure, Kind, Outcome, Running, Task, Work};
 use tokio::time::sleep;
 
-use super::area::{Incoming, checksum};
+use super::area::{FOLDER, Incoming, checksum};
 use super::duplicate::{self, Match};
 use super::notes::{self, Note, StoredFiles};
 use super::place::{Identity, Place};
@@ -128,19 +128,24 @@ impl Work for Imports {
 }
 
 impl Imports {
-    /// Says where the file of a failed import is.
+    /// Says where the file of a failed import is. The folders of the server are
+    /// only for its log.
     fn with_place(&self, task: &Task, failure: Failure) -> Failure {
         let place = task.private_input.as_deref().and_then(Place::read);
         let Some(place) = place else {
             return failure;
         };
-        let path = place.path(&self.0.area);
-        let path = path.display();
+        tracing::warn!(
+            task = task.task_id,
+            "Depaper keeps the file of a failed import at {}",
+            escaped(place.path(&self.0.area).display())
+        );
         failure.with_place(&match place {
-            Place::Area(_) => format!(
-                "Depaper keeps the file, and an administrator can upload it again from {path}."
+            Place::Area(name) => format!(
+                "Depaper keeps the file as {FOLDER}/{name} in the data folder. An administrator \
+                 can upload it again from there."
             ),
-            Place::Outside(_) => format!("The file stays at {path}."),
+            Place::Outside(_) => "The file stays in its folder.".into(),
         })
     }
 
@@ -309,12 +314,14 @@ impl Imports {
             Err(error) => {
                 let (reason, fate) = match error.kind() {
                     ErrorKind::NotFound => {
-                        let reason = format!(
-                            "it is not at {}. If several servers use this database, they need \
-                             the same data folder",
-                            path.display()
+                        tracing::error!(
+                            task = task.task_id,
+                            "the file of an import is not at {}",
+                            escaped(path.display())
                         );
-                        (reason, Fate::IsMissing)
+                        let reason = "it is not there anymore. If several servers use this \
+                                      database, they need the same data folder";
+                        (reason.into(), Fate::IsMissing)
                     }
                     ErrorKind::StorageFull => {
                         let reason = "there is no space left for a copy of it";

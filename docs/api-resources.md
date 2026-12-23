@@ -146,10 +146,11 @@ A client can close its connection at any moment. `crates/http/src/requests.rs` g
 - **A request that has changed nothing** ends. It can be a read, or a change that still waits, for example for the check of a password, a lock or a place for an upload. Nobody needs its result.
 - **A request that has begun to change something** comes to its end. So a handler needs no protection between two steps.
 
-`Connection::execute` and `Connection::insert` mark the beginning of a change (`depaper_database::Changes`). Three rules follow:
+`Connection::execute` and `Connection::insert` mark the beginning of a change (`depaper_database::Changes`). Four rules follow:
 
 - Use `execute` and `insert` for every statement that changes something, and the other functions only for reading.
 - Before a change of something else than the database, call `Changes::begin()`. An upload does not need it, because its file disappears with the request.
+- Before the first change, a request can end at each `await`. What it has noted in memory needs a guard that takes it back. The count of attempts to sign in has one (`Attempt` in `crates/http/src/limit.rs`).
 - Do not put a time limit or a `tokio::select!` around a statement of the database, and do not abort a task that uses the database. All of them drop the statement in the middle. A transaction is undone then, but nobody knows the end of a commit. The pool finds out which MariaDB connections it cannot use anymore, and opens new ones.
 
 A slow list goes through `Archive::read`, and its statement in the database runs on until its limit of time.

@@ -5,10 +5,10 @@ mod common;
 
 use std::io::Write;
 use std::net::TcpStream;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use common::{NewDocument, Server, TestDatabase, User};
-use depaper_database::sea_query::{Alias, Expr, Order, Query};
+use depaper_database::sea_query::{Alias, Order, Query};
 use depaper_database::{Database, System};
 use futures_util::future::join_all;
 use serde_json::{Value, json};
@@ -98,18 +98,9 @@ async fn a_stop_waits_for_changes_whose_client_is_gone_on_postgres() {
     let lock = "LOCK TABLE depaper_correspondents IN SHARE MODE; SELECT pg_sleep(8)";
     let (stop, stopped) = oneshot::channel();
     let clients = async {
-        let wait_for = async |count: usize, what: &str| {
-            let rows = Expr::cust(format!("(SELECT COUNT(*) FROM {what})"));
-            let rows = Query::select().expr(rows).take();
-            let mut connection = server.test.database.connection().await.unwrap();
-            let start = Instant::now();
-            while connection.fetch_one::<(i64,)>(&rows).await.unwrap() != (count as i64,) {
-                assert!(start.elapsed() < Duration::from_secs(5), "{what}");
-                sleep(Duration::from_millis(20)).await;
-            }
-        };
         let of_table = "relation = 'depaper_correspondents'::regclass AND mode = 'ShareLock'";
-        wait_for(1, &format!("pg_locks WHERE {of_table} AND granted")).await;
+        let locks = format!("pg_locks WHERE {of_table} AND granted");
+        server.wait_for(1, &locks).await;
         let clients = names.map(|name| {
             let content = json!({ "name": name }).to_string();
             let mut stream = TcpStream::connect(address).unwrap();
@@ -124,7 +115,8 @@ async fn a_stop_waits_for_changes_whose_client_is_gone_on_postgres() {
             stream
         });
         let these = "wait_event_type = 'Lock' AND datname = current_database()";
-        wait_for(names.len(), &format!("pg_stat_activity WHERE {these}")).await;
+        let waiting = format!("pg_stat_activity WHERE {these}");
+        server.wait_for(3, &waiting).await;
         drop(clients);
         sleep(Duration::from_millis(500)).await;
         stop.send(()).unwrap();

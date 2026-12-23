@@ -243,7 +243,7 @@ on_every_system! {
         assert_eq!(record.result["error_type"], "ConsumerError");
         assert_eq!(record.private_input, None);
         assert_eq!(importer.end_of(&good).await.status, "success");
-        assert_eq!(record.kept_file(), folder);
+        assert!(record.stays_in_its_folder(), "{record:?}");
         assert_eq!(fs::read(&folder).unwrap(), bytes);
 
         // The number is taken by the good document of this moment.
@@ -256,7 +256,7 @@ on_every_system! {
         let message = record.result["error_message"].as_str().unwrap();
         assert!(message.starts_with("seven.txt: ") && message.contains("number 7"), "{message}");
         // The sender has perhaps deleted the file after the answer.
-        assert_eq!(fs::read(record.kept_file()).unwrap(), b"seven");
+        assert_eq!(fs::read(importer.kept_file(&record)).unwrap(), b"seven");
         // Its random name would fit the number of any document.
         let searched = record.searched.as_deref().unwrap();
         assert!(searched.contains("number 7") && !searched.contains("keeps the file"), "{searched}");
@@ -395,13 +395,13 @@ on_every_system! {
         assert_eq!(record.result["error_type"], "InstallationError");
         let message = record.result["error_message"].as_str().unwrap();
         assert!(message.contains("The file is not the reason"), "{message}");
-        assert_eq!(record.kept_file(), path);
+        assert!(record.stays_in_its_folder(), "{record:?}");
         assert!(path.exists());
         let values = ImportValues::default();
         let failed = working.upload(&Actor::system(), "b.txt", upload, values).await.unwrap();
         let failed = importer.end_of(&failed).await;
         assert_eq!(failed.result["error_type"], "InstallationError");
-        assert_eq!(fs::read(failed.kept_file()).unwrap(), upload);
+        assert_eq!(fs::read(importer.kept_file(&failed)).unwrap(), upload);
         assert!(importer.document_ids().await.is_empty());
 
         fs::remove_file(&originals).unwrap();
@@ -415,7 +415,7 @@ on_every_system! {
         // The next start does not touch the file either.
         let working = importer.start().await;
         assert!(importer.is_tidy().await);
-        assert_eq!(fs::read(failed.kept_file()).unwrap(), upload);
+        assert_eq!(fs::read(importer.kept_file(&failed)).unwrap(), upload);
         working.stop().await;
     }
 
@@ -436,7 +436,7 @@ on_every_system! {
             assert_eq!(record.status, "failure", "{record:?}");
             assert_eq!(record.result["error_type"], "InstallationError");
             assert!(record.message().contains("not mounted"), "{}", record.message());
-            assert_eq!(record.kept_file(), second);
+            assert!(record.stays_in_its_folder() && second.exists(), "{record:?}");
             assert_eq!(fs::read_dir(&originals).map_or(0, Iterator::count), 0);
         }
         fs::remove_dir(&originals).unwrap();
@@ -634,7 +634,7 @@ on_every_system! {
         let message = record.result["error_message"].as_str().unwrap();
         assert!(message.starts_with("a.txt: ") && message.contains("2 seconds"), "{message}");
         assert!(importer.is_tidy().await);
-        assert_eq!(fs::read(record.kept_file()).unwrap(), b"text");
+        assert_eq!(fs::read(importer.kept_file(&record)).unwrap(), b"text");
         assert_eq!(importer.files("data").len(), 1);
         assert_eq!(importer.files("scratch"), [""; 0]);
         working.stop().await;
@@ -651,8 +651,8 @@ async fn a_text_that_is_too_long_for_mariadb_does_not_stop_the_queue() {
     let limit = usize::try_from(limit.unwrap()).unwrap();
     let working = importer.start().await;
     let line = b"a line of a very long text\n";
-    let long = importer.file("long.txt", &line.repeat(limit * 3 / 4 / line.len()));
-    let long = working.consume(&long).await;
+    let path = importer.file("long.txt", &line.repeat(limit * 3 / 4 / line.len()));
+    let long = working.consume(&path).await;
     let short = working.consume(&importer.file("short.txt", b"text")).await;
     let record = importer.end_of(&long).await;
     assert_eq!(record.result["error_type"], "InstallationError");
@@ -661,7 +661,7 @@ async fn a_text_that_is_too_long_for_mariadb_does_not_stop_the_queue() {
         message.contains("max_allowed_packet") && message.contains(&limit.to_string()),
         "{message}"
     );
-    assert!(record.kept_file().exists());
+    assert!(record.stays_in_its_folder() && path.exists());
     assert_eq!(importer.end_of(&short).await.status, "success");
     assert!(importer.is_tidy().await);
     assert_eq!(importer.files("media").len(), 2);

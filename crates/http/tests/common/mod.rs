@@ -12,6 +12,7 @@ pub mod worlds;
 use std::fs;
 use std::net::{IpAddr, SocketAddr};
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use axum::Router;
 use axum::body::Body;
@@ -20,6 +21,7 @@ use axum::http::{HeaderMap, Method, Request, StatusCode};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use depaper_core::{Action, Archive, ImportSettings, Imports, Kind, Right, UserInput};
+use depaper_database::sea_query::{Expr, Query};
 use depaper_http::Settings;
 use depaper_processing::{Processing, Programs, ThumbnailSettings};
 use depaper_storage::MediaStore;
@@ -27,6 +29,7 @@ use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
+use tokio::time::sleep;
 use tower::ServiceExt;
 use url::form_urlencoded;
 
@@ -133,6 +136,18 @@ impl Server {
         let stop = async { stop.await.unwrap() };
         let end = depaper_http::serve(listener, self.imports.clone(), settings, async |_| (), stop);
         end.await.unwrap();
+    }
+
+    /// Waits until PostgreSQL shows so many rows, for example of locks.
+    pub async fn wait_for(&self, count: i64, rows: &str) {
+        let rows = Expr::cust(format!("(SELECT COUNT(*) FROM {rows})"));
+        let rows = Query::select().expr(rows).take();
+        let mut connection = self.test.database.connection().await.unwrap();
+        let start = Instant::now();
+        while connection.fetch_one::<(i64,)>(&rows).await.unwrap() != (count,) {
+            assert!(start.elapsed() < Duration::from_secs(30), "{rows:?}");
+            sleep(Duration::from_millis(20)).await;
+        }
     }
 
     /// The same server with a limit for the size of an upload.
