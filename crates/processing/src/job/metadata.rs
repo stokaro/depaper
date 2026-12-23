@@ -111,9 +111,8 @@ impl Metadata {
         }
         // The structure of the XML, the history of the file, and what the
         // archive file says about itself.
-        const OTHERS: [&str; 14] = [
+        const OTHERS: [&str; 12] = [
             "dc:creator",
-            "dc:date",
             "dc:description",
             "dc:format",
             "dc:title",
@@ -125,7 +124,6 @@ impl Metadata {
             "xmp:CreatorTool",
             "xmp:MetadataDate",
             "xmp:ModifyDate",
-            "dc:language",
         ];
         const GROUPS: [&str; 7] = ["rdf", "x", "xml", "xmlns", "xmpMM", "stEvt", "pdfaid"];
         let own = names.iter().filter(|name| {

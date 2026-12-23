@@ -180,7 +180,7 @@ Text recognition has the same step. Tesseract adds signs for the direction (U+20
 
 ## Measurements
 
-The 62 documents of [`crates/test-documents`](../../crates/test-documents/README.md) went through Depaper and through the reference v3.6.3. All of them are invented. Both ran on the same machine, a Mac with Apple silicon, in Linux containers for arm64, with the languages `deu+eng+fra+ita+spa`. veraPDF 1.28.2 checked the archive files, and poppler read their words. Both are only test tools and not a part of Depaper.
+The 68 documents of [`crates/test-documents`](../../crates/test-documents/README.md) went through Depaper and through the reference v3.6.3. All of them are invented. Both ran on the same machine, a Mac with Apple silicon, in Linux containers for arm64, with the languages `deu+eng+fra+ita+spa`. veraPDF 1.28.2 checked the archive files, and poppler read their words. Both are only test tools and not a part of Depaper.
 
 ### An archive file for every document
 
@@ -189,74 +189,81 @@ This is `PAPERLESS_ARCHIVE_FILE_GENERATION=always` with PDF/A-2. Each cell has t
 | Document | Words | Found | Wrong words | Pages kept | Page off by, points | Valid | Size, kB | Seconds |
 | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: |
 | `text.pdf` | 373 | 373 / 373 | 0 / 0 | 2 of 2 | 0.0 / 0.0 | yes / yes | 30 / 31 | 1.1 / 0.0 |
-| `text-languages.pdf` | 879 | 879 / 879 | 0 / 0 | 6 of 6 | 0.0 / 0.0 | yes / yes | 44 / 46 | 1.1 / 0.1 |
-| `text-base-fonts.pdf` | 205 | 205 / 205 | 0 / 0 | 0 of 1 | 0.0 / 0.0 | yes / yes | 116 / 380 | 4.9 / 0.7 |
-| `text-cmyk.pdf` | 205 | 205 / 205 | 0 / 0 | 1 of 1 | 0.0 / 0.0 | yes / yes | 28 / 38 | 1.1 / 0.0 |
-| `text-transparent.pdf` | 205 | 205 / 205 | 0 / 0 | 1 of 1 | 0.0 / 0.0 | yes / yes | 25 / 25 | 4.3 / 0.0 |
+| `text-languages.pdf` | 879 | 879 / 879 | 0 / 0 | 6 of 6 | 0.0 / 0.0 | yes / yes | 44 / 46 | 4.5 / 0.1 |
+| `text-base-fonts.pdf` | 205 | 205 / 205 | 0 / 0 | 0 of 1 | 0.0 / 0.0 | yes / yes | 116 / 359 | 1.1 / 0.1 |
+| `text-cmyk.pdf` | 205 | 205 / 205 | 0 / 0 | 1 of 1 | 0.0 / 0.0 | yes / yes | 28 / 38 | 3.1 / 0.0 |
+| `text-transparent.pdf` | 205 | 205 / 205 | 0 / 0 | 1 of 1 | 0.0 / 0.0 | yes / yes | 25 / 25 | 1.1 / 0.0 |
 | `text-page-sizes.pdf` | 349 | 349 / 349 | 0 / 0 | 3 of 3 | 0.0 / 0.0 | yes / yes | 30 / 30 | 1.1 / 0.1 |
-| `text-script.pdf` | 205 | 205 / 205 | 0 / 0 | 1 of 1 | 0.0 / 0.0 | **no** / yes | 25 / 25 | 3.1 / 0.0 |
-| `text-links.pdf` | 58 | 58 / 58 | 0 / 0 | 2 of 2 | 0.0 / 0.0 | **no** / yes | 16 / 16 | 1.1 / 0.2 |
-| `text-tagged.pdf` | 35 | 35 / 35 | 0 / 0 | 1 of 1 | 0.0 / 0.0 | yes / yes | 196 / 224 | 4.7 / 0.1 |
-| `text-50-letters.pdf` | 10 | 10 / 10 | 0 / 0 | 0 of 1 | 0.0 / 0.0 | yes / yes | 11 / 45 | 3.2 / 0.8 |
-| `text-51-letters.pdf` | 10 | 10 / 10 | 0 / 0 | 1 of 1 | 0.0 / 0.0 | yes / yes | 12 / 10 | 5.2 / 0.1 |
-| `form.pdf` | 38 | 38 / 38 | 0 / 0 | 0 of 1 | 0.0 / 0.0 | yes / yes | 65 / 123 | 1.1 / 0.6 |
-| `mixed.pdf` | 552 | 542 / 543 | 10 / 9 | 3 of 3 | 0.1 / 0.1 | yes / yes | 950 / 1106 | 15.0 / 2.5 |
-| `scan-gray.pdf` | 205 | 205 / 205 | 0 / 0 | 1 of 1 | 0.1 / 0.1 | yes / yes | 484 / 549 | 8.7 / 1.3 |
-| `scan-black-white.pdf` | 552 | 541 / 536 | 11 / 16 | 3 of 3 | 0.1 / 0.1 | yes / yes | 83 / 78 | 7.5 / 3.8 |
-| `scan-low-resolution.pdf` | 205 | 202 / 205 | 3 / 0 | 1 of 1 | 0.2 / 0.2 | yes / yes | 87 / 95 | 3.7 / 1.0 |
-| `scan-noisy.pdf` | 205 | 130 / 205 | 140 / 1 | 1 of 1 | 0.1 / 0.1 | yes / yes | 1345 / 1526 | 14.0 / 1.4 |
-| `scan-tilted.pdf` | 205 | 205 / 205 | 0 / 0 | 0 of 1 | 0.1 / 0.1 | yes / yes | 456 / 631 | 9.2 / 3.7 |
-| `scan-turned.pdf` | 820 | 820 / 820 | 0 / 0 | 4 of 4 | 0.1 / 0.1 | yes / yes | 1860 / 2200 | 26.4 / 10.3 |
-| `scan-with-text.pdf` | 205 | 205 / 205 | 0 / 0 | 1 of 1 | 0.1 / 0.1 | yes / yes | 631 / 549 | 3.4 / 0.2 |
-| `scan-old-text.pdf` | 36 | 8 / 8 | 28 / 28 | 1 of 1 | 0.0 / 0.0 | yes / yes | 181 / 124 | 6.4 / 0.1 |
+| `text-script.pdf` | 205 | 205 / 205 | 0 / 0 | 1 of 1 | 0.0 / 0.0 | **no** / yes | 25 / 25 | 1.0 / 0.0 |
+| `text-links.pdf` | 58 | 58 / 58 | 0 / 0 | 2 of 2 | 0.0 / 0.0 | **no** / yes | 16 / 16 | 0.8 / 0.1 |
+| `text-tagged.pdf` | 35 | 35 / 35 | 0 / 0 | 1 of 1 | 0.0 / 0.0 | yes / yes | 196 / 224 | 1.1 / 0.0 |
+| `text-50-letters.pdf` | 10 | 10 / 10 | 0 / 0 | 1 of 1 | 0.0 / 0.0 | yes / yes | 11 / 10 | 3.1 / 0.1 |
+| `text-51-letters.pdf` | 10 | 10 / 10 | 0 / 0 | 1 of 1 | 0.0 / 0.0 | yes / yes | 12 / 10 | 4.0 / 0.0 |
+| `named-cyrillic.pdf` | 261 | 261 / 261 | 0 / 0 | 1 of 3 | 0.0 / 0.0 | yes / yes | 248 / 460 | 1.0 / 0.2 |
+| `named-polish.pdf` | 168 | 168 / 168 | 0 / 0 | 1 of 2 | 0.0 / 0.0 | yes / yes | 136 / 252 | 1.4 / 0.1 |
+| `named-greek.pdf` | 162 | 125 / 162 | 5 / 0 | 1 of 2 | 0.0 / 0.0 | yes / yes | 30 / 228 | 1.5 / 0.1 |
+| `named-czech-short.pdf` | 7 | 0 / 7 | 5 / 0 | 0 of 1 | 0.0 / 0.0 | yes / yes | 9 / 32 | 2.8 / 0.1 |
+| `named-japanese.pdf` | 6 | 6 / 6 | 0 / 0 | 0 of 1 | 0.0 / 0.0 | yes / yes | 5 / 73 | 3.6 / 0.1 |
+| `named-georgian.pdf` | 24 | 22 / 24 | 0 / 0 | – | 0.0 / – | yes / – | 127 / – | 9.1 / 0.9 |
+| `form.pdf` | 38 | 38 / 38 | 0 / 0 | 0 of 1 | 0.0 / 0.0 | yes / yes | 65 / 123 | 1.0 / 0.1 |
+| `mixed.pdf` | 552 | 542 / 543 | 10 / 9 | 3 of 3 | 0.1 / 0.1 | yes / yes | 950 / 1106 | 7.5 / 1.4 |
+| `scan-gray.pdf` | 205 | 205 / 205 | 0 / 0 | 1 of 1 | 0.1 / 0.1 | yes / yes | 484 / 549 | 8.6 / 1.3 |
+| `scan-black-white.pdf` | 552 | 541 / 536 | 11 / 16 | 3 of 3 | 0.1 / 0.1 | yes / yes | 83 / 78 | 3.7 / 1.5 |
+| `scan-low-resolution.pdf` | 205 | 202 / 205 | 3 / 0 | 1 of 1 | 0.2 / 0.2 | yes / yes | 87 / 95 | 7.2 / 1.1 |
+| `scan-noisy.pdf` | 205 | 130 / 205 | 140 / 1 | 1 of 1 | 0.1 / 0.1 | yes / yes | 1345 / 1526 | 9.8 / 1.4 |
+| `scan-tilted.pdf` | 205 | 205 / 205 | 0 / 0 | 0 of 1 | 0.1 / 0.1 | yes / yes | 456 / 631 | 13.3 / 1.8 |
+| `scan-turned.pdf` | 820 | 820 / 820 | 0 / 0 | 4 of 4 | 0.1 / 0.1 | yes / yes | 1860 / 2200 | 9.3 / 4.2 |
+| `scan-with-text.pdf` | 205 | 205 / 205 | 0 / 0 | 1 of 1 | 0.1 / 0.1 | yes / yes | 631 / 549 | 3.4 / 0.1 |
+| `scan-old-text.pdf` | 36 | 8 / 8 | 28 / 28 | 1 of 1 | 0.0 / 0.0 | yes / yes | 181 / 124 | 1.6 / 0.0 |
 | `scan-tagged.pdf` | 205 | 205 / 205 | 0 / 0 | 1 of 1 | 0.1 / 0.1 | yes / yes | 484 / 549 | 8.7 / 1.3 |
-| `scan-long.pdf` | 3739 | 3684 / 3662 | 55 / 77 | 20 of 20 | 0.2 / 0.2 | yes / yes | 352 / 372 | 32.8 / 18.8 |
-| `scan-empty.pdf` | 0 | 0 / 0 | 0 / 0 | 1 of 1 | 0.1 / 0.1 | yes / yes | 275 / 325 | 18.9 / 0.2 |
-| `producer-chrome.pdf` | 85 | 85 / 85 | 0 / 0 | 2 of 2 | 0.0 / 0.0 | yes / yes | 29 / 31 | 3.1 / 0.1 |
-| `producer-chrome-arabic.pdf` | 66 | 11 / 66 | 155 / 0 | 1 of 1 | 0.0 / 0.0 | yes / yes | 32 / 29 | 4.6 / 0.1 |
-| `producer-chrome-hebrew.pdf` | 51 | 28 / 51 | 25 / 0 | 1 of 1 | 0.0 / 0.0 | yes / yes | 17 / 15 | 1.1 / 0.1 |
-| `producer-macos.pdf` | 44 | 44 / 44 | 0 / 0 | 1 of 1 | 0.0 / 0.0 | yes / yes | 24 / 25 | 0.8 / 0.1 |
-| `producer-libreoffice.pdf` | 50 | 50 / 50 | 0 / 0 | 2 of 2 | 0.0 / 0.0 | yes / yes | 25 / 27 | 1.1 / 0.1 |
-| `producer-latex.pdf` | 60 | 60 / 60 | 0 / 0 | 1 of 1 | 0.0 / 0.0 | yes / yes | 20 / 97 | 0.8 / 0.1 |
-| `producer-xelatex.pdf` | 88 | 80 / 88 | 11 / 0 | 1 of 1 | 0.0 / 0.0 | yes / yes | 15 / 14 | 1.1 / 0.1 |
-| `producer-cairo.pdf` | 50 | 50 / 50 | 0 / 0 | 2 of 2 | 0.0 / 0.0 | yes / yes | 35 / 34 | 5.4 / 0.5 |
-| `odd-hidden-text.pdf` | 19 | 19 / 19 | 0 / 0 | 0 of 1 | 0.0 / 0.0 | yes / yes | 18 / 36 | 0.8 / 0.2 |
-| `odd-page-size.pdf` | 336 | 336 / 336 | 0 / 0 | 1 of 2 | 420.9 / 0.0 | yes / yes | 29 / 386 | 1.1 / 0.7 |
-| `odd-layers.pdf` | 13 | 13 / 13 | 0 / 10 | 0 of 1 | 0.0 / 0.0 | **no** / yes | 12 / 37 | 0.8 / 0.3 |
-| `odd-content-error.pdf` | 40 | failed / 40 | – / 0 | 0 of 4 | – / 0.0 | – / yes | – / 128 | – / 0.8 |
-| `odd-default-color.pdf` | 205 | 205 / 205 | 0 / 0 | 1 of 1 | 0.0 / 0.0 | yes / yes | 25 / 25 | 1.1 / 0.0 |
-| `odd-annotations.pdf` | 205 | 205 / 205 | 5 / 1 | 0 of 1 | 0.0 / 0.0 | **no** / yes | 26 / 378 | 1.1 / 0.7 |
-| `odd-plan.pdf` | 16 | 16 / 16 | 0 / 0 | 0 of 1 | 0.0 / 0.0 | yes / yes | 54 / 253 | 7.2 / 2.3 |
-| `odd-huge-page.pdf` | 12 | 12 / failed | 0 / – | – | 0.0 / – | **no** / – | 11 / – | 0.8 / – |
-| `odd-pattern.pdf` | 0 | 0 / 0 | 0 / 0 | 0 of 1 | 246.6 / 0.0 | yes / yes | 276 / 45 | 5.9 / 26.1 |
-| `damaged-table.pdf` | 373 | 373 / 373 | 0 / 0 | 2 of 2 | 0.0 / 0.0 | yes / yes | 30 / 31 | 5.9 / 0.0 |
+| `scan-long.pdf` | 3739 | 3684 / 3662 | 55 / 77 | 20 of 20 | 0.2 / 0.2 | yes / yes | 352 / 372 | 5.9 / 5.7 |
+| `scan-empty.pdf` | 0 | 0 / 0 | 0 / 0 | 1 of 1 | 0.1 / 0.1 | yes / yes | 275 / 325 | 18.8 / 0.1 |
+| `producer-chrome.pdf` | 85 | 85 / 85 | 0 / 0 | 2 of 2 | 0.0 / 0.0 | yes / yes | 29 / 31 | 3.1 / 0.0 |
+| `producer-chrome-arabic.pdf` | 66 | 11 / 66 | 155 / 0 | 1 of 1 | 0.0 / 0.0 | yes / yes | 32 / 29 | 2.8 / 0.0 |
+| `producer-chrome-hebrew.pdf` | 51 | 28 / 51 | 25 / 0 | 1 of 1 | 0.0 / 0.0 | yes / yes | 17 / 15 | 1.1 / 0.0 |
+| `producer-macos.pdf` | 44 | 44 / 44 | 0 / 0 | 1 of 1 | 0.0 / 0.0 | yes / yes | 24 / 25 | 4.6 / 0.0 |
+| `producer-libreoffice.pdf` | 50 | 50 / 50 | 0 / 0 | 2 of 2 | 0.0 / 0.0 | yes / yes | 25 / 27 | 3.1 / 0.1 |
+| `producer-latex.pdf` | 60 | 60 / 60 | 0 / 0 | 1 of 1 | 0.0 / 0.0 | yes / yes | 20 / 97 | 0.8 / 0.0 |
+| `producer-xelatex.pdf` | 88 | 80 / 88 | 11 / 0 | 1 of 1 | 0.0 / 0.0 | yes / yes | 15 / 14 | 1.1 / 0.0 |
+| `producer-cairo.pdf` | 50 | 50 / 50 | 0 / 0 | 2 of 2 | 0.0 / 0.0 | yes / yes | 35 / 34 | 1.0 / 0.0 |
+| `odd-hidden-text.pdf` | 19 | 19 / 19 | 0 / 0 | 0 of 1 | 0.0 / 0.0 | yes / yes | 18 / 36 | 0.8 / 0.1 |
+| `odd-page-size.pdf` | 336 | 336 / 336 | 0 / 0 | 1 of 2 | 420.9 / 0.0 | yes / yes | 29 / 386 | 3.4 / 0.1 |
+| `odd-layers.pdf` | 13 | 13 / 13 | 0 / 10 | 0 of 1 | 0.0 / 0.0 | **no** / yes | 12 / 37 | 0.8 / 0.1 |
+| `odd-content-error.pdf` | 40 | failed / 40 | – / 0 | 0 of 4 | – / 0.0 | – / yes | – / 128 | – / 0.2 |
+| `odd-default-color.pdf` | 205 | 205 / 205 | 0 / 0 | 1 of 1 | 0.0 / 0.0 | yes / yes | 25 / 25 | 5.4 / 0.0 |
+| `odd-annotations.pdf` | 205 | 205 / 205 | 5 / 1 | 0 of 1 | 0.0 / 0.0 | **no** / yes | 26 / 378 | 1.5 / 0.1 |
+| `odd-plan.pdf` | 16 | 16 / 16 | 0 / 0 | 0 of 1 | 0.0 / 0.0 | yes / yes | 54 / 251 | 3.1 / 0.3 |
+| `odd-huge-page.pdf` | 12 | 12 / failed | 0 / – | – | 0.0 / – | **no** / – | 11 / – | 3.1 / – |
+| `odd-pattern.pdf` | 0 | 0 / 0 | 0 / 0 | 0 of 1 | 246.6 / 0.0 | yes / yes | 276 / 45 | 6.1 / 27.0 |
+| `damaged-table.pdf` | 373 | 373 / 373 | 0 / 0 | 2 of 2 | 0.0 / 0.0 | yes / yes | 30 / 31 | 5.4 / 0.0 |
 | `damaged-start.pdf` | 373 | failed / 373 | – / 0 | – | – / 0.0 | – / yes | – / 31 | – / 0.1 |
-| `damaged-end.pdf` | 192 | 192 / 192 | 0 / 0 | 1 of 3 | 0.0 / 0.0 | yes / yes | 27 / 368 | 7.7 / 0.7 |
-| `page.png` | 205 | 205 / 205 | 0 / 0 | – | 0.1 / 0.1 | yes / yes | 83 / 109 | 3.3 / 0.9 |
-| `page-no-resolution.png` | 205 | 205 / 205 | 0 / 0 | – | 5.7 / 0.1 | yes / yes | 82 / 109 | 2.9 / 0.9 |
-| `page-transparent.png` | 205 | 0 / 205 | 0 / 0 | – | 0.1 / 0.1 | yes / yes | 11 / 109 | 9.3 / 1.6 |
-| `page-palette.png` | 205 | 0 / 205 | 0 / 0 | – | 0.1 / 0.1 | yes / yes | 111 / 98 | 6.4 / 1.0 |
-| `page-16-bit.png` | 205 | 205 / 205 | 0 / 0 | – | 0.1 / 0.1 | yes / yes | 83 / 109 | 2.9 / 1.0 |
-| `page-arabic.png` | 35 | 1 / 1 | 27 / 34 | – | 0.2 / 0.2 | yes / yes | 75 / 48 | 2.8 / 1.0 |
-| `page-hebrew.png` | 34 | 2 / 2 | 32 / 32 | – | 0.2 / 0.2 | yes / yes | 84 / 42 | 2.8 / 1.1 |
-| `page-chinese.png` | 5 | 0 / 0 | 0 / 0 | – | 0.2 / 0.2 | yes / yes | 66 / 52 | 4.6 / 1.0 |
-| `page-japanese.png` | 5 | 0 / 0 | 0 / 0 | – | 0.2 / 0.2 | yes / yes | 53 / 67 | 3.2 / 1.2 |
-| `page.bmp` | 205 | 205 / 205 | 0 / 0 | – | 5.7 / 0.1 | yes / yes | 82 / 177 | 3.8 / 1.1 |
-| `page.gif` | 205 | 205 / 205 | 0 / 0 | – | 5.7 / 0.1 | yes / yes | 82 / 177 | 4.2 / 1.3 |
-| `page.webp` | 205 | 205 / 205 | 0 / 0 | – | 5.7 / 0.1 | yes / yes | 85 / 177 | 3.5 / 1.2 |
-| `page.heic` | 205 | 205 / 205 | 0 / 0 | – | 5.7 / 0.1 | yes / yes | 85 / 195 | 4.7 / 1.3 |
-| `pages.tif` | 552 | 540 / 538 | 12 / 14 | – | 0.2 / 0.2 | yes / yes | 349 / 436 | 6.6 / 3.0 |
-| `pages-fax.tif` | 373 | 373 / 373 | 0 / 0 | – | 0.2 / 0.2 | yes / yes | 42 / 40 | 7.1 / 1.9 |
-| `photo-turned.jpg` | 205 | 205 / 205 | 0 / 0 | – | 0.2 / 0.2 | yes / yes | 268 / 284 | 9.0 / 1.3 |
-| `photo-profile.jpg` | 205 | 205 / 205 | 0 / 0 | – | 0.2 / 0.2 | yes / yes | 282 / 346 | 9.7 / 1.3 |
+| `damaged-end.pdf` | 192 | 192 / 192 | 0 / 0 | 1 of 3 | 0.0 / 0.0 | yes / yes | 27 / 364 | 3.7 / 0.2 |
+| `page.png` | 205 | 205 / 205 | 0 / 0 | – | 0.1 / 0.1 | yes / yes | 83 / 109 | 2.8 / 0.8 |
+| `page-no-resolution.png` | 205 | 205 / 205 | 0 / 0 | – | 5.7 / 0.1 | yes / yes | 82 / 109 | 3.1 / 0.8 |
+| `page-transparent.png` | 205 | 0 / 205 | 0 / 0 | – | 0.1 / 0.1 | yes / yes | 11 / 109 | 4.4 / 0.8 |
+| `page-palette.png` | 205 | 0 / 205 | 0 / 0 | – | 0.1 / 0.1 | yes / yes | 111 / 98 | 8.8 / 0.8 |
+| `page-16-bit.png` | 205 | 205 / 205 | 0 / 0 | – | 0.1 / 0.1 | yes / yes | 83 / 109 | 2.8 / 0.9 |
+| `page-arabic.png` | 35 | 1 / 1 | 27 / 34 | – | 0.2 / 0.2 | yes / yes | 75 / 48 | 2.8 / 0.8 |
+| `page-hebrew.png` | 34 | 2 / 2 | 32 / 32 | – | 0.2 / 0.2 | yes / yes | 84 / 42 | 2.8 / 1.0 |
+| `page-chinese.png` | 5 | 0 / 0 | 0 / 0 | – | 0.2 / 0.2 | yes / yes | 66 / 52 | 2.8 / 0.9 |
+| `page-japanese.png` | 5 | 0 / 0 | 0 / 0 | – | 0.2 / 0.2 | yes / yes | 53 / 67 | 2.8 / 1.0 |
+| `page.bmp` | 205 | 205 / 205 | 0 / 0 | – | 5.7 / 0.1 | yes / yes | 82 / 177 | 3.2 / 0.8 |
+| `page.gif` | 205 | 205 / 205 | 0 / 0 | – | 5.7 / 0.1 | yes / yes | 82 / 177 | 3.2 / 0.8 |
+| `page.webp` | 205 | 205 / 205 | 0 / 0 | – | 5.7 / 0.1 | yes / yes | 85 / 177 | 3.1 / 0.8 |
+| `page.heic` | 205 | 205 / 205 | 0 / 0 | – | 5.7 / 0.1 | yes / yes | 85 / 195 | 3.1 / 0.9 |
+| `pages.tif` | 552 | 540 / 538 | 12 / 14 | – | 0.2 / 0.2 | yes / yes | 349 / 436 | 3.4 / 1.0 |
+| `pages-fax.tif` | 373 | 373 / 373 | 0 / 0 | – | 0.2 / 0.2 | yes / yes | 42 / 40 | 4.3 / 0.9 |
+| `photo-turned.jpg` | 205 | 205 / 205 | 0 / 0 | – | 0.2 / 0.2 | yes / yes | 268 / 284 | 6.0 / 0.9 |
+| `photo-profile.jpg` | 205 | 205 / 205 | 0 / 0 | – | 0.2 / 0.2 | yes / yes | 282 / 346 | 6.6 / 1.0 |
 | `picture-cmyk.jpg` | 205 | failed / failed | – / – | – | – / – | – / – | – / – | – / – |
 
-Both processed 58 of the documents, with 14,613 words. The reference found 13,847 of them and Depaper 14,393. Of the 58 archive files, veraPDF accepted 54 of the reference and all of Depaper. Together they have 10.4 MB in the reference and 13.5 MB in Depaper. The number of pages is the same everywhere. The import of `damaged-start.pdf` and `odd-content-error.pdf` failed in the reference (#115). Depaper refuses `odd-huge-page.pdf`, as #44 says, and the reference writes a file that is not valid. Both refuse `picture-cmyk.jpg` (#45).
+Both processed 64 of the documents, with 15,241 words. The reference found 14,429 of them and Depaper 15,021. The reference made 64 archive files, and veraPDF accepted 60 of them. Depaper made 63, and veraPDF accepted all. Together they have 11.0 MB in the reference and 14.5 MB in Depaper. The number of pages is the same everywhere. The import of `damaged-start.pdf` and `odd-content-error.pdf` failed in the reference (#115). Depaper refuses `odd-huge-page.pdf`, as #44 says, and the reference writes a file that is not valid. Both refuse `picture-cmyk.jpg` (#45).
 
 How to read the numbers:
 
 - **Seconds cannot be compared directly.** The time of the reference is the whole import, with the thumbnail and the search index. The time of Depaper is only the text and the archive file. The numbers do not show that Depaper is faster.
 - `producer-chrome-arabic.pdf` and `producer-chrome-hebrew.pdf`: Depaper stores all words. poppler finds only about half of them in the archive file. The page is kept and equal to the original, and poppler finds the same number there.
+- The `named-` files do not contain their fonts, apart from the last page of the first three, which is kept. In `named-czech-short.pdf` the reference stores what the recognition reads without the language `ces`, and no word is right. The text of `named-greek.pdf` has all 162 words in the reference if no archive file is made, and 125 with one. Depaper stores the own text in all these cases. The archive files were also compared by eye. In the reference, words are missing on the page in `named-greek.pdf`, four letters in `named-czech-short.pdf`, the whole text in `named-japanese.pdf` and the Georgian line in `named-georgian.pdf`. In Depaper, the first three have all letters, and the fourth has no archive file.
 - `scan-noisy.pdf` has random dots that this project invented. The dot removal was written with this file at hand. How it works on real dirty scans is not known.
 - `scan-long.pdf` and `scan-black-white.pdf`: Depaper finds a few words less than the reference. All of them are French words with a lost accent, such as `à`. Leaving out the cleaning, the leveling or the rotation changes nothing, and a higher resolution did not help on the pages that were tried.
 - `page-transparent.png` is black letters on a transparent background. The reference makes a black page of it, as #45 says. In `page-palette.png` it finds no words either.
@@ -265,7 +272,7 @@ How to read the numbers:
 - `odd-pattern.pdf` has no text. Tesseract reads 1,516 words in its pattern and is sure of 6 percent of them. On each real page of the test documents it is sure of at least 79 percent. So Depaper leaves out the text of a page with more than 100 words if fewer than a tenth of them are sure, and the report says so. Tesseract also claims that the page lies on its side, so a page is turned only if words confirm it.
 - The files of the reference that are not valid have an attached file in PDF/A-2 (`text-script.pdf`), an action that PDF/A does not allow (`text-links.pdf`), layers without a name for their settings, a note without a drawing, and a page that is too large.
 
-With the **default settings**, the reference processed 60 documents and Depaper the same 60, with 14,665 words. The reference found 13,591 and Depaper 14,107. Both have an archive file in the same cases, with one exception: `damaged-end.pdf` has one in the reference. Depaper finds the text of this file after the repair and makes none. `producer-chrome-arabic.pdf` has 34 of 66 words in the reference and `producer-chrome-hebrew.pdf` 30 of 51, in Depaper all of them.
+With the **default settings**, the reference processed 66 documents and Depaper the same 66, with 15,293 words. The reference found 14,210 and Depaper 14,735. Both have an archive file in the same cases, with two exceptions, where only the reference has one: `named-georgian.pdf`, whose letters no free font has, and `damaged-end.pdf`. Depaper finds the text of the second file after the repair. `producer-chrome-arabic.pdf` has 34 of 66 words in the reference and `producer-chrome-hebrew.pdf` 30 of 51, in Depaper all of them.
 
 ### Other settings
 
@@ -285,7 +292,7 @@ The reference ran with 11 documents for each setting, Depaper with the same ones
 | Hebrew, `page-hebrew.png` | 34 of 34 in both |
 | Chinese and Japanese | 5 of 5 in both |
 
-Depaper also converted all 62 documents to PDF/A-1 and PDF/A-3, with `Gray` and with `clean-final`. 60 documents have an archive file in each of these runs, and veraPDF accepted all of them. The other two are `odd-huge-page.pdf` and `picture-cmyk.jpg`.
+Depaper also converted all 68 documents to PDF/A-1 and PDF/A-3, with `Gray` and with `clean-final`. 65 documents have an archive file in each of these runs, and veraPDF accepted all of them. The other three are `odd-huge-page.pdf`, `picture-cmyk.jpg` and `named-georgian.pdf`.
 
 ### Files made to break converters
 
@@ -297,7 +304,7 @@ The test also draws each kept page with poppler, the original beside the archive
 
 ### Memory
 
-This is the highest sum of the resident memory of all processes of one conversion, and the largest single process.
+This is the highest sum of the resident memory of all processes of one conversion, and the largest single process, with the recognition of English. With five languages, `scan-long.pdf` needs 526 MB in all processes.
 
 | Document | All processes | Largest one |
 | --- | ---: | ---: |
@@ -342,7 +349,7 @@ Depaper does not begin with a further page if all pages in work would have more 
 | Dirty scans | unpaper has more filters, for example for dark borders and shadows | only dots are removed | none |
 | Attachments of a PDF | kept, also where the result is not valid | not in the archive file. The original keeps them. | #44 |
 | PDFs that everybody can open but not print or copy | archive file without this protection, if one is wanted | never an archive file. The text is the same. | #115 |
-| Letters that no free font has, in a PDF without its fonts | not measured | no archive file | see [above](#fonts-that-are-not-in-the-file) |
+| Letters that no free font has, in a PDF without its fonts | archive file without these letters | no archive file | see [above](#fonts-that-are-not-in-the-file) |
 
 ### What the archive file loses
 

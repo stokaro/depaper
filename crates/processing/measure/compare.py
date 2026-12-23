@@ -94,10 +94,10 @@ def measure(document, folder, accepted):
     found, wrong = count(document, (folder / "text.txt").read_text())
     values = {"found": found, "wrong": wrong, "seconds": round(result["seconds"], 1)}
     values["pages"] = result["page_count"] or "–"
-    if document["media_type"] == "application/pdf" and "report" in result:
+    archive = folder / "archive.pdf"
+    if document["media_type"] == "application/pdf" and "report" in result and archive.exists():
         pages = result["report"]["pages"]
         values["kept"] = f"{sum(not page['picture'] for page in pages)} of {len(pages)}" if pages else "–"
-    archive = folder / "archive.pdf"
     if not archive.exists():
         return values
     sizes = list(pages_of(archive))
