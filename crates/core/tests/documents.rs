@@ -353,6 +353,7 @@ on_every_system! {
         let tag = test.tag("Tax", None).await;
         let document = NewDocument { owner: Some(anna), tags: vec![tag], ..NewDocument::titled("Old") };
         let document = document.insert(&test.database).await;
+        test.search_updates().await;
         let before = all_of_it(&test, document).await;
 
         let input = DocumentInput {
@@ -421,6 +422,7 @@ on_every_system! {
         let hidden = hidden.unwrap().shown().unwrap().object.label.id;
         let document = NewDocument { owner: Some(bert), ..Default::default() };
         let document = document.insert(&test.database).await;
+        test.search_updates().await;
         let before = all_of_it(&test, document).await;
 
         let input = |tag| DocumentInput {
@@ -702,6 +704,7 @@ on_every_system! {
             ..Default::default()
         };
         let document = document.insert(&test.database).await;
+        test.search_updates().await;
         let count = async || {
             let tag = test.archive.get::<Tag>(&test.system, tag, false).await.unwrap();
             let bank = test.archive.get::<Correspondent>(&test.system, correspondent, false);

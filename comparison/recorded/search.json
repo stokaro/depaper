@@ -27,6 +27,58 @@
       }
     ]
   },
+  "search/broken query: GET /api/documents/?query=created:2024 TO 2025": {
+    "checksum": "6bddb4508a410c5c",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "query": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/broken query: GET /api/documents/?query=created:2024,2025": {
+    "checksum": "4321656fcce6fe93",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "query": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
   "search/broken query: GET /api/documents/?query=created:[": {
     "checksum": "1f456b5f63fcc757",
     "results": [

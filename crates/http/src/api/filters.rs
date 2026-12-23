@@ -384,6 +384,11 @@ impl<'a, T: Object> Filters<'a, T> {
         }
     }
 
+    /// A parameter that somebody else reads.
+    pub fn elsewhere(&mut self, name: &'static str, description: &str) {
+        self.described.push(Parameter::text(name, description));
+    }
+
     /// Filters of the contract that Depaper does not have yet. An answer with
     /// all objects would look like a result, so they are errors.
     pub fn missing(&mut self, names: &[&'static str]) {
@@ -474,7 +479,7 @@ pub(crate) fn read_strictly<T: Object>(
     let mut query = Query::default();
     let mut problems = Map::new();
     for (name, value) in values {
-        match text(value) {
+        match filter_text(value) {
             Some(text) => query.0.push((name.clone(), text)),
             None => {
                 let problem = "This must be a text, a number, a boolean or a list of numbers.";
@@ -502,7 +507,7 @@ pub(crate) fn read_strictly<T: Object>(
 }
 
 /// The text that a parameter would have in an address.
-fn text(value: &Value) -> Option<String> {
+pub(crate) fn filter_text(value: &Value) -> Option<String> {
     match value {
         Value::String(text) => Some(text.clone()),
         Value::Number(number) => Some(number.to_string()),

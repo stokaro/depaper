@@ -187,22 +187,6 @@ pub(crate) async fn lock_documents(
     Ok(())
 }
 
-/// The search finds documents by the names of their labels.
-pub(crate) async fn after_change(
-    change: &mut Change<'_>,
-    kind: Kind,
-    new: &Label,
-    old: Option<&Label>,
-) -> Result<(), Error> {
-    match old {
-        Some(old) if old.name != new.name => {
-            let documents = documents_with(change.connection.system(), kind, &[old.id]);
-            search::update_later(change.connection, documents).await
-        }
-        _ => Ok(()),
-    }
-}
-
 /// The documents lose the labels. The database does that by itself, but not
 /// the rest.
 pub(crate) async fn before_deletion(

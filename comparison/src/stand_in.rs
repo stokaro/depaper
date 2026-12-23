@@ -118,6 +118,19 @@ async fn custom_field(database: &Database, request: &Missing<'_>) -> Result<Valu
     Ok(json!({ "id": id, "extra_data": extra }))
 }
 
+/// Tells the search index about a change, like each function of Depaper.
+async fn mark(connection: &mut Connection, document: i64) -> Result<()> {
+    const STAMPS: &str = "depaper_search_stamps";
+    let old = Query::delete()
+        .from_table(Alias::new(STAMPS))
+        .and_where(Expr::col(Alias::new("document_id")).eq(document))
+        .take();
+    connection.execute(&old).await?;
+    let stamp = [("document_id", document.into()), ("stamp", now()?.into())];
+    insert(connection, STAMPS, stamp).await;
+    Ok(())
+}
+
 /// Until #88.
 async fn note(database: &Database, request: &Missing<'_>, document: i64) -> Result<Value> {
     let mut connection = database.connection().await?;
@@ -133,6 +146,7 @@ async fn note(database: &Database, request: &Missing<'_>, document: i64) -> Resu
         ("content", text(&request.body["note"])?.into()),
     ];
     insert(&mut connection, "depaper_notes", values).await;
+    mark(&mut connection, document).await?;
     Ok(json!([{ "id": newest(&mut connection, "depaper_notes").await? }]))
 }
 

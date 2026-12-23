@@ -7,8 +7,8 @@ mod log;
 use common::documents::insert;
 use common::{NewDocument, Test, TestDatabase, holders, named, owned_by};
 use depaper_core::{
-    Correspondent, Date, Document, DocumentType, Editable, GrantsInput, Group, LabelInput, Month,
-    SharingInput, Tag, User,
+    Correspondent, Date, Document, DocumentType, Editable, GrantsInput, Group, Month, SharingInput,
+    Tag, User,
 };
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, Query};
 use log::Log;
@@ -54,10 +54,9 @@ on_every_system! {
         };
         let document = document.insert(&test.database).await;
         NewDocument::default().insert(&test.database).await;
+        test.search_updates().await;
+        // The search reads the names of labels when it needs them.
         test.change::<Correspondent>(bank, named("Savings bank")).await;
-        assert_eq!(test.search_updates().await, [document]);
-        let input = LabelInput { match_text: Some("bank".into()), ..Default::default() };
-        test.change::<Correspondent>(bank, input).await;
         assert!(test.search_updates().await.is_empty());
 
         test.archive.delete::<Correspondent>(&test.system, bank).await.unwrap();

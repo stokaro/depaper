@@ -12,6 +12,7 @@ repository.workspace = true
 base64 = "0.22.1"
 depaper-database = { path = "../database" }
 depaper-processing = { path = "../processing" }
+depaper-search = { path = "../search" }
 depaper-storage = { path = "../storage" }
 depaper-tasks = { path = "../tasks" }
 fancy-regex = "0.18"

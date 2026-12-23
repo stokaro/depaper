@@ -73,16 +73,6 @@ impl Editable for Correspondent {
         self.label.values()
     }
 
-    async fn save_parts(
-        &self,
-        change: &mut Change<'_>,
-        _: i64,
-        old: Option<&Self>,
-    ) -> Result<(), Error> {
-        let old = old.map(|old| &old.label);
-        label::after_change(change, Self::KIND, &self.label, old).await
-    }
-
     async fn before_deletion(&self, change: &mut Change<'_>) -> Result<(), Error> {
         label::before_deletion(change, Self::KIND, &[&self.label]).await
     }

@@ -322,9 +322,6 @@ async fn an_unknown_filter_is_ignored_and_an_unreadable_one_refused() {
             "modified__date__lt",
         ),
         // Depaper cannot do these yet. All documents would look like a result.
-        ("text=invoice", "text"),
-        ("title_search=invoice", "title_search"),
-        ("query=invoice", "query"),
         ("more_like_id=1", "more_like_id"),
         ("custom_field_query=[]", "custom_field_query"),
         ("ordering=-custom_field_1", "ordering"),
@@ -463,7 +460,8 @@ async fn a_client_can_name_the_documents_to_count() {
         ("title__icontains", json!(" ")),
         ("title__icontains", json!(null)),
         ("id", json!("abc")),
-        ("text", json!("invoice")),
+        ("text", json!(" ")),
+        ("more_like_id", json!(1)),
     ] {
         let json = json!({ "all": true, "filters": { name: value } });
         let answer = admin.send("POST", COUNTS, json).await;

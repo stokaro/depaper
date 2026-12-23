@@ -17,7 +17,11 @@
   steps: [GET /api/documents/?query=greenhouse]
 - case: broken query
   version: 10
-  each: ["GET /api/documents/?query=created:[", GET /api/documents/?query=]
+  each:
+    - "GET /api/documents/?query=created:["
+    - GET /api/documents/?query=
+    - GET /api/documents/?query=created:2024 TO 2025
+    - GET /api/documents/?query=created:2024,2025
 - case: complete a word
   as: [admin, stranger]
   version: 10

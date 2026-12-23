@@ -2,6 +2,7 @@
 
 pub(crate) mod files;
 mod filters;
+mod search;
 mod selection;
 
 use axum::Json;
@@ -19,7 +20,7 @@ use crate::api::{
 };
 
 /// The characters of `content` with `truncate_content`.
-const BEGINNING: u16 = 550;
+const BEGINNING: u32 = 550;
 
 #[derive(Serialize, JsonSchema)]
 #[schemars(rename = "Document")]
@@ -68,6 +69,10 @@ pub(crate) struct DocumentJson {
     duplicate_documents: Vec<DuplicateJson>,
     /// The newest one first
     versions: Vec<VersionJson>,
+    /// Only in a list with a search
+    #[serde(rename = "__search_hit__", skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "search::HitJson")]
+    search_hit: Option<search::HitJson>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -300,6 +305,7 @@ impl Resource for Document {
     const DEFAULT_ORDER: &'static [Order<Self>] =
         &[Self::BY_CREATED.descending(), Self::BY_ID.descending()];
     const SELECTS_FIELDS: bool = true;
+    const FIXED_FIELD: Option<&'static str> = Some("__search_hit__");
 
     fn json(self, call: &Call) -> Result<DocumentJson, Failure> {
         let has_permissions = call.is_change() || call.request.query.is_on("full_perms");
@@ -348,6 +354,7 @@ impl Resource for Document {
                 .into_iter()
                 .map(|version| VersionJson::new(version, id, call))
                 .collect(),
+            search_hit: self.hit.map(search::HitJson::from),
         })
     }
 

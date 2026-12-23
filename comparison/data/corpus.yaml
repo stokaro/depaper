@@ -235,6 +235,39 @@ queries:
     - query=checksum:6371404505d563ffe6b7b86c5ae9e20c0e9856db44ce16afc3bcc4341c7e1076
     - query=checksum:63714045
     - query=checksum:63714045*
+    # A part of a pattern can be another form of the word than the text has.
+    - query=payments*
+    - query=organizations*
+    - query=universities*
+    - query=runs*
+    - query=copies*
+    - query=*ganize
+    - query=*copies
+    - query=*versit*
+    - query=*pay*ments*
+    - query=ORGANIZATIONS*
+    - query=zür*
+    - query=Z?rich
+    - query=caf?
+    - query=*façades
+    - query=title:payments*
+    - query=(letters* OR glaciers*) NOT services*
+    # This part is only in the words of the text, not in their base forms.
+    - query=*imals
+    # A sign has no effect, and `\` neither.
+    - query=light\*
+    - query=-tag:paid
+    - query=%2Btitle:garden
+    - query=garden -tag:paid
+    - query=garden -(water OR kettle)
+    - query=garden -"annual statement"
+    - query=garden !type:invoice
+    # One Asian letter.
+    - query=書
+    - query=text 書
+    - query="報告書"
+    # The words are there in the other order.
+    - query="swims narwhal"~3
     - query=(garden
     - query=garden AND
     - query=,.
@@ -261,6 +294,10 @@ queries:
     - {ask: "query=created:[2010-05 to 2008-02]", from: 2008-02-01, to: 2010-05-31}
     - {ask: "query=created:[20150115 to 2015-09-20]", from: 2015-01-15, to: 2015-09-20}
     - {ask: "query=created:tomorrow", from: 2999-12-31, to: 2999-12-31}
+    - {ask: "query=created:2005*", from: 2005-01-01, to: 2005-12-31}
+    - {ask: "query=created:2005-03*", from: 2005-03-01, to: 2005-03-31}
+    - {ask: "query=created:midnight", from: 2999-12-31, to: 2999-12-31}
+    - {ask: "query=-created:2005", from: 2005-01-01, to: 2005-12-31}
     # All documents were added and changed today.
     - {ask: "query=added:today", from: 0001-01-01, to: 2999-12-31}
     - {ask: "query=added:yesterday", from: 2999-12-31, to: 2999-12-31}

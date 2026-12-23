@@ -2,6 +2,7 @@
 //! objects and different hidden ones, in all tables. The rows come from the
 //! layout of the database, so a new table or column has them without any work.
 
+use std::time::{SystemTime, UNIX_EPOCH};
 use std::{fs, iter};
 
 use depaper_core::{Action, Kind, Right};
@@ -147,6 +148,13 @@ impl World {
         }
         let last = format!("UPDATE depaper_installation SET last_document_id = {REFERRED}");
         server.test.sql(&last).await;
+        // The rows have times long ago, and the search looks for new ones.
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+        let mark = format!(
+            "UPDATE depaper_search_stamps SET stamp = {}",
+            now.as_micros()
+        );
+        server.test.sql(&mark).await;
         Self {
             server,
             connection,

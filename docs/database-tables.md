@@ -41,7 +41,7 @@ The last column has the main issues that build on the table.
 | `depaper_document_links` | Links between documents, for fields of the type `documentlink` | #100 |
 | `depaper_notes` | Notes on documents | #88 |
 | `depaper_history_entries` | Who changed what | #89 |
-| `depaper_search_updates` | Documents that the search index has to read again, see [documents.md](documents.md#search-index) | #48 |
+| `depaper_search_stamps` | The state of each changed document for the search index, see [search.md](search.md#how-the-index-follows-the-database) | #48 |
 | `depaper_share_links` | Public links to one document | #96 |
 | `depaper_share_link_bundles` | Public links to a ZIP file with several documents | #188 |
 | `depaper_share_link_bundle_documents` | Documents of a bundle | #188 |

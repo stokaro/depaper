@@ -1,0 +1,31 @@
+[package]
+name = "depaper-search"
+description = "The full-text index of a Depaper archive"
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+aho-corasick = "1.1.5"
+# One stemmer for each language that `PAPERLESS_SEARCH_LANGUAGE` can name.
+frostem = { version = "1.20260821.8", default-features = false, features = [
+    "arabic", "danish", "dutch", "english", "finnish", "french", "german", "greek", "hungarian",
+    "italian", "norwegian", "portuguese", "romanian", "russian", "spanish", "swedish", "tamil",
+    "turkish",
+] }
+jiff = { version = "1.0.3", default-features = false, features = ["std"] }
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.145"
+tantivy = { version = "0.27.0", default-features = false, features = ["mmap"] }
+thiserror = "2.0.21"
+unicode-normalization = "0.1.26"
+
+[dev-dependencies]
+jiff = { version = "1.0.3", default-features = false, features = ["tzdb-bundle-always"] }
+tempfile = "3.23.0"
+
+[lints]
+workspace = true

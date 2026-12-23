@@ -206,6 +206,19 @@ fn sort_by_id(list: &mut Value) {
     }
 }
 
+/// The number of documents that the search finds. The start builds the index.
+fn found_by_search(address: &str, credential: &str) -> Value {
+    let start = Instant::now();
+    loop {
+        let (_, list) = answer(address, "/api/documents/?query=*", credential);
+        if list.get("search_warning").is_none() {
+            return list["count"].clone();
+        }
+        assert!(start.elapsed() < Duration::from_secs(120), "{list}");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
 #[tokio::test]
 async fn everybody_signs_in_and_gets_the_same_answers() {
     let old = Installation::old(System::Sqlite).await;
@@ -254,6 +267,8 @@ async fn everybody_signs_in_and_gets_the_same_answers() {
             }
             compared += 1;
         }
+        let (_, all) = answer(&address, "/api/documents/", &token);
+        assert_eq!(all["count"], found_by_search(&address, &token), "{name}");
         assert_eq!(answer(&address, "/api/document_types/", &password).0, 200);
         let wrong = basic(name, &random_password());
         assert_eq!(answer(&address, "/api/document_types/", &wrong).0, 401);

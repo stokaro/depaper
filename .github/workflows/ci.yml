@@ -15,8 +15,14 @@ concurrency:
 jobs:
   check:
     # Formatting, skills, Clippy, and all tests that need no database server.
+    # Half of the test programs run in each job, by the first letter of the name.
+    name: check (${{ matrix.tests }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        tests: [a-p, q-z]
     env:
       CARGO_INCREMENTAL: "0"
     steps:
@@ -27,19 +33,21 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          # Both jobs use the same cache. Only this one has the parts for Clippy.
+          save-if: ${{ github.ref == 'refs/heads/main' && matrix.tests == 'q-z' }}
       - run: tools/test-disks.sh mount
-      - run: cargo xtask check --part rules
+      - run: cargo xtask check --part rules ${{ matrix.tests }}
 
   server:
-    name: ${{ matrix.server }} ${{ matrix.version }}
+    name: ${{ matrix.database.server }} ${{ matrix.database.version }} (${{ matrix.tests }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
+        tests: [a-p, q-z]
         # The oldest and the newest supported versions.
-        include:
+        database:
           - { server: postgres, version: "14" }
           - { server: postgres, version: "18" }
           - { server: mariadb, version: "10.11" }
@@ -47,8 +55,8 @@ jobs:
     env:
       CARGO_INCREMENTAL: "0"
       # Only one of the two servers starts.
-      POSTGRES_VERSION: ${{ matrix.version }}
-      MARIADB_VERSION: ${{ matrix.version }}
+      POSTGRES_VERSION: ${{ matrix.database.version }}
+      MARIADB_VERSION: ${{ matrix.database.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -57,8 +65,8 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: docker compose -f dev/compose.yaml up --wait ${{ matrix.server }}
-      - run: cargo xtask check --part ${{ matrix.server }}
+      - run: docker compose -f dev/compose.yaml up --wait ${{ matrix.database.server }}
+      - run: cargo xtask check --part ${{ matrix.database.server }} ${{ matrix.tests }}
 
   comparison:
     # The recorded answers are enough here. comparison.yml runs the reference.

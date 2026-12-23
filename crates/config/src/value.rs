@@ -5,6 +5,7 @@ use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use depaper_search::Language;
 use jiff::tz::TimeZone;
 use serde_json::Value as Json;
 use url::Url;
@@ -70,6 +71,13 @@ impl Value for f64 {
             AnyNumber(number) if number.is_finite() => Ok(number),
             _ => Refusal::expected("a number"),
         }
+    }
+}
+
+impl Value for Language {
+    fn parse(text: &str) -> Result<Self, Refusal> {
+        let names: Vec<_> = Self::names().collect();
+        Self::named(text).ok_or_else(|| unknown_choice(&names))
     }
 }
 

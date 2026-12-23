@@ -8,6 +8,7 @@ use crate::check::{Checked, Problem, Results, State};
 use crate::compare::{DeliberateList, Difference};
 use crate::corpus::{Answers, Clear, Corpus, Dates, PREFIX, Sorted, TEN, names, similar};
 use crate::operations::Operation;
+use crate::path::Path;
 use crate::report::Use;
 use crate::run::Variant;
 
@@ -113,7 +114,7 @@ impl Comparison<'_> {
                 same_set(reference, found).or_else(|| {
                     let mut pairs = values(reference).into_iter().zip(values(found)).enumerate();
                     let (position, (one, other)) = pairs.find(|(_, (one, other))| one != other)?;
-                    Some((format!("order[{position}]"), one, other))
+                    Some((Path::default().key("order").index(position), one, other))
                 })
             });
         }
@@ -122,7 +123,13 @@ impl Comparison<'_> {
                 let groups = groups(found);
                 let place = |name: &str| groups.iter().position(|group| group.contains(name));
                 let is_right = matches!((place(first), place(second)), (Some(a), Some(b)) if a < b);
-                (!is_right).then(|| ("order".into(), format!("{first} {second}"), found.into()))
+                (!is_right).then(|| {
+                    (
+                        Path::default().key("order"),
+                        format!("{first} {second}"),
+                        found.into(),
+                    )
+                })
             });
         }
         self.add_share(
@@ -161,7 +168,7 @@ impl Comparison<'_> {
         &mut self,
         kind: &str,
         ask: &str,
-        rule: impl Fn(&str, &str) -> Option<(String, String, String)>,
+        rule: impl Fn(&str, &str) -> Option<(Path, String, String)>,
     ) {
         let case = format!("{PREFIX}{kind}: {ask}");
         let outcome = match self.answers(ask) {
@@ -196,7 +203,7 @@ impl Comparison<'_> {
         if outcome.is_ok() && right < wanted {
             let found = format!("{right}, not {}", others.join(", "));
             let wanted = format!("{wanted} of {} queries", asks.len());
-            outcome = Ok(Some(("agreement".into(), wanted, found)));
+            outcome = Ok(Some((Path::default().key("agreement"), wanted, found)));
         }
         let right = if outcome.is_err() { 0 } else { right };
         self.results.search.insert(kind.into(), (right, asks.len()));
@@ -207,14 +214,14 @@ impl Comparison<'_> {
         &mut self,
         case: String,
         ask: &str,
-        outcome: Result<Option<(String, String, String)>, String>,
+        outcome: Result<Option<(Path, String, String)>, String>,
     ) -> bool {
         let state = match outcome {
             Ok(None) => State::Passed(BTreeSet::new()),
             Ok(Some((field, reference, found))) => {
                 let difference = Difference {
                     step: ask.into(),
-                    field: crate::path::Path::default().key(&field),
+                    field,
                     reference: Some(reference.into()),
                     found: Some(found.into()),
                 };
@@ -248,11 +255,11 @@ impl Comparison<'_> {
 }
 
 /// Names the documents that only one side has.
-fn same_set(reference: &str, found: &str) -> Option<(String, String, String)> {
+fn same_set(reference: &str, found: &str) -> Option<(Path, String, String)> {
     let sets = [reference, found].map(|answer| names(answer).into_iter().collect::<BTreeSet<_>>());
     let only = |a: &BTreeSet<&str>, b: &BTreeSet<&str>| {
         a.difference(b).copied().collect::<Vec<_>>().join(" ")
     };
     let (missing, more) = (only(&sets[0], &sets[1]), only(&sets[1], &sets[0]));
-    (missing != more).then(|| ("documents".into(), missing, more))
+    (missing != more).then(|| (Path::default().key("documents"), missing, more))
 }

@@ -10,6 +10,7 @@ repository.workspace = true
 
 [dependencies]
 depaper-database = { path = "../database" }
+depaper-search = { path = "../search" }
 jiff = { version = "1.0.3", default-features = false, features = ["std", "tzdb-bundle-always"] }
 serde_json = "1.0.145"
 thiserror = "2.0.21"

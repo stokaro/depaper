@@ -190,7 +190,7 @@ on_every_system! {
         let mut installation = Installation::new(&database.settings);
         let mut server = installation.start();
         let ada = installation.client(&server);
-        let text = "Invoice of the invented company\nTotal: 42 EUR\n";
+        let text = "Invoice of the invented pelican company\nTotal: 42 EUR\n";
         let task = ada.upload("Rechnung März.txt", text.as_bytes()).unwrap();
         let record = ada.end_of(&task, SOON);
         assert_eq!(record["status"], "SUCCESS", "{record}");
@@ -201,6 +201,10 @@ on_every_system! {
         assert_eq!(document["content"], text);
         assert_eq!(document["original_file_name"], "Rechnung März.txt");
         assert_eq!(document["duplicate_documents"], json!([]));
+        // The search has it as soon as the task has its end.
+        let found = ada.json("/api/documents/?text=pelican", &[]);
+        assert_eq!(found["search_warning"], Value::Null);
+        assert_eq!((&found["count"], &found["results"][0]["id"]), (&json!(1), &json!(id)));
         let (status, picture) = ada.get(&format!("/api/documents/{id}/thumb/"), &[]);
         assert_eq!((status, &picture[..4], &picture[8..12]), (200, &b"RIFF"[..], &b"WEBP"[..]));
 

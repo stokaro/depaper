@@ -357,6 +357,18 @@ pub enum Page {
     Last,
 }
 
+impl Page {
+    /// The number of this page and of the last one.
+    pub(crate) fn of(self, count: u64, page_size: u64) -> Result<(u64, u64), Error> {
+        let last = Ord::max(count.div_ceil(page_size), 1);
+        match self {
+            Self::Last => Ok((last, last)),
+            Self::Number(page) if (1..=last).contains(&page) => Ok((page, last)),
+            Self::Number(_) => Err(Error::NotFound),
+        }
+    }
+}
+
 /// One page of a list.
 pub struct List<T> {
     /// The number of objects on all pages.
@@ -389,9 +401,7 @@ impl Archive {
     ) -> Result<List<T>, Error> {
         actor.require(Right::To(Action::View, T::KIND))?;
         let actor = actor.clone();
-        let is_large = T::KIND == Kind::Document && selection.page_size > LARGE_PAGE;
-        let is_slow = is_large || are_slow(&selection.filters);
-        self.read(is_slow, |mut connection| async move {
+        self.read(selection.is_slow(), |mut connection| async move {
             list(&mut connection, &actor, selection).await
         })
         .await
@@ -636,12 +646,7 @@ async fn list<T: Object>(
         .take();
     let (count,): (i64,) = connection.fetch_one(&count).await?;
     let count = count.unsigned_abs();
-    let last_page = Ord::max(count.div_ceil(selection.page_size), 1);
-    let page = match selection.page {
-        Page::Last => last_page,
-        Page::Number(page) if (1..=last_page).contains(&page) => page,
-        Page::Number(_) => return Err(Error::NotFound),
-    };
+    let (page, last_page) = selection.page.of(count, selection.page_size)?;
 
     let mut count_with_descendants = None;
     // The order of some lists is expensive, so nothing sorts without need.
@@ -681,6 +686,14 @@ async fn list<T: Object>(
         count_with_descendants,
         objects,
     })
+}
+
+impl<T: Object> Selection<T> {
+    /// Whether the list needs a place among the slow reads.
+    pub(crate) fn is_slow(&self) -> bool {
+        let is_large = T::KIND == Kind::Document && self.page_size > LARGE_PAGE;
+        is_large || are_slow(&self.filters)
+    }
 }
 
 pub(crate) fn are_slow<T>(filters: &[Filter<T>]) -> bool {
@@ -764,7 +777,7 @@ pub(crate) async fn ids<T: Object>(
     Ok(ids.into_iter().map(|(id,)| id).collect())
 }
 
-async fn read<T: Object>(
+pub(crate) async fn read<T: Object>(
     connection: &mut Connection,
     reading: &Reading<'_, T>,
     rows: SelectStatement,

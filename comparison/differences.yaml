@@ -619,3 +619,79 @@
   depaper: "{tag.uebersee}"
   issue: 34
   reason: A tag that the user cannot see stays when the new list does not have it. The user could not know that it would be lost.
+- case: "corpus/same documents: query=[!kl]arden"
+  field: documents
+  reference: ""
+  depaper: >-
+    0000 0002 0003 0005 0010 0011 0012 0013 0014 0015 0020 0021 0022 0023 0026
+    0028 0029 0031 0033 0034 0035 0036 0037 0038 0039 0040 0044 0046 0049 0052
+    0054 0059 0061 0062 0063 0065 0066 0067 0068 0069 0070 0071 0072 0073 0074
+    0075 0076 0077 0078 0082 0083 0085 0086 0090 0091 0092 0093 0096 0097 0098
+    0099 0100 0107 0108 0109 0110 0111 0115 0116 0117 0118 0120 0121 0122 0123
+    0124 0130 0131 0132 0134 0135 0137 0141 0142 0143 0144 0146 0150 0151 0152
+    0154 0155 0156 0157 0158 0159 0160 0161 0163 0166 0167 0169 0170 0171 0173
+    0174 0175 0178 0180 0181 0182 0183 0184 0185 0187 0189 0190 0195 0197 0200
+    0201 0204 0205 0206 0207 0208 0210 0211 0213 0216 0217 0218 0219 0221 0222
+    0225 0226 0227 0228 0229 0230 0231 0234 0237 0238 0240 0241 0242 0244 0245
+    0248 0249 0251 0254 0255 0256 0258 0264 0265 0267 0268 0273 0276 0282 0283
+    0284 0285 0286 0293 0294 0296 0297 0301 0302 0304 0305 0307 0308 0309 0310
+    0312 0314 0315 0318 0320 0321 0323 0325 0329 0330 0332 0333 0336 0338 0339
+    0345 0346 0348 0350 0352 0354 0355 0356 0357 0358 0359 0360 0361 0362 0364
+    0365 0366 0367 0368 0372 0377 0382 0384 0389 0391 0393 0394 0396 0398 0400
+    0402 0403 0405 0408 0409 0410 0411 0412 0414 0416 0419 0420 0422 0424 0425
+    0426 0429 0432 0437 0438 0441 0446 0447 0448 0449 0450 0452 0455 0456 0457
+    0458 0459 0460 0461 0465 0466 0467 0468 0471 0472 0473 0474 0475 0476 0478
+    0482 0483 0484 0485 0486 0488 0490 0492 0494 0498 0501 0502 0503 0504 0505
+    0509 0510 0511 0512 0513 0518 0520 0521 0522 0524 0526 0528 0529 0531 0532
+    0534 0535 0539 0541 0542 0547 0549 0551 0553 0554 0555 0556 0560 0563 0566
+    0567 0568 0570 0571 0577 0579 0581 0582 0584 0585 0586 0588 0589 0594 0595
+    0596 0598 0599
+  issue: 133
+  reason: A set of characters such as `[kl]ettle` is a pattern in the documentation of the query language. The reference finds nothing with it.
+- case: "corpus/same documents: query=[kl]ettle"
+  field: documents
+  reference: ""
+  depaper: >-
+    0002 0019 0030 0031 0040 0042 0049 0058 0060 0064 0077 0086 0092 0109 0120
+    0122 0131 0136 0138 0155 0163 0171 0176 0179 0182 0184 0187 0190 0192 0193
+    0207 0225 0230 0234 0235 0237 0249 0261 0262 0275 0287 0294 0300 0321 0341
+    0346 0352 0353 0358 0359 0372 0397 0421 0433 0438 0454 0456 0468 0469 0473
+    0485 0498 0511 0524 0531 0532 0547 0576 0581 0584 0594 0599
+  issue: 133
+  reason: A set of characters such as `[kl]ettle` is a pattern in the documentation of the query language. The reference finds nothing with it.
+- case: "corpus/same documents: query=*imals"
+  field: documents
+  reference: ""
+  depaper: zebra-text
+  issue: 133
+  reason: A pattern is also compared with the words as they are in the text. The reference compares it only with their base forms, so it does not find `Animals` here.
+- case: 'corpus/same documents: query="swims narwhal"~3'
+  field: documents
+  reference: twin-1 twin-2
+  depaper: ""
+  issue: 133
+  reason: The words of a phrase must be in the order of the query, as the issue says. With 3 or more behind the phrase, the reference also finds them in the other order.
+- case: "corpus/same documents: query=書"
+  field: documents
+  reference: ""
+  depaper: tokyo
+  issue: 136
+  reason: One letter of a text without spaces is found inside of a longer word. The reference finds it only where it stands alone.
+- case: "corpus/same order of a field: query=garden&ordering=-title"
+  field: "order[0]"
+  reference: "Übersee organization"
+  depaper: "Zürich neighbor project repair"
+  issue: 15
+  reason: Names and titles follow each other without regard to case and accents. In the reference, all letters with an accent come behind Z.
+- case: "corpus/same order of a field: query=garden&ordering=title"
+  field: "order[7]"
+  reference: "Apartment apartment number"
+  depaper: "Ångström furniture apartment"
+  issue: 15
+  reason: Names and titles follow each other without regard to case and accents. In the reference, all letters with an accent come behind Z.
+- case: "corpus/same order of a field: query=service&ordering=correspondent__name"
+  field: "order[0]"
+  reference: ""
+  depaper: "Alder Bank"
+  issue: 33
+  reason: A document without a value comes last in both directions of an order.

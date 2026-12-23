@@ -143,12 +143,10 @@ impl Test {
         self.create::<Tag>(input).await.object.label.id
     }
 
-    /// The documents that the search index has to read again since the last
-    /// call.
+    /// The documents with a new state for the search index since the last call.
     pub async fn search_updates(&self) -> Vec<i64> {
-        let table = Alias::new("depaper_search_updates");
+        let table = Alias::new("depaper_search_stamps");
         let read = Query::select()
-            .distinct()
             .column(Alias::new("document_id"))
             .from(table.clone())
             .order_by(Alias::new("document_id"), Order::Asc)

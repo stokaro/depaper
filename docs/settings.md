@@ -149,6 +149,10 @@ Depaper writes the address of each failed attempt to the log. The line for a fai
 | `PAPERLESS_THUMBNAIL_FONT_NAME` | The font file for the thumbnails of texts. Depaper has a font of its own, and uses it with a warning if this file does not work. |
 | `DEPAPER_MAX_UPLOAD_SIZE` | The largest upload in MiB, for example `200`. By default, and with 0, there is no limit. Only Depaper has this setting. |
 
+## Search
+
+`PAPERLESS_SEARCH_LANGUAGE` is the language whose word forms the search knows, for example `de` or `german`. Without it, the first language of `PAPERLESS_OCR_LANGUAGE` counts. The next start after a change builds a new index, and [search.md](search.md) says what a search finds meanwhile. `PAPERLESS_INDEX_TASK_CRON` has no effect, because the index needs no regular job.
+
 ## Secret files
 
 A variable with `_FILE` at the end of its name contains the path of a file, and the content of that file becomes the value. This is how Docker secrets work:

@@ -6,7 +6,7 @@ Approval: the owner asked on 2026-12-22 to resolve the P0 backlog, and the recor
 
 ## Decision
 
-- Depaper uses the library [Tantivy](https://github.com/quickwit-oss/tantivy), now version 0.27, inside its own process. The index is a folder beside the database. It is not a part of the program yet, [#48](https://github.com/stokaro/depaper/issues/48) adds it.
+- Depaper uses the library [Tantivy](https://github.com/quickwit-oss/tantivy), now version 0.27, inside its own process. The index is a folder beside the database. [search.md](../search.md) explains how Depaper uses it.
 - Depaper has its own parser for the query language. It is written from the issues and from the public documentation of Whoosh.
 - Two servers give an equal result when they find the same documents. The order must mostly agree, and the scores do not count.
 
@@ -18,11 +18,11 @@ Approval: the owner asked on 2026-12-22 to resolve the P0 backlog, and the recor
 | Search of the database | rejected | SQLite, PostgreSQL and MariaDB differ in word forms, ranking and tolerance for mistakes. The result would depend on the database. Parts of words, and text in Chinese, Japanese and Korean, need extra work for each system. |
 | Own index | rejected | It costs much and gives the user nothing. |
 
-**License.** Tantivy is under the MIT License. It needs 68 libraries that Depaper does not have yet. All of them have licenses from the list in `deny.toml`. Using a library with a free license copies nothing from paperless-ngx. The fields of the index and all code around it come from the issues and from the documentation of Tantivy.
+**License.** Tantivy is under the MIT License. With `frostem`, it brings 57 packages into `Cargo.lock` that Depaper did not have before. All of them have licenses from the list in `deny.toml`. Using a library with a free license copies nothing from paperless-ngx. The fields of the index and all code around it come from the issues and from the documentation of Tantivy.
 
 **Size.** The library makes the program 4.8 MB larger, and a compressed image about 2 MB. We measured it with a small program that writes an index and uses each kind of query that Depaper needs: words, phrases, patterns, similar spellings, similar documents and marked matches. It was a release build without symbols on macOS with an ARM processor. There is no image yet, so #23 can give the final number.
 
-**Features.** `mmap`, `stopwords`, `lz4-compression` and `stemmer`. We leave out `columnar-zstd-compression`, because its code is in C.
+**Features.** Only `mmap`. Depaper has its own rules for words, so that a query and the marked passage always agree, and gets the forms of words from the library `frostem`. The index does not store the texts, so it needs no compression. We leave out `columnar-zstd-compression`, because its code is in C.
 
 **Consequences:**
 

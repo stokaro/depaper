@@ -5,15 +5,17 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use axum::Json;
+use axum::http::StatusCode;
 use depaper_core::{Action, Document, DocumentCounts, DocumentSelection, Kind, Right};
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
-use super::filters;
+use super::search::SearchJson;
+use super::{filters, search};
 use crate::api::{
-    Body, Call, Endpoint, Failure, Fields, Filters, Input, PageOf, Parameter, Permission,
-    list_parameters, page_of, read_strictly,
+    Body, Call, Endpoint, Failure, Fields, Input, PageOf, Parameter, Permission, filter_text,
+    list_parameters, list_selection, read_strictly,
 };
 
 /// How many of the selected documents have an object.
@@ -79,7 +81,7 @@ impl Input for SelectionRequest {
 }
 
 impl SelectionRequest {
-    pub fn selection(self, call: &Call) -> Result<DocumentSelection, Failure> {
+    pub async fn selection(self, call: &Call) -> Result<DocumentSelection, Failure> {
         let wrong = |problem: &str| {
             let problems = json!({ "non_field_errors": [problem] });
             let problems = problems.as_object().cloned();
@@ -87,8 +89,18 @@ impl SelectionRequest {
         };
         if self.is_all {
             let zone = &call.request.state.settings.time_zone;
+            let mut filters = read_strictly(&self.filters, zone, filters::read)?;
+            if let Some(text) = search::read(|name| filter_text(self.filters.get(name)?))? {
+                let result = search::search(call, &text).await?;
+                // The client cannot see here that documents are missing.
+                if let Some(warning) = result.warning {
+                    let status = StatusCode::SERVICE_UNAVAILABLE;
+                    return Err(Failure::Refused(status, warning.into()));
+                }
+                filters.push(result.filter());
+            }
             return Ok(DocumentSelection::Matching {
-                filters: read_strictly(&self.filters, zone, filters::read)?,
+                filters,
                 excluded: self.excluded,
             });
         }
@@ -109,7 +121,7 @@ pub(super) fn endpoint() -> Endpoint<Call> {
 }
 
 async fn count(call: Call, body: Body<SelectionRequest>) -> Result<Json<CountsJson>, Failure> {
-    let selection = body.read(&call.request).await?.selection(&call)?;
+    let selection = body.read(&call.request).await?.selection(&call).await?;
     counts(&call, &selection).await.map(Json)
 }
 
@@ -124,6 +136,8 @@ async fn counts(call: &Call, selection: &DocumentSelection) -> Result<CountsJson
 pub(super) struct DocumentPage {
     #[serde(flatten)]
     page: PageOf<Document>,
+    #[serde(flatten)]
+    search: Option<SearchJson>,
     #[serde(skip_serializing_if = "Option::is_none")]
     selection_data: Option<CountsJson>,
 }
@@ -135,28 +149,52 @@ impl JsonSchema for DocumentPage {
 
     fn json_schema(schemas: &mut SchemaGenerator) -> Schema {
         let mut schema = PageOf::<Document>::json_schema(schemas).to_value();
-        schema["properties"]["selection_data"] = schemas.subschema_for::<CountsJson>().to_value();
+        let properties = &mut schema["properties"];
+        properties["selection_data"] = schemas.subschema_for::<CountsJson>().to_value();
+        properties["corrected_query"] = json!({
+            "type": "string",
+            "nullable": true,
+            "description": "Always null. Only with a search.",
+        });
+        properties["search_warning"] = json!({
+            "type": "string",
+            "description": "What the search can miss, because the index is not complete yet. \
+                            Usually missing.",
+        });
         Schema::try_from(schema).unwrap_or_default()
     }
 }
 
 pub(super) async fn list(call: Call) -> Result<Json<DocumentPage>, Failure> {
-    let page = page_of(&call).await?;
+    let archive = &call.request.state.archive;
+    let query = &call.request.query;
+    let selection = list_selection::<Document>(&call)?;
+    let mut filters = selection.filters.clone();
+    let text = search::read(|name| query.get(name).map(str::to_owned))?;
+    let (list, search) = match text {
+        None => (archive.list(&call.actor, selection).await?, None),
+        Some(text) => {
+            let result = search::search(&call, &text).await?;
+            filters.push(result.filter());
+            let order = search::order(query);
+            let list = archive.list_found(&call.actor, &result, order, selection);
+            (list.await?, Some(result.into()))
+        }
+    };
     // Any case, because clients in Python send `True`.
-    let wants = call.request.query.get("include_selection_data");
+    let wants = query.get("include_selection_data");
     let wants = wants.is_some_and(|value| value == "1" || value.eq_ignore_ascii_case("true"));
     let selection_data = match wants {
         true => {
-            let selection = DocumentSelection::Matching {
-                filters: Filters::read(&call.request, filters::read)?,
-                excluded: Vec::new(),
-            };
+            let excluded = Vec::new();
+            let selection = DocumentSelection::Matching { filters, excluded };
             Some(counts(&call, &selection).await?)
         }
         false => None,
     };
     Ok(Json(DocumentPage {
-        page,
+        page: PageOf::new(list, &call)?,
+        search,
         selection_data,
     }))
 }

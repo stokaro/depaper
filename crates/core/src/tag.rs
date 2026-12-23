@@ -233,8 +233,6 @@ impl Editable for Tag {
         id: i64,
         old: Option<&Self>,
     ) -> Result<(), Error> {
-        let old_label = old.map(|old| &old.label);
-        label::after_change(change, Self::KIND, &self.label, old_label).await?;
         let Some(old) = old.filter(|old| old.parent_id != self.parent_id) else {
             return Ok(());
         };

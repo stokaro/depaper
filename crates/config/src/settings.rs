@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use depaper_database::{DatabaseSettings, Password};
+use depaper_search::Language;
 use jiff::tz::TimeZone;
 use url::Url;
 
@@ -46,6 +47,9 @@ pub struct Settings {
     pub audit_log: bool,
     pub ocr: Ocr,
     pub import: Import,
+    /// The search finds all forms of a word in this language. Without it, only
+    /// the same form.
+    pub search_language: Option<Language>,
     /// The font of the thumbnail of a text file.
     pub thumbnail_font: Option<PathBuf>,
     /// The most pixels of a picture that the server opens. 0 is no limit.
@@ -162,6 +166,7 @@ impl Settings {
     /// Reads all settings. The result is valid when `values` has no problems.
     pub(crate) fn read(values: &mut Values) -> Self {
         let directories = Directories::read(values);
+        let ocr = Ocr::read(values);
         Self {
             secret_key: values.get("PAPERLESS_SECRET_KEY"),
             debug: values.get("PAPERLESS_DEBUG").unwrap_or(false),
@@ -182,7 +187,10 @@ impl Settings {
                 .get("PAPERLESS_EMPTY_TRASH_DELAY")
                 .map_or(30, |days: i64| days.max(1)),
             audit_log: values.get("PAPERLESS_AUDIT_LOG_ENABLED").unwrap_or(true),
-            ocr: Ocr::read(values),
+            search_language: values
+                .get_filled("PAPERLESS_SEARCH_LANGUAGE")
+                .or_else(|| Language::of_text_recognition(&ocr.language)),
+            ocr,
             import: Import::read(values),
             thumbnail_font: values.get_filled("PAPERLESS_THUMBNAIL_FONT_NAME"),
             max_image_pixels: values.get("PAPERLESS_MAX_IMAGE_PIXELS"),
