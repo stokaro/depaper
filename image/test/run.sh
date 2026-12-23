@@ -146,6 +146,14 @@ text_of() { # name, number of the document
     api "$1" "documents/$2/" | jq --raw-output .content
 }
 
+# The numbers of the documents with this word, and a warning if there is one.
+found() { # name, word
+    local word
+    word=$(jq --null-input --raw-output --arg word "$2" '$word | @uri')
+    api "$1" "documents/?query=$word" |
+        jq --raw-output '[.results[].id, .search_warning // empty] | map(tostring) | join(" ")'
+}
+
 number_of_documents() { # name
     api "$1" "documents/?page_size=1" | jq .count
 }
@@ -357,7 +365,8 @@ PAPERLESS_APP_TITLE=from the file
     volume titles
     shell titles 'cd /files; ln -s /etc/shadow shadow; chown -h 2000:2000 . shadow
         mkdir secrets; echo "from root" >secrets/..data; chmod 400 secrets/..data
-        ln -s ..data secrets/title; chmod 1777 secrets'
+        ln -s ..data secrets/title; echo 8123 >secrets/port; chmod 400 secrets/port
+        chmod 1777 secrets'
     start foreign-title --volume "$run-titles:/run/titles" \
         --env PAPERLESS_APP_TITLE_FILE=/run/titles/shadow
     healthy foreign-title
@@ -369,6 +378,9 @@ PAPERLESS_APP_TITLE=from the file
         --env PAPERLESS_APP_TITLE_FILE=/run/titles/secrets/title
     healthy title
     contains "$(title title)" "from root"
+    # Root could read this port, and no server listens there.
+    inside title env PAPERLESS_PORT_FILE=/run/titles/secrets/port \
+        /usr/local/lib/depaper/depaper health || fail "the health check reads a file as root"
 }
 
 test_changes_nothing_before_the_check() {
@@ -390,6 +402,24 @@ test_changes_nothing_before_the_check() {
     contains "$(log beside)" "another program has /old/two/celerybeat-schedule.db open"
     contains "$(log beside)" "Depaper has changed nothing"
     equal "the files of the old container" "$before" "$(shell old "$list")"
+
+    # Only root can read this file or look into this folder, and the check does
+    # not run as root.
+    local case denied="the user 1000:1000 cannot look for the data of an earlier installation"
+    for case in 'echo x >data/db.sqlite3; chmod 600 data/db.sqlite3; chown 1000:1000 data media' \
+        'chmod 700 data media'; do
+        volume of-root
+        shell of-root "cd /files; mkdir data media; $case"
+        list='find /files -printf "%p %U:%G %m %C@\n" | sort'
+        before=$(shell of-root "$list")
+        start for-root --volume "$run-of-root:/archive" --env PAPERLESS_DATA_DIR=/archive/data \
+            --env PAPERLESS_MEDIA_ROOT=/archive/media
+        equal "the exit code" 1 "$(docker wait "$run-for-root")"
+        contains "$(log for-root)" "$denied"
+        equal "the files of root" "$before" "$(shell of-root "$list")"
+        docker rm "$run-for-root" >/dev/null
+        docker volume rm "$run-of-root" >/dev/null
+    done
 
     # The volume with the database is missing.
     volume documents
@@ -545,6 +575,7 @@ test_runs_commands() {
     contains "$(inside commands createsuperuser --help)" "Usage: depaper createsuperuser"
     # A command of root leaves no file that the server cannot write to.
     inside commands manage_superuser 2>/dev/null
+    contains "$(inside commands document_index reindex 2>&1)" "index is complete"
     equal "the files of root" "$home $home/src" \
         "$(inside commands find $home -user root | sort | xargs)"
 }
@@ -597,6 +628,8 @@ test_imports_what_needs_the_fonts_and_the_engines() {
     equal "the imports" "success success success success success success" "$(imported imports)"
     contains "$(text_of imports 1)" "Агафья"
     contains "$(text_of imports 2)" "時計の修理が終わりました"
+    equal "the documents with a word" 1 "$(found imports агафья)"
+    equal "the documents with a part of a sentence" 2 "$(found imports 修理)"
 
     # These two files only name their fonts. Without a font for the letters, a
     # document gets no archive file.
