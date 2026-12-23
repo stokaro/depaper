@@ -25,7 +25,7 @@ jobs:
         with:
           save-if: false
       # The cases import scans and PDF files.
-      - run: sudo tools/install-engine-packages.sh
+      - run: sudo tools/retry-apt.sh tools/install-engine-packages.sh
       - run: cargo xtask compare check-reference
       - run: cargo xtask compare
         if: ${{ !cancelled() }}

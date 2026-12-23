@@ -91,7 +91,7 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       # The cases import scans and PDF files.
-      - run: sudo tools/install-engine-packages.sh
+      - run: sudo tools/retry-apt.sh tools/install-engine-packages.sh
       # Two pull requests can each pass, and make one more case pass together.
       # That is no reason to fail on main.
       - run: >-
