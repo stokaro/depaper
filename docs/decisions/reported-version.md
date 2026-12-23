@@ -19,7 +19,7 @@ The number `0.1.0` stands for the version of the running Depaper, without a lead
 
 The name `pngx_version` stays, because it is a field name of the contract. `X-Api-Version` is not part of this decision.
 
-The web interface shows the name and the version of Depaper, and says which version of the contract it follows.
+The web interface will show the name and the version of Depaper, and will say which version of the contract it follows. This is planned with [#221](https://github.com/stokaro/depaper/issues/221).
 
 ### Releases
 
@@ -58,7 +58,7 @@ It changes only in a pull request that moves Depaper to the contract of a newer 
 ## Known limits
 
 - **Home Assistant does not announce updates of Depaper.** It compares the reported version with the newest release by itself. `3.6.3` is higher than `0.2.0`, so it shows no update. A release name such as `v3.6.3+depaper.0.2.0` was tested and does not help. The web interface of Depaper is not affected.
-- A client shows its user the number `3.6.3`, some with the name Paperless-ngx. A wrong error report can reach the authors of the reference. The own version in the header, in the status and in the interface makes the difference visible to those who look.
+- A client shows its user the number `3.6.3`, some with the name Paperless-ngx. A wrong error report can reach the authors of the reference. The own version in the header and in the status makes the difference visible to those who look, and later the one in the interface too (#221).
 
 ## What would change this decision
 

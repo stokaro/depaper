@@ -1,6 +1,6 @@
 # Working on Depaper
 
-Depaper is a self-hosted document archive in Rust. It follows the external contracts of paperless-ngx in an independent code base under the MIT License. The project is at its start: the server imports, returns and changes documents, but it cannot search them yet. [README.md](README.md) has the goal and the scope.
+Depaper is a self-hosted document archive in Rust. It follows the external contracts of paperless-ngx in an independent code base under the MIT License. The project is at its start: the server imports, returns, changes and finds documents, but most pages of the web interface are only planned. [README.md](README.md) has the goal and the scope.
 
 These rules apply to people and to coding agents.
 
