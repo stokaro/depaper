@@ -100,10 +100,12 @@ pub fn processor(media_type: &str, office: bool) -> Option<Processor> {
 
 /// Whether the upload endpoint takes a file with this type and this name. A
 /// PDF with damage at its start has no known type, and the import repairs it.
+/// The contract of the endpoint knows this case only with a name in lower case.
 pub fn is_accepted(media_type: &str, name: &str, office: bool) -> bool {
-    processor(media_type, office).is_some() || can_be_damaged_pdf(media_type, name)
+    processor(media_type, office).is_some() || media_type == UNKNOWN && name.ends_with(".pdf")
 }
 
+/// Files from a folder or a mail can have a name in upper case.
 pub(crate) fn can_be_damaged_pdf(media_type: &str, name: &str) -> bool {
     let end = name.len().checked_sub(4).and_then(|at| name.get(at..));
     media_type == UNKNOWN && end.is_some_and(|end| end.eq_ignore_ascii_case(".pdf"))
@@ -134,9 +136,11 @@ mod tests {
 
     #[test]
     fn only_a_name_of_a_pdf_lets_an_unknown_type_through() {
-        assert!(is_accepted(UNKNOWN, "a.pdf", false) && is_accepted(UNKNOWN, "A.PDF", false));
+        assert!(is_accepted(UNKNOWN, "a.pdf", false) && !is_accepted(UNKNOWN, "A.PDF", false));
+        assert!(can_be_damaged_pdf(UNKNOWN, "a.pdf") && can_be_damaged_pdf(UNKNOWN, "A.PDF"));
         for name in ["a.bin", "pdf", "a.pdf.txt", "\u{e4}pdf", ""] {
             assert!(!is_accepted(UNKNOWN, name, false), "{name}");
+            assert!(!can_be_damaged_pdf(UNKNOWN, name), "{name}");
         }
         assert!(!is_accepted("application/zip", "a.pdf", false));
         assert!(is_accepted("application/pdf", "letter.txt", false));

@@ -174,7 +174,7 @@ impl Page {
         let upright = self.upright();
         let own = |layer| document.texts().words(self.index, upright, layer);
         if let Some(scan) = &self.scan
-            && !scan.recognized.was_stopped
+            && scan.recognized.problem.is_none()
         {
             let words = scan.recognized.words().into_iter();
             let mut words: Vec<_> = words.map(|word| word.scaled(1.0 / self.unit)).collect();
@@ -209,7 +209,7 @@ impl Page {
     /// The text of the page for the search.
     pub fn text(&self, reading: Reading) -> String {
         match &self.scan {
-            Some(scan) if !scan.recognized.was_stopped => {
+            Some(scan) if scan.recognized.problem.is_none() => {
                 let found = scan.recognized.text();
                 let visible = self.visible_text.trim_end();
                 if reading != Reading::Redo || visible.is_empty() {
@@ -225,9 +225,7 @@ impl Page {
     pub fn report(self, wishes: &Wishes<'_>) -> PageReport {
         let mut warnings = self.warnings;
         let scan = self.scan.as_ref();
-        if scan.is_some_and(|scan| scan.recognized.was_stopped) {
-            warnings.push("text recognition took too long and was stopped".into());
-        }
+        warnings.extend(scan.and_then(|scan| scan.recognized.problem.clone()));
         let is_picture = self.picture.is_some();
         PageReport {
             number: self.index + 1,

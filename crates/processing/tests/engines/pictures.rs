@@ -197,6 +197,16 @@ fn a_tilted_page_is_leveled_and_dots_are_removed() {
     assert!(found(words(&sample("scan-noisy.pdf").facts), &clean.text) > 0.9);
 }
 
+/// The resolution says that the letters are half as large as usual. Their points
+/// are not dirt.
+#[test]
+fn the_points_of_small_letters_stay() {
+    let name = "page-no-resolution.png";
+    let processed = process(name, |settings| settings.image_dpi = Some(300));
+    let share = found(words(&sample(name).facts), &processed.text);
+    assert!(share > 0.99, "{share}: {}", processed.text);
+}
+
 #[test]
 fn a_turned_scan_is_turned_back_unless_the_settings_forbid_it() {
     let processed = process("scan-turned.pdf", |_| {});

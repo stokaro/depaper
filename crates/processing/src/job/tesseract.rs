@@ -22,11 +22,18 @@ pub struct Recognized {
     pub sure: usize,
     /// The number of lines with several words.
     full_lines: usize,
-    /// The page took too long, so it has no text.
-    pub was_stopped: bool,
+    /// Why there is no text, if this is not a result of the page.
+    pub problem: Option<String>,
 }
 
 impl Recognized {
+    fn without_text(problem: String) -> Self {
+        Self {
+            problem: Some(problem),
+            ..Self::default()
+        }
+    }
+
     pub fn words(&self) -> Vec<Word> {
         self.lines.concat()
     }
@@ -62,10 +69,9 @@ impl Scanned<'_> {
             Answer::Text(table) => Ok(read_table(&table, POINTS_PER_INCH / self.dpi)),
             // Tesseract does not accept a tiny page.
             Answer::Refused => Ok(Recognized::default()),
-            Answer::TookTooLong => Ok(Recognized {
-                was_stopped: true,
-                ..Recognized::default()
-            }),
+            Answer::TookTooLong => Ok(Recognized::without_text(
+                "text recognition took too long and was stopped".into(),
+            )),
         }
     }
 
@@ -157,6 +163,11 @@ fn missing_language(messages: &str, wanted: &str) -> String {
 fn read_table(table: &str, scale: f32) -> Recognized {
     /// From 0 to 100.
     const SURE: f32 = 70.0;
+    /// Tesseract also reads words in a pattern of small shapes. It is sure of
+    /// one in seventeen there. On a noisy scan it is sure of three in four, and
+    /// of one in five when the page stands on its head.
+    const MANY: usize = 100;
+    const FEW_OF_THEM: usize = 10;
     let mut lines: Vec<Vec<Word>> = Vec::new();
     let mut line_box = [0.0; 2];
     let mut sure = 0;
@@ -214,11 +225,17 @@ fn read_table(table: &str, scale: f32) -> Recognized {
         }
     }
     lines.retain(|line| !line.is_empty());
+    let count: usize = lines.iter().map(Vec::len).sum();
+    if count >= MANY && sure * FEW_OF_THEM < count {
+        return Recognized::without_text(format!(
+            "text recognition found {count} words and is sure of only {sure}, so they are left out"
+        ));
+    }
     Recognized {
         full_lines: lines.iter().filter(|line| line.len() >= 3).count(),
         lines: lines.into_iter().map(joined).collect(),
         sure,
-        was_stopped: false,
+        problem: None,
     }
 }
 
@@ -272,6 +289,22 @@ mod tests {
         assert_eq!(read.sure, 1);
         let place = |word: &Word| (word.left, word.top, word.right, word.bottom);
         assert_eq!(place(&read.lines[0][0]), (5.0, 10.0, 25.0, 15.0));
+    }
+
+    #[test]
+    fn a_pattern_has_no_words() {
+        let table = |sure: usize, all: usize| {
+            let rows = (0..all).map(|word| {
+                let confidence = if word < sure { 90 } else { 30 };
+                format!("5\t1\t1\t1\t1\t1\t0\t0\t9\t9\t{confidence}\tAhi\n")
+            });
+            read_table(&format!("title\n{}", rows.collect::<String>()), 1.0)
+        };
+        assert_eq!(table(10, 100).words().len(), 100);
+        assert_eq!(table(0, 99).words().len(), 99);
+        let pattern = table(9, 100);
+        assert_eq!((pattern.words().len(), pattern.sure), (0, 0));
+        assert!(pattern.problem.unwrap().contains("found 100 words"));
     }
 
     #[test]

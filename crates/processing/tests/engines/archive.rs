@@ -58,6 +58,8 @@ fn check_all(output: Output, change: fn(&mut Settings)) {
         );
         let seen = see(&archive);
         assert_eq!(seen.pages.len(), sample.facts.pages.len(), "{name}");
+        let original = std::fs::read(&sample.file).unwrap();
+        assert!(original == sample.facts.content, "{name} was changed");
         let is_leveled = |page: &depaper_processing::PageReport| page.leveled.is_some();
         for (page, facts) in seen.pages.iter().zip(&sample.facts.pages) {
             let mut size = (f64::from(facts.width), f64::from(facts.height));

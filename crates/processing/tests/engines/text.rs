@@ -319,6 +319,19 @@ fn a_language_without_data_has_its_name_in_the_error() {
     assert!(try_process("text.pdf", |settings| settings.languages = languages).is_ok());
 }
 
+/// With these languages, Tesseract is sure that a few of the shapes are words.
+#[test]
+fn a_pattern_is_not_a_text() {
+    let processed = process("odd-pattern.pdf", |settings| {
+        settings.languages = Languages::parse("deu+eng+fra+ita+spa").unwrap();
+    });
+    assert_eq!(processed.text, "");
+    let report = &processed.report.pages[0];
+    assert_eq!(report.turned, 0);
+    let warnings = report.warnings.join("\n");
+    assert!(warnings.contains("sure of only"), "{warnings}");
+}
+
 #[test]
 fn a_document_without_text_is_not_an_error() {
     let processed = process("scan-empty.pdf", |_| {});

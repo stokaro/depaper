@@ -299,11 +299,8 @@ pub fn pictures(
                 )?;
             }
             let recognized = scan.as_ref().map(|scan| &scan.recognized);
-            if recognized.is_some_and(|recognized| recognized.was_stopped) {
-                report
-                    .warnings
-                    .push("text recognition took too long and was stopped".into());
-            }
+            let problem = recognized.and_then(|recognized| recognized.problem.clone());
+            report.warnings.extend(problem);
             let text = recognized.map(|recognized| recognized.text());
             converted.pages.push(text.unwrap_or_default());
             converted.report.pages.push(report);

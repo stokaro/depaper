@@ -361,7 +361,10 @@ pub fn tilt(image: &GrayImage, dpi: f32) -> Option<f32> {
 /// The pixels of small dark spots that stand alone, with the gray edge around
 /// them, and the darkest value that counts as paper.
 fn dots(image: &GrayImage, dpi: f32) -> (Vec<(u32, u32)>, u8) {
-    // The point of a small letter has about twice this area.
+    /// The point of a letter has about four hundredths of the square of the
+    /// usual height of letters.
+    const PART_OF_LETTER: f32 = 0.015;
+    // The point of a letter with a usual size has about twice this area.
     let largest = (10.0 * (dpi / 300.0).powi(2)).round().max(1.0) as usize;
     let limit = threshold(&histogram(image));
     let (width, height) = image.dimensions();
@@ -372,7 +375,9 @@ fn dots(image: &GrayImage, dpi: f32) -> (Vec<(u32, u32)>, u8) {
     };
     let index = |(x, y): (u32, u32)| y as usize * width as usize + x as usize;
     let mut is_dark: Vec<_> = image.as_raw().iter().map(|value| *value <= limit).collect();
-    let (mut found, mut spot) = (Vec::new(), Vec::new());
+    // The pixels of all small spots, one spot behind the other, and their ends.
+    let (mut small, mut ends, mut spot) = (Vec::new(), Vec::new(), Vec::new());
+    let mut letters = Vec::new();
     for y in 0..height {
         for x in 0..width {
             if !std::mem::take(&mut is_dark[index((x, y))]) {
@@ -390,9 +395,35 @@ fn dots(image: &GrayImage, dpi: f32) -> (Vec<(u32, u32)>, u8) {
                 }
             }
             if spot.len() <= largest {
-                found.extend(spot.iter().flat_map(|place| around(*place)));
+                small.extend(&spot);
+                ends.push(small.len());
+            } else {
+                let bottom = spot.iter().map(|(_, y)| *y).max().unwrap_or(y);
+                letters.push((bottom - y + 1, spot.len()));
             }
         }
+    }
+    // The resolution can be wrong, and small print has small points. Without
+    // them, "1.6" becomes "1 6". Half of the ink belongs to letters of at
+    // least the usual height, however many larger pieces of dirt there are.
+    letters.sort_unstable();
+    let ink: usize = letters.iter().map(|(_, size)| size).sum();
+    let mut below = 0;
+    let usual = letters.iter().find(|(_, size)| {
+        below += size;
+        2 * below >= ink
+    });
+    let largest = usual.map_or(largest, |(height, _)| {
+        let area = PART_OF_LETTER * (*height as f32).powi(2);
+        largest.min(area.max(1.0) as usize)
+    });
+    let mut start = 0;
+    let mut found = Vec::new();
+    for end in ends {
+        if end - start <= largest {
+            found.extend(small[start..end].iter().flat_map(|place| around(*place)));
+        }
+        start = end;
     }
     (found, limit)
 }
@@ -462,8 +493,8 @@ mod tests {
         for (x, y) in [(10, 10), (11, 10), (99, 99), (0, 50)] {
             image.put_pixel(x, y, Luma([0]));
         }
-        for x in 40..60 {
-            image.put_pixel(x, 50, Luma([0]));
+        for y in 40..60 {
+            image.put_pixel(50, y, Luma([0]));
         }
         let mut colors = DynamicImage::from(image.clone()).into_rgb8();
         colors.put_pixel(80, 80, Rgb([200, 0, 0]));
