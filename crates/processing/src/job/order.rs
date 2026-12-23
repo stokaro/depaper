@@ -77,6 +77,21 @@ pub fn joined(lines: Vec<Vec<Letter>>) -> Vec<Vec<Letter>> {
 /// A letter with the marks above and below it, or a space.
 type Sign = Option<Vec<Letter>>;
 
+/// Whether a line stands directly below the one before it. Otherwise there is a
+/// gap or another column between them, and the text gets an empty line, as in
+/// other programs. Nothing is known about lines that do not run across the page.
+pub fn follows(last: &[Letter], next: &[Letter]) -> bool {
+    /// In heights of a line. Lines of one paragraph with double spacing have a
+    /// distance of about 2.5.
+    const NEXT: std::ops::RangeInclusive<f32> = 0.5..=3.0;
+    if !is_level(last) || !is_level(next) {
+        return true;
+    }
+    let height = |line: &[Letter]| (line[0].bottom - line[0].top).max(line[0].size);
+    let height = height(last).max(height(next));
+    height <= 0.0 || NEXT.contains(&((next[0].baseline - last[0].baseline) / height))
+}
+
 /// The words of one line in reading order.
 pub fn words(line: &[Letter]) -> Vec<Vec<Letter>> {
     let as_read = || {
@@ -379,6 +394,28 @@ mod tests {
         assert_eq!(text(lines), ["\u{5d0}\u{5d1}"]);
         let lines = vec![part("a", 0.0, 5.0), Vec::new(), part("b", 1.0, 5.0)];
         assert_eq!(text(lines), ["a", "", "b"]);
+    }
+
+    #[test]
+    fn a_large_gap_and_a_new_column_are_no_next_line() {
+        let line = |baseline: f32| -> Vec<Letter> {
+            let mut letters = drawn("line");
+            for letter in &mut letters {
+                letter.top = baseline - 1.5;
+                letter.bottom = baseline + 0.5;
+                letter.baseline = baseline;
+            }
+            letters
+        };
+        let is_next = |baseline| follows(&line(20.0), &line(baseline));
+        assert!(is_next(22.4) && is_next(25.0));
+        assert!(!is_next(27.0) && !is_next(20.0) && !is_next(4.0));
+        // Letters from top to bottom.
+        let mut turned = line(20.0);
+        for (index, letter) in (0_u8..).zip(&mut turned) {
+            letter.baseline += 2.0 * f32::from(index);
+        }
+        assert!(follows(&turned, &turned));
     }
 
     #[test]

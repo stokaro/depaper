@@ -344,3 +344,16 @@ fn a_document_without_text_is_not_an_error() {
             .any(|warning| warning.contains("no text"))
     );
 }
+
+/// The reference stores such lines too.
+#[test]
+fn an_empty_line_separates_parts_of_a_page() {
+    let text = process("text-links.pdf", |_| {}).text;
+    let part = "The price list is on the web.\n\nThe rules are on the next page.\n\n";
+    assert!(text.contains(part), "{text}");
+    // The lines of a paragraph stay together.
+    let text = process("text.pdf", |_| {}).text;
+    let part = "checked the boiler, the\npump and the six radiators";
+    assert!(text.contains(part), "{text}");
+    assert!(!text.contains("\n\n\n"), "{text}");
+}

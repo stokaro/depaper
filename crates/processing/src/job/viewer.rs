@@ -373,16 +373,29 @@ impl OpenFile<'_> {
     /// The text of the page in reading order.
     pub fn text(&self, page: usize, frame: Frame, layer: Layer) -> Result<String> {
         let lines = self.lines(page, frame)?;
-        let lines = lines.iter().filter_map(|line| {
+        let mut text: Vec<String> = Vec::new();
+        let mut last: Option<Vec<Letter>> = None;
+        for line in &lines {
             let words = line.iter().map(|word| layer.of(word));
             let words: Vec<_> = words.filter(|word| !word.is_empty()).collect();
+            if words.is_empty() {
+                // Without the letters of another layer, a line can be empty.
+                // Other empty lines separate paragraphs.
+                if line.is_empty() {
+                    text.push(String::new());
+                }
+                continue;
+            }
+            let letters = words.concat();
+            let is_apart = last.is_some_and(|last| !order::follows(&last, &letters));
+            if is_apart && text.last().is_some_and(|line| !line.is_empty()) {
+                text.push(String::new());
+            }
+            last = Some(letters);
             let words: Vec<_> = words.iter().map(|word| string(word)).collect();
-            // Without the letters of another layer, a line can be empty. Other
-            // empty lines separate paragraphs.
-            let stays = !words.is_empty() || line.is_empty();
-            stays.then(|| words.join(" "))
-        });
-        Ok(lines.collect::<Vec<_>>().join("\n"))
+            text.push(words.join(" "));
+        }
+        Ok(text.join("\n"))
     }
 
     /// The words of a page with their places on the upright page.
