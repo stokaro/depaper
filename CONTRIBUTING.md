@@ -44,6 +44,8 @@ docker compose -f dev/compose.yaml down
 
 Run the tests as a normal user, because `root` ignores the rights of files.
 
+CI runs the same checks at the same time in several jobs: `cargo xtask check --part rules`, and `--part postgres` and `--part mariadb` for each supported version. So a test that needs a server must have `postgres` or `mariadb` in its name. A test without one fails in the job `check`, which has no server.
+
 To start the server with an SQLite database and the files in directories of your choice:
 
 ```sh

@@ -279,7 +279,7 @@ on_both_systems! {
 /// PostgreSQL tells the values of a row that it refuses.
 #[tokio::test]
 #[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
-async fn an_error_does_not_reveal_a_secret() {
+async fn an_error_of_postgresql_does_not_reveal_a_secret() {
     collect_log();
     let old = Installation::old(depaper_database::System::Postgres).await;
     let secrets = add_secrets(&old).await;
