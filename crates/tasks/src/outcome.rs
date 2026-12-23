@@ -51,6 +51,13 @@ impl Failure {
         Self(self.0.with(field, value))
     }
 
+    /// Adds a sentence to the message.
+    #[must_use]
+    pub fn and(self, sentence: &str) -> Self {
+        let message = format!("{} {sentence}", self.message());
+        self.with("error_message", message)
+    }
+
     pub fn message(&self) -> &str {
         let message = self.0.0.get("error_message").and_then(Value::as_str);
         message.unwrap_or_default()

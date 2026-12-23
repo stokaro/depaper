@@ -56,8 +56,11 @@ impl Engines {
         archive: Archive,
         settings: &depaper_config::Settings,
     ) -> anyhow::Result<Imports> {
-        let media = settings.directories.media.clone();
-        let media = spawn_blocking(move || MediaStore::open(&media)).await??;
+        let root = settings.directories.media.clone();
+        let media = spawn_blocking(move || MediaStore::find(&root)).await??;
+        archive.check_media(&media).await?;
+        let root = settings.directories.media.clone();
+        let media = spawn_blocking(move || MediaStore::open(&root)).await??;
         let for_tidying = media.clone();
         spawn_blocking(move || remove_unfinished_files(&for_tidying));
         let scratch = settings.directories.scratch.clone();

@@ -313,6 +313,23 @@ pub async fn consume(imports: &Imports, path: &Path) -> String {
     imports.add(&Actor::system(), import).await.unwrap()
 }
 
+impl Record {
+    pub fn message(&self) -> &str {
+        self.result["error_message"].as_str().unwrap()
+    }
+
+    /// The file that a failed import has left. The record says where it is.
+    pub fn kept_file(&self) -> &Path {
+        let message = self.message();
+        let places = ["upload it again from ", "The file stays at "].map(|text| {
+            let (_, place) = message.split_once(text)?;
+            place.strip_suffix('.')
+        });
+        let place = places.into_iter().flatten().next();
+        Path::new(place.unwrap_or_else(|| panic!("no place in {message:?}")))
+    }
+}
+
 impl Working {
     pub async fn upload(
         &self,

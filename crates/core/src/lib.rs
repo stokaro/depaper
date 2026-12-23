@@ -17,6 +17,7 @@ mod group;
 mod history;
 mod import;
 mod label;
+mod media;
 mod object;
 mod password;
 mod preferences;

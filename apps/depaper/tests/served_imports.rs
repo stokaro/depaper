@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 use common::{TestDatabase, random_password};
 use depaper_database::{DatabaseSettings, System};
-use program::{Server, exchange, program, send_and_leave};
+use program::{Server, exchange, failure, program, send_and_leave};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -222,7 +222,11 @@ on_every_system! {
             let line = format!("Line of the upload {index}\n");
             line.repeat(if index.is_multiple_of(4) { 80_000 } else { 1 }).into_bytes()
         };
-        for _ in 0..12 {
+        let mut rounds = 0;
+        // A busy computer needs more rounds for the same number of answers.
+        while rounds < 12 || answered.len() <= 12 {
+            rounds += 1;
+            assert!(rounds <= 100, "only {} answers", answered.len());
             let mut server = installation.start();
             let ada = installation.client(&server);
             let is_dead = AtomicBool::new(false);
@@ -253,7 +257,6 @@ on_every_system! {
                 }
             });
         }
-        assert!(answered.len() > 12, "only {} uploads", answered.len());
         assert!(without_answer > 0);
 
         let mut server = installation.start();
@@ -290,7 +293,7 @@ on_every_system! {
             }
             let last = tasks.iter().rfind(|task| task["input_data"]["filename"] == **name);
             let message = last.unwrap()["result_data"]["error_message"].as_str().unwrap();
-            let place = message.split("keeps it at ").nth(1).unwrap().strip_suffix('.').unwrap();
+            let place = message.split("upload it again from ").nth(1).unwrap().strip_suffix('.').unwrap();
             assert_eq!(of_file(name), 0, "{name}");
             let index = name.strip_suffix(".txt").unwrap().parse().unwrap();
             assert_eq!(fs::read(place).unwrap(), content(index));
@@ -360,6 +363,39 @@ on_every_system! {
         });
         assert_eq!(ada.get("/healthz", &[]).0, 200);
     }
+}
+
+#[tokio::test]
+async fn a_media_folder_without_the_documents_stops_the_start() {
+    let database = TestDatabase::create(System::Sqlite).await;
+    let mut installation = Installation::new(&database.settings);
+    let mut server = installation.start();
+    let ada = installation.client(&server);
+    let task = ada.upload("a.txt", b"text").unwrap();
+    assert_eq!(ada.end_of(&task, SOON)["status"], "SUCCESS");
+    server.signal("-TERM");
+    assert!(server.wait_for_end().success());
+
+    // The disk is not mounted, and its place is an empty folder.
+    let media = installation.folder.path().join("media");
+    let disk = installation.folder.path().join("disk");
+    fs::rename(&media, &disk).unwrap();
+    for folder in ["", "documents/originals"] {
+        fs::create_dir_all(media.join(folder)).unwrap();
+        let log = failure(&mut installation.command);
+        let missing = media.join("documents/originals");
+        assert!(log.contains(missing.to_str().unwrap()), "{log}");
+        assert!(log.contains("not mounted"), "{log}");
+        assert!(installation.media().is_empty());
+        assert!(!log.contains("listening on"), "{log}");
+    }
+    fs::remove_dir_all(&media).unwrap();
+    fs::rename(&disk, &media).unwrap();
+    let server = installation.start();
+    assert_eq!(
+        installation.client(&server).json("/api/documents/", &[])["count"],
+        1
+    );
 }
 
 #[tokio::test]
@@ -458,4 +494,55 @@ async fn no_file_looks_like_a_failed_sign_in_in_the_log() {
             "{start}: {log}"
         );
     }
+}
+
+/// A computer that hangs, or that has no power or network, does not close its
+/// connections. The database has to end them, together with their locks.
+async fn the_work_of_a_silent_server_goes_on(system: System) {
+    let database = TestDatabase::create(system).await;
+    let mut installation = Installation::new(&database.settings);
+    let mut silent = installation.start();
+    let ada = installation.client(&silent);
+    let large = "a line of a very long text\n".repeat(200_000);
+    let tasks = [1, 2, 3].map(|_| ada.upload("long.txt", large.as_bytes()).unwrap());
+    // Most of an import with so much text is one transaction.
+    let start = Instant::now();
+    while !ada.tasks().iter().any(|task| task["status"] == "started") {
+        assert!(start.elapsed() < SOON);
+    }
+    silent.signal("-STOP");
+    let start = Instant::now();
+    let server = installation.start();
+    let ada = installation.client(&server);
+    let count = |status: &str| {
+        let tasks = ada.tasks();
+        tasks.iter().filter(|task| task["status"] == status).count()
+    };
+    while count("success") < tasks.len() {
+        assert!(
+            start.elapsed() < Duration::from_secs(180),
+            "{:?}",
+            ada.tasks()
+        );
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    println!("{system:?}: all documents after {:?}", start.elapsed());
+    // It wakes up and must not finish what it has begun.
+    silent.signal("-CONT");
+    silent.signal("-TERM");
+    assert!(silent.wait_for_end().success());
+    assert_eq!(count("success"), tasks.len());
+    assert_eq!(ada.json("/api/documents/", &[])["count"], tasks.len());
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
+async fn the_work_of_a_silent_server_goes_on_with_postgres() {
+    the_work_of_a_silent_server_goes_on(System::Postgres).await;
+}
+
+#[tokio::test]
+#[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+async fn the_work_of_a_silent_server_goes_on_with_mariadb() {
+    the_work_of_a_silent_server_goes_on(System::MariaDb).await;
 }

@@ -49,6 +49,14 @@ pub enum Error {
         source: std::io::Error,
     },
 
+    /// An import would store its files in the wrong place.
+    #[error(
+        "cannot find any original of this archive, for example {} is missing; probably the volume \
+         is not mounted, or PAPERLESS_MEDIA_ROOT names another folder",
+        path.display()
+    )]
+    MediaMissing { path: PathBuf },
+
     /// The programs that read documents do not work.
     #[error("cannot examine the file: {0}")]
     Processing(#[source] depaper_processing::Error),

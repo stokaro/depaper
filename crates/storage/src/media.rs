@@ -46,10 +46,19 @@ pub struct MediaStore {
 impl MediaStore {
     /// Uses an existing media folder and creates the missing folders for
     /// documents in it. It changes nothing else.
+    pub fn open(root: &Path) -> Result<Self, Error> {
+        let store = Self::find(root)?;
+        for folder in [Folder::Originals, Folder::ArchiveFiles, Folder::Thumbnails] {
+            store.create(folder)?;
+        }
+        Ok(store)
+    }
+
+    /// Uses an existing media folder, and changes nothing in it.
     ///
     /// The media folder itself is never created: a missing one is usually a
     /// disk that is not mounted.
-    pub fn open(root: &Path) -> Result<Self, Error> {
+    pub fn find(root: &Path) -> Result<Self, Error> {
         let missing = || Error::MediaRootMissing { path: root.into() };
         let root = std::path::absolute(root).map_err(|_| missing())?;
         match fs::metadata(&root) {
@@ -59,11 +68,7 @@ impl MediaStore {
             }
             _ => return Err(missing()),
         }
-        let store = Self { root };
-        for folder in [Folder::Originals, Folder::ArchiveFiles, Folder::Thumbnails] {
-            store.create(folder)?;
-        }
-        Ok(store)
+        Ok(Self { root })
     }
 
     pub(crate) fn root(&self) -> &Path {

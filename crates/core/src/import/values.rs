@@ -90,12 +90,23 @@ const LONGEST_NAME: usize = 255;
 
 /// The name of an uploaded file, as the document keeps it: the last part of a
 /// path, in the composed Unicode form, and without the characters that a file
-/// system refuses. Nothing is written under this name.
+/// system refuses. Signs that nobody sees go too: one that turns the direction
+/// of the text can show `exe.txt` as `txt.exe`. Nothing is written under this
+/// name.
 pub(super) fn clean_name(name: &str) -> String {
     use unicode_normalization::UnicodeNormalization;
 
     let last = name.rsplit(['/', '\\']).next().unwrap_or_default();
-    let is_good = |sign: &char| !sign.is_control() && !r#"<>:"|?*"#.contains(*sign);
+    let is_good = |sign: &char| {
+        let is_seen = !matches!(
+            sign,
+            '\u{200b}'..='\u{200f}'
+                | '\u{202a}'..='\u{202e}'
+                | '\u{2060}'..='\u{2069}'
+                | '\u{feff}'
+        );
+        is_seen && !sign.is_control() && !r#"<>:"|?*"#.contains(*sign)
+    };
     let mut name: String = last.nfc().filter(is_good).collect();
     if name.len() > LONGEST_NAME {
         let end = extension(&name).map_or(0, |extension| extension.len() + 1);
@@ -142,6 +153,9 @@ mod tests {
             ("a\0b\n.txt", "ab.txt"),
             ("what? \"is\" <this>.pdf", "what is this.pdf"),
             ("Mu\u{308}ller.pdf", "Müller.pdf"),
+            ("invoice\u{202e}fdp.txt", "invoicefdp.txt"),
+            ("\u{feff}a\u{200b}\u{2066}b\u{2069}.txt", "ab.txt"),
+            ("\u{200b}.\u{200f}.", "document"),
             (" .. ", "document"),
             ("/", "document"),
             ("", "document"),

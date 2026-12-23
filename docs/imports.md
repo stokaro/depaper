@@ -44,9 +44,42 @@ The task has the result. `GET /api/tasks/?task_id=<answer of the upload>` finds 
 
 A user with the permission to view tasks sees their own tasks and those without an owner. Staff and superusers see all. A task about a document that the reader cannot see tells neither its number nor its title nor the name of its file. There is one exception: the owner of a task always sees the name and the values that they sent.
 
-A failure of the installation is not a failure of the file. When Tesseract is missing, a disk is full or the media folder is read-only, the reason says so and asks for another attempt after the repair. A file in the consumption folder stays there after every failure except for a refused duplicate. An upload is deleted after a failure, because the sender still has it.
+A failure of the installation is not a failure of the file. When Tesseract is missing, a disk is full or the media folder is read-only, the reason says so.
 
 While the database does not answer, an import waits and goes on later. It does not lose its work.
+
+### The file after a failure
+
+Depaper deletes a file only after a success, or when it refuses a duplicate, because the archive has the file then. After every other failure the file stays, also when a program calls it damaged: a new version or another setting can perhaps read it. The app that sent it has perhaps deleted its own copy after the answer.
+
+- A file in the consumption folder stays where it is.
+- An upload stays in the folder `depaper-imports` in the data folder. Its name there is a random number.
+
+The reason in the task ends with the place of the file, and the log has the same text. Depaper does not try the file again by itself, and it never deletes it. This is what an administrator does:
+
+1. Find the failed tasks with `GET /api/tasks/?status=failure`, or in the log with the words "Depaper keeps the file".
+2. Remove the cause that the reason names, for example a full disk or a missing language.
+3. Upload the file again. The document belongs to the user who does it:
+
+   ```sh
+   curl -H 'Authorization: Token <token>' \
+     -F 'document=@/usr/src/paperless/data/depaper-imports/<number>;filename=<name in the task>' \
+     https://<server>/api/documents/post_document/
+   ```
+
+4. Delete the kept file when the new task has the status `success`, or when nobody needs the file.
+
+At each start, the log has the number of the files that wait for no import. They need space on the disk. An upload is refused when less than 512 MiB are free, so they cannot fill it.
+
+### A media folder without the documents
+
+A volume that is not mounted looks like an empty folder. An import would store its files there, and they would be gone when the volume is back. So Depaper looks for the originals of its documents at each start and before each import. If none of them is there, the server does not start, and a running server fails the import and keeps the file. The message names the folder, or the newest file that is missing. The takeover of an old database has the same [rule](decisions/takeover.md).
+
+One original is enough, because single files can be lost. If the newest five are missing and older ones are there, the log has a warning. If all files are lost for good and you still want to read the texts, create the folder in the message, and then an empty file with the name in the next message.
+
+### Long texts in MariaDB
+
+MariaDB closes the connection when a statement is larger than `max_allowed_packet`, which is 16 MiB by default. The text of a document is there twice, as it is and folded for searches. So a text can have a little less than half of this limit. The import of a longer one fails with this reason, and the next one goes on. Depaper accepts at most 64 MiB of text for a document. The limits of PostgreSQL and SQLite are far above that.
 
 ### Ubuntu without a container
 
@@ -69,7 +102,7 @@ One user cannot fill the disk or the queue for all others, and a large file does
 | Free space in the data folder during an upload | 512 MiB stay free, because the database is often on the same disk | 507 |
 | Uploads of one user at the same time | 20. More of them wait for a place | |
 | Imports of one user that wait | 10,000 | 429 |
-| All values of an upload beside the file | 1 MiB | 413 |
+| All values of an upload beside the file, with the names of the fields | 1 MiB | 413 |
 | Silence of the sender | 60 seconds | 408 |
 | Time of one import | 30 minutes. `PAPERLESS_WORKER_TIMEOUT` sets another number of seconds, and 0 is no limit | the task fails |
 | Imports at the same time | 1, until `PAPERLESS_TASK_WORKERS` works ([#182](https://github.com/stokaro/depaper/issues/182)) | |
@@ -82,12 +115,12 @@ The server can end at any moment: a restart, a power failure, a full memory. Aft
 
 - **A file that waits** stays in the folder `depaper-imports` in the data folder (`PAPERLESS_DATA_DIR`). Depaper needs this folder with every database, also with PostgreSQL and MariaDB, and does not start if it cannot create it. The folder belongs in every backup of the data folder. Do not delete files there while tasks wait.
 - **An upload that did not end** has no answer and no task. The next start removes what arrived.
-- **An import that ran** gets the status `failure` with the reason that the server ended. A new task starts from the beginning, so the list shows both. This happens at once with SQLite. With PostgreSQL and MariaDB it takes up to 30 seconds, because a server that lost only its connection must stop first.
+- **An import that ran** gets the status `failure` with the reason that the server ended. A new task starts from the beginning, so the list shows both. This happens at once with SQLite. With PostgreSQL and MariaDB it takes about 30 seconds, because a server that lost only its connection must stop first. It can take two minutes when a computer loses its power or its network, or when a server hangs: the database ends such a silent connection after one minute.
 - **After three attempts**, no fourth one follows. Perhaps the file itself ends the server. The reason of the last task has the place of the file, and Depaper keeps it there. Until then, no other import runs beside a second or third attempt, so one file does not use up the attempts of others.
 
 How this works: the media folder and the database are two systems, and no transaction covers both. So an import writes a note into `depaper_unfinished_imports` before it stores a file. The note has the names of the files. The transaction that creates the document changes the note: from then on, the files belong to the document, and the source can go. Whoever finds a note without a running import does what the note says. The files get their names only when they are complete and on the disk.
 
-Several servers can use one database. They need the same data folder and the same media folder, because any of them can import a file that another one received. Each has a lock in the database, and a task belongs to the server that took it. When a server loses the connection, it stops its imports after 20 seconds, and another one starts them after 30 seconds. The document is created in the same transaction that ends the task. This transaction fails if the task belongs to somebody else now, so even a computer that slept for an hour cannot create a second document.
+Several servers can use one database. They need the same data folder and the same media folder, because any of them can import a file that another one received. Nothing checks this. With another data folder, an import fails with the reason that the file is not there, and the file stays in the folder of the server that received it. Each server has a lock in the database, and a task belongs to the server that took it. When a server loses the connection, it stops its imports after 20 seconds, and another one starts them 30 seconds after the end of the lock. The document is created in the same transaction that ends the task. This transaction fails if the task belongs to somebody else now, so even a computer that slept for an hour cannot create a second document.
 
 With SQLite, the lock is a file beside the database. The file system of the data folder must support file locks, or the server does not start. Some network file systems answer without a real lock. Do not start two servers there.
 
@@ -108,7 +141,7 @@ let import = Import {
 let task_id = imports.add(&Actor::system(), import).await?;
 ```
 
-- **`ImportFile::InPlace`** is for a file that belongs to a user, for example in the consumption folder. The import reads it once into a private copy, so a program that writes at this moment cannot change the document. It deletes the file only after a success, or after a refused duplicate, and only if it is still the same file.
+- **`ImportFile::InPlace`** is for a file that belongs to a user, for example in the consumption folder. The import reads it once into a private copy, so a program that writes at this moment cannot change the document. It deletes the file only after a success or for a refused duplicate, and only if it is still the same file.
 - **`ImportFile::Received`** is for content that the source has in its hands, for example an attachment. `Imports::receive` gives a place, and `Received::write` takes the content in parts. Nothing remains if the source stops before `add`.
 - **The actor** is who acts. `add` needs the permission to add documents, and the actor must see each object in the values. A watcher or the mail fetcher is `Actor::system()`.
 - **`owner_id` in the values** is who gets the document and the task. It is not the actor: a mail rule can give its documents to a user.

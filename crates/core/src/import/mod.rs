@@ -73,7 +73,8 @@ pub struct Import {
 /// Where the file comes from, and by that whose it is.
 pub enum ImportFile {
     /// Depaper has it already, see [`Imports::receive`]. It deletes its copy
-    /// after the import and after a failure.
+    /// after a success, or when the archive has the same file and the settings
+    /// refuse a second one. After every other failure it stays.
     Received(Received),
     /// A file of a user at this place, for example in the consumption folder.
     /// Depaper deletes it after a successful import. After a failure it stays.
@@ -278,9 +279,8 @@ impl Imports {
         }
         if unknown > 0 {
             tracing::warn!(
-                "{unknown} files in {} wait for no import; the server ended three times during \
-                 their import, or the database is older than they are; look at the failed tasks \
-                 before you delete them",
+                "{unknown} files in {} wait for no import; their imports failed, or the database \
+                 is older than they are; docs/imports.md explains what to do with them",
                 self.0.area.folder().display()
             );
         }
@@ -452,7 +452,7 @@ impl Received {
 }
 
 /// Runs work that blocks on a thread for it.
-async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
+pub(crate) async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
     match tokio::task::spawn_blocking(work).await {
         Ok(result) => result,
         Err(error) => match error.try_into_panic() {

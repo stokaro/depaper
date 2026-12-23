@@ -323,6 +323,7 @@ async fn a_program_that_does_not_work_is_not_the_fault_of_the_file() {
         }
         let working = importer.start().await;
         let path = importer.file(name, content);
+        let stored = importer.files("media");
         for task in [
             working
                 .upload(&ada, name, content, ImportValues::default())
@@ -336,10 +337,11 @@ async fn a_program_that_does_not_work_is_not_the_fault_of_the_file() {
                 reason.contains(words) && !reason.contains("is damaged"),
                 "{reason}"
             );
+            assert_eq!(&fs::read(record.kept_file()).unwrap(), content);
         }
         assert!(importer.is_tidy().await);
         assert!(path.exists());
-        assert_eq!(importer.files("media"), [""; 0]);
+        assert_eq!(importer.files("media"), stored);
         assert_eq!(importer.files("scratch"), [""; 0]);
         working.stop().await;
         // After the repair, the same file works.
@@ -352,9 +354,6 @@ async fn a_program_that_does_not_work_is_not_the_fault_of_the_file() {
         let id = record.result["document_id"].as_i64().unwrap();
         let archive = &importer.test.archive;
         archive.move_to_trash(&Actor::system(), id).await.unwrap();
-        for name in importer.files("media") {
-            fs::remove_file(importer.path("media").join(name)).unwrap();
-        }
         working.stop().await;
     }
 }
@@ -386,7 +385,7 @@ async fn a_scan_in_a_language_without_data_fails_with_its_name() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_picture_that_is_too_large_leaves_nothing() {
+async fn a_picture_that_is_too_large_leaves_only_its_file() {
     let mut importer = importer().await;
     importer.settings.processing.max_image_pixels = Some(100_000.0);
     let working = importer.start().await;
@@ -402,7 +401,9 @@ async fn a_picture_that_is_too_large_leaves_nothing() {
     );
     assert!(importer.is_tidy().await);
     assert_eq!(importer.document_ids().await, [0; 0]);
-    for folder in ["media", "data", "scratch"] {
+    // Another limit can be right for this file.
+    assert_eq!(fs::read(record.kept_file()).unwrap(), sample("page.png"));
+    for folder in ["media", "scratch"] {
         assert_eq!(importer.files(folder), [""; 0]);
     }
     working.stop().await;
@@ -419,14 +420,15 @@ async fn after_many_imports_no_temporary_file_is_left() {
     let noise: Vec<u8> = (0..5000u32)
         .map(|n| (n.wrapping_mul(2_654_435_761) >> 13) as u8)
         .collect();
+    let content = |index| match index % 4 {
+        0 => sample("text-51-letters.pdf"),
+        1 => sample("page-palette.png"),
+        2 => noise.clone(),
+        _ => sample("text.pdf")[..700].to_vec(),
+    };
     for index in 0..20 {
         let name = format!("{index}.pdf");
-        let content = match index % 4 {
-            0 => sample("text-51-letters.pdf"),
-            1 => sample("page-palette.png"),
-            2 => noise.clone(),
-            _ => sample("text.pdf")[..700].to_vec(),
-        };
+        let content = content(index);
         if index < 10 {
             let system = Actor::system();
             let task = working.upload(&system, &name, &content, ImportValues::default());
@@ -436,22 +438,28 @@ async fn after_many_imports_no_temporary_file_is_left() {
             tasks.push((working.consume(&path).await, Some(path)));
         }
     }
-    let mut failures = 0;
+    let mut kept = Vec::new();
     let mut of_folder = Vec::new();
-    for (task, path) in tasks {
+    for (index, (task, path)) in tasks.into_iter().enumerate() {
         let record = importer.end_of(&task).await;
         let is_failure = record.status == "failure";
-        failures += usize::from(is_failure);
+        if is_failure {
+            kept.push((index, record.kept_file().to_owned()));
+        }
         of_folder.extend(path.map(|path| (path, is_failure)));
     }
-    assert_eq!(failures, 10);
+    assert_eq!(kept.len(), 10);
     assert!(importer.is_tidy().await);
-    // A file from a folder stays there without a document.
+    // A file without a document stays where it was.
+    for (index, path) in kept {
+        assert_eq!(fs::read(path).unwrap(), content(index), "{index}");
+    }
     for (path, is_failure) in of_folder {
         assert_eq!(path.exists(), is_failure, "{}", path.display());
     }
     assert_eq!(importer.files("scratch"), [""; 0]);
-    assert_eq!(importer.files("data"), [""; 0]);
+    // Two kinds of the first ten were uploads that cannot be read.
+    assert_eq!(importer.files("data").len(), 4);
     working.stop().await;
 }
 

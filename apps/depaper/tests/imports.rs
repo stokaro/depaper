@@ -19,6 +19,7 @@ use depaper_core::{
     Actor, Correspondent, Date, Error, ImportValues, Month, SharingInput, Tag, TagInput, User,
     UserInput,
 };
+use depaper_database::System;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, LockType, Query};
 use importer::{Importer, upload};
 use serde_json::{Value, json};
@@ -203,7 +204,8 @@ on_every_system! {
         assert_eq!(record.result["error_type"], "ConsumerError");
         assert_eq!(record.private_input, None);
         assert_eq!(importer.end_of(&good).await.status, "success");
-        assert!(folder.exists());
+        assert_eq!(record.kept_file(), folder);
+        assert_eq!(fs::read(&folder).unwrap(), bytes);
 
         // The number is taken by the good document of this moment.
         let id = importer.document_ids().await[0];
@@ -213,11 +215,13 @@ on_every_system! {
         let record = importer.end_of(&failed).await;
         assert_eq!(record.status, "failure");
         let message = record.result["error_message"].as_str().unwrap();
-        assert!(message.starts_with("seven.txt: ") && message.contains('7'), "{message}");
+        assert!(message.starts_with("seven.txt: ") && message.contains("number 7"), "{message}");
+        // The sender has perhaps deleted the file after the answer.
+        assert_eq!(fs::read(record.kept_file()).unwrap(), b"seven");
 
         assert!(importer.is_tidy().await);
         assert_eq!(importer.document_ids().await, [id]);
-        assert_eq!(importer.files("data"), [""; 0]);
+        assert_eq!(importer.files("data").len(), 1);
         assert_eq!(importer.files("scratch"), [""; 0]);
         assert_eq!(importer.files("media").len(), 2);
         working.stop().await;
@@ -295,6 +299,12 @@ on_every_system! {
         assert!(message.starts_with("c.txt: "), "{message}");
         assert!(importer.is_tidy().await);
         assert!(!path.exists(), "the setting says that a duplicate is deleted");
+        let fourth = working.upload(&actor, "d.txt", b"text", owned()).await.unwrap();
+        let fourth = importer.end_of(&fourth).await;
+        assert_eq!(fourth.result["duplicate_of"], second);
+        assert!(!fourth.message().contains("keeps"), "{}", fourth.message());
+        assert!(importer.is_tidy().await);
+        assert_eq!(importer.files("data"), [""; 0]);
         assert_eq!(importer.document_ids().await.len(), 2);
         assert_eq!(importer.files("media").len(), 4);
         working.stop().await;
@@ -332,6 +342,7 @@ on_every_system! {
         let importer = Importer::new(database).await;
         let working = importer.start().await;
         let path = importer.file("a.txt", b"text");
+        let upload = b"a file that the sender has no more";
         // The folder for originals is a file, so nobody can store something
         // there. Rights would not stop the administrator who runs the tests.
         let originals = importer.path("media/documents/originals");
@@ -342,7 +353,13 @@ on_every_system! {
         assert_eq!(record.result["error_type"], "InstallationError");
         let message = record.result["error_message"].as_str().unwrap();
         assert!(message.contains("The file is not the reason"), "{message}");
+        assert_eq!(record.kept_file(), path);
         assert!(path.exists());
+        let values = ImportValues::default();
+        let failed = working.upload(&Actor::system(), "b.txt", upload, values).await.unwrap();
+        let failed = importer.end_of(&failed).await;
+        assert_eq!(failed.result["error_type"], "InstallationError");
+        assert_eq!(fs::read(failed.kept_file()).unwrap(), upload);
         assert!(importer.document_ids().await.is_empty());
 
         fs::remove_file(&originals).unwrap();
@@ -352,6 +369,51 @@ on_every_system! {
         assert!(importer.is_tidy().await);
         assert_eq!(importer.files("media").len(), 2);
         assert!(!path.exists());
+        working.stop().await;
+        // The next start does not touch the file either.
+        let working = importer.start().await;
+        assert!(importer.is_tidy().await);
+        assert_eq!(fs::read(failed.kept_file()).unwrap(), upload);
+        working.stop().await;
+    }
+
+    /// The disk of the media folder is gone, and its place is an empty folder.
+    async fn no_import_goes_into_another_media_folder(database: TestDatabase) {
+        let importer = Importer::new(database).await;
+        let working = importer.start().await;
+        let first = importer.file("a.txt", b"first");
+        assert_eq!(importer.end_of(&working.consume(&first).await).await.status, "success");
+        let (originals, disk) = (importer.path("media/documents/originals"), importer.path("disk"));
+        fs::rename(&originals, &disk).unwrap();
+        let second = importer.file("b.txt", b"second");
+        for has_folder in [false, true] {
+            if has_folder {
+                fs::create_dir(&originals).unwrap();
+            }
+            let record = importer.end_of(&working.consume(&second).await).await;
+            assert_eq!(record.status, "failure", "{record:?}");
+            assert_eq!(record.result["error_type"], "InstallationError");
+            assert!(record.message().contains("not mounted"), "{}", record.message());
+            assert_eq!(record.kept_file(), second);
+            assert_eq!(fs::read_dir(&originals).map_or(0, Iterator::count), 0);
+        }
+        fs::remove_dir(&originals).unwrap();
+        fs::rename(&disk, &originals).unwrap();
+        // One original is enough, because a user can lose some of them.
+        let test = &importer.test;
+        for id in 100..110 {
+            test.sql(&format!(
+                "INSERT INTO depaper_documents (id, title, title_fold, title_sort, created, added_at, \
+                 modified_at, current_file_id, last_version_number) \
+                 VALUES ({id}, 'x', 'x', 'x', '2020-01-01', 1, 1, {id}, 0)"
+            )).await;
+            test.sql(&format!(
+                "INSERT INTO depaper_document_files (id, document_id, version_number, added_at, mime_type, \
+                 checksum) VALUES ({id}, {id}, 0, 1, 'text/plain', '{id}')"
+            )).await;
+        }
+        let record = importer.end_of(&working.consume(&second).await).await;
+        assert_eq!(record.status, "success", "{record:?}");
         working.stop().await;
     }
 
@@ -530,8 +592,36 @@ on_every_system! {
         let message = record.result["error_message"].as_str().unwrap();
         assert!(message.starts_with("a.txt: ") && message.contains("2 seconds"), "{message}");
         assert!(importer.is_tidy().await);
-        assert_eq!(importer.files("data"), [""; 0]);
+        assert_eq!(fs::read(record.kept_file()).unwrap(), b"text");
+        assert_eq!(importer.files("data").len(), 1);
         assert_eq!(importer.files("scratch"), [""; 0]);
         working.stop().await;
     }
+}
+
+/// The server closes the connection when a statement is larger than its limit.
+/// This must not look like a database that is not there.
+#[tokio::test]
+#[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+async fn a_text_that_is_too_long_for_mariadb_does_not_stop_the_queue() {
+    let importer = Importer::new(TestDatabase::create(System::MariaDb).await).await;
+    let limit = importer.test.database.largest_statement().await.unwrap();
+    let limit = usize::try_from(limit.unwrap()).unwrap();
+    let working = importer.start().await;
+    let line = b"a line of a very long text\n";
+    let long = importer.file("long.txt", &line.repeat(limit * 3 / 4 / line.len()));
+    let long = working.consume(&long).await;
+    let short = working.consume(&importer.file("short.txt", b"text")).await;
+    let record = importer.end_of(&long).await;
+    assert_eq!(record.result["error_type"], "InstallationError");
+    let message = record.message();
+    assert!(
+        message.contains("max_allowed_packet") && message.contains(&limit.to_string()),
+        "{message}"
+    );
+    assert!(record.kept_file().exists());
+    assert_eq!(importer.end_of(&short).await.status, "success");
+    assert!(importer.is_tidy().await);
+    assert_eq!(importer.files("media").len(), 2);
+    working.stop().await;
 }

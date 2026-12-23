@@ -38,17 +38,6 @@ pub trait Work: Send + Sync + 'static {
         Failure::new(cause.error_type(), cause.message(task))
     }
 
-    /// Writes what else follows when the queue ends a task, in the transaction
-    /// of that end.
-    fn record_end(
-        &self,
-        _connection: &mut Connection,
-        _task: &Task,
-        _cause: Cause,
-    ) -> impl Future<Output = Result<(), depaper_database::Error>> + Send {
-        async { Ok(()) }
-    }
-
     /// Starts to remove what ended tasks left behind, and does not wait for it.
     /// The queue calls it when it starts, and after each end that it wrote.
     fn clean_up(&self) {}
@@ -446,7 +435,7 @@ impl<W: Work> Supervisor<W> {
                     // The record comes first, so that the work cannot succeed
                     // anymore.
                     let end = Err(self.work.explain(&self.running, cause));
-                    let _ = tokio::join!(self.write(&end, Some(cause)), run);
+                    let _ = tokio::join!(self.write(&end), run);
                     self.work.clean_up();
                     log_end(&self.running, start, &end);
                     return Ended {
@@ -473,20 +462,19 @@ impl<W: Work> Supervisor<W> {
     }
 
     async fn finish(&self, start: Instant, end: Result<Result<Outcome, Failure>, JoinError>) {
-        let (end, cause) = match end {
-            Ok(end) => (end, None),
+        let (end, has_defect) = match end {
+            Ok(end) => (end, false),
             Err(error) => {
                 tracing::error!(
                     task = self.running.task_id,
                     "a task ended with a defect: {}",
                     escaped(error)
                 );
-                let defect = Cause::Defect;
-                (Err(self.work.explain(&self.running, defect)), Some(defect))
+                (Err(self.work.explain(&self.running, Cause::Defect)), true)
             }
         };
-        self.write(&end, cause).await;
-        if cause.is_some() {
+        self.write(&end).await;
+        if has_defect {
             self.work.clean_up();
         }
         log_end(&self.running, start, &end);
@@ -494,7 +482,7 @@ impl<W: Work> Supervisor<W> {
 
     /// Changes nothing when the record has its end already. Without a database
     /// it waits, because a record must not stay in the status `started`.
-    async fn write(&self, end: &Result<Outcome, Failure>, cause: Option<Cause>) {
+    async fn write(&self, end: &Result<Outcome, Failure>) {
         let (status, outcome) = match end {
             Ok(outcome) => (Status::Success, outcome),
             Err(Failure(outcome)) => (Status::Failure, outcome),
@@ -503,11 +491,8 @@ impl<W: Work> Supervisor<W> {
         loop {
             let written = async {
                 let mut transaction = self.database.begin().await?;
-                let is_written = self.running.end(&mut transaction, status, outcome);
-                if let (true, Some(cause)) = (is_written.await?, cause) {
-                    let task = &self.running;
-                    self.work.record_end(&mut transaction, task, cause).await?;
-                }
+                let end = self.running.end(&mut transaction, status, outcome);
+                end.await?;
                 transaction.commit().await
             };
             let Err(error) = written.await else { return };

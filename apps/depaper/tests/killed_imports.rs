@@ -290,9 +290,7 @@ on_every_system! {
             };
             let records: Vec<_> = records.iter().map(|(_, record)| record).filter(of_file).collect();
             assert_eq!(records.len(), 3, "{records:?}");
-            let message = records[2].result["error_message"].as_str().unwrap();
-            let place = message.split("keeps it at ").nth(1).unwrap();
-            let place = Path::new(place.strip_suffix('.').unwrap());
+            let place = records[2].kept_file();
             assert_eq!(fs::read(place).unwrap(), given.content);
             if given.path.is_none() {
                 kept.push(place.strip_prefix(importer.path("data")).unwrap().to_str().unwrap().to_owned());

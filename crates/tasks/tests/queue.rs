@@ -7,8 +7,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use common::{TestDatabase, prepare, ptah};
-use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, Query};
-use depaper_database::{Connection, Database, DatabaseSettings};
+use depaper_database::sea_query::{Alias, Order, Query};
+use depaper_database::{Database, DatabaseSettings};
 use depaper_tasks::{
     Added, Bell, Cause, Failure, Kind, Limits, NewTask, Outcome, Patience, Queue, Running, Task,
     Trigger, Work, add,
@@ -23,8 +23,8 @@ use tokio::task::JoinHandle;
 #[derive(Clone, Default)]
 struct Script {
     journal: Arc<Mutex<Vec<String>>>,
-    /// The ends that the queue wrote, and how often it asked for a cleanup.
-    ends: Arc<Mutex<(Vec<String>, usize)>>,
+    /// How often the queue asked for a cleanup.
+    cleanups: Arc<Mutex<usize>>,
     database: Option<Database>,
 }
 
@@ -105,26 +105,8 @@ impl Work for Script {
         )
     }
 
-    async fn record_end(
-        &self,
-        connection: &mut Connection,
-        task: &Task,
-        cause: Cause,
-    ) -> Result<(), depaper_database::Error> {
-        let mark = Query::update()
-            .table(Alias::new("depaper_tasks"))
-            .value(Alias::new("is_acknowledged"), true)
-            .and_where(Expr::col(Alias::new("id")).eq(task.id))
-            .take();
-        connection.execute(&mark).await?;
-        let name = task.input_value("filename").unwrap();
-        let end = format!("{} {}", name.as_str().unwrap(), cause.error_type());
-        self.ends.lock().unwrap().0.push(end);
-        Ok(())
-    }
-
     fn clean_up(&self) {
-        self.ends.lock().unwrap().1 += 1;
+        *self.cleanups.lock().unwrap() += 1;
     }
 }
 
@@ -146,7 +128,6 @@ struct Record {
     wait_seconds: Option<f64>,
     input: String,
     result: Option<String>,
-    is_acknowledged: bool,
     private_input: Option<String>,
     attempt: i32,
     file_name_fold: Option<String>,
@@ -255,7 +236,6 @@ impl Test {
             "wait_seconds",
             "input",
             "result",
-            "is_acknowledged",
             "private_input",
             "attempt",
             "file_name_fold",
@@ -365,7 +345,7 @@ on_every_system! {
         server.stop().await;
     }
 
-    async fn the_work_can_add_something_to_each_end(raw: TestDatabase) {
+    async fn the_work_cleans_up_after_each_end_that_the_queue_writes(raw: TestDatabase) {
         let test = Test::new(raw).await;
         let script = Script::default();
         let limits = Limits { time: Duration::from_secs(2), ..ONE };
@@ -376,14 +356,12 @@ on_every_system! {
         test.add("d", json!({"do": "obey"})).await;
         test.wait_for(&["failure"; 4]).await;
         server.stop().await;
-        // What the work writes itself is its own business.
-        assert_eq!(*script.ends.lock().unwrap(), (
-            vec!["c InternalError".into(), "d TimeLimitExceeded".into()],
-            3,
-        ));
+        // One is for the start. What the work writes itself is its own business.
+        assert_eq!(*script.cleanups.lock().unwrap(), 3);
         let records = test.records().await;
-        assert!(records.iter().map(|record| record.is_acknowledged).eq([false, false, true, true]));
         assert_eq!(records[1].message(), "recorded");
+        assert_eq!(records[2].result()["error_type"], "InternalError");
+        assert_eq!(records[3].result()["error_type"], "TimeLimitExceeded");
     }
 
     async fn tasks_run_in_their_order_and_the_limit_holds(raw: TestDatabase) {
