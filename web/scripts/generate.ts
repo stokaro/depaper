@@ -31,12 +31,11 @@ const description = read('description.json');
 /** The names of the parameters that the server really has. */
 const listParameters: { in: string; name: string }[] = description.paths['/api/documents/'].get.parameters;
 
-// What the interface uses before the server has it: the upload (#35), the tasks (#110) and the order (#33).
+// What the interface uses before the server has it: the upload (#35) and the tasks (#110).
 // The pull request that brings one of them to the server takes it out of this file.
 const upcoming = read('upcoming.json');
 Object.assign(description.paths, upcoming.paths);
 Object.assign(description.components.schemas, upcoming.schemas);
-description.paths['/api/documents/'].get.parameters = [...listParameters, ...upcoming.documentParameters];
 
 const fromDescription = '// Written by `pnpm generate` from the files in api/. Do not edit.\n\n';
 

@@ -81,6 +81,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/documents/selection_data/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["documents_selection_data_selection_data"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/documents/{id}/": {
         parameters: {
             query?: never;
@@ -97,6 +113,38 @@ export interface paths {
         patch: operations["documents_partial_update"];
         trace?: never;
     };
+    "/api/documents/{id}/download/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["documents_download_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{id}/preview/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["documents_preview_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/documents/{id}/root/": {
         parameters: {
             query?: never;
@@ -105,6 +153,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["documents_root_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{id}/thumb/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["documents_thumb_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -487,6 +551,16 @@ export interface components {
             /** @description The newest one first */
             versions: components["schemas"]["DocumentVersion"][];
         };
+        /** @description How many of the selected documents have an object. */
+        DocumentCount: {
+            /** Format: int64 */
+            document_count: number;
+            /**
+             * Format: int64
+             * @description The ID of the object
+             */
+            id: number;
+        };
         DocumentCustomField: {
             /**
              * Format: int64
@@ -543,6 +617,14 @@ export interface components {
             storage_path: number | null;
             tags: number[];
             title?: string;
+        };
+        DocumentSelectionRequest: {
+            all?: boolean;
+            documents?: number[];
+            excluded_documents?: number[];
+            filters?: {
+                [key: string]: unknown;
+            };
         };
         DocumentType: {
             /**
@@ -666,6 +748,7 @@ export interface components {
             /** Format: uri */
             previous: string | null;
             results: components["schemas"]["Document"][];
+            selection_data?: components["schemas"]["SelectionData"];
         };
         PaginatedDocumentTypeList: {
             /** @description The IDs of all pages, in version 9 only */
@@ -850,6 +933,17 @@ export interface components {
         };
         Saved: {
             success: boolean;
+        };
+        /**
+         * @description How many documents have each object. All objects are here that the user can
+         *     see, also with the count 0. In a list, the counts are for all pages.
+         */
+        SelectionData: {
+            selected_correspondents: components["schemas"]["DocumentCount"][];
+            selected_custom_fields: components["schemas"]["DocumentCount"][];
+            selected_document_types: components["schemas"]["DocumentCount"][];
+            selected_storage_paths: components["schemas"]["DocumentCount"][];
+            selected_tags: components["schemas"]["DocumentCount"][];
         };
         Tag: {
             /** @description The tags below this one, in the order of the list */
@@ -1587,13 +1681,236 @@ export interface operations {
                 page?: string;
                 /** @description Objects on one page, 25 without it */
                 page_size?: number;
+                /** @description One or more of id, title, correspondent__name, document_type__name, storage_path__name, created, added, modified, archive_serial_number, num_notes, owner, page_count, with commas. A minus in front reverses the order. */
+                ordering?: string;
                 /** @description Shows `permissions` in place of `user_can_change` */
                 full_perms?: boolean;
                 /** @description Names of fields with commas. The answer has only these fields. */
                 fields?: string;
                 /** @description Shortens `content` to 550 characters */
                 truncate_content?: boolean;
-                ordering?: string;
+                /** @description One ID */
+                id?: number;
+                /** @description Several IDs with commas */
+                id__in?: string;
+                /** @description The title begins with this text */
+                title__istartswith?: string;
+                /** @description The title ends with this text */
+                title__iendswith?: string;
+                /** @description The title contains this text */
+                title__icontains?: string;
+                /** @description The title is this text */
+                title__iexact?: string;
+                /** @description The name of the first file at its upload begins with this text */
+                original_filename__istartswith?: string;
+                /** @description The name of the first file at its upload ends with this text */
+                original_filename__iendswith?: string;
+                /** @description The name of the first file at its upload contains this text */
+                original_filename__icontains?: string;
+                /** @description The name of the first file at its upload is this text */
+                original_filename__iexact?: string;
+                /** @description The checksum (SHA-256) of the first file begins with this text */
+                checksum__istartswith?: string;
+                /** @description The checksum (SHA-256) of the first file ends with this text */
+                checksum__iendswith?: string;
+                /** @description The checksum (SHA-256) of the first file contains this text */
+                checksum__icontains?: string;
+                /** @description The checksum (SHA-256) of the first file is this text */
+                checksum__iexact?: string;
+                /** @description The text of the newest version begins with this text */
+                content__istartswith?: string;
+                /** @description The text of the newest version ends with this text */
+                content__iendswith?: string;
+                /** @description The text of the newest version contains this text */
+                content__icontains?: string;
+                /** @description The text of the newest version is this text */
+                content__iexact?: string;
+                /** @description The name of the correspondent begins with this text */
+                correspondent__name__istartswith?: string;
+                /** @description The name of the correspondent ends with this text */
+                correspondent__name__iendswith?: string;
+                /** @description The name of the correspondent contains this text */
+                correspondent__name__icontains?: string;
+                /** @description The name of the correspondent is this text */
+                correspondent__name__iexact?: string;
+                /** @description The name of the document type begins with this text */
+                document_type__name__istartswith?: string;
+                /** @description The name of the document type ends with this text */
+                document_type__name__iendswith?: string;
+                /** @description The name of the document type contains this text */
+                document_type__name__icontains?: string;
+                /** @description The name of the document type is this text */
+                document_type__name__iexact?: string;
+                /** @description The name of the storage path begins with this text */
+                storage_path__name__istartswith?: string;
+                /** @description The name of the storage path ends with this text */
+                storage_path__name__iendswith?: string;
+                /** @description The name of the storage path contains this text */
+                storage_path__name__icontains?: string;
+                /** @description The name of the storage path is this text */
+                storage_path__name__iexact?: string;
+                /** @description The name of a tag begins with this text */
+                tags__name__istartswith?: string;
+                /** @description The name of a tag ends with this text */
+                tags__name__iendswith?: string;
+                /** @description The name of a tag contains this text */
+                tags__name__icontains?: string;
+                /** @description The name of a tag is this text */
+                tags__name__iexact?: string;
+                /** @description Each word is in the title, in the name of the correspondent or in the text. Quotation marks keep words together. */
+                search?: string;
+                /** @description The title or the text contains this text. Deprecated. */
+                title_content?: string;
+                /** @description Only documents without a value for correspondent, or only the others */
+                correspondent__isnull?: boolean;
+                /** @description The ID of the correspondent */
+                correspondent__id?: number;
+                /** @description The correspondent is one of these IDs with commas */
+                correspondent__id__in?: string;
+                /** @description The correspondent is none of these IDs with commas, or missing */
+                correspondent__id__none?: string;
+                /** @description Only documents without a value for document type, or only the others */
+                document_type__isnull?: boolean;
+                /** @description The ID of the document type */
+                document_type__id?: number;
+                /** @description The document type is one of these IDs with commas */
+                document_type__id__in?: string;
+                /** @description The document type is none of these IDs with commas, or missing */
+                document_type__id__none?: string;
+                /** @description Only documents without a value for storage path, or only the others */
+                storage_path__isnull?: boolean;
+                /** @description The ID of the storage path */
+                storage_path__id?: number;
+                /** @description The storage path is one of these IDs with commas */
+                storage_path__id__in?: string;
+                /** @description The storage path is none of these IDs with commas, or missing */
+                storage_path__id__none?: string;
+                /** @description Only documents without a value for owner, or only the others */
+                owner__isnull?: boolean;
+                /** @description The ID of the owner */
+                owner__id?: number;
+                /** @description The owner is one of these IDs with commas */
+                owner__id__in?: string;
+                /** @description The owner is none of these IDs with commas, or missing */
+                owner__id__none?: string;
+                /** @description The ID of a tag */
+                tags__id?: number;
+                /** @description The document has at least one of these tags, IDs with commas */
+                tags__id__in?: string;
+                /** @description The document has all of these tags, IDs with commas */
+                tags__id__all?: string;
+                /** @description The document has none of these tags, IDs with commas */
+                tags__id__none?: string;
+                /** @description The document has at least one of these custom fields, IDs with commas */
+                custom_fields__id__in?: string;
+                /** @description The document has all of these custom fields, IDs with commas */
+                custom_fields__id__all?: string;
+                /** @description The document has none of these custom fields, IDs with commas */
+                custom_fields__id__none?: string;
+                /** @description Whether the document has a tag */
+                is_tagged?: boolean;
+                /** @description Whether the document has an inbox tag */
+                is_in_inbox?: boolean;
+                /** @description Whether the document has a custom field */
+                has_custom_fields?: boolean;
+                /** @description The name of a custom field, its value or its choice contains this text. Deprecated. */
+                custom_fields__icontains?: string;
+                /** @description The archive serial number */
+                archive_serial_number?: number;
+                /** @description Larger than this number */
+                archive_serial_number__gt?: number;
+                /** @description At least this number */
+                archive_serial_number__gte?: number;
+                /** @description Smaller than this number */
+                archive_serial_number__lt?: number;
+                /** @description At most this number */
+                archive_serial_number__lte?: number;
+                /** @description Only documents without a serial number, or only the others */
+                archive_serial_number__isnull?: boolean;
+                /** @description The year of the date */
+                created__year?: number;
+                /** @description The month of the date, from 1 */
+                created__month?: number;
+                /** @description The day of the month of the date */
+                created__day?: number;
+                /** @description After this day */
+                created__gt?: string;
+                /** @description On or after this day */
+                created__gte?: string;
+                /** @description Before this day */
+                created__lt?: string;
+                /** @description On or before this day */
+                created__lte?: string;
+                /** @description After this day */
+                created__date__gt?: string;
+                /** @description On or after this day */
+                created__date__gte?: string;
+                /** @description Before this day */
+                created__date__lt?: string;
+                /** @description On or before this day */
+                created__date__lte?: string;
+                /** @description The year of the import */
+                added__year?: number;
+                /** @description The month of the import */
+                added__month?: number;
+                /** @description The day of the month of the import */
+                added__day?: number;
+                /** @description After this point in time */
+                added__gt?: string;
+                /** @description At or after this point in time */
+                added__gte?: string;
+                /** @description Before this point in time */
+                added__lt?: string;
+                /** @description At or before this point in time */
+                added__lte?: string;
+                /** @description After this day */
+                added__date__gt?: string;
+                /** @description On or after this day */
+                added__date__gte?: string;
+                /** @description Before this day */
+                added__date__lt?: string;
+                /** @description On or before this day */
+                added__date__lte?: string;
+                /** @description The year of the last change */
+                modified__year?: number;
+                /** @description The month of the last change */
+                modified__month?: number;
+                /** @description The day of the month of the last change */
+                modified__day?: number;
+                /** @description After this point in time */
+                modified__gt?: string;
+                /** @description At or after this point in time */
+                modified__gte?: string;
+                /** @description Before this point in time */
+                modified__lt?: string;
+                /** @description At or before this point in time */
+                modified__lte?: string;
+                /** @description After this day */
+                modified__date__gt?: string;
+                /** @description On or after this day */
+                modified__date__gte?: string;
+                /** @description Before this day */
+                modified__date__lt?: string;
+                /** @description On or before this day */
+                modified__date__lte?: string;
+                /** @description The type of the first file contains this text, for example `image/` */
+                mime_type?: string;
+                /** @description Whether another document has the same first file, also one in the trash */
+                has_duplicates?: boolean;
+                /** @description The ID of a user: the documents of this user that others can see through a grant */
+                shared_by__id?: number;
+                /** @description Depaper does not have this filter yet, and refuses it. */
+                text?: string;
+                /** @description Depaper does not have this filter yet, and refuses it. */
+                title_search?: string;
+                /** @description Depaper does not have this filter yet, and refuses it. */
+                query?: string;
+                /** @description Depaper does not have this filter yet, and refuses it. */
+                more_like_id?: string;
+                /** @description Depaper does not have this filter yet, and refuses it. */
+                custom_field_query?: string;
+                /** @description Adds `selection_data`: for each correspondent, tag, document type, storage path and custom field the number of documents on all pages */
+                include_selection_data?: boolean;
             };
             header?: never;
             path?: never;
@@ -1608,6 +1925,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginatedDocumentList"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    documents_selection_data_selection_data: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DocumentSelectionRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["DocumentSelectionRequest"];
+                "multipart/form-data": components["schemas"]["DocumentSelectionRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelectionData"];
                 };
             };
             /** @description The request has no success */
@@ -1831,6 +2192,132 @@ export interface operations {
             };
         };
     };
+    documents_download_retrieve: {
+        parameters: {
+            query?: {
+                /** @description The ID of a version. Without it, the newest one counts. */
+                version?: number;
+                /** @description Sends the original, also if there is an archive file */
+                original?: boolean;
+                /** @description Names the file like the one in the media folder, with its subfolders */
+                follow_formatting?: boolean;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+            /** @description A part of the file */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+            /** @description The copy of the client is still current */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    documents_preview_retrieve: {
+        parameters: {
+            query?: {
+                /** @description The ID of a version. Without it, the newest one counts. */
+                version?: number;
+                /** @description Sends the original, also if there is an archive file */
+                original?: boolean;
+                /** @description Names the file like the one in the media folder, with its subfolders */
+                follow_formatting?: boolean;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+            /** @description A part of the file */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+            /** @description The copy of the client is still current */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     documents_root_retrieve: {
         parameters: {
             query?: never;
@@ -1850,6 +2337,65 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RootDocument"];
                 };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    documents_thumb_retrieve: {
+        parameters: {
+            query?: {
+                /** @description The ID of a version. Without it, the newest one counts. */
+                version?: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+            /** @description A part of the file */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+            /** @description The copy of the client is still current */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description The request has no success */
             "4XX": {

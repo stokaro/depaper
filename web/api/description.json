@@ -395,6 +395,25 @@
         ],
         "type": "object"
       },
+      "DocumentCount": {
+        "description": "How many of the selected documents have an object.",
+        "properties": {
+          "document_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "The ID of the object",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "document_count"
+        ],
+        "type": "object"
+      },
       "DocumentCustomField": {
         "properties": {
           "field": {
@@ -609,6 +628,30 @@
           "storage_path",
           "tags"
         ],
+        "type": "object"
+      },
+      "DocumentSelectionRequest": {
+        "properties": {
+          "all": {
+            "type": "boolean"
+          },
+          "documents": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "excluded_documents": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "filters": {
+            "additionalProperties": true,
+            "type": "object"
+          }
+        },
         "type": "object"
       },
       "DocumentType": {
@@ -998,6 +1041,9 @@
               "$ref": "#/components/schemas/Document"
             },
             "type": "array"
+          },
+          "selection_data": {
+            "$ref": "#/components/schemas/SelectionData"
           }
         },
         "required": [
@@ -1598,6 +1644,49 @@
         },
         "required": [
           "success"
+        ],
+        "type": "object"
+      },
+      "SelectionData": {
+        "description": "How many documents have each object. All objects are here that the user can\nsee, also with the count 0. In a list, the counts are for all pages.",
+        "properties": {
+          "selected_correspondents": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentCount"
+            },
+            "type": "array"
+          },
+          "selected_custom_fields": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentCount"
+            },
+            "type": "array"
+          },
+          "selected_document_types": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentCount"
+            },
+            "type": "array"
+          },
+          "selected_storage_paths": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentCount"
+            },
+            "type": "array"
+          },
+          "selected_tags": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentCount"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "selected_correspondents",
+          "selected_tags",
+          "selected_document_types",
+          "selected_storage_paths",
+          "selected_custom_fields"
         ],
         "type": "object"
       },
@@ -3133,6 +3222,14 @@
             }
           },
           {
+            "description": "One or more of id, title, correspondent__name, document_type__name, storage_path__name, created, added, modified, archive_serial_number, num_notes, owner, page_count, with commas. A minus in front reverses the order.",
+            "in": "query",
+            "name": "ordering",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "description": "Shows `permissions` in place of `user_can_change`",
             "in": "query",
             "name": "full_perms",
@@ -3155,6 +3252,918 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "description": "One ID",
+            "in": "query",
+            "name": "id",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Several IDs with commas",
+            "in": "query",
+            "name": "id__in",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The title begins with this text",
+            "in": "query",
+            "name": "title__istartswith",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The title ends with this text",
+            "in": "query",
+            "name": "title__iendswith",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The title contains this text",
+            "in": "query",
+            "name": "title__icontains",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The title is this text",
+            "in": "query",
+            "name": "title__iexact",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name of the first file at its upload begins with this text",
+            "in": "query",
+            "name": "original_filename__istartswith",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name of the first file at its upload ends with this text",
+            "in": "query",
+            "name": "original_filename__iendswith",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name of the first file at its upload contains this text",
+            "in": "query",
+            "name": "original_filename__icontains",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name of the first file at its upload is this text",
+            "in": "query",
+            "name": "original_filename__iexact",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The checksum (SHA-256) of the first file begins with this text",
+            "in": "query",
+            "name": "checksum__istartswith",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The checksum (SHA-256) of the first file ends with this text",
+            "in": "query",
+            "name": "checksum__iendswith",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The checksum (SHA-256) of the first file contains this text",
+            "in": "query",
+            "name": "checksum__icontains",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The checksum (SHA-256) of the first file is this text",
+            "in": "query",
+            "name": "checksum__iexact",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The text of the newest version begins with this text",
+            "in": "query",
+            "name": "content__istartswith",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The text of the newest version ends with this text",
+            "in": "query",
+            "name": "content__iendswith",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The text of the newest version contains this text",
+            "in": "query",
+            "name": "content__icontains",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The text of the newest version is this text",
+            "in": "query",
+            "name": "content__iexact",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name of the correspondent begins with this text",
+            "in": "query",
+            "name": "correspondent__name__istartswith",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name of the correspondent ends with this text",
+            "in": "query",
+            "name": "correspondent__name__iendswith",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name of the correspondent contains this text",
+            "in": "query",
+            "name": "correspondent__name__icontains",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name of the correspondent is this text",
+            "in": "query",
+            "name": "correspondent__name__iexact",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name of the document type begins with this text",
+            "in": "query",
+            "name": "document_type__name__istartswith",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name of the document type ends with this text",
+            "in": "query",
+            "name": "document_type__name__iendswith",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name of the document type contains this text",
+            "in": "query",
+            "name": "document_type__name__icontains",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name of the document type is this text",
+            "in": "query",
+            "name": "document_type__name__iexact",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name of the storage path begins with this text",
+            "in": "query",
+            "name": "storage_path__name__istartswith",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name of the storage path ends with this text",
+            "in": "query",
+            "name": "storage_path__name__iendswith",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name of the storage path contains this text",
+            "in": "query",
+            "name": "storage_path__name__icontains",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name of the storage path is this text",
+            "in": "query",
+            "name": "storage_path__name__iexact",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name of a tag begins with this text",
+            "in": "query",
+            "name": "tags__name__istartswith",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name of a tag ends with this text",
+            "in": "query",
+            "name": "tags__name__iendswith",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name of a tag contains this text",
+            "in": "query",
+            "name": "tags__name__icontains",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name of a tag is this text",
+            "in": "query",
+            "name": "tags__name__iexact",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Each word is in the title, in the name of the correspondent or in the text. Quotation marks keep words together.",
+            "in": "query",
+            "name": "search",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The title or the text contains this text. Deprecated.",
+            "in": "query",
+            "name": "title_content",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only documents without a value for correspondent, or only the others",
+            "in": "query",
+            "name": "correspondent__isnull",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "The ID of the correspondent",
+            "in": "query",
+            "name": "correspondent__id",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The correspondent is one of these IDs with commas",
+            "in": "query",
+            "name": "correspondent__id__in",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The correspondent is none of these IDs with commas, or missing",
+            "in": "query",
+            "name": "correspondent__id__none",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only documents without a value for document type, or only the others",
+            "in": "query",
+            "name": "document_type__isnull",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "The ID of the document type",
+            "in": "query",
+            "name": "document_type__id",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The document type is one of these IDs with commas",
+            "in": "query",
+            "name": "document_type__id__in",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The document type is none of these IDs with commas, or missing",
+            "in": "query",
+            "name": "document_type__id__none",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only documents without a value for storage path, or only the others",
+            "in": "query",
+            "name": "storage_path__isnull",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "The ID of the storage path",
+            "in": "query",
+            "name": "storage_path__id",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The storage path is one of these IDs with commas",
+            "in": "query",
+            "name": "storage_path__id__in",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The storage path is none of these IDs with commas, or missing",
+            "in": "query",
+            "name": "storage_path__id__none",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only documents without a value for owner, or only the others",
+            "in": "query",
+            "name": "owner__isnull",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "The ID of the owner",
+            "in": "query",
+            "name": "owner__id",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The owner is one of these IDs with commas",
+            "in": "query",
+            "name": "owner__id__in",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The owner is none of these IDs with commas, or missing",
+            "in": "query",
+            "name": "owner__id__none",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The ID of a tag",
+            "in": "query",
+            "name": "tags__id",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The document has at least one of these tags, IDs with commas",
+            "in": "query",
+            "name": "tags__id__in",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The document has all of these tags, IDs with commas",
+            "in": "query",
+            "name": "tags__id__all",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The document has none of these tags, IDs with commas",
+            "in": "query",
+            "name": "tags__id__none",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The document has at least one of these custom fields, IDs with commas",
+            "in": "query",
+            "name": "custom_fields__id__in",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The document has all of these custom fields, IDs with commas",
+            "in": "query",
+            "name": "custom_fields__id__all",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The document has none of these custom fields, IDs with commas",
+            "in": "query",
+            "name": "custom_fields__id__none",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Whether the document has a tag",
+            "in": "query",
+            "name": "is_tagged",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Whether the document has an inbox tag",
+            "in": "query",
+            "name": "is_in_inbox",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Whether the document has a custom field",
+            "in": "query",
+            "name": "has_custom_fields",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "The name of a custom field, its value or its choice contains this text. Deprecated.",
+            "in": "query",
+            "name": "custom_fields__icontains",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The archive serial number",
+            "in": "query",
+            "name": "archive_serial_number",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Larger than this number",
+            "in": "query",
+            "name": "archive_serial_number__gt",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "At least this number",
+            "in": "query",
+            "name": "archive_serial_number__gte",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Smaller than this number",
+            "in": "query",
+            "name": "archive_serial_number__lt",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "At most this number",
+            "in": "query",
+            "name": "archive_serial_number__lte",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only documents without a serial number, or only the others",
+            "in": "query",
+            "name": "archive_serial_number__isnull",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "The year of the date",
+            "in": "query",
+            "name": "created__year",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The month of the date, from 1",
+            "in": "query",
+            "name": "created__month",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The day of the month of the date",
+            "in": "query",
+            "name": "created__day",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "After this day",
+            "in": "query",
+            "name": "created__gt",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "On or after this day",
+            "in": "query",
+            "name": "created__gte",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Before this day",
+            "in": "query",
+            "name": "created__lt",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "On or before this day",
+            "in": "query",
+            "name": "created__lte",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "After this day",
+            "in": "query",
+            "name": "created__date__gt",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "On or after this day",
+            "in": "query",
+            "name": "created__date__gte",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Before this day",
+            "in": "query",
+            "name": "created__date__lt",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "On or before this day",
+            "in": "query",
+            "name": "created__date__lte",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The year of the import",
+            "in": "query",
+            "name": "added__year",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The month of the import",
+            "in": "query",
+            "name": "added__month",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The day of the month of the import",
+            "in": "query",
+            "name": "added__day",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "After this point in time",
+            "in": "query",
+            "name": "added__gt",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "At or after this point in time",
+            "in": "query",
+            "name": "added__gte",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Before this point in time",
+            "in": "query",
+            "name": "added__lt",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "At or before this point in time",
+            "in": "query",
+            "name": "added__lte",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "After this day",
+            "in": "query",
+            "name": "added__date__gt",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "On or after this day",
+            "in": "query",
+            "name": "added__date__gte",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Before this day",
+            "in": "query",
+            "name": "added__date__lt",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "On or before this day",
+            "in": "query",
+            "name": "added__date__lte",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The year of the last change",
+            "in": "query",
+            "name": "modified__year",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The month of the last change",
+            "in": "query",
+            "name": "modified__month",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The day of the month of the last change",
+            "in": "query",
+            "name": "modified__day",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "After this point in time",
+            "in": "query",
+            "name": "modified__gt",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "At or after this point in time",
+            "in": "query",
+            "name": "modified__gte",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Before this point in time",
+            "in": "query",
+            "name": "modified__lt",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "At or before this point in time",
+            "in": "query",
+            "name": "modified__lte",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "After this day",
+            "in": "query",
+            "name": "modified__date__gt",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "On or after this day",
+            "in": "query",
+            "name": "modified__date__gte",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Before this day",
+            "in": "query",
+            "name": "modified__date__lt",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "On or before this day",
+            "in": "query",
+            "name": "modified__date__lte",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The type of the first file contains this text, for example `image/`",
+            "in": "query",
+            "name": "mime_type",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Whether another document has the same first file, also one in the trash",
+            "in": "query",
+            "name": "has_duplicates",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "The ID of a user: the documents of this user that others can see through a grant",
+            "in": "query",
+            "name": "shared_by__id",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Depaper does not have this filter yet, and refuses it.",
+            "in": "query",
+            "name": "text",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Depaper does not have this filter yet, and refuses it.",
+            "in": "query",
+            "name": "title_search",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Depaper does not have this filter yet, and refuses it.",
+            "in": "query",
+            "name": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Depaper does not have this filter yet, and refuses it.",
+            "in": "query",
+            "name": "more_like_id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Depaper does not have this filter yet, and refuses it.",
+            "in": "query",
+            "name": "custom_field_query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Adds `selection_data`: for each correspondent, tag, document type, storage path and custom field the number of documents on all pages",
+            "in": "query",
+            "name": "include_selection_data",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -3163,6 +4172,77 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PaginatedDocumentList"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/documents/selection_data/": {
+      "post": {
+        "operationId": "documents_selection_data_selection_data",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentSelectionRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentSelectionRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentSelectionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelectionData"
                 }
               }
             },
@@ -3604,6 +4684,206 @@
         ]
       }
     },
+    "/api/documents/{id}/download/": {
+      "get": {
+        "operationId": "documents_download_retrieve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The ID of a version. Without it, the newest one counts.",
+            "in": "query",
+            "name": "version",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Sends the original, also if there is an archive file",
+            "in": "query",
+            "name": "original",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Names the file like the one in the media folder, with its subfolders",
+            "in": "query",
+            "name": "follow_formatting",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "206": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A part of the file"
+          },
+          "304": {
+            "description": "The copy of the client is still current"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/documents/{id}/preview/": {
+      "get": {
+        "operationId": "documents_preview_retrieve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The ID of a version. Without it, the newest one counts.",
+            "in": "query",
+            "name": "version",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Sends the original, also if there is an archive file",
+            "in": "query",
+            "name": "original",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Names the file like the one in the media folder, with its subfolders",
+            "in": "query",
+            "name": "follow_formatting",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "206": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A part of the file"
+          },
+          "304": {
+            "description": "The copy of the client is still current"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "documents"
+        ]
+      }
+    },
     "/api/documents/{id}/root/": {
       "get": {
         "operationId": "documents_root_retrieve",
@@ -3627,6 +4907,90 @@
               }
             },
             "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/documents/{id}/thumb/": {
+      "get": {
+        "operationId": "documents_thumb_retrieve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The ID of a version. Without it, the newest one counts.",
+            "in": "query",
+            "name": "version",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "206": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A part of the file"
+          },
+          "304": {
+            "description": "The copy of the client is still current"
           },
           "4XX": {
             "content": {

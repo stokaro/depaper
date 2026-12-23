@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { asUser, expect, ownDocument, test } from './test.ts';
+import { allDocuments, asUser, expect, ownDocument, test } from './test.ts';
 
 /** The table of #52: the address, and the name of the page in the browser tab. */
 const addresses = {
@@ -162,10 +162,17 @@ test.describe('documents', () => {
 
   test('the back button returns to the list with its filter', async ({ page }) => {
     await page.goto('documents?tags__id__all=3&sort=title');
+    // The filter works, so there are fewer documents than without it.
+    const found = await page
+      .getByRole('status')
+      .filter({ hasText: / documents$/ })
+      .textContent();
+    expect(found).not.toMatch(allDocuments);
     await page.getByRole('row').nth(1).getByRole('link').click();
     await expect(page.getByRole('textbox', { name: 'Title' })).toBeVisible();
     await page.goBack();
     await endsAt(page, 'documents?tags__id__all=3&sort=title');
+    await expect(page.getByRole('status')).toHaveText(found ?? '');
     await expect(page.getByRole('row').nth(1)).toBeVisible();
   });
 

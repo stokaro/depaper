@@ -138,8 +138,11 @@ export function createApi(archive = createArchive()): (request: Request) => Prom
     if (id === 'post_document') return imports.receive(await request.formData(), userOf(request));
     if (!id) {
       const serial = url.searchParams.get('archive_serial_number');
+      const tags = (url.searchParams.get('tags__id__all') ?? '').split(',').filter(Boolean).map(Number);
       const found = sorted(archive, url.searchParams.get('ordering') ?? '-created').filter(
-        (document) => serial === null || String(document.archive_serial_number) === serial,
+        (document) =>
+          (serial === null || String(document.archive_serial_number) === serial) &&
+          tags.every((tag) => document.tags.includes(tag)),
       );
       return listAnswer(found, url);
     }

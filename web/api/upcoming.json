@@ -179,14 +179,5 @@
         }
       }
     }
-  },
-  "documentParameters": [
-    {
-      "in": "query",
-      "name": "ordering",
-      "schema": {
-        "type": "string"
-      }
-    }
-  ]
+  }
 }
