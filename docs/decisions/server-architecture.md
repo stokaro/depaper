@@ -33,7 +33,7 @@ What exists now: the workspace, the start and the stop of the server, `GET /heal
 | --- | --- |
 | One container, one port, 1 GB of memory | One process and one listener. The number of workers and of child processes has a limit that depends on the machine (#182). Ptah runs only at the start, before the first worker, and then ends. It needs about 90 MB. |
 | Web interface, API, share pages and live messages from one address with an optional path prefix | One router in `depaper-http`. The prefix is one setting that the router and all generated links use, see [reverse-proxy.md](../reverse-proxy.md). |
-| A long OCR run does not slow down sign-in, lists or search | OCR runs in child processes with a lower priority. Other blocking work runs on its own threads and never on the threads that answer requests. One number limits the child processes that run at the same time. |
+| A long OCR run does not slow down sign-in, lists or search | OCR runs in child processes with a lower priority. Other blocking work runs on its own threads and never on the threads that answer requests. One number limits the child processes that run at the same time for documents. Short work, such as the type of an upload or a preview, has a small limit of its own and does not wait for them. |
 | A crash of an OCR program or a damaged PDF ends one task | The child process ends and its task gets an error. The server does not share memory with it. |
 | An accepted upload survives a restart | The answer is sent after the file is in the storage area for imports and the task is committed. Running work is claimed with the identity of the process. When this process is gone, the record is closed, and the import starts again under a new record, see "Interrupted work" (#39, #40). |
 | Schedules run once, also with two containers | Each due time is a row with a unique key of schedule and time. The process that inserts the row runs the job (#112). |
@@ -78,7 +78,7 @@ A crate is added when it has content. The dependencies go one way: `depaper-http
 - in a private temporary directory, with no input, and with an upper limit for the output that is kept
 - in a process group of its own. A time limit, a canceled task or the end of the server kills the whole group.
 - with a limit for memory and for processor time, set by the operating system
-- under one limit for simultaneous child processes
+- under a limit for simultaneous child processes: one for whole documents, and a small one for short work
 
 The module is in `depaper-processing`. A program that is about to start cannot set its own limits without `unsafe` code, so Depaper starts itself first, sets the limits and then becomes the wanted program. The start of Ptah follows only the rules for arguments, environment and directory. On macOS there is no limit for memory, and the child processes do not end when the server is killed.
 

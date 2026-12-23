@@ -36,9 +36,13 @@ The rules for child processes are in the [server architecture](server-architectu
 
 `process` makes the decisions of #43 and #44 itself: whether text recognition runs, which text counts, and whether there is an archive file. So the import, the workflow of new processing (#118) and the tests all follow the same rules.
 
-All calls block, so the server makes them on a thread for blocking work. One value of `Processing` serves the whole server, because its limit for simultaneous work holds for all calls together. A call can be canceled from another thread.
+All calls block, so the server makes them on a thread for blocking work. One value of `Processing` serves the whole server, because its limits for simultaneous work hold for all calls together. A call can be canceled from another thread.
 
-The settings are: languages, output type, mode, cleaning, leveling, rotation and its threshold, color, last page for OCR, and resolution. All calls also have limits: for the time of one call (30 minutes by default, waiting does not count), for the memory of one process (1 GB) and for the size of a written file (4 GB).
+The calls wait in two queues. `process` has a number of places that depends on the machine (#182). A document takes one place for each page that it recognizes at the same time, and it never works on more pages than it has places, whatever `PAPERLESS_OCR_USER_ARGS` asks for. All other calls are short and have two places of their own, so an upload does not wait for the text recognition of another document.
+
+The settings are: languages, output type, mode, cleaning, leveling, rotation and its threshold, color, last page for OCR, and resolution. All calls also have limits: for the time of one call (30 minutes for `process` and 5 minutes for the others, waiting does not count), for the memory of one process (1 GB) and for the size of a written file (4 GB).
+
+Each call works in a private folder below `PAPERLESS_SCRATCH_DIR` and removes it at the end. The archive file stays until the import has moved it. A server that was killed leaves such folders behind. `remove_leftovers` removes them at the next start, but not the folders of another server that uses the same place: each one holds a lock on its folders while it lives.
 
 The **report** says for each page what happened to it: kept, a picture and why, turned, leveled, cleaned. It also names each loss, see [What the archive file loses](#what-the-archive-file-loses). The caller writes it to the log. It never contains text of the document.
 
@@ -54,7 +58,11 @@ The third kind says nothing about the file. An import must not call a file damag
 
 A signed PDF, or one that needs a password, is not an error. It is stored with what can be read, without an archive file, and the report says why (#115).
 
-If the system stops the process that reads a file, for example because of its limit for memory, the error is about the installation too. It names what happened. Depaper does not know then whether the file or the limit is the reason.
+If a process needs more than its limit of memory, or if the system stops it, the error is about the installation too. It names the program and the limit. Depaper does not know then whether the file or the limit is the reason. PDFium cannot continue after a failed request for memory: it keeps a lock, and each later call waits for ever. So Depaper ends the process at the first failure.
+
+A full disk is named as such. The programs cannot write their messages then, so Depaper looks at the free space when one of them fails.
+
+A drawing in a PDF can contain itself, or thousands of others. PDFium follows them until the memory is gone. If the process ends this way, Depaper cuts these drawings out of a copy and tries once more. The report says in how many places. The limits are 10,000 drawings on a page and a depth of 40.
 
 ### What happens to a page
 
@@ -64,7 +72,7 @@ Three rules, in this order:
    - Depaper knows every construct on the page and knows that PDF/A allows it. This is a list of known things, not a list of forbidden ones. It covers the operators in the content and also the entries of the page, of its pictures, forms, fonts and marks. An unknown entry is a reason for rule 2.
    - The whole content follows the grammar of PDF. Some libraries stop at the first error and give back what they read before it, and then the rest of the page is gone. This is the reason for the own reader.
    - PDFium draws the page before and after the conversion. No pixel differs visibly, and no word is lost. Depaper draws with 100 dpi and allows a difference of 32 of 255 for each color.
-2. **Picture.** Otherwise the page becomes a picture with 300 dpi. PDFium draws it from the original file. Its own words, or the recognized ones, lie on it as invisible text. The report names the reason.
+2. **Picture.** Otherwise the page becomes a picture with 300 dpi. PDFium draws it from the original file. Its own words, or the recognized ones, lie on it as invisible text. The report names the reason. If the picture would not have all letters, there is no archive file, see [Fonts that are not in the file](#fonts-that-are-not-in-the-file).
 3. **Refused.** If PDF/A does not allow the page itself, because a side is shorter than 3 or longer than 14,400 points (about 5 m), there is no archive file. The import fails, as #44 says. The reason names the page and the two settings that let the file in: `PAPERLESS_OCR_OUTPUT_TYPE=pdf` and `PAPERLESS_ARCHIVE_FILE_GENERATION=never`.
 
 The list and the comparison need each other. The comparison finds what the code does wrong with a construct that it claims to know. The list finds what PDFium does not show: PDFium ignores `UserUnit` and the default color spaces of a page, so both pictures are equally wrong. The validator finds neither. It accepted every wrong page that the review of this record found.
@@ -104,11 +112,34 @@ Every page of these files stays as it is in PDF/A-2 and PDF/A-3. In PDF/A-1, the
 
 There is no file of Microsoft Word, because the program was not available. `text-tagged.pdf` imitates what Word usually writes, and it stays as it is. That is not a proof for real files of Word ([#234](https://github.com/stokaro/depaper/issues/234)).
 
+### Fonts that are not in the file
+
+A PDF can name a font and not contain it. A viewer then takes a similar one. PDFium has the letters of Western Europe built in, and nothing else: in Russian, Polish, Greek or Japanese text the letters were missing or were boxes, and the review of #232 found such pages in archive files. Installed fonts alone did not help. PDFium takes one only if it has exactly the wanted name, or for Chinese, Japanese and Korean text with a public list of codes.
+
+So Depaper answers the request of PDFium for a font itself, with fonts that every image can contain:
+
+| Text | Font | License |
+| --- | --- | --- |
+| Latin, Greek, Cyrillic, Hebrew | Liberation Sans, Serif and Mono, in the style that the PDF asks for | OFL-1.1 |
+| Chinese, Japanese, Korean | Droid Sans Fallback | Apache-2.0 |
+
+The widths come from the PDF, so each word stays in its place. The letters look different from the original font, as in every other viewer without this font.
+
+Then Depaper checks each visible letter of such a font: is it in the font that takes its place? If not, or if nobody can know which letter a code means, then
+
+- there is no archive file, also with `PAPERLESS_ARCHIVE_FILE_GENERATION=always`, because its picture would show less than the original. The import succeeds. The report names the page, the font and the number of letters.
+- the own text of the PDF is stored if the PDF says what its letters are, because the recognition would read a picture without them.
+- with `PAPERLESS_OCR_OUTPUT_TYPE=pdf` a page that stays as it is has all that the original has, so the file is made.
+
+The check does not look for ink at the place of each letter, although this sounds simpler. A white letter, one below a picture and one outside of the visible area leave no ink and are not lost. A box in place of an unknown letter leaves ink and is a loss. The tests compare the ink of each word with the same page with embedded fonts.
+
+The same decision holds for a short text. The reference reads a PDF with 50 characters or fewer again and stores the result, and in a language that is not configured the result is wrong: "částka" became "castka". Depaper stores the own text of a page that has no pictures. On a page with a picture the recognition reads both, as in the reference.
+
 ### Text of a PDF
 
 PDFium gives the letters of a page with their places, and also an order. For lines with Arabic or Hebrew this order cannot be used. In `producer-chrome-arabic.pdf`, 34 of 66 words come out wrong, most of them with reversed letters. Chrome puts `ActualText` around single letters, and then PDFium leaves them in the order in which they were drawn. Numbers, brackets and Latin names in such lines have the same problem in other files. PDFium has no setting for this.
 
-The places of the letters are right. So Depaper orders each line with at least one Arabic or Hebrew letter by these places: letters of one glyph stay together, marks follow the letter that they stand on, a gap makes a new word, and numbers and Latin words are turned back. With this order all 66 words are right. [`order.rs`](../../crates/processing/src/job/order.rs) has the rules, with tests. One case is open: in a line that is read from left to right, a number beside a Hebrew word can get the wrong place.
+The places of the letters are right. So Depaper orders each line with at least one Arabic or Hebrew letter by these places: letters of one glyph stay together, marks follow the letter that they stand on, a gap between two glyphs makes a new word, and numbers and Latin words are turned back. With this order all 66 words are right. [`order.rs`](../../crates/processing/src/job/order.rs) has the rules, with tests. One case is open: in a line that is read from left to right, a number beside a Hebrew word can get the wrong place.
 
 This is the text that Depaper stores and searches for every digital PDF, with default settings. #43 has a check for it.
 
@@ -143,7 +174,7 @@ Text recognition has the same step. Tesseract adds signs for the direction (U+20
 | HEIC pictures | pillow-heif with libheif | **replaced** by the crate `heif-oxide`, linked. It is written in Rust and contains no libheif. |
 | Barcodes in a zone | ZXing-C++ | **started**, as its program `ZXingReader`. Not tried here, it belongs to #193. |
 | File type | libmagic | **started**, as the program `file` |
-| Font for text thumbnails | Liberation fonts | **shipped** (#46) |
+| Font for text thumbnails | Liberation fonts | **shipped** (#46), also for PDFs without their fonts |
 | Office text and metadata | Apache Tika | own container of the administrator, called over HTTP, not shipped (#116) |
 | Office and mail to PDF | Gotenberg | own container of the administrator, called over HTTP, not shipped (#116) |
 
@@ -290,6 +321,7 @@ Depaper does not begin with a further page if all pages in work would have more 
 
 - A file of Microsoft Word, see above.
 - Digital PDFs with vertical text, or with other writing from right to left than Arabic and Hebrew.
+- A free font for Arabic, Thai, Indian and other scripts that Liberation and Droid Sans Fallback do not have. A PDF with such text that does not contain its fonts gets no archive file.
 - Other viewers than PDFium and poppler. If PDFium itself shows a page wrongly, the comparison does not find it.
 - Real scans. The project does not use real documents.
 - A memory comparison with the reference.
@@ -309,6 +341,8 @@ Depaper does not begin with a further page if all pages in work would have more 
 | Pictures, and pages that were leveled or cleaned | smaller files | up to 2.3 times as large | none |
 | Dirty scans | unpaper has more filters, for example for dark borders and shadows | only dots are removed | none |
 | Attachments of a PDF | kept, also where the result is not valid | not in the archive file. The original keeps them. | #44 |
+| PDFs that everybody can open but not print or copy | archive file without this protection, if one is wanted | never an archive file. The text is the same. | #115 |
+| Letters that no free font has, in a PDF without its fonts | not measured | no archive file | see [above](#fonts-that-are-not-in-the-file) |
 
 ### What the archive file loses
 
@@ -321,8 +355,11 @@ The original has all of these. The archive file does not, also on kept pages, an
 | links and bookmarks that run a script, open another file or lead to nothing | all other ones stay, also on pages that became pictures |
 | highlights, notes, stamps and other annotations | their look is drawn into the page, the text of a note is lost. An annotation without a picture of its own looks as PDFium draws it, and PDFium does not draw some kinds, for example lines. |
 | attached files, actions that run by themselves, XFA forms, own page numbers | |
+| colors for a printing press (PDF/X), marks where it cuts, effects for a presentation, scales of maps and plans | |
+| metadata that only the XMP part has, and own entries in it | title, author, subject, keywords, program and date of the normal entries stay |
+| drawings that contain themselves, or too many others | see [The boundary](#the-boundary) |
 | layers | each page is as a viewer shows it first |
-| signatures and the protection of the file | #115 makes no archive file in these cases |
+| signatures and the protection of the file | #115 makes no archive file in these cases. If everybody can open the file, the text recognition reads its scans. |
 | what qpdf could not repair | the report has its first message. A page that is empty after the repair is named, for example in a file that was cut off. |
 | resolution of a large page | see above |
 | default color spaces of a page that became a picture | the picture has the colors that PDFium shows |
@@ -373,7 +410,8 @@ This is a technical summary and not legal advice.
 | `fax`, `tiff` | 0.3.0, 0.11.3 | MIT | linked |
 | `image`, `heif-oxide`, `read-fonts` | 0.25.10, 0.4.0, 0.47.0 | MIT or Apache-2.0 | linked |
 | Color profiles from [Compact-ICC-Profiles](https://github.com/saucecontrol/Compact-ICC-Profiles) | v2 micro | CC0-1.0 | built in |
-| Liberation fonts | 2.1.5 | OFL-1.1 | files |
+| Liberation fonts | 2.1.5 | OFL-1.1 | files from the Debian package `fonts-liberation`, 4 MB, for PDFs without their fonts and for thumbnails (#46) |
+| Droid Sans Fallback | 8.1.0r7 | Apache-2.0 | file from the Debian package `fonts-droid-fallback`, 7 MB, for PDFs without their fonts |
 | `file` | 5.46 | BSD-2-Clause style | program from Debian |
 | ZXing-C++ | not chosen yet | Apache-2.0 | later, with #193 |
 
