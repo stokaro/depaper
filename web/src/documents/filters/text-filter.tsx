@@ -116,7 +116,7 @@ export function TextFilter({ filters, onChange, hasFocus }: TextFilterProps) {
     return <Similar id={Number(choice.value)} onRemove={() => change({ ...nothing })} />;
   }
   const { mode, value, test } = choice;
-  const isShort = value.trim().length > 0 && !isReady(choice);
+  const isShort = value.trim().length > 0 && !isReady(choice) && written(choice) !== applied;
   return (
     <search className={styles.search}>
       <MenuOf

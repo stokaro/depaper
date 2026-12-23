@@ -110,11 +110,18 @@ export function filtersFrom(address: URLSearchParams): Filters {
   );
 }
 
-/** What looks like a filter in the address, but does nothing. The page must say so. */
-export function unusedFilters(address: URLSearchParams): string[] {
+/**
+ * What looks like a filter in the address, but does nothing. The page must say so: `unknown` has names, and
+ * `wrong` has the filters with a value that the server would leave out.
+ */
+export function unusedFilters(address: URLSearchParams): { unknown: string[]; wrong: string[] } {
   const used = filtersFrom(address);
   const unused = [...address].filter(([name, value]) => value && !own.includes(name) && !(name in used));
-  return [...new Set(unused.map(([name]) => name))];
+  const isKnown = (name: string) => Object.hasOwn(documentParameters, name) && !forms.includes(name);
+  return {
+    unknown: [...new Set(unused.flatMap(([name]) => (isKnown(name) ? [] : [name])))],
+    wrong: unused.flatMap(([name, value]) => (isKnown(name) ? [`${name} = ${value}`] : [])),
+  };
 }
 
 /** Takes filters away and sets others. The page starts again at the first one. */

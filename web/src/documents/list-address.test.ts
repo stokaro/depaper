@@ -74,14 +74,20 @@ describe('the filters in the address', () => {
   });
 
   it('are named once if they do nothing', () => {
-    expect(unusedFilters(mixed)).toEqual(['nope', 'fields', 'page_size']);
-    expect(unusedFilters(address('tags__id__all=3&sort=title&reverse=1&text='))).toEqual([]);
+    expect(unusedFilters(mixed)).toEqual({ unknown: ['nope', 'fields', 'page_size'], wrong: [] });
+    expect(unusedFilters(address('tags__id__all=3&sort=title&reverse=1&text='))).toEqual({
+      unknown: [],
+      wrong: [],
+    });
   });
 
   it('do nothing with a value that the server leaves out', () => {
     const wrong = address('tags__id__all=3,x&correspondent__id__none=abc&is_in_inbox=maybe');
     expect(filtersFrom(wrong)).toEqual({});
-    expect(unusedFilters(wrong)).toEqual(['tags__id__all', 'correspondent__id__none', 'is_in_inbox']);
+    expect(unusedFilters(wrong)).toEqual({
+      unknown: [],
+      wrong: ['tags__id__all = 3,x', 'correspondent__id__none = abc', 'is_in_inbox = maybe'],
+    });
   });
 
   it('take the numbers of the reference for yes and no', () => {

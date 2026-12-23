@@ -64,7 +64,10 @@ test.describe('the address', () => {
   test('says which parameters do nothing', async ({ page }) => {
     await page.goto('documents?no_such_filter=1&tags__id__all=x');
     await expect(documentCount(page)).toHaveText(allDocuments);
-    await expect(page.getByText(/no_such_filter, tags__id__all/)).toBeVisible();
+    await expect(
+      page.getByText(/does not know these filters of the address: \W*no_such_filter\W/),
+    ).toBeVisible();
+    await expect(page.getByText(/cannot read the value of .*: \W*tags__id__all = x\W/)).toBeVisible();
   });
 });
 
@@ -104,6 +107,34 @@ test.describe('the table', () => {
   });
 });
 
+test('a tag has an edge in every color, and its name stays readable in the table', async ({
+  page,
+  request,
+}) => {
+  const id = ownDocument(90);
+  const create = async (name: string, color: string): Promise<number> =>
+    (await (await request.post('api/tags/', { data: { name: `${name} ${Math.random()}`, color } })).json())
+      .id;
+  const tags = [
+    await create(`A ${'very '.repeat(12)}long name`, '#ffffff'),
+    await create('Bank', '#ffffff'),
+    await create('Car', '#1b2328'),
+  ];
+  await request.patch(`api/documents/${id}/`, { data: { tags } });
+  await showAs(page, 'table');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`documents?tags__id__all=${tags[0]}`);
+  const labels = card(page, id).getByRole('button', { name: /^(A very|Bank)/ });
+  await expect(labels).toHaveCount(2);
+  const widths = await labels.evaluateAll((all) => all.map((one) => one.getBoundingClientRect().width));
+  for (const width of widths) expect(width).toBeGreaterThan(56);
+  await expect(card(page, id).getByText(/^\W*1\W* more$/)).toBeInViewport({ ratio: 1 });
+  const edge = await labels
+    .first()
+    .evaluate((one) => getComputedStyle(one.firstElementChild ?? one).boxShadow);
+  expect(edge).toMatch(/inset/);
+});
+
 /** The links and buttons that are wider than their place, so that a part of them is hidden. */
 const cutControls = (page: Page) =>
   page.locator('[data-document]:nth-child(-n + 5) :is(a, button)').evaluateAll((controls) =>
@@ -130,6 +161,31 @@ test.describe('the form of the list', () => {
     await expect(page.getByRole('columnheader', { name: 'Title' })).toBeVisible();
     await expect(page.getByRole('columnheader', { name: 'Owner' })).toHaveCount(0);
     await expect(form(page, 'Table')).toBeChecked();
+  });
+
+  test('belongs to this tab, and another tab takes nothing of it away', async ({ page, context }) => {
+    await page.goto('documents');
+    await expect(form(page, 'Small cards')).toBeChecked();
+    const other = await context.newPage();
+    await other.goto('documents');
+    await expect(form(other, 'Small cards')).toBeChecked();
+    await form(page, 'Table').click();
+    for (const [tab, field] of [
+      [other, 'Owner'],
+      [page, 'Pages'],
+    ] as const) {
+      await tab.getByRole('button', { name: 'Display' }).click();
+      await tab.getByRole('menuitemcheckbox', { name: field }).click();
+      await tab.keyboard.press('Escape');
+    }
+    await expect(form(other, 'Small cards')).toBeChecked();
+    for (const tab of [page, other]) {
+      await tab.reload();
+      await expect(form(tab, 'Table')).toBeChecked();
+      await expect(tab.getByRole('columnheader', { name: 'Title' })).toBeVisible();
+      for (const name of ['Owner', 'Pages'])
+        await expect(tab.getByRole('columnheader', { name })).toHaveCount(0);
+    }
   });
 
   for (const width of [390, 768, 1440]) {
@@ -241,6 +297,16 @@ test.describe('a card', () => {
     await expect(first.locator('mark')).toHaveText('meter');
     await expect(first).toContainText('says <i>12</i> & more');
     await expect(first.locator('i:not([aria-hidden] *)')).toHaveCount(0);
+  });
+  test('marks a part of a word at the start of the text', async ({ page }) => {
+    await showAs(page, 'largeCards');
+    for (const [word, mark] of [
+      ['papers', /^papers$/i],
+      ['paper', /^paper$/i],
+    ] as const) {
+      await page.goto(`documents?text=${word}`);
+      await expect(page.locator('[data-document]').first().locator('mark').first()).toHaveText(mark);
+    }
   });
   test.use({ expectedMessages: [/404/] });
 });

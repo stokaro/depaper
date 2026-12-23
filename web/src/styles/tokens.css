@@ -30,6 +30,8 @@
   --manila-wash: light-dark(#fbf3df, #332d1d);
   --good: light-dark(#23633a, #8fd0a4);
   --alarm: light-dark(#9c2419, #f5a398);
+  /* A tag can have the color of the page. */
+  --tag-edge: inset 0 0 0 1px color-mix(in srgb, currentColor 25%, transparent);
   --shadow: light-dark(rgb(24 34 42 / 22%), rgb(0 0 0 / 55%));
   /* Lies over the page while a dialog is open. */
   --veil: light-dark(rgb(24 34 42 / 60%), rgb(0 0 0 / 70%));

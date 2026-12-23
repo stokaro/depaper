@@ -27,7 +27,7 @@ test.describe('the filter by text', () => {
     await page.waitForTimeout(800);
     await expect(page).toHaveURL(/\/documents$/);
     await field.pressSequentially('ano');
-    await expect(page).toHaveURL(/\/documents\?title_content=piano$/);
+    await expect(page).toHaveURL(/\/documents\?text=piano$/);
     await expect(documentCount(page)).toContainText('with these filters');
     await expect(page.locator('[data-document]').first()).toContainText('Piano tuning');
   });
@@ -37,9 +37,9 @@ test.describe('the filter by text', () => {
     await listIsReady(page);
     const field = page.getByRole('searchbox', { name: 'Title and content' });
     await field.pressSequentially('pian');
-    await expect(page).toHaveURL(/title_content=pian$/);
+    await expect(page).toHaveURL(/&text=pian$/);
     await field.pressSequentially('o');
-    await expect(page).toHaveURL(/title_content=piano$/);
+    await expect(page).toHaveURL(/&text=piano$/);
     await page.goBack();
     await expect(page).toHaveURL(/\/documents\?sort=title$/);
     await expect(field).toHaveValue('');
@@ -55,7 +55,7 @@ test.describe('the filter by text', () => {
       await page.waitForTimeout(460 + (index % 6) * 20);
     }
     await expect(field).toHaveValue('piano tuning');
-    await expect(page).toHaveURL(/title_content=piano(\+|%20)tuning$/);
+    await expect(page).toHaveURL(/\?text=piano(\+|%20)tuning$/);
   });
 
   test('searches two letters with Enter, and Escape removes them', async ({ page }) => {
@@ -63,10 +63,12 @@ test.describe('the filter by text', () => {
     const field = page.getByRole('searchbox', { name: 'Title and content' });
     await field.fill('no');
     await field.press('Enter');
-    await expect(page).toHaveURL(/\?title_content=no$/);
+    await expect(page).toHaveURL(/\?text=no$/);
     // The list follows the typing after half a second, and that must not take the search away.
     await page.waitForTimeout(800);
-    await expect(page).toHaveURL(/\?title_content=no$/);
+    await expect(page).toHaveURL(/\?text=no$/);
+    // The hint about three letters would be wrong now.
+    await expect(page.getByText('From three letters on.')).toHaveCount(0);
     await field.press('Escape');
     await expect(page).toHaveURL(/\/documents$/);
     await expect(field).toHaveValue('');
@@ -76,8 +78,24 @@ test.describe('the filter by text', () => {
     await page.goto('documents?title_content=piano');
     await page.getByRole('button', { name: /^Search in:/ }).click();
     await page.getByRole('menuitemradio', { name: 'Title', exact: true }).click();
-    await expect(page).toHaveURL(/\?title__icontains=piano$/);
+    await expect(page).toHaveURL(/\?title_search=piano$/);
     await expect(page.getByRole('searchbox', { name: 'Title' })).toHaveValue('piano');
+  });
+
+  test('sends a query only with Enter', async ({ page }) => {
+    await page.goto('documents?text=piano');
+    await page.getByRole('button', { name: /^Search in:/ }).click();
+    await page.getByRole('menuitemradio', { name: 'Full text' }).click();
+    const field = page.getByRole('searchbox', { name: 'Full text' });
+    await expect(field).toHaveValue('piano');
+    // Until then, no filter is there, and nothing says that there is one.
+    await expect(page).toHaveURL(/\/documents$/);
+    await field.fill('piano tuning');
+    await page.waitForTimeout(800);
+    await expect(page).toHaveURL(/\/documents$/);
+    await field.press('Enter');
+    await expect(page).toHaveURL(/\?query=piano(\+|%20)tuning$/);
+    await expect(page.locator('[data-document]').first()).toContainText('Piano tuning');
   });
 
   test('finds serial numbers', async ({ page, request }) => {
@@ -224,6 +242,9 @@ test.describe('the other menus', () => {
 
 /** Each parameter that a filter of the bar reads, and what the bar says about it. */
 const addresses: [string, RegExp][] = [
+  ['text=piano', /^piano$/],
+  ['title_search=piano', /^piano$/],
+  ['query=piano', /^piano$/],
   ['title__icontains=piano', /^piano$/],
   ['title_content=piano', /^piano$/],
   ['mime_type=pdf', /^pdf$/],
@@ -248,10 +269,12 @@ const addresses: [string, RegExp][] = [
   ['storage_path__id__in=1', /By year/],
   ['storage_path__isnull=1', /No storage path/],
   ['owner__id__in=2', /Owner: \W*bert/],
-  ['owner__id__none=2', /Owner is not: \W*bert/],
+  ['owner__id__none=2', /Owner: not \W*bert/],
   ['owner__isnull=1', /No owner/],
   ['created__date__gte=2026-01-01', /Date from \W*Jan 1, 2026/],
   ['created__date__lte=2020-12-31', /Date until \W*Dec 31, 2020/],
+  ['created__month=1', /Date in \W*January\W* of any year/],
+  ['id__in=33,34', /ID\W*33, 34/],
 ];
 
 test('every parameter of an address is visible in the bar, and the list is the one of the API', async ({
@@ -304,7 +327,7 @@ test('a user sees no menu for what the rights hide, but every filter that works'
   await listIsReady(page);
   await expect(bar(page).getByRole('button', { name: /^Tags/ })).toBeVisible();
   await expect(bar(page).getByRole('button', { name: /^Document type/ })).toHaveCount(0);
-  await expect(bar(page)).toContainText('correspondent__id__in');
+  await expect(bar(page)).toContainText(/Correspondent\W*ID 3/);
 });
 
 test('a phone shows the menus in use, and the others on request', async ({ page }) => {

@@ -141,7 +141,7 @@ export function DocumentListPage() {
   const isFiltered = Object.keys(filters).length > 0;
   const warning = warningOf(data);
   const isWaiting = list.isPending || list.isPlaceholderData || isBeyond;
-  const unused = unusedFilters(address);
+  const { unknown, wrong } = unusedFilters(address);
   const pages = data ? Math.ceil(data.count / pageSize) : 0;
   const status = () => {
     if (isWaiting) return text('loading');
@@ -183,8 +183,11 @@ export function DocumentListPage() {
           hasFocus={!returned && hasMouse()}
         />
         {address.has('view') && <Message kind="info">{text('saved-view-planned')}</Message>}
-        {unused.length > 0 && (
-          <Message kind="info">{text('unknown-filters', { names: unused.join(', ') })}</Message>
+        {unknown.length > 0 && (
+          <Message kind="info">{text('unknown-filters', { names: unknown.join(', ') })}</Message>
+        )}
+        {wrong.length > 0 && (
+          <Message kind="info">{text('wrong-filters', { names: wrong.join(', ') })}</Message>
         )}
         {warning && (
           <Message

@@ -26,11 +26,6 @@
   grid-column: 1;
 }
 
-.line > :only-child,
-.line > :first-child:not(:has(+ .controls:not(:empty))) {
-  grid-column: 1 / -1;
-}
-
 .controls {
   display: flex;
   align-items: start;
@@ -40,6 +35,11 @@
 
 .controls:empty {
   display: none;
+}
+
+/* Without a control, the field takes the gap before it too. */
+.line:not(:has(> .controls:not(:empty))) {
+  column-gap: 0;
 }
 
 .help {

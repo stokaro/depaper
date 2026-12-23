@@ -305,6 +305,26 @@ test.describe('a document', () => {
     expect(changes).toEqual([{ tags: [999, 8] }]);
   });
 
+  test('keeps a tag with a long name inside of its column', async ({ page, request }) => {
+    const id = ownDocument(91);
+    const name = `Everything${'AboutTheGarden'.repeat(7)}`;
+    const { id: tag } = await (
+      await request.post('api/tags/', { data: { name: `${name} ${Math.random()}` } })
+    ).json();
+    await request.patch(`api/documents/${id}/`, { data: { tags: [tag] } });
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`documents/${id}/details`);
+      const entry = page.getByRole('grid', { name: 'Tags' }).getByRole('row', { name: /^Everything/ });
+      await expect(entry).toBeVisible();
+      const [form, place] = [await page.locator('form').boundingBox(), await entry.boundingBox()];
+      const end = (box: typeof form) => (box?.x ?? 0) + (box?.width ?? 0);
+      expect(end(place), `at ${width} pixels`).toBeLessThanOrEqual(end(form));
+      // The button is still in reach.
+      await entry.getByRole('button', { name: 'Remove' }).click({ trial: true });
+    }
+  });
+
   test('that does not exist says so', async ({ page }) => {
     await page.goto('documents/999999');
     await expect(page).toHaveURL(/\/paperless\/404$/);

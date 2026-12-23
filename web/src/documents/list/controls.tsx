@@ -194,7 +194,7 @@ const sizes = [10, 25, 50, 100] as const;
 /** The visible fields and the number of documents on a page. */
 export function DisplayMenu() {
   const { text } = useLanguage();
-  const [display, change] = useDisplay();
+  const [, change] = useDisplay();
   const { offered, visible } = useFields();
   const size = usePreference('documentListSize');
   const save = useSaveOnTheSide();
@@ -216,9 +216,7 @@ export function DisplayMenu() {
         onSelectionChange={(keys) => {
           const isVisible = (id: FieldId) => keys === 'all' || keys.has(id);
           const changed = offered.filter((id) => isVisible(id) !== visible.includes(id));
-          change({
-            fields: { ...display.fields, ...Object.fromEntries(changed.map((id) => [id, isVisible(id)])) },
-          });
+          change({ fields: Object.fromEntries(changed.map((id) => [id, isVisible(id)])) });
         }}
       >
         {offered.map((id) => (

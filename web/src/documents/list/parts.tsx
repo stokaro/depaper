@@ -166,12 +166,12 @@ export function DateDetails({ document }: { document: Document }) {
 export const Serial = ({ number }: { number: number }) => <span className={styles.serial}>{number}</span>;
 
 /** Everything about a document that is one short word or a number on a card. */
-export function Facts({ document, skip = [] }: { document: Document; skip?: FieldId[] }) {
+export function Facts({ document }: { document: Document }) {
   const { text } = useLanguage();
   const { user } = useMyself();
   const { visible } = useList();
   const dates = useDates();
-  const shows = (id: FieldId) => visible.includes(id) && !skip.includes(id);
+  const shows = (id: FieldId) => visible.includes(id);
   return (
     <div className={styles.facts}>
       {shows('created') && <DateDetails document={document} />}
@@ -222,12 +222,12 @@ export function Shared() {
   );
 }
 
-/** What can be done with a document without opening it. */
 /** Looks at the file without opening the document, with the words of the search marked. */
 export const Preview = ({ document }: { document: Document }) => (
   <PreviewControl document={document} words={useList().words} />
 );
 
+/** What can be done with a document without opening it. */
 export function CardActions({ document }: { document: Document }) {
   const { text } = useLanguage();
   const title = useTitle(document);

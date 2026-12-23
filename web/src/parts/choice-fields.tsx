@@ -238,7 +238,9 @@ export function TagsField({
             >
               {(tag) => (
                 <Tag className={styles.tag} textValue={tag.name} style={tagColors(tag.color)}>
-                  {tag.name}
+                  <span className={styles.tagName} dir="auto" title={tag.name}>
+                    {tag.name}
+                  </span>
                   {!isReadOnly && (
                     <Button slot="remove" aria-label={text('remove')}>
                       <CrossIcon />

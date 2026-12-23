@@ -39,7 +39,7 @@ export const fields = {
     right: 'view_documenttype',
     width: 'minmax(7rem, 1fr)',
   },
-  tag: { name: 'column-tags', right: 'view_tag', width: 'minmax(12rem, 2fr)' },
+  tag: { name: 'column-tags', right: 'view_tag', width: 'minmax(14rem, 2fr)' },
   asn: { name: 'column-serial', sort: 'archive_serial_number', width: 'max-content' },
   pagecount: { name: 'column-pages', sort: 'page_count', width: 'max-content' },
   storagepath: {
@@ -100,11 +100,18 @@ function current(key: string): Display {
   return display;
 }
 
+/** The form and the fields that are named here, and all others as they are. */
+const merged = (display: Display, changes: Partial<Display>): Display => ({
+  ...display,
+  ...changes,
+  fields: { ...display.fields, ...changes.fields },
+});
+
 function change(key: string, changes: Partial<Display>): void {
-  const next = { ...current(key), ...changes };
-  known.set(key, next);
+  known.set(key, merged(current(key), changes));
   try {
-    localStorage.setItem(key, JSON.stringify(next));
+    // Another tab can have stored something since this page was loaded. This tab changes only its own part.
+    localStorage.setItem(key, JSON.stringify(merged(readDisplay(localStorage.getItem(key)), changes)));
   } catch {}
   for (const listener of listeners) listener();
 }
