@@ -3,9 +3,10 @@
 use std::io::{Cursor, Read, Seek};
 use std::path::Path;
 
+use image::imageops::interpolate_bilinear;
 use image::metadata::Orientation;
 use image::{AnimationDecoder, DynamicImage, GrayImage, ImageDecoder, ImageError, ImageFormat};
-use image::{ImageReader, Limits, RgbImage};
+use image::{ImageBuffer, ImageReader, Limits, Pixel, RgbImage};
 use tiff::decoder::{Decoder, DecodingResult};
 use tiff::tags::{CompressionMethod, Tag};
 use tiff::{TiffError, TiffUnsupportedError};
@@ -391,22 +392,27 @@ fn frame(
 ) -> Frame {
     let image = on_paper(image);
     let set = rules.dpi.map(|dpi| (dpi, dpi));
-    let (x, y) = match rules.dpi_wins {
-        true => set.or(own),
-        false => own.or(set),
-    }
-    .unwrap_or_else(|| {
+    let without_own = set.unwrap_or_else(|| {
         let dpi = image.width() as f32 / PAGE_WIDTH;
         (dpi, dpi)
     });
+    let own = own.filter(|_| set.is_none() || !rules.dpi_wins);
+    let (mut x, mut y) = own.unwrap_or(without_own);
+    let mut size = (image.width(), image.height());
     // The pixels of a fax are higher than wide. A page has square ones.
-    let image = if is_square((x, y)) {
-        image
-    } else {
+    if !is_square((x, y)) {
         let side = |pixels: u32, dpi: f32| (pixels as f32 * x.max(y) / dpi).round() as u32;
-        let (width, height) = (side(image.width(), x), side(image.height(), y));
-        image.resize_exact(width, height, image::imageops::FilterType::Triangle)
-    };
+        let larger = (side(size.0, x), side(size.1, y));
+        // A mistake in these two numbers must not fill the memory.
+        if rules.check(larger.0, larger.1).is_ok() {
+            size = larger;
+        } else {
+            notes.push(format!(
+                "its resolution of {x} x {y} dpi is not used, because the picture would be too large"
+            ));
+            (x, y) = without_own;
+        }
+    }
     let dpi = x.max(y);
     if dpi < 70.0 {
         notes.push(format!(
@@ -414,8 +420,8 @@ fn frame(
         ));
     }
     let pixels = match image {
-        DynamicImage::ImageLuma8(image) => Pixels::Gray(image),
-        other => Pixels::Rgb(other.into_rgb8()),
+        DynamicImage::ImageLuma8(image) => Pixels::Gray(stretched(image, size)),
+        other => Pixels::Rgb(stretched(other.into_rgb8(), size)),
     };
     Frame {
         picture: Picture { pixels, dpi },
@@ -423,6 +429,27 @@ fn frame(
         jpeg: None,
         notes,
     }
+}
+
+/// Makes one side of a picture longer. The library can do this too, but it needs
+/// 16 bytes for each pixel meanwhile.
+fn stretched<P: Pixel<Subpixel = u8>>(
+    image: ImageBuffer<P, Vec<u8>>,
+    size: (u32, u32),
+) -> ImageBuffer<P, Vec<u8>> {
+    let old = image.dimensions();
+    if size == old {
+        return image;
+    }
+    // The middle of a new pixel, measured in old ones.
+    let place = |index: u32, old: u32, new: u32| {
+        let place = (index as f32 + 0.5) * (old as f32 / new as f32) - 0.5;
+        place.clamp(0.0, (old - 1) as f32)
+    };
+    ImageBuffer::from_fn(size.0, size.1, |x, y| {
+        let (x, y) = (place(x, old.0, size.0), place(y, old.1, size.1));
+        interpolate_bilinear(&image, x, y).expect("the place is in the picture")
+    })
 }
 
 fn is_square((x, y): (f32, f32)) -> bool {
@@ -828,6 +855,10 @@ mod tests {
                 with_entry(tiff(), Tag::PhotometricInterpretation, 8),
                 "CIELab",
             ),
+            (
+                with_entry(tiff(), Tag::SamplesPerPixel, 50_000),
+                "50000 values for each pixel",
+            ),
             (bmp, "JPEG compression"),
             (jpeg_with(|head| head[4] = 12), "a rare kind"),
             (jpeg_with(|head| head[1] = 0xc5), "a rare kind"),
@@ -867,6 +898,45 @@ mod tests {
                 matches!(error, Error::File(FileError::Damaged { .. })),
                 "{error}"
             );
+        }
+    }
+
+    #[test]
+    fn a_page_has_square_pixels_unless_it_would_be_too_large() {
+        let gray = GrayImage::from_fn(100, 60, |x, y| image::Luma([(x * y % 256) as u8]));
+        let page = |own, rules: &Rules| {
+            let image = DynamicImage::from(gray.clone());
+            let Frame { picture, notes, .. } = frame(image, Some(own), rules, Vec::new());
+            let Pixels::Gray(pixels) = picture.pixels else {
+                panic!("the picture has colors");
+            };
+            (pixels, picture.dpi, notes)
+        };
+        let rules = Rules {
+            pixels: Some(100_000),
+            ..RULES
+        };
+        for (own, size) in [((204.0, 98.0), (100, 125)), ((100.0, 300.0), (300, 60))] {
+            let (pixels, dpi, notes) = page(own, &rules);
+            assert_eq!(pixels.dimensions(), size);
+            assert_eq!((dpi, notes), (own.0.max(own.1), vec![]));
+            let filter = image::imageops::FilterType::Triangle;
+            let other = image::imageops::resize(&gray, size.0, size.1, filter);
+            let is_near = |(a, b): (&u8, &u8)| a.abs_diff(*b) <= 1;
+            assert!(pixels.iter().zip(other.iter()).all(is_near), "{own:?}");
+        }
+
+        let large = [(2.0, 2000.0), (2000.0, 2.0), (f32::MIN_POSITIVE, f32::MAX)];
+        for own in large {
+            let (pixels, dpi, notes) = page(own, &rules);
+            assert!(pixels == gray, "{own:?}");
+            assert_eq!(dpi, 100.0 / PAGE_WIDTH);
+            assert!(notes[0].contains("is not used"), "{notes:?}");
+            let set = Rules {
+                dpi: Some(150.0),
+                ..rules
+            };
+            assert_eq!(page(own, &set).1, 150.0);
         }
     }
 

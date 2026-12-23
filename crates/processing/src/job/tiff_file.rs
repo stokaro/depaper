@@ -34,6 +34,10 @@ const SHORT: usize = 3;
 const LONG: usize = 4;
 const LONG8: usize = 16;
 
+/// Four colors and some more, such as the transparency. A row of pixels has to
+/// fit into the memory.
+const MOST_SAMPLES: usize = 8;
+
 /// How the pixels of a frame are packed.
 #[derive(Clone, Copy, PartialEq)]
 enum Packing {
@@ -281,6 +285,11 @@ impl<'a> FrameFile<'a> {
         let is_fax = matches!(packing, Packing::Fax(_));
         let bits = first(Tag::BitsPerSample).unwrap_or(1);
         let samples = first(Tag::SamplesPerPixel).unwrap_or(1);
+        if samples > MOST_SAMPLES {
+            return Err(not_supported(format!(
+                "it has {samples} values for each pixel"
+            )));
+        }
         if is_fax && (bits, samples) != (1, 1) {
             return Err(not_supported("it is a fax with colors"));
         }
