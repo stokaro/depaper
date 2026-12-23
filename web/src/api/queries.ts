@@ -1,12 +1,21 @@
 import { keepPreviousData, queryOptions } from '@tanstack/react-query';
 import { api, body, type Name } from './client.ts';
 
+export type { Myself } from './client.ts';
+
 /** Largest page that the API allows. Lists of names are loaded at once. */
 const everything = 100_000;
 
 function byId<Item extends Name>(page: { results: Item[] }): Map<number, Item> {
   return new Map(page.results.map((item) => [item.id, item]));
 }
+
+/** Who the user is, what the user may do and what the user has chosen. */
+export const myselfQuery = queryOptions({
+  queryKey: ['ui-settings'],
+  queryFn: async ({ signal }) => body(await api.GET('/api/ui_settings/', { signal })),
+  staleTime: Number.POSITIVE_INFINITY,
+});
 
 export const documentsQuery = (ordering: string) =>
   queryOptions({

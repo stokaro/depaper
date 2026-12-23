@@ -32,6 +32,9 @@ export function Frame() {
         <nav aria-label={text('navigation')}>
           <ul className={styles.tabs}>
             <li>
+              <NavLink to="/dashboard">{text('dashboard')}</NavLink>
+            </li>
+            <li>
               <NavLink to="/documents">{text('documents')}</NavLink>
             </li>
           </ul>

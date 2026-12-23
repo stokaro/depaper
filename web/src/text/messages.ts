@@ -3,10 +3,13 @@
 export interface Messages {
   'skip-to-content': undefined;
   'navigation': undefined;
+  'dashboard': undefined;
   'documents': undefined;
   'page-title': { page: string | number };
   'loading': undefined;
   'back-to-documents': undefined;
+  'signed-in-as': { name: string | number };
+  'sign-out': undefined;
   'document-count': { count: number };
   'column-title': undefined;
   'column-correspondent': undefined;

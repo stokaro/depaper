@@ -1,5 +1,6 @@
 import { createBrowserRouter, redirect } from 'react-router';
 import { basePath } from './address.ts';
+import { DashboardPage } from './dashboard-page.tsx';
 import { DocumentListPage } from './documents/list-page.tsx';
 import { FailurePage } from './failure-page.tsx';
 import { Frame } from './frame.tsx';
@@ -17,7 +18,8 @@ export const createRouter = () =>
             // The frame stays when a page fails.
             errorElement: <FailurePage />,
             children: [
-              { index: true, loader: () => redirect('/documents') },
+              { index: true, loader: () => redirect('/dashboard') },
+              { path: 'dashboard', element: <DashboardPage /> },
               { path: 'documents', element: <DocumentListPage /> },
               { path: 'documents/:id', loader: ({ params }) => redirect(`/documents/${params.id}/details`) },
               {
