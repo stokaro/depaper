@@ -54,6 +54,29 @@ async fn the_server_prepares_the_media_folder() {
     assert_eq!(fs::read(originals.join("0000001.txt")).unwrap(), b"content");
 }
 
+on_every_system! {
+    async fn sessions_that_are_over_disappear(test: TestDatabase) {
+        let mut serve = program("serve", &test.settings);
+        serve
+            .env("PAPERLESS_ADMIN_USER", "admin")
+            .env("PAPERLESS_ADMIN_PASSWORD", random_password());
+        let mut server = Server::run(&mut serve);
+        server.wait_for("listening on ");
+        server.signal("-TERM");
+        assert!(server.wait_for_end().success());
+
+        for (key, expires_at) in [("a", 1), ("b", 2), ("c", 9_000_000_000_000_000_i64)] {
+            test.run_sql(&format!(
+                "INSERT INTO depaper_sessions (key_hash, user_id, created_at, expires_at)
+                 SELECT '{key}', id, 0, {expires_at} FROM depaper_users"
+            ))
+            .await;
+        }
+        let server = Server::start("serve", &test.settings);
+        assert_eq!(server.wait_for("removed the sessions that are over "), "count=2");
+    }
+}
+
 #[tokio::test]
 async fn a_missing_media_folder_stops_the_server() {
     let test = TestDatabase::create(System::Sqlite).await;

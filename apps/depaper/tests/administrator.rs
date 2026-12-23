@@ -280,7 +280,8 @@ async fn a_terminal_does_not_show_the_password() {
 #[tokio::test]
 async fn a_wrong_password_has_a_line_in_the_log() {
     let test = TestDatabase::create(System::Sqlite).await;
-    let server = Server::start("serve", &test.settings);
+    let mut serve = program("serve", &test.settings);
+    let server = Server::run(serve.env("PAPERLESS_ALLOWED_HOSTS", "localhost"));
     let address = server.wait_for("listening on ");
     let password = random_password();
     assert_eq!(status(&address, "anna", &password), "401");

@@ -1,6 +1,7 @@
 //! The one program of Depaper: the server and its maintenance commands.
 
 mod administrator;
+mod sessions;
 
 use std::io::IsTerminal;
 use std::pin::Pin;
@@ -12,6 +13,7 @@ use clap::{Parser, Subcommand};
 use depaper_config::{Listen, Loaded, Settings};
 use depaper_core::Archive;
 use depaper_database::{Database, Ptah};
+use depaper_http::WebFiles;
 use depaper_storage::{LOCK_LIMIT, MediaStore};
 use depaper_takeover::{Confirmed, Places};
 use tokio::net::TcpListener;
@@ -118,11 +120,14 @@ fn block_on<T>(future: impl Future<Output = anyhow::Result<T>>) -> anyhow::Resul
 }
 
 async fn run(command: &Command, settings: &Settings) -> anyhow::Result<()> {
-    match command {
+    let web = match command {
         Command::OldDatabase(decision) => return decide(decision, &places(settings)).await,
-        Command::Serve => _ = settings.secret_key()?,
-        Command::Migrate | Command::ManageSuperuser | Command::CreateSuperuser(_) => {}
-    }
+        Command::Serve => {
+            settings.secret_key()?;
+            web_files(settings)?
+        }
+        Command::Migrate | Command::ManageSuperuser | Command::CreateSuperuser(_) => None,
+    };
     let mut stop = stop_signal().context("cannot receive signals")?;
     // A stop is safe at every moment of the preparation: the next start
     // continues a migration that did not end.
@@ -148,12 +153,13 @@ async fn run(command: &Command, settings: &Settings) -> anyhow::Result<()> {
                 .await
                 .with_context(|| format!("cannot listen on {address} port {port}"))?;
             tracing::info!("listening on {}", listener.local_addr()?);
-            let settings = depaper_http::Settings {
-                proxy: settings.proxy.clone(),
-                sign_in: settings.sign_in.clone(),
-                time_zone: settings.time_zone.clone(),
-            };
+            let schedule = settings.sign_in.session_cleanup;
+            let zone = settings.time_zone.clone();
+            let cleaning = tokio::spawn(sessions::clean_up(archive.clone(), schedule, zone));
+            let mut settings = depaper_http::Settings::new(settings)?;
+            settings.web = web;
             depaper_http::serve(listener, archive, settings, stop).await?;
+            cleaning.abort();
         }
         Command::ManageSuperuser => {
             administrator::from_settings(&archive, &settings.administrator).await?;
@@ -175,6 +181,28 @@ async fn run(command: &Command, settings: &Settings) -> anyhow::Result<()> {
 async fn prepare(settings: &Settings) -> anyhow::Result<Database> {
     let ptah = Ptah::find(settings.ptah.clone()).await?;
     Ok(depaper_takeover::prepare(&places(settings), &ptah, VERSION).await?)
+}
+
+/// The built web interface: the folder of the setting, or the folder `web` next
+/// to the program.
+fn web_files(settings: &Settings) -> anyhow::Result<Option<WebFiles>> {
+    if let Some(folder) = &settings.web {
+        let files = WebFiles::open(folder);
+        let problem = || format!("DEPAPER_WEB_DIR is not a built web interface: {folder:?}");
+        return files.map(Some).with_context(problem);
+    }
+    let program = std::env::current_exe().context("cannot find the folder of the program")?;
+    let folder = program.with_file_name("web");
+    if !folder.exists() {
+        tracing::warn!(
+            "there is no web interface in {folder:?}, so browsers can only sign in; \
+             DEPAPER_WEB_DIR can name another folder"
+        );
+        return Ok(None);
+    }
+    let files = WebFiles::open(&folder);
+    let problem = || format!("{folder:?} is not a built web interface");
+    files.map(Some).with_context(problem)
 }
 
 fn places(settings: &Settings) -> Places {
