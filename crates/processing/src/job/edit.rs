@@ -75,12 +75,12 @@ pub fn write(
     let mut changed = HashMap::new();
     for page in pages.iter_mut().filter(|page| is_changed(page)) {
         let id = ids[page.index];
-        let entries = editor.page(document, page, id, wishes)?;
+        let entries = editor.page(document, page, id)?;
         let entries = match entries {
             Ok(entries) => entries,
             Err(reason) => {
                 page.draw(context, document, wishes, reason)?;
-                let entries = editor.page(document, page, id, wishes)?;
+                let entries = editor.page(document, page, id)?;
                 entries.map_err(Error::damaged)?
             }
         };
@@ -96,7 +96,6 @@ impl Editor<'_> {
         document: &Document<'_>,
         page: &Page,
         id: u32,
-        wishes: &Wishes<'_>,
     ) -> Result<Checked<Dictionary>> {
         let source = self.source;
         let Some(entries) = source.object(id).as_dictionary() else {
@@ -105,7 +104,7 @@ impl Editor<'_> {
         let mut entries = entries.clone();
         let upright = page.upright();
         let is_kept = page.picture.is_none();
-        let words = page.words(document, wishes.reading, is_kept, false)?;
+        let words = page.words(document, is_kept, false)?;
         let (content, mut resources) = match &page.picture {
             Some((_, picture)) => {
                 let image = add_image(&mut self.target, picture)?;
@@ -119,7 +118,7 @@ impl Editor<'_> {
                 let content = page_content(source, &entries);
                 let resources = inherited(source, id, "Resources").and_then(Object::as_dictionary);
                 let resources = resources.cloned().unwrap_or_default();
-                let is_replaced = wishes.reading == Reading::Redo && page.scan.is_some();
+                let is_replaced = page.reading == Reading::Redo && page.scan.is_some();
                 let edited = content.and_then(|content| {
                     if is_replaced {
                         self.without_hidden_text(&content, resources, false, 0)

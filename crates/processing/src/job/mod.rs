@@ -12,6 +12,7 @@ mod document;
 mod edit;
 mod encode;
 mod fonts;
+mod free_fonts;
 #[cfg(test)]
 mod fuzz;
 mod geometry;
@@ -184,7 +185,7 @@ fn work() -> Result<Answer> {
         end: Instant::now() + Duration::from_secs_f64(request.seconds),
     };
     let input = request.input.as_path();
-    let viewer = || Viewer::load(&request.programs.pdfium);
+    let viewer = || Viewer::load(&request.programs.pdfium, &request.programs.fonts);
     match request.task {
         Task::Facts => document::facts(&viewer()?, &context, input).map(Answer::Facts),
         Task::Convert {

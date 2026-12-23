@@ -49,6 +49,11 @@ fn check_all(output: Output, change: fn(&mut Settings)) {
     let all = convert_all(change);
     let mut files = Vec::new();
     for (name, processed) in &all {
+        // No free font has the letters of this page, see `fonts.rs`.
+        if *name == "named-georgian.pdf" {
+            assert!(processed.archive.is_none());
+            continue;
+        }
         let sample = sample(name);
         let archive = processed.archive.as_ref().expect(name).to_path_buf();
         assert_eq!(

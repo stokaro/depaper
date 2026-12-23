@@ -4,16 +4,17 @@ use super::check;
 use super::context::{Context, Wishes, in_parallel};
 use super::document::Document;
 use super::encode::{Encoded, Loss, encode};
+use super::fonts::with_private_codes;
 use super::geometry::{Frame, POINTS_PER_INCH, Word};
 use super::picture::Picture;
 use super::scan::{Scan, cleans_page};
 use super::source::says_what_colors_mean;
 use super::tesseract::Scanned;
-use super::viewer::Layer;
+use super::viewer::{Layer, Undrawn};
 use crate::error::{FileError, Result};
 use crate::report::PageReport;
 use crate::rules::Reading;
-use crate::settings::{Colors, Output};
+use crate::settings::{Colors, Mode, Output};
 
 pub const PICTURE_DPI: f32 = 300.0;
 /// Pictures for the recognition that are in memory at the same time.
@@ -26,9 +27,13 @@ pub struct Page {
     pub frame: Frame,
     /// The size of a unit in points. PDFium does not know it.
     pub unit: f32,
+    /// How this page gets its text. It can differ from the wish for the file.
+    pub reading: Reading,
     /// All text that the page had, also the invisible one.
     own_text: String,
     visible_text: String,
+    /// The letters that are missing in a picture of the page, once it is known.
+    undrawn: Option<Undrawn>,
     is_read: bool,
     pub scan: Option<Scan>,
     /// The resolution of a picture of this page.
@@ -48,7 +53,20 @@ impl Page {
         let texts = document.texts();
         let own_text = texts.text(index, frame, Layer::All)?;
         let visible_text = texts.text(index, frame, Layer::Visible)?;
-        let is_wanted = match wishes.reading {
+        let (sharpest, pixels) = document.shown.pictures(index)?;
+        let mut undrawn = None;
+        let mut reading = wishes.reading;
+        if reading == Reading::Force && !visible_text.trim().is_empty() {
+            let missing = undrawn_letters(document, index)?;
+            // Without a picture, all letters come from the file, so there is
+            // nothing to guess. The recognition would only read them worse.
+            let is_known = settings.mode == Mode::Auto && pixels == 0 && missing.unknown == 0;
+            if is_known || missing.known > 0 {
+                reading = Reading::Redo;
+            }
+            undrawn = Some(missing);
+        }
+        let is_wanted = match reading {
             Reading::Own => false,
             Reading::Missing => own_text.trim().is_empty(),
             Reading::Redo | Reading::Force => true,
@@ -57,7 +75,6 @@ impl Page {
         let mut warnings = Vec::new();
         let mut wanted = PICTURE_DPI;
         if visible_text.trim().is_empty() {
-            let (sharpest, pixels) = document.shown.pictures(index)?;
             wanted = sharpest.map_or(PICTURE_DPI, |dpi| (dpi / unit).clamp(200.0, 600.0));
             if let Some(limit) = settings.pixel_limit()
                 && is_read
@@ -76,8 +93,10 @@ impl Page {
             index,
             frame,
             unit,
+            reading,
             own_text,
             visible_text,
+            undrawn,
             is_read,
             scan: None,
             dpi: wanted.min(highest),
@@ -95,6 +114,23 @@ impl Page {
 
     pub fn turn(&self) -> i64 {
         self.scan.as_ref().map_or(0, |scan| scan.turn)
+    }
+
+    /// Why an archive file with this page would not show everything that the
+    /// original shows.
+    pub fn missing_letters(&self) -> Option<String> {
+        self.picture.as_ref()?;
+        let undrawn = self.undrawn.as_ref()?;
+        let count = undrawn.known + undrawn.unknown;
+        if count == 0 {
+            return None;
+        }
+        let fonts: Vec<_> = undrawn.fonts.iter().map(String::as_str).collect();
+        let fonts = fonts.join(", ");
+        Some(format!(
+            "{count} letters are missing in a picture of it, because the file does not contain \
+             {fonts} and no free font has these letters"
+        ))
     }
 
     fn pixels(&self) -> f32 {
@@ -131,8 +167,12 @@ impl Page {
         reason: String,
     ) -> Result<()> {
         let settings = wishes.settings;
+        if self.undrawn.is_none() {
+            // A normal PDF keeps its notes, and here they are a part of the page.
+            self.undrawn = Some(undrawn_letters(document, self.index)?);
+        }
         let picture = match &self.scan {
-            Some(scan) => scan.corrected(picture, settings, wishes.reading),
+            Some(scan) => scan.corrected(picture, settings, self.reading),
             None => picture,
         };
         let picture = if settings.colors == Colors::Gray && wishes.is_pdf_a() {
@@ -167,7 +207,6 @@ impl Page {
     pub fn words(
         &self,
         document: &Document<'_>,
-        reading: Reading,
         is_kept: bool,
         had_hidden_text: bool,
     ) -> Result<Vec<Word>> {
@@ -178,7 +217,7 @@ impl Page {
         {
             let words = scan.recognized.words().into_iter();
             let mut words: Vec<_> = words.map(|word| word.scaled(1.0 / self.unit)).collect();
-            if reading == Reading::Redo && !is_kept {
+            if self.reading == Reading::Redo && !is_kept {
                 words.extend(own(Layer::Visible)?);
             }
             return Ok(words);
@@ -207,18 +246,31 @@ impl Page {
     }
 
     /// The text of the page for the search.
-    pub fn text(&self, reading: Reading) -> String {
+    pub fn text(&self) -> String {
         match &self.scan {
             Some(scan) if scan.recognized.problem.is_none() => {
                 let found = scan.recognized.text();
                 let visible = self.visible_text.trim_end();
-                if reading != Reading::Redo || visible.is_empty() {
+                if self.reading != Reading::Redo || visible.is_empty() {
                     found
                 } else {
                     format!("{visible}\n{found}")
                 }
             }
             _ => self.own_text.clone(),
+        }
+    }
+
+    /// The report when there is no archive file after all.
+    pub fn report_of_text(self) -> PageReport {
+        let mut warnings = self.warnings;
+        let scan = self.scan.as_ref();
+        warnings.extend(scan.and_then(|scan| scan.recognized.problem.clone()));
+        PageReport {
+            number: self.index + 1,
+            is_recognized: scan.is_some(),
+            warnings,
+            ..PageReport::default()
         }
     }
 
@@ -232,14 +284,23 @@ impl Page {
             is_recognized: scan.is_some(),
             turned: self.scan.as_ref().map_or(0, |scan| scan.turn),
             leveled: self.scan.as_ref().and_then(|scan| scan.tilt),
-            is_cleaned: is_picture
-                && scan.is_some()
-                && cleans_page(wishes.settings, wishes.reading),
+            is_cleaned: is_picture && scan.is_some() && cleans_page(wishes.settings, self.reading),
             picture: self.picture.map(|(reason, _)| reason),
             losses: self.losses,
             warnings,
         }
     }
+}
+
+/// What a picture of the page does not show.
+fn undrawn_letters(document: &Document<'_>, page: usize) -> Result<Undrawn> {
+    let mut undrawn = document.texts().undrawn(page)?;
+    if let Some((file, pages)) = document.structure() {
+        for font in with_private_codes(file, pages[page]) {
+            undrawn.distrust(&font);
+        }
+    }
+    Ok(undrawn)
 }
 
 /// Reads the pages that need it. PDFium draws one page at a time, and the
@@ -251,7 +312,6 @@ pub fn recognize(
     wishes: &Wishes<'_>,
 ) -> Result<()> {
     let settings = wishes.settings;
-    let reading = wishes.reading;
     let languages = settings.languages.joined();
     let mut waiting: Vec<_> = pages.iter_mut().filter(|page| page.is_read).collect();
     let mut waiting = &mut waiting[..];
@@ -269,7 +329,7 @@ pub fn recognize(
         for page in group.iter() {
             let picture = page.render(document, true)?;
             // The visible text is known, so nobody needs to guess it.
-            let visible = match reading {
+            let visible = match page.reading {
                 Reading::Redo => document
                     .texts()
                     .words(page.index, page.frame, Layer::Visible)?,
@@ -286,19 +346,19 @@ pub fn recognize(
             } else {
                 Some(picture.clone().without_areas(areas.into_iter()))
             };
-            drawn.push((page.index, picture, seen));
+            drawn.push((page.index, page.reading, picture, seen));
         }
-        let scans = in_parallel(&drawn, |_, (page, picture, seen)| {
+        let scans = in_parallel(&drawn, |_, (page, reading, picture, seen)| {
             let paper = Scanned {
                 context,
                 languages: &languages,
                 page: *page,
                 dpi: picture.dpi,
             };
-            Scan::read(seen.as_ref().unwrap_or(picture), &paper, settings, reading)
+            Scan::read(seen.as_ref().unwrap_or(picture), &paper, settings, *reading)
         })?;
-        for ((page, scan), (_, picture, _)) in group.iter_mut().zip(scans).zip(drawn) {
-            let reason = scan.redraw(settings, reading);
+        for ((page, scan), (_, _, picture, _)) in group.iter_mut().zip(scans).zip(drawn) {
+            let reason = scan.redraw(settings, page.reading);
             page.scan = Some(scan);
             if let Some(reason) = reason.filter(|_| wishes.archive) {
                 let picture = if wishes.is_pdf_a() {

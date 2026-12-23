@@ -3,10 +3,12 @@
 //! PDFium is C++ and reads files from strangers. It is loaded only here, in a
 //! child process with limits that lives for one document.
 
-use std::path::Path;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 
 use pdfium_render::prelude::*;
 
+use super::free_fonts::{FreeFonts, Replacement};
 use super::geometry::{Frame, POINTS_PER_INCH, Word};
 use super::order::{self, Letter};
 use super::picture::Picture;
@@ -18,9 +20,40 @@ use crate::rules::{Facts, Protection};
 pub const MOST_PIXELS: f32 = 36e6;
 const LONGEST_SIDE: f32 = 32_000.0;
 
-pub struct Viewer(Pdfium);
+pub struct Viewer {
+    library: Pdfium,
+    free: FreeFonts,
+}
 
-pub struct OpenFile<'a>(PdfDocument<'a>);
+pub struct OpenFile<'a> {
+    document: PdfDocument<'a>,
+    free: &'a FreeFonts,
+}
+
+/// The visible letters of a page that PDFium does not draw. Their font is not
+/// in the file, and no replacement has them.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Undrawn {
+    /// The file says which letters these are.
+    pub known: usize,
+    /// The file gives only numbers, which had a meaning in the missing font.
+    pub unknown: usize,
+    /// The names in the PDF.
+    pub fonts: BTreeSet<String>,
+    /// The fonts with replacements, and how many letters these seem to have.
+    replaced: BTreeMap<String, usize>,
+}
+
+impl Undrawn {
+    /// The codes of this font choose letters only in the font itself, so the
+    /// letters of the replacement are other ones.
+    pub fn distrust(&mut self, font: &str) {
+        if let Some(count) = self.replaced.remove(font) {
+            self.known += count;
+            self.fonts.insert(own_name(font));
+        }
+    }
+}
 
 /// Why PDFium did not open a file.
 #[derive(Debug, PartialEq, Eq)]
@@ -40,7 +73,8 @@ pub enum Layer {
 }
 
 impl Viewer {
-    pub fn load(library: &Path) -> Result<Self> {
+    /// `fonts` are the folders with the free fonts.
+    pub fn load(library: &Path, fonts: &[PathBuf]) -> Result<Self> {
         let library = Pdfium::bind_to_library(library).map_err(|error| {
             // The message is the error of the system inside a Rust structure.
             let error = error.to_string();
@@ -50,12 +84,16 @@ impl Viewer {
                 reason: crate::child::plain(reason),
             })
         })?;
-        Ok(Self(Pdfium::new(library)))
+        let free = FreeFonts::find(fonts);
+        let mut library = Pdfium::new(library);
+        library.set_custom_font_provider(Box::new(free.clone()));
+        Ok(Self { library, free })
     }
 
     pub fn open(&self, file: &Path) -> std::result::Result<OpenFile<'_>, NotOpened> {
-        match self.0.load_pdf_from_file(file, None) {
-            Ok(document) if !document.pages().is_empty() => Ok(OpenFile(document)),
+        let free = &self.free;
+        match self.library.load_pdf_from_file(file, None) {
+            Ok(document) if !document.pages().is_empty() => Ok(OpenFile { document, free }),
             Err(PdfiumError::PdfiumLibraryInternalError(
                 PdfiumInternalError::PasswordError | PdfiumInternalError::SecurityError,
             )) => Err(NotOpened::NeedsPassword),
@@ -73,27 +111,27 @@ fn page_error(_: PdfiumError) -> Error {
 
 impl OpenFile<'_> {
     pub fn page_count(&self) -> usize {
-        usize::try_from(self.0.pages().len()).unwrap_or(0)
+        usize::try_from(self.document.pages().len()).unwrap_or(0)
     }
 
     fn page(&self, page: usize) -> Result<PdfPage<'_>> {
         let index = PdfPageIndex::try_from(page).map_err(|_| Error::damaged("too many pages"))?;
-        self.0.pages().get(index).map_err(page_error)
+        self.document.pages().get(index).map_err(page_error)
     }
 
     /// Everything but the text of the pages.
     pub fn facts(&self) -> Facts {
         // An empty field for a signature is not a signature.
         let is_signed = self
-            .0
+            .document
             .signatures()
             .iter()
             .any(|signature| !signature.bytes().is_empty());
-        let revision = self.0.permissions().security_handler_revision();
+        let revision = self.document.permissions().security_handler_revision();
         let is_open = matches!(revision, Ok(PdfSecurityHandlerRevision::Unprotected));
         Facts {
             pages: Vec::new(),
-            is_tagged: self.0.catalog().is_tagged(),
+            is_tagged: self.document.catalog().is_tagged(),
             is_signed,
             protection: if is_open {
                 Protection::None
@@ -106,7 +144,7 @@ impl OpenFile<'_> {
     /// Whether something stands above the pages that has a text, such as the
     /// values of a form.
     pub fn has_drawn_annotations(&self) -> bool {
-        let pages = self.0.pages();
+        let pages = self.document.pages();
         pages.iter().any(|page| {
             let mut annotations = page.annotations().iter();
             annotations.any(|annotation| {
@@ -200,6 +238,53 @@ impl OpenFile<'_> {
         pixels.truncate(count * 3);
         Picture::from_rgb(width, height, dpi, pixels)
             .ok_or_else(|| Error::answer("PDFium", "a picture has the wrong size"))
+    }
+
+    /// Looks for letters that are missing when this page is drawn.
+    ///
+    /// The picture alone cannot tell it: a letter in white, below a picture or
+    /// outside of the frame of its field leaves no ink either, and a box in
+    /// place of a letter does.
+    pub fn undrawn(&self, page: usize) -> Result<Undrawn> {
+        let page = self.page(page)?;
+        let text = page.text().map_err(page_error)?;
+        let mut undrawn = Undrawn::default();
+        let mut replacements: Vec<(String, Replacement<'_>)> = Vec::new();
+        for letter in text.chars().iter() {
+            let unicode = letter.unicode_char().unwrap_or('\u{0}');
+            if letter.is_generated().unwrap_or(true) || is_empty(unicode) {
+                continue;
+            }
+            let Ok(object) = letter.text_object() else {
+                continue;
+            };
+            let font = object.font();
+            if object.render_mode() == PdfPageTextRenderMode::Invisible
+                || font.is_embedded().unwrap_or(true)
+            {
+                continue;
+            }
+            let name = font.name();
+            let known = replacements.iter().position(|(known, _)| *known == name);
+            let place = known.unwrap_or_else(|| {
+                let data = font.data().unwrap_or_default();
+                let replacement = Replacement::new(name.clone(), data, self.free);
+                replacements.push((name.clone(), replacement));
+                replacements.len() - 1
+            });
+            // The binding gives the opposite of what PDFium says.
+            let has_meaning = letter.has_unicode_map_error().unwrap_or(true);
+            if !has_meaning {
+                undrawn.unknown += 1;
+            } else if !replacements[place].1.has(unicode) {
+                undrawn.known += 1;
+            } else {
+                *undrawn.replaced.entry(name).or_default() += 1;
+                continue;
+            }
+            undrawn.fonts.insert(own_name(&name));
+        }
+        Ok(undrawn)
     }
 
     /// The resolution of the sharpest picture on the page, and the number of
@@ -315,6 +400,25 @@ impl OpenFile<'_> {
         lines.push(order::words(&line));
         Ok(lines)
     }
+}
+
+/// The name of a font for messages, without the mark for a part of a font.
+fn own_name(font: &str) -> String {
+    let name = font.split_once('+').filter(|(mark, _)| mark.len() == 6);
+    crate::child::plain(name.map_or(font, |(_, name)| name))
+}
+
+/// Letters that no font shows.
+fn is_empty(letter: char) -> bool {
+    letter.is_whitespace()
+        || matches!(
+            letter,
+            '\u{ad}'
+                | '\u{200b}'..='\u{200f}'
+                | '\u{202a}'..='\u{202e}'
+                | '\u{2060}'..='\u{206f}'
+                | '\u{feff}'
+        )
 }
 
 impl Layer {

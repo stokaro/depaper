@@ -36,6 +36,8 @@ pub struct Converted {
     /// The text of each page.
     pub pages: Vec<String>,
     pub report: Report,
+    /// An archive file was wanted, and it shows everything.
+    pub has_archive: bool,
 }
 
 /// Reads a PDF, and writes the archive file to `output` if it is wanted.
@@ -86,25 +88,39 @@ fn convert(
             .warnings
             .push(format!("the file was repaired: {first}{more}"));
     }
-    if wishes.archive {
-        loop {
-            if wishes.is_pdf_a() {
-                pdf_a(context, document, &mut pages, output, wishes, &mut report)?;
-            } else {
-                edit::write(context, document, input, &mut pages, output, wishes)?;
-            }
-            if pages_are_right(viewer, context, document, &mut pages, output, wishes)? {
-                break;
-            }
+    let mut has_archive = wishes.archive;
+    let mut is_right = !wishes.archive;
+    while !is_right {
+        if wishes.is_pdf_a() {
+            pdf_a(context, document, &mut pages, output, wishes, &mut report)?;
+        } else {
+            edit::write(context, document, input, &mut pages, output, wishes)?;
+        }
+        is_right = pages_are_right(viewer, context, document, &mut pages, output, wishes)?;
+        // The archive file would show less than the original.
+        if pages.iter().any(|page| page.missing_letters().is_some()) {
+            has_archive = false;
+            break;
         }
     }
-    let reading = wishes.reading;
+    let texts = pages.iter().map(Page::text).collect();
+    if has_archive == wishes.archive {
+        report.pages = pages.into_iter().map(|page| page.report(wishes)).collect();
+    } else {
+        report.losses.clear();
+        for page in pages {
+            let missing = page.missing_letters();
+            report.warnings.extend(missing.map(|missing| {
+                let number = page.index + 1;
+                format!("there is no archive file, because of page {number}: {missing}")
+            }));
+            report.pages.push(page.report_of_text());
+        }
+    }
     Ok(Converted {
-        pages: pages.iter().map(|page| page.text(reading)).collect(),
-        report: Report {
-            pages: pages.into_iter().map(|page| page.report(wishes)).collect(),
-            ..report
-        },
+        pages: texts,
+        report,
+        has_archive,
     })
 }
 
@@ -127,7 +143,7 @@ fn pages_are_right(
         if page.picture.is_some() {
             continue;
         }
-        let is_replaced = page.scan.is_some() && wishes.reading == Reading::Redo;
+        let is_replaced = page.scan.is_some() && page.reading == Reading::Redo;
         let pair = Pair {
             before: &document.shown,
             after: &made,
@@ -170,7 +186,6 @@ fn pdf_a(
     let mut archive = Archive::new(output, settings.output, scales)?;
     let mut keeper = Keeper::new(flat, settings.output);
     let goals = Goals::new(whole, whole_pages);
-    let reading = wishes.reading;
     for page in pages.iter_mut() {
         let index = page.index;
         if settings.colors == Colors::Gray && page.picture.is_none() {
@@ -185,7 +200,7 @@ fn pdf_a(
             }
         }
         let had_hidden_text = kept.as_ref().is_some_and(|kept| kept.had_hidden_text);
-        let words = page.words(document, reading, kept.is_some(), had_hidden_text)?;
+        let words = page.words(document, kept.is_some(), had_hidden_text)?;
         let words = words.into_iter().map(|word| word.scaled(page.unit));
         let words: Vec<_> = words.collect();
         let media = document.media(index)?;
@@ -261,6 +276,7 @@ pub fn pictures(
     let mut converted = Converted {
         pages: Vec::new(),
         report: Report::default(),
+        has_archive: wishes.archive,
     };
     let indexes: Vec<_> = (0..count).collect();
     for group in indexes.chunks(settings.pages_at_once.max(1)) {

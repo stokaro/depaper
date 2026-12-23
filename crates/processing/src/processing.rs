@@ -69,7 +69,8 @@ pub struct Processed {
     /// The number of pages of a PDF. Pictures and texts have none, and nobody
     /// can count the pages of a PDF that needs a password.
     pub page_count: Option<usize>,
-    /// The archive file, always a PDF. The caller moves it to its place. A file
+    /// The archive file, always a PDF. There can be none although the settings
+    /// ask for it: then the report has the reason. The caller moves it to its place. A file
     /// that nobody moves is removed.
     pub archive: Option<TempPath>,
     /// For the log. It contains no text of the document.
@@ -261,10 +262,14 @@ impl Processing {
             .gate
             .enter(at_once, stop)
             .map_err(|_| Error::Canceled)?;
-        let has_archive = matches!(task, Task::Convert { archive: true, .. });
         let folder = self.folder()?;
         let answer = self.work(file, folder.path(), task, at_once as u64, stop)?;
-        let Answer::Converted(Converted { pages, report }) = answer else {
+        let Answer::Converted(Converted {
+            pages,
+            report,
+            has_archive,
+        }) = answer
+        else {
             return Err(unexpected());
         };
         let archive = if has_archive {

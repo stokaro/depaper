@@ -16,7 +16,7 @@ This writes all documents into the folder, and `facts.json` with the expected fa
 - A new document needs a reason: a case that no other document covers.
 - Large files are made when they are needed and are not committed.
 
-The names tell the group: `text-`, `scan-`, `page`, `photo-` and `picture-` are usual documents. `odd-` has PDFs that are allowed but rare, where a converter easily changes a page without saying so. `producer-` has files of real programs.
+The names tell the group: `text-`, `scan-`, `page`, `photo-` and `picture-` are usual documents. `odd-` has PDFs that are allowed but rare, where a converter easily changes a page without saying so. `named-` has PDFs that name their fonts and do not contain them. `producer-` has files of real programs.
 
 ## Files that are not made by code
 

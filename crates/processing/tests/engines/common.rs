@@ -111,7 +111,7 @@ fn code(language: Language) -> &'static str {
         Language::Heb => "heb",
         Language::Jpn => "jpn",
         // The other ones are not installed for the tests.
-        Language::Eng | Language::Ita | Language::Spa | Language::Rus => "eng",
+        _ => "eng",
     }
 }
 

@@ -1,6 +1,7 @@
 //! PDF files with real text, with scans, and with both.
 
 mod links;
+mod named;
 mod odd;
 mod tagged;
 
@@ -22,6 +23,7 @@ use crate::raster::Picture;
 use crate::sheet::{Run, Sheet, Typeface, Word, width_of};
 
 pub(crate) use self::links::Information;
+pub(crate) use self::named::Naming;
 pub(crate) use self::tagged::Photo;
 
 const TYPEFACES: [Typeface; 2] = [Typeface::Sans, Typeface::Serif];
@@ -57,6 +59,8 @@ struct Parts {
     crop: Option<Rect>,
     rotation: i32,
     pictures: Vec<(&'static str, Ref)>,
+    /// Fonts that are not in the file.
+    named: Vec<(&'static str, Ref)>,
     transparency: Option<Ref>,
     annotations: Vec<Ref>,
     /// The length of a unit in points.
@@ -387,6 +391,12 @@ impl File {
     }
 
     fn draw(&mut self, content: &mut Content, sheet: &Sheet, style: Style) {
+        self.draw_bars(content, sheet, style);
+        self.draw_text(content, sheet, style);
+    }
+
+    /// Leaves the color for the text behind.
+    fn draw_bars(&self, content: &mut Content, sheet: &Sheet, style: Style) {
         match style {
             Style::Cmyk => content.set_fill_cmyk(0.9, 0.3, 0.0, 0.2),
             _ => content.set_fill_rgb(0.1, 0.35, 0.4),
@@ -399,7 +409,6 @@ impl File {
             Style::Cmyk => content.set_fill_cmyk(0.0, 0.0, 0.0, 1.0),
             _ => content.set_fill_gray(0.0),
         };
-        self.draw_text(content, sheet, style);
     }
 
     fn draw_text(&mut self, content: &mut Content, sheet: &Sheet, style: Style) {
@@ -450,6 +459,9 @@ impl File {
         fonts.pair(Name(b"Serif"), self.embedded[1].id);
         fonts.pair(Name(b"BaseSans"), self.base_fonts[0]);
         fonts.pair(Name(b"BaseSerif"), self.base_fonts[1]);
+        for (name, font) in parts.named {
+            fonts.pair(Name(name.as_bytes()), font);
+        }
         fonts.finish();
         if !parts.pictures.is_empty() {
             let mut pictures = resources.x_objects();

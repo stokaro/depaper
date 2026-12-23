@@ -317,6 +317,73 @@ impl Encoding {
     }
 }
 
+/// The names of the fonts on a page whose codes have a meaning only in their
+/// own file. If this file is missing or damaged, nobody knows how the letters
+/// look, and a viewer draws other ones.
+pub fn with_private_codes(file: &PdfFile, page: u32) -> HashSet<String> {
+    let mut names = HashSet::new();
+    let mut seen = HashSet::new();
+    let resources = super::source::inherited(file, page, "Resources");
+    let mut waiting: Vec<_> = resources
+        .and_then(Object::as_dictionary)
+        .into_iter()
+        .collect();
+    while let Some(resources) = waiting.pop() {
+        for (_, font) in file
+            .dictionary(resources, "Font")
+            .iter()
+            .flat_map(|fonts| fonts.iter())
+        {
+            let Some(font) = file.resolve(font).as_dictionary() else {
+                continue;
+            };
+            let name = file.entry(font, "BaseFont").and_then(Object::as_name);
+            if has_private_codes(file, font) {
+                let name = name.unwrap_or_default();
+                names.insert(String::from_utf8_lossy(name).into_owned());
+            }
+        }
+        for (_, form) in file
+            .dictionary(resources, "XObject")
+            .iter()
+            .flat_map(|forms| forms.iter())
+        {
+            let is_new = form.as_reference().is_some_and(|id| seen.insert(id));
+            if let Some(form) = file.stream(form).filter(|_| is_new) {
+                waiting.extend(file.dictionary(form.dictionary, "Resources"));
+            }
+        }
+    }
+    names
+}
+
+fn has_private_codes(file: &PdfFile, font: &Dictionary) -> bool {
+    match file.entry(font, "Subtype").and_then(Object::as_name) {
+        Some(b"Type0") => child(file, font).is_some_and(|child| {
+            let system = file.dictionary(child, "CIDSystemInfo");
+            let list = system.and_then(|system| file.entry(system, "Ordering")?.as_text());
+            let is_public = [&b"Japan1"[..], b"GB1", b"CNS1", b"Korea1", b"KR"]
+                .iter()
+                .any(|known| list == Some(known));
+            let map = child.get("CIDToGIDMap").and_then(|map| file.stream(map));
+            !is_public && map.is_some()
+        }),
+        Some(b"Type1" | b"MMType1") => {
+            let encoding = file.dictionary(font, "Encoding");
+            let names = encoding.and_then(|encoding| differences(file, encoding));
+            let is_number = |name: &str| {
+                let digits = name.strip_prefix("uni").or(name.strip_prefix('u'));
+                digits.is_some_and(|digits| u32::from_str_radix(digits, 16).is_ok())
+            };
+            let is_public = |name: &String| {
+                name == ".notdef" || listed_letter(name).is_some() || is_number(name)
+            };
+            names.is_some_and(|names| !names.values().all(is_public))
+        }
+        _ => false,
+    }
+}
+
 /// Groups of a code and the names for it and the next codes.
 pub fn differences(file: &PdfFile, encoding: &Dictionary) -> Option<BTreeMap<u8, String>> {
     let mut result = BTreeMap::new();

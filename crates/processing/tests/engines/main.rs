@@ -6,6 +6,7 @@ mod archive;
 mod common;
 mod corpus;
 mod files;
+mod fonts;
 mod hostile;
 mod limits;
 mod pictures;

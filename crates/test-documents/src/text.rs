@@ -7,14 +7,18 @@ use serde::Serialize;
 #[serde(rename_all = "lowercase")]
 pub enum Language {
     Ara,
+    Ces,
     #[serde(rename = "chi_sim")]
     ChiSim,
     Eng,
     Deu,
+    Ell,
     Fra,
     Heb,
     Ita,
     Jpn,
+    Kat,
+    Pol,
     Spa,
     Rus,
 }
@@ -27,13 +31,18 @@ pub(crate) struct Letter {
 
 pub(crate) fn letter(language: Language) -> &'static Letter {
     match language {
-        Language::Ara | Language::ChiSim | Language::Heb | Language::Jpn => {
-            panic!("only a file of another program has text in this language")
-        }
+        Language::Ara
+        | Language::Ces
+        | Language::ChiSim
+        | Language::Heb
+        | Language::Jpn
+        | Language::Kat => panic!("there is no letter in this language"),
         Language::Eng => &ENGLISH,
         Language::Deu => &GERMAN,
+        Language::Ell => &GREEK,
         Language::Fra => &FRENCH,
         Language::Ita => &ITALIAN,
+        Language::Pol => &POLISH,
         Language::Spa => &SPANISH,
         Language::Rus => &RUSSIAN,
     }
@@ -136,5 +145,31 @@ const RUSSIAN: Letter = Letter {
          друг на друга. Дома накройте их чистым полотенцем и оставьте остывать на столе.",
         "Стоимость заказа составляет 1840 рублей. Номер вашей квитанции 627. Если планы изменятся, \
          позвоните нам до четверга. С уважением, Елисей Калачов.",
+    ],
+};
+
+const POLISH: Letter = Letter {
+    sender: "Zakład Szewski Żurawinka",
+    subject: "Naprawa butów, zlecenie z 4 lutego 2025",
+    paragraphs: &[
+        "Szanowna Pani Gęślińska, pani buty są już gotowe. Wymieniliśmy obie podeszwy, zszyliśmy pękniętą \
+         cholewkę i wyczyściliśmy skórę. Łączna kwota do zapłaty wynosi 146,50 złotych.",
+        "Buty można odebrać od środy do piątku między dziewiątą a siedemnastą. Prosimy zabrać ze sobą \
+         kwit z numerem 3381. Jeśli źle się czują państwo w drodze, możemy wysłać paczkę pocztą.",
+        "Radzimy smarować skórę raz w miesiącu i suszyć buty z dala od ognia. Dziękujemy za zaufanie. \
+         Z poważaniem, Świętosława Żołędziowa.",
+    ],
+};
+
+const GREEK: Letter = Letter {
+    sender: "Ξυλουργείο Η Καρυδιά",
+    subject: "Παραγγελία για ένα τραπέζι, 7 Ιουλίου 2025",
+    paragraphs: &[
+        "Αγαπητή κυρία Θαλασσινού, το τραπέζι σας είναι έτοιμο. Το ξύλο είναι καρυδιά, έχει μήκος δύο \
+         μέτρα και χωράει οκτώ καρέκλες. Βάλαμε και το μικρό συρτάρι που ζητήσατε.",
+        "Θα το φέρουμε την Πέμπτη ανάμεσα στις εννέα και στις έντεκα το πρωί. Παρακαλούμε να είναι ανοιχτή \
+         η πόρτα του κήπου, γιατί το τραπέζι δεν χωράει στη σκάλα.",
+        "Το υπόλοιπο ποσό είναι 415 ευρώ. Ο αριθμός της παραγγελίας είναι 2094. Με εκτίμηση, Ψυχογιός \
+         Φλωρινιώτης.",
     ],
 };

@@ -19,6 +19,13 @@ pub struct Programs {
     pub pdfium: PathBuf,
     /// The folder with the languages of Tesseract, if it is not the usual one.
     pub language_data: Option<PathBuf>,
+    /// The folders with the free fonts that stand in for the fonts which a PDF
+    /// names and does not contain. [`docs/decisions/document-engines.md`][1]
+    /// has the list. A folder that does not exist is no error: then letters
+    /// are missing on such pages, and the result says so.
+    ///
+    /// [1]: https://github.com/stokaro/depaper/blob/main/docs/decisions/document-engines.md
+    pub fonts: Vec<PathBuf>,
 }
 
 impl Programs {
@@ -49,9 +56,24 @@ impl Programs {
                 None => search(&own, &library),
             },
             language_data: path("TESSDATA_PREFIX").map(absolute),
+            fonts: font_folders(),
             own,
         }
     }
+}
+
+fn font_folders() -> Vec<PathBuf> {
+    if cfg!(target_os = "macos") {
+        let own = env::home_dir().map(|home| home.join("Library/Fonts"));
+        return own.into_iter().chain(["/Library/Fonts".into()]).collect();
+    }
+    let folders = [
+        "/usr/share/fonts",
+        // The package of Debian puts the font for Korean only here.
+        "/usr/share/fonts-droid-fallback",
+        "/usr/local/share/fonts",
+    ];
+    folders.map(PathBuf::from).into()
 }
 
 fn search(own: &Path, name: &str) -> PathBuf {

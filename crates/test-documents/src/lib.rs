@@ -28,10 +28,12 @@ use crate::images::{
     bmp, boat, deep_png, fax_tiff, gif, jpeg_on_its_side, jpeg_with_profile, palette_png, png,
     tiff, transparent_png, webp,
 };
-use crate::pdf::{Compression, File, Information, Photo, Style, words_of_value};
+use crate::pdf::{Compression, File, Information, Naming, Photo, Style, words_of_value};
 use crate::raster::{Picture, Random};
 use crate::sheet::{A4, Run, Sheet, Typeface};
-use crate::text::Language::{Ara, ChiSim, Deu, Eng, Fra, Heb, Ita, Jpn, Rus, Spa};
+use crate::text::Language::{
+    Ara, Ces, ChiSim, Deu, Ell, Eng, Fra, Heb, Ita, Jpn, Kat, Pol, Rus, Spa,
+};
 
 pub use crate::sheet::Word;
 pub use crate::text::Language;
@@ -138,6 +140,12 @@ const RECIPES: &[Recipe] = &[
     recipe("text-tagged.pdf", PDF, text_tagged, "A tagged page with the constructs of Microsoft Word. The word Łódź changes the font in its middle."),
     recipe("text-50-letters.pdf", PDF, text_50_letters, "One line. The text of the file has 50 characters."),
     recipe("text-51-letters.pdf", PDF, text_51_letters, "One line. The text of the file has 51 characters."),
+    recipe("named-cyrillic.pdf", PDF, named_cyrillic, "Arial and Times New Roman by name, not embedded: a page with a list of the letters, a page without one, and the same page with embedded fonts."),
+    recipe("named-polish.pdf", PDF, named_polish, "Helvetica and Times by name, with the names of Polish letters, and the same page with embedded fonts."),
+    recipe("named-greek.pdf", PDF, named_greek, "Helvetica and Times by name, with the names of Greek letters, and the same page with embedded fonts."),
+    recipe("named-czech-short.pdf", PDF, named_czech_short, "One line of Czech in Helvetica, not embedded. The text of the file has fewer than 50 characters."),
+    recipe("named-japanese.pdf", PDF, named_japanese, "MS Mincho by name, with codes from a public list. Each line is one word."),
+    recipe("named-georgian.pdf", PDF, named_georgian, "A line of Georgian in Sylfaen, not embedded, over a scan in English. No free font of Depaper has these letters."),
     recipe("form.pdf", PDF, form, "A form with filled fields. The values are only in the fields."),
     recipe("mixed.pdf", PDF, mixed, "One page of text, then two scans."),
     recipe("scan-gray.pdf", PDF, scan_gray, "A clean scan, 300 dpi, gray, JPEG."),
@@ -370,6 +378,95 @@ fn text_50_letters() -> (Vec<Page>, Vec<u8>) {
 
 fn text_51_letters() -> (Vec<Page>, Vec<u8>) {
     one_line("The ferry to Hollow Garden leaves at seven in June.")
+}
+
+/// The last page shows the same with embedded fonts, so a test can compare.
+fn named(language: Language, namings: &[Naming]) -> (Vec<Page>, Vec<u8>) {
+    let sheet = letter(language);
+    let mut file = File::new("Letters");
+    let mut pages = Vec::new();
+    for naming in namings {
+        file.named_page(&sheet, *naming);
+        pages.push(page(&sheet, PageKind::Text, Some(language)));
+    }
+    file.text_page(&sheet, Style::Embedded);
+    pages.push(page(&sheet, PageKind::Text, Some(language)));
+    (pages, file.finish())
+}
+
+fn named_cyrillic() -> (Vec<Page>, Vec<u8>) {
+    named(Rus, &[Naming::TrueType, Naming::Symbolic])
+}
+
+fn named_polish() -> (Vec<Page>, Vec<u8>) {
+    named(Pol, &[Naming::Type1])
+}
+
+fn named_greek() -> (Vec<Page>, Vec<u8>) {
+    named(Ell, &[Naming::Type1])
+}
+
+fn named_czech_short() -> (Vec<Page>, Vec<u8>) {
+    let sheet = lines(&["Příloha č. 7, částka za běžné zboží"]);
+    let mut file = File::new("Attachment");
+    file.named_page(&sheet, Naming::Type1);
+    (vec![page(&sheet, PageKind::Text, Some(Ces))], file.finish())
+}
+
+/// The facts of a page whose letters all have the same width, in thousandths
+/// of the size of the font.
+fn page_of_equal_letters(sheet: &Sheet, language: Language, width: f32) -> Page {
+    let mut facts = page(sheet, PageKind::Text, Some(language));
+    let places = sheet.runs.iter().flat_map(|run| {
+        let mut left = run.left;
+        run.text.split(' ').map(move |word| {
+            let start = left;
+            let letter = run.size * width / 1000.0;
+            left += letter * (word.chars().count() + 1) as f32;
+            (start, left - letter)
+        })
+    });
+    for (word, (left, right)) in facts.words.iter_mut().zip(places) {
+        (word.left, word.right) = (left, right);
+    }
+    facts
+}
+
+fn named_japanese() -> (Vec<Page>, Vec<u8>) {
+    let sheet = lines(&[
+        "修理のお知らせ",
+        "時計の修理が終わりました。",
+        "料金は八千円です。",
+        "金曜日までに店へ来てください。",
+        "受付は二階にあります。",
+        "ご利用ありがとうございます。",
+    ]);
+    let mut file = File::new("Repair");
+    file.japanese_page(&sheet);
+    let facts = page_of_equal_letters(&sheet, Jpn, 1000.0);
+    (vec![facts], file.finish())
+}
+
+fn named_georgian() -> (Vec<Page>, Vec<u8>) {
+    const TOP: f32 = 140.0;
+    let sheet = lines(&["მიღებულია ხუთშაბათს"]);
+    let mut scanned = Sheet::blank((A4.0, 160.0));
+    for (index, line) in [
+        "We return the two lamps that you lent us in spring.",
+        "One shade has a scratch, and we pay 18.40 for it.",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let baseline = 40.0 + 24.0 * index as f32;
+        scanned.add(Typeface::Serif, 14.0, 60.0, baseline, line);
+    }
+    let mut file = File::new("Lamps");
+    file.georgian_page(&sheet, &Picture::of(&scanned, 300).scanned(), TOP);
+    let mut facts = page_of_equal_letters(&sheet, Kat, 500.0);
+    facts.kind = PageKind::Both;
+    facts.words.extend(scanned.lowered(TOP).words());
+    (vec![facts], file.finish())
 }
 
 fn form() -> (Vec<Page>, Vec<u8>) {
