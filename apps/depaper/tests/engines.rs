@@ -15,7 +15,9 @@ use std::process::Command;
 use std::sync::{Arc, LazyLock, Mutex};
 
 use common::{TestDatabase, random_password};
-use depaper_core::{Actor, Document, ImportValues};
+use depaper_core::{
+    Actor, Document, ImportValues, Language, SearchIndex, SearchOrder, SearchText, Within,
+};
 use depaper_database::System;
 use depaper_processing::{ArchiveFiles, Languages};
 use depaper_test_documents::create;
@@ -164,6 +166,56 @@ async fn each_kind_of_file_gets_its_text_and_its_files() {
     assert_eq!(importer.files("data"), [""; 0]);
     assert_eq!(importer.files("scratch"), [""; 0]);
     working.stop().await;
+}
+
+/// What the engines read must be what a user writes, also in a script that runs
+/// from right to left.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_search_finds_an_imported_file_by_its_words() {
+    let mut importer = importer().await;
+    let index = importer.path("search");
+    let index = SearchIndex::new(
+        index,
+        Some(Language::English),
+        depaper_config::TimeZone::UTC,
+    );
+    importer.test.archive = importer.test.archive.clone().with_search(index);
+    let archive = importer.test.archive.clone();
+    let keeper = tokio::spawn(async move { archive.keep_search_index().await });
+    let working = importer.start().await;
+    // The text recognition can read a word of the scan wrongly.
+    for (name, most_missing) in [("producer-chrome-arabic.pdf", 0), ("scan-gray.pdf", 4)] {
+        let facts = create(name).unwrap();
+        let document = import_document(&importer, &working, name, &facts.content).await;
+        let words = facts.pages.iter().flat_map(|page| &page.words);
+        let words = words.map(|word| word.text.trim_matches(|sign: char| !sign.is_alphanumeric()));
+        let words: Vec<_> = words.filter(|word| !word.is_empty()).collect();
+        let mut missing = Vec::new();
+        for word in &words {
+            let part = (word.to_string(), Within::TitleAndContent);
+            for (words, query) in [(Some(part), None), (None, Some(word.to_string()))] {
+                let search = SearchText { words, query };
+                if !found(&importer, &search).await.contains(&document.id) {
+                    missing.push(search);
+                }
+            }
+        }
+        assert!(
+            words.len() > 20 && missing.len() <= most_missing,
+            "{name}: {missing:?}"
+        );
+    }
+    working.stop().await;
+    keeper.abort();
+}
+
+async fn found(importer: &Importer, search: &SearchText) -> Vec<i64> {
+    let (system, archive) = (Actor::system(), &importer.test.archive);
+    let result = archive.search(&system, search).await.unwrap();
+    assert_eq!(result.warning, None);
+    let all = common::everything::<Document>();
+    let list = archive.list_found(&system, &result, SearchOrder::BestFirst, all);
+    list.await.unwrap().all_ids.unwrap()
 }
 
 #[tokio::test(flavor = "multi_thread")]
