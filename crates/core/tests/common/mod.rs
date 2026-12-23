@@ -88,10 +88,8 @@ impl Test {
 
     pub async fn change<T: Object>(&self, id: i64, input: T::Input) -> Found<T> {
         let object = self.archive.open::<T>(&self.system, id).await.unwrap();
-        object
-            .save(input, SharingInput::default(), false)
-            .await
-            .unwrap()
+        let saved = object.save(input, SharingInput::default(), false).await;
+        saved.unwrap().expect("the system may see everything")
     }
 
     pub async fn document_type(&self, name: &str, sharing: SharingInput) -> i64 {

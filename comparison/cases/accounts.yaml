@@ -80,6 +80,23 @@
     - {request: GET /api/groups/, as: manager}
     - {request: "DELETE /api/users/{user.helper}/", as: manager}
     - DELETE /api/users/{user.manager}/
+- case: change without the permission to view
+  version: 10
+  steps:
+    - request: POST /api/users/
+      json: {username: changer, password: "{password.changer}", user_permissions: [change_documenttype, change_user]}
+      name: user.changer
+    - {request: POST /api/token/, as: nobody, json: {username: changer, password: "{password.changer}"}, name: {token.changer: token}}
+    - {request: POST /api/document_types/, json: {name: Unseen, owner: null}, name: document_type.unseen}
+    - {request: "GET /api/document_types/{document_type.unseen}/", as: changer}
+    - {request: "PATCH /api/document_types/{document_type.unseen}/?full_perms=true", as: changer, json: {match: new}, only: [id, name, permissions]}
+    - {request: "PUT /api/document_types/{document_type.unseen}/", as: changer, json: {name: Unseen}, only: [id, name, permissions]}
+    - {request: "GET /api/users/{user.changer}/", as: changer}
+    - {request: "PATCH /api/users/{user.changer}/", as: changer, json: {first_name: Changed}, only: [id, username]}
+    - {request: "GET /api/document_types/{document_type.unseen}/", only: [name, match]}
+    - {request: "GET /api/users/{user.changer}/", only: [first_name]}
+    - DELETE /api/document_types/{document_type.unseen}/
+    - DELETE /api/users/{user.changer}/
 - case: objects of a user who is deleted
   version: 10
   steps:

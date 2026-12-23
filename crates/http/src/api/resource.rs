@@ -129,7 +129,7 @@ async fn create<T: Resource>(
 async fn update<T: Resource>(
     call: Call,
     body: Body<ResourceInput<T>>,
-) -> Result<Json<Shown<T>>, Failure> {
+) -> Result<Json<Changed<T>>, Failure> {
     let id = call.request.id()?;
     let archive = &call.request.state.archive;
     let opened = archive.open::<T>(&call.actor, id).await?;
@@ -140,7 +140,11 @@ async fn update<T: Resource>(
     }
     let with_grants = call.request.query.is_on("full_perms");
     let found = opened.save(input.input, input.sharing, with_grants).await?;
-    Shown::new(found, &call).map(Json)
+    let changed = match found {
+        Some(found) => Changed::Shown(Shown::new(found, &call)?),
+        None => Changed::Hidden { id },
+    };
+    Ok(Json(changed))
 }
 
 async fn destroy<T: Resource>(call: Call) -> Result<Deleted, Failure> {
@@ -352,6 +356,37 @@ impl<T: Resource> JsonSchema for Shown<T> {
             }
         }
         object_schema(schema)
+    }
+}
+
+/// The answer to a change. A user who may change an object but not see it learns
+/// only that the change happened.
+#[derive(Serialize)]
+#[serde(untagged, bound = "")]
+enum Changed<T: Resource> {
+    Shown(Shown<T>),
+    Hidden { id: i64 },
+}
+
+impl<T: Resource> JsonSchema for Changed<T> {
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> Cow<'static, str> {
+        format!("Changed{}", T::Json::schema_name()).into()
+    }
+
+    fn json_schema(schemas: &mut SchemaGenerator) -> Schema {
+        let shown = schemas.subschema_for::<Shown<T>>().to_value();
+        let hidden = json!({
+            "type": "object",
+            "description": "For a user without the permission to view these objects",
+            "required": ["id"],
+            "properties": { "id": { "type": "integer" } },
+            "additionalProperties": false,
+        });
+        object_schema(json!({ "anyOf": [shown, hidden] }))
     }
 }
 

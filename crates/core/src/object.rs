@@ -440,13 +440,14 @@ impl<T: Object> Opened<'_, T> {
     }
 
     /// Writes the change. The object can be different from `current` now, so
-    /// all checks happen again.
+    /// all checks happen again. The result is nothing for an actor who may
+    /// change these objects but not see them.
     pub async fn save(
         self,
         mut input: T::Input,
         sharing: SharingInput,
         with_grants: bool,
-    ) -> Result<Found<T>, Error> {
+    ) -> Result<Option<Found<T>>, Error> {
         T::prepare(self.archive, Some(&self.old.object), &mut input).await?;
         repeated(|| self.try_to_save(input.clone(), &sharing, with_grants)).await
     }
@@ -456,7 +457,7 @@ impl<T: Object> Opened<'_, T> {
         input: T::Input,
         sharing: &SharingInput,
         with_grants: bool,
-    ) -> Result<Found<T>, Error> {
+    ) -> Result<Option<Found<T>>, Error> {
         let (actor, id) = (self.actor, self.old.object.id());
         let mut transaction = self.archive.database().begin().await?;
         lock::<T>(&mut transaction, id).await?;
@@ -491,7 +492,12 @@ impl<T: Object> Opened<'_, T> {
         if let (Some(kind), Some(grants)) = (T::KIND.place().grants, &sharing.grants) {
             sharing::write(&mut transaction, kind, id, grants).await?;
         }
-        let found = one(&mut transaction, actor, id, existing::<T>(), with_grants).await?;
+        // Somebody who gave the object away still gets it, as an answer to the
+        // own change.
+        let found = match actor.may(Right::To(Action::View, T::KIND)) {
+            true => Some(one(&mut transaction, actor, id, existing::<T>(), with_grants).await?),
+            false => None,
+        };
         transaction.commit().await?;
         Ok(found)
     }

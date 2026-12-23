@@ -24,6 +24,7 @@ The rules are in `crates/core`, and it knows nothing about HTTP. `crates/http` t
 - Pages with links, `page_size`, `ordering`, and the filters that you name.
 - JSON, forms and forms in several parts. All wrong fields come in one answer. Unknown and read-only fields are ignored.
 - `PATCH` changes only the fields that it has. `PUT` needs the required fields and removes a missing owner. Other missing fields keep their value.
+- The answer to a change is the object. A user who may change these objects but not view them gets only `id`.
 - `HEAD`, `OPTIONS` with a description of the fields, and the schema at `/api/schema/`.
 
 ## Steps

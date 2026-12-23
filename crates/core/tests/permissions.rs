@@ -260,6 +260,11 @@ on_every_system! {
                 let opened = archive.open::<DocumentType>(&actor, id).await;
                 assert_eq!(is_forbidden(&opened), missing == Action::Change);
             }
+            if missing != Action::Change {
+                let opened = archive.open::<DocumentType>(&actor, id).await.unwrap();
+                let saved = opened.save(Default::default(), Default::default(), true).await;
+                assert_eq!(saved.unwrap().is_some(), view);
+            }
             let created = archive
                 .create::<DocumentType>(&actor, named(&format!("new {code}")), Default::default())
                 .await;
@@ -296,7 +301,7 @@ on_every_system! {
             let opened = test.archive.open::<DocumentType>(&actor, id).await.unwrap();
             let sharing = SharingInput { owner: None, grants: Some(grants) };
             let saved = opened.save(Default::default(), sharing, true).await;
-            saved.map(|found| found.sharing.unwrap().grants.unwrap())
+            saved.map(|found| found.unwrap().sharing.unwrap().grants.unwrap())
         };
 
         let to_view = GrantsInput { view: all_of(&holders(&[one], &[group])), ..Default::default() };
@@ -361,7 +366,8 @@ on_every_system! {
         let found = test.archive.get::<DocumentType>(&as_bert, id, false).await.unwrap();
         assert_eq!(found.object.label.name, "Invoice");
         // The same owner is no change.
-        assert_eq!(give(&as_bert, Some(anna)).await.unwrap().object.label.name, "Bill");
+        let same = give(&as_bert, Some(anna)).await.unwrap().unwrap();
+        assert_eq!(same.object.label.name, "Bill");
         let Err(Error::Invalid(_)) = give(&as_anna, Some(999)).await else {
             panic!("an unknown owner was accepted");
         };

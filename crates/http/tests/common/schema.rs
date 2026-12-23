@@ -60,6 +60,16 @@ fn check(root: &Value, schema: &Value, value: &Value) -> Result<(), String> {
         let target = root.pointer(reference.trim_start_matches('#')).unwrap();
         return check(root, target, value);
     }
+    if let Some(kinds) = schema["anyOf"].as_array() {
+        let mut problems = Vec::new();
+        for kind in kinds {
+            match check(root, kind, value) {
+                Ok(()) => return Ok(()),
+                Err(problem) => problems.push(problem),
+            }
+        }
+        return Err(problems.join(", or "));
+    }
     if value.is_null() && schema["nullable"] == true {
         return Ok(());
     }

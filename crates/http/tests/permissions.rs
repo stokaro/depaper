@@ -64,6 +64,39 @@ async fn each_method_needs_its_permission() {
 }
 
 #[tokio::test]
+async fn a_change_shows_nothing_without_the_permission_to_view() {
+    let server = server().await;
+    let owner = server.user("owner", &ALL).await;
+    let rights = ["change_documenttype", "change_user"];
+    let user = server.user("changer", &rights).await;
+    let secret = json!({
+        "name": "Secret",
+        "owner": null,
+        "set_permissions": grants(&[owner.id], &[]),
+    });
+    let object = owner.create(TYPES, secret).await;
+    let of_type = path(&object);
+    let of_user = format!("/api/users/{}/", user.id);
+    for (path, id, content) in [
+        (&of_type, &object["id"], json!({ "match": "new" })),
+        (&of_user, &json!(user.id), json!({ "first_name": "New" })),
+    ] {
+        user.get(path).await.refused(403);
+        for path in [path.clone(), format!("{path}?full_perms=true")] {
+            for content in [&json!({}), &content] {
+                let answer = user.send("PATCH", &path, content.clone()).await;
+                assert_eq!(answer.ok(), &json!({ "id": id }));
+            }
+        }
+    }
+    let answer = user.send("PUT", &of_type, json!({ "name": "Other" })).await;
+    assert_eq!(answer.ok(), &json!({ "id": object["id"] }));
+    let changed = owner.get(&of_type).await;
+    assert_eq!(changed.ok()["name"], "Other");
+    assert_eq!(changed.json["match"], "new");
+}
+
+#[tokio::test]
 async fn a_hidden_object_is_like_a_missing_one() {
     let server = server().await;
     let anna = server.user("anna", &ALL).await;

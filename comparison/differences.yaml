@@ -20,6 +20,21 @@
   depaper: application/json
   issue: 25
   reason: An error of the API is always JSON.
+- case: accounts/change without the permission to view
+  field: body.name
+  reference: Unseen
+  issue: 26
+  reason: Somebody who may change these objects but not see them gets only the ID in the answer to a change.
+- case: accounts/change without the permission to view
+  field: body.permissions
+  reference: {view: {users: [], groups: []}, change: {users: [], groups: []}}
+  issue: 26
+  reason: Somebody who may change these objects but not see them gets only the ID in the answer to a change.
+- case: accounts/change without the permission to view
+  field: body.username
+  reference: changer
+  issue: 26
+  reason: Somebody who may change these objects but not see them gets only the ID in the answer to a change.
 - case: "common/description: GET /api/schema/view/"
   field: body
   reference: <page>
