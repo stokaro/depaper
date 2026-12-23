@@ -30,6 +30,7 @@ pub(crate) struct Notices {
     refused: Limit<&'static str>,
     unknown_proxies: Addresses,
     listed_visitors: Addresses,
+    second_proxies: Addresses,
 }
 
 /// The addresses that have a line already.
@@ -54,6 +55,7 @@ impl Notices {
             refused: Limit::new(LINES),
             unknown_proxies: Addresses::default(),
             listed_visitors: Addresses::default(),
+            second_proxies: Addresses::default(),
         }
     }
 
@@ -91,6 +93,24 @@ impl Notices {
         ))
     }
 
+    /// An entry of the list explains one more address, so the one that it sends
+    /// counts. This is wrong if the address belongs to a visitor, or to a
+    /// gateway that hides the visitors.
+    pub fn second_proxy(&self, address: IpAddr) {
+        if let Some(line) = self.second_proxy_line(address) {
+            tracing::warn!("{line}");
+        }
+    }
+
+    fn second_proxy_line(&self, address: IpAddr) -> Option<String> {
+        let end = self.second_proxies.add(address)?;
+        Some(format!(
+            "Depaper takes `{address}` for a second proxy and believes the address that it \
+             sends; if you have only one, set PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT=1, and \
+             otherwise set it to the number of your proxies{end}"
+        ))
+    }
+
     /// `seen` is the value of the header, if the request has one.
     pub fn refused_host(&self, header: &str, seen: Option<&HeaderValue>) {
         if self.refused.count("host").is_ok() {
@@ -113,26 +133,32 @@ fn refused_host(header: &str, seen: Option<&HeaderValue>) -> String {
     format!(
         "refused a request with {} in the header {header}; if this is a name of this server, add \
          it to PAPERLESS_ALLOWED_HOSTS",
-        quoted(seen)
+        quoted(seen.as_bytes())
     )
 }
 
 fn refused_origin(origin: &HeaderValue, own: Option<&str>) -> String {
     format!(
-        "refused a change from a page of {}, because Depaper sees its own address as {:?}; if \
+        "refused a change from a page of {}, because Depaper sees its own address as {}; if \
          both are this server, set PAPERLESS_URL to the public address, or check \
          PAPERLESS_PROXY_SSL_HEADER",
-        quoted(origin),
-        own.unwrap_or_default()
+        quoted(origin.as_bytes()),
+        quoted(own.unwrap_or_default().as_bytes())
     )
 }
 
-/// Escapes line breaks and everything else that a terminal does not show as it
-/// is.
-fn quoted(value: &HeaderValue) -> String {
-    let text = String::from_utf8_lossy(value.as_bytes());
+/// The start of a value from a request.
+fn quoted(value: &[u8]) -> String {
+    let text = String::from_utf8_lossy(value);
     let start: String = text.chars().take(LONGEST).collect();
-    format!("{start:?}")
+    escaped(&start)
+}
+
+/// Escapes line breaks and everything else that a terminal does not show as it
+/// is. The backtick becomes `_`, because a filter such as fail2ban finds a
+/// failed sign-in by its backticks, and blocks the address between them.
+pub(crate) fn escaped(text: &str) -> String {
+    format!("{:?}", text.replace('`', "_"))
 }
 
 #[cfg(test)]
@@ -166,24 +192,31 @@ mod tests {
         assert_eq!(known, MOST_ADDRESSES);
         assert_eq!(line("10.0.0.3"), None);
 
-        // The other kind of line has its own limit.
-        let listed = || notices.listed_visitor_line("172.18.0.1".parse().unwrap());
-        assert!(listed().unwrap().contains("takes `172.18.0.1` for"));
+        // The other kinds of lines have their own limits.
+        let address = "172.18.0.1".parse().unwrap();
+        let listed = || notices.listed_visitor_line(address);
+        assert!(listed().unwrap().contains("takes `172.18.0.1` for the"));
         assert_eq!(listed(), None);
+        let second = || notices.second_proxy_line(address);
+        assert!(
+            second()
+                .unwrap()
+                .contains("takes `172.18.0.1` for a second")
+        );
+        assert_eq!(second(), None);
     }
 
     #[test]
     fn a_text_of_a_visitor_stays_in_its_line() {
-        let quotes = |bytes: &[u8]| quoted(&HeaderValue::from_bytes(bytes).unwrap());
-        assert_eq!(quotes(b"evil.test"), r#""evil.test""#);
-        assert_eq!(quotes(b"a\" b"), r#""a\" b""#);
+        assert_eq!(quoted(b"evil.test"), r#""evil.test""#);
+        assert_eq!(quoted(b"a\" `b`\n"), r#""a\" _b_\n""#);
         // The line breaks of Unicode, a command for the terminal, a change of
         // the direction, and no text at all.
         let strange = "a\u{85}\u{2028}\u{9b}31m\u{202e}\t";
         let expected = r#""a\u{85}\u{2028}\u{9b}31m\u{202e}\t""#;
-        assert_eq!(quotes(strange.as_bytes()), expected);
-        assert_eq!(quotes(b"\xff"), "\"\u{fffd}\"");
-        assert_eq!(quotes(&[b'x'; 5000]).len(), LONGEST + 2);
+        assert_eq!(quoted(strange.as_bytes()), expected);
+        assert_eq!(quoted(b"\xff"), "\"\u{fffd}\"");
+        assert_eq!(quoted(&[b'x'; 5000]).len(), LONGEST + 2);
     }
 
     #[test]

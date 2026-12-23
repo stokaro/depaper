@@ -228,14 +228,20 @@ impl Addresses {
             place.map(|place| entries.swap_remove(place)).is_some()
         };
         is_next_proxy(proxy);
-        let mut chain = forwarded.iter().rev();
-        let visitor = chain.find(|address| !address.is_some_and(&mut is_next_proxy));
-        // Without one, the request comes from the last proxy itself.
-        let address = visitor.or(forwarded.first()).copied().flatten();
-        if let Some(address) = address.filter(|address| self.is_proxy(*address)) {
+        let chain: Vec<_> = forwarded.iter().rev().copied().collect();
+        let place = chain
+            .iter()
+            .position(|address| !address.is_some_and(&mut is_next_proxy))
+            // Without one, the request comes from the last proxy itself.
+            .unwrap_or(chain.len().saturating_sub(1));
+        let address = chain.get(place).copied().flatten()?;
+        for proxy in chain[..place].iter().flatten() {
+            self.notices.second_proxy(*proxy);
+        }
+        if self.is_proxy(address) {
             self.notices.listed_visitor(address);
         }
-        address
+        Some(address)
     }
 
     /// Reads the headers that the settings name, whoever sends them. The list

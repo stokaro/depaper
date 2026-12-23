@@ -49,7 +49,7 @@ The address of the client:
 - Each proxy adds the address that it sees at the right end. Depaper reads from there, skips the addresses of your proxies and takes the next one. So an entry that a visitor adds has no effect, and the list can have more addresses than you have proxies, for example the IPv4 and the IPv6 address of the same one.
 - Each entry of the list explains one proxy, also a network. The proxy that connects to Depaper uses the first one. So with `172.20.0.0/16` alone, the last address of the header is the client, also if it is in this network. This matters because Docker can show visitors with the address of its gateway.
 - For two proxies in one network, name both addresses or set `PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT=2`. Otherwise the outer one counts as the client, and all visitors behind it count as one. The log names its address once.
-- With a network and more entries that fit, a visitor in the network can look like a second proxy and choose the address that Depaper sees. The start has a warning about such a list. Name the single addresses of your proxies, or set the number.
+- The other way around, a visitor can look like a second proxy and choose the address that Depaper sees. This happens when a second entry fits the address of the visitor. Examples are a network next to other entries, and the address of the Docker gateway next to the one of the proxy, as in `172.20.0.5,172.20.0.1`. Name the gateway only if your proxy runs outside of Docker and connects through it, and then without a second address. Or set the number of your proxies, which is right in every case. The start has a warning about a network next to other entries, and the log names each address once that counts as a second proxy.
 - With `PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT`, Depaper takes the address at this place from the right end, whatever it is.
 - The header in `PAPERLESS_ALLAUTH_TRUSTED_CLIENT_IP_HEADER` follows the same list. Without a list, its address is only in the log, and the limits use the address of the connection.
 
@@ -57,7 +57,7 @@ The host, the port and the protocol:
 
 - They count as soon as their setting is on, whoever sends them. The list of the proxies has no part in it, as in v3.6.3.
 - The host from `X-Forwarded-Host` must be an allowed one, like the one in `Host`.
-- Somebody who writes these headers changes only the answer to the own request. The answers do not stay in a cache on the way, and nothing from these headers is stored or sent to other people.
+- Somebody who writes these headers changes only the answer to the own request. No answer stays in a cache on the way, except for files that are the same for everybody, such as the scripts and the logo. Nothing from these headers is stored or sent to other people.
 
 Do not open the port of Depaper to visitors when a proxy stands in front of it.
 
@@ -144,4 +144,4 @@ example.com {
 | Links to the next page of a list in the API start with `http://` | `PAPERLESS_PROXY_SSL_HEADER` is missing, or the proxy does not send the header. |
 | All failed attempts in the log have the address of the proxy | The proxy is not in `PAPERLESS_TRUSTED_PROXIES`, or it sends no `X-Forwarded-For`. In the first case the log says once for each address that its header has no effect. |
 
-The log has at most 20 lines in a minute for refused hosts and 20 for refused pages, and after a start it names at most 100 unknown addresses and 100 listed ones that count as a client. So a program that sends many wrong requests does not fill the disk.
+The log has at most 20 lines in a minute for refused hosts and 20 for refused pages, and after a start it names at most 100 unknown addresses, 100 listed ones that count as a client and 100 that count as a second proxy. So a program that sends many wrong requests does not fill the disk.

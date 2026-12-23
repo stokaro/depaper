@@ -114,7 +114,7 @@
   field: headers.cache-control
   depaper: private, no-store
   issue: 28
-  reason: No browser and no proxy keeps an answer of the API or a page with private data. Otherwise the way back after the sign-out would show it again.
+  reason: No browser and no proxy keeps an answer, except for files. Otherwise the way back after the sign-out would show private data again, and a cache could give one visitor the answer for another.
 - case: auth/*
   field: headers.set-cookie
   reference: messages; HttpOnly; Path=/; SameSite=Lax | csrftoken; Expires; Max-Age=31449600; Path=/; SameSite=Lax | sessionid; Expires; HttpOnly; Max-Age=1814400; Path=/; SameSite=Lax

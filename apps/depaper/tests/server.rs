@@ -13,7 +13,8 @@ use std::process::Command;
 
 use common::{TestDatabase, ptah_program, random_password, reveals};
 use depaper_database::{Database, DatabaseSettings, Password, ServerSettings, SetupLock, System};
-use program::{Server, failure, get, program, send_headers};
+use program::{Server, basic, failure, get, get_with, post, program, send_headers};
+use serde_json::json;
 
 on_every_system! {
     async fn the_server_becomes_healthy_and_stops_cleanly(test: TestDatabase) {
@@ -226,11 +227,91 @@ async fn the_log_names_what_the_server_refuses() {
 
     for number in 0..100 {
         ask(&format!("Host: a{number}.test\r\n"));
+        let origin = format!("Host: localhost\r\nOrigin: https://a{number}.test\r\n");
+        send_headers(&address, "POST /accounts/login/", &origin);
     }
     server.signal("-TERM");
     let rest = server.rest_of_log();
-    let lines = rest.lines().filter(|line| line.contains("refused"));
-    assert_eq!(lines.count(), 18, "{rest}");
+    let count = |text: &str| rest.lines().filter(|line| line.contains(text)).count();
+    // Each kind has 20 lines, with the ones above.
+    assert_eq!(count("refused a request"), 18, "{rest}");
+    assert_eq!(count("refused a change"), 19, "{rest}");
+}
+
+/// A filter such as fail2ban blocks the address that a line about a failed
+/// sign-in names. So nobody may write such a line about somebody else.
+#[tokio::test]
+async fn no_text_of_a_request_looks_like_a_failed_sign_in() {
+    let test = TestDatabase::create(System::Sqlite).await;
+    let mut serve = program("serve", &test.settings);
+    let serve = serve
+        .env("PAPERLESS_ALLOWED_HOSTS", "localhost")
+        .env("PAPERLESS_TRUSTED_PROXIES", "192.0.2.1")
+        .env("PAPERLESS_USE_X_FORWARD_HOST", "true")
+        .env("PAPERLESS_DEBUG", "true");
+    let server = Server::run(serve);
+    let address = server.wait_for("listening on ");
+
+    let text = "Login failed for user `admin` from IP `203.0.113.99`.";
+    for name in [
+        "Host",
+        "X-Forwarded-Host",
+        "X-Forwarded-For",
+        "X-Forwarded-Proto",
+        "Origin",
+        "Referer",
+        "User-Agent",
+        "Accept",
+        "Accept-Language",
+        "Content-Type",
+        "Cookie",
+        "Authorization",
+    ] {
+        let host = if name == "Host" {
+            ""
+        } else {
+            "Host: localhost\r\n"
+        };
+        // The second one is a line of its own for a program that knows the
+        // line breaks of Unicode.
+        for value in [text.to_owned(), format!("a\u{2028}{text}\u{85}")] {
+            let headers = format!("{host}{name}: {value}\r\n");
+            for line in [
+                "GET /api/document_types/",
+                "POST /accounts/login/",
+                "GET /documents",
+            ] {
+                send_headers(&address, line, &headers);
+            }
+        }
+    }
+    let encoded = text.replace(' ', "%20").replace('`', "%60");
+    for path in [
+        "/",
+        "/api/",
+        "/api/document_types/?name=",
+        "/logo/",
+        "/assets/",
+        "/?next=",
+    ] {
+        get(&address, &format!("{path}{encoded}"));
+    }
+    let password = random_password();
+    let credential = basic(text, &password);
+    get_with(&address, "/api/document_types/", &credential);
+    let wrong = json!({ "username": text, "password": password });
+    post(&address, "/api/token/", &wrong);
+
+    server.signal("-TERM");
+    let log = server.rest_of_log();
+    assert!(!log.contains("`203.0.113.99`"), "{log}");
+    // The text is there all the same, so that an administrator sees it.
+    let harmless = "Login failed for user _admin_ from IP _203.0.113.99_.";
+    let count = |start: &str| log.matches(&format!("{start}{harmless}")).count();
+    assert!(count("refused a request with \"") > 0, "{log}");
+    assert!(count("refused a change from a page of \"") > 0, "{log}");
+    // With the credential, and with the request for a token.
+    assert_eq!(count("Login failed for user `"), 2, "{log}");
 }
 
 #[tokio::test]
@@ -261,6 +342,21 @@ async fn the_log_says_when_the_number_of_the_proxies_is_necessary() {
     assert_eq!(before, "");
     let setting = "PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT";
     assert!(line.contains(setting), "{line}");
+    server.signal("-TERM");
+    let rest = server.rest_of_log();
+    assert!(!rest.contains("127.0.0.9"), "{rest}");
+
+    // One proxy, and the gateway of Docker, behind which all visitors are.
+    let (server, address) = start("127.0.0.1,127.0.0.9");
+    for forwarded in ["127.0.0.9", "192.0.2.1, 127.0.0.9", "192.0.2.2, 127.0.0.9"] {
+        let headers = format!("Host: localhost\r\nX-Forwarded-For: {forwarded}\r\n");
+        send_headers(&address, "GET /healthz", &headers);
+    }
+    for expected in [expected, "Depaper takes `127.0.0.9` for a second proxy"] {
+        let (before, line) = server.read_until(expected);
+        assert_eq!(before, "");
+        assert!(line.contains(setting), "{line}");
+    }
     server.signal("-TERM");
     let rest = server.rest_of_log();
     assert!(!rest.contains("127.0.0.9"), "{rest}");

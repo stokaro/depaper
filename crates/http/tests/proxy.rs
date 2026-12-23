@@ -315,8 +315,36 @@ async fn every_answer_has_the_headers_for_safety() {
             assert_eq!(answer.header(name), value, "{path}");
         }
     }
-    let answer = server.request_to("localhost", "GET", TYPES).send().await;
-    assert_eq!(answer.header("cache-control"), "private, no-store");
+}
+
+/// A cache on the way must not give the answer for one visitor to the next one.
+/// Without the header, some caches store also the answer to a wrong request.
+#[tokio::test]
+async fn no_cache_stores_an_answer_that_is_not_a_file() {
+    let server = server_with(&[
+        ("PAPERLESS_URL", "https://docs.example.com"),
+        ("PAPERLESS_FORCE_SCRIPT_NAME", "/paperless"),
+    ])
+    .await;
+    for (host, method, path, status) in [
+        ("evil.test", "GET", "/icon.svg", 400),
+        ("evil.test", "GET", "/", 400),
+        ("evil.test", "GET", TYPES, 400),
+        ("localhost", "GET", "/assets/none.js", 404),
+        ("localhost", "GET", "/logo/none.png", 404),
+        ("localhost", "GET", "/api/none/", 404),
+        ("localhost", "PUT", LOGIN, 405),
+        ("localhost", "GET", "/paperless", 302),
+        ("localhost", "GET", "/documents", 302),
+        ("localhost", "GET", "/healthz", 200),
+        ("localhost", "GET", LOGIN, 200),
+        ("localhost", "GET", "/api/schema/?format=json", 200),
+    ] {
+        let answer = server.request_to(host, method, path).send().await;
+        assert_eq!(answer.status, status, "{host} {method} {path}");
+        let caching = answer.header("cache-control");
+        assert!(caching.contains("no-store"), "{method} {path}: {caching}");
+    }
 }
 
 async fn attempt(server: &Server, from: &str, forwarded: String) -> u16 {

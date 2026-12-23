@@ -64,8 +64,10 @@ async fn answer(Shared(state): Shared<Arc<State>>, mut request: Request, next: N
         open_to(origin, is_options, headers);
     }
     headers.append(VARY, HeaderValue::from_static("Origin"));
-    if is_api && !headers.contains_key(CACHE_CONTROL) {
-        // The answers have private data, and a shared computer has a cache.
+    if !headers.contains_key(CACHE_CONTROL) {
+        // Many answers have private data, and a shared computer has a cache.
+        // Some proxies also store the answer to a wrong request, and would give
+        // it to the next visitor.
         let nowhere = HeaderValue::from_static("private, no-store");
         headers.insert(CACHE_CONTROL, nowhere);
     }

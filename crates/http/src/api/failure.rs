@@ -1,12 +1,16 @@
 //! Requests without success, and their answers.
 
 use std::borrow::Cow;
+use std::error::Error;
+use std::iter::successors;
 
 use axum::Json;
 use axum::http::header::{RETRY_AFTER, SET_COOKIE, WWW_AUTHENTICATE};
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde_json::{Map, Value, json};
+
+use crate::notices::escaped;
 
 type Text = Cow<'static, str>;
 
@@ -74,6 +78,14 @@ impl From<depaper_core::Error> for Failure {
     }
 }
 
+/// The error and its causes. The text of a database error can have a value from
+/// the request.
+fn reasons(error: &dyn Error) -> String {
+    let chain = successors(Some(error), |&error| error.source());
+    let texts: Vec<_> = chain.map(ToString::to_string).collect();
+    escaped(&texts.join(": "))
+}
+
 impl IntoResponse for Failure {
     fn into_response(self) -> Response {
         let detail = |detail: Text| Json(json!({ "detail": detail }));
@@ -103,11 +115,24 @@ impl IntoResponse for Failure {
             }
             Self::Refused(status, text) => (status, detail(text)).into_response(),
             Self::Broken(error) => {
-                let error: &dyn std::error::Error = &error;
-                tracing::error!(error, "a request failed");
+                tracing::error!("a request failed: {}", reasons(&error));
                 let text = "The server has a problem. Its log has the reason.";
                 (StatusCode::INTERNAL_SERVER_ERROR, detail(text.into())).into_response()
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_reasons_stay_in_their_line() {
+        let source = sqlx::Error::Protocol("a value `x`\nof a request".into());
+        let error = depaper_core::Error::from(depaper_database::Error::from(source));
+        let text = reasons(&error);
+        assert!(text.starts_with("\"a database query failed: "), "{text}");
+        assert!(text.ends_with(r#"a value _x_\nof a request""#), "{text}");
     }
 }
