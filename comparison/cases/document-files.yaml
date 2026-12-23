@@ -28,6 +28,12 @@
     - HEAD /api/documents/{document.contract}/download/
     - HEAD /api/documents/{document.contract}/preview/
     - HEAD /api/documents/{document.contract}/thumb/
+# The document has a correspondent that the viewer cannot see.
+- case: path with hidden names
+  as: [viewer, stranger]
+  version: 10
+  each:
+    - GET /api/documents/{document.contract}/download/?follow_formatting=true
 - case: unknown document
   version: 10
   each:

@@ -115,23 +115,27 @@ async fn a_name_works_in_every_browser() {
     let expected = "inline; filename=\"2020-02-03 A_ -b- - u; .pdf\"; \
                     filename*=utf-8''2020-02-03%20A%2C%20-b-%20-%20%C3%BC%3B%20%E6%97%A5%E6%9C%AC.pdf";
     assert_eq!(answer.header("content-disposition"), expected);
-    for (query, simple) in [
+    let of_anna = "2020-02-03 A_ -b- - u; .pdf";
+    for (query, of_admin) in [
         ("?follow_formatting=true", "0000001.pdf"),
         ("?follow_formatting=yes", "0000001.pdf"),
-        ("?follow_formatting=False", "2020-02-03 A_ -b- - u; .pdf"),
-        ("?follow_formatting=0", "2020-02-03 A_ -b- - u; .pdf"),
-        ("?follow_formatting=", "2020-02-03 A_ -b- - u; .pdf"),
+        ("?follow_formatting=False", simple),
+        ("?follow_formatting=0", simple),
+        ("?follow_formatting=", simple),
     ] {
-        let answer = anna.get(&path(id, &format!("download/{query}"))).await;
-        let start = format!("attachment; filename=\"{simple}\";");
-        let name = answer.header("content-disposition");
-        assert!(name.starts_with(&start), "{query}: {name}");
+        // The path could have the name of the correspondent.
+        for (user, simple) in [(&admin, of_admin), (&anna, of_anna)] {
+            let answer = user.get(&path(id, &format!("download/{query}"))).await;
+            let start = format!("attachment; filename=\"{simple}\";");
+            let name = answer.header("content-disposition");
+            assert!(name.starts_with(&start), "{query}: {name}");
+        }
     }
 
     let place = "UPDATE depaper_document_files SET original_path = '2018/Zähler/Rent.txt'";
     server.test.sql(place).await;
     store(&server, "originals/2018/Zähler/Rent.txt", "in a folder");
-    let answer = anna
+    let answer = admin
         .get(&path(id, "download/?follow_formatting=true"))
         .await;
     assert_eq!(answer.text, "in a folder");
@@ -336,6 +340,16 @@ async fn a_browser_asks_whether_its_copy_is_current() {
     assert_ne!(before[0], after[0]);
     assert_eq!(before[1], after[1]);
     assert_ne!(before[2], after[2]);
+
+    // The browser would keep the old name of the file.
+    let before = after;
+    let title = json!({ "title": "Another title" });
+    let document = format!("/api/documents/{id}/");
+    admin.send("PATCH", &document, title).await.ok();
+    let after = tags().await;
+    assert_ne!(before[0], after[0]);
+    assert_ne!(before[1], after[1]);
+    assert_eq!(before[2], after[2]);
 
     let download = admin.get(&path(id, "download/")).await;
     for name in ["etag", "last-modified"] {

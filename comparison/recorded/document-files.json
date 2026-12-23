@@ -1336,6 +1336,50 @@
       }
     ]
   },
+  "document-files/path with hidden names: GET /api/documents/{document.contract}/download/?follow_formatting=true": {
+    "checksum": "922dab571715241d",
+    "results": [
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-disposition": "attachment; filename=\"archive/2018/Rental contract.pdf\"; filename*=utf-8''archive/2018/Rental%20contract.pdf",
+              "content-type": "application/pdf",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "file": "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
   "document-files/storage path and changed title": {
     "checksum": "afa25c8ffb338f3e",
     "results": [

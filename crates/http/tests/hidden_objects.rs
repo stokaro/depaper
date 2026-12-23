@@ -118,9 +118,11 @@ async fn nobody_learns_anything_about_hidden_objects() {
             }
         }
     }
-    // These change only one of the worlds, so they are the last ones.
+    // Some of these change only one of the worlds, so they are the last ones.
     let mut told = Vec::new();
-    for request in requests(schema, &lists, &[], &accounts.reader.name) {
+    let mut requests = requests(schema, &lists, &[], &accounts.reader.name);
+    requests.sort_by_key(|request| request.method != "GET");
+    for request in requests {
         let Some(exception) = request.exception() else {
             continue;
         };
@@ -203,6 +205,7 @@ fn shown(answer: &Answer) -> Value {
     json!({
         "status": answer.status.as_u16(),
         "allow": answer.header("allow"),
+        "file name": answer.header("content-disposition"),
         "content": content,
     })
 }

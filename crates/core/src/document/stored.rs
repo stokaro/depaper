@@ -2,8 +2,9 @@
 //! a client.
 
 use depaper_database::FromRow;
-use depaper_database::sea_query::{Alias, ExprTrait, Query};
+use depaper_database::sea_query::{Alias, Condition, Expr, ExprTrait, Query};
 
+use super::filter::Related;
 use super::parts::FILES;
 use crate::access::column;
 use crate::{Access, Action, Actor, Archive, Date, Error, Kind, Right};
@@ -32,9 +33,16 @@ pub struct StoredVersion {
     title: String,
     /// Only for a reader who may see the correspondent.
     correspondent_name: Option<String>,
+    has_hidden_name: bool,
 }
 
 impl StoredVersion {
+    /// Whether the document has a label or an owner whose name the reader
+    /// cannot see. The names in the media folder can contain it.
+    pub fn has_hidden_name(&self) -> bool {
+        self.has_hidden_name
+    }
+
     /// The name for a client who saves the file. The extension can be empty.
     pub fn file_name(&self, extension: &str) -> String {
         let correspondent = self.correspondent_name.as_deref();
@@ -62,6 +70,29 @@ pub(super) fn file_name(
     let longest = LONGEST_FILE_NAME.saturating_sub(extension.len());
     name.truncate(name.floor_char_boundary(longest));
     name + &extension
+}
+
+/// The condition for a document with something whose name the reader cannot see.
+fn hidden_names(reader: &Actor) -> Condition {
+    let related = [
+        Related::Correspondent,
+        Related::DocumentType,
+        Related::StoragePath,
+        Related::Tag,
+        Related::Owner,
+    ];
+    let hidden = related.map(|related| {
+        let visible = reader
+            .visible(related.kind())
+            .expr(related.kind().column("id"))
+            .take();
+        let mut is_hidden = related.id().not_in_subquery(visible);
+        if let (Related::Owner, Some(reader)) = (related, reader.user_id()) {
+            is_hidden = is_hidden.and(related.id().ne(reader));
+        }
+        related.any(related.id().is_not_null().and(is_hidden))
+    });
+    hidden.into_iter().fold(Condition::any(), Condition::add)
 }
 
 impl Archive {
@@ -151,7 +182,10 @@ impl Archive {
                     .eq(Kind::Document.column("correspondent_id")),
             )
             .take();
-        found.expr_as(correspondent, Alias::new("correspondent_name"));
+        let has_hidden_name = Expr::case(hidden_names(actor), true).finally(false);
+        found
+            .expr_as(correspondent, Alias::new("correspondent_name"))
+            .expr_as(has_hidden_name, Alias::new("has_hidden_name"));
         let found = connection.fetch_optional(&found).await?;
         found.ok_or(Error::NotFound)
     }

@@ -3,6 +3,7 @@
 //! from a stranger, so nothing here trusts it.
 
 use std::fs::{File, Metadata};
+use std::hash::{DefaultHasher, Hasher};
 use std::io;
 use std::ops::Range;
 use std::os::unix::fs::FileExt;
@@ -67,9 +68,11 @@ impl Answer for FileAnswer {
 impl StoredFile {
     pub fn answer(self, method: &Method, headers: &HeaderMap) -> FileAnswer {
         let size = self.metadata.len();
-        let validators = self.validators.as_ref();
+        let validators = self
+            .validators
+            .map(|validators| validators.named(&self.disposition));
         let mut answer = HeaderMap::new();
-        if let Some(validators) = validators {
+        if let Some(validators) = &validators {
             validators.write(&mut answer);
             if validators.are_current(headers) {
                 return FileAnswer((StatusCode::NOT_MODIFIED, answer).into_response());
@@ -88,7 +91,7 @@ impl StoredFile {
         answer.insert(ACCEPT_RANGES, HeaderValue::from_static("bytes"));
 
         let range = text(headers, &RANGE)
-            .filter(|_| method == Method::GET && may_continue(headers, validators))
+            .filter(|_| method == Method::GET && may_continue(headers, validators.as_ref()))
             .and_then(|range| parse_range(range, size));
         let (status, range) = match range {
             None => (StatusCode::OK, 0..size),
@@ -164,6 +167,18 @@ impl Validators {
             tag: format!("\"{checksum}-{size:x}-{:x}\"", since.as_micros()),
             // A clock can be wrong, and a time in the future is not allowed.
             modified: modified.min(SystemTime::now()).max(UNIX_EPOCH),
+        }
+    }
+
+    /// A new title gives the file another name, and a client that keeps the
+    /// file has the old one.
+    fn named(self, disposition: &HeaderValue) -> Self {
+        let mut hasher = DefaultHasher::new();
+        hasher.write(disposition.as_bytes());
+        let tag = self.tag.trim_end_matches('"');
+        Self {
+            tag: format!("{tag}-{:x}\"", hasher.finish()),
+            ..self
         }
     }
 

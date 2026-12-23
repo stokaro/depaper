@@ -98,7 +98,7 @@ async fn send(call: Call, usage: Use) -> Result<FileAnswer, Failure> {
     let wants_path = wants_path.is_some_and(|value| {
         !value.is_empty() && value != "0" && !value.eq_ignore_ascii_case("false")
     });
-    let name = match wants_path {
+    let name = match wants_path && !version.has_hidden_name() {
         true => path.clone(),
         false => {
             let extension = Path::new(&path).extension().unwrap_or_default();

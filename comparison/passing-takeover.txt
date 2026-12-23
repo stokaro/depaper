@@ -36,6 +36,7 @@ document-files/part of a file: GET /api/documents/{document.contract}/preview/ {
 document-files/part of a file: GET /api/documents/{document.contract}/preview/ {"Range":"bytes=0-7,9-10"} (admin, v10)
 document-files/part of a file: GET /api/documents/{document.contract}/thumb/ {"Accept":"image/png"} (admin, v10)
 document-files/part of a file: GET /api/documents/{document.contract}/thumb/ {"If-Modified-Since":"Fri, 01 Jan 2100 00:00:00 GMT"} (admin, v10)
+document-files/path with hidden names: GET /api/documents/{document.contract}/download/?follow_formatting=true (viewer, v10)
 document-files/unknown document: GET /api/documents/{document.old-offer}/download/ (admin, v10)
 documents/filter by dates: GET /api/documents/?modified__gt={modified.payslip} (admin, v10)
 documents/filter by dates: GET /api/documents/?modified__gte={modified.payslip} (admin, v10)

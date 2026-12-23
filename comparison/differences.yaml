@@ -466,6 +466,12 @@
   depaper: "attachment; filename=\"2018-06-01 Marlow & Finch Rental contract.pdf\"; filename*=utf-8''2018-06-01%20Marlow%20%26%20Finch%20Rental%20contract.pdf"
   issue: 36
   reason: The values `false` and `0` turn the option off. The reference takes every value for a yes.
+- case: "document-files/path with hidden names: *follow_formatting=true"
+  field: headers.content-disposition
+  reference: "attachment; filename=\"archive/2018/Rental contract.pdf\"; filename*=utf-8''archive/2018/Rental%20contract.pdf"
+  depaper: "attachment; filename=\"2018-06-01 Rental contract.pdf\"; filename*=utf-8''2018-06-01%20Rental%20contract.pdf"
+  issue: 36
+  reason: The path can have the name of a label in it. A user who cannot see a label of the document gets the usual name of the file.
 - case: "document-files/part of a file: *\"Range\":\"bytes=0-7\"}"
   field: body.file
   reference: "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3"
