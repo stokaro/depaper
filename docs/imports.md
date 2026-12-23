@@ -191,5 +191,5 @@ A step that changes values during the import, such as matching ([#103](https://g
 | `imports.rs` | results, failures, duplicates, and changes at the same moment, on all three systems |
 | `uploads.rs` | what the endpoint accepts and refuses |
 | `served_imports.rs` | the way through the real server, and uploads while somebody kills it |
-| `killed_imports.rs` | a process with the import that is killed at random moments. `DEPAPER_TEST_ROUNDS` sets the number of rounds |
+| `killed_imports.rs` | a process with the import that is killed at random moments. `DEPAPER_TEST_HITS` sets how many kills must hit an import |
 | `engines.rs` | PDF files, pictures, broken engines and a full disk. `cargo xtask check --engines` runs it |

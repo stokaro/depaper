@@ -139,7 +139,7 @@ fn test(root: &Path, half: Option<Half>, selection: &[&str]) -> Result<()> {
     run(&targets)
 }
 
-/// The names of all test programs in one half, without those that need a feature.
+/// The names of all test programs in one half.
 fn test_programs(root: &Path, half: Half) -> Result<BTreeSet<String>> {
     let metadata = "metadata --no-deps --format-version 1 --locked";
     let output = Command::new(env!("CARGO"))
@@ -149,15 +149,24 @@ fn test_programs(root: &Path, half: Half) -> Result<BTreeSet<String>> {
     if !output.status.success() {
         return Err(String::from_utf8_lossy(&output.stderr).into());
     }
-    let metadata: Value = serde_json::from_slice(&output.stdout)?;
-    let packages = metadata["packages"].as_array().into_iter().flatten();
-    let targets = packages.filter_map(|package| package["targets"].as_array());
-    let programs = targets
-        .flatten()
-        .filter(|target| target["kind"][0] == "test" && target.get("required-features").is_none());
-    let names = programs.filter_map(|target| target["name"].as_str());
-    let of_half = names.filter(|name| (*name < "q") == (half == Half::First));
-    Ok(of_half.map(String::from).collect())
+    Ok(programs_of(&serde_json::from_slice(&output.stdout)?, half))
+}
+
+/// Leaves out the programs that `check --engines` runs. If another one needs a
+/// feature that is off, Cargo ends with an error, so nobody can overlook it.
+fn programs_of(metadata: &Value, half: Half) -> BTreeSet<String> {
+    let list = |value: &Value| value.as_array().cloned().unwrap_or_default();
+    let packages = list(&metadata["packages"]);
+    let targets = packages
+        .iter()
+        .flat_map(|package| list(&package["targets"]));
+    let programs = targets.filter(|target| {
+        target["kind"][0] == "test"
+            && !list(&target["required-features"]).contains(&"engine-tests".into())
+    });
+    let names = programs.filter_map(|target| target["name"].as_str().map(String::from));
+    let of_half = names.filter(|name| (name.as_str() < "q") == (half == Half::First));
+    of_half.collect()
 }
 
 fn compare(root: &Path, arguments: &[&str]) -> Result<()> {
@@ -256,5 +265,28 @@ fn run_cargo(root: &Path, arguments: &[&str], environment: &[(&str, &str)]) -> R
         Ok(())
     } else {
         Err(format!("cargo {} failed: {status}", arguments.join(" ")).into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{Half, programs_of};
+
+    #[test]
+    fn each_test_program_is_in_one_half() {
+        let program = |name: &str, features: &[&str]| match features {
+            [] => json!({ "kind": ["test"], "name": name }),
+            _ => json!({ "kind": ["test"], "name": name, "required-features": features }),
+        };
+        let metadata = json!({ "packages": [
+            { "targets": [{ "kind": ["lib"], "name": "a" }, program("pages", &[])] },
+            { "targets": [program("heic", &["heic"]), program("engines", &["engine-tests"])] },
+            { "targets": [program("queue", &[]), program("Zebra", &[]), program("pages", &[])] },
+        ] });
+        let programs = |half| Vec::from_iter(programs_of(&metadata, half));
+        assert_eq!(programs(Half::First), ["Zebra", "heic", "pages"]);
+        assert_eq!(programs(Half::Second), ["queue"]);
     }
 }

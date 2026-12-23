@@ -5,6 +5,7 @@
 #![allow(dead_code, reason = "not every test file needs everything")]
 
 use std::fs;
+use std::io::ErrorKind;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -248,17 +249,22 @@ impl Importer {
         panic!("the task {task} has no end");
     }
 
-    /// Waits until the notes about files are done.
-    pub async fn is_tidy(&self) -> bool {
+    /// The attempts with a note about their files.
+    pub async fn notes(&self) -> Vec<i64> {
         use depaper_database::sea_query::{Alias, Query};
         let read = Query::select()
-            .column(Alias::new("note"))
+            .column(Alias::new("task_id"))
             .from(Alias::new("depaper_unfinished_imports"))
             .take();
+        let mut connection = self.test.database.connection().await.unwrap();
+        let notes: Vec<(i64,)> = connection.fetch_all(&read).await.unwrap();
+        notes.into_iter().map(|(task,)| task).collect()
+    }
+
+    /// Waits until the notes about files are done.
+    pub async fn is_tidy(&self) -> bool {
         for _ in 0..100 {
-            let mut connection = self.test.database.connection().await.unwrap();
-            let notes: Vec<(String,)> = connection.fetch_all(&read).await.unwrap();
-            if notes.is_empty() {
+            if self.notes().await.is_empty() {
                 return true;
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
@@ -287,7 +293,12 @@ impl Importer {
 }
 
 fn collect(folder: &Path, prefix: &str, found: &mut Vec<String>) {
-    for entry in fs::read_dir(folder).unwrap() {
+    let entries = match fs::read_dir(folder) {
+        // A running server removes empty folders.
+        Err(error) if error.kind() == ErrorKind::NotFound && !prefix.is_empty() => return,
+        entries => entries.unwrap(),
+    };
+    for entry in entries {
         let entry = entry.unwrap();
         let name = format!("{prefix}{}", entry.file_name().to_str().unwrap());
         if entry.file_type().unwrap().is_dir() {

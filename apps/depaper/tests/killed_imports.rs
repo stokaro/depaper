@@ -34,6 +34,9 @@ const LIMITS: Limits = Limits {
     },
 };
 
+/// Only a server that imports nothing needs so long until a kill hits an import.
+const LONGEST: Duration = Duration::from_mins(2);
+
 /// Without the variable it is an empty test.
 #[tokio::test(flavor = "multi_thread")]
 async fn server_process() {
@@ -160,6 +163,15 @@ async fn started(importer: &Importer, attempt: i32) -> BTreeSet<String> {
     started.map(|(id, _)| id).collect()
 }
 
+/// The imports with something left to do. Behind the commit, this is the note
+/// about the source.
+async fn at_work(importer: &Importer) -> BTreeSet<String> {
+    let notes = importer.notes().await.into_iter();
+    let mut imports = started(importer, 1).await;
+    imports.extend(notes.map(|task| format!("note of {task}")));
+    imports
+}
+
 /// Every file is a document or still there. Returns the documents by the name
 /// of the file.
 async fn check(importer: &Importer, given: &[Given]) -> BTreeMap<String, i64> {
@@ -225,8 +237,9 @@ async fn wait_for_rest(importer: &Importer) -> Vec<(String, Record)> {
 on_every_system! {
     async fn a_file_is_a_document_or_still_there(database: TestDatabase) {
         let settings = database.settings.clone();
-        let rounds = std::env::var("DEPAPER_TEST_ROUNDS").ok().map(|rounds| rounds.parse().unwrap());
-        let rounds = rounds.unwrap_or(match settings.system() {
+        // How many kills must hit an import.
+        let hits = std::env::var("DEPAPER_TEST_HITS").ok().map(|hits| hits.parse().unwrap());
+        let hits = hits.unwrap_or(match settings.system() {
             System::Sqlite => 40,
             // Each interrupted import waits there until the lock is certainly
             // free.
@@ -238,32 +251,56 @@ on_every_system! {
         // The test only adds files. The other process imports them.
         let imports = importer.imports();
         let mut given: Vec<Given> = Vec::new();
-        let mut interrupted = 0;
+        let (mut round, mut interrupted) = (0, 0);
         // The moments that matter most: files without a document, and a
         // document whose source is still there.
         let (mut before_commit, mut after_commit) = (0, 0);
-        for round in 0..rounds {
+        // Most kills come at a random moment of an import. The latest one
+        // follows the length of an import on this computer.
+        let mut latest = Duration::from_millis(200);
+        let mut last_hit = Instant::now();
+        while interrupted < hits {
+            let time = last_hit.elapsed();
+            assert!(time < LONGEST, "only {interrupted} of {round} kills hit an import");
             while given.len() < 2 * round + 3 {
                 let index = given.len();
                 let mut new = Given::new(index);
                 new.give(&importer, &imports, &actor, index).await;
                 given.push(new);
             }
-            let before = started(&importer, 1).await;
+            let before = at_work(&importer).await;
+            let files = importer.files("media");
             let mut server = Server::start(&importer, &settings);
             // On a database server, the next attempt begins after some seconds.
-            let attempt = if round % 4 == 3 { 2 } else { 1 };
+            let attempt = if round % 4 == 3 && !before.is_empty() { 2 } else { 1 };
             let start = Instant::now();
             while started(&importer, attempt).await.is_subset(&before)
                 && start.elapsed() < Duration::from_secs(8)
             {
                 tokio::time::sleep(Duration::from_millis(2)).await;
             }
-            // An import takes about 100 ms here.
-            let moment = uuid::Uuid::new_v4().as_u128() % 220;
-            tokio::time::sleep(Duration::from_millis(moment as u64)).await;
+            if round % 4 == 1 {
+                // The thumbnail is the last file before the commit.
+                let is_new = |name: &String| name.ends_with(".webp") && !files.contains(name);
+                while !importer.files("media").iter().any(is_new)
+                    && start.elapsed() < Duration::from_secs(8)
+                {
+                    tokio::time::sleep(Duration::from_millis(1)).await;
+                }
+            } else {
+                let moment = uuid::Uuid::new_v4().as_u128() % latest.as_micros();
+                tokio::time::sleep(Duration::from_micros(moment as u64)).await;
+            }
             server.kill();
-            interrupted += usize::from(!started(&importer, attempt).await.is_subset(&before));
+            round += 1;
+            if at_work(&importer).await.is_subset(&before) {
+                // The import was faster.
+                latest = (latest / 2).max(Duration::from_millis(1));
+            } else {
+                latest = latest * 5 / 4;
+                interrupted += 1;
+                last_hit = Instant::now();
+            }
             let documents = check(&importer, &given).await;
             before_commit += usize::from(importer.files("media").len() > 2 * documents.len());
             let mut sources = importer.files("data");
@@ -272,7 +309,6 @@ on_every_system! {
             let sources = sources.len() + importer.files("consume").len();
             after_commit += usize::from(sources > given.len() - documents.len());
         }
-        assert!(interrupted > rounds / 4, "only {interrupted} of {rounds} hit an import");
 
         let mut server = Server::start(&importer, &settings);
         let records = wait_for_rest(&importer).await;
@@ -300,7 +336,7 @@ on_every_system! {
             }
         }
         println!(
-            "{interrupted} of {rounds} rounds hit an import, {before_commit} between its files and \
+            "{interrupted} of {round} rounds hit an import, {before_commit} between its files and \
              the commit, {after_commit} between the commit and the end of the source; {} documents \
              and {} files without one",
             documents.len(),

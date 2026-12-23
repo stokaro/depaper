@@ -105,58 +105,60 @@ const OTHER_TABLES: &[&str] = &[
 /// `queue` need the program of the server, so `apps/depaper/tests/imports.rs`
 /// checks their stamps.
 const OTHER_FUNCTIONS: &[&str] = &[
-    "acknowledge_tasks",
-    "add",
-    "appearance",
-    "by_session",
-    "by_token",
-    "check_code",
-    "check_media",
-    "check_password",
-    "close",
-    "count_selection",
-    "create_administrator",
-    "create_first_administrator",
-    "document_of_file",
-    "end_second_step",
-    "end_session",
-    "finish_second_step",
-    "get",
-    "get_details",
-    "hash",
-    "is_new",
-    "keep_search_index",
-    "list",
-    "list_found",
-    "matches",
-    "next",
-    "open",
-    "own_account",
-    "ping",
-    "preferences",
-    "queue",
-    "read",
-    "rebuild_search_index",
-    "receive",
-    "remove_expired_sessions",
-    "repair_search_index",
-    "require_all",
-    "save_preferences",
-    "search",
-    "second_step",
-    "slot",
-    "start_second_step",
-    "start_session",
-    "step",
-    "stored_version",
-    "take",
-    "token_of",
-    "write",
+    "Actor::require_all",
+    "Archive::acknowledge_tasks",
+    "Archive::appearance",
+    "Archive::by_session",
+    "Archive::by_token",
+    "Archive::check_code",
+    "Archive::check_media",
+    "Archive::check_password",
+    "Archive::close",
+    "Archive::count_selection",
+    "Archive::create_administrator",
+    "Archive::create_first_administrator",
+    "Archive::document_of_file",
+    "Archive::end_second_step",
+    "Archive::end_session",
+    "Archive::finish_second_step",
+    "Archive::get",
+    "Archive::get_details",
+    "Archive::is_new",
+    "Archive::keep_search_index",
+    "Archive::list",
+    "Archive::list_found",
+    "Archive::open",
+    "Archive::own_account",
+    "Archive::ping",
+    "Archive::preferences",
+    "Archive::rebuild_search_index",
+    "Archive::remove_expired_sessions",
+    "Archive::repair_search_index",
+    "Archive::save_preferences",
+    "Archive::search",
+    "Archive::second_step",
+    "Archive::start_second_step",
+    "Archive::start_session",
+    "Archive::stored_version",
+    "Archive::token_of",
+    "Entries::next",
+    "Entries::read",
+    "Imports::add",
+    "Imports::queue",
+    "Imports::receive",
+    "Keeper::step",
+    "Note::write",
+    "Passwords::hash",
+    "Passwords::matches",
+    "Queue::slot",
+    "Received::write",
+    "Tree::read",
+    "Turns::take",
 ];
 
 /// These work with every type that has `Editable`.
-const FOR_EACH_TYPE: [&str; 3] = ["create", "save", "delete"];
-const FOR_DOCUMENTS: [&str; 2] = ["change", "move_to_trash"];
+const FOR_EACH_TYPE: [&str; 3] = ["Archive::create", "Opened::save", "Archive::delete"];
+const FOR_DOCUMENTS: [&str; 2] = ["Opened::change", "Archive::move_to_trash"];
 
 fn source_files(folder: &Path, files: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(folder).unwrap() {
@@ -168,25 +170,62 @@ fn source_files(folder: &Path, files: &mut Vec<PathBuf>) {
     }
 }
 
-/// The words behind `start` in all source files of this crate.
-fn names_behind(start: &str) -> BTreeSet<String> {
+/// The text of each source file of this crate.
+fn sources() -> impl Iterator<Item = String> {
     let mut files = Vec::new();
-    source_files(
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
-        &mut files,
-    );
-    let mut names = BTreeSet::new();
-    for file in files {
-        let text = fs::read_to_string(file).unwrap();
-        let lines = text
-            .lines()
-            .filter_map(|line| line.trim().strip_prefix(start));
-        names.extend(lines.map(|rest| {
-            let end = rest.find(|character: char| !character.is_alphanumeric() && character != '_');
-            rest[..end.unwrap_or(rest.len())].to_owned()
-        }));
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    source_files(&folder, &mut files);
+    files
+        .into_iter()
+        .map(|file| fs::read_to_string(file).unwrap())
+}
+
+/// The name at the start of a text.
+fn name(text: &str) -> &str {
+    let end = text.find(|character: char| !character.is_alphanumeric() && character != '_');
+    &text[..end.unwrap_or(text.len())]
+}
+
+/// The public functions that return a future, as `Type::name`. A name alone
+/// says too little: `add` and `write` are there for several types.
+fn functions(source: &str) -> Vec<String> {
+    let mut functions = Vec::new();
+    let mut of = String::new();
+    let mut start = 0;
+    for line in source.split_inclusive('\n') {
+        let signature = source[start..].split(['{', ';']).next().unwrap();
+        start += line.len();
+        if let Some(header) = line.strip_prefix("impl") {
+            of = format!("{}::", name(behind_generics(header)));
+        } else if line.starts_with('}') {
+            of.clear();
+        }
+        let line = line.trim_start();
+        let is_async = line.starts_with("pub async fn ");
+        let function = line
+            .strip_prefix("pub async fn ")
+            .or_else(|| line.strip_prefix("pub fn "));
+        if let Some(function) = function
+            && (is_async || signature.contains("Future"))
+        {
+            functions.push(format!("{of}{}", name(function)));
+        }
     }
-    names
+    functions
+}
+
+/// The rest of the header of an `impl` block. It starts with the type.
+fn behind_generics(header: &str) -> &str {
+    let mut depth = 0;
+    let end = header.find(|character| {
+        match character {
+            '<' => depth += 1,
+            '>' => depth -= 1,
+            _ => {}
+        }
+        depth == 0
+    });
+    header[end.unwrap_or(0)..].trim_start_matches(['>', ' '])
 }
 
 /// Notes in a table of its own which documents get other data.
@@ -346,60 +385,72 @@ async fn every_change_of_a_document_has_a_stamp() {
     // `true` if the function changes the first document.
     let steps = [
         (
-            "create Correspondent",
+            "Archive::create Correspondent",
             create::<Correspondent>(test, label("a")),
             false,
         ),
         (
-            "save Correspondent",
+            "Opened::save Correspondent",
             save::<Correspondent>(test, bank, label("b")),
             false,
         ),
         (
-            "delete Correspondent",
+            "Archive::delete Correspondent",
             delete::<Correspondent>(test, bank),
             true,
         ),
         (
-            "create DocumentType",
+            "Archive::create DocumentType",
             create::<DocumentType>(test, label("a")),
             false,
         ),
         (
-            "save DocumentType",
+            "Opened::save DocumentType",
             save::<DocumentType>(test, invoice, label("b")),
             false,
         ),
         (
-            "delete DocumentType",
+            "Archive::delete DocumentType",
             delete::<DocumentType>(test, invoice),
             true,
         ),
-        ("create Tag", create::<Tag>(test, tag("a", None)), false),
+        (
+            "Archive::create Tag",
+            create::<Tag>(test, tag("a", None)),
+            false,
+        ),
         // The documents of the tag get the new parent too.
         (
-            "save Tag",
+            "Opened::save Tag",
             save::<Tag>(test, child, tag("b", Some(Some(parent)))),
             true,
         ),
-        ("delete Tag", delete::<Tag>(test, parent), true),
-        ("create User", create::<User>(test, user("a")), false),
-        ("save User", save::<User>(test, author, user("b")), false),
-        ("delete User", delete::<User>(test, author), false),
+        ("Archive::delete Tag", delete::<Tag>(test, parent), true),
         (
-            "create Group",
+            "Archive::create User",
+            create::<User>(test, user("a")),
+            false,
+        ),
+        (
+            "Opened::save User",
+            save::<User>(test, author, user("b")),
+            false,
+        ),
+        ("Archive::delete User", delete::<User>(test, author), false),
+        (
+            "Archive::create Group",
             create::<Group>(test, group_named("a")),
             false,
         ),
         (
-            "save Group",
+            "Opened::save Group",
             save::<Group>(test, group, group_named("b")),
             false,
         ),
-        ("delete Group", delete::<Group>(test, group), false),
-        ("change", Box::pin(change(test, one)), true),
+        ("Archive::delete Group", delete::<Group>(test, group), false),
+        ("Opened::change", Box::pin(change(test, one)), true),
         (
-            "move_to_trash",
+            "Archive::move_to_trash",
             Box::pin(async { test.archive.move_to_trash(&test.system, one).await.unwrap() }),
             true,
         ),
@@ -411,7 +462,10 @@ async fn every_change_of_a_document_has_a_stamp() {
         names.insert(name.to_owned());
     }
 
-    let types = names_behind("impl Editable for ");
+    let sources: Vec<_> = sources().collect();
+    let lines = sources.iter().flat_map(|source| source.lines());
+    let types = lines.filter_map(|line| line.strip_prefix("impl Editable for "));
+    let types: BTreeSet<_> = types.map(name).collect();
     let for_types = FOR_EACH_TYPE.iter();
     let for_types = for_types.flat_map(|name| types.iter().map(move |of| format!("{name} {of}")));
     let expected: BTreeSet<_> = for_types.chain(FOR_DOCUMENTS.map(String::from)).collect();
@@ -425,7 +479,34 @@ fn every_function_is_in_a_list() {
         .chain(&FOR_DOCUMENTS)
         .chain(OTHER_FUNCTIONS);
     let known: BTreeSet<_> = known.copied().map(String::from).collect();
-    assert_eq!(names_behind("pub async fn "), known);
+    let functions: BTreeSet<_> = sources().flat_map(|source| functions(&source)).collect();
+    assert_eq!(functions, known);
+}
+
+#[test]
+fn a_function_is_known_by_its_type_in_each_form() {
+    let source = "\
+impl Notes {
+    pub async fn add(&self) {}
+    pub fn len(&self) -> usize {
+        0
+    }
+    pub fn write(
+        &self,
+        text: &str,
+    ) -> impl Future<Output = ()> + Send {
+        async {}
+    }
+}
+
+impl<'a, T: Into<Vec<u8>>> Opened<'a, T> {
+    pub fn close(self) -> Pin<Box<dyn Future<Output = ()> + 'a>> {}
+}
+
+pub async fn add() {}
+";
+    let expected = ["Notes::add", "Notes::write", "Opened::close", "add"];
+    assert_eq!(functions(source), expected);
 }
 
 #[tokio::test]
