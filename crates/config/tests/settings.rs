@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use depaper_config::{
-    ArchiveFileGeneration, ColorConversion, HttpsHeader, Loaded, OcrMode, OutputType, Password,
-    Rate, Settings, load,
+    ArchiveFileGeneration, Cleaning, ColorConversion, HttpsHeader, Loaded, OcrMode, OutputType,
+    Password, Rate, Settings, load,
 };
 use depaper_database::{DatabaseSettings, ServerSettings};
 use password::random_password;
@@ -85,6 +85,27 @@ fn defaults_are_the_ones_of_the_container() {
     assert_eq!(settings.ocr.archive_files, ArchiveFileGeneration::Auto);
     assert_eq!(settings.ocr.output_type, OutputType::PdfA);
     assert_eq!(settings.ocr.colors, ColorConversion::Rgb);
+    assert_eq!(settings.ocr.cleaning, Cleaning::Clean);
+    assert!(settings.ocr.deskew && settings.ocr.rotate);
+}
+
+#[test]
+fn an_old_mode_works_and_the_log_names_the_new_one() {
+    for (old, advice) in [
+        ("skip", "write auto"),
+        ("skip_noarchive", "PAPERLESS_ARCHIVE_FILE_GENERATION=never"),
+    ] {
+        let loaded = depaper_config::load([("PAPERLESS_OCR_MODE".into(), old.into())]);
+        assert_eq!(loaded.settings.unwrap().ocr.mode, OcrMode::Auto);
+        let [warning] = &loaded.warnings[..] else {
+            panic!("{:?}", loaded.warnings);
+        };
+        assert!(
+            warning.starts_with(&format!("PAPERLESS_OCR_MODE={old} is"))
+                && warning.contains(advice),
+            "{warning}"
+        );
+    }
 }
 
 #[test]
@@ -298,8 +319,11 @@ fn a_wrong_value_names_the_variable() {
         ("PAPERLESS_FORCE_SCRIPT_NAME", "/a/../b"),
         ("PAPERLESS_FORCE_SCRIPT_NAME", "/a\"b"),
         ("PAPERLESS_FORCE_SCRIPT_NAME", "/documents"),
+        ("PAPERLESS_OCR_CLEAN", "yes"),
+        ("PAPERLESS_OCR_DESKEW", "maybe"),
         ("PAPERLESS_OCR_IMAGE_DPI", ""),
         ("PAPERLESS_OCR_IMAGE_DPI", "0"),
+        ("PAPERLESS_OCR_ROTATE_PAGES_THRESHOLD", "high"),
         ("PAPERLESS_OCR_USER_ARGS", "{bad"),
         ("PAPERLESS_OCR_USER_ARGS", "[1]"),
         ("PAPERLESS_SANITY_TASK_CRON", "nonsense"),

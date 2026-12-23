@@ -117,6 +117,7 @@ async fn names_without_an_effect_are_in_the_log() {
     serve
         .env("PAPERLESS_OCR_LANGUGE", "deu")
         .env("PAPERLESS_OCR_LANGUAGE", "deu")
+        .env("PAPERLESS_THUMBNAIL_FONT_NAME", "/does/not/exist")
         .env("PAPERLESS_CONSUMER_RECURSIVE", "true")
         .env("PAPERLESS_NLTK_DIR", "/does/not/exist")
         .env("PAPERLESS_REDIS", "redis://broker:6379");
@@ -132,7 +133,7 @@ async fn names_without_an_effect_are_in_the_log() {
         server.wait_for("WARN depaper: this version of Depaper does not use these settings yet: ");
     assert_eq!(
         planned,
-        "PAPERLESS_CONSUMER_RECURSIVE, PAPERLESS_OCR_LANGUAGE"
+        "PAPERLESS_CONSUMER_RECURSIVE, PAPERLESS_THUMBNAIL_FONT_NAME"
     );
     server.wait_for("listening on ");
 }

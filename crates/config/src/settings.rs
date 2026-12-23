@@ -9,9 +9,9 @@ use url::Url;
 
 use crate::database;
 use crate::sources::Values;
-use crate::value::{CookiePrefix, ExistingFile, Port};
+use crate::value::{CookiePrefix, ExistingFile, OptionalJsonObject, Port};
 use crate::{
-    ArchiveFileGeneration, BasePath, ColorConversion, HttpsHeader, INSTALLATION, OcrMode,
+    ArchiveFileGeneration, BasePath, Cleaning, ColorConversion, HttpsHeader, INSTALLATION, OcrMode,
     OutputType, Problems, Rate, Schedule, SecretKey,
 };
 
@@ -132,6 +132,17 @@ pub struct Ocr {
     pub image_dpi: Option<NonZeroU32>,
     /// The most pixels of a picture for OCR. 0 is no limit.
     pub max_image_pixels: Option<f64>,
+    /// How many of the first pages are read. 0 and less stand for all pages.
+    pub pages: i64,
+    pub cleaning: Cleaning,
+    /// Whether pages that are a little skewed are leveled.
+    pub deskew: bool,
+    /// Whether pages that lie on their side or on their head are turned.
+    pub rotate: bool,
+    /// How sure the text recognition must be about the direction.
+    pub rotate_threshold: f64,
+    /// More options, as the text of a JSON object. It can be empty.
+    pub user_arguments: String,
 }
 
 impl Settings {
@@ -297,6 +308,16 @@ impl Administrator {
 
 impl Ocr {
     fn read(values: &mut Values) -> Self {
+        let advice = match values.get::<String>("PAPERLESS_OCR_MODE").as_deref() {
+            Some("skip") => Some("skip is deprecated, write auto instead"),
+            Some("skip_noarchive") => Some(
+                "skip_noarchive is deprecated, write auto instead, and set \
+                 PAPERLESS_ARCHIVE_FILE_GENERATION=never if you do not want archive files",
+            ),
+            _ => None,
+        };
+        let warning = advice.map(|advice| format!("PAPERLESS_OCR_MODE={advice}"));
+        values.warnings.extend(warning);
         Self {
             mode: values.get("PAPERLESS_OCR_MODE").unwrap_or(OcrMode::Auto),
             language: values
@@ -315,6 +336,16 @@ impl Ocr {
             max_image_pixels: values
                 .get("PAPERLESS_OCR_MAX_IMAGE_PIXELS")
                 .filter(|pixels: &f64| *pixels >= 0.0),
+            pages: values.get("PAPERLESS_OCR_PAGES").unwrap_or(0),
+            cleaning: values.get("PAPERLESS_OCR_CLEAN").unwrap_or(Cleaning::Clean),
+            deskew: values.get("PAPERLESS_OCR_DESKEW").unwrap_or(true),
+            rotate: values.get("PAPERLESS_OCR_ROTATE_PAGES").unwrap_or(true),
+            rotate_threshold: values
+                .get("PAPERLESS_OCR_ROTATE_PAGES_THRESHOLD")
+                .unwrap_or(12.0),
+            user_arguments: values
+                .get("PAPERLESS_OCR_USER_ARGS")
+                .map_or_else(String::new, |OptionalJsonObject(text)| text),
         }
     }
 }

@@ -31,6 +31,27 @@ on_every_system! {
 }
 
 #[tokio::test]
+async fn the_start_removes_what_a_killed_server_left() {
+    let test = TestDatabase::create(System::Sqlite).await;
+    let scratch = test.directory.path().join("scratch");
+    let old = scratch.join("depaper-work-aB3dE6");
+    fs::create_dir_all(&old).unwrap();
+    fs::write(old.join("repaired.pdf"), "a part of a document").unwrap();
+    let mut start = program("serve", &test.settings);
+    let server = Server::run(start.env("PAPERLESS_SCRATCH_DIR", &scratch));
+    server.wait_for("removed 1 temporary folder");
+    assert_eq!(fs::read_dir(&scratch).unwrap().count(), 0);
+}
+
+#[tokio::test]
+async fn a_wrong_language_stops_the_start() {
+    let test = TestDatabase::create(System::Sqlite).await;
+    let mut start = program("serve", &test.settings);
+    let log = failure(start.env("PAPERLESS_OCR_LANGUAGE", "../eng"));
+    assert!(log.contains("PAPERLESS_OCR_LANGUAGE"), "{log}");
+}
+
+#[tokio::test]
 async fn the_server_prepares_the_media_folder() {
     let test = TestDatabase::create(System::Sqlite).await;
     let media = test.directory.path().join("media");

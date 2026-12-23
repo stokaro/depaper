@@ -279,16 +279,16 @@ impl Value for JsonObject {
     }
 }
 
-/// A JSON object, or an empty text that means none.
+/// The text of a JSON object, or an empty text that means none.
 #[derive(Debug)]
-pub(crate) struct OptionalJsonObject;
+pub(crate) struct OptionalJsonObject(pub String);
 
 impl Value for OptionalJsonObject {
     fn parse(text: &str) -> Result<Self, Refusal> {
         if !text.is_empty() {
             JsonObject::parse(text)?;
         }
-        Ok(Self)
+        Ok(Self(text.into()))
     }
 }
 
@@ -387,6 +387,16 @@ choice! {
         DeviceIndependent = "UseDeviceIndependentColor",
         Gray = "Gray",
         Cmyk = "CMYK",
+    }
+}
+
+choice! {
+    /// What is cleaned: the picture for the text recognition (`Clean`), or the
+    /// page of the archive file too (`CleanFinal`).
+    pub enum Cleaning {
+        Clean = "clean",
+        CleanFinal = "clean-final",
+        None = "none",
     }
 }
 

@@ -11,9 +11,7 @@
 //! The tests of this crate fail when one of the two is missing.
 
 use crate::Schedule;
-use crate::value::{
-    JsonObject, JsonTexts, OptionalJsonObject, Port, Refusal, Value, unknown_choice,
-};
+use crate::value::{JsonObject, JsonTexts, Port, Refusal, Value, unknown_choice};
 
 pub(crate) struct Setting {
     pub name: &'static str,
@@ -138,7 +136,7 @@ pub(crate) static SETTINGS: &[Setting] = &[
     used("PAPERLESS_DATA_DIR"),
     used("PAPERLESS_MEDIA_ROOT"),
     planned("PAPERLESS_CONSUMPTION_DIR", 106),
-    planned("PAPERLESS_SCRATCH_DIR", 39),
+    used("PAPERLESS_SCRATCH_DIR"),
     planned("PAPERLESS_STATICDIR", 52),
     planned("PAPERLESS_MODEL_FILE", 104),
     planned("PAPERLESS_EMPTY_TRASH_DIR", 141),
@@ -204,7 +202,7 @@ pub(crate) static SETTINGS: &[Setting] = &[
     planned("PAPERLESS_ENABLE_FLOWER", 223),
     // Background work
     planned("PAPERLESS_TASK_WORKERS", 182).checked::<i64>(),
-    planned("PAPERLESS_THREADS_PER_WORKER", 43),
+    used("PAPERLESS_THREADS_PER_WORKER"),
     planned("PAPERLESS_WORKER_TIMEOUT", 182).checked::<i64>(),
     planned("PAPERLESS_EMAIL_TASK_CRON", 112).checked::<Schedule>(),
     planned("PAPERLESS_TRAIN_TASK_CRON", 112).checked::<Schedule>(),
@@ -216,21 +214,21 @@ pub(crate) static SETTINGS: &[Setting] = &[
     // The search index of Depaper needs no regular care.
     not_needed("PAPERLESS_INDEX_TASK_CRON"),
     // OCR and archive files
-    planned("PAPERLESS_OCR_MODE", 43),
-    planned("PAPERLESS_OCR_LANGUAGE", 43),
+    used("PAPERLESS_OCR_MODE"),
+    used("PAPERLESS_OCR_LANGUAGE"),
     planned("PAPERLESS_OCR_LANGUAGES", 70),
-    planned("PAPERLESS_ARCHIVE_FILE_GENERATION", 44),
-    planned("PAPERLESS_OCR_OUTPUT_TYPE", 44),
-    planned("PAPERLESS_OCR_COLOR_CONVERSION_STRATEGY", 44),
-    planned("PAPERLESS_OCR_IMAGE_DPI", 45),
-    planned("PAPERLESS_OCR_MAX_IMAGE_PIXELS", 45),
-    planned("PAPERLESS_MAX_IMAGE_PIXELS", 45),
-    planned("PAPERLESS_OCR_PAGES", 114).checked::<i64>(),
-    planned("PAPERLESS_OCR_CLEAN", 114).one_of(&["clean", "clean-final", "none"]),
-    planned("PAPERLESS_OCR_DESKEW", 114).checked::<bool>(),
-    planned("PAPERLESS_OCR_ROTATE_PAGES", 114).checked::<bool>(),
-    planned("PAPERLESS_OCR_ROTATE_PAGES_THRESHOLD", 114).checked::<f64>(),
-    planned("PAPERLESS_OCR_USER_ARGS", 199).checked::<OptionalJsonObject>(),
+    used("PAPERLESS_ARCHIVE_FILE_GENERATION"),
+    used("PAPERLESS_OCR_OUTPUT_TYPE"),
+    used("PAPERLESS_OCR_COLOR_CONVERSION_STRATEGY"),
+    used("PAPERLESS_OCR_IMAGE_DPI"),
+    used("PAPERLESS_OCR_MAX_IMAGE_PIXELS"),
+    planned("PAPERLESS_MAX_IMAGE_PIXELS", 46),
+    used("PAPERLESS_OCR_PAGES"),
+    used("PAPERLESS_OCR_CLEAN"),
+    used("PAPERLESS_OCR_DESKEW"),
+    used("PAPERLESS_OCR_ROTATE_PAGES"),
+    used("PAPERLESS_OCR_ROTATE_PAGES_THRESHOLD"),
+    used("PAPERLESS_OCR_USER_ARGS"),
     replaced(
         "PAPERLESS_OCR_SKIP_ARCHIVE_FILE",
         "PAPERLESS_ARCHIVE_FILE_GENERATION replaces it",

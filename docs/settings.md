@@ -4,6 +4,8 @@ Depaper reads the settings of paperless-ngx v3.6.3 under their existing names, w
 
 **Most settings have no effect yet, because Depaper is in early development.** The log of each start lists the ones that you have set and that this version does not use, see [messages at the start](#messages-at-the-start).
 
+The settings for OCR and archive files are not on this list. The code that reads documents uses them, and the start checks them. But no function imports a document yet ([#39](https://github.com/stokaro/depaper/issues/39)), so you see no effect.
+
 One setting is required: `PAPERLESS_SECRET_KEY`. The server signs data with it that leaves the server. Use a long random text, for example the output of `openssl rand -hex 32`. `depaper migrate` only prepares the database and works without the key.
 
 ## Sources
