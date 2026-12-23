@@ -80,7 +80,6 @@ fn matches(password: &str, stored: Option<&str>) -> bool {
         let hash = STANDARD.decode(hash).ok()?;
         (algorithm == ALGORITHM && parts.next().is_none()).then_some((rounds, salt, hash))
     });
-    let mut unused = [0; 32];
     let Some((rounds, salt, hash)) = parts else {
         if stored.is_some_and(|stored| !stored.is_empty() && !stored.starts_with('!')) {
             tracing::warn!(
@@ -88,8 +87,8 @@ fn matches(password: &str, stored: Option<&str>) -> bool {
                  an administrator has to set a new one"
             );
         }
-        // This only takes time, so every salt is as good as another.
-        derive(ROUNDS, ALGORITHM, password, &mut unused);
+        // This takes as long as the check of a password, and nobody uses the hash.
+        let _ = Hash::of(password);
         return false;
     };
     let result = pbkdf2::verify(
@@ -104,7 +103,7 @@ fn matches(password: &str, stored: Option<&str>) -> bool {
         .checked_sub(rounds.get())
         .and_then(NonZeroU32::new)
     {
-        derive(missing, salt, password, &mut unused);
+        derive(missing, salt, password, &mut [0; 32]);
     }
     result.is_ok()
 }
