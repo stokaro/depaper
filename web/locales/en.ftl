@@ -478,6 +478,10 @@ file-password-note = The password stays in the memory of this page. It is not se
 file-password = Password of the file
 file-password-wrong = This password is wrong. Try again.
 file-open = Open the file
+# For screen readers, on a control that has only a sign. $title is the title of a document.
+preview-open = Open the file of { $title } in a new tab
+# Name of the small window beside the list.
+preview-of = Preview of { $title }
 
 ## Failures
 

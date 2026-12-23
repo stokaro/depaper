@@ -344,6 +344,8 @@ export interface Messages {
   'file-password': undefined;
   'file-password-wrong': undefined;
   'file-open': undefined;
+  'preview-open': { title: string | number };
+  'preview-of': { title: string | number };
   'try-again': undefined;
   'failure-away': undefined;
   'failure-signed-out': undefined;

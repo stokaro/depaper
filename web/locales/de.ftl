@@ -413,6 +413,8 @@ file-password-note = Das Passwort bleibt im Speicher dieser Seite. Es wird nicht
 file-password = Passwort der Datei
 file-password-wrong = Dieses Passwort ist falsch. Versuchen Sie es erneut.
 file-open = Datei öffnen
+preview-open = Die Datei von { $title } in einem neuen Tab öffnen
+preview-of = Vorschau von { $title }
 
 ## Failures
 

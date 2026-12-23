@@ -452,6 +452,102 @@ test.describe('a slow or broken way to the file', () => {
   });
 });
 
+test.describe('the small window of a list', () => {
+  const control = (page: Page, name: string) =>
+    page.getByRole('link', { name: new RegExp(`Open the file of .${name}.* in a new tab`) });
+  const smallWindow = (page: Page) => page.getByRole('region', { name: /^Preview of/ });
+  const files = (page: Page) => {
+    const asked: string[] = [];
+    page.on('request', (request) => {
+      if (/\/(preview|thumb)\/$/.test(new URL(request.url()).pathname)) asked.push(request.url());
+    });
+    return asked;
+  };
+
+  test('opens after a moment of rest, with the words marked', async ({ page }) => {
+    const asked = files(page);
+    await page.goto('parts');
+    const list = page.getByRole('grid', { name: 'Files' });
+    await expect(list).toBeVisible();
+    // Passing over the controls loads nothing. hover() can rest for more than half a second on a slow machine.
+    const places = await Promise.all((await list.getByRole('link').all()).map((link) => link.boundingBox()));
+    expect(places.length).toBeGreaterThan(9);
+    for (const place of places) await page.mouse.move((place?.x ?? 0) + 8, (place?.y ?? 0) + 8);
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(700);
+    expect(asked).toEqual([]);
+
+    await control(page, 'application/pdf 10').hover();
+    await expect(smallWindow(page).getByText('Hostile', { exact: true })).toBeVisible();
+    await expect(smallWindow(page).locator('.highlight').first()).toHaveText(/invented/i);
+    expect(await violations(page)).toEqual([]);
+
+    // The pointer can go into the window. It closes shortly after the pointer has left.
+    await smallWindow(page).hover();
+    await page.waitForTimeout(600);
+    await expect(smallWindow(page)).toBeVisible();
+    await page.mouse.move(0, 0);
+    await expect(smallWindow(page)).toHaveCount(0);
+
+    await control(page, 'text/plain 1').hover();
+    await expect(smallWindow(page).locator('mark').first()).toHaveText('Monday');
+    await page.keyboard.press('Escape');
+    await expect(smallWindow(page)).toHaveCount(0);
+  });
+
+  test('opens for the keyboard and closes with Escape', async ({ page }) => {
+    await page.goto('parts');
+    await page.getByRole('grid', { name: 'Files' }).getByRole('row').nth(3).focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(control(page, 'image/png 4')).toBeFocused();
+    await expect(smallWindow(page).getByRole('img')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(smallWindow(page)).toHaveCount(0);
+    await expect(control(page, 'image/png 4')).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(smallWindow(page)).toHaveCount(0);
+  });
+
+  test('stays closed for a finger, which wants the menu of the browser', async ({ page }) => {
+    const asked = files(page);
+    await page.goto('parts');
+    const picture = control(page, 'image/png 4');
+    await picture.dispatchEvent('pointerover', { pointerType: 'touch' });
+    await page.waitForTimeout(1000);
+    await expect(smallWindow(page)).toHaveCount(0);
+    expect(asked).toEqual([]);
+    // The same event of a mouse opens it.
+    await picture.dispatchEvent('pointerover', { pointerType: 'mouse' });
+    await expect(smallWindow(page).getByRole('img')).toBeVisible();
+  });
+
+  test('says when a file is protected or has no preview', async ({ page }) => {
+    await page.goto('parts');
+    await control(page, 'text/html 8').hover();
+    await expect(smallWindow(page).getByText('There is no preview')).toBeVisible();
+    await page.mouse.move(0, 0);
+    await expect(smallWindow(page)).toHaveCount(0);
+    await serve(page, createPdf('Payslip', 'Depaper', 1, { phrase: randomBytes(6).toString('hex') }));
+    await control(page, 'application/pdf 10').hover();
+    await expect(smallWindow(page).getByText('This file is protected with a password.')).toBeVisible();
+    await expect(smallWindow(page).getByRole('textbox')).toHaveCount(0);
+    expect(await violations(page)).toEqual([]);
+  });
+
+  test('a click opens the file in a new tab and not the row', async ({ page, context }) => {
+    // Some browsers save a PDF in a tab without a window. A text is shown by all of them.
+    await page.goto('parts');
+    const opened = context.waitForEvent('page');
+    await control(page, 'text/plain 1').click();
+    const tab = await opened;
+    await expect(tab.getByText('Paid on Monday').first()).toBeVisible();
+    expect(new URL(tab.url()).pathname).toBe(`/paperless/api/documents/${sample('text')}/preview/`);
+    expect(decodeURIComponent(new URL(tab.url()).hash)).toBe('#search="monday invented"');
+    await expect(page.getByText(/^Opened/)).toHaveCount(0);
+    await expect(smallWindow(page)).toHaveCount(0);
+  });
+});
+
 test.describe('a phone in the dark', () => {
   test.use({ viewport: { width: 390, height: 844 }, colorScheme: 'dark' });
 

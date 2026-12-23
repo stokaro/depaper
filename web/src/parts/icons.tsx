@@ -258,6 +258,12 @@ export const FilterIcon = () => (
     <path d="M2.25 3h11.5L9.5 8.25V13L6.5 11.5V8.25z" />
   </Icon>
 );
+/** An eye: look at the file without opening the document. */
+export const PreviewIcon = () => (
+  <Icon>
+    <path d="M1.5 8C3 5 5.25 3.5 8 3.5S13 5 14.5 8C13 11 10.75 12.5 8 12.5S3 11 1.5 8zM8 9.75a1.75 1.75 0 1 0 0-3.5 1.75 1.75 0 0 0 0 3.5z" />
+  </Icon>
+);
 export const LockIcon = () => (
   <Icon>
     <path d="M3.5 7.25h9v6.25h-9zM5.25 7V5a2.75 2.75 0 0 1 5.5 0v2M8 9.75v1.5" />
