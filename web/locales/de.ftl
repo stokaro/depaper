@@ -403,6 +403,16 @@ find-result =
        *[other] { $current } von { $total }
     }
 preview-failed = Diese Datei kann nicht angezeigt werden.
+preview-partly = Ein Teil dieser Datei kann nicht angezeigt werden.
+preview-missing = Die Datei dieses Dokuments fehlt auf dem Server.
+preview-none = Für diese Art von Datei gibt es keine Vorschau.
+preview-cut = Dieser Text ist lang. Hier sehen Sie nur den Anfang.
+preview-download = Datei herunterladen
+file-protected = Diese Datei ist mit einem Passwort geschützt.
+file-password-note = Das Passwort bleibt im Speicher dieser Seite. Es wird nicht gesendet und nicht gespeichert.
+file-password = Passwort der Datei
+file-password-wrong = Dieses Passwort ist falsch. Versuchen Sie es erneut.
+file-open = Datei öffnen
 
 ## Failures
 

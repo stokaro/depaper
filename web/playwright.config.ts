@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 /** Another number lets two working copies run their tests at the same time. */
-const port = Number(process.env.TEST_PORT ?? 4321);
+const port = Number(process.env.DEPAPER_E2E_PORT ?? 4321);
 
 /**
  * The tests run against the built interface, below a path prefix and with the
@@ -26,17 +26,19 @@ export default defineConfig({
     {
       name: 'chromium',
       testMatch:
-        /(desktop|list|filters|document|frame|preferences|server|upload|choices|languages|accessibility|session)\.spec/,
+        /(desktop|list|filters|document|frame|preferences|server|upload|choices|preview|native-viewer|languages|accessibility|session)\.spec/,
       use: { ...devices['Desktop Chrome'] },
     },
     {
       name: 'firefox',
-      testMatch: /(desktop|list|filters|document|frame|preferences|server|upload|choices)\.spec/,
+      testMatch:
+        /(desktop|list|filters|document|frame|preferences|server|upload|choices|preview|native-viewer)\.spec/,
       use: { ...devices['Desktop Firefox'] },
     },
     {
       name: 'webkit',
-      testMatch: /(desktop|list|filters|document|frame|preferences|server|upload|choices)\.spec/,
+      testMatch:
+        /(desktop|list|filters|document|frame|preferences|server|upload|choices|preview|native-viewer)\.spec/,
       use: { ...devices['Desktop Safari'] },
     },
     {

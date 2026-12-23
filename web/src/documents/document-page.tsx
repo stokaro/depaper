@@ -1,13 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { lazy, type ReactNode, Suspense, useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate, useParams } from 'react-router';
-import { apiAddress, issueAddress } from '../address.ts';
+import { issueAddress } from '../address.ts';
 import { api, body, type Document, RequestError } from '../api/client.ts';
 import { documentQuery } from '../api/queries.ts';
 import { notify } from '../notices/store.ts';
 import { type SectionName, sections } from '../pages/documents.ts';
 import { may } from '../pages/table.ts';
-import { Boundary } from '../parts/boundary.tsx';
 import { ActionButton, IconButton } from '../parts/button.tsx';
 import { CopyId } from '../parts/copy-id.tsx';
 import { Dialog } from '../parts/dialog.tsx';
@@ -22,16 +21,16 @@ import { forgetUnsaved } from '../parts/unsaved.tsx';
 import { useMyself } from '../start/app.tsx';
 import type { MessageId } from '../text/catalog.ts';
 import { useLanguage } from '../text/language.tsx';
+import { FilePreview } from '../viewer/file-preview.tsx';
 import { useListAddress } from './display.ts';
 import { ContentSection, DetailsSection, DocumentForm, SaveButtons, SaveFailure } from './document-form.tsx';
 import styles from './document-page.module.css';
+import { wordsToMark } from './filters/choices.ts';
+import { filtersFrom } from './list-address.ts';
 import { useNames } from './names.ts';
 import { type Neighbor, useNeighbors } from './neighbors.ts';
 import { noteOpened } from './place.ts';
 import { useDocumentForm } from './use-document-form.ts';
-
-// The viewer is large and only needed when a preview is visible.
-const PdfViewer = lazy(() => import('../viewer/pdf-viewer.tsx'));
 
 export function DocumentPage() {
   const { text } = useLanguage();
@@ -66,6 +65,7 @@ function DocumentView({ document, isGone }: { document: Document; isGone: boolea
   const state: unknown = useLocation().state;
   const from = listOf(state);
   const lastList = useListAddress();
+  const words = useMemo(() => wordsToMark(filtersFrom(new URLSearchParams(from))), [from]);
   const { names, failed } = useNames([document]);
   const { previous, next, position, count } = useNeighbors(id, from);
 
@@ -169,11 +169,7 @@ function DocumentView({ document, isGone }: { document: Document; isGone: boolea
           </DocumentForm>
         </div>
       </div>
-      {(!isNarrow || isPreview) && (
-        <Preview>
-          <PdfViewer address={apiAddress(`/api/documents/${id}/preview/`)} />
-        </Preview>
-      )}
+      {(!isNarrow || isPreview) && <FilePreview document={document} words={words} />}
     </div>
   );
 }
@@ -182,21 +178,6 @@ function DocumentView({ document, isGone }: { document: Document; isGone: boolea
 function listOf(state: unknown): string | undefined {
   const list = state && typeof state === 'object' && 'list' in state ? state.list : undefined;
   return typeof list === 'string' ? list : undefined;
-}
-
-function Preview({ children }: { children: ReactNode }) {
-  const { text } = useLanguage();
-  return (
-    <Boundary
-      fallback={
-        <p role="alert" className={styles.message}>
-          {text('preview-failed')}
-        </p>
-      }
-    >
-      <Suspense fallback={<Loading />}>{children}</Suspense>
-    </Boundary>
-  );
 }
 
 function DownloadMenu({ document }: { document: Document }) {

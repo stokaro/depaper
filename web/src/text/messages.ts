@@ -334,6 +334,16 @@ export interface Messages {
   'find-previous': undefined;
   'find-result': { total: number; current: string | number };
   'preview-failed': undefined;
+  'preview-partly': undefined;
+  'preview-missing': undefined;
+  'preview-none': undefined;
+  'preview-cut': undefined;
+  'preview-download': undefined;
+  'file-protected': undefined;
+  'file-password-note': undefined;
+  'file-password': undefined;
+  'file-password-wrong': undefined;
+  'file-open': undefined;
   'try-again': undefined;
   'failure-away': undefined;
   'failure-signed-out': undefined;

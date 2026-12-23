@@ -1,0 +1,127 @@
+import { useEffect, useEffectEvent, useState } from 'react';
+import { RequestError } from '../api/failure.ts';
+import { subscribeToServer } from '../api/server-state.ts';
+import { ActionButton } from '../parts/button.tsx';
+import { LockIcon } from '../parts/icons.tsx';
+import { Failure, Message } from '../parts/message.tsx';
+import { usePreference } from '../start/app.tsx';
+import { useLanguage } from '../text/language.tsx';
+import { downloadAddress, thumbnailAddress } from './file.ts';
+import styles from './viewer.module.css';
+
+function DownloadLink({ id }: { id: number }) {
+  const { text } = useLanguage();
+  return (
+    <a href={downloadAddress(id)} download>
+      {text('preview-download')}
+    </a>
+  );
+}
+
+/** Stands in the place of a file that no browser may or can show. */
+export function NoPreview({ id }: { id: number }) {
+  const { text } = useLanguage();
+  return (
+    <Message kind="info" actions={<DownloadLink id={id} />}>
+      <p>{text('preview-none')}</p>
+    </Message>
+  );
+}
+
+/** Says that only the first part of a long text is visible. */
+export function CutText({ id }: { id: number }) {
+  const { text } = useLanguage();
+  return (
+    <Message kind="info" actions={<DownloadLink id={id} />}>
+      <p>{text('preview-cut')}</p>
+    </Message>
+  );
+}
+
+interface FileFailureProps {
+  id: number;
+  /** A RequestError if the file did not arrive. Otherwise the file is the problem. */
+  error: Error;
+  /** Some pages are visible. */
+  isPartly?: boolean;
+  onRetry: () => void;
+}
+
+/**
+ * Milliseconds between two attempts without the user. A server can answer everything else and still not send
+ * the file. Without a pause, the page would then ask for it again and again.
+ */
+const pause = 10_000;
+let nextAttempt = 0;
+
+/** Says why a file is not visible. If the server was away, the file comes back by itself. */
+export function FileFailure({ id, error, isPartly, onRetry }: FileFailureProps) {
+  const { text } = useLanguage();
+  const kind = error instanceof RequestError ? error.kind : undefined;
+  const isWaiting = kind === 'away' || kind === 'signed-out';
+  const again = useEffectEvent(onRetry);
+  useEffect(() => {
+    if (!isWaiting) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stop = subscribeToServer((state) => {
+      clearTimeout(timer);
+      if (state !== 'ready') return;
+      const rest = Math.max(nextAttempt - Date.now(), 0);
+      timer = setTimeout(() => {
+        nextAttempt = Date.now() + pause;
+        again();
+      }, rest);
+    });
+    return () => {
+      stop();
+      clearTimeout(timer);
+    };
+  }, [isWaiting]);
+  if (kind === 'missing') {
+    return (
+      <Message kind="alarm" actions={<ActionButton onPress={onRetry}>{text('try-again')}</ActionButton>}>
+        <p>{text('preview-missing')}</p>
+      </Message>
+    );
+  }
+  if (kind) return <Failure error={error} onRetry={onRetry} />;
+  return (
+    <Message kind="alarm" actions={<DownloadLink id={id} />}>
+      <p>{text(isPartly ? 'preview-partly' : 'preview-failed')}</p>
+    </Message>
+  );
+}
+
+/** While a file is on its way, its thumbnail stands in its place. */
+export function Waiting({ id }: { id: number }) {
+  const { text } = useLanguage();
+  const hasThumbnail = usePreference('document_editing.overlay_thumbnail');
+  const zoom = usePreference('document_details.pdf_viewer_zoom_setting');
+  const [isMissing, setMissing] = useState(false);
+  return (
+    <div className={styles.waiting}>
+      {hasThumbnail && !isMissing && (
+        <img
+          className={`${styles.thumbnail} ${zoom === 'page-fit' ? styles.whole : ''}`}
+          src={thumbnailAddress(id)}
+          alt=""
+          onError={() => setMissing(true)}
+        />
+      )}
+      <p className={styles.sign} role="status">
+        {text('loading')}
+      </p>
+    </div>
+  );
+}
+
+/** A protected file in a window that is too small for a question. */
+export function Locked() {
+  const { text } = useLanguage();
+  return (
+    <p className={styles.locked}>
+      <LockIcon />
+      {text('file-protected')}
+    </p>
+  );
+}

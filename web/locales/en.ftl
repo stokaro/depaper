@@ -467,6 +467,17 @@ find-result =
        *[other] { $current } of { $total }
     }
 preview-failed = This file cannot be shown.
+# Some pages of the file are visible, others are damaged.
+preview-partly = A part of this file cannot be shown.
+preview-missing = The file of this document is missing on the server.
+preview-none = There is no preview for this type of file.
+preview-cut = This text is long. Here you see only its beginning.
+preview-download = Download the file
+file-protected = This file is protected with a password.
+file-password-note = The password stays in the memory of this page. It is not sent or stored.
+file-password = Password of the file
+file-password-wrong = This password is wrong. Try again.
+file-open = Open the file
 
 ## Failures
 

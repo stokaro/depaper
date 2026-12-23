@@ -11,6 +11,8 @@ const title = (page: Page) => page.getByRole('textbox', { name: 'Title' });
 
 /** Ends the session of the page. Every answer of the API is then 401. */
 async function endSession(page: Page) {
+  // The preview would notice it too while its file is on the way, and before the user saves.
+  await expect(page.locator('.textLayer span').first()).toBeVisible();
   await page.route('**/api/**', (route) => route.fulfill({ status: 401, json: { detail: 'No session' } }));
   return () => page.unroute('**/api/**');
 }

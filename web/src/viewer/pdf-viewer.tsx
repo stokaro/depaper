@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
   Button,
   Group,
@@ -14,38 +14,94 @@ import {
   Toolbar,
 } from 'react-aria-components';
 import { DownIcon, MinusIcon, PlusIcon, UpIcon } from '../parts/icons.tsx';
+import { usePreference } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
+import { FileFailure, Locked, Waiting } from './file-message.tsx';
+import { PasswordForm } from './password-form.tsx';
+import { keepPassword, passwordOf } from './passwords.ts';
 import { openPdf, type PdfPages, type PdfState, type Zoom } from './pdf-pages.ts';
-import styles from './pdf-viewer.module.css';
+import styles from './viewer.module.css';
 import { nextZoom, zoomSteps } from './zoom.ts';
 
 const closed: PdfState = { pages: 0, page: 1, matches: null };
 
+interface Props {
+  id: number;
+  /** The PDF itself, if it is not the file that the server has. */
+  content?: Uint8Array<ArrayBuffer>;
+  /** They are marked from the start, each one for itself. */
+  words: string[];
+  /** Only the pages, for a small window beside something else. */
+  isSmall: boolean;
+}
+
 /** Shows all pages of a PDF below each other, with selectable text, zoom, page number and search. */
-export default function PdfViewer({ address }: { address: string }) {
+export default function PdfViewer({ id, content, words, isSmall }: Props) {
   const { text, code } = useLanguage();
   const container = useRef<HTMLDivElement>(null);
   const pdf = useRef<PdfPages>(null);
   const [state, setState] = useState(closed);
-  const [failed, setFailed] = useState(false);
-  const [zoom, setZoom] = useState<Zoom>('page-width');
-  const [words, setWords] = useState('');
+  const [isShown, setShown] = useState(false);
+  const [error, setError] = useState<Error>();
+  const [question, setQuestion] = useState<{ isWrong: boolean; answer: (password: string) => void }>();
+  const [zoom, setZoom] = useState<Zoom>(usePreference('document_details.pdf_viewer_zoom_setting'));
+  // Until somebody types, the words of the list are searched. A typed text is one phrase.
+  const [typed, setTyped] = useState<string>();
+  const query = typed ?? words;
+  // A new one opens the file again, at the page where the user was.
+  const [opening, setOpening] = useState({ page: 1 });
 
-  useEffect(() => {
-    if (!container.current) return;
+  const open = useEffectEvent((area: HTMLDivElement) => {
+    let given = passwordOf(id);
     setState(closed);
-    setFailed(false);
-    setZoom('page-width');
-    const opened = openPdf({
-      container: container.current,
-      address,
+    setShown(false);
+    setError(undefined);
+    setQuestion(undefined);
+    return openPdf({
+      container: area,
+      source: content ?? id,
+      password: given,
+      isSparing: isSmall,
+      start: { page: opening.page, zoom: isSmall ? 'page-width' : zoom, query },
       pageName: (page) => text('page-number', { page }),
-      onChange: (change) => setState((current) => ({ ...current, ...change })),
-      onFailure: () => setFailed(true),
+      onChange: (change) => {
+        setState((current) => ({ ...current, ...change }));
+        if (!change.pages || given === undefined) return;
+        keepPassword(id, given);
+        setQuestion(undefined);
+      },
+      onShown: () => setShown(true),
+      onQuestion: (answer, isWrong) => {
+        keepPassword(id, undefined);
+        const next = (password: string) => {
+          given = password;
+          answer(password);
+        };
+        setQuestion({ isWrong, answer: next });
+      },
+      onFailure: (reason) => {
+        setError(reason);
+        setQuestion(undefined);
+      },
     });
+  });
+  useEffect(() => {
+    if (!container.current || !opening) return;
+    const opened = open(container.current);
     pdf.current = opened;
     return () => opened.close();
-  }, [address, text]);
+  }, [opening]);
+
+  // The form for the password is gone, and the keyboard goes on with the pages.
+  const isAsked = !!question;
+  useEffect(() => (isAsked ? () => container.current?.focus() : undefined), [isAsked]);
+
+  // The filter of the list has changed while the file is open.
+  const search = useEffectEvent((_words: string) => {
+    if (state.pages && typed === undefined) pdf.current?.find(words, 'first');
+  });
+  const wordList = words.join('\n');
+  useEffect(() => search(wordList), [wordList]);
 
   const changeZoom = (next: Zoom) => {
     setZoom(next);
@@ -62,87 +118,108 @@ export default function PdfViewer({ address }: { address: string }) {
   };
   const zooms: Zoom[] = ['page-width', 'page-fit', ...zoomSteps.map((percent): Zoom => `${percent / 100}`)];
 
+  const retry = () => {
+    if (pdf.current?.goOn()) setError(undefined);
+    else setOpening({ page: state.page });
+  };
+  const failure = error && (
+    <div className={styles.message}>
+      <FileFailure id={id} error={error} isPartly={!!state.pages} onRetry={retry} />
+    </div>
+  );
+  const isEmpty = !state.pages;
   return (
-    <section className={styles.viewer} aria-label={text('section-preview')}>
-      <Toolbar aria-label={text('viewer-tools')} className={styles.tools}>
-        <NumberField
-          className={styles.group}
-          value={state.page}
-          onChange={(page) => pdf.current?.goTo(page)}
-          minValue={1}
-          maxValue={Math.max(state.pages, 1)}
-          isDisabled={!state.pages}
-        >
-          <Label>{text('page')}</Label>
-          <Input className={styles.number} />
-          <span>{text('page-of', { count: state.pages })}</span>
-        </NumberField>
-        <Group className={styles.group} aria-label={text('zoom')}>
-          <Button className={styles.tool} aria-label={text('zoom-out')} onPress={() => step(-1)}>
-            <MinusIcon />
-          </Button>
-          <Select value={zoom} onChange={(value) => changeZoom(value as Zoom)}>
-            <Label className={styles.unseen}>{text('zoom')}</Label>
-            <Button className={`${styles.tool} ${styles.zoom}`}>
-              <SelectValue>{zoomName(zoom)}</SelectValue>
-              <DownIcon />
+    <>
+      {!isSmall && (
+        <Toolbar aria-label={text('viewer-tools')} className={styles.tools}>
+          <NumberField
+            className={styles.group}
+            value={state.page}
+            onChange={(page) => pdf.current?.goTo(page)}
+            minValue={1}
+            maxValue={Math.max(state.pages, 1)}
+            isDisabled={!state.pages}
+          >
+            <Label>{text('page')}</Label>
+            <Input className={styles.number} />
+            {state.pages > 0 && <span>{text('page-of', { count: state.pages })}</span>}
+          </NumberField>
+          <Group className={styles.group} aria-label={text('zoom')}>
+            <Button className={styles.tool} aria-label={text('zoom-out')} onPress={() => step(-1)}>
+              <MinusIcon />
             </Button>
-            <Popover className={styles.popover}>
-              <ListBox items={zooms.map((id) => ({ id, name: zoomName(id) }))}>
-                {({ name }) => <ListBoxItem className={styles.choice}>{name}</ListBoxItem>}
-              </ListBox>
-            </Popover>
-          </Select>
-          <Button className={styles.tool} aria-label={text('zoom-in')} onPress={() => step(1)}>
-            <PlusIcon />
-          </Button>
-        </Group>
-        <SearchField
-          className={styles.group}
-          aria-label={text('find')}
-          value={words}
-          onChange={(next) => {
-            setWords(next);
-            pdf.current?.find(next, 'first');
-          }}
-          onSubmit={() => pdf.current?.find(words, 'next')}
-        >
-          <Input className={styles.search} placeholder={text('find')} />
-          {state.matches && (
-            <>
-              <span role="status">{text('find-result', state.matches)}</span>
-              <Button
-                slot={null}
-                className={styles.tool}
-                aria-label={text('find-previous')}
-                onPress={() => pdf.current?.find(words, 'previous')}
-              >
-                <UpIcon />
-              </Button>
-              <Button
-                slot={null}
-                className={styles.tool}
-                aria-label={text('find-next')}
-                onPress={() => pdf.current?.find(words, 'next')}
-              >
+            <Select value={zoom} onChange={(value) => changeZoom(value as Zoom)}>
+              <Label className={styles.unseen}>{text('zoom')}</Label>
+              <Button className={`${styles.tool} ${styles.zoom}`}>
+                <SelectValue>{zoomName(zoom)}</SelectValue>
                 <DownIcon />
               </Button>
-            </>
-          )}
-        </SearchField>
-      </Toolbar>
+              <Popover className={styles.popover}>
+                <ListBox items={zooms.map((id) => ({ id, name: zoomName(id) }))}>
+                  {({ name }) => <ListBoxItem className={styles.choice}>{name}</ListBoxItem>}
+                </ListBox>
+              </Popover>
+            </Select>
+            <Button className={styles.tool} aria-label={text('zoom-in')} onPress={() => step(1)}>
+              <PlusIcon />
+            </Button>
+          </Group>
+          <SearchField
+            className={styles.group}
+            aria-label={text('find')}
+            value={typed ?? words.join(' ')}
+            onChange={(next) => {
+              setTyped(next);
+              pdf.current?.find(next, 'first');
+            }}
+            onSubmit={() => pdf.current?.find(query, 'next')}
+          >
+            <Input className={styles.search} placeholder={text('find')} />
+            {state.matches && (
+              <>
+                <span role="status">{text('find-result', state.matches)}</span>
+                <Button
+                  slot={null}
+                  className={styles.tool}
+                  aria-label={text('find-previous')}
+                  onPress={() => pdf.current?.find(query, 'previous')}
+                >
+                  <UpIcon />
+                </Button>
+                <Button
+                  slot={null}
+                  className={styles.tool}
+                  aria-label={text('find-next')}
+                  onPress={() => pdf.current?.find(query, 'next')}
+                >
+                  <DownIcon />
+                </Button>
+              </>
+            )}
+          </SearchField>
+        </Toolbar>
+      )}
+      {!isEmpty && failure}
       <div className={styles.desk}>
-        {failed && (
-          <p role="alert" className={styles.failure}>
-            {text('preview-failed')}
-          </p>
-        )}
         {/* biome-ignore lint/a11y/useSemanticElements: PDF.js accepts only a div as scroll area */}
-        {/* biome-ignore lint/a11y/noNoninteractiveTabindex: the keyboard must reach the scroll area */}
-        <div ref={container} className={styles.pages} role="group" aria-label={text('viewer')} tabIndex={0}>
+        <div
+          ref={container}
+          className={`${styles.pages} ${isEmpty ? styles.empty : ''}`}
+          role="group"
+          aria-label={text('viewer')}
+          // The keyboard must reach the scroll area. The small window belongs to a control that has the focus.
+          {...(!isSmall && { tabIndex: 0 })}
+        >
           <div className="pdfViewer" />
         </div>
+        {isEmpty && failure}
+        {question && !error && (
+          <div className={styles.message}>
+            {isSmall ? <Locked /> : <PasswordForm question={question} onAnswer={question.answer} />}
+          </div>
+        )}
+        {!isShown && !error && !question && <Waiting id={id} />}
       </div>
-    </section>
+    </>
   );
 }
