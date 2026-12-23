@@ -1,0 +1,370 @@
+//! One index in one folder: the entries, and the ways to read and write them.
+
+use std::cmp::Reverse;
+use std::ffi::OsStr;
+use std::fs;
+use std::path::Path;
+use std::pin::Pin;
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::task::{Context, Poll, Waker};
+use std::time::{Duration, Instant, SystemTime};
+
+use serde::{Deserialize, Serialize};
+use tantivy::index::{SegmentId, SegmentMeta};
+use tantivy::indexer::{LogMergePolicy, MergePolicy, NoMergePolicy};
+use tantivy::schema::{Document, Field, Term};
+use tantivy::{
+    FutureResult, IndexBuilder, IndexReader, IndexSettings, IndexWriter, ReloadPolicy,
+    TantivyDocument,
+};
+
+use crate::matching::{Around, Space};
+use crate::query::Search;
+use crate::schema::{Entry, Fields, ID, STAMP, VERSION, tokenizers};
+use crate::{Error, Language, Names};
+
+/// A search that needs longer than this ends with an error.
+pub const LONGEST_SEARCH: Duration = Duration::from_secs(10);
+
+/// The file that says who can read the index.
+const DESCRIPTION: &str = "depaper.json";
+
+/// The least memory for each thread that writes. The engine refuses less.
+const LEAST_MEMORY: usize = 16 << 20;
+
+/// How much text can wait for the threads that write.
+const MOST_WAITING: usize = 32 << 20;
+
+/// How many parts of an index become one at a time. A search looks into each
+/// part, so many small ones must soon be fewer.
+const MOST_JOINED: usize = 32;
+
+/// The engine rewrites a part of the index if more of its entries are gone.
+const MOST_DELETED: f32 = 0.2;
+
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct Description {
+    version: u32,
+    language: Option<Language>,
+    archive: String,
+}
+
+/// An open index. Clones share it.
+#[derive(Clone)]
+pub struct Index {
+    engine: tantivy::Index,
+    reader: IndexReader,
+    fields: Arc<Fields>,
+    language: Option<Language>,
+    path: Arc<Path>,
+}
+
+/// A document that a search found.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hit {
+    pub id: i64,
+    /// Higher is better, and never negative.
+    pub score: f32,
+}
+
+impl Index {
+    /// Makes an empty index in an empty folder. `archive` says whose documents
+    /// it will have.
+    pub fn create(folder: &Path, language: Option<Language>, archive: &str) -> Result<Self, Error> {
+        let fields = Fields::new();
+        let engine = IndexBuilder::new()
+            .schema(fields.schema.clone())
+            .settings(IndexSettings {
+                docstore_compression: tantivy::store::Compressor::None,
+                ..IndexSettings::default()
+            })
+            .tokenizers(tokenizers(language))
+            .create_in_dir(folder)?;
+        let description = Description {
+            version: VERSION,
+            language,
+            archive: archive.into(),
+        };
+        let description = serde_json::to_vec(&description).unwrap_or_default();
+        fs::write(folder.join(DESCRIPTION), description)?;
+        Self::new(engine, fields, language, folder)
+    }
+
+    pub fn open(folder: &Path, language: Option<Language>, archive: &str) -> Result<Self, Error> {
+        let description = fs::read(folder.join(DESCRIPTION))?;
+        let description: Description = serde_json::from_slice(&description)
+            .map_err(|_| Error::Outdated("not readable".into()))?;
+        if description.version != VERSION {
+            return Err(Error::Outdated("from another version of Depaper".into()));
+        }
+        if description.language != language {
+            let name = |language: Option<Language>| language.map_or("no language", Language::name);
+            let (old, new) = (name(description.language), name(language));
+            return Err(Error::Outdated(format!("for {old} and not for {new}")));
+        }
+        if description.archive != archive {
+            return Err(Error::Outdated("of another archive".into()));
+        }
+        let mut engine = tantivy::Index::open_in_dir(folder)?;
+        engine.set_tokenizers(tokenizers(language));
+        let fields = Fields::new();
+        if engine.schema() != fields.schema {
+            return Err(Error::Outdated("from another version of Depaper".into()));
+        }
+        Self::new(engine, fields, language, folder)
+    }
+
+    fn new(
+        engine: tantivy::Index,
+        fields: Fields,
+        language: Option<Language>,
+        path: &Path,
+    ) -> Result<Self, Error> {
+        let reader = engine
+            .reader_builder()
+            .reload_policy(ReloadPolicy::Manual)
+            .try_into()?;
+        Ok(Self {
+            engine,
+            reader,
+            fields: Arc::new(fields),
+            language,
+            path: path.into(),
+        })
+    }
+
+    /// The name of its folder.
+    pub fn name(&self) -> &str {
+        let name = self.path.file_name().and_then(OsStr::to_str);
+        name.unwrap_or_default()
+    }
+
+    /// The time of the last change on the disk.
+    pub fn last_change(&self) -> Option<SystemTime> {
+        let file = fs::metadata(self.path.join("meta.json"));
+        file.ok()?.modified().ok()
+    }
+
+    /// Reads all files, and returns the names of the ones that are not as the
+    /// index wrote them.
+    pub fn damaged_files(&self) -> Result<Vec<String>, Error> {
+        let damaged = self.engine.validate_checksum()?;
+        let names = damaged.iter().map(|path| path.display().to_string());
+        Ok(names.collect())
+    }
+
+    /// Makes the last changes visible for searches, also those of another
+    /// process.
+    pub fn refresh(&self) -> Result<(), Error> {
+        Ok(self.reader.reload()?)
+    }
+
+    /// The ID and the stamp of each entry, sorted. An ID can be there twice
+    /// only after a mistake.
+    pub fn stamps(&self) -> Result<Vec<(i64, i64)>, Error> {
+        let mut stamps = Vec::new();
+        for reader in self.reader.searcher().segment_readers() {
+            let ids = reader.fast_fields().i64(ID)?;
+            let column = reader.fast_fields().i64(STAMP)?;
+            for document in reader.doc_ids_alive() {
+                stamps.extend(ids.first(document).zip(column.first(document)));
+            }
+        }
+        stamps.sort_unstable();
+        Ok(stamps)
+    }
+
+    /// The number of entries that searches see.
+    pub fn len(&self) -> u64 {
+        self.reader.searcher().num_docs()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// Finds documents, the best ones first. Only the ones with the IDs in
+    /// `among` count, for the scores too. The IDs must be sorted. `names` has
+    /// the ones of `Search::names`.
+    pub fn find(&self, search: &Search, among: &[i64], names: &Names) -> Result<Vec<Hit>, Error> {
+        self.find_until(search, among, names, Instant::now() + LONGEST_SEARCH)
+    }
+
+    fn find_until(
+        &self,
+        search: &Search,
+        among: &[i64],
+        names: &Names,
+        until: Instant,
+    ) -> Result<Vec<Hit>, Error> {
+        let searcher = self.reader.searcher();
+        let is_allowed = |id: i64| among.binary_search(&id).is_ok();
+        let around = Around {
+            fields: &self.fields,
+            language: self.language,
+            names,
+            until,
+        };
+        let space = Space::new(searcher.segment_readers(), around, is_allowed)?;
+        let (found, scores) = space.find(&search.node)?;
+        let hits = space.ids(&found)?.into_iter();
+        let mut hits: Vec<_> = hits
+            .map(|(id, position)| Hit {
+                id,
+                score: scores[position],
+            })
+            .collect();
+        hits.sort_unstable_by(|one, other| {
+            let order = other.score.total_cmp(&one.score);
+            order.then(Reverse(one.id).cmp(&Reverse(other.id)))
+        });
+        hits.dedup_by_key(|hit| hit.id);
+        Ok(hits)
+    }
+
+    /// Opens the index for changes. Only one process can do that at a time.
+    /// `memory` is for the entries that are not on the disk yet.
+    pub fn writer(&self, memory: usize, threads: usize) -> Result<Writer, Error> {
+        let threads = threads.clamp(1, Ord::max(memory / LEAST_MEMORY, 1));
+        let memory = Ord::max(memory, LEAST_MEMORY);
+        let writer = self.engine.writer_with_num_threads(threads, memory)?;
+        // `Writer::tidy` starts them, so that nobody waits for them.
+        writer.set_merge_policy(Box::new(NoMergePolicy));
+        Ok(Writer {
+            index: self.clone(),
+            writer,
+            waiting: Arc::default(),
+            merges: Vec::new(),
+        })
+    }
+}
+
+/// The smallest value for the memory of `Index::writer`.
+pub const SMALLEST_MEMORY: usize = LEAST_MEMORY;
+
+/// Changes of an index. Nothing is visible or safe before `commit`.
+pub struct Writer {
+    index: Index,
+    writer: IndexWriter<Waiting>,
+    waiting: Arc<Amount>,
+    merges: Vec<FutureResult<Option<SegmentMeta>>>,
+}
+
+impl Writer {
+    /// Adds the entry of a document in place of its old one. It waits if the
+    /// threads have too much to do.
+    pub fn put(&mut self, entry: &Entry) -> Result<(), Error> {
+        let fields = &self.index.fields;
+        self.remove(entry.id);
+        let size = entry.content.len() + entry.title.len();
+        let document = Waiting {
+            document: fields.document(entry),
+            _size: Amount::take(&self.waiting, size),
+        };
+        if let Err(error) = self.writer.add_document(document) {
+            // A thread stopped, and only the end of its work has the reason.
+            let reason = self.writer.prepare_commit().err();
+            return Err(reason.unwrap_or(error).into());
+        }
+        Ok(())
+    }
+
+    pub fn remove(&self, id: i64) {
+        let field: Field = self.index.fields.id;
+        self.writer.delete_term(Term::from_field_i64(field, id));
+    }
+
+    /// Writes all changes to the disk and shows them to searches.
+    pub fn commit(&mut self) -> Result<(), Error> {
+        self.writer.commit()?;
+        self.index.refresh()
+    }
+
+    /// Joins small parts of the index to larger ones, in the background. It
+    /// returns whether there is still work.
+    pub fn tidy(&mut self) -> Result<bool, Error> {
+        let count = self.merges.len();
+        let mut context = Context::from_waker(Waker::noop());
+        let mut result: Result<(), Error> = Ok(());
+        self.merges
+            .retain_mut(|merge| match Pin::new(merge).poll(&mut context) {
+                Poll::Pending => true,
+                Poll::Ready(Ok(_)) => false,
+                Poll::Ready(Err(error)) => {
+                    result = Err(error.into());
+                    false
+                }
+            });
+        result?;
+        if self.merges.len() < count {
+            self.index.refresh()?;
+        }
+        if self.merges.is_empty() {
+            let mut policy = LogMergePolicy::default();
+            policy.set_del_docs_ratio_before_merge(MOST_DELETED);
+            let segments = self.index.engine.searchable_segment_metas()?;
+            for candidate in policy.compute_merge_candidates(&segments) {
+                let groups = candidate.0.chunks(MOST_JOINED);
+                // To write one part again only removes its old entries.
+                let is_useful = |group: &&[SegmentId]| group.len() > 1 || candidate.0.len() == 1;
+                let groups = groups.filter(is_useful);
+                self.merges
+                    .extend(groups.map(|group| self.writer.merge(group)));
+            }
+        }
+        Ok(!self.merges.is_empty())
+    }
+}
+
+/// A document on its way to a thread of the engine. The engine can have
+/// thousands of them, so somebody has to look at their size.
+struct Waiting {
+    document: TantivyDocument,
+    _size: Taken,
+}
+
+impl Document for Waiting {
+    type Value<'a> = <TantivyDocument as Document>::Value<'a>;
+    type FieldsValuesIter<'a> = <TantivyDocument as Document>::FieldsValuesIter<'a>;
+
+    fn iter_fields_and_values(&self) -> Self::FieldsValuesIter<'_> {
+        self.document.iter_fields_and_values()
+    }
+
+    fn into_tantivy_document(self) -> TantivyDocument {
+        self.document
+    }
+}
+
+#[derive(Default)]
+struct Amount {
+    used: Mutex<usize>,
+    is_less: Condvar,
+}
+
+struct Taken {
+    amount: Arc<Amount>,
+    size: usize,
+}
+
+impl Amount {
+    fn take(amount: &Arc<Self>, size: usize) -> Taken {
+        let used = amount.used.lock().unwrap_or_else(PoisonError::into_inner);
+        // A single document can be larger than the limit.
+        let has_no_place = |used: &mut usize| *used > 0 && *used + size > MOST_WAITING;
+        let waited = amount.is_less.wait_while(used, has_no_place);
+        *waited.unwrap_or_else(PoisonError::into_inner) += size;
+        Taken {
+            amount: Arc::clone(amount),
+            size,
+        }
+    }
+}
+
+impl Drop for Taken {
+    fn drop(&mut self) {
+        let used = self.amount.used.lock();
+        *used.unwrap_or_else(PoisonError::into_inner) -= self.size;
+        self.amount.is_less.notify_all();
+    }
+}

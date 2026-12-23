@@ -53,7 +53,7 @@ What exists now: the workspace, the start and the stop of the server, `GET /heal
 | `depaper-tasks` | Queue, claims, schedules and progress | started, without schedules (#112) and progress (#113) |
 | `depaper-storage` | Files of documents: names, checksums, moves, trash | started, without filename formats and trash |
 | `depaper-processing` | Child processes with limits, OCR, conversion, thumbnails | started, see [document-engines.md](document-engines.md) |
-| `depaper-search` | Full-text index | with #47 |
+| `depaper-search` | Full-text index and query language, see [search.md](../search.md). It knows no permissions and no database | started, without similar documents (#208), completion of words (#137) and similar spellings (#136) |
 | `depaper-takeover` | Reads an existing database of the reference, see [takeover.md](takeover.md) | started, without MariaDB (#67) |
 | `depaper-archive` | Export, import, bulk download and share link bundles | with #95, #142, #144 and #188 |
 

@@ -1,0 +1,25 @@
+//! The full-text index of an archive: which documents contain which words. It
+//! is a copy that can be built again at any time, and it knows nothing about
+//! permissions. `docs/search.md` explains the parts.
+
+mod bits;
+mod error;
+mod folder;
+mod index;
+mod language;
+mod matching;
+mod names;
+mod passage;
+mod pattern;
+mod query;
+mod schema;
+mod simple;
+mod text;
+
+pub use error::Error;
+pub use folder::{Folder, NewIndex};
+pub use index::{Hit, Index, LONGEST_SEARCH, SMALLEST_MEMORY, Writer};
+pub use language::Language;
+pub use names::Names;
+pub use query::{Context, LONGEST, Named, Search, Within};
+pub use schema::Entry;

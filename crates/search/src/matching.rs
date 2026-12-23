@@ -1,0 +1,816 @@
+//! Finds the documents for a tree of conditions, and gives them scores.
+//!
+//! A search sees only the documents that its caller allows. The numbers behind
+//! the scores come from these documents alone: how many there are, how long
+//! they are and how many of them have a word. So a score tells nothing about
+//! any other document.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::time::Instant;
+
+use aho_corasick::{AhoCorasick, MatchKind};
+use tantivy::fieldnorm::FieldNormReader;
+use tantivy::postings::Postings;
+use tantivy::schema::{Field, IndexRecordOption};
+use tantivy::{DocSet, SegmentReader, TERMINATED};
+
+use crate::bits::Bits;
+use crate::names::Name;
+use crate::pattern::Pattern;
+use crate::query::{Named, Node, NumberField, Phrase, Places, Term, TextField};
+use crate::schema::Fields;
+use crate::simple::{Part, Simple};
+use crate::text::{CONTINUED, words};
+use crate::{Error, Language, Names};
+
+/// The usual numbers of BM25: how fast more matches in one document lose their
+/// worth, and how much the length of a text counts.
+const SATURATION: f32 = 1.2;
+const LENGTH: f32 = 0.75;
+
+/// How many words of the index a search reads before it looks at the time.
+const WORDS_AT_ONCE: usize = 4096;
+
+/// The documents of all parts of the index one after the other.
+pub(crate) struct Space<'a> {
+    segments: Vec<(usize, &'a SegmentReader)>,
+    size: usize,
+    around: Around<'a>,
+    allowed: Bits,
+    lengths: RefCell<HashMap<TextField, Rc<Lengths>>>,
+    names: RefCell<HashMap<Named, Rc<HashMap<i64, Name>>>>,
+}
+
+/// What a search needs beside the entries.
+pub(crate) struct Around<'a> {
+    pub fields: &'a Fields,
+    pub language: Option<Language>,
+    pub names: &'a Names,
+    /// When the search gives up.
+    pub until: Instant,
+}
+
+/// The lengths of the texts in one field, as codes of one byte.
+struct Lengths {
+    codes: Vec<u8>,
+    /// Turns a code into its part of the score.
+    parts: [f32; 256],
+}
+
+impl<'a> Space<'a> {
+    pub fn new(
+        readers: &'a [SegmentReader],
+        around: Around<'a>,
+        allowed: impl Fn(i64) -> bool,
+    ) -> Result<Self, Error> {
+        let mut size = 0;
+        let mut segments = Vec::new();
+        for reader in readers {
+            segments.push((size, reader));
+            size += reader.max_doc() as usize;
+        }
+        let mut space = Self {
+            segments,
+            size,
+            around,
+            allowed: Bits::new(size),
+            lengths: RefCell::default(),
+            names: RefCell::default(),
+        };
+        for (first, reader) in &space.segments {
+            let ids = reader.fast_fields().i64(crate::schema::ID)?;
+            for document in reader.doc_ids_alive() {
+                if ids.first(document).is_some_and(&allowed) {
+                    space.allowed.insert(first + document as usize);
+                }
+            }
+        }
+        Ok(space)
+    }
+
+    /// The positions of the documents and a score for every position.
+    pub fn find(&self, node: &Node) -> Result<(Bits, Vec<f32>), Error> {
+        let mut scores = vec![0.0; self.size];
+        let found = self.matches(node, &self.allowed, Some((&mut scores, 1.0)))?;
+        Ok((found, scores))
+    }
+
+    /// The IDs of these documents.
+    pub fn ids(&self, documents: &Bits) -> Result<Vec<(i64, usize)>, Error> {
+        let mut ids = Vec::with_capacity(documents.len());
+        let mut positions = documents.iter().peekable();
+        for (first, reader) in &self.segments {
+            let column = reader.fast_fields().i64(crate::schema::ID)?;
+            let end = first + reader.max_doc() as usize;
+            while let Some(position) = positions.next_if(|position| *position < end) {
+                let id = column.first(local(position - first));
+                ids.extend(id.map(|id| (id, position)));
+            }
+        }
+        Ok(ids)
+    }
+
+    /// The documents among `within` that fit. Each one gets its score added.
+    /// Other documents can get a score too, so a caller with several branches
+    /// uses `apart`.
+    fn matches(
+        &self,
+        node: &Node,
+        within: &Bits,
+        mut scores: Option<(&mut Vec<f32>, f32)>,
+    ) -> Result<Bits, Error> {
+        if within.is_empty() {
+            return Ok(Bits::new(self.size));
+        }
+        self.check_time()?;
+        fn again<'s>(
+            scores: &'s mut Option<(&mut Vec<f32>, f32)>,
+        ) -> Option<(&'s mut Vec<f32>, f32)> {
+            scores
+                .as_mut()
+                .map(|(scores, weight)| (&mut **scores, *weight))
+        }
+        Ok(match node {
+            Node::Nothing => Bits::new(self.size),
+            Node::All => self.constant(within.clone(), scores),
+            Node::Term(places, term) => self.term(*places, term, within, scores)?,
+            Node::Has(field) => {
+                let found = self.numbers(*field, within, |_| true)?;
+                self.constant(found, scores)
+            }
+            Node::Range(field, first, last) => {
+                let found =
+                    self.numbers(*field, within, |number| (*first..=*last).contains(&number));
+                self.constant(found?, scores)
+            }
+            Node::Checksum(pattern) => {
+                let mut found = self.scan(self.around.fields.checksum, |checksum| {
+                    pattern.matches(checksum)
+                })?;
+                found.keep(within);
+                self.constant(found, scores)
+            }
+            Node::And(nodes) => {
+                let mut found = within.clone();
+                // Conditions without a score only make the set smaller.
+                let (others, first): (Vec<_>, Vec<_>) =
+                    nodes.iter().partition(|node| matches!(node, Node::Not(_)));
+                for node in first.into_iter().chain(others) {
+                    found = self.matches(node, &found, again(&mut scores))?;
+                }
+                found
+            }
+            Node::Or(nodes) => {
+                let mut found = Bits::new(self.size);
+                for node in nodes {
+                    found.add(&self.apart(node, within, again(&mut scores))?);
+                }
+                found
+            }
+            Node::Not(node) => {
+                let mut found = within.clone();
+                found.remove(&self.matches(node, within, None)?);
+                found
+            }
+            Node::Maybe(nodes) => {
+                let [node, better] = &**nodes;
+                let found = self.matches(node, within, again(&mut scores))?;
+                if scores.is_some() {
+                    self.apart(better, &found, scores)?;
+                }
+                found
+            }
+            Node::Require(nodes) => {
+                let [node, required] = &**nodes;
+                let found = self.matches(node, within, scores)?;
+                self.matches(required, &found, None)?
+            }
+            Node::Boost(node, boost) => {
+                let scores = scores.map(|(scores, weight)| (scores, weight * boost));
+                self.matches(node, within, scores)?
+            }
+            Node::Simple(simple) => self.simple(simple, within, scores)?,
+        })
+    }
+
+    /// Like `matches`, but only the found documents get a score.
+    fn apart(
+        &self,
+        node: &Node,
+        within: &Bits,
+        scores: Option<(&mut Vec<f32>, f32)>,
+    ) -> Result<Bits, Error> {
+        let is_simple = matches!(
+            node,
+            Node::Term(..) | Node::Range(..) | Node::Has(_) | Node::All
+        );
+        let (scores, weight) = match scores {
+            Some(scores) if !is_simple => scores,
+            scores => return self.matches(node, within, scores),
+        };
+        let mut own = vec![0.0; self.size];
+        let found = self.matches(node, within, Some((&mut own, weight)))?;
+        for position in found.iter() {
+            scores[position] += own[position];
+        }
+        Ok(found)
+    }
+
+    fn constant(&self, found: Bits, scores: Option<(&mut Vec<f32>, f32)>) -> Bits {
+        if let Some((scores, weight)) = scores {
+            for position in found.iter() {
+                scores[position] += weight;
+            }
+        }
+        found
+    }
+
+    fn check_time(&self) -> Result<(), Error> {
+        match Instant::now() < self.around.until {
+            true => Ok(()),
+            false => Err(Error::TooExpensive),
+        }
+    }
+
+    fn numbers(
+        &self,
+        field: NumberField,
+        within: &Bits,
+        is_right: impl Fn(i64) -> bool,
+    ) -> Result<Bits, Error> {
+        let mut found = Bits::new(self.size);
+        let mut positions = within.iter().peekable();
+        for (first, reader) in &self.segments {
+            let column = reader.fast_fields().i64(field.name())?;
+            let end = first + reader.max_doc() as usize;
+            while let Some(position) = positions.next_if(|position| *position < end) {
+                if column.first(local(position - first)).is_some_and(&is_right) {
+                    found.insert(position);
+                }
+            }
+        }
+        Ok(found)
+    }
+
+    fn term(
+        &self,
+        places: Places,
+        term: &Term,
+        within: &Bits,
+        mut scores: Option<(&mut Vec<f32>, f32)>,
+    ) -> Result<Bits, Error> {
+        let mut found = Bits::new(self.size);
+        for (field, worth) in places.fields() {
+            let scores = scores
+                .as_mut()
+                .map(|(scores, weight)| (&mut **scores, *weight * worth));
+            let of_field = match term {
+                Term::Word(word) => {
+                    let matches = self.word(field, word)?;
+                    let idf = self.idf(matches.len());
+                    self.scored(field, matches, idf, within, scores)?
+                }
+                Term::Phrase(phrase) => self.phrase(field, phrase, within, scores)?,
+                Term::Pattern(pattern) => {
+                    let mut matches = self.pattern(field, pattern)?;
+                    matches.keep(within);
+                    self.constant(matches, scores)
+                }
+                Term::Any => {
+                    let matches = self.any(field, within)?;
+                    self.constant(matches, scores)
+                }
+            };
+            found.add(&of_field);
+        }
+        Ok(found)
+    }
+
+    /// The allowed documents with this word, and how often each one has it.
+    fn word(&self, field: TextField, word: &str) -> Result<Vec<(usize, u32)>, Error> {
+        if let TextField::NameOf(named) = field {
+            return self.named(named, |name| name.count_word(word));
+        }
+        let mut matches = Vec::new();
+        let field = self.around.fields.text(field).words;
+        for (first, reader) in &self.segments {
+            let index = reader.inverted_index(field)?;
+            let Some(info) = index.terms().get(word.as_bytes())? else {
+                continue;
+            };
+            let option = IndexRecordOption::WithFreqs;
+            let mut postings = index.read_block_postings_from_terminfo(&info, option)?;
+            while !postings.docs().is_empty() {
+                for (document, count) in postings.docs().iter().zip(postings.freqs()) {
+                    let position = first + *document as usize;
+                    if self.allowed.contains(position) {
+                        matches.push((position, *count));
+                    }
+                }
+                postings.advance();
+            }
+        }
+        Ok(matches)
+    }
+
+    /// The names of one kind that the user may know.
+    fn names(&self, named: Named) -> Rc<HashMap<i64, Name>> {
+        let mut known = self.names.borrow_mut();
+        let names = known.entry(named).or_insert_with(|| {
+            let names = self.around.names.read(named, self.around.language);
+            Rc::new(names)
+        });
+        Rc::clone(names)
+    }
+
+    /// The allowed documents with a right name, and the sum of what `count`
+    /// says about their names.
+    fn named(
+        &self,
+        named: Named,
+        count: impl Fn(&Name) -> u32,
+    ) -> Result<Vec<(usize, u32)>, Error> {
+        let names = self.names(named);
+        let counts = names.iter().map(|(id, name)| (*id, count(name)));
+        let counts: HashMap<_, _> = counts.filter(|(_, count)| *count > 0).collect();
+        let mut matches = Vec::new();
+        if counts.is_empty() {
+            return Ok(matches);
+        }
+        let mut positions = self.allowed.iter().peekable();
+        for (first, reader) in &self.segments {
+            let column = reader.fast_fields().i64(named.field())?;
+            let end = first + reader.max_doc() as usize;
+            while let Some(position) = positions.next_if(|position| *position < end) {
+                let ids = column.values_for_doc(local(position - first));
+                let count = ids.filter_map(|id| counts.get(&id)).sum();
+                if count > 0 {
+                    matches.push((position, count));
+                }
+            }
+        }
+        Ok(matches)
+    }
+
+    /// How much a word is worth that this many documents have.
+    #[expect(clippy::cast_precision_loss, reason = "a score is not exact")]
+    fn idf(&self, count: usize) -> f32 {
+        let (all, count) = (self.allowed.len() as f32, count as f32);
+        ((all - count + 0.5) / (count + 0.5)).ln_1p()
+    }
+
+    #[expect(clippy::cast_precision_loss, reason = "a score is not exact")]
+    fn scored(
+        &self,
+        field: TextField,
+        matches: Vec<(usize, u32)>,
+        worth: f32,
+        within: &Bits,
+        mut scores: Option<(&mut Vec<f32>, f32)>,
+    ) -> Result<Bits, Error> {
+        let mut found = Bits::new(self.size);
+        let lengths = match (&scores, matches.is_empty()) {
+            (Some(_), false) => Some(self.lengths(field)?),
+            _ => None,
+        };
+        for (position, count) in matches {
+            if !within.contains(position) {
+                continue;
+            }
+            found.insert(position);
+            if let (Some((scores, weight)), Some(lengths)) = (&mut scores, &lengths) {
+                let length = lengths.parts[usize::from(lengths.codes[position])];
+                let count = count as f32;
+                let often = count * (SATURATION + 1.0) / (count + length);
+                scores[position] += *weight * worth * often;
+            }
+        }
+        Ok(found)
+    }
+
+    #[expect(clippy::cast_precision_loss, reason = "a score is not exact")]
+    fn lengths(&self, field: TextField) -> Result<Rc<Lengths>, Error> {
+        if let Some(lengths) = self.lengths.borrow().get(&field) {
+            return Ok(Rc::clone(lengths));
+        }
+        let mut codes = vec![0; self.size];
+        if let TextField::NameOf(named) = field {
+            for (position, length) in self.named(named, Name::length)? {
+                codes[position] = FieldNormReader::fieldnorm_to_id(length);
+            }
+        } else {
+            let words = self.around.fields.text(field).words;
+            for (first, reader) in &self.segments {
+                let norms = reader.get_fieldnorms_reader(words)?;
+                for document in 0..reader.max_doc() {
+                    codes[first + document as usize] = norms.fieldnorm_id(document);
+                }
+            }
+        }
+        let length = |code| FieldNormReader::id_to_fieldnorm(code);
+        let of_allowed = self.allowed.iter().map(|position| length(codes[position]));
+        let sum: u64 = of_allowed.map(u64::from).sum();
+        let average = sum as f32 / self.allowed.len() as f32;
+        let mut parts = [0.0; 256];
+        for (code, part) in (0..=u8::MAX).zip(&mut parts) {
+            let words = length(code) as f32;
+            *part = SATURATION * (1.0 - LENGTH + LENGTH * words / average);
+        }
+        let lengths = Rc::new(Lengths { codes, parts });
+        self.lengths.borrow_mut().insert(field, Rc::clone(&lengths));
+        Ok(lengths)
+    }
+
+    fn phrase(
+        &self,
+        field: TextField,
+        phrase: &Phrase,
+        within: &Bits,
+        scores: Option<(&mut Vec<f32>, f32)>,
+    ) -> Result<Bits, Error> {
+        let mut worth = 0.0;
+        let mut candidates = self.allowed.clone();
+        for (_, word) in &phrase.tokens {
+            let matches = self.word(field, word)?;
+            worth += self.idf(matches.len());
+            let mut documents = Bits::new(self.size);
+            for (position, _) in matches {
+                documents.insert(position);
+            }
+            candidates.keep(&documents);
+        }
+        candidates.keep(within);
+        let mut found = Vec::new();
+        if let TextField::NameOf(named) = field {
+            found = self.named(named, |name| name.count_phrase(phrase))?;
+        } else if !candidates.is_empty() {
+            for (first, reader) in &self.segments {
+                self.phrase_in(field, phrase, &candidates, *first, reader, &mut found)?;
+            }
+        }
+        self.scored(field, found, worth, within, scores)
+    }
+
+    /// Counts the phrase in the documents of one part of the index.
+    fn phrase_in(
+        &self,
+        field: TextField,
+        phrase: &Phrase,
+        candidates: &Bits,
+        first: usize,
+        reader: &SegmentReader,
+        found: &mut Vec<(usize, u32)>,
+    ) -> Result<(), Error> {
+        let index = reader.inverted_index(self.around.fields.text(field).words)?;
+        let mut words = Vec::new();
+        for (distance, word) in &phrase.tokens {
+            let Some(info) = index.terms().get(word.as_bytes())? else {
+                return Ok(());
+            };
+            let option = IndexRecordOption::WithFreqsAndPositions;
+            words.push((*distance, index.read_postings_from_terminfo(&info, option)?));
+        }
+        let Some(((_, leader), others)) = words.split_first_mut() else {
+            return Ok(());
+        };
+        let (mut ends, mut places, mut next) = (Vec::new(), Vec::new(), Vec::new());
+        let mut document = leader.doc();
+        let mut count = 0;
+        while document != TERMINATED {
+            count += 1;
+            if count % WORDS_AT_ONCE == 0 {
+                self.check_time()?;
+            }
+            if candidates.contains(first + document as usize) {
+                leader.positions(&mut ends);
+                let mut last = 0;
+                for (distance, postings) in &mut *others {
+                    if postings.doc() < document {
+                        postings.seek(document);
+                    }
+                    postings.positions(&mut places);
+                    let nearest = *distance - last;
+                    reachable(
+                        &ends,
+                        &places,
+                        nearest,
+                        nearest + phrase.reach - 1,
+                        &mut next,
+                    );
+                    std::mem::swap(&mut ends, &mut next);
+                    last = *distance;
+                }
+                if !ends.is_empty() {
+                    let count = u32::try_from(ends.len()).unwrap_or(u32::MAX);
+                    found.push((first + document as usize, count));
+                }
+            }
+            document = leader.advance();
+        }
+        Ok(())
+    }
+
+    /// The allowed documents that have a value in this field.
+    fn any(&self, field: TextField, within: &Bits) -> Result<Bits, Error> {
+        let lengths = self.lengths(field)?;
+        let mut found = Bits::new(self.size);
+        for position in within
+            .iter()
+            .filter(|position| lengths.codes[*position] > 0)
+        {
+            found.insert(position);
+        }
+        Ok(found)
+    }
+
+    fn pattern(&self, field: TextField, pattern: &Pattern) -> Result<Bits, Error> {
+        if let TextField::NameOf(named) = field {
+            let matches = self.named(named, |name| u32::from(name.fits(pattern)))?;
+            let mut found = Bits::new(self.size);
+            for (position, _) in matches {
+                found.insert(position);
+            }
+            return Ok(found);
+        }
+        let forms = self.around.fields.text(field);
+        let fixed = pattern.fixed_part();
+        // The base forms, and the words as the text has them.
+        let mut found = self.scan(forms.words, |word| {
+            word.contains(fixed) && pattern.matches(word)
+        })?;
+        if let Some(chunks) = forms.chunks {
+            found.add(&self.scan(chunks, |chunk| {
+                chunk.contains(fixed) && words(chunk).any(|word| pattern.matches(word.text))
+            })?);
+        }
+        Ok(found)
+    }
+
+    /// Goes through all words of a field, and returns the allowed documents of
+    /// the right ones.
+    fn scan(&self, field: Field, is_right: impl Fn(&str) -> bool) -> Result<Bits, Error> {
+        let mut documents = Bits::new(self.size);
+        for (first, reader) in &self.segments {
+            let index = reader.inverted_index(field)?;
+            let mut stream = index.terms().stream()?;
+            let mut count = 0;
+            while stream.advance() {
+                count += 1;
+                if count % WORDS_AT_ONCE == 0 {
+                    self.check_time()?;
+                }
+                let word = str::from_utf8(stream.key()).unwrap_or_default();
+                if is_right(word) {
+                    self.insert_all(&index, stream.value(), *first, &mut [&mut documents])?;
+                }
+            }
+        }
+        Ok(documents)
+    }
+
+    /// Adds the documents of a word to several sets.
+    fn insert_all(
+        &self,
+        index: &tantivy::InvertedIndexReader,
+        info: &tantivy::postings::TermInfo,
+        first: usize,
+        sets: &mut [&mut Bits],
+    ) -> Result<(), Error> {
+        let mut postings =
+            index.read_block_postings_from_terminfo(info, IndexRecordOption::Basic)?;
+        while !postings.docs().is_empty() {
+            for document in postings.docs() {
+                let position = first + *document as usize;
+                if self.allowed.contains(position) {
+                    sets.iter_mut().for_each(|set| set.insert(position));
+                }
+            }
+            postings.advance();
+        }
+        Ok(())
+    }
+
+    fn simple(
+        &self,
+        simple: &Simple,
+        within: &Bits,
+        mut scores: Option<(&mut Vec<f32>, f32)>,
+    ) -> Result<Bits, Error> {
+        if simple.words.is_empty() {
+            return Ok(Bits::new(self.size));
+        }
+        let finder = PartFinder::new(&simple.parts)?;
+        let mut of_words = vec![Bits::new(self.size); simple.words.len()];
+        for (field, worth) in simple.fields() {
+            let of_parts = self.parts(*field, simple, &finder)?;
+            for (word, of_word) in simple.words.iter().zip(&mut of_words) {
+                let mut found = within.clone();
+                for part in &word.parts {
+                    found.keep(&of_parts[*part]);
+                }
+                for letters in &word.letters {
+                    if !found.is_empty() {
+                        found.keep(&self.letters(*field, letters, &found)?);
+                    }
+                }
+                of_word.add(&found);
+                let scores = scores
+                    .as_mut()
+                    .map(|(scores, weight)| (&mut **scores, *weight * worth));
+                self.constant(found, scores);
+            }
+        }
+        let mut all = within.clone();
+        for of_word in &of_words {
+            all.keep(of_word);
+        }
+        Ok(all)
+    }
+
+    /// The allowed documents with each part.
+    fn parts(
+        &self,
+        field: TextField,
+        simple: &Simple,
+        finder: &PartFinder,
+    ) -> Result<Vec<Bits>, Error> {
+        let mut of_parts = vec![Bits::new(self.size); simple.parts.len()];
+        let Some(chunks) = self
+            .around
+            .fields
+            .text(field)
+            .chunks
+            .filter(|_| !of_parts.is_empty())
+        else {
+            return Ok(of_parts);
+        };
+        let all = self.allowed.len();
+        // A part that is already in all documents needs no more work.
+        let mut is_complete = vec![false; of_parts.len()];
+        let mut found = Vec::new();
+        for (first, reader) in &self.segments {
+            let index = reader.inverted_index(chunks)?;
+            let mut stream = index.terms().stream()?;
+            let mut count = 0;
+            while stream.advance() {
+                count += 1;
+                if count % WORDS_AT_ONCE == 0 {
+                    self.check_time()?;
+                    for (is_complete, documents) in is_complete.iter_mut().zip(&of_parts) {
+                        *is_complete = *is_complete || documents.len() == all;
+                    }
+                    if is_complete.iter().all(|is_complete| *is_complete) {
+                        return Ok(of_parts);
+                    }
+                }
+                let chunk = str::from_utf8(stream.key()).unwrap_or_default();
+                finder.find(chunk, &mut found);
+                found.retain(|part| !is_complete[*part]);
+                if !found.is_empty() {
+                    let mut sets: Vec<_> = of_parts
+                        .iter_mut()
+                        .enumerate()
+                        .filter(|(part, _)| found.contains(part))
+                        .map(|(_, documents)| documents)
+                        .collect();
+                    self.insert_all(&index, stream.value(), *first, &mut sets)?;
+                }
+            }
+        }
+        Ok(of_parts)
+    }
+
+    /// The documents with Asian letters that stand together.
+    fn letters(&self, field: TextField, letters: &str, within: &Bits) -> Result<Bits, Error> {
+        let letters: Vec<_> = letters.chars().collect();
+        let mut pairs = letters.windows(2).map(String::from_iter);
+        if letters.len() > 1 {
+            let phrase = Phrase {
+                tokens: (0..).zip(&mut pairs).collect(),
+                reach: 1,
+            };
+            return self.phrase(field, &phrase, within, None);
+        }
+        // Each letter begins one token.
+        let letter = String::from_iter(letters);
+        let mut found = Bits::new(self.size);
+        for (first, reader) in &self.segments {
+            let index = reader.inverted_index(self.around.fields.text(field).words)?;
+            let mut stream = index.terms().range().ge(&letter).into_stream()?;
+            while stream.advance() && stream.key().starts_with(letter.as_bytes()) {
+                self.insert_all(&index, stream.value(), *first, &mut [&mut found])?;
+            }
+        }
+        found.keep(within);
+        Ok(found)
+    }
+}
+
+/// Finds all parts of a simple search in a text at once.
+struct PartFinder {
+    finder: AhoCorasick,
+    must_start: Vec<bool>,
+}
+
+impl PartFinder {
+    fn new(parts: &[Part]) -> Result<Self, Error> {
+        let texts = parts.iter().map(|part| &part.text);
+        let finder = AhoCorasick::builder()
+            .match_kind(MatchKind::Standard)
+            .build(texts)
+            .map_err(|_| Error::TooExpensive)?;
+        Ok(Self {
+            finder,
+            must_start: parts.iter().map(|part| part.is_start).collect(),
+        })
+    }
+
+    fn find(&self, text: &str, found: &mut Vec<usize>) {
+        found.clear();
+        for part in self.finder.find_overlapping_iter(text) {
+            let number = part.pattern().as_usize();
+            if found.contains(&number) {
+                continue;
+            }
+            // The piece of a long text does not show what was before it.
+            let before = text[..part.start()].chars().next_back();
+            let is_start =
+                before.is_none_or(|before| before != CONTINUED && !before.is_alphanumeric());
+            if is_start || !self.must_start[number] {
+                found.push(number);
+            }
+        }
+    }
+}
+
+/// The places among `places` that are near enough behind one of `starts`.
+pub(crate) fn reachable(
+    starts: &[u32],
+    places: &[u32],
+    nearest: u32,
+    farthest: u32,
+    found: &mut Vec<u32>,
+) {
+    found.clear();
+    let mut start = 0;
+    for place in places {
+        while starts
+            .get(start)
+            .is_some_and(|start| start.saturating_add(farthest) < *place)
+        {
+            start += 1;
+        }
+        if starts
+            .get(start)
+            .is_some_and(|start| start.saturating_add(nearest) <= *place)
+        {
+            found.push(*place);
+        }
+    }
+}
+
+/// The number of a document in its part of the index.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a part has fewer documents"
+)]
+fn local(position: usize) -> u32 {
+    position as u32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_place_can_be_near_enough() {
+        let near = |starts: &[u32], places: &[u32], nearest, farthest| {
+            let mut found = Vec::new();
+            reachable(starts, places, nearest, farthest, &mut found);
+            found
+        };
+        assert_eq!(near(&[1, 9], &[0, 2, 3, 10], 1, 1), [2, 10]);
+        assert_eq!(near(&[1, 9], &[0, 2, 3, 12], 1, 2), [2, 3]);
+        assert_eq!(near(&[4], &[5, 6], 2, 2), [6]);
+    }
+
+    #[test]
+    fn a_number_can_need_a_start() {
+        let part = |text: &str, is_start| Part {
+            text: text.into(),
+            is_start,
+        };
+        let finder = PartFinder::new(&[part("67", true), part("8", false)]).unwrap();
+        let find = |text: &str| {
+            let mut found = Vec::new();
+            finder.find(text, &mut found);
+            found
+        };
+        assert_eq!(find("6789"), [0, 1]);
+        assert_eq!(find("a-67"), [0]);
+        assert_eq!(find("5678"), [1]);
+        assert!(find("\u{1}67").is_empty());
+    }
+}

@@ -6,7 +6,7 @@ Approval: the owner asked on 2026-12-22 to resolve the P0 backlog, and the recor
 
 ## Decision
 
-- Depaper uses the library [Tantivy](https://github.com/quickwit-oss/tantivy), now version 0.27, inside its own process. The index is a folder beside the database. It is not a part of the program yet, [#48](https://github.com/stokaro/depaper/issues/48) adds it.
+- Depaper uses the library [Tantivy](https://github.com/quickwit-oss/tantivy), now version 0.27, inside its own process. The index is a folder beside the database. [search.md](../search.md) explains how Depaper uses it.
 - Depaper has its own parser for the query language. It is written from the issues and from the public documentation of Whoosh.
 - Two servers give an equal result when they find the same documents. The order must mostly agree, and the scores do not count.
 
@@ -22,7 +22,7 @@ Approval: the owner asked on 2026-12-22 to resolve the P0 backlog, and the recor
 
 **Size.** The library makes the program 4.8 MB larger, and a compressed image about 2 MB. We measured it with a small program that writes an index and uses each kind of query that Depaper needs: words, phrases, patterns, similar spellings, similar documents and marked matches. It was a release build without symbols on macOS with an ARM processor. There is no image yet, so #23 can give the final number.
 
-**Features.** `mmap`, `stopwords`, `lz4-compression` and `stemmer`. We leave out `columnar-zstd-compression`, because its code is in C.
+**Features.** Only `mmap`. Depaper has its own rules for words, so that a query and the marked passage always agree, and gets the forms of words from the library `frostem`. The index does not store the texts, so it needs no compression. We leave out `columnar-zstd-compression`, because its code is in C.
 
 **Consequences:**
 
