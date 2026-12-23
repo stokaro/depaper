@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use tokio::time::sleep;
 
-use super::keeper::{Keeper, Next, fill, folder};
+use super::keeper::{Keeper, Next, fill, folder, remove_others};
 use super::{Progress, SearchIndex, blocking, entries};
 use crate::{Archive, Error};
 
@@ -66,7 +66,7 @@ impl Archive {
         let documents = blocking(move || {
             drop(writer);
             let index = new.publish()?;
-            folder.remove_others()?;
+            remove_others(&folder);
             Ok(index.len())
         })
         .await?;

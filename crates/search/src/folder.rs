@@ -14,6 +14,8 @@ const LOCK: &str = "folder.lock";
 /// The end of the name of the file that a process locks while it fills a new
 /// index.
 const FILLING: &str = ".lock";
+/// The end of the name of an index that somebody removes.
+const OLD: &str = ".old";
 
 #[derive(Clone, Debug)]
 pub struct Folder {
@@ -85,8 +87,9 @@ impl Folder {
     pub fn remove_others(&self) -> Result<(), Error> {
         let _lock = self.lock()?;
         let current = self.current();
-        for entry in fs::read_dir(&self.path)? {
-            let entry = entry?;
+        // The loop gives folders other names, so it needs the whole list first.
+        let entries: Vec<_> = fs::read_dir(&self.path)?.collect::<Result<_, _>>()?;
+        for entry in entries {
             let Ok(file) = entry.file_name().into_string() else {
                 continue;
             };
@@ -95,10 +98,18 @@ impl Folder {
             if !is_index || current.as_deref() == Some(&file) || self.is_filling(name)? {
                 continue;
             }
-            match entry.file_type()?.is_dir() {
-                true => fs::remove_dir_all(entry.path())?,
-                false => fs::remove_file(entry.path())?,
+            if !entry.file_type()?.is_dir() {
+                fs::remove_file(entry.path())?;
+                continue;
             }
+            // A server can still work in this index. With another name, it
+            // finds no folder for new files, and the folder gets empty.
+            let mut old = entry.path();
+            if !file.ends_with(OLD) {
+                old = self.path.join(format!("{file}{OLD}"));
+                fs::rename(entry.path(), &old)?;
+            }
+            fs::remove_dir_all(old)?;
         }
         Ok(())
     }

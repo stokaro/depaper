@@ -221,7 +221,12 @@ impl<'a> Keeper<'a> {
         }
         self.start_again();
         self.search.set_progress(Progress::Unknown);
-        match blocking(move || folder.open()).await {
+        let open = move || {
+            let index = folder.open()?;
+            remove_others(&folder);
+            Ok(index)
+        };
+        match blocking(open).await {
             Ok(index) => {
                 self.search.set_index(Some(index.clone()));
                 Ok(index)
@@ -248,9 +253,7 @@ impl<'a> Keeper<'a> {
         };
         let index = blocking(move || {
             let index = folder.begin()?.publish()?;
-            if let Err(error) = folder.remove_others() {
-                tracing::warn!("cannot remove an old search index: {error}");
-            }
+            remove_others(&folder);
             Ok(index)
         })
         .await?;
@@ -299,6 +302,14 @@ impl<'a> Keeper<'a> {
             Some(_) => Next::AtWork,
             None => Next::Wait,
         })
+    }
+}
+
+/// Removes what a stop or an earlier index left. A problem with that is no
+/// reason to stop, because the next start tries again.
+pub(super) fn remove_others(folder: &Folder) {
+    if let Err(error) = folder.remove_others() {
+        tracing::warn!("cannot remove an old search index: {error}");
     }
 }
 

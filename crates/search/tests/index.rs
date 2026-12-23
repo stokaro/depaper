@@ -295,6 +295,44 @@ fn an_unfinished_index_goes_away() {
     folder.open().unwrap();
 }
 
+/// A server can still write into the old index when a command removes it.
+#[test]
+fn an_index_goes_away_while_somebody_writes_into_it() {
+    let place = tempfile::tempdir().unwrap();
+    let folder = folder(place.path());
+    let mut old = folder.begin().unwrap().publish().unwrap();
+    for round in 0..30 {
+        let path = folder.path().join(old.name());
+        let (started, is_started) = std::sync::mpsc::channel();
+        let server = std::thread::spawn(move || {
+            (0..)
+                .take_while(|number| fs::write(path.join(format!("{number}")), "").is_ok())
+                .for_each(|number| {
+                    if number == 20 {
+                        started.send(()).unwrap();
+                    }
+                });
+        });
+        is_started.recv().unwrap();
+        old = folder.begin().unwrap().publish().unwrap();
+        let result = folder.remove_others();
+        assert!(result.is_ok(), "{round}: {result:?}");
+        assert_eq!(indexes(&folder), 1);
+        server.join().unwrap();
+    }
+}
+
+#[test]
+fn an_interrupted_removal_goes_on() {
+    let place = tempfile::tempdir().unwrap();
+    let folder = folder(place.path());
+    let index = folder.begin().unwrap().publish().unwrap();
+    fs::create_dir_all(folder.path().join("index-1.old/part")).unwrap();
+    folder.remove_others().unwrap();
+    assert_eq!(indexes(&folder), 1);
+    assert_eq!(folder.current().as_deref(), Some(index.name()));
+}
+
 /// The file could name any folder of the computer.
 #[test]
 fn the_file_names_only_a_folder_beside_it() {
