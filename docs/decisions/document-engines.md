@@ -374,6 +374,7 @@ Depaper does not begin with a further page if all pages in work would have more 
 | A page with some millions of lines | imported | the import fails at the limit of 1 GB for one process, and the reason names the limit | see [The boundary](#the-boundary) |
 | PDFs that everybody can open but not print or copy | archive file without this protection, if one is wanted | never an archive file. The text is the same. | #115 |
 | Letters that no free font has or that nobody can know, in a PDF without its fonts | archive file without these letters | no archive file | see [above](#fonts-that-are-not-in-the-file) |
+| TIFF files with the compression fax group 3, LZMA or Zstandard, with each color stored alone or with signed values, and BigTIFF | imported, the result was not compared | refused, and the reason names the kind | none |
 
 ### What the archive file loses
 
