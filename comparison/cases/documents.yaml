@@ -32,14 +32,12 @@
     - GET /api/documents/?truncate_content=True&full_perms=True
     - GET /api/documents/?truncate_content=1&full_perms=1
 - case: selection data
-  as: [admin, viewer]
   version: 10
   only: [count, selection_data]
   each:
     - GET /api/documents/?include_selection_data=true&page_size=1
     - GET /api/documents/?include_selection_data=true&title__icontains=2019&page_size=1
 - case: selection data by request
-  as: [admin, viewer]
   version: 10
   each:
     - {request: POST /api/documents/selection_data/, json: {documents: ["{document.invoice-march}", "{document.manual}"]}}
@@ -53,6 +51,16 @@
     - {request: POST /api/documents/selection_data/, json: {documents: ["{document.manual}", "{document.manual}"]}}
     - {request: POST /api/documents/selection_data/, json: {documents: ["{document.manual}"], excluded_documents: ["{document.manual}"]}}
     - {request: POST /api/documents/selection_data/, json: {}}
+- case: selection of a user who does not see all labels
+  as: [viewer]
+  version: 10
+  each:
+    - {request: "GET /api/documents/?include_selection_data=true&title__icontains=2019&page_size=1", only: [count, selection_data.selected_custom_fields]}
+    - {request: POST /api/documents/selection_data/, json: {documents: ["{document.invoice-march}", "{document.manual}"]}, only: [selected_custom_fields]}
+    - {request: POST /api/documents/selection_data/, json: {all: true, filters: {title__icontains: "2019"}, excluded_documents: ["{document.tax}"]}, only: [selected_custom_fields]}
+    - {request: POST /api/documents/selection_data/, json: {documents: ["{document.manual}"]}, only: [selected_document_types]}
+    - {request: POST /api/documents/selection_data/, json: {documents: ["{document.payslip}"]}}
+    - {request: POST /api/documents/selection_data/, json: {documents: [4711]}}
 - case: selection with an unknown filter
   version: 10
   each:
@@ -213,7 +221,8 @@
     - GET /api/documents/?tags__name__iendswith=d
     - GET /api/documents/?tags__name__iexact=d
     - GET /api/documents/?tags__name__icontains=PAID
-    - GET /api/documents/?tags__name__istartswith=in
+    - GET /api/documents/?tags__name__istartswith=t
+    - {request: "GET /api/documents/?tags__name__istartswith=in", only: [count]}
     - GET /api/documents/?tags__name__iendswith=box
     - GET /api/documents/?tags__name__iexact=invoice
     - GET /api/documents/?is_tagged=true
@@ -333,9 +342,13 @@
     - GET /api/documents/?ordering=-id
     - GET /api/documents/?ordering=title
     - GET /api/documents/?ordering=-title
+    # Only documents with a value, because the others have another place here.
+    - GET /api/documents/?correspondent__id__in={correspondent.energy},{correspondent.finch},{correspondent.employer}
     - GET /api/documents/?ordering=correspondent__name,id&correspondent__id__in={correspondent.energy},{correspondent.finch},{correspondent.employer}
     - GET /api/documents/?ordering=-correspondent__name,id&correspondent__id__in={correspondent.energy},{correspondent.finch},{correspondent.employer}
+    - GET /api/documents/?document_type__isnull=false
     - GET /api/documents/?ordering=document_type__name,id&document_type__isnull=false
+    - GET /api/documents/?storage_path__isnull=false
     - GET /api/documents/?ordering=storage_path__name,id&storage_path__isnull=false
     - GET /api/documents/?ordering=created
     - GET /api/documents/?ordering=-created

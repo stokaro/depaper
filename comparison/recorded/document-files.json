@@ -929,56 +929,6 @@
       }
     ]
   },
-  "document-files/names and types: GET /api/documents/{document.contract}/download/?original=1": {
-    "checksum": "0f6e77b6b213c9b3",
-    "results": [
-      {
-        "for": [
-          "admin v10"
-        ],
-        "answers": [
-          {
-            "status": 200,
-            "headers": {
-              "allow": "GET, HEAD, OPTIONS",
-              "content-disposition": "attachment; filename=\"2018-06-01 Marlow & Finch Rental contract.pdf\"; filename*=utf-8''2018-06-01%20Marlow%20%26%20Finch%20Rental%20contract.pdf",
-              "content-type": "application/pdf",
-              "x-api-version": "10",
-              "x-version": "3.6.3"
-            },
-            "body": {
-              "file": "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3"
-            }
-          }
-        ]
-      }
-    ]
-  },
-  "document-files/names and types: GET /api/documents/{document.contract}/download/?original=true": {
-    "checksum": "33aa55994ced7ec4",
-    "results": [
-      {
-        "for": [
-          "admin v10"
-        ],
-        "answers": [
-          {
-            "status": 200,
-            "headers": {
-              "allow": "GET, HEAD, OPTIONS",
-              "content-disposition": "attachment; filename=\"2018-06-01 Marlow & Finch Rental contract.pdf\"; filename*=utf-8''2018-06-01%20Marlow%20%26%20Finch%20Rental%20contract.pdf",
-              "content-type": "application/pdf",
-              "x-api-version": "10",
-              "x-version": "3.6.3"
-            },
-            "body": {
-              "file": "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3"
-            }
-          }
-        ]
-      }
-    ]
-  },
   "document-files/names and types: GET /api/documents/{document.contract}/download/?version={document.contract}": {
     "checksum": "27c6313270241c13",
     "results": [

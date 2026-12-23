@@ -101,6 +101,14 @@ pub struct Step {
     pub exact_text: bool,
 }
 
+/// The requests that change nothing.
+const READING: [&str; 4] = [
+    "GET ",
+    "HEAD ",
+    "OPTIONS ",
+    "POST /api/documents/selection_data/",
+];
+
 impl Step {
     fn read(value: Value) -> Result<Self> {
         let step = match value {
@@ -190,9 +198,7 @@ impl Step {
     /// Whether the step cannot change the data of the server.
     fn only_reads(&self) -> bool {
         match &self.request {
-            Some(request) => ["GET ", "HEAD ", "OPTIONS "]
-                .iter()
-                .any(|method| request.starts_with(method)),
+            Some(request) => READING.iter().any(|start| request.starts_with(start)),
             None => self.files.is_some() || self.variables.is_some(),
         }
     }

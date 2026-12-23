@@ -5275,7 +5275,7 @@
     ]
   },
   "documents/filter by tags: GET /api/documents/?tags__name__istartswith=in": {
-    "checksum": "4973230757cabdac",
+    "checksum": "da5e76984dc76753",
     "results": [
       {
         "for": [
@@ -5291,20 +5291,33 @@
               "x-version": "3.6.3"
             },
             "body": {
-              "count": 12,
+              "count": 12
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents/filter by tags: GET /api/documents/?tags__name__istartswith=t": {
+    "checksum": "0e68e30aa817e4cd",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
               "results[].title": [
-                "Train to Lake Harrow",
-                "Payslip January 2021",
-                "Tax notice 2019",
-                "Zählerstand",
-                "Electricity April 2019",
-                "Electricity April 2019",
-                "Electricity March 2019",
-                "Electricity March 2019",
-                "Rental contract",
-                "Annual report 2017",
-                "washing machine",
-                "Apple cake"
+                "Train to Lake Harrow"
               ]
             }
           }
@@ -11084,6 +11097,66 @@
       }
     ]
   },
+  "documents/order: GET /api/documents/?correspondent__id__in={correspondent.energy},{correspondent.finch},{correspondent.employer}": {
+    "checksum": "ccd208cdfef33734",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 4,
+              "results[].title": [
+                "Payslip January 2021",
+                "Electricity April 2019",
+                "Electricity March 2019",
+                "Rental contract"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents/order: GET /api/documents/?document_type__isnull=false": {
+    "checksum": "e59a9e0fd285991b",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 4,
+              "results[].title": [
+                "Payslip January 2021",
+                "Electricity April 2019",
+                "Electricity March 2019",
+                "Rental contract"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
   "documents/order: GET /api/documents/?ordering=-archive_serial_number,id": {
     "checksum": "9a07d74a9678df6a",
     "results": [
@@ -11844,6 +11917,34 @@
                 "Train to Lake Harrow",
                 "Zählerstand",
                 "washing machine"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents/order: GET /api/documents/?storage_path__isnull=false": {
+    "checksum": "df255a39968dd60d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 2,
+              "results[].title": [
+                "Payslip January 2021",
+                "Rental contract"
               ]
             }
           }
@@ -12956,8 +13057,7 @@
     "results": [
       {
         "for": [
-          "admin v10",
-          "viewer v10"
+          "admin v10"
         ],
         "answers": [
           {
@@ -13102,8 +13202,7 @@
     "results": [
       {
         "for": [
-          "admin v10",
-          "viewer v10"
+          "admin v10"
         ],
         "answers": [
           {
@@ -13129,8 +13228,7 @@
     "results": [
       {
         "for": [
-          "admin v10",
-          "viewer v10"
+          "admin v10"
         ],
         "answers": [
           {
@@ -13156,8 +13254,7 @@
     "results": [
       {
         "for": [
-          "admin v10",
-          "viewer v10"
+          "admin v10"
         ],
         "answers": [
           {
@@ -13302,8 +13399,7 @@
     "results": [
       {
         "for": [
-          "admin v10",
-          "viewer v10"
+          "admin v10"
         ],
         "answers": [
           {
@@ -13448,8 +13544,7 @@
     "results": [
       {
         "for": [
-          "admin v10",
-          "viewer v10"
+          "admin v10"
         ],
         "answers": [
           {
@@ -13475,8 +13570,7 @@
     "results": [
       {
         "for": [
-          "admin v10",
-          "viewer v10"
+          "admin v10"
         ],
         "answers": [
           {
@@ -13639,23 +13733,6 @@
             }
           }
         ]
-      },
-      {
-        "for": [
-          "viewer v10"
-        ],
-        "answers": [
-          {
-            "status": 403,
-            "headers": {
-              "allow": "POST, OPTIONS",
-              "content-type": "text/html; charset=utf-8",
-              "x-api-version": "10",
-              "x-version": "3.6.3"
-            },
-            "body": "<page>"
-          }
-        ]
       }
     ]
   },
@@ -13664,8 +13741,7 @@
     "results": [
       {
         "for": [
-          "admin v10",
-          "viewer v10"
+          "admin v10"
         ],
         "answers": [
           {
@@ -13691,8 +13767,7 @@
     "results": [
       {
         "for": [
-          "admin v10",
-          "viewer v10"
+          "admin v10"
         ],
         "answers": [
           {
@@ -13837,8 +13912,7 @@
     "results": [
       {
         "for": [
-          "admin v10",
-          "viewer v10"
+          "admin v10"
         ],
         "answers": [
           {
@@ -14004,149 +14078,6 @@
             }
           }
         ]
-      },
-      {
-        "for": [
-          "viewer v10"
-        ],
-        "answers": [
-          {
-            "status": 200,
-            "headers": {
-              "allow": "GET, HEAD, OPTIONS",
-              "content-type": "application/json",
-              "x-api-version": "10",
-              "x-version": "3.6.3"
-            },
-            "body": {
-              "count": 8,
-              "selection_data": {
-                "selected_correspondents": [
-                  {
-                    "document_count": 0,
-                    "id": "{correspondent.employer}"
-                  },
-                  {
-                    "document_count": 1,
-                    "id": "{correspondent.finch}"
-                  },
-                  {
-                    "document_count": 1,
-                    "id": "{correspondent.garden}"
-                  },
-                  {
-                    "document_count": 1,
-                    "id": "{correspondent.uebersee}"
-                  },
-                  {
-                    "document_count": 2,
-                    "id": "{correspondent.energy}"
-                  }
-                ],
-                "selected_custom_fields": [
-                  {
-                    "document_count": 0,
-                    "id": "{custom_field.hours}"
-                  },
-                  {
-                    "document_count": 1,
-                    "id": "{custom_field.due}"
-                  },
-                  {
-                    "document_count": 1,
-                    "id": "{custom_field.pages}"
-                  },
-                  {
-                    "document_count": 1,
-                    "id": "{custom_field.related}"
-                  },
-                  {
-                    "document_count": 1,
-                    "id": "{custom_field.remark}"
-                  },
-                  {
-                    "document_count": 1,
-                    "id": "{custom_field.website}"
-                  },
-                  {
-                    "document_count": 2,
-                    "id": "{custom_field.amount}"
-                  },
-                  {
-                    "document_count": 2,
-                    "id": "{custom_field.checked}"
-                  },
-                  {
-                    "document_count": 2,
-                    "id": "{custom_field.state}"
-                  },
-                  {
-                    "document_count": 3,
-                    "id": "{custom_field.reference}"
-                  }
-                ],
-                "selected_document_types": [
-                  {
-                    "document_count": 0,
-                    "id": "{document_type.payslip}"
-                  },
-                  {
-                    "document_count": 1,
-                    "id": "{document_type.contract}"
-                  },
-                  {
-                    "document_count": 2,
-                    "id": "{document_type.invoice}"
-                  }
-                ],
-                "selected_storage_paths": [
-                  {
-                    "document_count": 0,
-                    "id": "{storage_path.private}"
-                  },
-                  {
-                    "document_count": 1,
-                    "id": "{storage_path.archive}"
-                  }
-                ],
-                "selected_tags": [
-                  {
-                    "document_count": 0,
-                    "id": "{tag.hotel}"
-                  },
-                  {
-                    "document_count": 0,
-                    "id": "{tag.private}"
-                  },
-                  {
-                    "document_count": 0,
-                    "id": "{tag.travel}"
-                  },
-                  {
-                    "document_count": 1,
-                    "id": "{tag.shared}"
-                  },
-                  {
-                    "document_count": 1,
-                    "id": "{tag.uebersee}"
-                  },
-                  {
-                    "document_count": 2,
-                    "id": "{tag.invoice}"
-                  },
-                  {
-                    "document_count": 3,
-                    "id": "{tag.paid}"
-                  },
-                  {
-                    "document_count": 7,
-                    "id": "{tag.inbox}"
-                  }
-                ]
-              }
-            }
-          }
-        ]
       }
     ]
   },
@@ -14155,8 +14086,7 @@
     "results": [
       {
         "for": [
-          "admin v10",
-          "viewer v10"
+          "admin v10"
         ],
         "answers": [
           {
@@ -14293,6 +14223,287 @@
                   }
                 ]
               }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents/selection of a user who does not see all labels: GET /api/documents/?include_selection_data=true&title__icontains=2019&page_size=1": {
+    "checksum": "3f20b344d5a09456",
+    "results": [
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 3,
+              "selection_data.selected_custom_fields": [
+                {
+                  "document_count": 0,
+                  "id": "{custom_field.hours}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{custom_field.pages}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{custom_field.related}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{custom_field.remark}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{custom_field.website}"
+                },
+                {
+                  "document_count": 1,
+                  "id": "{custom_field.due}"
+                },
+                {
+                  "document_count": 1,
+                  "id": "{custom_field.state}"
+                },
+                {
+                  "document_count": 2,
+                  "id": "{custom_field.amount}"
+                },
+                {
+                  "document_count": 2,
+                  "id": "{custom_field.checked}"
+                },
+                {
+                  "document_count": 3,
+                  "id": "{custom_field.reference}"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents/selection of a user who does not see all labels: POST /api/documents/selection_data/ {\"all\":true,\"excluded_documents\":[\"{document.tax}\"],\"filters\":{\"title__icontains\":\"2019\"}}": {
+    "checksum": "8a4a9c5715b7eddb",
+    "results": [
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "selected_custom_fields": [
+                {
+                  "document_count": 0,
+                  "id": "{custom_field.hours}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{custom_field.pages}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{custom_field.related}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{custom_field.remark}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{custom_field.state}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{custom_field.website}"
+                },
+                {
+                  "document_count": 1,
+                  "id": "{custom_field.due}"
+                },
+                {
+                  "document_count": 2,
+                  "id": "{custom_field.amount}"
+                },
+                {
+                  "document_count": 2,
+                  "id": "{custom_field.checked}"
+                },
+                {
+                  "document_count": 2,
+                  "id": "{custom_field.reference}"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents/selection of a user who does not see all labels: POST /api/documents/selection_data/ {\"documents\":[\"{document.invoice-march}\",\"{document.manual}\"]}": {
+    "checksum": "abd7519cb2edaa04",
+    "results": [
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "selected_custom_fields": [
+                {
+                  "document_count": 0,
+                  "id": "{custom_field.hours}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{custom_field.pages}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{custom_field.related}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{custom_field.remark}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{custom_field.state}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{custom_field.website}"
+                },
+                {
+                  "document_count": 1,
+                  "id": "{custom_field.amount}"
+                },
+                {
+                  "document_count": 1,
+                  "id": "{custom_field.checked}"
+                },
+                {
+                  "document_count": 1,
+                  "id": "{custom_field.due}"
+                },
+                {
+                  "document_count": 1,
+                  "id": "{custom_field.reference}"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents/selection of a user who does not see all labels: POST /api/documents/selection_data/ {\"documents\":[\"{document.manual}\"]}": {
+    "checksum": "f3303830c08bd4e7",
+    "results": [
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "selected_document_types": [
+                {
+                  "document_count": 0,
+                  "id": "{document_type.contract}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{document_type.invoice}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{document_type.payslip}"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents/selection of a user who does not see all labels: POST /api/documents/selection_data/ {\"documents\":[\"{document.payslip}\"]}": {
+    "checksum": "ce46ae276250901b",
+    "results": [
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "text/html; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<page>"
+          }
+        ]
+      }
+    ]
+  },
+  "documents/selection of a user who does not see all labels: POST /api/documents/selection_data/ {\"documents\":[4711]}": {
+    "checksum": "ea66bcf52ae211c5",
+    "results": [
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "documents": [
+                "<text>"
+              ]
             }
           }
         ]

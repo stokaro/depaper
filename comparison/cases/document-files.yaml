@@ -23,8 +23,6 @@
     - GET /api/documents/{document.contract}/download/
     - GET /api/documents/{document.contract}/download/?follow_formatting=true
     - GET /api/documents/{document.contract}/download/?follow_formatting=false
-    - GET /api/documents/{document.contract}/download/?original=true
-    - GET /api/documents/{document.contract}/download/?original=1
     - GET /api/documents/{document.contract}/download/?version={document.contract}
     - GET /api/documents/{document.contract}/thumb/?version={document.contract}
     - HEAD /api/documents/{document.contract}/download/

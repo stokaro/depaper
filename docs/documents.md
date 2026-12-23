@@ -13,8 +13,6 @@ Many parts of the server read or change documents: the API, the import, workflow
 | The document that a file belongs to | `Archive::document_of_file` |
 | The files of a document on the disk, for a client | `Archive::stored_version` |
 
-Documents have no filters and no other order before #33. Until then, `/api/documents/` ignores the parameters of a filter and `ordering`, and returns all documents that the user can see. A script that changes "all matches" would change all of them, so do not let one run against this state.
-
 `DocumentDetails` says how much to read. The text of a document is large, so a reader names the part that it needs, and the default is no text. The same type has the version whose text and pages the caller wants.
 
 A document names other objects. What the reader learns about them follows #32:

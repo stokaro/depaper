@@ -287,6 +287,239 @@
   reference: {change: {groups: [], users: []}, view: {groups: [], users: []}}
   issue: 27
   reason: Only `1` and `true` turn a switch on. Capital letters do not matter.
+- case: "documents/filter by text: *title__icontains=ZÄHLER"
+  field: body.count
+  reference: 0
+  depaper: 1
+  issue: 15
+  reason: A filter ignores the case of all letters with every database. With SQLite, the reference knows only the case of A to Z.
+- case: "documents/filter by text: *title__icontains=ZÄHLER"
+  field: "body.*[0]"
+  depaper: "Zählerstand"
+  issue: 15
+  reason: A filter ignores the case of all letters with every database. With SQLite, the reference knows only the case of A to Z.
+- case: 'documents/filter by text: *search="march 2019",electricity'
+  field: body.count
+  reference: 0
+  depaper: 1
+  issue: 33
+  reason: A comma after a phrase in quotes ends the phrase. The reference then looks for the quotes too and finds nothing.
+- case: 'documents/filter by text: *search="march 2019",electricity'
+  field: "body.*[0]"
+  depaper: "Electricity March 2019"
+  issue: 33
+  reason: A comma after a phrase in quotes ends the phrase. The reference then looks for the quotes too and finds nothing.
+- case: "documents/filter by tags: *tags__name__istartswith=in"
+  field: body.count
+  reference: 12
+  depaper: 10
+  issue: 33
+  reason: A list has each document once. The reference lists a document again for each of its tags that fits.
+- case: "documents/order: GET /api/documents/?ordering=-title"
+  field: "body.*[0]"
+  reference: "washing machine"
+  depaper: "Zählerstand"
+  issue: 15
+  reason: Titles follow each other without regard to case and accents, also when a client asks for this order.
+- case: "documents/order: GET /api/documents/?ordering=-title"
+  field: "body.*[1]"
+  reference: "Zählerstand"
+  depaper: "washing machine"
+  issue: 15
+  reason: Titles follow each other without regard to case and accents, also when a client asks for this order.
+- case: "documents/order: GET /api/documents/?ordering=nonsense,-title"
+  field: "body.*[0]"
+  reference: "washing machine"
+  depaper: "Zählerstand"
+  issue: 15
+  reason: Titles follow each other without regard to case and accents, also when a client asks for this order.
+- case: "documents/order: GET /api/documents/?ordering=nonsense,-title"
+  field: "body.*[1]"
+  reference: "Zählerstand"
+  depaper: "washing machine"
+  issue: 15
+  reason: Titles follow each other without regard to case and accents, also when a client asks for this order.
+- case: "documents/order: GET /api/documents/?ordering=title"
+  field: "body.*[9]"
+  reference: "Zählerstand"
+  depaper: "washing machine"
+  issue: 15
+  reason: Titles follow each other without regard to case and accents, also when a client asks for this order.
+- case: "documents/order: GET /api/documents/?ordering=title"
+  field: "body.*[10]"
+  reference: "washing machine"
+  depaper: "Zählerstand"
+  issue: 15
+  reason: Titles follow each other without regard to case and accents, also when a client asks for this order.
+- case: "documents/selection of a user who does not see all labels: *"
+  field: body
+  reference: "<page>"
+  depaper: {"detail": "<text>"}
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: "documents/selection of a user who does not see all labels: *"
+  field: headers.content-type
+  reference: "text/html; charset=utf-8"
+  depaper: "application/json"
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: "documents/selection of a user who does not see all labels: *"
+  field: "body.selected_document_types[0]"
+  reference: {"document_count": 0, "id": "{document_type.contract}"}
+  issue: 33
+  reason: The counts have only the labels that the user can see. The reference shows the IDs of all labels to everybody.
+- case: "documents/selection of a user who does not see all labels: *"
+  field: "body.selected_document_types[1]"
+  reference: {"document_count": 0, "id": "{document_type.invoice}"}
+  issue: 33
+  reason: The counts have only the labels that the user can see. The reference shows the IDs of all labels to everybody.
+- case: "documents/selection of a user who does not see all labels: *"
+  field: "body.selected_document_types[2]"
+  reference: {"document_count": 0, "id": "{document_type.payslip}"}
+  issue: 33
+  reason: The counts have only the labels that the user can see. The reference shows the IDs of all labels to everybody.
+- case: "documents/selection with an unknown filter*"
+  field: status
+  reference: 200
+  depaper: 400
+  issue: 33
+  reason: The reference ignores an unknown filter and then takes all documents. A selection can lead to a change of many documents, so Depaper refuses it.
+- case: "documents/selection with an unknown filter*"
+  field: body.selected_storage_paths
+  reference: [{"document_count": 1, "id": "{storage_path.archive}"}, {"document_count": 1, "id": "{storage_path.private}"}]
+  issue: 33
+  reason: The reference ignores an unknown filter and then takes all documents. A selection can lead to a change of many documents, so Depaper refuses it.
+- case: "documents/selection with an unknown filter*"
+  field: body.nonsense
+  depaper: ["<text>"]
+  issue: 33
+  reason: The reference ignores an unknown filter and then takes all documents. A selection can lead to a change of many documents, so Depaper refuses it.
+- case: "document-files/file: GET /api/documents/{document.invoice-march}/download/"
+  field: headers.content-disposition
+  reference: "attachment; filename=\"2019-03-17 Hollow Pine Energy Electricity March 2019.pdf\"; filename*=utf-8''2019-03-17%20Hollow%20Pine%20Energy%20Electricity%20March%202019.pdf"
+  depaper: "attachment; filename=\"2019-03-17 Electricity March 2019.pdf\"; filename*=utf-8''2019-03-17%20Electricity%20March%202019.pdf"
+  issue: 36
+  reason: The name of a correspondent that the user cannot see is not in the file name.
+- case: "document-files/file: GET /api/documents/{document.invoice-march}/download/?original=true"
+  field: headers.content-disposition
+  reference: "attachment; filename=\"2019-03-17 Hollow Pine Energy Electricity March 2019.pdf\"; filename*=utf-8''2019-03-17%20Hollow%20Pine%20Energy%20Electricity%20March%202019.pdf"
+  depaper: "attachment; filename=\"2019-03-17 Electricity March 2019.pdf\"; filename*=utf-8''2019-03-17%20Electricity%20March%202019.pdf"
+  issue: 36
+  reason: The name of a correspondent that the user cannot see is not in the file name.
+- case: "document-files/file: GET /api/documents/{document.invoice-march}/preview/"
+  field: headers.content-disposition
+  reference: "inline; filename=\"2019-03-17 Hollow Pine Energy Electricity March 2019.pdf\"; filename*=utf-8''2019-03-17%20Hollow%20Pine%20Energy%20Electricity%20March%202019.pdf"
+  depaper: "inline; filename=\"2019-03-17 Electricity March 2019.pdf\"; filename*=utf-8''2019-03-17%20Electricity%20March%202019.pdf"
+  issue: 36
+  reason: The name of a correspondent that the user cannot see is not in the file name.
+- case: "document-files/file: GET /api/documents/{document.payslip}/download/"
+  field: body
+  reference: "<page>"
+  depaper: {"detail": "<text>"}
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: "document-files/file: GET /api/documents/{document.payslip}/download/"
+  field: headers.content-type
+  reference: "text/html; charset=utf-8"
+  depaper: "application/json"
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: "document-files/file: GET /api/documents/{document.payslip}/preview/"
+  field: body
+  reference: "<page>"
+  depaper: {"detail": "<text>"}
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: "document-files/file: GET /api/documents/{document.payslip}/preview/"
+  field: headers.content-type
+  reference: "text/html; charset=utf-8"
+  depaper: "application/json"
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: "document-files/file: GET /api/documents/{document.payslip}/preview/"
+  field: headers.cache-control
+  reference: no-cache
+  depaper: "private, no-store"
+  issue: 36
+  reason: Only an answer with the file may stay in the cache of a browser.
+- case: "document-files/file: GET /api/documents/{document.payslip}/thumb/"
+  field: body
+  reference: "<page>"
+  depaper: {"detail": "<text>"}
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: "document-files/file: GET /api/documents/{document.payslip}/thumb/"
+  field: headers.content-type
+  reference: "text/html; charset=utf-8"
+  depaper: "application/json"
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: "document-files/file: GET /api/documents/{document.payslip}/thumb/"
+  field: headers.cache-control
+  reference: no-cache
+  depaper: "private, no-store"
+  issue: 36
+  reason: Only an answer with the file may stay in the cache of a browser.
+- case: "document-files/names and types: *follow_formatting=false"
+  field: headers.content-disposition
+  reference: "attachment; filename=\"archive/2018/Rental contract.pdf\"; filename*=utf-8''archive/2018/Rental%20contract.pdf"
+  depaper: "attachment; filename=\"2018-06-01 Marlow & Finch Rental contract.pdf\"; filename*=utf-8''2018-06-01%20Marlow%20%26%20Finch%20Rental%20contract.pdf"
+  issue: 36
+  reason: The values `false` and `0` turn the option off. The reference takes every value for a yes.
+- case: "document-files/part of a file: *\"Range\":\"bytes=0-7\"}"
+  field: body.file
+  reference: "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3"
+  depaper: "PDF 8 bytes, e16fa5d9b51928755db85b917f0297babaf22c7a47e97d9212adab56e61ba04e"
+  issue: 36
+  reason: A client can ask for one part of a file, so that a large PDF opens faster. The reference always sends the whole file.
+- case: "document-files/part of a file: *\"Range\":\"bytes=0-7\"}"
+  field: status
+  reference: 200
+  depaper: 206
+  issue: 36
+  reason: A client can ask for one part of a file, so that a large PDF opens faster. The reference always sends the whole file.
+- case: "document-files/part of a file: *thumb/ {\"Accept\":\"image/png\"}"
+  field: status
+  reference: 406
+  depaper: 200
+  issue: 36
+  reason: A thumbnail is always a WebP picture, also for a client that asks for another type. The reference refuses such a request.
+- case: "document-files/part of a file: *thumb/ {\"Accept\":\"image/png\"}"
+  field: body.detail
+  reference: "<text>"
+  issue: 36
+  reason: A thumbnail is always a WebP picture, also for a client that asks for another type. The reference refuses such a request.
+- case: "document-files/part of a file: *thumb/ {\"Accept\":\"image/png\"}"
+  field: body.file
+  depaper: "<WebP picture>"
+  issue: 36
+  reason: A thumbnail is always a WebP picture, also for a client that asks for another type. The reference refuses such a request.
+- case: "document-files/part of a file: *thumb/ {\"Accept\":\"image/png\"}"
+  field: headers.content-type
+  reference: application/json
+  depaper: image/webp
+  issue: 36
+  reason: A thumbnail is always a WebP picture, also for a client that asks for another type. The reference refuses such a request.
+- case: "document-files/part of a file: *thumb/ {\"Accept\":\"image/png\"}"
+  field: headers.cache-control
+  depaper: no-cache
+  issue: 36
+  reason: A thumbnail is always a WebP picture, also for a client that asks for another type. The reference refuses such a request.
+- case: "document-files/part of a file: *thumb/ {\"Accept\":\"image/png\"}"
+  field: headers.content-disposition
+  depaper: 'inline; filename="<number with seven digits>.webp"'
+  issue: 36
+  reason: A thumbnail is always a WebP picture, also for a client that asks for another type. The reference refuses such a request.
+- case: "document-files/part of a file: *thumb/ {\"Accept\":\"image/png\"}"
+  field: headers.x-api-version
+  depaper: "10"
+  issue: 36
+  reason: A thumbnail is always a WebP picture, also for a client that asks for another type. The reference refuses such a request.
+- case: "document-files/part of a file: *thumb/ {\"Accept\":\"image/png\"}"
+  field: headers.x-version
+  depaper: 3.6.3
+  issue: 36
+  reason: A thumbnail is always a WebP picture, also for a client that asks for another type. The reference refuses such a request.
 - case: "documents-change/objects that the user cannot see"
   field: status
   reference: 200
