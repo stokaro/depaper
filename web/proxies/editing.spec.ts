@@ -122,10 +122,10 @@ for (const { name, base } of places) {
 
       await expect(title(page)).toHaveValue('Letter 1');
       await title(page).fill('Letter 1, read');
-      await button(page, 'Save and next').click();
+      await button(page, 'Save and open next').click();
       await expect(title(page)).toHaveValue('Letter 2');
       await title(page).fill('Letter 2, read');
-      await button(page, 'Save and close').click();
+      await button(page, 'Save and go to list').click();
       await expect(page).toHaveURL(`${base}/documents?tags__id__all=${inbox}`);
       await expect(cards(page).first()).toContainText('Letter 1, read');
       await expect(cards(page).nth(1)).toContainText('Letter 2, read');

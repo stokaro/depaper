@@ -91,7 +91,7 @@ test.describe('the filter by text', () => {
     await expect(page).toHaveURL(/\?archive_serial_number__gt=10500$/);
     await expect.poll(() => shownDocuments(page)).toEqual(ids);
     await page.getByRole('button', { name: /^Serial number:/ }).click();
-    await page.getByRole('menuitemradio', { name: 'is empty', exact: true }).click();
+    await page.getByRole('menuitemradio', { name: 'is missing', exact: true }).click();
     await expect(page).toHaveURL(/\?archive_serial_number__isnull=(1|true)$/);
   });
 });
@@ -188,7 +188,7 @@ test.describe('the other menus', () => {
   test('turn "without a correspondent" around', async ({ page, request }) => {
     await page.goto('documents');
     await open(page, 'Correspondent');
-    await entry(page, 'Without correspondent').click();
+    await entry(page, 'No correspondent').click();
     await expect(page).toHaveURL(/\?correspondent__isnull=1$/);
     await page.getByRole('radio', { name: 'None of these' }).click();
     await expect(page).toHaveURL(/\?correspondent__isnull=0$/);
@@ -230,25 +230,26 @@ const addresses: [string, RegExp][] = [
   ['archive_serial_number=1781', /^1781$/],
   ['archive_serial_number__gt=9000', /^9000$/],
   ['archive_serial_number__lt=2000', /^2000$/],
-  ['archive_serial_number__isnull=1', /is empty/],
-  ['archive_serial_number__isnull=0', /is not empty/],
+  ['archive_serial_number__isnull=1', /is missing/],
+  ['archive_serial_number__isnull=0', /is present/],
   ['has_duplicates=1', /Has duplicates/],
   ['tags__id__all=3,4', /Tags\s*2/],
   ['tags__id__in=3,4', /Tags\s*2/],
   ['tags__id__none=3', /Tags\s*Tax 2026/],
-  ['is_tagged=0', /Without tags/],
+  ['is_tagged=0', /No tags/],
   ['is_tagged=1', /With tags/],
   ['is_in_inbox=1', /In the inbox/],
   ['correspondent__id=3', /Cobalt Telecom/],
   ['correspondent__id__in=3', /Cobalt Telecom/],
   ['correspondent__id__none=3', /Not \W*Cobalt Telecom/],
-  ['correspondent__isnull=1', /Without correspondent/],
+  ['correspondent__isnull=1', /No correspondent/],
   ['document_type__id__in=1,2', /Document type\s*2/],
-  ['document_type__isnull=1', /Without document type/],
+  ['document_type__isnull=1', /No document type/],
   ['storage_path__id__in=1', /By year/],
-  ['storage_path__isnull=1', /Without storage path/],
+  ['storage_path__isnull=1', /No storage path/],
   ['owner__id__in=2', /Owner: \W*bert/],
-  ['owner__isnull=1', /Without owner/],
+  ['owner__id__none=2', /Owner is not: \W*bert/],
+  ['owner__isnull=1', /No owner/],
   ['created__date__gte=2026-01-01', /Date from \W*Jan 1, 2026/],
   ['created__date__lte=2020-12-31', /Date until \W*Dec 31, 2020/],
 ];

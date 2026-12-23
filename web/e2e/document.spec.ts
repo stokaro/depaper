@@ -329,7 +329,7 @@ test.describe('one document after the other', () => {
       await expect(page.getByText(place)).toBeVisible();
       await expect(page).toHaveURL(new RegExp(`/documents/${id}/details$`));
       await title(page).fill(`Number ${index + 1} of the test`);
-      const name = index < 2 ? 'Save and next' : 'Save and close';
+      const name = index < 2 ? 'Save and open next' : 'Save and go to list';
       await page.getByRole('button', { name }).click();
     }
     await expect(page).toHaveURL(new RegExp(`/documents\\?tags__id__all=${tag}$`));
