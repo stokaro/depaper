@@ -72,6 +72,8 @@ async fn a_page_is_for_users_who_are_signed_in() {
     for part in [
         "default-src 'none'",
         "script-src 'self'",
+        // No blob: the interface prints without a frame.
+        "frame-src 'self';",
         "frame-ancestors 'self'",
     ] {
         assert!(policy.contains(part), "{policy}");
