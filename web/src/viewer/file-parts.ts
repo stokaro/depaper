@@ -5,6 +5,9 @@ import { fetchFile, UnreadableFile } from './file.ts';
 /** Bytes that are enough for the start of a small preview. */
 const firstPart = 65_536;
 
+/** Milliseconds before each new attempt, when the connection has broken and nothing has arrived. */
+const pauses = [0, 500, 2000];
+
 interface Options {
   id: number;
   /** Loads only what PDF.js asks for. Otherwise the whole file follows in the background. */
@@ -58,14 +61,18 @@ export class FileParts extends PDFDataRangeTransport {
     });
   }
 
-  private async attempt(step: () => Promise<void>, isSecond = false): Promise<void> {
+  private async attempt(step: () => Promise<void>, count = 0): Promise<void> {
     try {
       await step();
     } catch (error) {
       if (this.options.signal.aborted) return;
       const isKnown = error instanceof RequestError || error instanceof UnreadableFile;
+      const pause = pauses[count];
       // The connection has broken during the answer. Another request says whether the server is away.
-      if (!isKnown && !isSecond) return this.attempt(step, true);
+      if (!isKnown && pause !== undefined) {
+        await new Promise((resolve) => setTimeout(resolve, pause));
+        return this.options.signal.aborted ? undefined : this.attempt(step, count + 1);
+      }
       this.lost.push(() => this.attempt(step));
       this.options.onLost(isKnown ? error : new RequestError(undefined));
     }
