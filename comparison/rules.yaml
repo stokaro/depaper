@@ -327,6 +327,13 @@ fields:
   # Lists without an order. Documents with equal scores come in any order, and
   # the search part compares the order of results.
   - {on: /api/search/, field: documents, sorted: true}
+  # A list sorts the counts by name and a selection by ID. Clients look for the
+  # ID.
+  - {field: "**.selected_correspondents", sorted: true}
+  - {field: "**.selected_tags", sorted: true}
+  - {field: "**.selected_document_types", sorted: true}
+  - {field: "**.selected_storage_paths", sorted: true}
+  - {field: "**.selected_custom_fields", sorted: true}
   - {field: "**.tags", sorted: true}
   - {field: "**.tag_ids", sorted: true}
   - {field: "**.inbox_tags", sorted: true}

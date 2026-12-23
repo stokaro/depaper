@@ -22,7 +22,13 @@
     - GET /api/documents/{document.ticket}/preview/
     - GET /api/documents/{document.contract}/download/
     - GET /api/documents/{document.contract}/download/?follow_formatting=true
+    - GET /api/documents/{document.contract}/download/?follow_formatting=false
+    - GET /api/documents/{document.contract}/download/?original=true
+    - GET /api/documents/{document.contract}/download/?original=1
+    - GET /api/documents/{document.contract}/download/?version={document.contract}
+    - GET /api/documents/{document.contract}/thumb/?version={document.contract}
     - HEAD /api/documents/{document.contract}/download/
+    - HEAD /api/documents/{document.contract}/preview/
     - HEAD /api/documents/{document.contract}/thumb/
 - case: unknown document
   version: 10
@@ -32,11 +38,19 @@
     - GET /api/documents/4711/thumb/
     - GET /api/documents/{document.old-offer}/download/
     - GET /api/documents/{document.contract}/download/?version=4711
+    - GET /api/documents/{document.contract}/download/?version={document.tax}
+    - GET /api/documents/{document.contract}/preview/?version=x
+    - GET /api/documents/{document.contract}/thumb/?version=4711
 - case: part of a file
   version: 10
   each:
     - {request: "GET /api/documents/{document.contract}/preview/", headers: {Range: bytes=0-7}}
+    - {request: "GET /api/documents/{document.contract}/preview/", headers: {Range: "bytes=0-7,9-10"}}
     - {request: "GET /api/documents/{document.contract}/preview/", headers: {If-None-Match: '"x"'}}
+    - {request: "GET /api/documents/{document.contract}/preview/", headers: {If-Modified-Since: "Fri, 01 Jan 2100 00:00:00 GMT"}}
+    - {request: "GET /api/documents/{document.contract}/thumb/", headers: {If-Modified-Since: "Fri, 01 Jan 2100 00:00:00 GMT"}}
+    - {request: "GET /api/documents/{document.contract}/thumb/", headers: {Accept: image/png}}
+    - {request: "GET /api/documents/{document.contract}/download/", headers: {If-Modified-Since: "Fri, 01 Jan 2100 00:00:00 GMT"}}
 - case: description
   as: [admin, viewer, stranger]
   version: 10

@@ -6141,6 +6141,58 @@
       }
     ]
   },
+  "documents/filter by text: GET /api/documents/?search=\"march 2019\" electricity": {
+    "checksum": "b832271c7d3a8f61",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].title": [
+                "Electricity March 2019"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents/filter by text: GET /api/documents/?search=\"march 2019\",electricity": {
+    "checksum": "d9627094058fed0c",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "results[].title": []
+            }
+          }
+        ]
+      }
+    ]
+  },
   "documents/filter by text: GET /api/documents/?search=2019": {
     "checksum": "f1eb9d12ce3aac61",
     "results": [
@@ -6162,6 +6214,33 @@
               "results[].title": [
                 "Tax notice 2019",
                 "Electricity April 2019",
+                "Electricity March 2019"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents/filter by text: GET /api/documents/?search=electricity 2019 march": {
+    "checksum": "3225d0df2f6363ad",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].title": [
                 "Electricity March 2019"
               ]
             }
@@ -10910,6 +10989,64 @@
       }
     ]
   },
+  "documents/order with documents without a value: GET /api/documents/?ordering=-archive_serial_number,id&title__icontains=2019": {
+    "checksum": "95b60e5be159d1ae",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 3,
+              "results[].title": [
+                "Electricity April 2019",
+                "Electricity March 2019",
+                "Tax notice 2019"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents/order with documents without a value: GET /api/documents/?ordering=archive_serial_number,id&title__icontains=2019": {
+    "checksum": "4023fb301493c794",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 3,
+              "results[].title": [
+                "Tax notice 2019",
+                "Electricity March 2019",
+                "Electricity April 2019"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
   "documents/order: GET /api/documents/": {
     "checksum": "7b58ddf58b5477e0",
     "results": [
@@ -10984,8 +11121,8 @@
       }
     ]
   },
-  "documents/order: GET /api/documents/?ordering=-correspondent__name,id": {
-    "checksum": "53032613961f502c",
+  "documents/order: GET /api/documents/?ordering=-correspondent__name,id&correspondent__id__in={correspondent.energy},{correspondent.finch},{correspondent.employer}": {
+    "checksum": "ae7d4c559f25002f",
     "results": [
       {
         "for": [
@@ -11001,19 +11138,12 @@
               "x-version": "3.6.3"
             },
             "body": {
-              "count": 11,
+              "count": 4,
               "results[].title": [
-                "Annual report 2017",
-                "Zählerstand",
                 "Rental contract",
                 "Electricity March 2019",
                 "Electricity April 2019",
-                "Payslip January 2021",
-                "washing machine",
-                "Apple cake",
-                "Tax notice 2019",
-                "Train to Lake Harrow",
-                "Cake for the party"
+                "Payslip January 2021"
               ]
             }
           }
@@ -11280,8 +11410,8 @@
       }
     ]
   },
-  "documents/order: GET /api/documents/?ordering=archive_serial_number,id": {
-    "checksum": "953cfdd17dd127bd",
+  "documents/order: GET /api/documents/?ordering=archive_serial_number,id&archive_serial_number__isnull=false": {
+    "checksum": "a2cbf786715d3f5b",
     "results": [
       {
         "for": [
@@ -11297,16 +11427,8 @@
               "x-version": "3.6.3"
             },
             "body": {
-              "count": 11,
+              "count": 3,
               "results[].title": [
-                "Rental contract",
-                "Zählerstand",
-                "Payslip January 2021",
-                "washing machine",
-                "Annual report 2017",
-                "Apple cake",
-                "Train to Lake Harrow",
-                "Cake for the party",
                 "Tax notice 2019",
                 "Electricity March 2019",
                 "Electricity April 2019"
@@ -11317,8 +11439,8 @@
       }
     ]
   },
-  "documents/order: GET /api/documents/?ordering=correspondent__name,id": {
-    "checksum": "4c503fdb3568bb08",
+  "documents/order: GET /api/documents/?ordering=correspondent__name,id&correspondent__id__in={correspondent.energy},{correspondent.finch},{correspondent.employer}": {
+    "checksum": "10966ed21fbde147",
     "results": [
       {
         "for": [
@@ -11334,19 +11456,12 @@
               "x-version": "3.6.3"
             },
             "body": {
-              "count": 11,
+              "count": 4,
               "results[].title": [
-                "washing machine",
-                "Apple cake",
-                "Tax notice 2019",
-                "Train to Lake Harrow",
-                "Cake for the party",
                 "Payslip January 2021",
                 "Electricity March 2019",
                 "Electricity April 2019",
-                "Rental contract",
-                "Zählerstand",
-                "Annual report 2017"
+                "Rental contract"
               ]
             }
           }
@@ -11428,8 +11543,8 @@
       }
     ]
   },
-  "documents/order: GET /api/documents/?ordering=document_type__name,id": {
-    "checksum": "6fc2f16aa65c11bd",
+  "documents/order: GET /api/documents/?ordering=document_type__name,id&document_type__isnull=false": {
+    "checksum": "b49bbf0b9f59a526",
     "results": [
       {
         "for": [
@@ -11445,15 +11560,8 @@
               "x-version": "3.6.3"
             },
             "body": {
-              "count": 11,
+              "count": 4,
               "results[].title": [
-                "Zählerstand",
-                "washing machine",
-                "Annual report 2017",
-                "Apple cake",
-                "Tax notice 2019",
-                "Train to Lake Harrow",
-                "Cake for the party",
                 "Rental contract",
                 "Electricity March 2019",
                 "Electricity April 2019",
@@ -11613,8 +11721,8 @@
       }
     ]
   },
-  "documents/order: GET /api/documents/?ordering=owner,id": {
-    "checksum": "7595f551e87589ab",
+  "documents/order: GET /api/documents/?ordering=owner,id&owner__isnull=false": {
+    "checksum": "01586d00a9caf0e7",
     "results": [
       {
         "for": [
@@ -11630,13 +11738,8 @@
               "x-version": "3.6.3"
             },
             "body": {
-              "count": 11,
+              "count": 6,
               "results[].title": [
-                "Electricity March 2019",
-                "Electricity April 2019",
-                "washing machine",
-                "Tax notice 2019",
-                "Cake for the party",
                 "Payslip January 2021",
                 "Rental contract",
                 "Zählerstand",
@@ -11650,8 +11753,8 @@
       }
     ]
   },
-  "documents/order: GET /api/documents/?ordering=page_count,id": {
-    "checksum": "c04e3d1449a8813e",
+  "documents/order: GET /api/documents/?ordering=page_count,id&mime_type=application/pdf": {
+    "checksum": "9ac0a1169878a979",
     "results": [
       {
         "for": [
@@ -11667,12 +11770,8 @@
               "x-version": "3.6.3"
             },
             "body": {
-              "count": 11,
+              "count": 7,
               "results[].title": [
-                "washing machine",
-                "Apple cake",
-                "Train to Lake Harrow",
-                "Cake for the party",
                 "Electricity March 2019",
                 "Electricity April 2019",
                 "Zählerstand",
@@ -11687,8 +11786,8 @@
       }
     ]
   },
-  "documents/order: GET /api/documents/?ordering=storage_path__name,id": {
-    "checksum": "1eeff489c1273011",
+  "documents/order: GET /api/documents/?ordering=storage_path__name,id&storage_path__isnull=false": {
+    "checksum": "a9bc705a96cfd238",
     "results": [
       {
         "for": [
@@ -11704,17 +11803,8 @@
               "x-version": "3.6.3"
             },
             "body": {
-              "count": 11,
+              "count": 2,
               "results[].title": [
-                "Electricity March 2019",
-                "Electricity April 2019",
-                "Zählerstand",
-                "washing machine",
-                "Annual report 2017",
-                "Apple cake",
-                "Tax notice 2019",
-                "Train to Lake Harrow",
-                "Cake for the party",
                 "Rental contract",
                 "Payslip January 2021"
               ]
@@ -12861,6 +12951,206 @@
       }
     ]
   },
+  "documents/selection data by request: POST /api/documents/selection_data/ {\"all\":true,\"excluded_documents\":[\"{document.tax}\"],\"filters\":{\"title__icontains\":\"2019\"}}": {
+    "checksum": "9c3b15f674869a2e",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "selected_correspondents": [
+                {
+                  "document_count": 0,
+                  "id": "{correspondent.employer}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{correspondent.finch}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{correspondent.garden}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{correspondent.uebersee}"
+                },
+                {
+                  "document_count": 2,
+                  "id": "{correspondent.energy}"
+                }
+              ],
+              "selected_custom_fields": [
+                {
+                  "document_count": 0,
+                  "id": "{custom_field.hours}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{custom_field.pages}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{custom_field.related}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{custom_field.remark}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{custom_field.state}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{custom_field.website}"
+                },
+                {
+                  "document_count": 1,
+                  "id": "{custom_field.due}"
+                },
+                {
+                  "document_count": 2,
+                  "id": "{custom_field.amount}"
+                },
+                {
+                  "document_count": 2,
+                  "id": "{custom_field.checked}"
+                },
+                {
+                  "document_count": 2,
+                  "id": "{custom_field.reference}"
+                }
+              ],
+              "selected_document_types": [
+                {
+                  "document_count": 0,
+                  "id": "{document_type.contract}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{document_type.payslip}"
+                },
+                {
+                  "document_count": 2,
+                  "id": "{document_type.invoice}"
+                }
+              ],
+              "selected_storage_paths": [
+                {
+                  "document_count": 0,
+                  "id": "{storage_path.archive}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{storage_path.private}"
+                }
+              ],
+              "selected_tags": [
+                {
+                  "document_count": 0,
+                  "id": "{tag.hotel}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{tag.private}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{tag.shared}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{tag.travel}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{tag.uebersee}"
+                },
+                {
+                  "document_count": 1,
+                  "id": "{tag.paid}"
+                },
+                {
+                  "document_count": 2,
+                  "id": "{tag.inbox}"
+                },
+                {
+                  "document_count": 2,
+                  "id": "{tag.invoice}"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents/selection data by request: POST /api/documents/selection_data/ {\"all\":true,\"filters\":\"2019\"}": {
+    "checksum": "96068edbe096763f",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "filters": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents/selection data by request: POST /api/documents/selection_data/ {\"all\":true,\"filters\":{\"correspondent__id\":\"x\"}}": {
+    "checksum": "4a760574cdeb2a93",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "correspondent__id": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
   "documents/selection data by request: POST /api/documents/selection_data/ {\"all\":true,\"filters\":{\"title__icontains\":\"2019\"}}": {
     "checksum": "563a4f6705f81d7b",
     "results": [
@@ -12881,8 +13171,8 @@
             "body": {
               "selected_correspondents": [
                 {
-                  "document_count": 2,
-                  "id": "{correspondent.energy}"
+                  "document_count": 0,
+                  "id": "{correspondent.employer}"
                 },
                 {
                   "document_count": 0,
@@ -12890,21 +13180,33 @@
                 },
                 {
                   "document_count": 0,
+                  "id": "{correspondent.garden}"
+                },
+                {
+                  "document_count": 0,
                   "id": "{correspondent.uebersee}"
                 },
                 {
-                  "document_count": 0,
-                  "id": "{correspondent.employer}"
-                },
-                {
-                  "document_count": 0,
-                  "id": "{correspondent.garden}"
+                  "document_count": 2,
+                  "id": "{correspondent.energy}"
                 }
               ],
               "selected_custom_fields": [
                 {
-                  "document_count": 3,
-                  "id": "{custom_field.reference}"
+                  "document_count": 0,
+                  "id": "{custom_field.hours}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{custom_field.pages}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{custom_field.related}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{custom_field.remark}"
                 },
                 {
                   "document_count": 0,
@@ -12915,39 +13217,23 @@
                   "id": "{custom_field.due}"
                 },
                 {
-                  "document_count": 2,
-                  "id": "{custom_field.checked}"
-                },
-                {
-                  "document_count": 0,
-                  "id": "{custom_field.pages}"
-                },
-                {
-                  "document_count": 0,
-                  "id": "{custom_field.hours}"
+                  "document_count": 1,
+                  "id": "{custom_field.state}"
                 },
                 {
                   "document_count": 2,
                   "id": "{custom_field.amount}"
                 },
                 {
-                  "document_count": 0,
-                  "id": "{custom_field.related}"
+                  "document_count": 2,
+                  "id": "{custom_field.checked}"
                 },
                 {
-                  "document_count": 1,
-                  "id": "{custom_field.state}"
-                },
-                {
-                  "document_count": 0,
-                  "id": "{custom_field.remark}"
+                  "document_count": 3,
+                  "id": "{custom_field.reference}"
                 }
               ],
               "selected_document_types": [
-                {
-                  "document_count": 2,
-                  "id": "{document_type.invoice}"
-                },
                 {
                   "document_count": 0,
                   "id": "{document_type.contract}"
@@ -12955,6 +13241,10 @@
                 {
                   "document_count": 0,
                   "id": "{document_type.payslip}"
+                },
+                {
+                  "document_count": 2,
+                  "id": "{document_type.invoice}"
                 }
               ],
               "selected_storage_paths": [
@@ -12969,24 +13259,8 @@
               ],
               "selected_tags": [
                 {
-                  "document_count": 2,
-                  "id": "{tag.invoice}"
-                },
-                {
-                  "document_count": 2,
-                  "id": "{tag.paid}"
-                },
-                {
-                  "document_count": 3,
-                  "id": "{tag.inbox}"
-                },
-                {
                   "document_count": 0,
-                  "id": "{tag.travel}"
-                },
-                {
-                  "document_count": 0,
-                  "id": "{tag.uebersee}"
+                  "id": "{tag.hotel}"
                 },
                 {
                   "document_count": 0,
@@ -12998,7 +13272,23 @@
                 },
                 {
                   "document_count": 0,
-                  "id": "{tag.hotel}"
+                  "id": "{tag.travel}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{tag.uebersee}"
+                },
+                {
+                  "document_count": 2,
+                  "id": "{tag.invoice}"
+                },
+                {
+                  "document_count": 2,
+                  "id": "{tag.paid}"
+                },
+                {
+                  "document_count": 3,
+                  "id": "{tag.inbox}"
                 }
               ]
             }
@@ -13027,8 +13317,8 @@
             "body": {
               "selected_correspondents": [
                 {
-                  "document_count": 1,
-                  "id": "{correspondent.energy}"
+                  "document_count": 0,
+                  "id": "{correspondent.employer}"
                 },
                 {
                   "document_count": 0,
@@ -13036,33 +13326,21 @@
                 },
                 {
                   "document_count": 0,
+                  "id": "{correspondent.garden}"
+                },
+                {
+                  "document_count": 0,
                   "id": "{correspondent.uebersee}"
                 },
                 {
-                  "document_count": 0,
-                  "id": "{correspondent.employer}"
-                },
-                {
-                  "document_count": 0,
-                  "id": "{correspondent.garden}"
+                  "document_count": 1,
+                  "id": "{correspondent.energy}"
                 }
               ],
               "selected_custom_fields": [
                 {
-                  "document_count": 1,
-                  "id": "{custom_field.reference}"
-                },
-                {
                   "document_count": 0,
-                  "id": "{custom_field.website}"
-                },
-                {
-                  "document_count": 1,
-                  "id": "{custom_field.due}"
-                },
-                {
-                  "document_count": 1,
-                  "id": "{custom_field.checked}"
+                  "id": "{custom_field.hours}"
                 },
                 {
                   "document_count": 0,
@@ -13070,15 +13348,11 @@
                 },
                 {
                   "document_count": 0,
-                  "id": "{custom_field.hours}"
-                },
-                {
-                  "document_count": 1,
-                  "id": "{custom_field.amount}"
+                  "id": "{custom_field.related}"
                 },
                 {
                   "document_count": 0,
-                  "id": "{custom_field.related}"
+                  "id": "{custom_field.remark}"
                 },
                 {
                   "document_count": 0,
@@ -13086,14 +13360,26 @@
                 },
                 {
                   "document_count": 0,
-                  "id": "{custom_field.remark}"
+                  "id": "{custom_field.website}"
+                },
+                {
+                  "document_count": 1,
+                  "id": "{custom_field.amount}"
+                },
+                {
+                  "document_count": 1,
+                  "id": "{custom_field.checked}"
+                },
+                {
+                  "document_count": 1,
+                  "id": "{custom_field.due}"
+                },
+                {
+                  "document_count": 1,
+                  "id": "{custom_field.reference}"
                 }
               ],
               "selected_document_types": [
-                {
-                  "document_count": 1,
-                  "id": "{document_type.invoice}"
-                },
                 {
                   "document_count": 0,
                   "id": "{document_type.contract}"
@@ -13101,6 +13387,10 @@
                 {
                   "document_count": 0,
                   "id": "{document_type.payslip}"
+                },
+                {
+                  "document_count": 1,
+                  "id": "{document_type.invoice}"
                 }
               ],
               "selected_storage_paths": [
@@ -13115,24 +13405,8 @@
               ],
               "selected_tags": [
                 {
-                  "document_count": 1,
-                  "id": "{tag.invoice}"
-                },
-                {
-                  "document_count": 1,
-                  "id": "{tag.paid}"
-                },
-                {
-                  "document_count": 2,
-                  "id": "{tag.inbox}"
-                },
-                {
                   "document_count": 0,
-                  "id": "{tag.travel}"
-                },
-                {
-                  "document_count": 0,
-                  "id": "{tag.uebersee}"
+                  "id": "{tag.hotel}"
                 },
                 {
                   "document_count": 0,
@@ -13144,8 +13418,78 @@
                 },
                 {
                   "document_count": 0,
-                  "id": "{tag.hotel}"
+                  "id": "{tag.travel}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{tag.uebersee}"
+                },
+                {
+                  "document_count": 1,
+                  "id": "{tag.invoice}"
+                },
+                {
+                  "document_count": 1,
+                  "id": "{tag.paid}"
+                },
+                {
+                  "document_count": 2,
+                  "id": "{tag.inbox}"
                 }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents/selection data by request: POST /api/documents/selection_data/ {\"documents\":[\"{document.manual}\",\"{document.manual}\"]}": {
+    "checksum": "94c74345046553a2",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "documents": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents/selection data by request: POST /api/documents/selection_data/ {\"documents\":[\"{document.manual}\"],\"excluded_documents\":[\"{document.manual}\"]}": {
+    "checksum": "891bb8c2312850ec",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "non_field_errors": [
+                "<text>"
               ]
             }
           }
@@ -13181,25 +13525,21 @@
                 },
                 {
                   "document_count": 0,
+                  "id": "{correspondent.garden}"
+                },
+                {
+                  "document_count": 0,
                   "id": "{correspondent.uebersee}"
                 },
                 {
                   "document_count": 1,
                   "id": "{correspondent.employer}"
-                },
-                {
-                  "document_count": 0,
-                  "id": "{correspondent.garden}"
                 }
               ],
               "selected_custom_fields": [
                 {
                   "document_count": 0,
-                  "id": "{custom_field.reference}"
-                },
-                {
-                  "document_count": 0,
-                  "id": "{custom_field.website}"
+                  "id": "{custom_field.checked}"
                 },
                 {
                   "document_count": 0,
@@ -13207,19 +13547,11 @@
                 },
                 {
                   "document_count": 0,
-                  "id": "{custom_field.checked}"
-                },
-                {
-                  "document_count": 0,
                   "id": "{custom_field.pages}"
                 },
                 {
-                  "document_count": 1,
-                  "id": "{custom_field.hours}"
-                },
-                {
-                  "document_count": 1,
-                  "id": "{custom_field.amount}"
+                  "document_count": 0,
+                  "id": "{custom_field.reference}"
                 },
                 {
                   "document_count": 0,
@@ -13227,21 +13559,33 @@
                 },
                 {
                   "document_count": 0,
+                  "id": "{custom_field.remark}"
+                },
+                {
+                  "document_count": 0,
                   "id": "{custom_field.state}"
                 },
                 {
                   "document_count": 0,
-                  "id": "{custom_field.remark}"
+                  "id": "{custom_field.website}"
+                },
+                {
+                  "document_count": 1,
+                  "id": "{custom_field.amount}"
+                },
+                {
+                  "document_count": 1,
+                  "id": "{custom_field.hours}"
                 }
               ],
               "selected_document_types": [
                 {
                   "document_count": 0,
-                  "id": "{document_type.invoice}"
+                  "id": "{document_type.contract}"
                 },
                 {
                   "document_count": 0,
-                  "id": "{document_type.contract}"
+                  "id": "{document_type.invoice}"
                 },
                 {
                   "document_count": 1,
@@ -13261,23 +13605,15 @@
               "selected_tags": [
                 {
                   "document_count": 0,
+                  "id": "{tag.hotel}"
+                },
+                {
+                  "document_count": 0,
                   "id": "{tag.invoice}"
                 },
                 {
                   "document_count": 0,
                   "id": "{tag.paid}"
-                },
-                {
-                  "document_count": 1,
-                  "id": "{tag.inbox}"
-                },
-                {
-                  "document_count": 0,
-                  "id": "{tag.travel}"
-                },
-                {
-                  "document_count": 0,
-                  "id": "{tag.uebersee}"
                 },
                 {
                   "document_count": 0,
@@ -13289,7 +13625,15 @@
                 },
                 {
                   "document_count": 0,
-                  "id": "{tag.hotel}"
+                  "id": "{tag.travel}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{tag.uebersee}"
+                },
+                {
+                  "document_count": 1,
+                  "id": "{tag.inbox}"
                 }
               ]
             }
@@ -13335,6 +13679,152 @@
             "body": {
               "documents": [
                 "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents/selection data by request: POST /api/documents/selection_data/ {\"documents\":[]}": {
+    "checksum": "034a526932458423",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "selected_correspondents": [
+                {
+                  "document_count": 0,
+                  "id": "{correspondent.employer}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{correspondent.energy}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{correspondent.finch}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{correspondent.garden}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{correspondent.uebersee}"
+                }
+              ],
+              "selected_custom_fields": [
+                {
+                  "document_count": 0,
+                  "id": "{custom_field.amount}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{custom_field.checked}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{custom_field.due}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{custom_field.hours}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{custom_field.pages}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{custom_field.reference}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{custom_field.related}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{custom_field.remark}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{custom_field.state}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{custom_field.website}"
+                }
+              ],
+              "selected_document_types": [
+                {
+                  "document_count": 0,
+                  "id": "{document_type.contract}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{document_type.invoice}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{document_type.payslip}"
+                }
+              ],
+              "selected_storage_paths": [
+                {
+                  "document_count": 0,
+                  "id": "{storage_path.archive}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{storage_path.private}"
+                }
+              ],
+              "selected_tags": [
+                {
+                  "document_count": 0,
+                  "id": "{tag.hotel}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{tag.inbox}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{tag.invoice}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{tag.paid}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{tag.private}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{tag.shared}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{tag.travel}"
+                },
+                {
+                  "document_count": 0,
+                  "id": "{tag.uebersee}"
+                }
               ]
             }
           }
@@ -13394,38 +13884,30 @@
                     "id": "{correspondent.employer}"
                   },
                   {
-                    "document_count": 2,
-                    "id": "{correspondent.energy}"
+                    "document_count": 1,
+                    "id": "{correspondent.finch}"
                   },
                   {
                     "document_count": 1,
-                    "id": "{correspondent.finch}"
+                    "id": "{correspondent.garden}"
                   },
                   {
                     "document_count": 1,
                     "id": "{correspondent.uebersee}"
                   },
                   {
-                    "document_count": 1,
-                    "id": "{correspondent.garden}"
+                    "document_count": 2,
+                    "id": "{correspondent.energy}"
                   }
                 ],
                 "selected_custom_fields": [
-                  {
-                    "document_count": 3,
-                    "id": "{custom_field.reference}"
-                  },
-                  {
-                    "document_count": 1,
-                    "id": "{custom_field.website}"
-                  },
                   {
                     "document_count": 1,
                     "id": "{custom_field.due}"
                   },
                   {
-                    "document_count": 2,
-                    "id": "{custom_field.checked}"
+                    "document_count": 1,
+                    "id": "{custom_field.hours}"
                   },
                   {
                     "document_count": 1,
@@ -13433,23 +13915,31 @@
                   },
                   {
                     "document_count": 1,
-                    "id": "{custom_field.hours}"
-                  },
-                  {
-                    "document_count": 3,
-                    "id": "{custom_field.amount}"
+                    "id": "{custom_field.related}"
                   },
                   {
                     "document_count": 1,
-                    "id": "{custom_field.related}"
+                    "id": "{custom_field.remark}"
+                  },
+                  {
+                    "document_count": 1,
+                    "id": "{custom_field.website}"
+                  },
+                  {
+                    "document_count": 2,
+                    "id": "{custom_field.checked}"
                   },
                   {
                     "document_count": 2,
                     "id": "{custom_field.state}"
                   },
                   {
-                    "document_count": 1,
-                    "id": "{custom_field.remark}"
+                    "document_count": 3,
+                    "id": "{custom_field.amount}"
+                  },
+                  {
+                    "document_count": 3,
+                    "id": "{custom_field.reference}"
                   }
                 ],
                 "selected_document_types": [
@@ -13458,12 +13948,12 @@
                     "id": "{document_type.contract}"
                   },
                   {
-                    "document_count": 2,
-                    "id": "{document_type.invoice}"
-                  },
-                  {
                     "document_count": 1,
                     "id": "{document_type.payslip}"
+                  },
+                  {
+                    "document_count": 2,
+                    "id": "{document_type.invoice}"
                   }
                 ],
                 "selected_storage_paths": [
@@ -13482,22 +13972,6 @@
                     "id": "{tag.hotel}"
                   },
                   {
-                    "document_count": 10,
-                    "id": "{tag.inbox}"
-                  },
-                  {
-                    "document_count": 2,
-                    "id": "{tag.invoice}"
-                  },
-                  {
-                    "document_count": 1,
-                    "id": "{tag.travel}"
-                  },
-                  {
-                    "document_count": 3,
-                    "id": "{tag.paid}"
-                  },
-                  {
                     "document_count": 1,
                     "id": "{tag.private}"
                   },
@@ -13507,7 +13981,23 @@
                   },
                   {
                     "document_count": 1,
+                    "id": "{tag.travel}"
+                  },
+                  {
+                    "document_count": 1,
                     "id": "{tag.uebersee}"
+                  },
+                  {
+                    "document_count": 10,
+                    "id": "{tag.inbox}"
+                  },
+                  {
+                    "document_count": 2,
+                    "id": "{tag.invoice}"
+                  },
+                  {
+                    "document_count": 3,
+                    "id": "{tag.paid}"
                   }
                 ]
               }
@@ -13537,65 +14027,69 @@
                     "id": "{correspondent.employer}"
                   },
                   {
-                    "document_count": 2,
-                    "id": "{correspondent.energy}"
+                    "document_count": 1,
+                    "id": "{correspondent.finch}"
                   },
                   {
                     "document_count": 1,
-                    "id": "{correspondent.finch}"
+                    "id": "{correspondent.garden}"
                   },
                   {
                     "document_count": 1,
                     "id": "{correspondent.uebersee}"
                   },
                   {
-                    "document_count": 1,
-                    "id": "{correspondent.garden}"
+                    "document_count": 2,
+                    "id": "{correspondent.energy}"
                   }
                 ],
                 "selected_custom_fields": [
                   {
-                    "document_count": 3,
-                    "id": "{custom_field.reference}"
-                  },
-                  {
-                    "document_count": 1,
-                    "id": "{custom_field.website}"
+                    "document_count": 0,
+                    "id": "{custom_field.hours}"
                   },
                   {
                     "document_count": 1,
                     "id": "{custom_field.due}"
                   },
                   {
-                    "document_count": 2,
-                    "id": "{custom_field.checked}"
-                  },
-                  {
                     "document_count": 1,
                     "id": "{custom_field.pages}"
-                  },
-                  {
-                    "document_count": 0,
-                    "id": "{custom_field.hours}"
-                  },
-                  {
-                    "document_count": 2,
-                    "id": "{custom_field.amount}"
                   },
                   {
                     "document_count": 1,
                     "id": "{custom_field.related}"
                   },
                   {
+                    "document_count": 1,
+                    "id": "{custom_field.remark}"
+                  },
+                  {
+                    "document_count": 1,
+                    "id": "{custom_field.website}"
+                  },
+                  {
+                    "document_count": 2,
+                    "id": "{custom_field.amount}"
+                  },
+                  {
+                    "document_count": 2,
+                    "id": "{custom_field.checked}"
+                  },
+                  {
                     "document_count": 2,
                     "id": "{custom_field.state}"
                   },
                   {
-                    "document_count": 1,
-                    "id": "{custom_field.remark}"
+                    "document_count": 3,
+                    "id": "{custom_field.reference}"
                   }
                 ],
                 "selected_document_types": [
+                  {
+                    "document_count": 0,
+                    "id": "{document_type.payslip}"
+                  },
                   {
                     "document_count": 1,
                     "id": "{document_type.contract}"
@@ -13603,20 +14097,16 @@
                   {
                     "document_count": 2,
                     "id": "{document_type.invoice}"
-                  },
-                  {
-                    "document_count": 0,
-                    "id": "{document_type.payslip}"
                   }
                 ],
                 "selected_storage_paths": [
                   {
-                    "document_count": 1,
-                    "id": "{storage_path.archive}"
-                  },
-                  {
                     "document_count": 0,
                     "id": "{storage_path.private}"
+                  },
+                  {
+                    "document_count": 1,
+                    "id": "{storage_path.archive}"
                   }
                 ],
                 "selected_tags": [
@@ -13625,24 +14115,12 @@
                     "id": "{tag.hotel}"
                   },
                   {
-                    "document_count": 7,
-                    "id": "{tag.inbox}"
-                  },
-                  {
-                    "document_count": 2,
-                    "id": "{tag.invoice}"
+                    "document_count": 0,
+                    "id": "{tag.private}"
                   },
                   {
                     "document_count": 0,
                     "id": "{tag.travel}"
-                  },
-                  {
-                    "document_count": 3,
-                    "id": "{tag.paid}"
-                  },
-                  {
-                    "document_count": 0,
-                    "id": "{tag.private}"
                   },
                   {
                     "document_count": 1,
@@ -13651,6 +14129,18 @@
                   {
                     "document_count": 1,
                     "id": "{tag.uebersee}"
+                  },
+                  {
+                    "document_count": 2,
+                    "id": "{tag.invoice}"
+                  },
+                  {
+                    "document_count": 3,
+                    "id": "{tag.paid}"
+                  },
+                  {
+                    "document_count": 7,
+                    "id": "{tag.inbox}"
                   }
                 ]
               }
@@ -13686,26 +14176,38 @@
                     "id": "{correspondent.employer}"
                   },
                   {
-                    "document_count": 2,
-                    "id": "{correspondent.energy}"
+                    "document_count": 0,
+                    "id": "{correspondent.finch}"
                   },
                   {
                     "document_count": 0,
-                    "id": "{correspondent.finch}"
+                    "id": "{correspondent.garden}"
                   },
                   {
                     "document_count": 0,
                     "id": "{correspondent.uebersee}"
                   },
                   {
-                    "document_count": 0,
-                    "id": "{correspondent.garden}"
+                    "document_count": 2,
+                    "id": "{correspondent.energy}"
                   }
                 ],
                 "selected_custom_fields": [
                   {
-                    "document_count": 3,
-                    "id": "{custom_field.reference}"
+                    "document_count": 0,
+                    "id": "{custom_field.hours}"
+                  },
+                  {
+                    "document_count": 0,
+                    "id": "{custom_field.pages}"
+                  },
+                  {
+                    "document_count": 0,
+                    "id": "{custom_field.related}"
+                  },
+                  {
+                    "document_count": 0,
+                    "id": "{custom_field.remark}"
                   },
                   {
                     "document_count": 0,
@@ -13716,32 +14218,20 @@
                     "id": "{custom_field.due}"
                   },
                   {
-                    "document_count": 2,
-                    "id": "{custom_field.checked}"
-                  },
-                  {
-                    "document_count": 0,
-                    "id": "{custom_field.pages}"
-                  },
-                  {
-                    "document_count": 0,
-                    "id": "{custom_field.hours}"
+                    "document_count": 1,
+                    "id": "{custom_field.state}"
                   },
                   {
                     "document_count": 2,
                     "id": "{custom_field.amount}"
                   },
                   {
-                    "document_count": 0,
-                    "id": "{custom_field.related}"
+                    "document_count": 2,
+                    "id": "{custom_field.checked}"
                   },
                   {
-                    "document_count": 1,
-                    "id": "{custom_field.state}"
-                  },
-                  {
-                    "document_count": 0,
-                    "id": "{custom_field.remark}"
+                    "document_count": 3,
+                    "id": "{custom_field.reference}"
                   }
                 ],
                 "selected_document_types": [
@@ -13750,12 +14240,12 @@
                     "id": "{document_type.contract}"
                   },
                   {
-                    "document_count": 2,
-                    "id": "{document_type.invoice}"
-                  },
-                  {
                     "document_count": 0,
                     "id": "{document_type.payslip}"
+                  },
+                  {
+                    "document_count": 2,
+                    "id": "{document_type.invoice}"
                   }
                 ],
                 "selected_storage_paths": [
@@ -13774,22 +14264,6 @@
                     "id": "{tag.hotel}"
                   },
                   {
-                    "document_count": 3,
-                    "id": "{tag.inbox}"
-                  },
-                  {
-                    "document_count": 2,
-                    "id": "{tag.invoice}"
-                  },
-                  {
-                    "document_count": 0,
-                    "id": "{tag.travel}"
-                  },
-                  {
-                    "document_count": 2,
-                    "id": "{tag.paid}"
-                  },
-                  {
                     "document_count": 0,
                     "id": "{tag.private}"
                   },
@@ -13799,10 +14273,59 @@
                   },
                   {
                     "document_count": 0,
+                    "id": "{tag.travel}"
+                  },
+                  {
+                    "document_count": 0,
                     "id": "{tag.uebersee}"
+                  },
+                  {
+                    "document_count": 2,
+                    "id": "{tag.invoice}"
+                  },
+                  {
+                    "document_count": 2,
+                    "id": "{tag.paid}"
+                  },
+                  {
+                    "document_count": 3,
+                    "id": "{tag.inbox}"
                   }
                 ]
               }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents/selection with an unknown filter: POST /api/documents/selection_data/ {\"all\":true,\"filters\":{\"nonsense\":\"1\"}}": {
+    "checksum": "afe8d2006ad57d16",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "selected_storage_paths": [
+                {
+                  "document_count": 1,
+                  "id": "{storage_path.archive}"
+                },
+                {
+                  "document_count": 1,
+                  "id": "{storage_path.private}"
+                }
+              ]
             }
           }
         ]
