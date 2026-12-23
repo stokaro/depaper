@@ -8,7 +8,7 @@ use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, SelectStatement
 
 use super::Document;
 use super::filter::Related;
-use crate::object::{Filter, existing, filtered, ids, visible};
+use crate::object::{Filter, are_slow, existing, filtered, ids, visible};
 use crate::{Action, Actor, Archive, Error, Kind, Problems, Right};
 
 /// The documents for one operation. A document in the trash is never one of
@@ -37,8 +37,11 @@ pub struct DocumentCounts {
 }
 
 impl DocumentSelection {
-    fn has_filters(&self) -> bool {
-        matches!(self, Self::Matching { filters, .. } if !filters.is_empty())
+    fn filters(&self) -> &[Filter<Document>] {
+        match self {
+            Self::Ids(_) => &[],
+            Self::Matching { filters, .. } => filters,
+        }
     }
 
     /// The rows of the selected documents, without any columns yet.
@@ -103,29 +106,41 @@ impl Archive {
         selection: &DocumentSelection,
     ) -> Result<DocumentCounts, Error> {
         actor.require(Right::To(Action::View, Kind::Document))?;
-        let mut connection = self.database().connection().await?;
-        let mut rows = selection.rows(&mut connection, actor).await?;
-        if selection.has_filters() {
-            // Some filters read the text of all documents. Here they do it
-            // once, and not for each kind.
-            let ids = ids::<Document>(&mut connection, rows).await?;
-            let is_selected = connection
-                .system()
-                .id_in_set(Kind::Document.column("id"), &ids);
-            rows = existing::<Document>().and_where(is_selected).take();
-        }
-        let mut counts = DocumentCounts::default();
-        for (related, counts) in [
-            (Related::Correspondent, &mut counts.correspondents),
-            (Related::Tag, &mut counts.tags),
-            (Related::DocumentType, &mut counts.document_types),
-            (Related::StoragePath, &mut counts.storage_paths),
-            (Related::CustomField, &mut counts.custom_fields),
-        ] {
-            *counts = count(&mut connection, actor, &rows, related).await?;
-        }
-        Ok(counts)
+        let (actor, selection) = (actor.clone(), selection.clone());
+        let is_slow = are_slow(selection.filters());
+        self.read(is_slow, |mut connection| async move {
+            count_all(&mut connection, &actor, &selection).await
+        })
+        .await
     }
+}
+
+async fn count_all(
+    connection: &mut Connection,
+    actor: &Actor,
+    selection: &DocumentSelection,
+) -> Result<DocumentCounts, Error> {
+    let mut rows = selection.rows(connection, actor).await?;
+    if !selection.filters().is_empty() {
+        // Some filters read the text of all documents. Here they do it once,
+        // and not for each kind.
+        let ids = ids::<Document>(connection, rows).await?;
+        let is_selected = connection
+            .system()
+            .id_in_set(Kind::Document.column("id"), &ids);
+        rows = existing::<Document>().and_where(is_selected).take();
+    }
+    let mut counts = DocumentCounts::default();
+    for (related, counts) in [
+        (Related::Correspondent, &mut counts.correspondents),
+        (Related::Tag, &mut counts.tags),
+        (Related::DocumentType, &mut counts.document_types),
+        (Related::StoragePath, &mut counts.storage_paths),
+        (Related::CustomField, &mut counts.custom_fields),
+    ] {
+        *counts = count(connection, actor, &rows, related).await?;
+    }
+    Ok(counts)
 }
 
 async fn count(

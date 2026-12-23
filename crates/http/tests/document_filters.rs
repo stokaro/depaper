@@ -115,6 +115,45 @@ async fn fill(server: &Server, admin: &User<'_>) -> Archive {
 }
 
 #[tokio::test]
+async fn a_text_has_a_limit_and_no_spaces_around_it() {
+    let server = server().await;
+    let admin = server.superuser("admin").await;
+    let Archive { one, two, .. } = fill(&server, &admin).await;
+    for name in [
+        "title__icontains",
+        "title__iexact",
+        "correspondent__name__icontains",
+        "title_content",
+        "search",
+        "custom_fields__icontains",
+    ] {
+        let value = match name {
+            "correspondent__name__icontains" => "bank",
+            "custom_fields__icontains" => "r-15",
+            _ => "invoice",
+        };
+        let query = format!("{name}=%20{value}+%09");
+        assert_eq!(found(&admin, &query).await, [one], "{query}");
+        let query = format!("{name}=+%20");
+        assert_eq!(found(&admin, &query).await, [two, one], "{query}");
+        let long = format!("/api/documents/?{name}={}", "x".repeat(1001));
+        let answer = admin.get(&long).await;
+        answer.wrong(&[name]);
+        assert!(answer.text.contains("1000 characters"), "{}", answer.text);
+    }
+    let words = |count| {
+        (0..count)
+            .map(|word| format!("{word}+"))
+            .collect::<String>()
+    };
+    let search = |count| format!("/api/documents/?search={}", words(count));
+    admin.get(&search(20)).await.ok();
+    let answer = admin.get(&search(21)).await;
+    answer.wrong(&["search"]);
+    assert!(answer.text.contains("20 words"), "{}", answer.text);
+}
+
+#[tokio::test]
 async fn each_parameter_reaches_its_filter() {
     let server = server().await;
     let admin = server.superuser("admin").await;
@@ -262,6 +301,13 @@ async fn an_unknown_filter_is_ignored_and_an_unreadable_one_refused() {
         ("tags__id=x", "tags__id"),
         ("correspondent__id=abc", "correspondent__id"),
         ("owner__id__in=x", "owner__id__in"),
+        // Without the filter, the list would have too many documents.
+        ("tags__id__none=1,99999999999999999999", "tags__id__none"),
+        ("tags__id__all=99999999999999999999", "tags__id__all"),
+        (
+            "correspondent__id__none=-99999999999999999999",
+            "correspondent__id__none",
+        ),
         ("archive_serial_number=abc", "archive_serial_number"),
         ("archive_serial_number__gt=1.5", "archive_serial_number__gt"),
         ("shared_by__id=abc", "shared_by__id"),
@@ -414,6 +460,7 @@ async fn a_client_can_name_the_documents_to_count() {
         ("correspondent__id__none", json!("x")),
         ("is_tagged", json!("yes")),
         ("title__icontains", json!("")),
+        ("title__icontains", json!(" ")),
         ("title__icontains", json!(null)),
         ("id", json!("abc")),
         ("text", json!("invoice")),

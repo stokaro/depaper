@@ -30,7 +30,13 @@ impl System {
     pub fn date_of(self, time: Expr) -> Expr {
         // The time can be a sum, so the division needs the parentheses.
         let date = match self {
-            Self::Sqlite => "date((?) / 1000000.0, 'unixepoch')",
+            // SQLite rounds the parts of a second to milliseconds, and the end
+            // of a day would be the next one. So only whole seconds count. The
+            // division rounds towards 0, which is wrong before 1970.
+            Self::Sqlite => {
+                let date = "date(((?) - 999999 * ((?) < 0)) / 1000000, 'unixepoch')";
+                return Expr::cust_with_exprs(date, [time.clone(), time]);
+            }
             Self::Postgres => "CAST(to_timestamp(($1) / 1000000.0) AT TIME ZONE 'UTC' AS DATE)",
             Self::MariaDb => "DATE(TIMESTAMPADD(MICROSECOND, ?, '1970-01-01'))",
         };

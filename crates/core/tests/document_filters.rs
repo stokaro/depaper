@@ -25,6 +25,7 @@ const READER: [&str; 6] = [
 
 /// One microsecond is the smallest step of a time.
 const HOUR: i64 = 3_600_000_000;
+const DAY: i64 = 24 * HOUR;
 
 fn day(year: i32, month: Month, day: u8) -> Date {
     Date::from_calendar_date(year, month, day).unwrap()
@@ -115,7 +116,8 @@ on_every_system! {
             ..Default::default()
         };
         let one = NewDocument { file, ..NewDocument::titled("ΟΔΟΣ 100%") }.insert(&test.database).await;
-        let two = NewDocument::titled("Odos 1000").insert(&test.database).await;
+        let file = NewFile { mime_type: "IMAGE/Tiff".into(), ..Default::default() };
+        let two = NewDocument { file, ..NewDocument::titled("Odos 1000") }.insert(&test.database).await;
 
         for (filter, expected) in [
             (Document::with_content(contains("aßenb")), vec![one]),
@@ -130,7 +132,8 @@ on_every_system! {
             (Document::with_original_name(TextMatch::EndsWith("%_ü.pdf".into())), vec![one]),
             (Document::with_checksum(is("ABCDEF01")), vec![one]),
             (Document::with_mime_type("PNG".into()), vec![one]),
-            (Document::with_mime_type("application/".into()), vec![two]),
+            (Document::with_mime_type("tiff".into()), vec![two]),
+            (Document::with_mime_type("application/".into()), vec![]),
             (Document::with_title(contains("a\0")), vec![]),
             (Document::with_content(contains(&"a".repeat(1001))), vec![]),
         ] {
@@ -175,11 +178,20 @@ on_every_system! {
             ("contract nothing", false),
         ] {
             let expected = if is_found { vec![one] } else { vec![] };
-            assert_eq!(found(&test, Document::with_words(text)).await, expected, "{text}");
+            let filter = Document::with_words(text).unwrap();
+            assert_eq!(found(&test, filter).await, expected, "{text}");
         }
         // Without a word there is nothing to look for.
-        assert_eq!(found(&test, Document::with_words(" , ")).await.len(), 2);
-        assert!(found(&test, Document::with_words(&"a ".repeat(501))).await.is_empty());
+        assert_eq!(found(&test, Document::with_words(" , ").unwrap()).await.len(), 2);
+        let long = Document::with_words(&"a ".repeat(501)).unwrap();
+        assert!(found(&test, long).await.is_empty());
+        let words = |count| (0..count).map(|word| format!("w{word}")).collect::<Vec<_>>().join(" ");
+        assert!(found(&test, Document::with_words(&words(Document::MOST_WORDS)).unwrap()).await.is_empty());
+        assert!(Document::with_words(&words(Document::MOST_WORDS + 1)).is_none());
+
+        // A document without a text still has a title.
+        test.sql("DELETE FROM depaper_document_texts").await;
+        assert_eq!(found(&test, Document::with_words("contract").unwrap()).await.len(), 2);
     }
 
     async fn related_objects_are_found_by_their_ids(test: TestDatabase) {
@@ -222,6 +234,27 @@ on_every_system! {
         test.archive.move_to_trash(&test.system, two).await.unwrap();
         assert_eq!(list(&test, &test.system, both(), Vec::new()).await, [one]);
         assert_eq!(found(&test, Document::with_name_of(Related::Tag, is("b"))).await, [0; 0]);
+    }
+
+    async fn the_last_moment_of_a_day_belongs_to_it(test: TestDatabase) {
+        let test = Test::new(test).await;
+        // The end of June 30, 2020 and of December 30, 1969, and the beginning
+        // of the days after them.
+        for (next_day, last, next) in [(1_593_561_600_000_000, 30, 1), (-DAY, 30, 31)] {
+            for (added_at, day) in [(next_day - 1, last), (next_day, next)] {
+                let new = NewDocument { added_at, ..Default::default() };
+                let id = new.insert(&test.database).await;
+                for other in [last, next] {
+                    let filters = vec![
+                        Document::at_part(TimeOf::Import, DatePart::Day, other, vec![(0, 0)]),
+                        Filter::ids(vec![id]),
+                    ];
+                    let expected = if other == day { vec![id] } else { vec![] };
+                    let found = list(&test, &test.system, filters, Vec::new()).await;
+                    assert_eq!(found, expected, "{added_at} {other}");
+                }
+            }
+        }
     }
 
     async fn dates_and_numbers_have_limits(test: TestDatabase) {
@@ -280,7 +313,8 @@ on_every_system! {
             custom_field(&test, id, name, data_type, extra).await;
             field_value(&test, one, id, Some((column, value))).await;
         }
-        test.sql("UPDATE depaper_custom_field_values SET text_fold = LOWER(text_value)").await;
+        // As after a takeover: the columns for the search have no amount.
+        test.sql("UPDATE depaper_custom_field_values SET text_fold = LOWER(text_value) WHERE field_id <> 6").await;
         field_value(&test, two, 1, None).await;
 
         for (text, expected) in [
@@ -439,7 +473,7 @@ on_every_system! {
         for (filter, for_anna, for_bert) in [
             (Document::with_name_of(Related::Correspondent, secret()), vec![one], vec![]),
             (Document::with_name_of(Related::Tag, secret()), vec![one], vec![]),
-            (Document::with_words("secret"), vec![one], vec![]),
+            (Document::with_words("secret").unwrap(), vec![one], vec![]),
             (Document::is_in_inbox(true), vec![one], vec![]),
             (Document::is_in_inbox(false), vec![two], vec![one, two]),
             // The documents show the IDs.

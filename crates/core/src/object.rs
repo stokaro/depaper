@@ -18,8 +18,11 @@ use crate::sharing::{self, Sharing, SharingInput};
 use crate::tree::Tree;
 use crate::{Access, Action, Actor, Archive, Error, Kind, Problems, Right, workflow};
 
-/// The longest text of a filter that can match a name.
-const LONGEST_FILTER: usize = 1000;
+/// So many quick filters together are slow.
+const MANY_FILTERS: usize = 10;
+
+/// A page with more documents is slow.
+const LARGE_PAGE: u64 = 1000;
 
 /// How often a change runs again after a conflict with another one.
 const REPETITIONS: usize = 5;
@@ -182,7 +185,11 @@ impl<T> Written<T> {
 
 /// A condition for a list. Only this crate can make one. A list adds it to the
 /// rule for what the actor sees, so a filter never shows more.
-pub struct Filter<T>(Rule, PhantomData<fn() -> T>);
+pub struct Filter<T> {
+    rule: Rule,
+    is_slow: bool,
+    kind: PhantomData<fn() -> T>,
+}
 
 /// A filter about related objects needs the actor: it must not tell anything
 /// about objects that the actor cannot see.
@@ -192,7 +199,10 @@ type Conditions<'a> = Pin<Box<dyn Future<Output = Result<Condition, Error>> + Se
 
 impl<T> Clone for Filter<T> {
     fn clone(&self) -> Self {
-        Self(Arc::clone(&self.0), PhantomData)
+        Self {
+            rule: Arc::clone(&self.rule),
+            ..*self
+        }
     }
 }
 
@@ -208,7 +218,21 @@ impl<T: Object> Filter<T> {
     pub(crate) fn reading(
         rule: impl for<'a> Fn(&'a Actor, &'a mut Connection) -> Conditions<'a> + Send + Sync + 'static,
     ) -> Self {
-        Self(Arc::new(rule), PhantomData)
+        Self {
+            rule: Arc::new(rule),
+            is_slow: false,
+            kind: PhantomData,
+        }
+    }
+
+    /// Marks a filter that can need seconds in a large archive, for example
+    /// because it reads the texts of all documents.
+    #[must_use]
+    pub(crate) fn slow(self) -> Self {
+        Self {
+            is_slow: true,
+            ..self
+        }
     }
 
     pub fn ids(ids: Vec<i64>) -> Self {
@@ -233,9 +257,11 @@ pub enum TextMatch {
 }
 
 impl TextMatch {
-    /// Such a text finds nothing.
+    /// The longest text in characters. A longer one finds nothing.
+    pub const LONGEST: usize = 1000;
+
     pub(crate) fn is_too_long(text: &str) -> bool {
-        text.chars().count() > LONGEST_FILTER
+        text.chars().count() > Self::LONGEST
     }
 
     pub(crate) fn condition(&self, column: Expr) -> Expr {
@@ -362,62 +388,13 @@ impl Archive {
         selection: Selection<T>,
     ) -> Result<List<T>, Error> {
         actor.require(Right::To(Action::View, T::KIND))?;
-        let mut connection = self.database().connection().await?;
-        let mut all = filtered(&mut connection, actor, &selection.filters).await?;
-        let count = Query::select()
-            .expr_as(Expr::col(Alias::new("id")).count(), Alias::new("count"))
-            .from_subquery(
-                all.clone().expr(T::KIND.column("id")).take(),
-                Alias::new("found"),
-            )
-            .take();
-        let (count,): (i64,) = connection.fetch_one(&count).await?;
-        let count = count.unsigned_abs();
-        let last_page = Ord::max(count.div_ceil(selection.page_size), 1);
-        let page = match selection.page {
-            Page::Last => last_page,
-            Page::Number(page) if (1..=last_page).contains(&page) => page,
-            Page::Number(_) => return Err(Error::NotFound),
-        };
-
-        let mut count_with_descendants = None;
-        // The order of some lists is expensive, so nothing sorts without need.
-        let mut to_sort = all.clone();
-        let mut found = None;
-        if T::IS_TREE {
-            let mut ids = ids::<T>(&mut connection, all.clone()).await?;
-            let tree = Tree::read(&mut connection, visible::<T>(actor), T::KIND).await?;
-            tree.add_descendants(&mut ids);
-            count_with_descendants = Some(ids.len() as u64);
-            to_sort = visible::<T>(actor);
-            found = Some(ids.into_iter().collect::<BTreeSet<_>>());
-        }
-        let mut all_ids = None;
-        if selection.with_all_ids {
-            sort::<T>(&mut to_sort, actor, &selection.order);
-            let mut ids = ids::<T>(&mut connection, to_sort).await?;
-            ids.retain(|id| found.as_ref().is_none_or(|found| found.contains(id)));
-            all_ids = Some(ids);
-        }
-        sort::<T>(&mut all, actor, &selection.order);
-        let mut rows = all;
-        rows.limit(selection.page_size)
-            .offset((page - 1) * selection.page_size);
-        let reading = Reading {
-            actor,
-            order: &selection.order,
-            with_grants: selection.with_grants,
-            details: selection.details.clone(),
-        };
-        let objects = read(&mut connection, &reading, rows).await?;
-        Ok(List {
-            count,
-            page,
-            last_page,
-            all_ids,
-            count_with_descendants,
-            objects,
+        let actor = actor.clone();
+        let is_large = T::KIND == Kind::Document && selection.page_size > LARGE_PAGE;
+        let is_slow = is_large || are_slow(&selection.filters);
+        self.read(is_slow, |mut connection| async move {
+            list(&mut connection, &actor, selection).await
         })
+        .await
     }
 
     pub async fn get<T: Object>(
@@ -644,6 +621,72 @@ pub(crate) fn visible<T: Object>(actor: &Actor) -> SelectStatement {
         .take()
 }
 
+async fn list<T: Object>(
+    connection: &mut Connection,
+    actor: &Actor,
+    selection: Selection<T>,
+) -> Result<List<T>, Error> {
+    let mut all = filtered(connection, actor, &selection.filters).await?;
+    let count = Query::select()
+        .expr_as(Expr::col(Alias::new("id")).count(), Alias::new("count"))
+        .from_subquery(
+            all.clone().expr(T::KIND.column("id")).take(),
+            Alias::new("found"),
+        )
+        .take();
+    let (count,): (i64,) = connection.fetch_one(&count).await?;
+    let count = count.unsigned_abs();
+    let last_page = Ord::max(count.div_ceil(selection.page_size), 1);
+    let page = match selection.page {
+        Page::Last => last_page,
+        Page::Number(page) if (1..=last_page).contains(&page) => page,
+        Page::Number(_) => return Err(Error::NotFound),
+    };
+
+    let mut count_with_descendants = None;
+    // The order of some lists is expensive, so nothing sorts without need.
+    let mut to_sort = all.clone();
+    let mut found = None;
+    if T::IS_TREE {
+        let mut ids = ids::<T>(connection, all.clone()).await?;
+        let tree = Tree::read(connection, visible::<T>(actor), T::KIND).await?;
+        tree.add_descendants(&mut ids);
+        count_with_descendants = Some(ids.len() as u64);
+        to_sort = visible::<T>(actor);
+        found = Some(ids.into_iter().collect::<BTreeSet<_>>());
+    }
+    let mut all_ids = None;
+    if selection.with_all_ids {
+        sort::<T>(&mut to_sort, actor, &selection.order);
+        let mut ids = ids::<T>(connection, to_sort).await?;
+        ids.retain(|id| found.as_ref().is_none_or(|found| found.contains(id)));
+        all_ids = Some(ids);
+    }
+    sort::<T>(&mut all, actor, &selection.order);
+    let mut rows = all;
+    rows.limit(selection.page_size)
+        .offset((page - 1) * selection.page_size);
+    let reading = Reading {
+        actor,
+        order: &selection.order,
+        with_grants: selection.with_grants,
+        details: selection.details.clone(),
+    };
+    let objects = read(connection, &reading, rows).await?;
+    Ok(List {
+        count,
+        page,
+        last_page,
+        all_ids,
+        count_with_descendants,
+        objects,
+    })
+}
+
+pub(crate) fn are_slow<T>(filters: &[Filter<T>]) -> bool {
+    filters.len() > MANY_FILTERS || filters.iter().any(|filter| filter.is_slow)
+}
+
 /// The rows that the actor can see and that pass all filters.
 pub(crate) async fn filtered<T: Object>(
     connection: &mut Connection,
@@ -652,7 +695,7 @@ pub(crate) async fn filtered<T: Object>(
 ) -> Result<SelectStatement, Error> {
     let mut rows = visible::<T>(actor);
     for filter in filters {
-        rows.cond_where((filter.0)(actor, connection).await?);
+        rows.cond_where((filter.rule)(actor, connection).await?);
     }
     Ok(rows)
 }

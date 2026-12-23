@@ -100,7 +100,13 @@ fn texts(filters: &mut Filters<'_, Document>) {
     }
     let text = "Each word is in the title, in the name of the correspondent or in the text. \
                 Quotation marks keep words together.";
-    filters.text("search", text, |text| Document::with_words(&text));
+    filters.checked_text("search", text, |text| {
+        let problem = || {
+            let most = Document::MOST_WORDS;
+            format!("This has more than {most} words. Quotation marks keep words together.")
+        };
+        Document::with_words(&text).ok_or_else(problem)
+    });
     let text = "The title or the text contains this text. Deprecated.";
     filters.text("title_content", text, Document::with_title_or_content);
 }

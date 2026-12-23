@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use std::ops::{Bound, RangeBounds};
 
 use depaper_database::sea_query::{
-    Alias, CaseStatement, Condition, Expr, ExprTrait, IntoTableRef, Query, SelectStatement,
+    Alias, CaseStatement, Condition, Expr, ExprTrait, Func, IntoTableRef, Query, SelectStatement,
     TableRef,
 };
 use depaper_database::{Connection, DatePart, FromRow, System, folded};
@@ -104,7 +104,7 @@ impl Related {
     }
 
     /// The condition for a document that has one of the objects.
-    fn any(self, is_one: Expr) -> Expr {
+    pub(super) fn any(self, is_one: Expr) -> Expr {
         match self.is_single() {
             true => is_one,
             false => id().in_subquery(self.pairs(is_one)),
@@ -192,6 +192,9 @@ impl TimeOf {
 }
 
 impl Document {
+    /// The most words of `with_words`. Each one costs time in a large archive.
+    pub const MOST_WORDS: usize = 20;
+
     pub fn with_title(title: TextMatch) -> Filter<Self> {
         Filter::text("title_fold", title)
     }
@@ -216,35 +219,38 @@ impl Document {
     pub fn with_mime_type(part: String) -> Filter<Self> {
         let part = TextMatch::Contains(part);
         Filter::new(move |_, _| {
-            let mime_type = part.condition(column(FILES, "mime_type"));
+            let mime_type = Func::lower(column(FILES, "mime_type"));
+            let mime_type = part.condition(mime_type.into());
             Condition::all().add(first_file(mime_type))
         })
     }
 
     /// By the text of the newest version.
     pub fn with_content(text: TextMatch) -> Filter<Self> {
-        Filter::new(move |_, _| Condition::all().add(newest_text(&text)))
+        Filter::new(move |_, _| Condition::all().add(newest_text(&text))).slow()
     }
 
     /// The text is in the title or in the content.
     pub fn with_title_or_content(text: String) -> Filter<Self> {
         let text = TextMatch::Contains(text);
-        Filter::new(move |_, _| {
+        let filter = Filter::new(move |_, _| {
             Condition::any()
                 .add(text.condition(Kind::Document.column("title_fold")))
                 .add(newest_text(&text))
-        })
+        });
+        filter.slow()
     }
 
     /// Each word is in the title, in the name of the correspondent or in the
     /// content. Spaces and commas separate words, and quotation marks keep them
-    /// together.
-    pub fn with_words(text: &str) -> Filter<Self> {
+    /// together. The result is nothing if there are more than `MOST_WORDS`.
+    pub fn with_words(text: &str) -> Option<Filter<Self>> {
         let words: Vec<_> = words(text).into_iter().map(TextMatch::Contains).collect();
-        // One text that is too long finds nothing. The same counts for many
-        // words together, because each one costs a look at all texts.
+        if words.len() > Self::MOST_WORDS {
+            return None;
+        }
         let is_too_long = TextMatch::is_too_long(text);
-        Filter::new(move |reader, _| {
+        let filter = Filter::new(move |reader, _| {
             if is_too_long {
                 return nothing();
             }
@@ -252,10 +258,21 @@ impl Document {
                 Condition::any()
                     .add(word.condition(Kind::Document.column("title_fold")))
                     .add(named(reader, Related::Correspondent, word))
-                    .add(newest_text(word))
+                    .add(word.condition(column(TEXTS, "content_fold")))
             });
-            conditions.fold(Condition::all(), Condition::add)
-        })
+            let conditions = conditions.fold(Condition::all(), Condition::add);
+            // The database reads each text once, and not again for each word.
+            let newest = (Alias::new(DOCUMENTS), Alias::new("current_file_id"));
+            let documents = Query::select()
+                .expr(id())
+                .from(Alias::new(DOCUMENTS))
+                .left_join(Alias::new(TEXTS), column(TEXTS, "file_id").equals(newest))
+                .cond_where(reader.condition(Access::See, Kind::Document))
+                .cond_where(conditions)
+                .take();
+            Condition::all().add(id().in_subquery(documents))
+        });
+        Some(filter.slow())
     }
 
     /// By the name of an object that the reader can see.
@@ -285,9 +302,13 @@ impl Document {
     }
 
     pub fn with_none(related: Related, ids: Vec<i64>) -> Filter<Self> {
-        Filter::new(move |_, system| {
+        let filter = Filter::new(move |_, system| {
             Condition::all().add(related.none(system.id_in_set(related.id(), &ids)))
-        })
+        });
+        match related.is_single() {
+            true => filter,
+            false => filter.slow(),
+        }
     }
 
     /// Whether a document has any object of this kind at all.
@@ -376,7 +397,7 @@ impl Document {
     /// Whether another document that the reader can see has the same first
     /// file. It can be in the trash, as in `Document::duplicates`.
     pub fn has_duplicates(has: bool) -> Filter<Self> {
-        Filter::new(move |reader, system| {
+        let filter = Filter::new(move |reader, system| {
             let duplicates = duplicates(reader);
             Condition::all().add(match (has, system) {
                 (true, _) => id().in_subquery(duplicates),
@@ -393,16 +414,18 @@ impl Document {
                 }
                 (false, _) => id().not_in_subquery(duplicates),
             })
-        })
+        });
+        filter.slow()
     }
 
     /// The text is in the name of a custom field, in its value or in the label
     /// of its choice. Without the permission to view custom fields, only the
     /// values count, because the documents show them.
     pub fn with_field_text(text: String) -> Filter<Self> {
-        Filter::reading(move |reader, connection| {
+        let filter = Filter::reading(move |reader, connection| {
             Box::pin(with_field_text(reader, connection, text.clone()))
-        })
+        });
+        filter.slow()
     }
 
     /// What a list is sorted by and what is not in `Document`.
@@ -546,9 +569,13 @@ async fn with_field_text(
     }
     let text = TextMatch::Contains(text);
     // The value of a choice is only its ID.
-    let is_text = of_fields(&|field| field.data_type != "select");
+    let is_text = of_fields(&|field| !["select", "monetary"].contains(&&*field.data_type));
     found = found.add(is_text.and(text.condition(value("text_fold"))));
-    // An amount has its number in the text already.
+    // An amount after a takeover has only the text as the user wrote it. That
+    // text has the number too.
+    let is_amount = of_fields(&|field| field.data_type == "monetary");
+    let amount = Func::lower(value("text_value"));
+    found = found.add(is_amount.and(text.condition(amount.into())));
     let is_number = of_fields(&|field| ["integer", "float"].contains(&&*field.data_type));
     let number = system.number_as_text(value("number_value"));
     found = found

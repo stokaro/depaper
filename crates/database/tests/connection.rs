@@ -2,7 +2,7 @@
 
 mod common;
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use common::{TestDatabase, random_password, reveals};
 use depaper_database::sea_query::{
@@ -46,6 +46,20 @@ struct Document {
     created: Date,
     added_at: i64,
     owner_id: Option<i64>,
+}
+
+/// A query that needs about this time. Its result has no meaning.
+fn slow(system: System, seconds: u64) -> SelectStatement {
+    let query = match system {
+        System::Sqlite => format!(
+            "(WITH RECURSIVE numbers (number) AS (SELECT 1 UNION ALL \
+             SELECT number + 1 FROM numbers WHERE number < {seconds} * 2000000) \
+             SELECT COUNT(*) FROM numbers)"
+        ),
+        System::Postgres => format!("(SELECT CAST(1 AS BIGINT) FROM pg_sleep({seconds}))"),
+        System::MariaDb => format!("CAST(SLEEP({seconds}) AS SIGNED)"),
+    };
+    Query::select().expr(Expr::cust(query)).take()
 }
 
 fn new_document(title: &str) -> InsertStatement {
@@ -111,6 +125,34 @@ async fn count(database: &Database, table: impl Iden + 'static) -> i64 {
 }
 
 on_every_system! {
+    async fn a_statement_of_a_reader_ends_at_its_limit(test: TestDatabase) {
+        let database = Database::connect(&test.settings).await.unwrap();
+        let limit = Duration::from_millis(100);
+
+        let mut reader = database.reader(limit).await.unwrap();
+        let start = Instant::now();
+        let result = reader.fetch_one::<(i64,)>(&slow(database.system(), 600)).await;
+        assert!(result.unwrap_err().is_out_of_time());
+        assert!(start.elapsed() < Duration::from_secs(10), "{:?}", start.elapsed());
+        drop(reader);
+
+        // The same when nobody waits for the result.
+        let connections = 0..database.most_connections();
+        for _ in connections.clone() {
+            let mut reader = database.reader(limit).await.unwrap();
+            let slow = slow(database.system(), 600);
+            let result = tokio::time::timeout(limit / 10, reader.fetch_one::<(i64,)>(&slow));
+            assert!(result.await.is_err());
+        }
+        let connections = connections.map(|_| database.connection());
+        let connections = futures_util::future::try_join_all(connections);
+        // The next use of a connection has no limit.
+        for mut connection in connections.await.unwrap() {
+            let slow = slow(database.system(), 1);
+            connection.fetch_one::<(i64,)>(&slow).await.unwrap();
+        }
+    }
+
     async fn stored_values_come_back_unchanged(test: TestDatabase) {
         let database = test.with_model().await;
         let mut connection = database.connection().await.unwrap();

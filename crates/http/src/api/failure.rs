@@ -73,6 +73,19 @@ impl From<depaper_core::Error> for Failure {
                 let detail = "The server checks many passwords at the moment. Try again later.";
                 Self::Refused(StatusCode::SERVICE_UNAVAILABLE, detail.into())
             }
+            Error::Crowded => {
+                let detail = "Too many slow searches run at the moment. Try again later.";
+                Self::Refused(StatusCode::SERVICE_UNAVAILABLE, detail.into())
+            }
+            Error::TooSlow(limit) => {
+                tracing::warn!("a request was ended: {error}");
+                let detail = format!(
+                    "The server needs more than {} seconds for this. Use fewer words or filters, \
+                     or try again later.",
+                    limit.as_secs()
+                );
+                Self::Refused(StatusCode::SERVICE_UNAVAILABLE, detail.into())
+            }
             error => Self::Broken(error),
         }
     }

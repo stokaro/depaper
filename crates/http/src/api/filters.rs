@@ -169,9 +169,32 @@ impl<'a, T: Object> Filters<'a, T> {
         description: impl Into<String>,
         filter: impl FnOnce(String) -> Filter<T>,
     ) {
+        self.checked_text(name, description, |text| Ok(filter(text)));
+    }
+
+    /// Like `text`, but the filter can refuse a text. Spaces around it do not
+    /// count.
+    pub fn checked_text(
+        &mut self,
+        name: &'static str,
+        description: impl Into<String>,
+        filter: impl FnOnce(String) -> Result<Filter<T>, String>,
+    ) {
         self.described.push(Parameter::text(name, description));
-        if let Some(value) = self.value(name) {
-            self.found.push(filter(value.to_owned()));
+        let text = self.value(name).map(str::trim).unwrap_or_default();
+        if text.is_empty() {
+            return;
+        }
+        let filter = match text.chars().count() > TextMatch::LONGEST {
+            true => Err(format!(
+                "This text has more than {} characters.",
+                TextMatch::LONGEST
+            )),
+            false => filter(text.to_owned()),
+        };
+        match filter {
+            Ok(filter) => self.found.push(filter),
+            Err(problem) => self.refuse(name, &problem),
         }
     }
 
@@ -259,14 +282,22 @@ impl<'a, T: Object> Filters<'a, T> {
     }
 
     /// Like `numbers`, but a value that is not a list of numbers does not
-    /// count. A few filters of the contract are like this.
+    /// count. A few filters of the contract are like this. A number that is too
+    /// large is an error all the same: without the filter, the list would have
+    /// objects that the client excludes.
     pub fn lenient_numbers(
         &mut self,
         name: &'static str,
         description: impl Into<String>,
         filter: impl FnOnce(Vec<i64>) -> Filter<T>,
     ) {
-        if self.is_strict || self.list(name) != Some(None) {
+        let mut numbers = self.value(name).unwrap_or_default().split(',');
+        let are_numbers = numbers.all(|number| {
+            let number = number.trim();
+            let digits = number.trim_start_matches(['+', '-']);
+            number.is_empty() || !digits.is_empty() && digits.bytes().all(|c| c.is_ascii_digit())
+        });
+        if self.is_strict || are_numbers {
             self.numbers(name, description, filter);
         } else {
             self.described.push(Parameter::text(name, description));
@@ -397,7 +428,7 @@ pub(crate) fn read_strictly<T: Object>(
         }
         if !filters.described.iter().any(|known| known.name == name) {
             filters.refuse(name, "There is no such filter.");
-        } else if value.is_empty() {
+        } else if value.trim().is_empty() {
             filters.refuse(name, "This filter has no value.");
         }
     }
