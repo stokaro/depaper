@@ -1,4 +1,4 @@
-import { allDocuments, expect, test } from './test.ts';
+import { allDocuments, documentCount, expect, test } from './test.ts';
 
 test.describe('in German', () => {
   test.use({ locale: 'de-AT' });
@@ -7,8 +7,8 @@ test.describe('in German', () => {
     await page.goto('documents?sort=created');
     await expect(page.locator('html')).toHaveAttribute('lang', 'de-AT');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dokumente');
-    await expect(page.getByRole('status')).toHaveText(/^\u206810\s000\u2069 Dokumente$/);
-    await expect(page.getByRole('row').nth(1)).toContainText(/\d{1,2}\. ?(\S+ |\d{2}\.)2012/);
+    await expect(documentCount(page)).toHaveText(/^\u2068(?:10\s\d{3}|9\s?9\d\d)\u2069 Dokumente$/);
+    await expect(page.locator('[data-document]').first()).toContainText(/\d{1,2}\. ?(\S+ |\d{2}\.)20\d\d/);
   });
 });
 
@@ -17,7 +17,7 @@ test.describe('in English', () => {
     const requests: string[] = [];
     page.on('request', (request) => requests.push(request.url()));
     await page.goto('documents');
-    await expect(page.getByRole('status')).toHaveText(allDocuments);
+    await expect(documentCount(page)).toHaveText(allDocuments);
     expect(requests.filter((address) => /\/de-[^/]*\.js/.test(address))).toEqual([]);
   });
 });
@@ -33,11 +33,11 @@ test.describe('in a language from right to left', () => {
       const title = page.locator('form input').first();
       await expect(title).toBeVisible();
       await expect(page.locator('main')).toHaveCSS('direction', 'rtl');
-      const back = await page.locator('main header a').boundingBox();
+      const back = await page.locator('main header + div button').first().boundingBox();
       const heading = await page.getByRole('heading', { level: 1 }).boundingBox();
       expect(back?.x).toBeGreaterThan(heading?.x ?? 0);
       if (width === 1440) {
-        const navigation = await page.getByRole('navigation').boundingBox();
+        const navigation = await page.getByRole('navigation').first().boundingBox();
         const content = await page.getByRole('main').boundingBox();
         expect(navigation?.x).toBeGreaterThanOrEqual((content?.x ?? 0) + (content?.width ?? 0));
       }

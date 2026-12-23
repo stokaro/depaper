@@ -38,7 +38,7 @@ test('a change carries the token of the cookie with the prefix of the server', a
     );
     await route.fulfill({ response: answer, body });
   });
-  const url = 'http://127.0.0.1:4321/';
+  const url = new URL('/', test.info().project.use.baseURL).href;
   await context.addCookies([
     { name: 'csrftoken', value: 'other', url },
     { name: 'a_csrftoken', value: 'right', url },
@@ -46,6 +46,6 @@ test('a change carries the token of the cookie with the prefix of the server', a
   await page.goto('documents/1900/details');
   const change = page.waitForRequest((request) => request.method() === 'PATCH');
   await page.getByRole('textbox', { name: 'Title' }).fill('New title');
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   expect(await (await change).headerValue('x-csrftoken')).toBe('right');
 });

@@ -1,0 +1,289 @@
+import type { Page } from '@playwright/test';
+import {
+  allDocuments,
+  asUser,
+  documentCount,
+  documentsOfServer,
+  expect,
+  shownDocuments,
+  test,
+} from './test.ts';
+
+const bar = (page: Page) => page.getByRole('region', { name: 'Filters' });
+const open = (page: Page, name: string) =>
+  bar(page)
+    .getByRole('button', { name: new RegExp(`^${name}`) })
+    .click();
+const entry = (page: Page, name: string | RegExp) => page.getByRole('option', { name });
+const listIsReady = (page: Page) => expect(documentCount(page)).not.toHaveText('Loading');
+
+test.describe('the filter by text', () => {
+  test('follows the third letter, and not the second', async ({ page }) => {
+    await page.goto('documents');
+    await expect(documentCount(page)).toHaveText(allDocuments);
+    const field = page.getByRole('searchbox', { name: 'Title and content' });
+    await field.pressSequentially('pi');
+    await expect(page.getByText('From three letters on.')).toBeVisible();
+    await page.waitForTimeout(800);
+    await expect(page).toHaveURL(/\/documents$/);
+    await field.pressSequentially('ano');
+    await expect(page).toHaveURL(/\/documents\?title_content=piano$/);
+    await expect(documentCount(page)).toContainText('with these filters');
+    await expect(page.locator('[data-document]').first()).toContainText('Piano tuning');
+  });
+
+  test('gives one step back for one search', async ({ page }) => {
+    await page.goto('documents?sort=title');
+    await listIsReady(page);
+    const field = page.getByRole('searchbox', { name: 'Title and content' });
+    await field.pressSequentially('pian');
+    await expect(page).toHaveURL(/title_content=pian$/);
+    await field.pressSequentially('o');
+    await expect(page).toHaveURL(/title_content=piano$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/documents\?sort=title$/);
+    await expect(field).toHaveValue('');
+  });
+
+  test('searches two letters with Enter, and Escape removes them', async ({ page }) => {
+    await page.goto('documents');
+    const field = page.getByRole('searchbox', { name: 'Title and content' });
+    await field.fill('no');
+    await field.press('Enter');
+    await expect(page).toHaveURL(/\?title_content=no$/);
+    await field.press('Escape');
+    await expect(page).toHaveURL(/\/documents$/);
+    await expect(field).toHaveValue('');
+  });
+
+  test('takes another field of the document and keeps the words', async ({ page }) => {
+    await page.goto('documents?title_content=piano');
+    await page.getByRole('button', { name: /^Search in:/ }).click();
+    await page.getByRole('menuitemradio', { name: 'Title', exact: true }).click();
+    await expect(page).toHaveURL(/\?title__icontains=piano$/);
+    await expect(page.getByRole('searchbox', { name: 'Title' })).toHaveValue('piano');
+  });
+
+  test('finds serial numbers', async ({ page, request }) => {
+    const { ids } = await documentsOfServer(request, 'archive_serial_number__gt=10500');
+    await page.goto('documents');
+    await page.getByRole('button', { name: /^Search in:/ }).click();
+    await page.getByRole('menuitemradio', { name: 'Serial number' }).click();
+    await page.getByRole('button', { name: /^Serial number:/ }).click();
+    await page.getByRole('menuitemradio', { name: 'is greater than' }).click();
+    await page.getByRole('textbox', { name: 'Serial number' }).fill('10500');
+    await expect(page).toHaveURL(/\?archive_serial_number__gt=10500$/);
+    await expect.poll(() => shownDocuments(page)).toEqual(ids);
+    await page.getByRole('button', { name: /^Serial number:/ }).click();
+    await page.getByRole('menuitemradio', { name: 'is empty', exact: true }).click();
+    await expect(page).toHaveURL(/\?archive_serial_number__isnull=(1|true)$/);
+  });
+});
+
+test.describe('the menu of the tags', () => {
+  test('takes all or one of the tags', async ({ page, request }) => {
+    await page.goto('documents');
+    await open(page, 'Tags');
+    await entry(page, 'Tax 2026').click();
+    await entry(page, 'House').click();
+    await expect(page).toHaveURL(/\?tags__id__all=3(,|%2C)4$/);
+    const all = await documentsOfServer(request, 'tags__id__all=3,4');
+    await expect(documentCount(page)).toContainText(String(all.count));
+    await page.getByRole('radio', { name: 'One of these tags' }).click();
+    await expect(page).toHaveURL(/\?tags__id__in=3(,|%2C)4$/);
+    const any = await documentsOfServer(request, 'tags__id__in=3,4');
+    expect(any.count).toBeGreaterThan(all.count);
+    await page.keyboard.press('Escape');
+    await expect.poll(() => shownDocuments(page)).toEqual(any.ids);
+  });
+
+  test('goes from chosen to excluded and to nothing', async ({ page }) => {
+    await page.goto('documents');
+    await open(page, 'Tags');
+    const house = entry(page, 'House');
+    await house.click();
+    await expect(page).toHaveURL(/\?tags__id__all=4$/);
+    await expect(house).toHaveAttribute('aria-selected', 'true');
+    await house.click();
+    await expect(page).toHaveURL(/\?tags__id__none=4$/);
+    await expect(entry(page, /House.*excluded/)).toBeVisible();
+    await house.click();
+    await expect(page).toHaveURL(/\/documents$/);
+    await expect(house).toHaveAttribute('aria-selected', 'false');
+  });
+
+  test('drops the child when its parent is excluded', async ({ page }) => {
+    await page.route('**/api/tags/*', async (route) => {
+      const answer = await (await route.fetch()).json();
+      for (const tag of answer.results) if (tag.id === 5) tag.parent = 4;
+      await route.fulfill({ json: answer });
+    });
+    await page.goto('documents?tags__id__all=4,5');
+    await open(page, 'Tags');
+    await entry(page, 'House').click();
+    await expect(page).toHaveURL(/\?tags__id__none=4$/);
+  });
+
+  test('is used with the keyboard only', async ({ page }) => {
+    await page.goto('documents');
+    await listIsReady(page);
+    const button = bar(page).getByRole('button', { name: /^Tags/ });
+    await button.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('searchbox', { name: /^Search in/ })).toBeFocused();
+    await page.keyboard.type('warr');
+    await expect(page.getByRole('option')).toHaveCount(1);
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\?tags__id__all=8$/);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(button).toBeFocused();
+    await expect(button).toHaveAccessibleName(/Tags Warranty/);
+
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\?is_tagged=0$/);
+    await page.keyboard.press('Escape');
+    await expect(button).toBeFocused();
+  });
+
+  test('stays usable with 5,000 tags', async ({ page }) => {
+    await page.route('**/api/tags/*', async (route) => {
+      const answer = await (await route.fetch()).json();
+      const [example] = answer.results;
+      const results = Array.from({ length: 5000 }, (_, index) => ({
+        ...example,
+        id: index + 1,
+        name: `Tag number ${index + 1}`,
+      }));
+      await route.fulfill({ json: { ...answer, count: 5000, next: null, results } });
+    });
+    await page.goto('documents');
+    await open(page, 'Tags');
+    await expect(page.getByRole('option').nth(3)).toBeVisible();
+    expect(await page.getByRole('option').count()).toBeLessThan(60);
+    await page.getByRole('searchbox', { name: /^Search in/ }).fill('number 4711');
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\?tags__id__all=4711$/);
+  });
+});
+
+test.describe('the other menus', () => {
+  test('turn "without a correspondent" around', async ({ page, request }) => {
+    await page.goto('documents');
+    await open(page, 'Correspondent');
+    await entry(page, 'Without correspondent').click();
+    await expect(page).toHaveURL(/\?correspondent__isnull=1$/);
+    await page.getByRole('radio', { name: 'None of these' }).click();
+    await expect(page).toHaveURL(/\?correspondent__isnull=0$/);
+    const { ids, results } = await documentsOfServer(request, 'correspondent__isnull=false');
+    await expect.poll(() => shownDocuments(page)).toEqual(ids);
+    expect(results.every(({ correspondent }) => correspondent !== null)).toBe(true);
+  });
+
+  test('find a name without its accents', async ({ page }) => {
+    await page.route('**/api/correspondents/*', async (route) => {
+      const answer = await (await route.fetch()).json();
+      answer.results[0].name = 'Müller GmbH';
+      await route.fulfill({ json: answer });
+    });
+    await page.goto('documents');
+    await open(page, 'Correspondent');
+    await page.getByRole('searchbox', { name: /^Search in/ }).fill('muller');
+    await expect(page.getByRole('option')).toHaveCount(1);
+    await expect(entry(page, 'Müller GmbH')).toBeVisible();
+  });
+
+  test('say how many documents of the list each entry has', async ({ page, request }) => {
+    const { count } = await documentsOfServer(request, 'tags__id__all=3&document_type__id__in=1');
+    const { results } = await documentsOfServer(request, 'tags__id__all=3');
+    expect(results.length).toBeGreaterThan(0);
+    const types = await (await request.get('api/document_types/')).json();
+    await page.goto('documents?tags__id__all=3');
+    await listIsReady(page);
+    await open(page, 'Document type');
+    await expect(entry(page, new RegExp(`^${types.results[0].name}`))).toContainText(String(count));
+  });
+});
+
+/** Each parameter that a filter of the bar reads, and what the bar says about it. */
+const addresses: [string, RegExp][] = [
+  ['title__icontains=piano', /^piano$/],
+  ['title_content=piano', /^piano$/],
+  ['mime_type=pdf', /^pdf$/],
+  ['archive_serial_number=1781', /^1781$/],
+  ['archive_serial_number__gt=9000', /^9000$/],
+  ['archive_serial_number__lt=2000', /^2000$/],
+  ['archive_serial_number__isnull=1', /is empty/],
+  ['archive_serial_number__isnull=0', /is not empty/],
+  ['has_duplicates=1', /Has duplicates/],
+  ['tags__id__all=3,4', /Tags\s*2/],
+  ['tags__id__in=3,4', /Tags\s*2/],
+  ['tags__id__none=3', /Tags\s*Tax 2026/],
+  ['is_tagged=0', /Without tags/],
+  ['is_tagged=1', /With tags/],
+  ['is_in_inbox=1', /In the inbox/],
+  ['correspondent__id=3', /Cobalt Telecom/],
+  ['correspondent__id__in=3', /Cobalt Telecom/],
+  ['correspondent__id__none=3', /Not \W*Cobalt Telecom/],
+  ['correspondent__isnull=1', /Without correspondent/],
+  ['document_type__id__in=1,2', /Document type\s*2/],
+  ['document_type__isnull=1', /Without document type/],
+  ['storage_path__id__in=1', /By year/],
+  ['storage_path__isnull=1', /Without storage path/],
+  ['owner__id__in=2', /Owner: \W*bert/],
+  ['owner__isnull=1', /Without owner/],
+  ['created__date__gte=2026-01-01', /Date from \W*Jan 1, 2026/],
+  ['created__date__lte=2020-12-31', /Date until \W*Dec 31, 2020/],
+];
+
+test('every parameter of an address is visible in the bar, and the list is the one of the API', async ({
+  page,
+  request,
+}) => {
+  test.slow();
+  for (const [query, words] of addresses) {
+    const { ids } = await documentsOfServer(request, query.replace(/=1$/, '=true').replace(/=0$/, '=false'));
+    const isId = /__id/.test(query);
+    const wanted = isId ? (await documentsOfServer(request, query)).ids : ids;
+    await page.goto(`documents?${query}`);
+    await expect.poll(() => shownDocuments(page), query).toEqual(wanted);
+    const says = () =>
+      bar(page).evaluate((element) =>
+        [element.textContent, ...[...element.querySelectorAll('input')].map(({ value }) => value)].map(
+          (text) =>
+            text
+              .replaceAll(/[\u2068\u2069]/g, '')
+              .replaceAll(/\s+/g, ' ')
+              .trim(),
+        ),
+      );
+    await expect
+      .poll(async () => (await says()).some((text) => words.test(text)), `${query} ${await says()}`)
+      .toBe(true);
+    await expect(page.getByRole('button', { name: 'Remove all filters' }).first(), query).toBeVisible();
+  }
+});
+
+test.describe('a filter that the server refuses', () => {
+  test.use({ expectedMessages: [/400/] });
+
+  test('shows the reason and keeps the text', async ({ page }) => {
+    await page.route(/api\/documents\/\?.*query=/, (route) =>
+      route.fulfill({ status: 400, json: { query: ['The query ends too early.'] } }),
+    );
+    await page.goto('documents?query=invoice%20created:%5B');
+    await expect(page.getByRole('alert')).toContainText('The query ends too early.');
+    await expect(page.getByRole('searchbox', { name: 'Full text' })).toHaveValue('invoice created:[');
+    await expect(documentCount(page)).toHaveText('');
+  });
+});
+
+test('a user sees no menu for what the rights hide, but every filter that works', async ({ page }) => {
+  await asUser(page, { permissions: ['view_uisettings', 'view_document', 'view_tag'] });
+  await page.goto('documents?correspondent__id__in=3');
+  await listIsReady(page);
+  await expect(bar(page).getByRole('button', { name: /^Tags/ })).toBeVisible();
+  await expect(bar(page).getByRole('button', { name: /^Document type/ })).toHaveCount(0);
+  await expect(bar(page)).toContainText('correspondent__id__in');
+});

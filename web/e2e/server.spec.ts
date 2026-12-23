@@ -19,7 +19,7 @@ test('after the end of the session, the user signs in again and loses nothing', 
   await page.goto(`documents/${ownDocument(40)}/details`);
   await title(page).fill('Typed before the session ended');
   const beginSession = await endSession(page);
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   const dialog = page.getByRole('alertdialog', { name: 'You are signed out' });
   await expect(dialog).toContainText('Your last change was not saved.');
   await expect(dialog).not.toContainText('sign-in.');
@@ -40,7 +40,7 @@ test('after the end of the session, the user signs in again and loses nothing', 
   await expect(page.getByText(/You are signed in again. Your last change was not saved/)).toBeVisible();
   await expect(title(page)).toHaveValue('Typed before the session ended');
   // The focus is where it was before the dialog came.
-  const save = page.getByRole('button', { name: 'Save' });
+  const save = page.getByRole('button', { name: 'Save', exact: true });
   await expect(save).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
@@ -54,7 +54,7 @@ test('a refused window leads to a link, and nothing gets lost', async ({ page, c
   await page.goto(`documents/${ownDocument(44)}/details`);
   await title(page).fill('Typed before the session ended');
   const beginSession = await endSession(page);
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   const dialog = page.getByRole('alertdialog', { name: 'You are signed out' });
   await dialog.getByRole('button', { name: 'Sign in' }).click();
   await expect(dialog.getByRole('alert')).toContainText('Your browser did not open a new window.');
@@ -71,7 +71,7 @@ test('when another user signs in, nothing of the first one stays', async ({ page
   await page.goto(`documents/${ownDocument(41)}/details`);
   await title(page).fill('Private');
   const beginSession = await endSession(page);
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('alertdialog')).toBeVisible();
   await beginSession();
   await asUser(page, { id: 2, username: 'ben', first_name: 'Ben' });
@@ -87,7 +87,7 @@ test('a server that is away is noticed, and the page goes on when it is back', a
   await page.goto(`documents/${ownDocument(42)}/details`);
   await title(page).fill('Typed while the server is away');
   await page.route(/\/(api|healthz)/, (route) => route.fulfill({ status: 502, body: 'Bad gateway' }));
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   const notice = page.getByText('The server does not answer. Depaper tries again by itself.');
   await expect(notice).toBeVisible();
   await page.getByRole('button', { name: 'Try now' }).click();
@@ -95,7 +95,7 @@ test('a server that is away is noticed, and the page goes on when it is back', a
   await page.unroute(/\/(api|healthz)/);
   await expect(notice).toHaveCount(0);
   await expect(title(page)).toHaveValue('Typed while the server is away');
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
 });
 
@@ -162,12 +162,12 @@ test('after a refusal, the controls follow the new rights', async ({ page }) => 
   await page.goto(`documents/${ownDocument(43)}/details`);
   await title(page).fill('Not allowed any more');
   await asUser(page, { permissions: ['view_uisettings', 'view_document'] });
-  await page.route('**/api/documents/*/', (route) =>
+  await page.route(/api\/documents\/\d+\//, (route) =>
     route.request().method() === 'PATCH' ? route.fulfill({ status: 403, json: {} }) : route.fallback(),
   );
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('You do not have the right to do this.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0);
   await expect(title(page)).toHaveValue('Not allowed any more');
   await expect(page.getByRole('navigation').getByRole('link', { name: /Trash/ })).toHaveCount(0);
 });

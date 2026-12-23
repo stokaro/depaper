@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { allDocuments, asUser, expect, ownUser, test } from './test.ts';
+import { allDocuments, asUser, documentCount, expect, ownUser, test } from './test.ts';
 import { violations } from './violations.ts';
 
 /**
@@ -88,7 +88,7 @@ const frameViews: View[] = [
       await page.goto('documents/12/details');
       await page.getByRole('textbox', { name: 'Title' }).fill('Changed');
       await page.route('**/api/**', (route) => route.fulfill({ status: 401, json: {} }));
-      await page.getByRole('button', { name: 'Save' }).click();
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
       await expect(page.getByRole('alertdialog', { name: 'You are signed out' })).toBeVisible();
     },
   },
@@ -117,7 +117,7 @@ const documentViews: View[] = [
     name: 'the document list',
     prepare: async (page) => {
       await page.goto('documents');
-      await expect(page.getByRole('status')).toHaveText(allDocuments);
+      await expect(documentCount(page)).toHaveText(allDocuments);
     },
   },
   {
@@ -192,7 +192,7 @@ test('Tab closes the open choices and never stays behind them', async ({ page })
   await page.keyboard.press('Tab');
   await expect(page.getByRole('listbox')).toBeHidden();
   await expect(page.locator('[aria-hidden=true] :focus')).toHaveCount(0);
-  await expect(page.getByRole('combobox', { name: 'Tags' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'New document type' })).toBeFocused();
 });
 
 // 640 pixels is a window of 1280 pixels with a zoom of 200 percent.

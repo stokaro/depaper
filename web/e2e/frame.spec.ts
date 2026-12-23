@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { allDocuments, asUser, expect, ownDocument, test } from './test.ts';
+import { asUser, documentCount, expect, ownDocument, showAs, test } from './test.ts';
 
 /** The table of #52: the address, and the name of the page in the browser tab. */
 const addresses = {
@@ -157,15 +157,15 @@ test.describe('documents', () => {
     await page.goto('documents?nope=1&fields=id&sort=title');
     await expect(unknown).toContainText('nope, fields');
     await expect(unknown).not.toContainText('sort');
-    await expect(page.getByRole('row').nth(1).getByRole('link')).toBeVisible();
+    await expect(page.locator('[data-document]').first().getByRole('link').first()).toBeVisible();
     await page.goto('documents?sort=title');
-    await expect(page.getByRole('row').nth(1).getByRole('link')).toBeVisible();
+    await expect(page.locator('[data-document]').first().getByRole('link').first()).toBeVisible();
     await expect(unknown).toHaveCount(0);
   });
 
   test('a slow click on a title opens the document', async ({ page }) => {
     await page.goto('documents');
-    await page.getByRole('row').nth(1).getByRole('link').hover();
+    await page.locator('[data-document]').first().getByRole('link').first().hover();
     await page.mouse.down();
     await page.waitForTimeout(800);
     await page.mouse.up();
@@ -174,19 +174,15 @@ test.describe('documents', () => {
 
   test('the back button returns to the list with its filter', async ({ page }) => {
     await page.goto('documents?tags__id__all=3&sort=title');
-    // The filter works, so there are fewer documents than without it.
-    const found = await page
-      .getByRole('status')
-      .filter({ hasText: / documents$/ })
-      .textContent();
-    expect(found).not.toMatch(allDocuments);
-    await page.getByRole('row').nth(1).getByRole('link').click();
+    await expect(documentCount(page)).toContainText('with these filters');
+    const found = await documentCount(page).textContent();
+    await page.locator('[data-document]').first().getByRole('link').first().click();
     await expect(page.getByRole('textbox', { name: 'Title' })).toBeVisible();
     await page.goBack();
     await endsAt(page, 'documents?tags__id__all=3&sort=title');
     // The address changes a moment before the page, so the other page can still be there.
-    await expect(page.getByRole('status').filter({ hasText: found ?? '' })).toBeVisible();
-    await expect(page.getByRole('row').nth(1)).toBeVisible();
+    await expect(documentCount(page)).toHaveText(found ?? '');
+    await expect(page.locator('[data-document]').first()).toBeVisible();
   });
 
   test('without the right to see correspondents and types have no such fields', async ({ page }) => {
@@ -196,17 +192,21 @@ test.describe('documents', () => {
       if (/correspondents|document_types/.test(request.url())) asked.push(request.url());
     });
     await page.goto('documents');
-    await expect(page.getByRole('row').nth(1).getByRole('link')).toBeVisible();
-    await expect(page.getByRole('columnheader')).toHaveText(['Title', 'Date', 'Tags', 'Serial no.', 'Pages']);
-    await page.getByRole('row').nth(1).getByRole('link').click();
+    await page.getByRole('radio', { name: 'Table' }).click();
+    const columns = page.getByRole('columnheader');
+    await expect(columns.filter({ hasText: 'Tags' })).toBeVisible();
+    for (const name of ['Correspondent', 'Document type'])
+      await expect(columns.filter({ hasText: name })).toHaveCount(0);
+    await page.getByRole('button', { name: /^Order/ }).click();
+    await expect(page.getByRole('menuitemradio', { name: 'Title' })).toBeVisible();
+    for (const name of ['Correspondent', 'Document type'])
+      await expect(page.getByRole('menuitemradio', { name })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await page.locator('[data-document]').first().getByRole('link').last().click();
     await expect(page.getByRole('textbox', { name: 'Title' })).toBeVisible();
     await expect(page.getByRole('combobox')).toHaveCount(1);
     await expect(page.getByRole('combobox', { name: 'Tags' })).toBeVisible();
     await expect(page.getByRole('alert')).toHaveCount(0);
-    await page.setViewportSize({ width: 390, height: 800 });
-    await page.goto('documents');
-    await page.getByRole('button', { name: 'Sort by' }).click();
-    await expect(page.getByRole('option')).toHaveText(['Date', 'Title', 'Serial no.', 'Pages']);
     expect(asked).toEqual([]);
   });
 
@@ -245,6 +245,7 @@ test.describe('documents', () => {
     const direction = (name: string) =>
       page.getByRole('textbox', { name }).evaluate((field) => getComputedStyle(field).direction);
     expect(await direction('Title')).toBe('rtl');
+    await showAs(page, 'table');
     await page.goto('documents');
     const cell = page.getByRole('rowheader', { name: title }).first().locator('[dir=auto]');
     await expect(cell).toHaveCSS('direction', 'rtl');
@@ -342,7 +343,7 @@ test.describe('the bar at the top', () => {
   });
 
   test('greets the user once after the sign-in', async ({ page, context }) => {
-    const url = 'http://127.0.0.1:4321/';
+    const url = new URL('/', test.info().project.use.baseURL).href;
     await context.addCookies([{ name: 'depaper_notice', value: 'signed-in', url }]);
     await page.goto('dashboard');
     await expect(page.getByText(/Hello .Anna., you are signed in/)).toBeVisible();
@@ -365,6 +366,11 @@ test('the keyboard reaches the content at once, and each new page begins at its 
   const documents = page.getByRole('navigation').getByRole('link', { name: 'Documents' });
   await documents.focus();
   await page.keyboard.press('Enter');
+  // This page has a better place for the keyboard, see #54.
+  await expect(page.getByRole('searchbox', { name: 'Title and content' })).toBeFocused();
+  await page.getByRole('navigation').getByRole('link', { name: 'Workflows' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Workflows' })).toBeVisible();
   await expect(page.locator('main')).toBeFocused();
 });
 

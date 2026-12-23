@@ -1,0 +1,356 @@
+import type { Page } from '@playwright/test';
+import {
+  allDocuments,
+  asUser,
+  comeBack,
+  documentCount,
+  documentsOfServer,
+  expect,
+  ownDocument,
+  ownTag,
+  showAs,
+  shownDocuments,
+  test,
+} from './test.ts';
+
+const grid = (page: Page) => page.getByRole('grid', { name: 'Documents' });
+const form = (page: Page, name: string) =>
+  page.getByRole('radiogroup', { name: 'Form of the list' }).getByRole('radio', { name });
+const card = (page: Page, id: number) => page.locator(`[data-document="${id}"]`);
+const staysInWidth = (page: Page) =>
+  expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+test.describe('the address', () => {
+  test.use({ expectedMessages: [/404/] });
+
+  test('has the order and the page, and the list follows it', async ({ page, request }) => {
+    const query = 'correspondent__id__in=3&document_type__id__in=2';
+    const { count } = await documentsOfServer(request, query);
+    const last = Math.ceil(count / 50);
+    expect(last).toBeGreaterThan(1);
+    const { ids } = await documentsOfServer(request, `${query}&ordering=title&page=${last}`);
+    await page.goto(`documents?${query}&sort=title&page=${last}`);
+    await expect.poll(() => shownDocuments(page)).toEqual(ids);
+    const pages = page.getByRole('group', { name: 'Pages of the list' }).first();
+    await expect(pages.getByRole('textbox', { name: 'Page' })).toHaveValue(String(last));
+    await expect(pages.getByRole('button', { name: 'Next page' })).toBeDisabled();
+
+    await pages.getByRole('button', { name: 'Previous page' }).click();
+    await expect(pages.getByRole('textbox', { name: 'Page' })).toHaveValue(String(last - 1));
+    await page.goBack();
+    await expect.poll(() => shownDocuments(page)).toEqual(ids);
+  });
+
+  test('with a page behind the end leads to the first one', async ({ page }) => {
+    await page.goto('documents?tags__id__all=3&page=9999');
+    await expect(page).toHaveURL(/\/documents\?tags__id__all=3$/);
+    await expect(documentCount(page)).toContainText('documents with these filters');
+  });
+
+  test('takes a page that the user types, and stays in the range', async ({ page }) => {
+    await page.goto('documents');
+    const number = page
+      .getByRole('group', { name: 'Pages of the list' })
+      .first()
+      .getByRole('textbox', { name: 'Page' });
+    await number.fill('7');
+    await number.press('Enter');
+    await expect(page).toHaveURL(/\?page=7$/);
+    await number.fill('99999');
+    await number.press('Enter');
+    await expect(page).toHaveURL(/\?page=(200|201)$/);
+  });
+
+  test('says which parameters do nothing', async ({ page }) => {
+    await page.goto('documents?no_such_filter=1&tags__id__all=x');
+    await expect(documentCount(page)).toHaveText(allDocuments);
+    await expect(page.getByText(/no_such_filter, tags__id__all/)).toBeVisible();
+  });
+});
+
+test.describe('the table', () => {
+  test.beforeEach(({ page }) => showAs(page, 'table'));
+
+  test('sorts up, down and as the server does with three clicks', async ({ page }) => {
+    await page.goto('documents?tags__id__all=3,4&page=2');
+    const title = page.getByRole('columnheader', { name: 'Title' });
+    const created = page.getByRole('columnheader', { name: 'Date' });
+    await expect(created).toHaveAttribute('aria-sort', 'descending');
+    await title.click();
+    await expect(title).toHaveAttribute('aria-sort', 'ascending');
+    await expect(page).toHaveURL(/\/paperless\/documents\?tags__id__all=3(,|%2C)4&sort=title$/);
+    await title.click();
+    await expect(title).toHaveAttribute('aria-sort', 'descending');
+    await expect(page).toHaveURL(/&sort=title&reverse=1$/);
+    await expect(page.getByRole('row').nth(1)).toContainText(/Winter tires|Water/);
+    await title.click();
+    await expect(page).toHaveURL(/\/documents\?tags__id__all=3(,|%2C)4$/);
+    await expect(created).toHaveAttribute('aria-sort', 'descending');
+    // The next press of Enter sorts again.
+    await expect(title).toBeFocused();
+  });
+
+  test('scrolls sideways inside of its own area on a phone', async ({ page, request }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const { ids } = await documentsOfServer(request, 'ordering=title&page=2');
+    await page.goto('documents?sort=title&page=2');
+    await expect.poll(() => shownDocuments(page)).toEqual(ids);
+    await staysInWidth(page);
+    const last = page.getByRole('columnheader').last();
+    await expect(last).not.toBeInViewport();
+    await last.evaluate((column) => column.scrollIntoView());
+    await expect(last).toBeInViewport();
+    await staysInWidth(page);
+  });
+});
+
+test.describe('the form of the list', () => {
+  test('stays after a reload, with the fields that the user has chosen', async ({ page }) => {
+    await page.goto('documents');
+    await expect(form(page, 'Small cards')).toBeChecked();
+    await form(page, 'Table').click();
+    await expect(page.getByRole('columnheader', { name: 'Owner' })).toBeVisible();
+    await page.getByRole('button', { name: 'Display' }).click();
+    await page.getByRole('menuitemcheckbox', { name: 'Owner' }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('columnheader', { name: 'Owner' })).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole('columnheader', { name: 'Title' })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Owner' })).toHaveCount(0);
+    await expect(form(page, 'Table')).toBeChecked();
+  });
+
+  for (const width of [390, 768, 1440]) {
+    test(`can be chosen at ${width} pixels`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('documents');
+      for (const name of ['Table', 'Large cards', 'Small cards']) {
+        await form(page, name).click();
+        await expect(form(page, name)).toBeChecked();
+        await expect(page.getByRole('columnheader')).toHaveCount(name === 'Table' ? 11 : 0);
+        await expect(page.getByRole('img')).toHaveCount(0);
+        await page.reload();
+        await expect(form(page, name)).toBeChecked();
+        await expect(page.locator('[data-document]').first()).toBeVisible();
+        await staysInWidth(page);
+      }
+    });
+  }
+
+  test('shows as many documents as the preference says, also as a text', async ({ page }) => {
+    await asUser(page, { settings: { documentListSize: '25' } });
+    await page.goto('documents');
+    await expect.poll(() => shownDocuments(page)).toHaveLength(25);
+  });
+
+  test('has a menu for the number of documents', async ({ page }) => {
+    const account = await asUser(page, {});
+    await page.goto('documents');
+    await expect.poll(() => shownDocuments(page)).toHaveLength(50);
+    await page.getByRole('button', { name: 'Display' }).click();
+    await page.getByRole('menuitemradio', { name: '100' }).click();
+    await expect.poll(() => shownDocuments(page)).toHaveLength(100);
+    await expect.poll(() => account.settings.documentListSize).toBe(100);
+  });
+});
+
+test.describe('a card', () => {
+  test('filters by a tag with one click, and gives all back with the next', async ({ page, request }) => {
+    const [one = 0, other = 0] = [ownDocument(1), ownDocument(2)];
+    const tag = await ownTag(request, [one, other]);
+    await page.goto(`documents?tags__id__all=${tag}`);
+    const tags = card(page, one).getByRole('button', { name: /^Test / });
+    await expect(tags).toHaveAttribute('aria-pressed', 'true');
+    await tags.click();
+    await expect(documentCount(page)).toHaveText(allDocuments);
+    await expect(page).toHaveURL(/\/documents$/);
+    const warranty = page.locator('[data-document]').getByRole('button', { name: 'Warranty' }).first();
+    await warranty.click();
+    await expect(page).toHaveURL(/\?tags__id__all=8$/);
+    await expect(documentCount(page)).toContainText('with these filters');
+  });
+
+  test('counts the tags that the user may not see', async ({ page, request }) => {
+    const id = ownDocument(3);
+    const tag = await ownTag(request, [id]);
+    await request.patch(`api/documents/${id}/`, { data: { tags: [tag, 998, 999] } });
+    await page.goto(`documents?tags__id__all=${tag}`);
+    await expect(card(page, id)).toContainText(/\W*2\W* private tags/);
+    await expect(card(page, id)).not.toContainText(/\b99[89]\b/);
+  });
+
+  test('has a sign when there is no picture of the document', async ({ page }) => {
+    await page.route('**/thumb/', (route) => route.fulfill({ status: 404, json: {} }));
+    await page.goto('documents');
+    const first = page.locator('[data-document]').first();
+    await expect(first.getByRole('link', { name: /^Open / })).toBeVisible();
+    await expect(first.locator('img')).toHaveCount(0);
+  });
+
+  test('marks the words of a search, and markup in a document stays text', async ({ page }) => {
+    await showAs(page, 'largeCards');
+    await page.route('**/api/documents/?*', async (route) => {
+      const answer = await (await route.fetch()).json();
+      answer.results[0].__search_hit__ = {
+        score: 1,
+        rank: 0,
+        highlights: 'The <b>meter</b> says &lt;i&gt;12&lt;/i&gt; &amp; more',
+        note_highlights: '',
+      };
+      await route.fulfill({ json: answer });
+    });
+    await page.goto('documents');
+    const first = page.locator('[data-document]').first();
+    await expect(first.locator('mark')).toHaveText('meter');
+    await expect(first).toContainText('says <i>12</i> & more');
+    await expect(first.locator('i:not([aria-hidden] *)')).toHaveCount(0);
+  });
+  test.use({ expectedMessages: [/404/] });
+});
+
+test.describe('the way to a document and back', () => {
+  for (const chosen of ['table', 'smallCards'] as const) {
+    test(`shows the same place of the list again (${chosen})`, async ({ page }) => {
+      await showAs(page, chosen);
+      await page.goto('documents?sort=title');
+      await expect(page.locator('[data-document]')).toHaveCount(50);
+      const id = (await shownDocuments(page))[40] ?? 0;
+      const open = async () => {
+        await card(page, id).scrollIntoViewIfNeeded();
+        await card(page, id).getByRole('link').first().click();
+        await expect(page).toHaveURL(new RegExp(`/documents/${id}/details$`));
+      };
+      await open();
+      await page.goBack();
+      await expect(card(page, id)).toBeInViewport();
+      await expect(card(page, id)).toBeFocused();
+      await expect(card(page, id)).toHaveAttribute('aria-selected', 'true');
+
+      await open();
+      await page.getByRole('button', { name: 'Back to the list' }).click();
+      await expect(page).toHaveURL(/\/documents\?sort=title$/);
+      await expect(card(page, id)).toBeInViewport();
+      await expect(card(page, id)).toBeFocused();
+    });
+  }
+
+  test('works with the keyboard only', async ({ page }) => {
+    await showAs(page, 'table');
+    await page.goto('documents?sort=title');
+    await expect(page.locator('[data-document]')).toHaveCount(50);
+    await card(page, (await shownDocuments(page))[0] ?? 0).focus();
+    for (let row = 0; row < 3; row += 1) await page.keyboard.press('ArrowDown');
+    const id = (await shownDocuments(page))[3];
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(new RegExp(`/documents/${id}/details$`));
+    await expect(page.getByRole('main')).toBeFocused();
+    await page.goBack();
+    await expect(card(page, id ?? 0)).toBeFocused();
+  });
+
+  test('the navigation leads to the list as it was', async ({ page }) => {
+    await page.goto('documents?tags__id__all=3&sort=title');
+    await expect(documentCount(page)).toContainText('with these filters');
+    await page.getByRole('navigation').getByRole('link', { name: 'Dashboard' }).click();
+    await page.getByRole('navigation').getByRole('link', { name: 'Documents' }).click();
+    await expect(page).toHaveURL(/\/documents\?tags__id__all=3&sort=title$/);
+  });
+});
+
+test.describe('the answers of the server', () => {
+  test.use({ expectedMessages: [/400|500/] });
+
+  test('come late: the last filter wins', async ({ page, request }) => {
+    let answered = false;
+    await page.route(/api\/documents\/\?.*tags__id__all=3(&|$)/, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      await route.continue().catch(() => {});
+      answered = true;
+    });
+    await page.goto('documents');
+    await expect(documentCount(page)).toHaveText(allDocuments);
+    const tags = page.getByRole('region', { name: 'Filters' }).getByRole('button', { name: /^Tags/ });
+    await tags.click();
+    await page.getByRole('option', { name: 'Tax 2026' }).click();
+    await page.getByRole('option', { name: 'House' }).click();
+    const { ids } = await documentsOfServer(request, 'tags__id__all=4,3');
+    await expect.poll(() => answered).toBe(true);
+    await expect.poll(() => shownDocuments(page)).toEqual(ids);
+  });
+
+  test('say why loading fails, and the next filter works again', async ({ page }) => {
+    let status = 500;
+    await page.route(/api\/documents\/\?.*tags__id__all/, (route) =>
+      route.fulfill({ status, json: { tags__id__all: ['This is no tag.'] } }),
+    );
+    await page.goto('documents?tags__id__all=3');
+    await expect(page.getByRole('alert')).toContainText(/The server/);
+    status = 400;
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.getByRole('alert')).toContainText('This is no tag.');
+    await page.getByRole('button', { name: 'Remove all filters' }).click();
+    await expect(documentCount(page)).toHaveText(allDocuments);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  });
+
+  test('can miss only the names, and the page says so', async ({ page }) => {
+    await showAs(page, 'table');
+    await page.route('**/api/correspondents/*', (route) => route.fulfill({ status: 400, json: {} }));
+    await page.goto('documents');
+    await expect(documentCount(page)).toHaveText(allDocuments);
+    await expect(page.getByRole('alert')).toContainText('The server does not accept this.');
+    await page.unroute('**/api/correspondents/*');
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(page.locator('[data-document]').getByRole('button', { name: /Bank/ }).first()).toBeVisible();
+  });
+
+  test('without a document offers a way out', async ({ page }) => {
+    await page.goto('documents?title__icontains=no-such-title');
+    await expect(page.getByText('No document matches these filters.')).toBeVisible();
+    await page.getByRole('main').getByRole('button', { name: 'Remove all filters' }).last().click();
+    await expect(documentCount(page)).toHaveText(allDocuments);
+  });
+
+  test('say when the archive is empty', async ({ page }) => {
+    await page.route('**/api/documents/?*', (route) =>
+      route.fulfill({ json: { count: 0, next: null, previous: null, all: [], results: [] } }),
+    );
+    await page.goto('documents');
+    await expect(page.getByText('No documents yet.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Remove all filters' })).toHaveCount(0);
+  });
+
+  test('bring a change of somebody else without a reload', async ({ page, request }) => {
+    const [one, other] = [ownDocument(4), ownDocument(5)];
+    const tag = await ownTag(request, [one]);
+    await page.goto(`documents?tags__id__all=${tag}`);
+    await expect.poll(() => shownDocuments(page)).toEqual([one]);
+    await request.patch(`api/documents/${other}/`, { data: { tags: [tag] } });
+    await comeBack(page);
+    await expect.poll(async () => (await shownDocuments(page)).toSorted()).toEqual([one, other].toSorted());
+  });
+});
+
+test('titles of every kind fit into the list', async ({ page, request }) => {
+  const [long, wide, right] = [ownDocument(6), ownDocument(7), ownDocument(8)];
+  const tag = await ownTag(request, [long, wide, right]);
+  const titles = {
+    [long]: 'A long title with many words '.repeat(8).trim(),
+    [wide]: 'W'.repeat(120),
+    [right]: 'فاتورة المياه 2026',
+  };
+  for (const [id, title] of Object.entries(titles))
+    await request.patch(`api/documents/${id}/`, { data: { title } });
+  for (const width of [320, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`documents?tags__id__all=${tag}`);
+    for (const name of ['Table', 'Large cards', 'Small cards']) {
+      await form(page, name).click();
+      await expect(form(page, name)).toBeChecked();
+      await expect(grid(page).getByText(titles[right] ?? '')).toBeVisible();
+      await expect(grid(page).getByText(titles[right] ?? '')).toHaveCSS('direction', 'rtl');
+      await staysInWidth(page);
+    }
+  }
+});

@@ -1,0 +1,105 @@
+/** The filters, the order and the counts of the synthetic document list. */
+
+import type { components } from '../src/api/schema.ts';
+import type { Archive } from './archive.ts';
+
+type Document = components['schemas']['Document'];
+type Test = (document: Document) => boolean;
+
+const ids = (value: string) => value.split(',').map(Number);
+const isOn = (value: string) => ['true', '1'].includes(value.toLowerCase());
+const plain = (text: string) => text.toLowerCase();
+
+const oneOf = {
+  correspondent: (document: Document) => document.correspondent,
+  document_type: (document: Document) => document.document_type,
+  storage_path: (document: Document) => document.storage_path,
+  owner: (document: Document) => document.owner,
+};
+
+function labelTest(name: string, value: string): Test | undefined {
+  const [, field, test] = /^(correspondent|document_type|storage_path|owner)__(.+)$/.exec(name) ?? [];
+  if (!field) return undefined;
+  const read = oneOf[field as keyof typeof oneOf];
+  if (test === 'isnull') return (document) => (read(document) === null) === isOn(value);
+  if (test === 'id' || test === 'id__in') return (document) => ids(value).includes(read(document) ?? 0);
+  if (test === 'id__none') return (document) => !ids(value).includes(read(document) ?? 0);
+  return undefined;
+}
+
+/** The filters that the tests of the interface use. The real server has more. */
+function testOf(name: string, value: string, archive: Archive): Test | undefined {
+  const inbox = () => archive.tags.filter((tag) => tag.is_inbox_tag).map(({ id }) => id);
+  const serial = (document: Document) => document.archive_serial_number;
+  const tests: Record<string, Test> = {
+    title__icontains: ({ title }) => plain(title).includes(plain(value)),
+    title_content: ({ title, content }) => plain(`${title}\n${content}`).includes(plain(value)),
+    mime_type: ({ mime_type: type }) => plain(type).includes(plain(value)),
+    tags__id__all: ({ tags }) => ids(value).every((id) => tags.includes(id)),
+    tags__id__in: ({ tags }) => ids(value).some((id) => tags.includes(id)),
+    tags__id__none: ({ tags }) => !ids(value).some((id) => tags.includes(id)),
+    is_tagged: ({ tags }) => tags.length > 0 === isOn(value),
+    is_in_inbox: ({ tags }) => inbox().some((id) => tags.includes(id)) === isOn(value),
+    archive_serial_number: (document) => serial(document) === Number(value),
+    archive_serial_number__isnull: (document) => (serial(document) === null) === isOn(value),
+    archive_serial_number__gt: (document) => (serial(document) ?? 0) > Number(value),
+    archive_serial_number__lt: (document) => (serial(document) ?? Number.POSITIVE_INFINITY) < Number(value),
+    has_duplicates: ({ duplicate_documents: copies }) => copies.length > 0 === isOn(value),
+    created__date__gte: ({ created }) => created >= value,
+    created__date__lte: ({ created }) => created <= value,
+  };
+  return labelTest(name, value) ?? (Object.hasOwn(tests, name) ? tests[name] : undefined);
+}
+
+export function filtered(archive: Archive, query: URLSearchParams): Document[] {
+  const tests = [...query].flatMap(([name, value]) => (value && testOf(name, value, archive)) || []);
+  return archive.documents.filter((document) => tests.every((test) => test(document)));
+}
+
+export function sorted(archive: Archive, documents: Document[], ordering: string): Document[] {
+  const descending = ordering.startsWith('-');
+  const field = ordering.replace(/^-/, '');
+  const names = (list: { id: number; name: string }[]) => new Map(list.map(({ id, name }) => [id, name]));
+  const labels = {
+    correspondent__name: [names(archive.correspondents), oneOf.correspondent],
+    document_type__name: [names(archive.documentTypes), oneOf.document_type],
+    storage_path__name: [names(archive.storagePaths), oneOf.storage_path],
+  } as const;
+  const value = (document: Document): string | number | undefined => {
+    if (Object.hasOwn(labels, field)) {
+      const [name, read] = labels[field as keyof typeof labels];
+      return name.get(read(document) ?? 0);
+    }
+    return (document as Record<string, unknown>)[field] as string | number | undefined;
+  };
+  const { compare } = new Intl.Collator('en');
+  return documents
+    .map((document) => ({ document, key: value(document) ?? null }))
+    .sort((left, right) => {
+      if (left.key === null || right.key === null)
+        return Number(left.key === null) - Number(right.key === null);
+      const order =
+        typeof left.key === 'number' ? left.key - Number(right.key) : compare(left.key, String(right.key));
+      return (descending ? -order : order) || right.document.id - left.document.id;
+    })
+    .map(({ document }) => document);
+}
+
+export function selectionData(
+  archive: Archive,
+  documents: Document[],
+): components['schemas']['SelectionData'] {
+  const count = (labels: { id: number }[], read: (document: Document) => (number | null)[]) => {
+    const counts = new Map<number, number>();
+    for (const document of documents)
+      for (const id of read(document)) if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
+    return labels.map(({ id }) => ({ id, document_count: counts.get(id) ?? 0 }));
+  };
+  return {
+    selected_correspondents: count(archive.correspondents, ({ correspondent }) => [correspondent]),
+    selected_tags: count(archive.tags, ({ tags }) => tags),
+    selected_document_types: count(archive.documentTypes, ({ document_type: type }) => [type]),
+    selected_storage_paths: count(archive.storagePaths, ({ storage_path: path }) => [path]),
+    selected_custom_fields: [],
+  };
+}

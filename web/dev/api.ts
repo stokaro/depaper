@@ -8,16 +8,27 @@ import type { IncomingHttpHeaders } from 'node:http';
 import type { components } from '../src/api/schema.ts';
 import { type Archive, createArchive } from './archive.ts';
 import { createImports } from './imports.ts';
+import { filtered, selectionData, sorted } from './list.ts';
 import { createPdf } from './pdf.ts';
 
 type Document = components['schemas']['Document'];
 
-const changeable = ['title', 'created', 'correspondent', 'document_type', 'tags', 'archive_serial_number'];
+const changeable = [
+  'title',
+  'created',
+  'correspondent',
+  'document_type',
+  'storage_path',
+  'tags',
+  'archive_serial_number',
+  'content',
+  'owner',
+];
 
 const json = (body: unknown, status = 200): Response => Response.json(body, { status });
 const missing = (): Response => json({ detail: 'No such object.' }, 404);
 
-function listAnswer(results: unknown[], url: URL): Response {
+function listAnswer(results: unknown[], url: URL, more: object = {}): Response {
   const size = Number(url.searchParams.get('page_size')) || 25;
   const page = Number(url.searchParams.get('page')) || 1;
   const start = (page - 1) * size;
@@ -32,31 +43,8 @@ function listAnswer(results: unknown[], url: URL): Response {
     next: start + size < results.length ? link(page + 1) : null,
     previous: page > 1 ? link(page - 1) : null,
     results: results.slice(start, start + size),
+    ...more,
   });
-}
-
-function sorted(archive: Archive, ordering: string): Document[] {
-  const descending = ordering.startsWith('-');
-  const field = ordering.replace(/^-/, '');
-  const names = (list: { id: number; name: string }[]) => new Map(list.map(({ id, name }) => [id, name]));
-  const correspondents = names(archive.correspondents);
-  const types = names(archive.documentTypes);
-  const value = (document: Document): string | number | undefined => {
-    if (field === 'correspondent__name') return correspondents.get(document.correspondent ?? 0);
-    if (field === 'document_type__name') return types.get(document.document_type ?? 0);
-    return (document as Record<string, unknown>)[field] as string | number | undefined;
-  };
-  const compare = new Intl.Collator('en').compare;
-  return archive.documents
-    .map((document) => ({ document, key: value(document) ?? null }))
-    .sort((left, right) => {
-      if (left.key === null || right.key === null)
-        return Number(left.key === null) - Number(right.key === null);
-      const order =
-        typeof left.key === 'number' ? left.key - Number(right.key) : compare(left.key, String(right.key));
-      return (descending ? -order : order) || right.document.id - left.document.id;
-    })
-    .map(({ document }) => document);
 }
 
 function change(archive: Archive, document: Document, body: Record<string, unknown>): Response {
@@ -69,8 +57,35 @@ function change(archive: Archive, document: Document, body: Record<string, unkno
   );
   if (owner) refused.archive_serial_number = [`Document ${owner.id} has this number already.`];
   if (Object.keys(refused).length) return json(refused, 400);
-  Object.assign(document, accepted);
+  Object.assign(document, accepted, { modified: new Date().toISOString() });
+  if (body.remove_inbox_tags) {
+    const inbox = archive.tags.filter((tag) => tag.is_inbox_tag).map(({ id }) => id);
+    document.tags = document.tags.filter((id) => !inbox.includes(id));
+  }
   return json(document);
+}
+
+type Label = Archive['tags'][number];
+
+function create(labels: Label[], { name }: { name: string }): Response {
+  if (labels.some((label) => label.name === name))
+    return json({ name: ['You have an object with this name already.'] }, 400);
+  const [example] = labels;
+  const id = Math.max(...labels.map((label) => label.id)) + 1;
+  const label = { ...example, id, name, document_count: 0, parent: null, children: [] } as Label;
+  labels.push(label);
+  return json(label, 201);
+}
+
+/** A page with lines of different length, so that two documents look different. */
+function thumbnail({ id }: Document): Response {
+  const line = (index: number) => {
+    const width = index === 0 ? 70 + ((id * 7) % 60) : 60 + ((id * (index + 3) * 13) % 110);
+    return `<rect x="22" y="${28 + index * 14 + (index ? 14 : 0)}" width="${width}" height="${index ? 5 : 9}"/>`;
+  };
+  const lines = Array.from({ length: 5 + (id % 9) }, (_, index) => line(index)).join('');
+  const picture = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 297"><path fill="#fff" d="M0 0h210v297H0z"/><g fill="#454b50">${lines}</g></svg>`;
+  return new Response(picture, { headers: { 'Content-Type': 'image/svg+xml' } });
 }
 
 /** Everything that an administrator may do. A test that needs less replaces the answer. */
@@ -90,6 +105,7 @@ const permissions = [
   'mailrule',
   'user',
   'group',
+  'note',
   'paperlesstask',
   'uisettings',
   'applicationconfiguration',
@@ -126,9 +142,15 @@ export function createApi(archive = createArchive()): (request: Request) => Prom
   return async (request) => {
     const url = new URL(request.url);
     const [, , resource, id, action] = url.pathname.split('/');
-    if (resource === 'correspondents') return listAnswer(archive.correspondents, url);
-    if (resource === 'document_types') return listAnswer(archive.documentTypes, url);
-    if (resource === 'tags') return listAnswer(archive.tags, url);
+    const labels = {
+      correspondents: archive.correspondents,
+      document_types: archive.documentTypes,
+      storage_paths: archive.storagePaths,
+      tags: archive.tags,
+    }[resource ?? ''] as Label[] | undefined;
+    if (labels)
+      return request.method === 'POST' ? create(labels, await request.json()) : listAnswer(labels, url);
+    if (resource === 'users') return listAnswer(archive.users, url);
     if (resource === 'ui_settings') {
       const id = userOf(request);
       if (request.method === 'POST') {
@@ -145,14 +167,14 @@ export function createApi(archive = createArchive()): (request: Request) => Prom
       return imports.receive(await request.formData(), userOf(request), key);
     }
     if (!id) {
-      const serial = url.searchParams.get('archive_serial_number');
-      const tags = (url.searchParams.get('tags__id__all') ?? '').split(',').filter(Boolean).map(Number);
-      const found = sorted(archive, url.searchParams.get('ordering') ?? '-created').filter(
-        (document) =>
-          (serial === null || String(document.archive_serial_number) === serial) &&
-          tags.every((tag) => document.tags.includes(tag)),
+      const { searchParams: query } = url;
+      const found = sorted(archive, filtered(archive, query), query.get('ordering') || '-created');
+      // The start of the text is enough for a card.
+      const cut = found.map((document) =>
+        document.content.length > 550 ? { ...document, content: document.content.slice(0, 550) } : document,
       );
-      return listAnswer(found, url);
+      const isWanted = query.get('include_selection_data') === 'true';
+      return listAnswer(cut, url, isWanted ? { selection_data: selectionData(archive, found) } : {});
     }
 
     const document =
@@ -163,6 +185,11 @@ export function createApi(archive = createArchive()): (request: Request) => Prom
       const sender = archive.correspondents.find(({ id: key }) => key === document.correspondent)?.name ?? '';
       const file = createPdf(document.title || `Document ${id}`, sender, document.page_count ?? 1);
       return new Response(file as BodyInit, { headers: { 'Content-Type': 'application/pdf' } });
+    }
+    if (action === 'thumb') return thumbnail(document);
+    if (request.method === 'DELETE') {
+      archive.documents.splice(archive.documents.indexOf(document), 1);
+      return new Response(null, { status: 204 });
     }
     if (request.method === 'PATCH') return change(archive, document, await request.json());
     return json(document);

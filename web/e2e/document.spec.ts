@@ -1,0 +1,482 @@
+import type { Page } from '@playwright/test';
+import type { components } from '../src/api/schema.ts';
+import {
+  asUser,
+  comeBack,
+  documentsOfServer,
+  expect,
+  ownDocument,
+  ownTag,
+  sentChanges,
+  shownDocuments,
+  test,
+} from './test.ts';
+
+type Document = components['schemas']['Document'];
+
+const title = (page: Page) => page.getByRole('textbox', { name: 'Title' });
+const save = (page: Page) => page.getByRole('button', { name: 'Save', exact: true });
+
+test.describe('a document', () => {
+  test('is changed with the keyboard only', async ({ page, browserName }) => {
+    // Safari stops at links with Tab only when Option is pressed too.
+    const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+    const changes = sentChanges(page);
+    await page.goto(`documents/${ownDocument(12)}/details`);
+    await expect(page.getByRole('textbox', { name: 'Title' })).toBeVisible();
+    await page.keyboard.press(tab);
+    await expect(page.getByRole('link', { name: 'Skip to the content' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('main')).toBeFocused();
+
+    const title = page.getByRole('textbox', { name: 'Title' });
+    await expect(title).toBeVisible();
+    for (
+      let step = 0;
+      step < 12 && !(await title.evaluate((field) => field === document.activeElement));
+      step += 1
+    ) {
+      await page.keyboard.press(tab);
+    }
+    await expect(title).toBeFocused();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type('Filed with the keyboard');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Filed with the keyboard');
+    await expect(page).toHaveTitle('Filed with the keyboard – Depaper');
+    expect(changes).toEqual([{ title: 'Filed with the keyboard' }]);
+  });
+
+  test('is saved only after a change, and only with the changed fields', async ({ page, request }) => {
+    const id = ownDocument(1);
+    await request.patch(`api/documents/${id}/`, { data: { correspondent: null, tags: [1] } });
+    const changes = sentChanges(page);
+    await page.goto(`documents/${id}/details`);
+    const save = page.getByRole('button', { name: 'Save', exact: true });
+    const title = page.getByRole('textbox', { name: 'Title' });
+    await expect(save).toBeDisabled();
+    const before = await title.inputValue();
+    await title.fill('Another title');
+    await expect(save).toBeEnabled();
+    await title.fill(before);
+    await expect(save).toBeDisabled();
+
+    const correspondent = page.getByRole('combobox', { name: 'Correspondent' });
+    await correspondent.fill('cob');
+    await page.getByRole('option', { name: 'Cobalt Telecom' }).click();
+    await page.getByRole('combobox', { name: 'Tags' }).fill('War');
+    await page.getByRole('option', { name: 'Warranty' }).click();
+    await page.keyboard.press('Escape');
+    await save.click();
+    await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+    expect(changes).toHaveLength(1);
+    expect(Object.keys(changes[0] as object).sort()).toEqual(['correspondent', 'tags']);
+    expect(changes[0]).toMatchObject({ correspondent: 3 });
+  });
+
+  test('asks before entries get lost, whatever way the user leaves', async ({ page }) => {
+    await page.goto('documents?sort=title');
+    const titles = page.locator('[data-document]').getByRole('link', { name: /^Open / });
+    await titles.nth(0).click();
+    const title = page.getByRole('textbox', { name: 'Title' });
+    await expect(title).toBeVisible();
+    await page.getByRole('navigation').getByRole('link', { name: 'Documents' }).click();
+    await titles.nth(1).click();
+    await expect(title).toBeVisible();
+    const here = page.url();
+    await title.fill('Not saved');
+
+    const question = page.getByRole('alertdialog', { name: 'Leave without saving?' });
+    const stays = async () => {
+      await expect(question).toBeVisible();
+      await question.getByRole('button', { name: 'Stay here' }).click();
+      await expect(question).toHaveCount(0);
+      await expect(page).toHaveURL(here);
+      await expect(title).toHaveValue('Not saved');
+    };
+    await page.getByRole('navigation').getByRole('link', { name: 'Dashboard' }).click();
+    await stays();
+    await page.evaluate(() => history.back());
+    await stays();
+    // The first document opens in the same page.
+    await page.evaluate(() => history.go(-2));
+    await stays();
+
+    const browserAsks = async (leave: () => void) => {
+      const dialog = page.waitForEvent('dialog');
+      await page.evaluate(leave);
+      expect((await dialog).type()).toBe('beforeunload');
+      await (await dialog).dismiss();
+      await expect(title).toHaveValue('Not saved');
+    };
+    await browserAsks(() => void setTimeout(() => location.reload()));
+    await browserAsks(() => void setTimeout(() => location.assign('about:blank')));
+
+    await page.getByRole('navigation').getByRole('link', { name: 'Dashboard' }).click();
+    await question.getByRole('button', { name: 'Leave and discard' }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await page.goBack();
+    await expect(title).not.toHaveValue('Not saved');
+    // Nothing is unsaved now, so nobody asks.
+    await page.getByRole('navigation').getByRole('link', { name: 'Dashboard' }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+  });
+
+  test('keeps its date in every time zone', async ({ page, request }) => {
+    const id = ownDocument(2);
+    const { created }: Document = await (await request.get(`api/documents/${id}/`)).json();
+    await page.goto(`documents/${id}/details`);
+    const [year, month, day] = created.split('-');
+    const date = page.getByRole('group', { name: 'Date' });
+    await expect(date).toContainText(`${month}/${day}/${year}`);
+  });
+
+  test('shows the reason at the field when the server refuses a number', async ({ page, request }) => {
+    const id = ownDocument(3);
+    const { results } = await documentsOfServer(request, 'archive_serial_number__isnull=false');
+    const taken = String(results[0]?.archive_serial_number);
+    await page.goto(`documents/${id}/details`);
+    const serial = page.getByRole('textbox', { name: 'Archive serial number' });
+    await serial.fill(taken);
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(serial).toHaveAccessibleDescription(/has this number already/);
+    await expect(serial).toHaveValue(taken);
+    await serial.fill(String(900000 + id));
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+    await expect(serial).not.toHaveAccessibleDescription(/has this number already/);
+  });
+
+  test('keeps the entries when the server cannot be reached', async ({ page, request }) => {
+    const id = ownDocument(4);
+    await page.goto(`documents/${id}/details`);
+    const title = page.getByRole('textbox', { name: 'Title' });
+    await title.fill('Filed without a network');
+    await page.route('**/api/documents/*/', (route) => route.abort());
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'Your entries are still here.' })).toBeVisible();
+    await expect(title).toHaveValue('Filed without a network');
+    await page.unroute('**/api/documents/*/');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+    expect(await (await request.get(`api/documents/${id}/`)).json()).toMatchObject({
+      title: 'Filed without a network',
+    });
+  });
+
+  test('keeps what is typed while a save is running', async ({ page }) => {
+    const id = ownDocument(5);
+    const changes = sentChanges(page);
+    await page.goto(`documents/${id}/details`);
+    let answer = () => {};
+    const waiting = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await page.route(/api\/documents\/\d+\//, async (route) => {
+      if (route.request().method() === 'PATCH') await waiting;
+      await route.continue();
+    });
+    await page.getByRole('textbox', { name: 'Title' }).fill('First change');
+    await page.getByRole('textbox', { name: 'Title' }).press('Enter');
+    await expect(page.getByRole('button', { name: 'Saving' })).toBeVisible();
+    const serial = page.getByRole('textbox', { name: 'Archive serial number' });
+    await serial.fill(String(800000 + id));
+    await serial.blur();
+    answer();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('First change');
+    await expect(serial).toHaveValue(String(800000 + id));
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+    expect(changes).toEqual([{ title: 'First change' }, { archive_serial_number: 800000 + id }]);
+  });
+
+  test('keeps the entries when loading it again fails', async ({ page }) => {
+    await page.goto(`documents/${ownDocument(8)}/details`);
+    const title = page.getByRole('textbox', { name: 'Title' });
+    await title.fill('Typed before the failure');
+    await page.route('**/api/**', (route) => route.fulfill({ status: 400, json: {} }));
+    const answer = page.waitForResponse('**/api/documents/*/');
+    await comeBack(page);
+    await answer;
+    await page.unroute('**/api/**');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+    await expect(title).toHaveValue('Typed before the failure');
+  });
+
+  test('takes over what somebody else has saved in another field', async ({ page, request }) => {
+    const id = ownDocument(9);
+    const changes = sentChanges(page);
+    await page.goto(`documents/${id}/details`);
+    const date = page.getByRole('group', { name: 'Date' });
+    await date.getByRole('spinbutton', { name: /year/ }).fill('2001');
+    // The page does not know this title when it saves.
+    await request.patch(`api/documents/${id}/`, { data: { title: 'Title of somebody else' } });
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Title of somebody else');
+    expect(changes).toEqual([{ created: expect.stringMatching(/^2001-/) }]);
+    const stored: Document = await (await request.get(`api/documents/${id}/`)).json();
+    expect(stored.title).toBe('Title of somebody else');
+    expect(stored.created).toMatch(/^2001-/);
+  });
+
+  test('asks the user when somebody else has saved the same field', async ({ page, request }) => {
+    const id = ownDocument(14);
+    const changes = sentChanges(page);
+    await page.goto(`documents/${id}/details`);
+    const title = page.getByRole('textbox', { name: 'Title' });
+    const save = page.getByRole('button', { name: 'Save', exact: true });
+    await title.fill('Own title');
+    await request.patch(`api/documents/${id}/`, { data: { title: 'Title of somebody else' } });
+    await save.click();
+    await expect(page.getByRole('alert')).toContainText('Somebody else has changed the same field.');
+    await expect(page.getByText(/Somebody else has saved: \W*Title of somebody else/)).toBeVisible();
+    await expect(title).toHaveValue('Own title');
+    expect(changes).toEqual([]);
+    await save.click();
+    await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+    expect(changes).toEqual([{ title: 'Own title' }]);
+
+    await title.fill('Another own title');
+    await request.patch(`api/documents/${id}/`, { data: { title: 'Changed again' } });
+    await comeBack(page);
+    await page.getByRole('button', { name: 'Use this' }).click();
+    await expect(title).toHaveValue('Changed again');
+    await expect(save).toBeDisabled();
+  });
+
+  test('keeps the entries when somebody else deletes it', async ({ page, request }) => {
+    const id = ownDocument(15);
+    await page.goto(`documents/${id}/details`);
+    const title = page.getByRole('textbox', { name: 'Title' });
+    await title.fill('Typed before the end');
+    await request.delete(`api/documents/${id}/`);
+    await comeBack(page);
+    await expect(page.getByRole('alert').filter({ hasText: 'This document was deleted' })).toBeVisible();
+    await expect(title).toHaveValue('Typed before the end');
+    await expect(title).toHaveAttribute('readonly');
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0);
+  });
+
+  test('keeps a correspondent that the user may not see', async ({ page, request }) => {
+    const id = ownDocument(10);
+    await request.patch(`api/documents/${id}/`, { data: { correspondent: 999 } });
+    await page.goto(`documents/${id}/details`);
+    const correspondent = page.getByRole('combobox', { name: 'Correspondent' });
+    await expect(correspondent).toHaveAccessibleDescription(/The present value is private/);
+    await correspondent.fill('no such name');
+    await correspondent.press('Tab');
+    await expect(correspondent).toHaveValue('');
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+    await page.getByRole('textbox', { name: 'Title' }).fill('Only the title');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+    expect(await (await request.get(`api/documents/${id}/`)).json()).toMatchObject({
+      title: 'Only the title',
+      correspondent: 999,
+    });
+  });
+
+  test('keeps a tag that the user may not see', async ({ page, request }) => {
+    const id = ownDocument(11);
+    await request.patch(`api/documents/${id}/`, { data: { tags: [1, 999] } });
+    const changes = sentChanges(page);
+    await page.goto(`documents/${id}/details`);
+    await expect(page.getByText(/\W*1\W* private tag/)).toBeVisible();
+    await page.getByRole('combobox', { name: 'Tags' }).fill('War');
+    await page.getByRole('option', { name: 'Warranty' }).click();
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Remove Inbox' }).click();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+    expect(changes).toEqual([{ tags: [999, 8] }]);
+  });
+
+  test('that does not exist says so', async ({ page }) => {
+    await page.goto('documents/999999');
+    await expect(page).toHaveURL(/\/paperless\/404$/);
+    await expect(page.getByRole('heading', { name: 'Nothing is here' })).toBeVisible();
+  });
+  test.use({
+    expectedMessages: [/400|404|Failed to load|access control|Failed to fetch|Load failed|NetworkError/],
+  });
+});
+
+test.describe('one document after the other', () => {
+  /** A list with three documents, and the first of them open. */
+  const openFirst = async (page: Page, documents: [number, number, number], tag: number) => {
+    await page.goto(`documents?tags__id__all=${tag}`);
+    await expect.poll(() => shownDocuments(page)).toHaveLength(3);
+    const ids = await shownDocuments(page);
+    expect(ids.toSorted()).toEqual(documents.toSorted());
+    await page.locator(`[data-document="${ids[0]}"]`).getByRole('link').first().click();
+    await expect(page).toHaveURL(new RegExp(`/documents/${ids[0]}/details$`));
+    return ids;
+  };
+
+  test('saves and goes on, and the last one leads back to the list', async ({ page, request }) => {
+    const documents: [number, number, number] = [ownDocument(20), ownDocument(21), ownDocument(22)];
+    const tag = await ownTag(request, documents);
+    const ids = await openFirst(page, documents, tag);
+    for (const [index, id] of ids.entries()) {
+      const place = new RegExp(`^\\W*${index + 1}\\W* of \\W*3\\W*$`);
+      await expect(page.getByText(place)).toBeVisible();
+      await expect(page).toHaveURL(new RegExp(`/documents/${id}/details$`));
+      await title(page).fill(`Number ${index + 1} of the test`);
+      const name = index < 2 ? 'Save and next' : 'Save and close';
+      await page.getByRole('button', { name }).click();
+    }
+    await expect(page).toHaveURL(new RegExp(`/documents\\?tags__id__all=${tag}$`));
+    await expect(page.getByText('Number 3 of the test').first()).toBeVisible();
+    for (const [index, id] of ids.entries())
+      expect(await (await request.get(`api/documents/${id}/`)).json()).toMatchObject({
+        title: `Number ${index + 1} of the test`,
+      });
+  });
+
+  test('goes on when the save takes the document out of the list', async ({ page, request }) => {
+    const documents: [number, number, number] = [ownDocument(23), ownDocument(24), ownDocument(25)];
+    const tag = await ownTag(request, documents);
+    const ids = await openFirst(page, documents, tag);
+    await page.getByRole('button', { name: /^Remove Test/ }).click();
+    await save(page).click();
+    await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Next document' }).click();
+    await expect(page).toHaveURL(new RegExp(`/documents/${ids[1]}/details$`));
+    await expect(page.getByText(/^\W*1\W* of \W*2\W*$/)).toBeVisible();
+  });
+
+  test('asks before "next" when an entry is not saved, and keeps the section', async ({ page, request }) => {
+    const documents: [number, number, number] = [ownDocument(26), ownDocument(27), ownDocument(28)];
+    const ids = await openFirst(page, documents, await ownTag(request, documents));
+    await page.getByRole('link', { name: 'Content', exact: true }).click();
+    const content = page.getByRole('textbox', { name: 'Content' });
+    await content.fill('A corrected text');
+    // Another section of the same document is no way out.
+    await page.getByRole('link', { name: 'Details' }).click();
+    await title(page).fill('Both are changed');
+    await page.getByRole('link', { name: 'Content', exact: true }).click();
+    await expect(content).toHaveValue('A corrected text');
+    await page.getByRole('button', { name: 'Next document' }).click();
+    const question = page.getByRole('alertdialog', { name: 'Leave without saving?' });
+    await question.getByRole('button', { name: 'Stay here' }).click();
+    await expect(content).toHaveValue('A corrected text');
+    const changes = sentChanges(page);
+    await save(page).click();
+    await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+    expect(changes).toEqual([{ title: 'Both are changed', content: 'A corrected text' }]);
+    await page.getByRole('button', { name: 'Next document' }).click();
+    await expect(page).toHaveURL(new RegExp(`/documents/${ids[1]}/content$`));
+    await page.getByRole('button', { name: 'Previous document' }).click();
+    await expect(content).toHaveValue('A corrected text');
+  });
+});
+
+test.describe('the rights of the user', () => {
+  const reader = ['view_uisettings', 'view_document', 'view_correspondent', 'view_tag'];
+
+  test('to read only: nothing can be changed', async ({ page }) => {
+    await asUser(page, { permissions: reader });
+    await page.goto(`documents/${ownDocument(30)}/details`);
+    await expect(page.getByText('You can read this document, but not change it.')).toBeVisible();
+    await expect(title(page)).toHaveAttribute('readonly');
+    await expect(page.getByRole('combobox', { name: 'Correspondent' })).toHaveAttribute('readonly');
+    for (const name of ['Save', 'Delete this document', 'New correspondent'])
+      await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
+    await page.getByRole('link', { name: 'Content', exact: true }).click();
+    await expect(page.getByRole('textbox', { name: 'Content' })).toHaveAttribute('readonly');
+  });
+
+  test('for one document: the server says that it may not be changed', async ({ page }) => {
+    await page.route(/api\/documents\/\d+\/$/, async (route) =>
+      route.fulfill({ json: { ...(await (await route.fetch()).json()), user_can_change: false } }),
+    );
+    await page.goto(`documents/${ownDocument(31)}/details`);
+    await expect(page.getByText('You can read this document, but not change it.')).toBeVisible();
+    await expect(save(page)).toHaveCount(0);
+  });
+
+  test('without correspondents: the field is missing and its value stays', async ({ page, request }) => {
+    const id = ownDocument(32);
+    await request.patch(`api/documents/${id}/`, { data: { correspondent: 3 } });
+    const changes = sentChanges(page);
+    await asUser(page, { permissions: ['view_uisettings', 'view_document', 'change_document'] });
+    await page.goto(`documents/${id}/details`);
+    await expect(title(page)).toBeVisible();
+    await expect(page.getByRole('combobox')).toHaveCount(0);
+    await title(page).fill('Changed without the names');
+    await title(page).press('Enter');
+    await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+    expect(changes).toEqual([{ title: 'Changed without the names' }]);
+    expect(await (await request.get(`api/documents/${id}/`)).json()).toMatchObject({ correspondent: 3 });
+  });
+
+  test('that end with a save: the page closes and says so', async ({ page }) => {
+    const id = ownDocument(33);
+    await page.goto(`documents/${id}/details`);
+    await page.route(`**/api/documents/${id}/*`, (route) =>
+      route.request().method() === 'PATCH' ? route.fulfill({ json: { id } }) : route.fallback(),
+    );
+    await title(page).fill('For somebody else');
+    await save(page).click();
+    await expect(page).toHaveURL(/\/documents$/);
+    await expect(page.getByText('Saved. You cannot see this document anymore.')).toBeVisible();
+  });
+});
+
+test('a document is deleted after a question', async ({ page, request }) => {
+  const [id, other] = [ownDocument(35), ownDocument(36)];
+  const tag = await ownTag(request, [id, other]);
+  await page.goto(`documents?tags__id__all=${tag}`);
+  await page.locator(`[data-document="${id}"]`).getByRole('link').first().click();
+  await title(page).fill('An entry that nobody needs');
+  await page.getByRole('button', { name: 'Delete this document' }).click();
+  const question = page.getByRole('alertdialog', { name: 'Delete this document?' });
+  await question.getByRole('button', { name: 'Cancel' }).click();
+  expect((await request.get(`api/documents/${id}/`)).status()).toBe(200);
+  await page.getByRole('button', { name: 'Delete this document' }).click();
+  await question.getByRole('button', { name: 'Move to the trash' }).click();
+  await expect(page).toHaveURL(new RegExp(`/documents\\?tags__id__all=${tag}$`));
+  await expect.poll(() => shownDocuments(page)).toEqual([other]);
+  expect((await request.get(`api/documents/${id}/`)).status()).toBe(404);
+});
+
+test('a new correspondent is made beside the field and chosen', async ({ page }) => {
+  const id = ownDocument(37);
+  await page.goto(`documents/${id}/details`);
+  await title(page).fill('With a new correspondent');
+  await page.getByRole('button', { name: 'New correspondent' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New correspondent' });
+  const name = `Lighthouse ${id} ${Math.random()}`;
+  await dialog.getByRole('textbox', { name: 'Name' }).fill('Cobalt Telecom');
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveAccessibleDescription(/already/);
+  await dialog.getByRole('textbox', { name: 'Name' }).fill(name);
+  await page.keyboard.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('combobox', { name: 'Correspondent' })).toHaveValue(name);
+  await expect(title(page)).toHaveValue('With a new correspondent');
+  await save(page).click();
+  await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Documents with .*in a new tab$/ }).first()).toHaveAttribute(
+    'href',
+    /\/paperless\/documents\?correspondent__id__in=\d+$/,
+  );
+});
+test.use({ expectedMessages: [/400|404/] });
+
+test('the files can be downloaded', async ({ page }) => {
+  const id = ownDocument(38);
+  await page.goto(`documents/${id}/details`);
+  await page.getByRole('button', { name: 'Download' }).click();
+  const file = `/paperless/api/documents/${id}/download/`;
+  await expect(page.getByRole('menuitem', { name: 'Original file' })).toHaveAttribute(
+    'href',
+    `${file}?original=true`,
+  );
+  await expect(page.getByRole('menuitem', { name: /storage path/ })).toHaveAttribute(
+    'href',
+    `${file}?follow_formatting=true`,
+  );
+});

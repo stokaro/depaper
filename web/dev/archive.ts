@@ -36,6 +36,20 @@ const tagDefinitions = [
   ['Waiting for reply', '#33475b'],
 ] as const;
 
+const pathDefinitions = [
+  ['By year', '{{ created_year }}/{{ title }}'],
+  ['House', 'house/{{ title }}'],
+] as const;
+
+const sentences = [
+  'Please check the amount and the account number before you pay.',
+  'The contract runs for one year and goes on if nobody cancels it.',
+  'We have read the meter on the ground floor.',
+  'Keep this letter with the other papers of the house.',
+  'The next appointment is in the spring.',
+  'You find the terms on the back of this page.',
+];
+
 const subjects: Record<string, string[]> = {
   Invoice: ['Annual water bill', 'Repair of the front door', 'Office chairs', 'Winter tires', 'Piano tuning'],
   Contract: ['Rental agreement', 'Fiber connection', 'Household insurance', 'Gym membership'],
@@ -69,7 +83,9 @@ export interface Archive {
   documents: Schemas['Document'][];
   correspondents: Schemas['Correspondent'][];
   documentTypes: Schemas['DocumentType'][];
+  storagePaths: Schemas['StoragePath'][];
   tags: Schemas['Tag'][];
+  users: Pick<Schemas['User'], 'id' | 'username' | 'first_name' | 'last_name'>[];
 }
 
 type Named = Pick<Schemas['Document'], 'id' | 'title' | 'created'>;
@@ -128,8 +144,13 @@ export function createArchive(count = 10_000): Archive {
     const subject = pick(subjects[typeNames[typeIndex] as string] ?? []);
     const created = new Date(firstDay + Math.floor(random() * days) * 86_400_000).toISOString().slice(0, 10);
     const tags = tagDefinitions.flatMap((_tag, position) => (random() < 0.16 ? [position + 1] : []));
+    const length = 2 + (id % 9);
     return completeDocument({
       id,
+      content: Array.from({ length }, (_, line) => sentences[(id + line * 5) % sentences.length]).join(' '),
+      storage_path: id % 11 === 0 ? 1 + (id % 2) : null,
+      owner: id % 7 === 0 ? 2 : id % 3 === 0 ? 1 : null,
+      is_shared_by_requester: id % 21 === 0,
       title: id % 997 === 0 ? '' : `${subject} ${created.slice(0, 4)}`,
       created,
       correspondent: random() < 0.08 ? null : Math.floor(random() * correspondentNames.length) + 1,
@@ -144,6 +165,11 @@ export function createArchive(count = 10_000): Archive {
     documents,
     correspondents: correspondentNames.map(completeLabel),
     documentTypes: typeNames.map(completeLabel),
+    storagePaths: pathDefinitions.map(([name, path], index) => ({ ...completeLabel(name, index), path })),
+    users: [
+      { id: 1, username: 'anna', first_name: 'Anna', last_name: 'Example' },
+      { id: 2, username: 'bert', first_name: '', last_name: '' },
+    ],
     tags: tagDefinitions.map(([name, color], index) => ({
       ...completeLabel(name, index),
       is_inbox_tag: index === 0,
