@@ -175,6 +175,7 @@ fn is_known(path: &str) -> bool {
         "document_types",
         "documents",
         "groups",
+        "storage_paths",
         "tags",
         "ui_settings",
         "users",
