@@ -297,6 +297,7 @@ async fn check_form(state: &State, request: Request) -> Response {
         Ok(PasswordCheck::Wrong) => attempt.refused(WRONG).await,
         Err(failure) => {
             // The server was busy, and did not look at the password.
+            state.sign_in_limit.take_back(&account);
             attempt.username.clear();
             server_problem(failure)
         }

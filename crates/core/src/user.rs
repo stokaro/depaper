@@ -103,6 +103,9 @@ impl User {
     }
 }
 
+/// How many characters the name of an account has at most.
+pub(crate) const LONGEST_NAME: usize = 150;
+
 /// Whether a new user can have this name.
 pub fn is_username(name: &str) -> bool {
     let allowed = |character: char| character.is_alphanumeric() || "@.+-_".contains(character);
@@ -112,7 +115,7 @@ pub fn is_username(name: &str) -> bool {
 /// Whether an account with this name works. The sign-in ignores spaces around a
 /// name.
 fn is_possible_username(name: &str) -> bool {
-    (1..=150).contains(&name.chars().count())
+    (1..=LONGEST_NAME).contains(&name.chars().count())
         && name.trim() == name
         && !name.contains(char::is_control)
 }

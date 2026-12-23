@@ -39,6 +39,18 @@ impl<K: Eq + Hash> Limit<K> {
         self.count_at(key, Instant::now())
     }
 
+    /// Takes the last request out of the count, because the server did not
+    /// answer it.
+    pub fn take_back(&self, key: &K) {
+        let mut log = self.log.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(times) = log.requests.get_mut(key) {
+            times.pop_back();
+            if times.is_empty() {
+                log.requests.remove(key);
+            }
+        }
+    }
+
     /// Starts from zero for this key.
     pub fn forget(&self, key: &K) {
         let mut log = self.log.lock().unwrap_or_else(PoisonError::into_inner);
@@ -108,6 +120,20 @@ mod tests {
         limit.count_at(ip("2001:db8::2"), start).unwrap();
         assert!(limit.count_at(ip("2001:db8::3"), start).is_err());
         limit.count_at(ip("2001:db8:0:1::1"), start).unwrap();
+    }
+
+    #[test]
+    fn a_request_without_an_answer_does_not_count() {
+        let limit = Limit::new(Rate {
+            count: 1,
+            period: SECOND,
+        });
+        limit.count(1).unwrap();
+        assert!(limit.count(1).is_err());
+        limit.take_back(&1);
+        assert!(limit.log.lock().unwrap().requests.is_empty());
+        limit.count(1).unwrap();
+        limit.take_back(&2);
     }
 
     #[test]

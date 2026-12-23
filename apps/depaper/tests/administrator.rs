@@ -310,7 +310,8 @@ async fn a_wrong_code_has_the_same_line() {
          WHERE username = 'anna'",
     )
     .await;
-    let server = Server::start("serve", &test.settings);
+    let mut serve = program("serve", &test.settings);
+    let server = Server::run(serve.env("PAPERLESS_ALLOWED_HOSTS", "localhost"));
     let address = server.wait_for("listening on ");
     // A client asks without a code first, so this is no attempt.
     let mut json = json!({ "username": "anna", "password": password });

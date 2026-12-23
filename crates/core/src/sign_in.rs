@@ -6,6 +6,7 @@ use depaper_database::sea_query::{Alias, Condition, Expr, ExprTrait, OnConflict,
 use depaper_database::{Connection, FromRow, folded};
 
 use crate::random::random_text;
+use crate::user::LONGEST_NAME;
 use crate::{Actor, Archive, Error, now, second_factor};
 
 /// The result of a check of a name and a password.
@@ -127,9 +128,11 @@ impl Archive {
 }
 
 /// Whatever a user can type for the name of one account has the same result. Use
-/// it to count something for an account that maybe does not exist.
+/// it to count something for an account that maybe does not exist. The result is
+/// short, also for a long text that somebody sends.
 pub fn same_account(username: &str) -> String {
-    folded(username.trim())
+    let name: String = username.trim().chars().take(LONGEST_NAME + 1).collect();
+    folded(&name)
 }
 
 /// The account with this name. Phones begin a name with a capital letter, so
@@ -156,4 +159,18 @@ async fn account(connection: &mut Connection, username: &str) -> Result<Option<A
         return Ok(Some(accounts.swap_remove(exact)));
     }
     Ok(accounts.pop().filter(|_| accounts.is_empty()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_name_does_not_fill_the_memory() {
+        assert_eq!(same_account(" Anna "), same_account("anna"));
+        let longest = "a".repeat(LONGEST_NAME);
+        let longer = format!("{longest}b");
+        assert_ne!(same_account(&longest), same_account(&longer));
+        assert_eq!(same_account(&longer.repeat(1000)), same_account(&longer));
+    }
 }
