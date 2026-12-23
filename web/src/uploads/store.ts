@@ -1,6 +1,7 @@
-import type { Document, Task } from '../api/client.ts';
+import type { Document } from '../api/client.ts';
 import { RequestError } from '../api/failure.ts';
 import { type Outcome, outcomeOf, refusalOf } from './outcome.ts';
+import type { Task } from './task.ts';
 
 export type Step =
   /** Other files are sent first. */

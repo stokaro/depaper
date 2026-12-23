@@ -20,17 +20,17 @@ const titleOf = (name: string) => name.replace(/\.[^.]*$/, '');
  * address but are not in the list, because its tests count the documents.
  */
 export function createImports() {
-  const tasks: { task: Task; owner: number; time: number; document: Document }[] = [];
+  const tasks: { task: Task; name: string; time: number; document: Document }[] = [];
   const contents = new Map<string, Document['duplicate_documents'][number]>();
 
-  const now = ({ task, time, document }: (typeof tasks)[number]): Task => {
+  const now = ({ task, name, time, document }: (typeof tasks)[number]): Task => {
     const age = Date.now() - time;
     if (age < startsAfter) return task;
     if (age < endsAfter) return { ...task, status: 'started' };
-    if (!isDamaged(task.input_data.filename ?? '')) {
+    if (!isDamaged(name)) {
       return { ...task, status: 'success', result_data: { document_id: document.id } };
     }
-    const error_message = `${task.input_data.filename}: the file is damaged`;
+    const error_message = `${name}: the file is damaged`;
     return { ...task, status: 'failure', result_data: { error_message } };
   };
 
@@ -49,14 +49,27 @@ export function createImports() {
       contents.set(hash, { id, title: titleOf(file.name), deleted_at: null });
       const task_id = randomUUID();
       tasks.push({
-        owner,
+        name: file.name,
         time: Date.now(),
         task: {
           id: tasks.length + 1,
           task_id,
+          task_type: 'consume_file',
+          task_type_display: 'Import',
+          trigger_source: 'web_ui',
+          trigger_source_display: 'Web interface',
           status: 'pending',
+          status_display: 'Waiting',
+          date_created: new Date().toISOString(),
+          date_started: null,
+          date_done: null,
+          duration_seconds: null,
+          wait_time_seconds: null,
           input_data: { filename: file.name },
           result_data: null,
+          related_document_ids: [],
+          acknowledged: false,
+          owner,
         },
         document: completeDocument({
           id,
@@ -75,7 +88,7 @@ export function createImports() {
       const wanted = filters.get('owner');
       return tasks
         .filter(({ task }) => id === null || task.task_id === id)
-        .filter((one) => wanted === null || String(one.owner) === wanted)
+        .filter((one) => wanted === null || String(one.task.owner) === wanted)
         .map(now)
         .reverse();
     },

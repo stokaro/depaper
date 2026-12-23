@@ -1,7 +1,9 @@
 import { apiAddress } from '../address.ts';
 import { api, body, changeHeaders, RequestError } from '../api/client.ts';
+import type { components } from '../api/schema.ts';
 import { answerLimit, report } from '../api/server-state.ts';
 import type { UploadServer } from './store.ts';
+import { taskFrom } from './task.ts';
 
 /**
  * Sends one file. It uses the older interface of the browser, because fetch
@@ -44,15 +46,19 @@ const send: UploadServer['send'] = (file, onSent) =>
     request.send(form);
   });
 
+/** The simple list belongs to version 9 of the API, and the interface asks for version 10. */
+const tasksOf = (answer: components['schemas']['PaginatedTaskList'] | unknown[]) =>
+  'results' in answer ? answer.results.map(taskFrom) : [];
+
 /** What the uploads need from the server, for the user with this ID. */
 export const uploadServer = (owner: number): UploadServer => ({
   send,
   readTasks: async (page_size) => {
-    const query = { task_type: 'consume_file', owner, ordering: '-date_created', page_size };
-    return body(await api.GET('/api/tasks/', { params: { query }, signal: answerLimit() })).results;
+    const query = { task_type: ['consume_file' as const], owner, ordering: '-date_created', page_size };
+    return tasksOf(body(await api.GET('/api/tasks/', { params: { query }, signal: answerLimit() })));
   },
   readTask: async (task_id) =>
-    body(await api.GET('/api/tasks/', { params: { query: { task_id } }, signal: answerLimit() })).results[0],
+    tasksOf(body(await api.GET('/api/tasks/', { params: { query: { task_id } }, signal: answerLimit() })))[0],
   readDocument: async (id) => {
     const answer = await api.GET('/api/documents/{id}/', { params: { path: { id } }, signal: answerLimit() });
     return [403, 404].includes(answer.response.status) ? undefined : body(answer);

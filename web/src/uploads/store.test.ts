@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import type { Document, Task } from '../api/client.ts';
+import type { Document } from '../api/client.ts';
 import { RequestError } from '../api/failure.ts';
 import { type Upload, type UploadServer, UploadStore } from './store.ts';
+import type { Task } from './task.ts';
 
 const file = (name: string) => new File([name], name);
 
@@ -25,7 +26,7 @@ const task = (id: number, filename: string, changes: Partial<Task> = {}): Task =
   task_id: `task-${id}`,
   status: 'pending',
   input_data: { filename },
-  result_data: null,
+  result_data: {},
   ...changes,
 });
 

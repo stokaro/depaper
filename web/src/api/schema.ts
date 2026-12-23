@@ -314,43 +314,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "multipart/form-data": {
-                        /** Format: binary */
-                        document: string;
-                        from_webui?: boolean;
-                    };
-                };
-            };
-            responses: {
-                /** @description The ID of the task */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": string;
-                    };
-                };
-                /** @description The request has no success */
-                "4XX": {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Problem"];
-                    };
-                };
-            };
-        };
+        post: operations["documents_post_document_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -364,41 +328,39 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: {
-            parameters: {
-                query?: {
-                    task_id?: string;
-                    task_type?: string;
-                    owner?: number;
-                    ordering?: string;
-                    page_size?: number;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description One page of tasks */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["PaginatedTaskList"];
-                    };
-                };
-                /** @description The request has no success */
-                "4XX": {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Problem"];
-                    };
-                };
-            };
+        get: operations["tasks_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/acknowledge/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
         };
+        get?: never;
+        put?: never;
+        post: operations["tasks_acknowledge_acknowledge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["tasks_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1077,27 +1039,121 @@ export interface components {
             user_permissions?: string[];
             username: string;
         };
+        AcknowledgeTasksRequest: {
+            all?: boolean;
+            tasks?: number[];
+        };
+        AcknowledgedTasks: {
+            /**
+             * Format: uint64
+             * @description How many tasks it was
+             */
+            result: number;
+        };
+        DuplicateOfTask: {
+            /** Format: date-time */
+            deleted_at: string | null;
+            /** Format: int64 */
+            id: number;
+            title: string;
+        };
         PaginatedTaskList: {
+            /** @description The IDs of all pages, in version 9 only */
+            all?: number[];
             count: number;
+            /** Format: uri */
             next: string | null;
+            /** Format: uri */
             previous: string | null;
             results: components["schemas"]["Task"][];
         };
+        PostDocumentRequest: {
+            archive_serial_number?: number | null;
+            correspondent?: number | null;
+            /** Format: date */
+            created?: string;
+            custom_fields?: string;
+            /** Format: binary */
+            document: string;
+            document_type?: number | null;
+            from_webui?: boolean;
+            storage_path?: number | null;
+            tags?: number[];
+            title?: string;
+        };
         Task: {
+            /** @description Whether a user has seen the result */
+            acknowledged: boolean;
+            /** Format: date-time */
+            date_created: string;
+            /** Format: date-time */
+            date_done: string | null;
+            /** Format: date-time */
+            date_started: string | null;
+            /**
+             * Format: double
+             * @description The time of the work
+             */
+            duration_seconds: number | null;
+            /** Format: int64 */
             id: number;
-            task_id: string;
-            /** @enum {string} */
-            status: "pending" | "started" | "success" | "failure" | "revoked";
+            /**
+             * @description What the task got. It is empty if the task is about a document that you
+             *     cannot see.
+             */
             input_data: {
-                filename?: string;
+                [key: string]: unknown;
             };
+            /** Format: int64 */
+            owner: number | null;
+            /** @description The new document, or the one that has the file already */
+            related_document_ids: number[];
+            /** @description What came out. Null for a task without a result */
             result_data: {
-                document_id?: number;
-                reason?: string;
-                duplicate_of?: number;
-                duplicate_in_trash?: boolean;
-                error_message?: string;
+                [key: string]: unknown;
             } | null;
+            /** @description `pending`, `started`, `success`, `failure` or `revoked` */
+            status: string;
+            status_display: string;
+            /** @description The number that the client got after an upload */
+            task_id: string;
+            task_type: string;
+            task_type_display: string;
+            /** @description What started the task */
+            trigger_source: string;
+            trigger_source_display: string;
+            /**
+             * Format: double
+             * @description The time before the work
+             */
+            wait_time_seconds: number | null;
+        };
+        /** @description The form of version 9. */
+        TaskOfVersion9: {
+            acknowledged: boolean;
+            /** Format: date-time */
+            date_created: string;
+            /** Format: date-time */
+            date_done: string | null;
+            duplicate_documents: components["schemas"]["DuplicateOfTask"][];
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            owner: number | null;
+            /**
+             * Format: int64
+             * @description The new document, or the one that has the file already
+             */
+            related_document: number | null;
+            /** @description A sentence about the result */
+            result: string | null;
+            /** @description The status in capitals */
+            status: string;
+            task_file_name: string | null;
+            task_id: string;
+            task_name: string;
+            /** @description `auto_task`, `scheduled_task` or `manual_task` */
+            type: string;
         };
     };
     responses: never;
@@ -3351,6 +3407,203 @@ export interface operations {
                     "application/json": components["schemas"]["User"] | {
                         id: number;
                     };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    documents_post_document_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": components["schemas"]["PostDocumentRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    tasks_list: {
+        parameters: {
+            query?: {
+                /** @description A number from 1, or `last` */
+                page?: string;
+                /** @description Objects on one page, 25 without it */
+                page_size?: number;
+                /** @description One or more of date_created, date_done, status, task_type, duration_seconds, wait_time_seconds, with commas. A minus in front reverses the order. */
+                ordering?: string;
+                /** @description The number from an upload */
+                task_id?: string;
+                /** @description Whether a user has seen the result */
+                acknowledged?: boolean;
+                /** @description What the task does */
+                task_type?: ("apply_ai_suggestions" | "build_share_link" | "bulk_delete" | "bulk_update" | "check_workflows" | "consume_file" | "empty_trash" | "index_optimize" | "llm_index" | "mail_fetch" | "reprocess_document" | "sanity_check" | "train_classifier")[];
+                /** @description What started the task */
+                trigger_source?: ("api_upload" | "email_consume" | "folder_consume" | "manual" | "scheduled" | "system" | "web_ui")[];
+                /** @description The status */
+                status?: ("failure" | "pending" | "revoked" | "started" | "success")[];
+                /** @description Whether the task has ended, with or without success */
+                is_complete?: boolean;
+                /** @description The ID of a user */
+                owner?: number;
+                /** @description Added at this time or later */
+                date_created_after?: string;
+                /** @description Added at this time or earlier */
+                date_created_before?: string;
+                /** @description A part of the file name, or of the words for the kind and for the trigger */
+                name?: string;
+                /** @description A part of the message, or the ID of the document */
+                result?: string;
+                /** @description What the task does, in version 9 */
+                task_name?: ("apply_ai_suggestions" | "build_share_link" | "bulk_delete" | "bulk_update" | "check_sanity" | "check_workflows" | "consume_file" | "empty_trash" | "index_optimize" | "llmindex_update" | "mail_fetch" | "reprocess_document" | "train_classifier")[];
+                /** @description What started the task, in version 9 */
+                type?: ("auto_task" | "manual_task" | "scheduled_task")[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedTaskList"] | components["schemas"]["TaskOfVersion9"][];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    tasks_acknowledge_acknowledge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AcknowledgeTasksRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["AcknowledgeTasksRequest"];
+                "multipart/form-data": components["schemas"]["AcknowledgeTasksRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcknowledgedTasks"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    tasks_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"] | components["schemas"]["TaskOfVersion9"];
                 };
             };
             /** @description The request has no success */

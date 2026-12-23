@@ -37,7 +37,7 @@ pnpm e2e                       # browser and accessibility tests
 - Show titles and names from the archive with `UserText` or in `<bdi>`. They can run in the other direction than the page.
 - Animations take their time from `--quick` or `--pulse`. Both are 0 for a user who does not want movements.
 - Each text comes from `locales/en.ftl`. `pnpm generate` turns the file into types, so an unknown name or a missing value does not compile.
-- `src/api/schema.ts` and `src/api/parameters.ts` are generated from `api/description.json`. A test of the server compares this file with the description at `/api/schema/`. After a change of the API, run `DEPAPER_UPDATE_DESCRIPTION=1 cargo test -p depaper-http --test description` and then `pnpm generate`. `api/upcoming.json` has what the interface already uses before the server has it. The pull request that brings such a part to the server removes it there.
+- `src/api/schema.ts` and `src/api/parameters.ts` are generated from `api/description.json`. A test of the server compares this file with the description at `/api/schema/`. After a change of the API, run `DEPAPER_UPDATE_DESCRIPTION=1 cargo test -p depaper-http --test description` and then `pnpm generate`.
 
 ### A new language
 

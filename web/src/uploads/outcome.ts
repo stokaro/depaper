@@ -1,5 +1,6 @@
-import type { Document, Task } from '../api/client.ts';
+import type { Document } from '../api/client.ts';
 import { RequestError } from '../api/failure.ts';
+import type { Task } from './task.ts';
 
 /** Why there is no new document. */
 export type Reason =
@@ -41,7 +42,7 @@ const short = (document: Document | undefined) =>
 
 /** What came out of a finished task. */
 export async function outcomeOf(task: Task, readDocument: ReadDocument): Promise<Outcome> {
-  const { document_id, duplicate_of, duplicate_in_trash, error_message, reason } = task.result_data ?? {};
+  const { document_id, duplicate_of, duplicate_in_trash, error_message, reason } = task.result_data;
   if (task.status === 'success') {
     const document = document_id ? await readDocument(document_id) : undefined;
     const isCopy = !!document?.duplicate_documents?.length;
