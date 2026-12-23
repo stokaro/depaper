@@ -113,6 +113,7 @@ export interface Messages {
   'upload': undefined;
   'upload-files': undefined;
   'drop-files': undefined;
+  'drop-unreadable': { count: number };
   'uploads-open': { count: number };
   'uploads-failed': { count: string | number };
   'uploads-finished': undefined;

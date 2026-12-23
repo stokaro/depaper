@@ -48,8 +48,16 @@ Copy `locales/en.ftl` to `locales/<code>.ftl` and translate the texts. `pnpm che
 `src/pages/table.ts` has all addresses, with the rights that they need and the task of a planned page. The navigation, the guards and the redirects of older addresses come from this table.
 
 1. Remove `planned` from the entry of the page.
-2. Add the page to `ready` in `src/pages/router.tsx`, with `lazy`, so that nobody loads it who does not open it.
+2. Add the page to `ready` in `src/pages/router.tsx`, with `lazy`, so that nobody loads it who does not open it. The name there is the whole address, for example `attributes/tags`. The interface does not start with a name that is wrong or missing.
 3. Begin the page with `Page` from `src/parts/page.tsx`. It sets the heading and the name of the browser tab.
+
+### A form
+
+`src/documents/document-form.tsx` is the example.
+
+- **`useUnsaved(changed, path)`** from `src/parts/unsaved.tsx` asks before entries get lost: after a link, the back button, a reload, a closed tab, and another object in the same page. `path` is the address of the form. Nobody is asked while the address stays the same or goes below it. A page that leaves by itself after a save calls `forgetUnsaved()` first.
+- **`ActionButton` and `IconButton` keep the focus while they are disabled**, and they do nothing then. So a save with the keyboard does not send the user to the top of the page. Do not use the plain `Button` of React Aria for something that can be disabled. The Enter key in a field sends a form also without its button, so `onSubmit` must check again whether it may save.
+- **`Dialog` gives the focus back**, and `useFocusStays()` from `src/parts/focus.ts` does the same for a list whose entries can be removed.
 
 ### Requests
 

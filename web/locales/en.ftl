@@ -164,6 +164,11 @@ id-not-copied = The browser did not copy the ID { $id }.
 upload = Upload
 upload-files = Upload files
 drop-files = Drop the files to add them to the archive
+drop-unreadable =
+    { $count ->
+        [one] { $count } file or folder could not be read. It was not added.
+       *[other] { $count } files or folders could not be read. They were not added.
+    }
 # Button in the bar at the top. It opens the list of the added files.
 uploads-open =
     { $count ->

@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Button, Dialog, DialogTrigger, Heading, Popover } from 'react-aria-components';
 import { NoticeContent } from '../notices/notice.tsx';
-import { keptNotices, removeNotice, showNotices, subscribeToNotices } from '../notices/store.ts';
+import {
+  type KeptNotice,
+  keptNotices,
+  removeNotice,
+  showNotices,
+  subscribeToNotices,
+} from '../notices/store.ts';
 import { ActionButton, IconButton } from '../parts/button.tsx';
 import { BellIcon, CrossIcon } from '../parts/icons.tsx';
 import { useLanguage } from '../text/language.tsx';
@@ -37,12 +43,15 @@ export function Bell() {
   const list = useRef<HTMLElement>(null);
   const [limit, setLimit] = useState(step);
   const hidden = notices.length - limit;
+  // The results of a large folder must not bury a problem.
+  const isAlarm = ({ kind }: KeptNotice) => kind === 'alarm';
+  const sorted = [...notices.filter(isAlarm), ...notices.filter((notice) => !isAlarm(notice))];
   // The pressed button goes away with its notice. The focus must not get lost.
   const remove = (id?: number) => {
     removeNotice(id);
     list.current?.focus();
   };
-  const hasAlarm = unseen.some(({ kind }) => kind === 'alarm');
+  const hasAlarm = unseen.some(isAlarm);
   return (
     <DialogTrigger
       onOpenChange={(isOpen) => {
@@ -71,7 +80,7 @@ export function Bell() {
           </header>
           {notices.length === 0 && <p className={styles.none}>{text('notices-none')}</p>}
           <ul className={styles.list}>
-            {notices.slice(0, limit).map((notice) => (
+            {sorted.slice(0, limit).map((notice) => (
               <li key={notice.id}>
                 <NoticeContent notice={notice} />
                 <IconButton

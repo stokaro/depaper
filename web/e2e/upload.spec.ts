@@ -177,7 +177,9 @@ test('a folder brings all its files, also the ones of inner folders', async ({ p
       }),
     });
     const many = Array.from({ length: 120 }, (_, index) => asFile(`page ${index + 1}.pdf`));
-    const folder = asFolder('2026', [asFile('.DS_Store'), asFolder('inner', many), asFile('top.pdf')]);
+    const broken = { ...asFile('locked.pdf'), file: (_: unknown, fail: () => void) => fail() };
+    const entries = [asFile('.DS_Store'), asFolder('inner', [broken, ...many]), asFile('top.pdf')];
+    const folder = asFolder('2026', entries);
     const event = new Event('drop', { bubbles: true, cancelable: true });
     const items = [{ kind: 'file', webkitGetAsEntry: () => folder, getAsFile: () => null }];
     Object.assign(event, { dataTransfer: { types: ['Files'], items } });
@@ -186,6 +188,11 @@ test('a folder brings all its files, also the ones of inner folders', async ({ p
   await expect(panel(page).getByRole('listitem')).toHaveCount(121);
   await expect(panel(page).getByRole('status')).toHaveText(/\W*121\W* done$/, { timeout: 60_000 });
   await expect(entry(page, 'DS_Store')).toHaveCount(0);
+  // A file that cannot be read does not stop the others, and the user gets to know it.
+  await page.getByRole('button', { name: /^Notifications/ }).click();
+  const notice = page.getByRole('dialog').getByRole('listitem').filter({ hasText: 'could not be read' });
+  await notice.getByText('Details').click();
+  await expect(notice).toContainText('locked.pdf');
 });
 
 test('a thousand files leave the page and the server free for other work', async ({ page }) => {

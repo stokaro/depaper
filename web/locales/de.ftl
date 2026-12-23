@@ -138,6 +138,11 @@ id-not-copied = Der Browser hat die ID { $id } nicht kopiert.
 upload = Hochladen
 upload-files = Dateien hochladen
 drop-files = Dateien loslassen, um sie ins Archiv aufzunehmen
+drop-unreadable =
+    { $count ->
+        [one] { $count } Datei oder Ordner konnte nicht gelesen werden und wurde nicht aufgenommen.
+       *[other] { $count } Dateien oder Ordner konnten nicht gelesen werden und wurden nicht aufgenommen.
+    }
 uploads-open =
     { $count ->
         [one] { $count } Datei

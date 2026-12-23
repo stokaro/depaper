@@ -39,6 +39,7 @@ const older = {
   customfields: 'attributes/customfields',
   documentproperties: 'attributes/tags',
   'documentproperties/correspondents': 'attributes/correspondents',
+  'documentproperties/constructor': 'attributes/tags',
   'settings/mail': 'mail',
   'settings/usersgroups': 'usersgroups',
   'settings/savedviews': 'savedviews',
@@ -97,10 +98,13 @@ test.describe('documents', () => {
     await request.patch(`api/documents/${id}/`, { data: { archive_serial_number: 900_000 + id } });
     await page.goto(`asn/${900_000 + id}`);
     await endsAt(page, `documents/${id}/details`);
-    for (const number of ['999999999', '0', 'x']) {
+    for (const number of ['999999999', 'x']) {
       await page.goto(`asn/${number}`);
       await endsAt(page, '404');
     }
+    await request.patch('api/documents/1950/', { data: { archive_serial_number: 0 } });
+    await page.goto('asn/0');
+    await endsAt(page, 'documents/1950/details');
     // A server that ignores the filter sends any document.
     await page.route('**/api/documents/?archive_serial_number=5&*', async (route) =>
       route.continue({ url: route.request().url().replace('archive_serial_number=5&', '') }),
@@ -160,6 +164,17 @@ test.describe('documents', () => {
     await page.goBack();
     await endsAt(page, 'documents?tags__id__all=3&sort=title');
     await expect(page.getByRole('row').nth(1)).toBeVisible();
+  });
+
+  test('is loaded once when it opens', async ({ page }) => {
+    let requests = 0;
+    page.on('request', (request) => {
+      if (request.url().endsWith('/api/documents/12/')) requests += 1;
+    });
+    await page.goto('documents/12/details');
+    await expect(page.getByRole('textbox', { name: 'Title' })).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    expect(requests).toBe(1);
   });
 
   test('the ID can be copied', async ({ page, context, browserName }) => {

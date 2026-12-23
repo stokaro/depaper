@@ -15,28 +15,39 @@ function readAll(folder: FileSystemDirectoryReader): Promise<FileSystemEntry[]> 
   });
 }
 
-async function filesOf(entry: FileSystemEntry): Promise<File[]> {
-  if (entry.isDirectory) {
-    const entries = await readAll((entry as FileSystemDirectoryEntry).createReader());
-    entries.sort((one, other) => one.name.localeCompare(other.name, undefined, { numeric: true }));
-    const files: File[] = [];
-    for (const inner of entries) files.push(...(await filesOf(inner)));
-    return files;
+export interface Dropped {
+  files: File[];
+  /** The names of files and folders that the browser could not read. */
+  unreadable: string[];
+}
+
+async function collect(entry: FileSystemEntry, found: Dropped): Promise<void> {
+  try {
+    if (entry.isDirectory) {
+      const entries = await readAll((entry as FileSystemDirectoryEntry).createReader());
+      entries.sort((one, other) => one.name.localeCompare(other.name, undefined, { numeric: true }));
+      for (const inner of entries) await collect(inner, found);
+    } else if (!ofTheSystem.includes(entry.name)) {
+      const read = (entry as FileSystemFileEntry).file.bind(entry);
+      found.files.push(await new Promise<File>(read));
+    }
+  } catch {
+    // One of them must not stop the others.
+    found.unreadable.push(entry.name);
   }
-  if (ofTheSystem.includes(entry.name)) return [];
-  return [await new Promise<File>((resolve, reject) => (entry as FileSystemFileEntry).file(resolve, reject))];
 }
 
 /**
  * All dropped files, also the ones inside of folders. The browser forgets the
  * dropped things after the event, so the first part must not wait.
  */
-export function droppedFiles(data: DataTransfer): Promise<File[]> {
+export async function droppedFiles(data: DataTransfer): Promise<Dropped> {
   const items = [...data.items].filter(({ kind }) => kind === 'file');
-  const reading = items.map((item) => {
-    const entry = item.webkitGetAsEntry?.();
-    const file = item.getAsFile();
-    return entry?.isDirectory ? filesOf(entry) : Promise.resolve(file ? [file] : []);
-  });
-  return Promise.all(reading).then((files) => files.flat());
+  const dropped = items.map((item) => ({ entry: item.webkitGetAsEntry?.(), file: item.getAsFile() }));
+  const found: Dropped = { files: [], unreadable: [] };
+  for (const { entry, file } of dropped) {
+    if (entry?.isDirectory) await collect(entry, found);
+    else if (file) found.files.push(file);
+  }
+  return found;
 }

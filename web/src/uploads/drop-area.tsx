@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { notify } from '../notices/store.ts';
 import { may } from '../pages/table.ts';
 import { UploadIcon } from '../parts/icons.tsx';
 import { useApp, useMyself } from '../start/app.tsx';
@@ -14,7 +15,7 @@ const silence = 1000;
  * of the page have no files, so they do not count.
  */
 export function DropArea() {
-  const { text } = useLanguage();
+  const language = useLanguage();
   const { uploads } = useApp();
   const mayAdd = may(useMyself(), 'add_document');
   const [isReady, setIsReady] = useState(false);
@@ -43,7 +44,13 @@ export function DropArea() {
       if (!event.dataTransfer?.types.includes('Files')) return;
       event.preventDefault();
       end();
-      if (mayAdd) uploads.add(await droppedFiles(event.dataTransfer));
+      if (!mayAdd) return;
+      const { files, unreadable } = await droppedFiles(event.dataTransfer);
+      uploads.add(files);
+      if (unreadable.length > 0) {
+        const text = language.text('drop-unreadable', { count: unreadable.length });
+        notify({ kind: 'alarm', text, details: unreadable.join(', ') });
+      }
     };
     const events = { dragenter: over, dragover: over, dragleave: leave, drop, blur: end };
     for (const [name, listener] of Object.entries(events)) {
@@ -55,14 +62,14 @@ export function DropArea() {
         window.removeEventListener(name, listener as EventListener);
       }
     };
-  }, [mayAdd, uploads]);
+  }, [mayAdd, uploads, language]);
 
   if (!isReady) return null;
   return (
     <div className={styles.area}>
       <p>
         <UploadIcon />
-        {text('drop-files')}
+        {language.text('drop-files')}
       </p>
     </div>
   );

@@ -25,8 +25,7 @@ const missing = () => replace('/404');
 const isMissing = (error: unknown) => error instanceof RequestError && error.kind === 'missing';
 
 function wholeNumber(text: string | undefined): number | undefined {
-  const number = /^\d{1,15}$/.test(text ?? '') ? Number(text) : 0;
-  return number || undefined;
+  return /^\d{1,15}$/.test(text ?? '') ? Number(text) : undefined;
 }
 
 /**
@@ -60,7 +59,8 @@ export async function findDocument(queries: QueryClient, { params, request }: Lo
 /** The address on a printed label with an archive serial number. */
 export async function findSerialNumber({ params }: LoaderFunctionArgs) {
   const number = wholeNumber(params.number);
-  if (!number) return missing();
+  // The number 0 is allowed.
+  if (number === undefined) return missing();
   const query = { archive_serial_number: number, page_size: 1 };
   const { results } = body(await api.GET('/api/documents/', { params: { query } }));
   // A server that does not know a filter leaves it out. A label must never open another document.

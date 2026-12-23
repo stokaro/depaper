@@ -15,7 +15,7 @@ import { isOpen, olderAddresses, type Page, pages } from './table.ts';
 
 type Loader = (args: LoaderFunctionArgs) => Promise<Response | null> | Response | null;
 
-/** The pages that exist. Every other page of the table is planned. */
+/** The pages that exist, by their whole address, for example `attributes/tags`. All others are planned. */
 const ready: Record<string, RouteObject> = {
   dashboard: { element: <DashboardPage /> },
   documents: {
@@ -48,14 +48,16 @@ export function createRouter({ queries, myself: first, failure, language }: App)
       return replace('/dashboard');
     };
 
-  const pageRoute = (page: Page, path = page.path): RouteObject =>
-    page.planned
-      ? {
-          path,
-          loader: guarded(page),
-          element: <PlannedPage page={{ ...page, planned: page.planned }} />,
-        }
-      : ({ path, loader: guarded(page), ...ready[page.path] } as RouteObject);
+  const missing = new Set(Object.keys(ready));
+  const pageRoute = (page: Page, path = page.path): RouteObject => {
+    const { planned } = page;
+    if (planned) {
+      return { path, loader: guarded(page), element: <PlannedPage page={{ ...page, planned }} /> };
+    }
+    if (!missing.delete(path))
+      throw new Error(`The page ${path} is not planned, but "ready" does not have it.`);
+    return { path, loader: guarded(page), ...ready[path] } as RouteObject;
+  };
 
   const routes = pages.flatMap((page): RouteObject[] => {
     if (!page.parts) return [pageRoute(page)];
@@ -88,7 +90,7 @@ export function createRouter({ queries, myself: first, failure, language }: App)
     loader: ({ request }: LoaderFunctionArgs) => replace(target + new URL(request.url).search),
   }));
 
-  return createBrowserRouter(
+  const router = createBrowserRouter(
     [
       { path: 'signed-in', element: <SignedInPage /> },
       {
@@ -110,7 +112,10 @@ export function createRouter({ queries, myself: first, failure, language }: App)
               ...older,
               {
                 path: 'documentproperties/:section',
-                loader: ({ params }) => replace(olderAddresses[params.section ?? ''] ?? '/attributes'),
+                loader: ({ params: { section = '' } }) =>
+                  replace(
+                    (Object.hasOwn(olderAddresses, section) && olderAddresses[section]) || '/attributes',
+                  ),
               },
               { path: '404', element: <MissingPage /> },
               ...gallery,
@@ -122,4 +127,7 @@ export function createRouter({ queries, myself: first, failure, language }: App)
     ],
     { basename: basePath },
   );
+  // Without this, a wrong name would give an empty page and no error.
+  if (missing.size > 0) throw new Error(`"ready" has unknown or planned pages: ${[...missing].join(', ')}.`);
+  return router;
 }
