@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Func, Order, Query};
-use depaper_database::{Connection, folded, sort_key};
+use depaper_database::{Connection, folded_value};
 use serde_json::{Value, json};
 
 use super::CustomValue;
@@ -302,8 +302,10 @@ async fn add_row(
         None | Some(CustomValue::Documents(_)) => {}
         Some(CustomValue::Text(text)) => {
             values.push(("text_value", text.as_str().into()));
-            values.push(("text_fold", folded(text).into()));
-            values.push(("text_sort", sort_key(text).into()));
+            if let Some((fold, sort)) = folded_value(&field.data_type, text) {
+                values.push(("text_fold", fold.into()));
+                values.push(("text_sort", sort.into()));
+            }
             if field.data_type == "monetary" {
                 values.push(("number_value", amount_in(text).into()));
             }

@@ -20,7 +20,7 @@ use depaper_core::{
     UserInput,
 };
 use depaper_database::System;
-use depaper_database::sea_query::{Alias, Expr, ExprTrait, LockType, Query};
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, LockType, Order, Query};
 use importer::{Importer, upload};
 use serde_json::{Value, json};
 
@@ -152,6 +152,45 @@ on_every_system! {
         assert_eq!(history[0].action, "create");
         assert!(history.iter().all(|entry| entry.actor_id.is_none()), "{history:?}");
         assert!(history[1..].iter().all(|entry| entry.action == "update"), "{history:?}");
+        working.stop().await;
+    }
+
+    /// A search looks into the folded form of texts only. The takeover follows
+    /// the same rule.
+    async fn custom_fields_have_the_columns_of_their_type(database: TestDatabase) {
+        let importer = Importer::new(database).await;
+        let test = &importer.test;
+        for (id, kind) in [(1, "string"), (2, "monetary"), (3, "select"), (4, "integer")] {
+            test.sql(&format!(
+                "INSERT INTO depaper_custom_fields (id, name, name_sort, name_fold, data_type, \
+                 created_at) VALUES ({id}, 'field {id}', 'field {id}', 'field {id}', '{kind}', 0)"
+            )).await;
+        }
+        test.sql(
+            r#"UPDATE depaper_custom_fields SET extra_data = '{"select_options": [{"id": "Ab1", "label": "Open"}]}' WHERE id = 3"#
+        ).await;
+        let values = [(1, json!("Été")), (2, json!("EUR12.50")), (3, json!("Ab1")), (4, json!(7))];
+        let values = ImportValues { custom_fields: values.into(), ..Default::default() };
+        let working = importer.start().await;
+        let task = working.upload(&Actor::system(), "a.txt", b"text", values).await.unwrap();
+        let record = importer.end_of(&task).await;
+        assert_eq!(record.status, "success", "{record:?}");
+        let columns = ["field_id", "text_value", "text_fold", "text_sort", "number_value"];
+        let read = Query::select()
+            .columns(columns.map(Alias::new))
+            .from(Alias::new("depaper_custom_field_values"))
+            .order_by(Alias::new("field_id"), Order::Asc)
+            .take();
+        let mut connection = test.database.connection().await.unwrap();
+        type Row = (i64, Option<String>, Option<String>, Option<String>, Option<f64>);
+        let rows: Vec<Row> = connection.fetch_all(&read).await.unwrap();
+        let text = |text: &str| Some(text.to_owned());
+        assert_eq!(rows, [
+            (1, text("Été"), text("été"), text("ete"), None),
+            (2, text("EUR12.50"), None, None, Some(12.5)),
+            (3, text("Ab1"), None, None, None),
+            (4, None, None, None, Some(7.0)),
+        ]);
         working.stop().await;
     }
 
