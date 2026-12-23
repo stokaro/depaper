@@ -1,9 +1,9 @@
 import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
 import { createPdf } from '../dev/pdf.ts';
 import { startRelay } from '../e2e/relay.ts';
-import { type Account, headersOf, newUser, signIn } from './users.ts';
+import { type Account, headers, headersOf, newUser, signIn } from './users.ts';
 
-/** Uploads with the real import. The server accepts the same file twice, so a file that is sent again shows. */
+/** Real documents, from the import to the page. The server accepts the same file twice, so a file that is sent again shows. */
 const direct = 'http://localhost:9480';
 const rights = ['view_uisettings', 'add_document', 'view_document', 'view_paperlesstask', 'view_tag'];
 
@@ -20,10 +20,28 @@ const choose = (page: Page, files: ReturnType<typeof pdf>[]) =>
 const finished = (failed: number, done: number) =>
   new RegExp(`^\\W*0\\W* in progress, \\W*${failed}\\W* failed, \\W*${done}\\W* done$`);
 
-async function titles(request: APIRequestContext, user: Account): Promise<string[]> {
+async function ownDocuments(request: APIRequestContext, user: Account) {
   const answer = await request.get(`${direct}/api/documents/?page_size=100`, { headers: headersOf(user) });
-  const { results } = (await answer.json()) as { results: { title: string; owner: number }[] };
-  return results.filter(({ owner }) => owner === user.id).map(({ title }) => title);
+  const { results } = (await answer.json()) as { results: { id: number; title: string; owner: number }[] };
+  return results.filter(({ owner }) => owner === user.id);
+}
+
+const titles = async (request: APIRequestContext, user: Account): Promise<string[]> =>
+  (await ownDocuments(request, user)).map(({ title }) => title);
+
+/** Another program of this user sends a file. */
+async function send(request: APIRequestContext, user: Account, name: string, fields = {}): Promise<void> {
+  const answer = await request.post(`${direct}/api/documents/post_document/`, {
+    headers: headersOf(user),
+    multipart: { document: pdf(name), ...fields },
+  });
+  expect(answer.status()).toBe(200);
+}
+
+/** Waits until the server has imported this document of the user, and returns its number. */
+async function documentId(request: APIRequestContext, user: Account, title: string): Promise<number> {
+  await expect.poll(() => titles(request, user), { timeout: 60_000 }).toContain(title);
+  return (await ownDocuments(request, user)).find((document) => document.title === title)?.id ?? 0;
 }
 
 async function start(page: Page, request: APIRequestContext, base: string): Promise<Account> {
@@ -63,6 +81,60 @@ test('a refused file names its reason and stops no other file', async ({ page, r
   expect((await titles(request, user)).sort()).toEqual(['first', 'second']);
 });
 
+test('a damaged file names its reason and the place of the kept file, also on a narrow screen', async ({
+  page,
+  request,
+}) => {
+  await start(page, request, direct);
+  await page.setViewportSize({ width: 320, height: 700 });
+  const damaged = { ...pdf('damaged'), buffer: Buffer.from('%PDF-1.7\nThis is no document.\n%%EOF\n') };
+  await choose(page, [damaged]);
+  await expect(panel(page).getByRole('status')).toHaveText(finished(1, 0), { timeout: 60_000 });
+  const entry = panel(page).getByRole('listitem');
+  await expect(entry).toContainText('/data/depaper-imports/');
+  // Nothing is cut off, and the page does not scroll to the side.
+  const widths = await entry.evaluate((element) => [element.scrollWidth, element.clientWidth]);
+  expect(widths[0]).toBeLessThanOrEqual(widths[1] ?? 0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test('a bookmark with a filter shows only its documents after the sign-in, and the preview opens', async ({
+  page,
+  request,
+}) => {
+  const user = await newUser(request, direct, rights);
+  const tag = await request.post(`${direct}/api/tags/`, {
+    headers,
+    data: { name: `Tax ${user.username}`, owner: null },
+  });
+  expect(tag.status()).toBe(201);
+  const { id } = await tag.json();
+  await send(request, user, 'with tag', { tags: String(id) });
+  await send(request, user, 'without tag');
+  const wanted = await documentId(request, user, 'with tag');
+  await documentId(request, user, 'without tag');
+
+  await page.goto(`${direct}/documents?tags__id__all=${id}`);
+  await signIn(page, user);
+  await expect(page).toHaveURL(`${direct}/documents?tags__id__all=${id}`);
+  await expect(page.getByRole('row')).toHaveCount(2);
+  await page.getByRole('link', { name: 'with tag' }).click();
+  await expect(page).toHaveURL(`${direct}/documents/${wanted}/details`);
+  await expect(page.locator('.page canvas').first()).toBeVisible();
+});
+
+test('a document of another user looks like one that does not exist', async ({ page, request }) => {
+  await start(page, request, direct);
+  const other = await newUser(request, direct, rights);
+  await send(request, other, 'private');
+  const id = await documentId(request, other, 'private');
+  for (const hidden of [id, 999_999]) {
+    await page.goto(`${direct}/documents/${hidden}/details`);
+    await expect(page).toHaveURL(`${direct}/404`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Nothing is here');
+  }
+});
+
 test('the same file again says that the archive has it, and leads to the new document', async ({
   page,
   request,
@@ -85,16 +157,9 @@ test('a file from another program of the user appears, and one of another user d
 }) => {
   const user = await start(page, request, direct);
   const other = await newUser(request, direct, rights);
-  const send = async (account: Account, name: string) => {
-    const answer = await request.post(`${direct}/api/documents/post_document/`, {
-      headers: headersOf(account),
-      multipart: { document: pdf(name) },
-    });
-    expect(answer.status()).toBe(200);
-  };
-  await send(other, 'foreign');
+  await send(request, other, 'foreign');
   await expect.poll(() => titles(request, other), { timeout: 60_000 }).toEqual(['foreign']);
-  await send(user, 'own');
+  await send(request, user, 'own');
   await expect(panel(page).getByRole('link', { name: 'own' })).toBeVisible({ timeout: 60_000 });
   await expect(panel(page).getByRole('listitem')).toHaveCount(1);
 });
@@ -123,7 +188,7 @@ test.describe('a connection that breaks', () => {
     // The server has the file, and the browser does not know it.
     await expect.poll(() => titles(request, user), { timeout: 60_000 }).toEqual(['late']);
     relay.breakOff();
-    await expect(panel(page)).toContainText('The connection was lost at the end.');
+    await expect(panel(page)).toContainText('The connection was lost. The archive may have this file.');
     relay.repair();
     await expect(panel(page).getByRole('link', { name: 'late' })).toBeVisible({ timeout: 60_000 });
     await expect(panel(page).getByRole('listitem')).toHaveCount(1);

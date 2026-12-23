@@ -1,6 +1,34 @@
 {
   "components": {
     "schemas": {
+      "AcknowledgeTasksRequest": {
+        "properties": {
+          "all": {
+            "type": "boolean"
+          },
+          "tasks": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "AcknowledgedTasks": {
+        "properties": {
+          "result": {
+            "description": "How many tasks it was",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object"
+      },
       "Correspondent": {
         "properties": {
           "document_count": {
@@ -893,6 +921,28 @@
         ],
         "type": "object"
       },
+      "DuplicateOfTask": {
+        "properties": {
+          "deleted_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "deleted_at"
+        ],
+        "type": "object"
+      },
       "Group": {
         "properties": {
           "id": {
@@ -1157,6 +1207,43 @@
           "results": {
             "items": {
               "$ref": "#/components/schemas/Tag"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "next",
+          "previous",
+          "results"
+        ],
+        "type": "object"
+      },
+      "PaginatedTaskList": {
+        "properties": {
+          "all": {
+            "description": "The IDs of all pages, in version 9 only",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "next": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "previous": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/Task"
             },
             "type": "array"
           }
@@ -1619,6 +1706,53 @@
         },
         "type": "object"
       },
+      "PostDocumentRequest": {
+        "properties": {
+          "archive_serial_number": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "correspondent": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "created": {
+            "format": "date",
+            "type": "string"
+          },
+          "custom_fields": {
+            "type": "string"
+          },
+          "document": {
+            "format": "binary",
+            "type": "string"
+          },
+          "document_type": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "from_webui": {
+            "type": "boolean"
+          },
+          "storage_path": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "tags": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "document"
+        ],
+        "type": "object"
+      },
       "Problem": {
         "additionalProperties": true,
         "description": "`detail` has the reason as a text. A wrong request has one key for each wrong field, with a list of texts.",
@@ -1908,6 +2042,190 @@
         ],
         "type": "object"
       },
+      "Task": {
+        "properties": {
+          "acknowledged": {
+            "description": "Whether a user has seen the result",
+            "type": "boolean"
+          },
+          "date_created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "date_done": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "date_started": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "duration_seconds": {
+            "description": "The time of the work",
+            "format": "double",
+            "nullable": true,
+            "type": "number"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "input_data": {
+            "additionalProperties": true,
+            "description": "What the task got. It is empty if the task is about a document that you\ncannot see.",
+            "type": "object"
+          },
+          "owner": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "related_document_ids": {
+            "description": "The new document, or the one that has the file already",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "result_data": {
+            "additionalProperties": true,
+            "description": "What came out. Null for a task without a result",
+            "nullable": true,
+            "type": "object"
+          },
+          "status": {
+            "description": "`pending`, `started`, `success`, `failure` or `revoked`",
+            "type": "string"
+          },
+          "status_display": {
+            "type": "string"
+          },
+          "task_id": {
+            "description": "The number that the client got after an upload",
+            "type": "string"
+          },
+          "task_type": {
+            "type": "string"
+          },
+          "task_type_display": {
+            "type": "string"
+          },
+          "trigger_source": {
+            "description": "What started the task",
+            "type": "string"
+          },
+          "trigger_source_display": {
+            "type": "string"
+          },
+          "wait_time_seconds": {
+            "description": "The time before the work",
+            "format": "double",
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "task_id",
+          "task_type",
+          "task_type_display",
+          "trigger_source",
+          "trigger_source_display",
+          "status",
+          "status_display",
+          "date_created",
+          "date_started",
+          "date_done",
+          "duration_seconds",
+          "wait_time_seconds",
+          "input_data",
+          "result_data",
+          "related_document_ids",
+          "acknowledged",
+          "owner"
+        ],
+        "type": "object"
+      },
+      "TaskOfVersion9": {
+        "description": "The form of version 9.",
+        "properties": {
+          "acknowledged": {
+            "type": "boolean"
+          },
+          "date_created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "date_done": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "duplicate_documents": {
+            "items": {
+              "$ref": "#/components/schemas/DuplicateOfTask"
+            },
+            "type": "array"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "owner": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "related_document": {
+            "description": "The new document, or the one that has the file already",
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "result": {
+            "description": "A sentence about the result",
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "description": "The status in capitals",
+            "type": "string"
+          },
+          "task_file_name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "task_id": {
+            "type": "string"
+          },
+          "task_name": {
+            "type": "string"
+          },
+          "type": {
+            "description": "`auto_task`, `scheduled_task` or `manual_task`",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "task_id",
+          "task_name",
+          "task_file_name",
+          "type",
+          "status",
+          "date_created",
+          "date_done",
+          "result",
+          "related_document",
+          "duplicate_documents",
+          "acknowledged",
+          "owner"
+        ],
+        "type": "object"
+      },
       "Token": {
         "properties": {
           "token": {
@@ -2104,324 +2422,6 @@
         },
         "required": [
           "username"
-        ],
-        "type": "object"
-      },
-      "AcknowledgeTasksRequest": {
-        "properties": {
-          "all": {
-            "type": "boolean"
-          },
-          "tasks": {
-            "items": {
-              "type": "integer"
-            },
-            "type": "array"
-          }
-        },
-        "type": "object"
-      },
-      "AcknowledgedTasks": {
-        "properties": {
-          "result": {
-            "description": "How many tasks it was",
-            "format": "uint64",
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "result"
-        ],
-        "type": "object"
-      },
-      "DuplicateOfTask": {
-        "properties": {
-          "deleted_at": {
-            "format": "date-time",
-            "nullable": true,
-            "type": "string"
-          },
-          "id": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "title": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "title",
-          "deleted_at"
-        ],
-        "type": "object"
-      },
-      "PaginatedTaskList": {
-        "properties": {
-          "all": {
-            "description": "The IDs of all pages, in version 9 only",
-            "items": {
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "count": {
-            "type": "integer"
-          },
-          "next": {
-            "format": "uri",
-            "nullable": true,
-            "type": "string"
-          },
-          "previous": {
-            "format": "uri",
-            "nullable": true,
-            "type": "string"
-          },
-          "results": {
-            "items": {
-              "$ref": "#/components/schemas/Task"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "count",
-          "next",
-          "previous",
-          "results"
-        ],
-        "type": "object"
-      },
-      "PostDocumentRequest": {
-        "properties": {
-          "archive_serial_number": {
-            "nullable": true,
-            "type": "integer"
-          },
-          "correspondent": {
-            "nullable": true,
-            "type": "integer"
-          },
-          "created": {
-            "format": "date",
-            "type": "string"
-          },
-          "custom_fields": {
-            "type": "string"
-          },
-          "document": {
-            "format": "binary",
-            "type": "string"
-          },
-          "document_type": {
-            "nullable": true,
-            "type": "integer"
-          },
-          "from_webui": {
-            "type": "boolean"
-          },
-          "storage_path": {
-            "nullable": true,
-            "type": "integer"
-          },
-          "tags": {
-            "items": {
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "title": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "document"
-        ],
-        "type": "object"
-      },
-      "Task": {
-        "properties": {
-          "acknowledged": {
-            "description": "Whether a user has seen the result",
-            "type": "boolean"
-          },
-          "date_created": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "date_done": {
-            "format": "date-time",
-            "nullable": true,
-            "type": "string"
-          },
-          "date_started": {
-            "format": "date-time",
-            "nullable": true,
-            "type": "string"
-          },
-          "duration_seconds": {
-            "description": "The time of the work",
-            "format": "double",
-            "nullable": true,
-            "type": "number"
-          },
-          "id": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "input_data": {
-            "additionalProperties": true,
-            "description": "What the task got. It is empty if the task is about a document that you\ncannot see.",
-            "type": "object"
-          },
-          "owner": {
-            "format": "int64",
-            "nullable": true,
-            "type": "integer"
-          },
-          "related_document_ids": {
-            "description": "The new document, or the one that has the file already",
-            "items": {
-              "format": "int64",
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "result_data": {
-            "additionalProperties": true,
-            "description": "What came out. Null for a task without a result",
-            "nullable": true,
-            "type": "object"
-          },
-          "status": {
-            "description": "`pending`, `started`, `success`, `failure` or `revoked`",
-            "type": "string"
-          },
-          "status_display": {
-            "type": "string"
-          },
-          "task_id": {
-            "description": "The number that the client got after an upload",
-            "type": "string"
-          },
-          "task_type": {
-            "type": "string"
-          },
-          "task_type_display": {
-            "type": "string"
-          },
-          "trigger_source": {
-            "description": "What started the task",
-            "type": "string"
-          },
-          "trigger_source_display": {
-            "type": "string"
-          },
-          "wait_time_seconds": {
-            "description": "The time before the work",
-            "format": "double",
-            "nullable": true,
-            "type": "number"
-          }
-        },
-        "required": [
-          "id",
-          "task_id",
-          "task_type",
-          "task_type_display",
-          "trigger_source",
-          "trigger_source_display",
-          "status",
-          "status_display",
-          "date_created",
-          "date_started",
-          "date_done",
-          "duration_seconds",
-          "wait_time_seconds",
-          "input_data",
-          "result_data",
-          "related_document_ids",
-          "acknowledged",
-          "owner"
-        ],
-        "type": "object"
-      },
-      "TaskOfVersion9": {
-        "description": "The form of version 9.",
-        "properties": {
-          "acknowledged": {
-            "type": "boolean"
-          },
-          "date_created": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "date_done": {
-            "format": "date-time",
-            "nullable": true,
-            "type": "string"
-          },
-          "duplicate_documents": {
-            "items": {
-              "$ref": "#/components/schemas/DuplicateOfTask"
-            },
-            "type": "array"
-          },
-          "id": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "owner": {
-            "format": "int64",
-            "nullable": true,
-            "type": "integer"
-          },
-          "related_document": {
-            "description": "The new document, or the one that has the file already",
-            "format": "int64",
-            "nullable": true,
-            "type": "integer"
-          },
-          "result": {
-            "description": "A sentence about the result",
-            "nullable": true,
-            "type": "string"
-          },
-          "status": {
-            "description": "The status in capitals",
-            "type": "string"
-          },
-          "task_file_name": {
-            "nullable": true,
-            "type": "string"
-          },
-          "task_id": {
-            "type": "string"
-          },
-          "task_name": {
-            "type": "string"
-          },
-          "type": {
-            "description": "`auto_task`, `scheduled_task` or `manual_task`",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "task_id",
-          "task_name",
-          "task_file_name",
-          "type",
-          "status",
-          "date_created",
-          "date_done",
-          "result",
-          "related_document",
-          "duplicate_documents",
-          "acknowledged",
-          "owner"
         ],
         "type": "object"
       }
@@ -4532,6 +4532,67 @@
         ]
       }
     },
+    "/api/documents/post_document/": {
+      "post": {
+        "operationId": "documents_post_document_create",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/PostDocumentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "documents"
+        ]
+      }
+    },
     "/api/documents/selection_data/": {
       "post": {
         "operationId": "documents_selection_data_selection_data",
@@ -6383,6 +6444,405 @@
         ]
       }
     },
+    "/api/tasks/": {
+      "get": {
+        "operationId": "tasks_list",
+        "parameters": [
+          {
+            "description": "A number from 1, or `last`",
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Objects on one page, 25 without it",
+            "in": "query",
+            "name": "page_size",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "One or more of date_created, date_done, status, task_type, duration_seconds, wait_time_seconds, with commas. A minus in front reverses the order.",
+            "in": "query",
+            "name": "ordering",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The number from an upload",
+            "in": "query",
+            "name": "task_id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Whether a user has seen the result",
+            "in": "query",
+            "name": "acknowledged",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "What the task does",
+            "in": "query",
+            "name": "task_type",
+            "schema": {
+              "items": {
+                "enum": [
+                  "apply_ai_suggestions",
+                  "build_share_link",
+                  "bulk_delete",
+                  "bulk_update",
+                  "check_workflows",
+                  "consume_file",
+                  "empty_trash",
+                  "index_optimize",
+                  "llm_index",
+                  "mail_fetch",
+                  "reprocess_document",
+                  "sanity_check",
+                  "train_classifier"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "What started the task",
+            "in": "query",
+            "name": "trigger_source",
+            "schema": {
+              "items": {
+                "enum": [
+                  "api_upload",
+                  "email_consume",
+                  "folder_consume",
+                  "manual",
+                  "scheduled",
+                  "system",
+                  "web_ui"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "The status",
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "items": {
+                "enum": [
+                  "failure",
+                  "pending",
+                  "revoked",
+                  "started",
+                  "success"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Whether the task has ended, with or without success",
+            "in": "query",
+            "name": "is_complete",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "The ID of a user",
+            "in": "query",
+            "name": "owner",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Added at this time or later",
+            "in": "query",
+            "name": "date_created_after",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Added at this time or earlier",
+            "in": "query",
+            "name": "date_created_before",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A part of the file name, or of the words for the kind and for the trigger",
+            "in": "query",
+            "name": "name",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A part of the message, or the ID of the document",
+            "in": "query",
+            "name": "result",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "What the task does, in version 9",
+            "in": "query",
+            "name": "task_name",
+            "schema": {
+              "items": {
+                "enum": [
+                  "apply_ai_suggestions",
+                  "build_share_link",
+                  "bulk_delete",
+                  "bulk_update",
+                  "check_sanity",
+                  "check_workflows",
+                  "consume_file",
+                  "empty_trash",
+                  "index_optimize",
+                  "llmindex_update",
+                  "mail_fetch",
+                  "reprocess_document",
+                  "train_classifier"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "What started the task, in version 9",
+            "in": "query",
+            "name": "type",
+            "schema": {
+              "items": {
+                "enum": [
+                  "auto_task",
+                  "manual_task",
+                  "scheduled_task"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PaginatedTaskList"
+                    },
+                    {
+                      "items": {
+                        "$ref": "#/components/schemas/TaskOfVersion9"
+                      },
+                      "type": "array"
+                    }
+                  ],
+                  "description": "Version 10 has pages, and version 9 a simple list."
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
+    "/api/tasks/acknowledge/": {
+      "post": {
+        "operationId": "tasks_acknowledge_acknowledge",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcknowledgeTasksRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/AcknowledgeTasksRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/AcknowledgeTasksRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcknowledgedTasks"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
+    "/api/tasks/{id}/": {
+      "get": {
+        "operationId": "tasks_retrieve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Task"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TaskOfVersion9"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
     "/api/token/": {
       "post": {
         "operationId": "token_create",
@@ -7060,466 +7520,6 @@
         ],
         "tags": [
           "users"
-        ]
-      }
-    },
-    "/api/documents/post_document/": {
-      "post": {
-        "operationId": "documents_post_document_create",
-        "parameters": [],
-        "requestBody": {
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "$ref": "#/components/schemas/PostDocumentRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "Success"
-          },
-          "4XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "The request has no success"
-          },
-          "5XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "The request has no success"
-          }
-        },
-        "security": [
-          {
-            "basicAuth": []
-          },
-          {
-            "tokenAuth": []
-          },
-          {
-            "cookieAuth": []
-          }
-        ],
-        "tags": [
-          "documents"
-        ]
-      }
-    },
-    "/api/tasks/": {
-      "get": {
-        "operationId": "tasks_list",
-        "parameters": [
-          {
-            "description": "A number from 1, or `last`",
-            "in": "query",
-            "name": "page",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "Objects on one page, 25 without it",
-            "in": "query",
-            "name": "page_size",
-            "schema": {
-              "type": "integer"
-            }
-          },
-          {
-            "description": "One or more of date_created, date_done, status, task_type, duration_seconds, wait_time_seconds, with commas. A minus in front reverses the order.",
-            "in": "query",
-            "name": "ordering",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "The number from an upload",
-            "in": "query",
-            "name": "task_id",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "Whether a user has seen the result",
-            "in": "query",
-            "name": "acknowledged",
-            "schema": {
-              "type": "boolean"
-            }
-          },
-          {
-            "description": "What the task does",
-            "in": "query",
-            "name": "task_type",
-            "schema": {
-              "items": {
-                "enum": [
-                  "apply_ai_suggestions",
-                  "build_share_link",
-                  "bulk_delete",
-                  "bulk_update",
-                  "check_workflows",
-                  "consume_file",
-                  "empty_trash",
-                  "index_optimize",
-                  "llm_index",
-                  "mail_fetch",
-                  "reprocess_document",
-                  "sanity_check",
-                  "train_classifier"
-                ],
-                "type": "string"
-              },
-              "type": "array"
-            }
-          },
-          {
-            "description": "What started the task",
-            "in": "query",
-            "name": "trigger_source",
-            "schema": {
-              "items": {
-                "enum": [
-                  "api_upload",
-                  "email_consume",
-                  "folder_consume",
-                  "manual",
-                  "scheduled",
-                  "system",
-                  "web_ui"
-                ],
-                "type": "string"
-              },
-              "type": "array"
-            }
-          },
-          {
-            "description": "The status",
-            "in": "query",
-            "name": "status",
-            "schema": {
-              "items": {
-                "enum": [
-                  "failure",
-                  "pending",
-                  "revoked",
-                  "started",
-                  "success"
-                ],
-                "type": "string"
-              },
-              "type": "array"
-            }
-          },
-          {
-            "description": "Whether the task has ended, with or without success",
-            "in": "query",
-            "name": "is_complete",
-            "schema": {
-              "type": "boolean"
-            }
-          },
-          {
-            "description": "The ID of a user",
-            "in": "query",
-            "name": "owner",
-            "schema": {
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Added at this time or later",
-            "in": "query",
-            "name": "date_created_after",
-            "schema": {
-              "format": "date-time",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Added at this time or earlier",
-            "in": "query",
-            "name": "date_created_before",
-            "schema": {
-              "format": "date-time",
-              "type": "string"
-            }
-          },
-          {
-            "description": "A part of the file name, or of the words for the kind and for the trigger",
-            "in": "query",
-            "name": "name",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "A part of the message, or the ID of the document",
-            "in": "query",
-            "name": "result",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "What the task does, in version 9",
-            "in": "query",
-            "name": "task_name",
-            "schema": {
-              "items": {
-                "enum": [
-                  "apply_ai_suggestions",
-                  "build_share_link",
-                  "bulk_delete",
-                  "bulk_update",
-                  "check_sanity",
-                  "check_workflows",
-                  "consume_file",
-                  "empty_trash",
-                  "index_optimize",
-                  "llmindex_update",
-                  "mail_fetch",
-                  "reprocess_document",
-                  "train_classifier"
-                ],
-                "type": "string"
-              },
-              "type": "array"
-            }
-          },
-          {
-            "description": "What started the task, in version 9",
-            "in": "query",
-            "name": "type",
-            "schema": {
-              "items": {
-                "enum": [
-                  "auto_task",
-                  "manual_task",
-                  "scheduled_task"
-                ],
-                "type": "string"
-              },
-              "type": "array"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/PaginatedTaskList"
-                    },
-                    {
-                      "items": {
-                        "$ref": "#/components/schemas/TaskOfVersion9"
-                      },
-                      "type": "array"
-                    }
-                  ],
-                  "description": "Version 10 has pages, and version 9 a simple list."
-                }
-              }
-            },
-            "description": "Success"
-          },
-          "4XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "The request has no success"
-          },
-          "5XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "The request has no success"
-          }
-        },
-        "security": [
-          {
-            "basicAuth": []
-          },
-          {
-            "tokenAuth": []
-          },
-          {
-            "cookieAuth": []
-          }
-        ],
-        "tags": [
-          "tasks"
-        ]
-      }
-    },
-    "/api/tasks/acknowledge/": {
-      "post": {
-        "operationId": "tasks_acknowledge_acknowledge",
-        "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AcknowledgeTasksRequest"
-              }
-            },
-            "application/x-www-form-urlencoded": {
-              "schema": {
-                "$ref": "#/components/schemas/AcknowledgeTasksRequest"
-              }
-            },
-            "multipart/form-data": {
-              "schema": {
-                "$ref": "#/components/schemas/AcknowledgeTasksRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AcknowledgedTasks"
-                }
-              }
-            },
-            "description": "Success"
-          },
-          "4XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "The request has no success"
-          },
-          "5XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "The request has no success"
-          }
-        },
-        "security": [
-          {
-            "basicAuth": []
-          },
-          {
-            "tokenAuth": []
-          },
-          {
-            "cookieAuth": []
-          }
-        ],
-        "tags": [
-          "tasks"
-        ]
-      }
-    },
-    "/api/tasks/{id}/": {
-      "get": {
-        "operationId": "tasks_retrieve",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/Task"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TaskOfVersion9"
-                    }
-                  ]
-                }
-              }
-            },
-            "description": "Success"
-          },
-          "4XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "The request has no success"
-          },
-          "5XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "The request has no success"
-          }
-        },
-        "security": [
-          {
-            "basicAuth": []
-          },
-          {
-            "tokenAuth": []
-          },
-          {
-            "cookieAuth": []
-          }
-        ],
-        "tags": [
-          "tasks"
         ]
       }
     }

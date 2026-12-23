@@ -81,6 +81,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/documents/post_document/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["documents_post_document_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/documents/selection_data/": {
         parameters: {
             query?: never;
@@ -241,6 +257,54 @@ export interface paths {
         patch: operations["tags_partial_update"];
         trace?: never;
     };
+    "/api/tasks/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["tasks_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/acknowledge/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["tasks_acknowledge_acknowledge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["tasks_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/token/": {
         parameters: {
             query?: never;
@@ -305,74 +369,21 @@ export interface paths {
         patch: operations["users_partial_update"];
         trace?: never;
     };
-    "/api/documents/post_document/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["documents_post_document_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/tasks/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["tasks_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/tasks/acknowledge/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["tasks_acknowledge_acknowledge"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/tasks/{id}/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["tasks_retrieve"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AcknowledgeTasksRequest: {
+            all?: boolean;
+            tasks?: number[];
+        };
+        AcknowledgedTasks: {
+            /**
+             * Format: uint64
+             * @description How many tasks it was
+             */
+            result: number;
+        };
         Correspondent: {
             /**
              * Format: int64
@@ -667,6 +678,13 @@ export interface components {
             id: number;
             title: string;
         };
+        DuplicateOfTask: {
+            /** Format: date-time */
+            deleted_at: string | null;
+            /** Format: int64 */
+            id: number;
+            title: string;
+        };
         Group: {
             /** Format: int64 */
             id: number;
@@ -743,6 +761,16 @@ export interface components {
             /** Format: uri */
             previous: string | null;
             results: components["schemas"]["Tag"][];
+        };
+        PaginatedTaskList: {
+            /** @description The IDs of all pages, in version 9 only */
+            all?: number[];
+            count: number;
+            /** Format: uri */
+            next: string | null;
+            /** Format: uri */
+            previous: string | null;
+            results: components["schemas"]["Task"][];
         };
         PaginatedUserList: {
             /** @description The IDs of all pages, in version 9 only */
@@ -885,6 +913,20 @@ export interface components {
             user_permissions?: string[];
             username?: string;
         };
+        PostDocumentRequest: {
+            archive_serial_number?: number | null;
+            correspondent?: number | null;
+            /** Format: date */
+            created?: string;
+            custom_fields?: string;
+            /** Format: binary */
+            document: string;
+            document_type?: number | null;
+            from_webui?: boolean;
+            storage_path?: number | null;
+            tags?: number[];
+            title?: string;
+        };
         /** @description `detail` has the reason as a text. A wrong request has one key for each wrong field, with a list of texts. */
         Problem: {
             [key: string]: unknown;
@@ -978,109 +1020,6 @@ export interface components {
                 };
             };
         };
-        Token: {
-            token: string;
-        };
-        TokenRequest: {
-            code?: string;
-            password: string;
-            username: string;
-        };
-        UiSettings: {
-            /** @description Codes such as `view_document`, with the ones of the groups */
-            permissions: string[];
-            /** @description The preferences of the user, and the values of the server */
-            settings: {
-                [key: string]: unknown;
-            };
-            user: components["schemas"]["Myself"];
-        };
-        UiSettingsRequest: {
-            settings: {
-                [key: string]: unknown;
-            };
-        };
-        User: {
-            /** Format: date-time */
-            date_joined: string;
-            email: string;
-            first_name: string;
-            /** @description IDs of groups */
-            groups: number[];
-            /** Format: int64 */
-            id: number;
-            /**
-             * @description Codes such as `documents.view_document` from the groups. A superuser has
-             *     all of them.
-             */
-            inherited_permissions: string[];
-            is_active: boolean;
-            is_mfa_enabled: boolean;
-            is_staff: boolean;
-            is_superuser: boolean;
-            last_name: string;
-            /** @description Always the same text. A client can send it back without an effect. */
-            password: string;
-            /** @description Codes such as `view_document`, without the ones of the groups */
-            user_permissions: string[];
-            username: string;
-        };
-        UserRequest: {
-            /** Format: date-time */
-            date_joined?: string;
-            email?: string;
-            first_name?: string;
-            groups?: number[];
-            is_active?: boolean;
-            is_staff?: boolean;
-            is_superuser?: boolean;
-            last_name?: string;
-            password?: string;
-            user_permissions?: string[];
-            username: string;
-        };
-        AcknowledgeTasksRequest: {
-            all?: boolean;
-            tasks?: number[];
-        };
-        AcknowledgedTasks: {
-            /**
-             * Format: uint64
-             * @description How many tasks it was
-             */
-            result: number;
-        };
-        DuplicateOfTask: {
-            /** Format: date-time */
-            deleted_at: string | null;
-            /** Format: int64 */
-            id: number;
-            title: string;
-        };
-        PaginatedTaskList: {
-            /** @description The IDs of all pages, in version 9 only */
-            all?: number[];
-            count: number;
-            /** Format: uri */
-            next: string | null;
-            /** Format: uri */
-            previous: string | null;
-            results: components["schemas"]["Task"][];
-        };
-        PostDocumentRequest: {
-            archive_serial_number?: number | null;
-            correspondent?: number | null;
-            /** Format: date */
-            created?: string;
-            custom_fields?: string;
-            /** Format: binary */
-            document: string;
-            document_type?: number | null;
-            from_webui?: boolean;
-            storage_path?: number | null;
-            tags?: number[];
-            title?: string;
-        };
         Task: {
             /** @description Whether a user has seen the result */
             acknowledged: boolean;
@@ -1154,6 +1093,67 @@ export interface components {
             task_name: string;
             /** @description `auto_task`, `scheduled_task` or `manual_task` */
             type: string;
+        };
+        Token: {
+            token: string;
+        };
+        TokenRequest: {
+            code?: string;
+            password: string;
+            username: string;
+        };
+        UiSettings: {
+            /** @description Codes such as `view_document`, with the ones of the groups */
+            permissions: string[];
+            /** @description The preferences of the user, and the values of the server */
+            settings: {
+                [key: string]: unknown;
+            };
+            user: components["schemas"]["Myself"];
+        };
+        UiSettingsRequest: {
+            settings: {
+                [key: string]: unknown;
+            };
+        };
+        User: {
+            /** Format: date-time */
+            date_joined: string;
+            email: string;
+            first_name: string;
+            /** @description IDs of groups */
+            groups: number[];
+            /** Format: int64 */
+            id: number;
+            /**
+             * @description Codes such as `documents.view_document` from the groups. A superuser has
+             *     all of them.
+             */
+            inherited_permissions: string[];
+            is_active: boolean;
+            is_mfa_enabled: boolean;
+            is_staff: boolean;
+            is_superuser: boolean;
+            last_name: string;
+            /** @description Always the same text. A client can send it back without an effect. */
+            password: string;
+            /** @description Codes such as `view_document`, without the ones of the groups */
+            user_permissions: string[];
+            username: string;
+        };
+        UserRequest: {
+            /** Format: date-time */
+            date_joined?: string;
+            email?: string;
+            first_name?: string;
+            groups?: number[];
+            is_active?: boolean;
+            is_staff?: boolean;
+            is_superuser?: boolean;
+            last_name?: string;
+            password?: string;
+            user_permissions?: string[];
+            username: string;
         };
     };
     responses: never;
@@ -1981,6 +1981,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginatedDocumentList"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    documents_post_document_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": components["schemas"]["PostDocumentRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
                 };
             };
             /** @description The request has no success */
@@ -3030,6 +3072,161 @@ export interface operations {
             };
         };
     };
+    tasks_list: {
+        parameters: {
+            query?: {
+                /** @description A number from 1, or `last` */
+                page?: string;
+                /** @description Objects on one page, 25 without it */
+                page_size?: number;
+                /** @description One or more of date_created, date_done, status, task_type, duration_seconds, wait_time_seconds, with commas. A minus in front reverses the order. */
+                ordering?: string;
+                /** @description The number from an upload */
+                task_id?: string;
+                /** @description Whether a user has seen the result */
+                acknowledged?: boolean;
+                /** @description What the task does */
+                task_type?: ("apply_ai_suggestions" | "build_share_link" | "bulk_delete" | "bulk_update" | "check_workflows" | "consume_file" | "empty_trash" | "index_optimize" | "llm_index" | "mail_fetch" | "reprocess_document" | "sanity_check" | "train_classifier")[];
+                /** @description What started the task */
+                trigger_source?: ("api_upload" | "email_consume" | "folder_consume" | "manual" | "scheduled" | "system" | "web_ui")[];
+                /** @description The status */
+                status?: ("failure" | "pending" | "revoked" | "started" | "success")[];
+                /** @description Whether the task has ended, with or without success */
+                is_complete?: boolean;
+                /** @description The ID of a user */
+                owner?: number;
+                /** @description Added at this time or later */
+                date_created_after?: string;
+                /** @description Added at this time or earlier */
+                date_created_before?: string;
+                /** @description A part of the file name, or of the words for the kind and for the trigger */
+                name?: string;
+                /** @description A part of the message, or the ID of the document */
+                result?: string;
+                /** @description What the task does, in version 9 */
+                task_name?: ("apply_ai_suggestions" | "build_share_link" | "bulk_delete" | "bulk_update" | "check_sanity" | "check_workflows" | "consume_file" | "empty_trash" | "index_optimize" | "llmindex_update" | "mail_fetch" | "reprocess_document" | "train_classifier")[];
+                /** @description What started the task, in version 9 */
+                type?: ("auto_task" | "manual_task" | "scheduled_task")[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedTaskList"] | components["schemas"]["TaskOfVersion9"][];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    tasks_acknowledge_acknowledge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AcknowledgeTasksRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["AcknowledgeTasksRequest"];
+                "multipart/form-data": components["schemas"]["AcknowledgeTasksRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcknowledgedTasks"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    tasks_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"] | components["schemas"]["TaskOfVersion9"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     token_create: {
         parameters: {
             query?: never;
@@ -3407,203 +3604,6 @@ export interface operations {
                     "application/json": components["schemas"]["User"] | {
                         id: number;
                     };
-                };
-            };
-            /** @description The request has no success */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description The request has no success */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    documents_post_document_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "multipart/form-data": components["schemas"]["PostDocumentRequest"];
-            };
-        };
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": string;
-                };
-            };
-            /** @description The request has no success */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description The request has no success */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    tasks_list: {
-        parameters: {
-            query?: {
-                /** @description A number from 1, or `last` */
-                page?: string;
-                /** @description Objects on one page, 25 without it */
-                page_size?: number;
-                /** @description One or more of date_created, date_done, status, task_type, duration_seconds, wait_time_seconds, with commas. A minus in front reverses the order. */
-                ordering?: string;
-                /** @description The number from an upload */
-                task_id?: string;
-                /** @description Whether a user has seen the result */
-                acknowledged?: boolean;
-                /** @description What the task does */
-                task_type?: ("apply_ai_suggestions" | "build_share_link" | "bulk_delete" | "bulk_update" | "check_workflows" | "consume_file" | "empty_trash" | "index_optimize" | "llm_index" | "mail_fetch" | "reprocess_document" | "sanity_check" | "train_classifier")[];
-                /** @description What started the task */
-                trigger_source?: ("api_upload" | "email_consume" | "folder_consume" | "manual" | "scheduled" | "system" | "web_ui")[];
-                /** @description The status */
-                status?: ("failure" | "pending" | "revoked" | "started" | "success")[];
-                /** @description Whether the task has ended, with or without success */
-                is_complete?: boolean;
-                /** @description The ID of a user */
-                owner?: number;
-                /** @description Added at this time or later */
-                date_created_after?: string;
-                /** @description Added at this time or earlier */
-                date_created_before?: string;
-                /** @description A part of the file name, or of the words for the kind and for the trigger */
-                name?: string;
-                /** @description A part of the message, or the ID of the document */
-                result?: string;
-                /** @description What the task does, in version 9 */
-                task_name?: ("apply_ai_suggestions" | "build_share_link" | "bulk_delete" | "bulk_update" | "check_sanity" | "check_workflows" | "consume_file" | "empty_trash" | "index_optimize" | "llmindex_update" | "mail_fetch" | "reprocess_document" | "train_classifier")[];
-                /** @description What started the task, in version 9 */
-                type?: ("auto_task" | "manual_task" | "scheduled_task")[];
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PaginatedTaskList"] | components["schemas"]["TaskOfVersion9"][];
-                };
-            };
-            /** @description The request has no success */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description The request has no success */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    tasks_acknowledge_acknowledge: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["AcknowledgeTasksRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["AcknowledgeTasksRequest"];
-                "multipart/form-data": components["schemas"]["AcknowledgeTasksRequest"];
-            };
-        };
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AcknowledgedTasks"];
-                };
-            };
-            /** @description The request has no success */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description The request has no success */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    tasks_retrieve: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Task"] | components["schemas"]["TaskOfVersion9"];
                 };
             };
             /** @description The request has no success */
