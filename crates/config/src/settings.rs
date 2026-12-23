@@ -9,7 +9,7 @@ use url::Url;
 
 use crate::database;
 use crate::sources::Values;
-use crate::value::{ExistingFile, Port};
+use crate::value::{CookiePrefix, ExistingFile, Port};
 use crate::{
     ArchiveFileGeneration, BasePath, ColorConversion, HttpsHeader, INSTALLATION, OcrMode,
     OutputType, Problems, Rate, Schedule, SecretKey,
@@ -239,7 +239,10 @@ impl Proxy {
                 .get("PAPERLESS_FORCE_SCRIPT_NAME")
                 .unwrap_or_default(),
             static_url: values.get_filled("PAPERLESS_STATIC_URL"),
-            cookie_prefix: values.get("PAPERLESS_COOKIE_PREFIX").unwrap_or_default(),
+            cookie_prefix: values
+                .get("PAPERLESS_COOKIE_PREFIX")
+                .map(|CookiePrefix(prefix)| prefix)
+                .unwrap_or_default(),
             cookie_secure: values.get("PAPERLESS_COOKIE_SECURE").unwrap_or(false),
         }
     }

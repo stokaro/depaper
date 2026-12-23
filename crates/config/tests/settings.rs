@@ -290,6 +290,7 @@ fn a_wrong_value_names_the_variable() {
         ("PAPERLESS_BIND_ADDR", "localhost"),
         ("PAPERLESS_CLASSIFIER_MATCH_THRESHOLD", "nan"),
         ("PAPERLESS_CONSUMER_IGNORE_DIRS", "[1]"),
+        ("PAPERLESS_COOKIE_PREFIX", "a;b"),
         ("PAPERLESS_DBENGINE", "oracle"),
         ("PAPERLESS_EMAIL_CERTIFICATE_LOCATION", "/nonexistent"),
         ("PAPERLESS_FORCE_SCRIPT_NAME", "https://docs.example.com/a"),

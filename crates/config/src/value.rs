@@ -201,6 +201,20 @@ impl Value for BasePath {
     }
 }
 
+/// The beginning of the names of all cookies.
+pub(crate) struct CookiePrefix(pub String);
+
+impl Value for CookiePrefix {
+    fn parse(text: &str) -> Result<Self, Refusal> {
+        let text = text.trim();
+        let is_name = |one: char| one.is_ascii_alphanumeric() || "-_.".contains(one);
+        match text.chars().all(is_name) {
+            true => Ok(Self(text.into())),
+            false => Refusal::expected("letters, digits and the characters - _ ."),
+        }
+    }
+}
+
 /// A text that is a JSON object.
 #[derive(Debug)]
 pub(crate) struct JsonObject;
