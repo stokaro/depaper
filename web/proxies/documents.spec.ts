@@ -91,7 +91,7 @@ test('a damaged file names its reason and the place of the kept file, also on a 
   await choose(page, [damaged]);
   await expect(panel(page).getByRole('status')).toHaveText(finished(1, 0), { timeout: 60_000 });
   const entry = panel(page).getByRole('listitem');
-  await expect(entry).toContainText('/data/depaper-imports/');
+  await expect(entry).toContainText('Depaper keeps the file as depaper-imports/');
   // Nothing is cut off, and the page does not scroll to the side.
   const widths = await entry.evaluate((element) => [element.scrollWidth, element.clientWidth]);
   expect(widths[0]).toBeLessThanOrEqual(widths[1] ?? 0);
