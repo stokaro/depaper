@@ -142,6 +142,7 @@ export interface Messages {
   'upload-too-large': undefined;
   'upload-forbidden': undefined;
   'upload-lost': undefined;
+  'upload-incomplete': undefined;
   'upload-unreadable': undefined;
   'upload-broken': undefined;
   'upload-failed-notice': { name: string | number };

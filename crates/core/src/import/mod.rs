@@ -546,9 +546,13 @@ impl Content {
 }
 
 impl Received {
+    /// The bytes that have arrived.
+    pub fn size(&self) -> u64 {
+        self.content.as_ref().map_or(0, Content::size) + self.buffer.len() as u64
+    }
+
     pub async fn write(&mut self, data: &[u8]) -> Result<(), Error> {
-        let written = self.content.as_ref().map_or(0, Content::size);
-        let size = written + (self.buffer.len() + data.len()) as u64;
+        let size = self.size() + data.len() as u64;
         if let Some(limit) = self.imports.0.settings.largest_upload
             && size > limit
         {

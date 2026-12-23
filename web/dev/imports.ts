@@ -49,6 +49,13 @@ export function createImports() {
       if (isRefused(file.name)) {
         return Response.json({ document: ['This type of file cannot be imported.'] }, { status: 400 });
       }
+      const size = form.get('file_size');
+      if (size !== null && size !== String(file.size)) {
+        return Response.json({ file_size: ['The file has another size.'] }, { status: 400 });
+      }
+      if (file.size === 0) {
+        return Response.json({ document: ['The file is empty.'] }, { status: 400 });
+      }
       const hash = createHash('sha256')
         .update(Buffer.from(await file.arrayBuffer()))
         .digest('hex');

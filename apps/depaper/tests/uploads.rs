@@ -307,6 +307,40 @@ on_every_system! {
         upload_with_key(&carl, "a", &[file("letter.txt", &large)]).await.refused(413);
     }
 
+    /// A browser can lose the bytes of a file and send the rest of the form.
+    async fn a_file_that_is_not_complete_is_refused_before_its_key(database: TestDatabase) {
+        let server = Server::new(database).await;
+        let ada = server.user("ada", &["add_document"]).await;
+        let size = TEXT.len().to_string();
+        let whole = [file("letter.txt", TEXT), text("file_size", &size)];
+        let with_size = |content| [text("file_size", &size), file("letter.txt", content)];
+        let longer = [TEXT, b"."].concat();
+        let wrong = [b"", &TEXT[..9], &longer];
+
+        for content in wrong {
+            let answer = upload_with_key(&ada, "a", &with_size(content)).await;
+            let problem = format!("The file has {} bytes and not {size}.", content.len());
+            answer.wrong(&["file_size"]);
+            assert_eq!(answer.json["file_size"], json!([problem]));
+        }
+        assert!(tasks(&server).await.is_empty());
+        assert!(server.waiting_files().is_empty());
+
+        let first = upload_with_key(&ada, "a", &whole).await.ok().clone();
+        for content in wrong {
+            upload_with_key(&ada, "a", &with_size(content)).await.wrong(&["file_size"]);
+        }
+        assert_eq!(*upload_with_key(&ada, "a", &whole).await.ok(), first);
+        assert_eq!(server.waiting_files(), [TEXT]);
+
+        upload(&ada, &whole).await.ok();
+        for size in ["-1", "many", "1.5"] {
+            let parts = [file("letter.txt", TEXT), text("file_size", size)];
+            upload(&ada, &parts).await.wrong(&["file_size"]);
+        }
+        assert_eq!(tasks(&server).await.len(), 2);
+    }
+
     async fn a_wrong_key_has_a_clear_answer(database: TestDatabase) {
         let server = Server::new(database).await;
         let ada = server.user("ada", &["add_document"]).await;

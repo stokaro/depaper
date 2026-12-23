@@ -11,6 +11,8 @@ export type Reason =
   | 'too-large'
   | 'forbidden'
   | 'lost'
+  /** The browser has sent less than the file, or more. */
+  | 'incomplete'
   /** The server had too much to do. */
   | 'busy'
   | 'unreadable'
@@ -56,9 +58,14 @@ export async function outcomeOf(task: Task, readDocument: ReadDocument): Promise
   };
 }
 
+/** Whether the server got another number of bytes than the file has. It has forgotten them. */
+export const isIncomplete = (error: unknown): boolean =>
+  error instanceof RequestError && 'file_size' in error.reasons;
+
 /** Why a file did not get to the server. */
 export function refusalOf(error: unknown): Outcome {
   if (!(error instanceof RequestError)) return { kind: 'refused', reason: 'broken' };
+  if (isIncomplete(error)) return { kind: 'refused', reason: 'incomplete' };
   if (error.status === 413) return { kind: 'refused', reason: 'too-large' };
   if (error.kind === 'forbidden') return { kind: 'refused', reason: 'forbidden' };
   if (error.kind === 'busy' && error.status === 503) return { kind: 'refused', reason: 'busy' };

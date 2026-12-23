@@ -12,6 +12,9 @@ import { taskFrom } from './task.ts';
 const send: UploadServer['send'] = (file, key, onSent) =>
   new Promise((accept, refuse) => {
     const form = new FormData();
+    // The server refuses a file with another size, so a browser cannot lose a part of it without a word.
+    form.append('file_size', String(file.size));
+    // Without the name, Chromium and Firefox send the path of a file in a folder.
     form.append('document', file, file.name);
     form.append('from_webui', 'true');
     const request = new XMLHttpRequest();
@@ -42,6 +45,9 @@ const send: UploadServer['send'] = (file, key, onSent) =>
       report();
       accept(String(answer));
     };
+    // The form has its own copy of the file. This line keeps the copy until the end. Without it, WebKit can
+    // remove the copy while a tool holds the request back, and then it sends 0 bytes.
+    request.onloadend = () => form.delete('document');
     request.send(form);
   });
 
