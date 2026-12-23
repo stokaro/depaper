@@ -40,79 +40,95 @@ impl Access {
     }
 }
 
-/// Where the objects of a kind are.
+/// Which actors with the global permission may use a single object. Each kind
+/// names one.
+#[derive(Clone, Copy)]
+pub(crate) enum Rule {
+    /// The owner, everybody who has a grant, and all actors if the object has
+    /// no owner. The text is the name of the kind in the tables of grants.
+    Owner(&'static str),
+    /// Whoever may see the document of the object can see the object. Whoever
+    /// may change the document can change and delete the object.
+    Document,
+    /// All actors.
+    Everybody,
+    /// Nobody, because the kind has a rule of its own that no code knows yet.
+    /// Write it in this file before you use the kind. An `Object` of this kind
+    /// does not compile.
+    Unwritten,
+}
+
+/// Where the objects of a kind are, and who may use them.
 pub(crate) struct Place {
     pub table: &'static str,
-    /// The name of the kind in the tables of grants. Without it, the objects
-    /// have no owner, and only the global permissions count.
-    pub grants: Option<&'static str>,
-    /// Whether the names of the objects of one owner are different.
-    pub unique_names: bool,
+    pub rule: Rule,
+}
+
+impl Place {
+    /// The name of the kind in the tables of grants, if its objects have an
+    /// owner.
+    pub fn grants(&self) -> Option<&'static str> {
+        match self.rule {
+            Rule::Owner(name) => Some(name),
+            _ => None,
+        }
+    }
 }
 
 impl Kind {
-    /// Every kind whose objects have an owner.
-    pub(crate) const WITH_OWNER: [Self; 11] = [
-        Self::Correspondent,
-        Self::Document,
-        Self::DocumentType,
-        Self::MailAccount,
-        Self::MailRule,
-        Self::OcrTemplate,
-        Self::SavedView,
-        Self::ShareLink,
-        Self::ShareLinkBundle,
-        Self::StoragePath,
-        Self::Tag,
-    ];
-
-    pub(crate) fn place(self) -> Place {
-        let (table, grants, unique_names) = match self {
-            Self::Correspondent => ("depaper_correspondents", Some("correspondent"), true),
-            Self::Document => ("depaper_documents", Some("document"), false),
-            Self::DocumentType => ("depaper_document_types", Some("document_type"), true),
-            Self::MailAccount => ("depaper_mail_accounts", Some("mail_account"), false),
-            Self::MailRule => ("depaper_mail_rules", Some("mail_rule"), true),
-            Self::OcrTemplate => ("depaper_ocr_templates", Some("ocr_template"), true),
-            Self::SavedView => ("depaper_saved_views", Some("saved_view"), true),
-            Self::ShareLink => ("depaper_share_links", Some("share_link"), false),
-            Self::ShareLinkBundle => {
-                let kind = Some("share_link_bundle");
-                ("depaper_share_link_bundles", kind, false)
-            }
-            Self::StoragePath => ("depaper_storage_paths", Some("storage_path"), true),
-            Self::Tag => ("depaper_tags", Some("tag"), true),
-            Self::Configuration => ("depaper_configuration", None, false),
-            Self::CustomField => ("depaper_custom_fields", None, false),
-            Self::Group => ("depaper_groups", None, false),
-            Self::HistoryEntry => ("depaper_history_entries", None, false),
-            Self::Note => ("depaper_notes", None, false),
-            Self::ProcessedMail => ("depaper_processed_mails", None, false),
-            Self::Task => ("depaper_tasks", None, false),
-            Self::UiSettings => ("depaper_user_preferences", None, false),
-            Self::User => ("depaper_users", None, false),
-            Self::Workflow => ("depaper_workflows", None, false),
-            Self::WorkflowAction => ("depaper_workflow_actions", None, false),
-            Self::WorkflowTrigger => ("depaper_workflow_triggers", None, false),
+    pub(crate) const fn place(self) -> Place {
+        use Rule::{Document, Everybody, Owner, Unwritten};
+        let (table, rule) = match self {
+            Self::Correspondent => ("depaper_correspondents", Owner("correspondent")),
+            Self::Document => ("depaper_documents", Owner("document")),
+            Self::DocumentType => ("depaper_document_types", Owner("document_type")),
+            Self::MailAccount => ("depaper_mail_accounts", Owner("mail_account")),
+            Self::MailRule => ("depaper_mail_rules", Owner("mail_rule")),
+            Self::OcrTemplate => ("depaper_ocr_templates", Owner("ocr_template")),
+            Self::SavedView => ("depaper_saved_views", Owner("saved_view")),
+            Self::ShareLink => ("depaper_share_links", Owner("share_link")),
+            Self::ShareLinkBundle => ("depaper_share_link_bundles", Owner("share_link_bundle")),
+            Self::StoragePath => ("depaper_storage_paths", Owner("storage_path")),
+            Self::Tag => ("depaper_tags", Owner("tag")),
+            Self::Note => ("depaper_notes", Document),
+            Self::Configuration => ("depaper_configuration", Everybody),
+            Self::CustomField => ("depaper_custom_fields", Everybody),
+            Self::Group => ("depaper_groups", Everybody),
+            Self::User => ("depaper_users", Everybody),
+            Self::Workflow => ("depaper_workflows", Everybody),
+            Self::WorkflowAction => ("depaper_workflow_actions", Everybody),
+            Self::WorkflowTrigger => ("depaper_workflow_triggers", Everybody),
+            // Only the owner of the document and superusers, see #89.
+            Self::HistoryEntry => ("depaper_history_entries", Unwritten),
+            // The owner of the rule, see #124.
+            Self::ProcessedMail => ("depaper_processed_mails", Unwritten),
+            // Staff can see the tasks of all users, see #110.
+            Self::Task => ("depaper_tasks", Unwritten),
+            // Each user has one row, see #29.
+            Self::UiSettings => ("depaper_user_preferences", Unwritten),
         };
-        Place {
-            table,
-            grants,
-            unique_names,
-        }
+        Place { table, rule }
+    }
+
+    /// Whether somebody has written the rule for single objects of this kind.
+    pub(crate) const fn has_rule(self) -> bool {
+        !matches!(self.place().rule, Rule::Unwritten)
     }
 
     /// The kind in a message, for example `document type`.
     pub(crate) fn in_words(self) -> String {
-        match self.place().grants {
-            Some(name) => name.replace('_', " "),
-            None => self.code().into(),
-        }
+        let table = self.place().table.trim_start_matches("depaper_");
+        table.trim_end_matches('s').replace('_', " ")
+    }
+
+    /// Every kind whose objects have an owner.
+    pub(crate) fn with_owner() -> impl Iterator<Item = Self> {
+        Self::ALL.iter().copied().filter(|kind| kind.has_owner())
     }
 
     /// Whether the objects of this kind have an owner and can be shared.
     pub fn has_owner(self) -> bool {
-        self.place().grants.is_some()
+        self.place().grants().is_some()
     }
 
     /// Rows without this condition do not exist for anybody.
@@ -163,7 +179,7 @@ fn granted(access: Access, kind: Kind, table: &'static str, holder: Expr) -> Opt
     let grants = Query::select()
         .expr(Expr::val(1))
         .from(Alias::new(table))
-        .and_where(column(table, "object_kind").eq(kind.place().grants?))
+        .and_where(column(table, "object_kind").eq(kind.place().grants()?))
         .and_where(
             column(table, "object_id").equals((Alias::new(kind.place().table), Alias::new("id"))),
         )
@@ -181,9 +197,22 @@ impl Actor {
     /// use in this way. It does not ask for the global permission, because an
     /// actor without it gets an error and not an empty list.
     pub(crate) fn condition(&self, access: Access, kind: Kind) -> Condition {
-        match self.limited_user() {
-            Some(user) if kind.has_owner() => of_user(user, access, kind),
-            _ => Condition::all(),
+        let nobody = || Condition::all().add(Expr::val(1).eq(0));
+        match (kind.place().rule, self.limited_user()) {
+            (Rule::Owner(_), Some(user)) => of_user(user, access, kind),
+            (Rule::Owner(_), None) | (Rule::Everybody, _) => Condition::all(),
+            (Rule::Document, _) => {
+                let access = match access {
+                    Access::See => Access::See,
+                    Access::Change | Access::Delete | Access::Share => Access::Change,
+                };
+                let documents = self
+                    .usable(access, Kind::Document)
+                    .expr(Kind::Document.column("id"))
+                    .take();
+                Condition::all().add(kind.column("document_id").in_subquery(documents))
+            }
+            (Rule::Unwritten, _) => nobody(),
         }
     }
 
@@ -223,7 +252,7 @@ impl Actor {
         if self.limited_user().is_none() {
             return Ok(false);
         }
-        for kind in Kind::WITH_OWNER {
+        for kind in Kind::with_owner() {
             let mut more = Condition::any();
             for access in [Access::See, Access::Change, Access::Delete, Access::Share] {
                 let others = others(access, kind);
@@ -250,15 +279,23 @@ impl Actor {
     /// global permission. Use it for objects inside of other ones, in counts
     /// and in filters.
     pub(crate) fn visible(&self, kind: Kind) -> SelectStatement {
-        let mut visible = Query::select()
+        self.usable(Access::See, kind)
+    }
+
+    fn usable(&self, access: Access, kind: Kind) -> SelectStatement {
+        let mut usable = Query::select()
             .from(Alias::new(kind.place().table))
             .cond_where(kind.exists())
-            .cond_where(self.condition(Access::See, kind))
+            .cond_where(self.condition(access, kind))
             .take();
-        if !self.may(Right::To(Action::View, kind)) {
-            visible.and_where(Expr::val(1).eq(0));
+        let actions = [Action::View, access.action()];
+        if !actions
+            .iter()
+            .all(|action| self.may(Right::To(*action, kind)))
+        {
+            usable.and_where(Expr::val(1).eq(0));
         }
-        visible
+        usable
     }
 
     /// Checks a set of objects before a change of all of them. One object that

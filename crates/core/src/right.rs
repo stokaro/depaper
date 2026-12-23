@@ -24,63 +24,52 @@ impl Action {
     }
 }
 
-/// The kinds of things that global permissions protect.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Kind {
-    Configuration,
-    Correspondent,
-    CustomField,
-    Document,
-    DocumentType,
-    Group,
-    HistoryEntry,
-    MailAccount,
-    MailRule,
-    Note,
-    OcrTemplate,
-    ProcessedMail,
-    SavedView,
-    ShareLink,
-    ShareLinkBundle,
-    StoragePath,
-    Tag,
-    Task,
-    UiSettings,
-    User,
-    Workflow,
-    WorkflowAction,
-    WorkflowTrigger,
+/// Defines `Kind` from one list, so that `Kind::ALL` cannot miss one.
+macro_rules! kinds {
+    ($($name:ident => $code:literal,)*) => {
+        /// The kinds of things that global permissions protect.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+        pub enum Kind {
+            $($name,)*
+        }
+
+        impl Kind {
+            pub const ALL: &[Self] = &[$(Self::$name,)*];
+
+            /// The name of the kind in the code of a permission.
+            pub fn code(self) -> &'static str {
+                match self {
+                    $(Self::$name => $code,)*
+                }
+            }
+        }
+    };
 }
 
-impl Kind {
-    /// The name of the kind in the code of a permission.
-    pub fn code(self) -> &'static str {
-        match self {
-            Self::Configuration => "applicationconfiguration",
-            Self::Correspondent => "correspondent",
-            Self::CustomField => "customfield",
-            Self::Document => "document",
-            Self::DocumentType => "documenttype",
-            Self::Group => "group",
-            Self::HistoryEntry => "logentry",
-            Self::MailAccount => "mailaccount",
-            Self::MailRule => "mailrule",
-            Self::Note => "note",
-            Self::OcrTemplate => "ocrtemplate",
-            Self::ProcessedMail => "processedmail",
-            Self::SavedView => "savedview",
-            Self::ShareLink => "sharelink",
-            Self::ShareLinkBundle => "sharelinkbundle",
-            Self::StoragePath => "storagepath",
-            Self::Tag => "tag",
-            Self::Task => "paperlesstask",
-            Self::UiSettings => "uisettings",
-            Self::User => "user",
-            Self::Workflow => "workflow",
-            Self::WorkflowAction => "workflowaction",
-            Self::WorkflowTrigger => "workflowtrigger",
-        }
-    }
+kinds! {
+    Configuration => "applicationconfiguration",
+    Correspondent => "correspondent",
+    CustomField => "customfield",
+    Document => "document",
+    DocumentType => "documenttype",
+    Group => "group",
+    HistoryEntry => "logentry",
+    MailAccount => "mailaccount",
+    MailRule => "mailrule",
+    Note => "note",
+    OcrTemplate => "ocrtemplate",
+    ProcessedMail => "processedmail",
+    SavedView => "savedview",
+    ShareLink => "sharelink",
+    ShareLinkBundle => "sharelinkbundle",
+    StoragePath => "storagepath",
+    Tag => "tag",
+    Task => "paperlesstask",
+    UiSettings => "uisettings",
+    User => "user",
+    Workflow => "workflow",
+    WorkflowAction => "workflowaction",
+    WorkflowTrigger => "workflowtrigger",
 }
 
 /// One global permission.
@@ -215,33 +204,7 @@ mod tests {
 
     #[test]
     fn every_right_of_depaper_is_a_permission_of_the_reference() {
-        use Kind::*;
-        let kinds = [
-            Configuration,
-            Correspondent,
-            CustomField,
-            Document,
-            DocumentType,
-            Group,
-            HistoryEntry,
-            MailAccount,
-            MailRule,
-            Note,
-            OcrTemplate,
-            ProcessedMail,
-            SavedView,
-            ShareLink,
-            ShareLinkBundle,
-            StoragePath,
-            Tag,
-            Task,
-            UiSettings,
-            User,
-            Workflow,
-            WorkflowAction,
-            WorkflowTrigger,
-        ];
-        let rights = kinds
+        let rights = Kind::ALL
             .iter()
             .flat_map(|kind| Action::ALL.map(|action| Right::To(action, *kind)));
         let codes: Vec<String> = rights

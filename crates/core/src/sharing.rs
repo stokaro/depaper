@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use depaper_database::sea_query::{Alias, Expr, ExprTrait, JoinType, Order, Query};
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, Query};
 use depaper_database::{Connection, FromRow};
 
 use crate::{Actor, Error, Kind, Problems};
@@ -260,49 +260,69 @@ pub(crate) async fn remove(
     Ok(())
 }
 
-/// Takes all objects of a user away before the deletion of the user. They stay
-/// and have no owner.
-pub(crate) async fn disown(connection: &mut Connection, user: i64) -> Result<(), Error> {
-    let mut clashes = Vec::new();
-    for kind in Kind::WITH_OWNER {
-        let place = kind.place();
-        if place.unique_names {
-            let (mine, open) = (Alias::new("mine"), Alias::new("open"));
-            let name = Alias::new("name");
-            let clash = Query::select()
-                .column((mine.clone(), name.clone()))
-                .from_as(Alias::new(place.table), mine.clone())
-                .join_as(
-                    JoinType::InnerJoin,
-                    Alias::new(place.table),
-                    open.clone(),
-                    Expr::col((open.clone(), name.clone())).equals((mine.clone(), name.clone())),
-                )
-                .and_where(Expr::col((mine, Alias::new("owner_id"))).eq(user))
-                .and_where(Expr::col((open.clone(), Alias::new("owner_id"))).is_null())
-                .order_by((open, Alias::new("id")), Order::Asc)
-                .take();
-            let names: Vec<(String,)> = connection.fetch_all(&clash).await?;
-            let names = names.into_iter();
-            clashes.extend(names.map(|(name,)| format!("{} \"{name}\"", kind.in_words())));
+/// Refuses to delete a user who has objects. Without an owner, everybody with
+/// the global permission could see them. What the server recorded for this user
+/// gets another owner for the same reason.
+pub(crate) async fn before_deletion_of_user(
+    connection: &mut Connection,
+    user: i64,
+) -> Result<(), Error> {
+    let of_user = || Expr::col(Alias::new("owner_id")).eq(user);
+    let superuser = Query::select()
+        .column(Alias::new("id"))
+        .from(Alias::new("depaper_users"))
+        .and_where(Expr::col(Alias::new("is_superuser")).eq(true))
+        .and_where(Expr::col(Alias::new("is_active")).eq(true))
+        .and_where(Expr::col(Alias::new("id")).ne(user))
+        .order_by(Alias::new("id"), Order::Asc)
+        .limit(1)
+        .take();
+    let superuser: Option<(i64,)> = connection.fetch_optional(&superuser).await?;
+
+    let mut objects = Vec::new();
+    // Without a superuser, nobody can get the tasks.
+    let tasks = superuser.is_none().then_some(Kind::Task);
+    for kind in Kind::with_owner().chain(tasks) {
+        let count = Query::select()
+            .expr(Expr::col(Alias::new("id")).count())
+            .from(Alias::new(kind.place().table))
+            .and_where(of_user())
+            .take();
+        let (count,): (i64,) = connection.fetch_one(&count).await?;
+        if count > 0 {
+            objects.push(format!("{} ({count})", kind.in_words()));
         }
     }
-    if !clashes.is_empty() {
+    if !objects.is_empty() {
         let message = format!(
-            "The objects of this user stay, without an owner. But there are already others \
-             without an owner that have the same names: {}. Rename one of each two first.",
-            clashes.join(", ")
+            "This user owns objects: {}. Documents in the trash count too. Without an owner, \
+             other users could see them. Give them to somebody else first, or keep the account \
+             and set it inactive.",
+            objects.join(", ")
         );
         return Err(Problems::one("error", message).into());
     }
-    for kind in Kind::WITH_OWNER {
-        let place = kind.place();
-        let update = Query::update()
-            .table(Alias::new(place.table))
-            .value(Alias::new("owner_id"), Option::<i64>::None)
-            .and_where(Expr::col(Alias::new("owner_id")).eq(user))
+
+    if let Some((superuser,)) = superuser {
+        let tasks = Query::update()
+            .table(Alias::new(Kind::Task.place().table))
+            .value(Alias::new("owner_id"), superuser)
+            .and_where(of_user())
             .take();
-        connection.execute(&update).await?;
+        connection.execute(&tasks).await?;
     }
+    // The record of a mail belongs to the owner of its rule.
+    let mail = Kind::ProcessedMail;
+    let of_rule = Query::select()
+        .expr(Kind::MailRule.column("owner_id"))
+        .from(Alias::new(Kind::MailRule.place().table))
+        .and_where(Kind::MailRule.column("id").eq(mail.column("rule_id")))
+        .take();
+    let mails = Query::update()
+        .table(Alias::new(mail.place().table))
+        .value(Alias::new("owner_id"), of_rule)
+        .and_where(of_user())
+        .take();
+    connection.execute(&mails).await?;
     Ok(())
 }

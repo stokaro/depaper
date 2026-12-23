@@ -373,6 +373,6 @@ impl Object for User {
     }
 
     async fn before_deletion(&self, connection: &mut Connection) -> Result<(), Error> {
-        sharing::disown(connection, self.id).await
+        sharing::before_deletion_of_user(connection, self.id).await
     }
 }

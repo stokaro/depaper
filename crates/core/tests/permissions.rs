@@ -4,8 +4,8 @@ mod common;
 
 use common::{Test, TestDatabase, all_of, everything, grants, holders, input, named, owned_by};
 use depaper_core::{
-    Access, Action, Actor, DocumentType, Error, Filter, Found, GrantsInput, HoldersInput, Kind,
-    LabelInput, Object, Order, Page, Right, Selection, SharingInput, User, UserInput,
+    Access, Action, Actor, DocumentType, Error, Filter, GrantsInput, HoldersInput, Kind,
+    LabelInput, Object, Order, Page, Right, Selection, SharingInput, User, UserInput, Written,
 };
 
 /// What a user or a group got for one object. The last two come only from an
@@ -263,12 +263,15 @@ on_every_system! {
             if missing != Action::Change {
                 let opened = archive.open::<DocumentType>(&actor, id).await.unwrap();
                 let saved = opened.save(Default::default(), Default::default(), true).await;
-                assert_eq!(saved.unwrap().is_some(), view);
+                assert_eq!(saved.unwrap().shown().is_some(), view);
             }
             let created = archive
                 .create::<DocumentType>(&actor, named(&format!("new {code}")), Default::default())
                 .await;
             assert_eq!(is_forbidden(&created), missing == Action::Add);
+            if missing != Action::Add {
+                assert_eq!(created.unwrap().shown().is_some(), view);
+            }
             let deleted = archive.delete::<DocumentType>(&actor, id).await;
             assert_eq!(is_forbidden(&deleted), missing == Action::Delete);
         }
@@ -301,7 +304,7 @@ on_every_system! {
             let opened = test.archive.open::<DocumentType>(&actor, id).await.unwrap();
             let sharing = SharingInput { owner: None, grants: Some(grants) };
             let saved = opened.save(Default::default(), sharing, true).await;
-            saved.map(|found| found.unwrap().sharing.unwrap().grants.unwrap())
+            saved.map(|saved| saved.shown().unwrap().sharing.unwrap().grants.unwrap())
         };
 
         let to_view = GrantsInput { view: all_of(&holders(&[one], &[group])), ..Default::default() };
@@ -350,8 +353,8 @@ on_every_system! {
             owner: None,
             grants: Some(input(&grants(holders(&[], &[]), holders(&[bert], &[])))),
         };
-        let found: Found<DocumentType> =
-            test.archive.create(&as_anna, named("Invoice"), sharing).await.unwrap();
+        let created = test.archive.create::<DocumentType>(&as_anna, named("Invoice"), sharing).await;
+        let found = created.unwrap().shown().unwrap();
         assert_eq!(found.sharing.unwrap().owner, Some(anna));
         let id = found.object.id();
 
@@ -366,7 +369,7 @@ on_every_system! {
         let found = test.archive.get::<DocumentType>(&as_bert, id, false).await.unwrap();
         assert_eq!(found.object.label.name, "Invoice");
         // The same owner is no change.
-        let same = give(&as_bert, Some(anna)).await.unwrap().unwrap();
+        let same = give(&as_bert, Some(anna)).await.unwrap().shown().unwrap();
         assert_eq!(same.object.label.name, "Bill");
         let Err(Error::Invalid(_)) = give(&as_anna, Some(999)).await else {
             panic!("an unknown owner was accepted");
@@ -376,29 +379,122 @@ on_every_system! {
         assert!(is_missing(&give(&as_anna, None).await));
     }
 
-    async fn the_objects_of_a_deleted_user_stay(test: TestDatabase) {
+    async fn a_user_with_objects_cannot_be_deleted(test: TestDatabase) {
         let test = Test::new(test).await;
         let (anna, _) = test.user("anna", &RIGHTS).await;
         let (bert, _) = test.user("bert", &RIGHTS).await;
-        let as_bert = test.actor(bert).await;
         let system = Actor::system();
-        let id = test.document_type("Invoice", owned_by(Some(anna))).await;
-        let other = test.document_type("Invoice", owned_by(None)).await;
-        assert!(is_missing(&test.archive.get::<DocumentType>(&as_bert, id, false).await));
+        let first = test.document_type("Invoice", owned_by(Some(anna))).await;
+        let second = test.document_type("Letter", owned_by(Some(anna))).await;
+        // A document in the trash can come back.
+        test.sql(&insert_document(1, first, &anna.to_string(), "5")).await;
+        let delete = async || test.archive.delete::<User>(&system, anna).await;
+        let refused = delete().await;
+        let Err(Error::Invalid(problems)) = &refused else {
+            panic!("{refused:?}");
+        };
+        let message = problems.to_string();
+        assert!(message.contains(": document (1), document type (2)."), "{message}");
+        let found = test.archive.get::<DocumentType>(&system, first, false).await.unwrap();
+        assert_eq!(found.sharing.unwrap().owner, Some(anna));
 
-        // Two objects without an owner cannot have one name.
-        let letter = test.document_type("Letter", owned_by(Some(anna))).await;
-        test.document_type("Letter", owned_by(None)).await;
+        test.sql("DELETE FROM depaper_documents").await;
+        for id in [first, second] {
+            let opened = test.archive.open::<DocumentType>(&system, id).await.unwrap();
+            let given = opened.save(Default::default(), owned_by(Some(bert)), false);
+            given.await.unwrap();
+        }
+        delete().await.unwrap();
+        assert!(is_missing(&test.archive.get::<User>(&system, anna, false).await));
+    }
+
+    async fn the_records_of_a_deleted_user_stay_private(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let (anna, _) = test.user("anna", &[]).await;
+        let (bert, _) = test.user("bert", &[]).await;
+        for statement in [
+            "INSERT INTO depaper_mail_accounts (id, name, imap_server, imap_security, username, \
+             password, is_token, character_set, account_type, owner_id) \
+             VALUES (1, 'a', 'a', 1, 'a', 'a', FALSE, 'a', 1, BERT)",
+            "INSERT INTO depaper_mail_rules (id, account_id, name, position, is_enabled, folder, \
+             maximum_age_days, attachment_type, consumption_scope, pdf_layout, action, \
+             assign_title_from, assign_correspondent_from, assign_owner_from_rule, \
+             stop_processing, owner_id) \
+             VALUES (1, 1, 'a', 1, TRUE, 'a', 1, 1, 1, 1, 1, 1, 1, TRUE, FALSE, BERT)",
+            "INSERT INTO depaper_processed_mails (id, rule_id, folder, uid, subject, received_at, \
+             processed_at, status, owner_id) VALUES (1, 1, 'a', '1', 'a', 1, 1, 'a', ANNA)",
+            "INSERT INTO depaper_tasks (id, task_id, kind, trigger_source, status, created_at, \
+             input, attempt, is_acknowledged, owner_id) \
+             VALUES (1, 'a', 'a', 'a', 'a', 1, '{}', 1, FALSE, ANNA)",
+        ] {
+            let statement = statement.replace("ANNA", &anna.to_string());
+            test.sql(&statement.replace("BERT", &bert.to_string())).await;
+        }
+        let system = Actor::system();
+        // Nobody could get the task.
         let refused = test.archive.delete::<User>(&system, anna).await;
-        assert!(matches!(&refused, Err(Error::Invalid(problems)) if problems
-            .to_string()
-            .contains(r#"document type "Invoice", document type "Letter""#)));
-        test.change::<DocumentType>(other, named("Bill")).await;
-        assert!(test.archive.delete::<User>(&system, anna).await.is_err());
-        test.archive.delete::<DocumentType>(&system, letter).await.unwrap();
+        let is_right = matches!(&refused, Err(Error::Invalid(problems))
+            if problems.to_string().contains(": task (1)."));
+        assert!(is_right, "{refused:?}");
+
+        let (boss, _) = test.user("boss", &[]).await;
+        let to_superuser = UserInput { is_superuser: Some(true), ..Default::default() };
+        test.change::<User>(boss, to_superuser).await;
         test.archive.delete::<User>(&system, anna).await.unwrap();
-        let found = test.archive.get::<DocumentType>(&as_bert, id, false).await.unwrap();
-        assert_eq!(found.sharing.unwrap().owner, None);
+        for (table, owner) in [("depaper_tasks", boss), ("depaper_processed_mails", bert)] {
+            assert_eq!(test.owners(table).await, [Some(owner)], "{table}");
+        }
+    }
+
+    async fn a_note_has_the_rights_of_its_document(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let codes = ["view_note", "change_note", "view_document", "change_document"];
+        let (anna, _) = test.user("anna", &codes).await;
+        let (bert, _) = test.user("bert", &codes).await;
+        let (reader, _) = test.user("reader", &codes[..3]).await;
+        let (blind, _) = test.user("blind", &codes[..2]).await;
+        let id = test.document_type("Invoice", owned_by(None)).await;
+        for (document, owner, deleted) in
+            [(1, "NULL", "NULL"), (2, &*anna.to_string(), "NULL"), (3, "NULL", "5")]
+        {
+            test.sql(&insert_document(document, id, owner, deleted)).await;
+            let note = "INSERT INTO depaper_notes (id, document_id, created_at, format, content)";
+            test.sql(&format!("{note} VALUES ({document}, {document}, 1, 'plain', 'a')")).await;
+        }
+        let mut connection = test.database.connection().await.unwrap();
+        for (user, seen, changed) in [
+            (Some(anna), &[1, 2][..], &[1, 2][..]),
+            (Some(bert), &[1], &[1]),
+            (Some(reader), &[1], &[]),
+            (Some(blind), &[], &[]),
+            (None, &[1, 2], &[1, 2]),
+        ] {
+            let actor = match user {
+                Some(user) => test.actor(user).await,
+                None => Actor::system(),
+            };
+            for note in [1, 2, 3] {
+                for (access, allowed) in [(Access::See, seen), (Access::Change, changed)] {
+                    let ids = [note];
+                    let result = actor.require_all(&mut connection, access, Kind::Note, &ids);
+                    let is_ok = result.await.is_ok();
+                    assert_eq!(is_ok, allowed.contains(&note), "{actor:?} {access:?} {note}");
+                }
+            }
+        }
+    }
+
+    async fn nobody_can_use_a_kind_without_a_rule(test: TestDatabase) {
+        let test = Test::new(test).await;
+        test.sql(
+            "INSERT INTO depaper_tasks (id, task_id, kind, trigger_source, status, created_at, \
+             input, attempt, is_acknowledged) VALUES (1, 'a', 'a', 'a', 'a', 1, '{}', 1, FALSE)",
+        )
+        .await;
+        let mut connection = test.database.connection().await.unwrap();
+        let system = Actor::system();
+        let found = system.require_all(&mut connection, Access::See, Kind::Task, &[1]).await;
+        assert!(is_missing(&found));
     }
 
     async fn a_deleted_object_leaves_no_rights_behind(test: TestDatabase) {
@@ -556,7 +652,7 @@ on_every_system! {
             let create = async |number: i32| {
                 let name = format!("{round} {number}");
                 let created = archive.create(&test.system, named(&name), owned_by(Some(user)));
-                created.await.map(|_: Found<DocumentType>| ())
+                created.await.map(|_: Written<DocumentType>| ())
             };
             let share = async || {
                 let opened = archive.open::<DocumentType>(&test.system, kept).await?;
@@ -572,16 +668,22 @@ on_every_system! {
                 create(2),
                 share(),
             );
-            deleted.unwrap();
             // Before the deletion they succeed, and after it the user is
             // missing.
-            for result in [one, two, three, four] {
+            for result in [&one, &two, &three, &four] {
                 let is_fine = matches!(result, Ok(()) | Err(Error::Invalid(_)));
                 assert!(is_fine, "{result:?}");
             }
+            // A new object before the deletion stops it. In no case an object
+            // loses its owner.
+            let has_object = one.is_ok() || three.is_ok();
+            let is_fine = matches!((&deleted, has_object), (Ok(()), false) | (Err(Error::Invalid(_)), true));
+            assert!(is_fine, "{deleted:?} {one:?} {three:?}");
             let left = archive.get::<DocumentType>(&test.system, kept, true).await.unwrap();
             let grants = left.sharing.unwrap().grants.unwrap();
-            assert!(!grants.view.users.contains(&user), "{grants:?}");
+            assert!(deleted.is_err() || !grants.view.users.contains(&user), "{grants:?}");
+            let owners = test.owners("depaper_document_types").await;
+            assert_eq!(owners.iter().filter(|owner| owner.is_none()).count(), 1);
         }
     }
 

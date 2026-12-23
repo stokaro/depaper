@@ -125,6 +125,23 @@ pub struct Found<T> {
     pub sharing: Option<Sharing>,
 }
 
+/// The result of a creation or a change.
+#[derive(Clone, Debug)]
+pub enum Written<T> {
+    Shown(Found<T>),
+    /// The ID, for an actor without the permission to view these objects.
+    Hidden(i64),
+}
+
+impl<T> Written<T> {
+    pub fn shown(self) -> Option<Found<T>> {
+        match self {
+            Self::Shown(found) => Some(found),
+            Self::Hidden(_) => None,
+        }
+    }
+}
+
 /// A condition for a list. Only this crate can make one. A list adds it to the
 /// rule for what the actor sees, so a filter never shows more.
 pub struct Filter<T>(Rule, PhantomData<fn() -> T>);
@@ -346,7 +363,7 @@ impl Archive {
         actor: &Actor,
         mut input: T::Input,
         sharing: SharingInput,
-    ) -> Result<Found<T>, Error> {
+    ) -> Result<Written<T>, Error> {
         actor.require(Right::To(Action::Add, T::KIND))?;
         T::prepare(self, None, &mut input).await?;
         repeated(|| self.try_to_create(actor, input.clone(), &sharing)).await
@@ -357,7 +374,7 @@ impl Archive {
         actor: &Actor,
         input: T::Input,
         sharing: &SharingInput,
-    ) -> Result<Found<T>, Error> {
+    ) -> Result<Written<T>, Error> {
         let mut transaction = self.database().begin().await?;
         let new = checked::<T>(&mut transaction, None, input, sharing).await?;
         T::check(&mut transaction, actor, None, Some(&new)).await?;
@@ -374,14 +391,12 @@ impl Archive {
             .take();
         let id = transaction.insert(&insert).await.map_err(taken::<T>)?;
         new.save_parts(&mut transaction, id, None).await?;
-        if let (Some(kind), Some(grants)) = (T::KIND.place().grants, &sharing.grants) {
+        if let (Some(kind), Some(grants)) = (T::KIND.place().grants(), &sharing.grants) {
             sharing::write(&mut transaction, kind, id, grants).await?;
         }
-        // The actor can give the new object to somebody else, and still gets it
-        // as the answer.
-        let found = one(&mut transaction, actor, id, existing::<T>(), false).await?;
+        let written = written(&mut transaction, actor, id, false).await?;
         transaction.commit().await?;
-        Ok(found)
+        Ok(written)
     }
 
     /// Finds an object that the actor wants to change, and checks that this is
@@ -415,7 +430,7 @@ impl Archive {
         T::check(&mut transaction, actor, Some(&found.object), None).await?;
         found.object.before_deletion(&mut transaction).await?;
         let place = T::KIND.place();
-        if let Some(kind) = place.grants {
+        if let Some(kind) = place.grants() {
             sharing::remove(&mut transaction, kind, id).await?;
         }
         let delete = Query::delete()
@@ -440,14 +455,13 @@ impl<T: Object> Opened<'_, T> {
     }
 
     /// Writes the change. The object can be different from `current` now, so
-    /// all checks happen again. The result is nothing for an actor who may
-    /// change these objects but not see them.
+    /// all checks happen again.
     pub async fn save(
         self,
         mut input: T::Input,
         sharing: SharingInput,
         with_grants: bool,
-    ) -> Result<Option<Found<T>>, Error> {
+    ) -> Result<Written<T>, Error> {
         T::prepare(self.archive, Some(&self.old.object), &mut input).await?;
         repeated(|| self.try_to_save(input.clone(), &sharing, with_grants)).await
     }
@@ -457,7 +471,7 @@ impl<T: Object> Opened<'_, T> {
         input: T::Input,
         sharing: &SharingInput,
         with_grants: bool,
-    ) -> Result<Option<Found<T>>, Error> {
+    ) -> Result<Written<T>, Error> {
         let (actor, id) = (self.actor, self.old.object.id());
         let mut transaction = self.archive.database().begin().await?;
         lock::<T>(&mut transaction, id).await?;
@@ -489,17 +503,12 @@ impl<T: Object> Opened<'_, T> {
         transaction.execute(&update).await.map_err(taken::<T>)?;
         new.save_parts(&mut transaction, id, Some(&old.object))
             .await?;
-        if let (Some(kind), Some(grants)) = (T::KIND.place().grants, &sharing.grants) {
+        if let (Some(kind), Some(grants)) = (T::KIND.place().grants(), &sharing.grants) {
             sharing::write(&mut transaction, kind, id, grants).await?;
         }
-        // Somebody who gave the object away still gets it, as an answer to the
-        // own change.
-        let found = match actor.may(Right::To(Action::View, T::KIND)) {
-            true => Some(one(&mut transaction, actor, id, existing::<T>(), with_grants).await?),
-            false => None,
-        };
+        let written = written(&mut transaction, actor, id, with_grants).await?;
         transaction.commit().await?;
-        Ok(found)
+        Ok(written)
     }
 }
 
@@ -522,6 +531,10 @@ where
 
 /// The rows that exist, without any columns yet.
 fn existing<T: Object>() -> SelectStatement {
+    const {
+        let has_rule = T::KIND.has_rule();
+        assert!(has_rule, "write the rule of this kind in access.rs first");
+    }
     Query::select()
         .from(Alias::new(T::KIND.place().table))
         .cond_where(T::KIND.exists())
@@ -545,7 +558,7 @@ async fn read<T: Object>(
     for Column { name, value } in columns {
         rows.expr_as(value, Alias::new(name));
     }
-    let grants = T::KIND.place().grants;
+    let grants = T::KIND.place().grants();
     let owner = match grants {
         Some(_) => T::KIND.column("owner_id"),
         None => Expr::val(Option::<i64>::None),
@@ -598,6 +611,21 @@ async fn one<T: Object>(
     rows.and_where(T::KIND.column("id").eq(id));
     let found = read(connection, actor, rows, T::columns(actor), with_grants).await?;
     found.into_iter().next().ok_or(Error::NotFound)
+}
+
+/// The object after a creation or a change. An actor who gave it to somebody
+/// else sees it for the last time here.
+async fn written<T: Object>(
+    connection: &mut Connection,
+    actor: &Actor,
+    id: i64,
+    with_grants: bool,
+) -> Result<Written<T>, Error> {
+    if !actor.may(Right::To(Action::View, T::KIND)) {
+        return Ok(Written::Hidden(id));
+    }
+    let found = one(connection, actor, id, existing::<T>(), with_grants).await?;
+    Ok(Written::Shown(found))
 }
 
 async fn to_change<T: Object>(

@@ -31,7 +31,9 @@ pub use document_type::DocumentType;
 pub use error::{Error, Problem, Problems};
 pub use group::{Group, GroupInput};
 pub use label::{Label, LabelInput, MatchAlgorithm};
-pub use object::{Column, Filter, Found, List, Object, Opened, Order, Page, Selection, TextMatch};
+pub use object::{
+    Column, Filter, Found, List, Object, Opened, Order, Page, Selection, TextMatch, Written,
+};
 pub use password::problem as password_problem;
 pub use right::{Action, Kind, Right};
 pub use sharing::{Grants, GrantsInput, Holders, HoldersInput, Sharing, SharingInput};

@@ -29,7 +29,7 @@ async fn save<T: Object>(
 ) -> Result<Found<T>, Error> {
     let opened = test.archive.open::<T>(actor, id).await?;
     let saved = opened.save(input, Default::default(), false).await?;
-    Ok(saved.expect("the actor may see accounts"))
+    Ok(saved.shown().expect("the actor may see accounts"))
 }
 
 fn codes(codes: &[&str]) -> Option<Vec<String>> {
@@ -255,7 +255,7 @@ on_every_system! {
             let new = UserInput { username: Some(format!("new{number}")), ..joins() };
             let created = test.archive.create::<User>(&actor, new, Default::default()).await;
             let joined = save::<User>(&test, &actor, manager, joins()).await;
-            for result in [created, joined] {
+            for result in [created.map(|_| ()), joined.map(|_| ())] {
                 assert_eq!(result.is_ok(), may_join, "{case:?}");
                 assert!(result.is_ok() || is_forbidden(&result), "{case:?}");
             }

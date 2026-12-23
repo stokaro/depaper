@@ -8,7 +8,7 @@ use axum::Json;
 use axum::http::Method;
 use depaper_core::{
     Action, Error, Found, Grants, GrantsInput, Holders, HoldersInput, Object, Order, Page, Right,
-    Selection, SharingInput,
+    Selection, SharingInput, Written,
 };
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::{Serialize, Serializer};
@@ -119,11 +119,11 @@ async fn retrieve<T: Resource>(call: Call) -> Result<Json<Shown<T>>, Failure> {
 async fn create<T: Resource>(
     call: Call,
     body: Body<ResourceInput<T>>,
-) -> Result<Created<Shown<T>>, Failure> {
+) -> Result<Created<Changed<T>>, Failure> {
     let input = body.read(&call.request).await?;
     let archive = &call.request.state.archive;
-    let found = archive.create::<T>(&call.actor, input.input, input.sharing);
-    Shown::new(found.await?, &call).map(Created)
+    let written = archive.create::<T>(&call.actor, input.input, input.sharing);
+    Changed::new(written.await?, &call).map(Created)
 }
 
 async fn update<T: Resource>(
@@ -139,12 +139,8 @@ async fn update<T: Resource>(
         input.sharing.owner.get_or_insert(None);
     }
     let with_grants = call.request.query.is_on("full_perms");
-    let found = opened.save(input.input, input.sharing, with_grants).await?;
-    let changed = match found {
-        Some(found) => Changed::Shown(Shown::new(found, &call)?),
-        None => Changed::Hidden { id },
-    };
-    Ok(Json(changed))
+    let written = opened.save(input.input, input.sharing, with_grants).await?;
+    Changed::new(written, &call).map(Json)
 }
 
 async fn destroy<T: Resource>(call: Call) -> Result<Deleted, Failure> {
@@ -359,13 +355,22 @@ impl<T: Resource> JsonSchema for Shown<T> {
     }
 }
 
-/// The answer to a change. A user who may change an object but not see it learns
-/// only that the change happened.
+/// The answer to a creation or a change. A user without the permission to view
+/// these objects learns only that it happened.
 #[derive(Serialize)]
 #[serde(untagged, bound = "")]
 enum Changed<T: Resource> {
     Shown(Shown<T>),
     Hidden { id: i64 },
+}
+
+impl<T: Resource> Changed<T> {
+    fn new(written: Written<T>, call: &Call) -> Result<Self, Failure> {
+        Ok(match written {
+            Written::Shown(found) => Self::Shown(Shown::new(found, call)?),
+            Written::Hidden(id) => Self::Hidden { id },
+        })
+    }
 }
 
 impl<T: Resource> JsonSchema for Changed<T> {

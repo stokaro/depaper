@@ -89,6 +89,17 @@ async fn a_change_shows_nothing_without_the_permission_to_view() {
             }
         }
     }
+    let creator = server.user("creator", &["add_documenttype"]).await;
+    let created = creator.create(TYPES, json!({ "name": "Own" })).await;
+    let id = &created["id"];
+    assert_eq!(created, json!({ "id": id }));
+    let path_of_new = format!("{TYPES}{id}/");
+    creator.get(&path_of_new).await.refused(403);
+    let admin = server.superuser("admin").await;
+    let new = admin.get(&path_of_new).await;
+    assert_eq!(new.ok()["name"], "Own");
+    assert_eq!(new.json["owner"], creator.id);
+
     let answer = user.send("PUT", &of_type, json!({ "name": "Other" })).await;
     assert_eq!(answer.ok(), &json!({ "id": object["id"] }));
     let changed = owner.get(&of_type).await;
@@ -337,17 +348,27 @@ async fn permissions_change_with_the_next_request() {
 }
 
 #[tokio::test]
-async fn the_objects_of_a_deleted_user_belong_to_nobody() {
+async fn a_user_with_objects_cannot_be_deleted() {
     let server = server().await;
     let admin = server.superuser("admin").await;
     let anna = server.user("anna", &ALL).await;
     let bert = server.user("bert", &ALL).await;
     let object = path(&anna.create(TYPES, json!({ "name": "Invoice" })).await);
-    let answer = admin.delete(&format!("/api/users/{}/", anna.id)).await;
+    let user = format!("/api/users/{}/", anna.id);
+    let answer = admin.delete(&user).await;
+    answer.wrong(&["error"]);
+    let is_named = answer.text.contains("document type (1)");
+    assert!(is_named, "{}", answer.text);
+    assert_eq!(anna.get(&object).await.ok()["owner"], anna.id);
+    bert.get(&object).await.refused(404);
+
+    let to_bert = json!({ "owner": bert.id });
+    admin.send("PATCH", &object, to_bert).await.ok();
+    let answer = admin.delete(&user).await;
     assert_eq!(
         (answer.status, answer.text.as_str()),
         (StatusCode::NO_CONTENT, "")
     );
-    assert_eq!(bert.get(&object).await.ok()["owner"], Value::Null);
+    assert_eq!(bert.get(&object).await.ok()["owner"], bert.id);
     anna.get(TYPES).await.refused(401);
 }

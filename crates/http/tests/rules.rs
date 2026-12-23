@@ -399,7 +399,9 @@ async fn options_describe_the_fields() {
 
     let id = server.test.document_type("a", owned_by(None)).await;
     let path = format!("{TYPES}{id}/");
-    assert!(options(&path).await.ok()["actions"]["PUT"].is_object());
+    let fields = &options(&path).await.json["actions"]["PUT"];
+    assert_eq!(fields["name"], name);
+    assert_eq!(fields["document_count"]["read_only"], true);
     // Nothing for somebody who cannot send the fields, or without an object.
     for path in [TYPES, &path] {
         let answer = reader.request("OPTIONS", path).send().await;

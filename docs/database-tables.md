@@ -87,7 +87,7 @@ The price is space: the column is as large as the text itself.
 
 **Rights are in two tables for all kinds of objects.** One rule, in one place, decides about documents, tags, mail accounts and all others, so there is one form of the condition to test. `object_kind` says which table `object_id` belongs to. The database cannot check this reference: who deletes an object also deletes its grants in the same transaction.
 
-**An object without an owner is visible to everyone.** That is a rule of the contract. So a missing owner is never a harmless repair. Where the owner is a part of a unique name, the column has no `ON DELETE SET NULL`, and the server removes the owner itself before it deletes a user.
+**An object without an owner is visible to everyone.** That is a rule of the contract. So a missing owner is never a harmless repair. So the server does not delete a user who still owns objects. Where the owner is a part of a unique name, the column has no `ON DELETE SET NULL`, and the database refuses it too.
 
 **Values of custom fields have typed columns.** A number is compared as a number and a date as a date, and an index covers both. The text of a value is there as the user wrote it, folded for the search, and shortened for the order. `is_empty` tells a field without a value from a field that the document does not have.
 
@@ -115,7 +115,7 @@ The price is space: the column is as large as the text itself.
 - A session is stored under the SHA-256 hash of the value in the cookie, so a copy of the database does not sign anybody in. A new password and a deactivated account end all sessions of the user.
 - `result` of a task has a reason that a user can read, never a trace of the program. `input` and `result` go to clients.
 - `private_input`, `claimed_by` and `attempt` of a task are for the queue (#40) and never go to a client. `private_input` has what the work needs, for example the place of an uploaded file. `claimed_by` is a random number that a process chooses at its start, so that the next start finds work whose process is gone. `attempt` counts the attempts of one import, up to three.
-- Before the server deletes a user, it removes the owner of the objects of this user, because the database refuses it. A name must stay unique among the objects without an owner. If the user has an object whose name exists there already, the server answers 400 with the kinds and names of these objects, and changes nothing. The administrator gives one of them another name or owner first. paperless-ngx v3.6.3 answers 500 here and also changes nothing. This concerns tags, correspondents, document types, storage paths, saved views, OCR templates and mail rules (#78).
+- The server does not delete a user who owns objects, also not with a document in the trash. It answers 400 with the number of objects of each kind. The administrator gives them to somebody else first, or sets the account inactive. paperless-ngx v3.6.3 deletes the user, and everybody can see the objects then (#78). What the server recorded for the user cannot be given away by hand: tasks go to the first active superuser, as in the takeover, and the record of a mail goes to the owner of its rule.
 
 ## Columns with secrets
 

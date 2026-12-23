@@ -176,10 +176,13 @@ fn kind(kind: &Kind) -> Value {
 }
 
 /// The properties of a schema that can be a reference to one of `definitions`.
+/// The first one of several possible forms counts, because it is the complete
+/// one.
 pub(super) fn properties<'a>(
     schema: &'a Value,
     definitions: &'a Map<String, Value>,
 ) -> impl Iterator<Item = (&'a String, &'a Value)> {
+    let schema = schema.pointer("/anyOf/0").unwrap_or(schema);
     let name = schema["$ref"]
         .as_str()
         .and_then(|path| path.rsplit('/').next());

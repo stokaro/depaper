@@ -11,6 +11,7 @@ use depaper_core::{
     LabelInput, NewPassword, Object, Page, PasswordCheck, Selection, SharingInput, User, UserInput,
 };
 use depaper_database::Database;
+use depaper_database::sea_query::{Alias, Query};
 
 pub use database::{TestDatabase, ptah, random_password};
 
@@ -39,6 +40,17 @@ impl Test {
         self.raw.run_sql(statement).await;
     }
 
+    /// The owners of all rows of a table.
+    pub async fn owners(&self, table: &str) -> Vec<Option<i64>> {
+        let mut connection = self.database.connection().await.unwrap();
+        let owners = Query::select()
+            .column(Alias::new("owner_id"))
+            .from(Alias::new(table))
+            .take();
+        let owners: Vec<(Option<i64>,)> = connection.fetch_all(&owners).await.unwrap();
+        owners.into_iter().map(|(owner,)| owner).collect()
+    }
+
     /// A user with these permissions, and a password that the test can use.
     pub async fn user(&self, name: &str, permissions: &[&str]) -> (i64, String) {
         let password = random_password();
@@ -63,10 +75,8 @@ impl Test {
             owner: Some(None),
             grants: None,
         };
-        self.archive
-            .create(&self.system, input, sharing)
-            .await
-            .unwrap()
+        let written = self.archive.create(&self.system, input, sharing).await;
+        written.unwrap().shown().unwrap()
     }
 
     pub async fn group(&self, name: &str, permissions: &[&str]) -> i64 {
@@ -89,16 +99,14 @@ impl Test {
     pub async fn change<T: Object>(&self, id: i64, input: T::Input) -> Found<T> {
         let object = self.archive.open::<T>(&self.system, id).await.unwrap();
         let saved = object.save(input, SharingInput::default(), false).await;
-        saved.unwrap().expect("the system may see everything")
+        saved.unwrap().shown().unwrap()
     }
 
     pub async fn document_type(&self, name: &str, sharing: SharingInput) -> i64 {
-        let found: Found<DocumentType> = self
+        let written = self
             .archive
-            .create(&self.system, named(name), sharing)
-            .await
-            .unwrap();
-        found.object.label.id
+            .create::<DocumentType>(&self.system, named(name), sharing);
+        written.await.unwrap().shown().unwrap().object.label.id
     }
 
     pub async fn password_is_right(&self, name: &str, password: &str) -> bool {
