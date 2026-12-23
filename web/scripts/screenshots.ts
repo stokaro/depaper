@@ -15,7 +15,7 @@ const pages = [
   { name: 'parts', address: 'parts', ready: 'table' },
   { name: 'uploads', address: 'dashboard', ready: 'main h1' },
   { name: 'list', address: 'documents', ready: '[data-document] img' },
-  { name: 'filters', address: 'documents?tags__id__all=3&title_content=2025', ready: '[data-document]' },
+  { name: 'filters', address: 'documents?tags__id__all=3&text=2025', ready: '[data-document]' },
   { name: 'table', address: 'documents', ready: '[data-document]' },
   { name: 'document', address: 'documents/12/details', ready: 'form' },
   { name: 'preview', address: 'documents/12/preview', ready: '.textLayer span' },
