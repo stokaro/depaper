@@ -7,7 +7,7 @@ import { CrossIcon, PrintIcon } from '../parts/icons.tsx';
 import { useFailureText } from '../parts/message.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { displayOf, type FileOf, reasonOfFailure, TextTooLong } from './file.ts';
-import { PasswordForm } from './password-form.tsx';
+import type { PasswordForm } from './password-form.tsx';
 import { usePasswordMemory } from './passwords.ts';
 import type { Question } from './print-file.ts';
 import styles from './viewer.module.css';
@@ -22,7 +22,7 @@ export function PrintButton({ document: file }: { document: FileOf }) {
   const work = useRef<AbortController>(undefined);
   const [isBusy, setBusy] = useState(false);
   const [place, setPlace] = useState<{ page: number; pages: number }>();
-  const [question, setQuestion] = useState<Question>();
+  const [asked, setAsked] = useState<{ question: Question; Form: typeof PasswordForm }>();
   usePasswordMemory(file.id);
   // Who leaves the document does not wait for its pages.
   useEffect(() => () => work.current?.abort(), []);
@@ -40,7 +40,7 @@ export function PrintButton({ document: file }: { document: FileOf }) {
     work.current = undefined;
     setBusy(false);
     setPlace(undefined);
-    setQuestion(undefined);
+    setAsked(undefined);
   };
   const print = async () => {
     const controller = new AbortController();
@@ -48,10 +48,13 @@ export function PrintButton({ document: file }: { document: FileOf }) {
     const isCurrent = () => work.current === controller && !controller.signal.aborted;
     setBusy(true);
     try {
-      const { printFile } = await import('./print-file.ts');
+      const [{ printFile }, { PasswordForm: Form }] = await Promise.all([
+        import('./print-file.ts'),
+        import('./password-form.tsx'),
+      ]);
       await printFile(file, {
         id: file.id,
-        onQuestion: (next) => isCurrent() && setQuestion(next),
+        onQuestion: (question) => isCurrent() && setAsked(question && { question, Form }),
         onPage: (page, pages) => isCurrent() && setPlace({ page, pages }),
         signal: controller.signal,
       });
@@ -84,11 +87,11 @@ export function PrintButton({ document: file }: { document: FileOf }) {
       )}
       <Dialog
         title={text('print')}
-        isOpen={!!question}
+        isOpen={!!asked}
         onClose={stop}
         actions={<ActionButton onPress={stop}>{text('print-stop')}</ActionButton>}
       >
-        {question && <PasswordForm question={question} onAnswer={question.answer} />}
+        {asked && <asked.Form question={asked.question} onAnswer={asked.question.answer} />}
       </Dialog>
     </div>
   );
