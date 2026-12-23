@@ -16,6 +16,7 @@ ring = "0.17.14"
 serde_json = { version = "1.0.145", features = ["float_roundtrip"] }
 sqlx = { version = "0.9.1", default-features = false, features = ["derive"] }
 thiserror = "2.0.21"
+time = "0.3.55"
 tokio = { version = "1.55.0", features = ["rt", "sync", "time"] }
 tracing = "0.1.45"
 unicode-normalization = "0.1.26"
@@ -24,6 +25,7 @@ unicode-normalization = "0.1.26"
 sqlx = { version = "0.9.1", default-features = false, features = ["mysql", "postgres", "runtime-tokio", "sqlite-bundled"] }
 tempfile = "3.23.0"
 tokio = { version = "1.55.0", features = ["macros", "rt-multi-thread", "test-util"] }
+tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt"] }
 uuid = { version = "1.29.3", features = ["v4"] }
 
 [lints]

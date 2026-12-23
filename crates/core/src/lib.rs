@@ -9,9 +9,12 @@ mod access;
 mod actor;
 mod administrator;
 mod archive;
+mod correspondent;
+mod document;
 mod document_type;
 mod error;
 mod group;
+mod history;
 mod label;
 mod object;
 mod password;
@@ -19,29 +22,49 @@ mod preferences;
 mod queue;
 mod random;
 mod right;
+mod search;
 mod second_factor;
 mod session;
 mod sharing;
 mod sign_in;
+mod tag;
+mod tree;
 mod user;
+mod workflow;
 
 pub use access::Access;
 pub use actor::Actor;
 pub use administrator::{FirstAdministrator, NewAdministrator};
 pub use archive::Archive;
+pub use correspondent::Correspondent;
+pub use document::{
+    CustomValue, Document, DocumentDetails, DocumentInput, Duplicate, FieldValue, Note, NoteAuthor,
+    Text, Version,
+};
 pub use document_type::DocumentType;
 pub use error::{Error, Problem, Problems};
 pub use group::{Group, GroupInput};
 pub use label::{Label, LabelInput, MatchAlgorithm};
 pub use object::{
-    Column, Filter, Found, List, Object, Opened, Order, Page, Selection, TextMatch, Written,
+    Change, Column, Editable, Filter, Found, List, Object, Opened, Order, Page, Reading, Selection,
+    TextMatch, Written,
 };
 pub use password::problem as password_problem;
 pub use preferences::Appearance;
 pub use right::{Action, Kind, Right};
 pub use sharing::{Grants, GrantsInput, Holders, HoldersInput, Sharing, SharingInput};
 pub use sign_in::{PasswordCheck, PasswordOnly, same_account};
+pub use tag::{Tag, TagInput};
+pub use time::{Date, Month};
 pub use user::{NewPassword, User, UserInput, is_username};
+
+/// Makes a text from a request or from the database safe for a line of the log.
+/// It escapes line breaks and everything else that a terminal does not show as it
+/// is. The backtick becomes `_`, because a filter such as fail2ban finds a
+/// failed sign-in by its backticks, and blocks the address between them.
+pub fn escaped(text: &str) -> String {
+    format!("{:?}", text.replace('`', "_"))
+}
 
 /// The current time in microseconds since 1970.
 pub(crate) fn now() -> i64 {

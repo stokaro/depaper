@@ -2,7 +2,7 @@ use depaper_core::{NewPassword, Order, User, UserInput};
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::api::{Call, Fields, Filters, Resource};
+use crate::api::{Call, EditableResource, Failure, Fields, Filters, Resource};
 
 /// Every answer has this text in place of the password.
 const HIDDEN_PASSWORD: &str = "**********";
@@ -36,10 +36,10 @@ impl Resource for User {
     const PATHS: [&'static str; 2] = ["users/", "users/{id}/"];
     type Json = UserJson;
     const ORDERS: &'static [(&'static str, Order<Self>)] = &[("username", Self::BY_NAME)];
-    const DEFAULT_ORDER: Order<Self> = Self::BY_NAME;
+    const DEFAULT_ORDER: &'static [Order<Self>] = &[Self::BY_NAME];
 
-    fn json(self, call: &Call) -> UserJson {
-        UserJson {
+    fn json(self, call: &Call) -> Result<UserJson, Failure> {
+        Ok(UserJson {
             id: self.id,
             username: self.username,
             email: self.email,
@@ -54,9 +54,21 @@ impl Resource for User {
             user_permissions: self.permissions,
             inherited_permissions: self.inherited_permissions,
             is_mfa_enabled: self.has_second_factor,
-        }
+        })
     }
 
+    fn filters(filters: &mut Filters<'_, Self>) {
+        let names = [
+            "username__istartswith",
+            "username__iendswith",
+            "username__icontains",
+            "username__iexact",
+        ];
+        filters.name(names, Self::with_name);
+    }
+}
+
+impl EditableResource for User {
     fn input(fields: &mut Fields<'_>) -> UserInput {
         let is_hidden = |password: &String| password.chars().all(|character| character == '*');
         let password = fields.field("password").secret();
@@ -76,15 +88,5 @@ impl Resource for User {
             groups: fields.field("groups").ids(),
             permissions: fields.field("user_permissions").texts(),
         }
-    }
-
-    fn filters(filters: &mut Filters<'_, Self>) {
-        let names = [
-            "username__istartswith",
-            "username__iendswith",
-            "username__icontains",
-            "username__iexact",
-        ];
-        filters.name(names, Self::with_name);
     }
 }

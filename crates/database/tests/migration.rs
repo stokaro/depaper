@@ -368,7 +368,7 @@ async fn every_mariadb_migration_can_run_twice() {
 
 #[tokio::test]
 #[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
-async fn a_move_of_data_that_must_not_run_twice_is_found() {
+async fn a_move_of_data_that_must_not_run_twice_on_mariadb_is_found() {
     let directory = tempfile::tempdir().unwrap();
     let sql = "UPDATE model_tags SET name = CONCAT(name, 'x');";
     model_with_one_more(directory.path(), System::MariaDb, sql);

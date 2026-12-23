@@ -5,7 +5,7 @@ mod common;
 
 use common::{Test, TestDatabase, everything, grants, holders, input, random_password};
 use depaper_core::{
-    Actor, Error, Found, Group, GroupInput, Holders, NewPassword, Object, SharingInput, User,
+    Actor, Editable, Error, Found, Group, GroupInput, Holders, NewPassword, SharingInput, User,
     UserInput,
 };
 
@@ -21,7 +21,7 @@ fn fields<T>(result: Result<T, Error>) -> Vec<&'static str> {
     }
 }
 
-async fn save<T: Object>(
+async fn save<T: Editable>(
     test: &Test,
     actor: &Actor,
     id: i64,

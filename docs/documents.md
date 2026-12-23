@@ -1,0 +1,103 @@
+# Read and change documents
+
+Many parts of the server read or change documents: the API, the import, workflows, bulk actions, the search index and the exports. They all use the functions in `crates/core/src/document`, so that one rule has one place. This page says which function to use, and what the function does without being asked.
+
+## Read
+
+| You need | Use |
+| --- | --- |
+| Documents of a list, the newest first, with pages | `Archive::list::<Document>` |
+| One document | `Archive::get_details::<Document>` |
+| Only the IDs or a condition in a query of your own | `reader.visible(Kind::Document)` |
+| The document that a file belongs to | `Archive::document_of_file` |
+| The name of a download | `Document::file_name` |
+
+Documents have no filters and no other order before #33. Until then, `/api/documents/` ignores the parameters of a filter and `ordering`, and returns all documents that the user can see. A script that changes "all matches" would change all of them, so do not let one run against this state.
+
+`DocumentDetails` says how much to read. The text of a document is large, so a reader names the part that it needs, and the default is no text. The same type has the version whose text and pages the caller wants.
+
+A document names other objects. What the reader learns about them follows #32:
+
+- The IDs of a hidden tag, correspondent, type or storage path are there. The names are not. So `correspondent_name` is empty for a hidden correspondent, also in a file name.
+- Notes need the permission to view notes. The name of an author needs the permission to view users, or it is the reader.
+- A copy of the same file is in `duplicates` only if the reader can see it. The API shows copies only in the answer to `GET` of one document.
+
+A count of documents, such as `document_count` of a tag, uses `reader.visible(Kind::Document)`. It never counts documents that the reader cannot see, or that are in the trash. A document with several versions counts once.
+
+## Change
+
+`Archive::open::<Document>` finds the document and checks the rights. `Opened::change` writes a `DocumentInput`. A field with `None` keeps its value. Code that changes documents inside of its own transaction calls `change_document`, for example for a bulk action.
+
+In one transaction, the function
+
+1. locks the row of the document, reads it again and repeats all checks,
+2. writes the fields, the text, the tags and the grants,
+3. writes the entries of the history, see below,
+4. leaves a mark for the search index, see below.
+
+The input is a difference and never a complete document. So two people who change different fields at the same time both keep their change.
+
+### Rules for several documents
+
+A change that touches more than one document locks all of them first, in the order of their IDs. Otherwise two such changes can wait for each other. The database stops one of them then, and `repeated` runs it again, so the result is still right but late.
+
+A change of a label, for example a tag that moves or is deleted, locks the label first and then its documents, with `label::lock_documents`. A change of one document works in the other direction: it locks the document first and then the tags that it adds. So these two can wait for each other. PostgreSQL notices that after one second, and MariaDB at once.
+
+### Archive serial number
+
+Only one document can have a number, and documents in the trash keep theirs. The error says that another document has the number. It says that this document is in the trash only if the user can see it. The same rule holds for each new message about another document.
+
+### Tags
+
+- A document with a tag also has all tags above it. A new tag brings them along.
+- A tag that goes away takes the tags below it along.
+- A client sends the complete list. If the document has a tag that the client cannot see, and the list does not have it, the tag stays. The answer has it. The same is true for the tags above it.
+- `remove_inbox_tags` removes all inbox tags, also hidden ones, except those that the same request adds.
+- When a tag moves below another one, all documents with this tag get the new tags above it, also the ones in the trash.
+- When somebody deletes a tag, the tags below it are deleted too. If one of them belongs to somebody else, nothing is deleted.
+
+These rules also hold when a tag and its documents change at the same moment. Two locks are the reason, and code that writes the tags of documents needs both:
+
+- Whoever adds a tag to a document locks the tag and looks at its place again, with `hold_places` in `change.rs`. So the tag cannot move or disappear before the document has it.
+- Whoever moves or deletes a tag locks all documents that have it. So a tag that a document has already needs no lock.
+
+The import (#35) gets both for free if it creates a document without tags and then calls `change_document` in the same transaction.
+
+### A related object is deleted
+
+The documents stay and lose the correspondent, the type, the storage path or the tag. Each one gets an entry in the history and a mark for the index. `modified_at` does not change, as in the reference.
+
+A workflow with the deleted object in a filter is turned off, because without this filter it would act on more documents than before. An action of a workflow loses the object and goes on. The user learns of it with #128. Until then it is a warning in the log.
+
+## History
+
+`history::record` writes an entry in the transaction of the change. So there is no change without an entry, and no entry for a refused change. `Change` knows who did it, from which address, and whether the history is on (`PAPERLESS_AUDIT_LOG_ENABLED`).
+
+`changes` has the form of the API (#89): a field with the old and the new value as texts, and tags as a list of names. A deleted correspondent or a moved tag writes an entry for each document too. The reference does not do that.
+
+A trashed document has no entry about the trash. Its row says when it was deleted.
+
+## Search index
+
+The index (#48) is not in the transaction of the database. If the server stopped between a change and the update of the index, the update would be lost. So each change writes the ID of the document into `depaper_search_updates`, in its own transaction. `search::update_later` does this for one or many documents.
+
+The index follows these steps:
+
+1. Read the rows, the oldest first, and remember their IDs.
+2. Read each document once. If it is gone or in the trash, remove it from the index. Otherwise index it.
+3. Write the index to the disk.
+4. Delete exactly the rows from step 1.
+
+A change that happens in the meantime adds a new row, so nobody loses it. After a stop, the rows are still there, and the index reads the documents again. The same document twice does no harm. The first start with an index, and a rebuild, read all documents and need no rows.
+
+Whoever changes something that the index has, such as the name of a tag, calls `search::update_later` too. Labels do it already.
+
+## Files on the disk
+
+The name of a stored file can contain the title, the date, the correspondent, the type, the tags and the storage path. A change of these fields does not move the file yet. The database has the real name of each file, so nothing is lost and nothing is wrong. #140 moves the files, and #138 and #139 make the names.
+
+The order for a change is then: the database, the files, the workflows, the index, and the live message to the clients. Files come after the commit, because a transaction can be taken back and a move on the disk cannot. So #140 needs marks like the ones of the index, and moves the files that have one after a stop.
+
+## Tests
+
+`crates/core/tests/common/documents.rs` writes documents into the database without an import: `NewDocument` for a document with its first file, `NewFile` for one more version. The files do not exist on the disk. The tests of `depaper-core` and `depaper-http` use it. When the import exists, use the import in tests that need files.

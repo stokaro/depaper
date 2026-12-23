@@ -325,8 +325,8 @@ pub(crate) static SETTINGS: &[Setting] = &[
     ]),
     planned("PAPERLESS_ADVANCED_FUZZY_SEARCH_THRESHOLD", 136).checked::<f64>(),
     // Trash and history
-    planned("PAPERLESS_EMPTY_TRASH_DELAY", 86),
-    planned("PAPERLESS_AUDIT_LOG_ENABLED", 89),
+    planned("PAPERLESS_EMPTY_TRASH_DELAY", 86).checked::<i64>(),
+    used("PAPERLESS_AUDIT_LOG_ENABLED"),
     // Mail
     planned("PAPERLESS_EMAIL_HOST", 126),
     planned("PAPERLESS_EMAIL_PORT", 126).checked::<Port>(),

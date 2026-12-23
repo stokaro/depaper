@@ -1209,6 +1209,116 @@
       }
     ]
   },
+  "correspondents/last correspondence: GET /api/correspondents/?last_correspondence=True": {
+    "checksum": "f6efeef74dc17d5b",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 5,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "document_count": 1,
+                  "id": "{correspondent.employer}",
+                  "is_insensitive": true,
+                  "last_correspondence": "2021-01-31",
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Employer",
+                  "owner": "{user.admin}",
+                  "slug": "employer",
+                  "user_can_change": true
+                },
+                {
+                  "document_count": 1,
+                  "id": "{correspondent.garden}",
+                  "is_insensitive": true,
+                  "last_correspondence": "2018-01-20",
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "garden club",
+                  "owner": "{user.editor}",
+                  "slug": "garden-club",
+                  "user_can_change": true
+                },
+                {
+                  "document_count": 2,
+                  "id": "{correspondent.energy}",
+                  "is_insensitive": true,
+                  "last_correspondence": "2019-04-18",
+                  "match": "Hollow Pine Energy",
+                  "matching_algorithm": 3,
+                  "name": "Hollow Pine Energy",
+                  "owner": "{user.admin}",
+                  "slug": "hollow-pine-energy",
+                  "user_can_change": true
+                },
+                {
+                  "document_count": 1,
+                  "id": "{correspondent.finch}",
+                  "is_insensitive": true,
+                  "last_correspondence": "2018-06-01",
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Marlow & Finch",
+                  "owner": "{user.admin}",
+                  "slug": "marlow-finch",
+                  "user_can_change": true
+                },
+                {
+                  "document_count": 1,
+                  "id": "{correspondent.uebersee}",
+                  "is_insensitive": true,
+                  "last_correspondence": "2020-05-05",
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Stadtwerke Übersee",
+                  "owner": "{user.admin}",
+                  "slug": "stadtwerke-ubersee",
+                  "user_can_change": true
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "next": null,
+              "previous": null,
+              "results": []
+            }
+          }
+        ]
+      }
+    ]
+  },
   "correspondents/last correspondence: GET /api/correspondents/?last_correspondence=true": {
     "checksum": "ad3e0590d634ae33",
     "results": [
@@ -2051,6 +2161,62 @@
       }
     ]
   },
+  "correspondents/order: GET /api/correspondents/?id__in={correspondent.employer},{correspondent.energy},{correspondent.uebersee}": {
+    "checksum": "062c1dcf70ce683c",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Employer",
+                "Hollow Pine Energy",
+                "Stadtwerke Übersee"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/order: GET /api/correspondents/?name__icontains=e&id__in={correspondent.employer},{correspondent.energy},{correspondent.uebersee}": {
+    "checksum": "45dcec9ae50aa0f6",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Employer",
+                "Hollow Pine Energy",
+                "Stadtwerke Übersee"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
   "correspondents/order: GET /api/correspondents/?ordering=-document_count": {
     "checksum": "f3578f74c3597778",
     "results": [
@@ -2111,8 +2277,8 @@
       }
     ]
   },
-  "correspondents/order: GET /api/correspondents/?ordering=-name": {
-    "checksum": "1543f362690db316",
+  "correspondents/order: GET /api/correspondents/?ordering=-matching_algorithm": {
+    "checksum": "0efbc857ad071ee9",
     "results": [
       {
         "for": [
@@ -2129,9 +2295,37 @@
             },
             "body": {
               "results[].name": [
-                "garden club",
-                "Stadtwerke Übersee",
+                "Hollow Pine Energy",
                 "Marlow & Finch",
+                "Stadtwerke Übersee",
+                "Employer",
+                "garden club"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/order: GET /api/correspondents/?ordering=-name&id__in={correspondent.employer},{correspondent.energy},{correspondent.uebersee}": {
+    "checksum": "96c1fbbb963d6db6",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Stadtwerke Übersee",
                 "Hollow Pine Energy",
                 "Employer"
               ]
@@ -2143,6 +2337,36 @@
   },
   "correspondents/order: GET /api/correspondents/?ordering=document_count": {
     "checksum": "a47f8846ec7a575c",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Marlow & Finch",
+                "Stadtwerke Übersee",
+                "Employer",
+                "garden club",
+                "Hollow Pine Energy"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/order: GET /api/correspondents/?ordering=match": {
+    "checksum": "73ec2980f7e4e67d",
     "results": [
       {
         "for": [
@@ -2201,8 +2425,8 @@
       }
     ]
   },
-  "correspondents/order: GET /api/correspondents/?ordering=name": {
-    "checksum": "bc2fbdfbd65b52b7",
+  "correspondents/order: GET /api/correspondents/?ordering=name&name__icontains=e&id__in={correspondent.employer},{correspondent.energy},{correspondent.uebersee}": {
+    "checksum": "9b15c5b5301a69b0",
     "results": [
       {
         "for": [
@@ -2221,9 +2445,7 @@
               "results[].name": [
                 "Employer",
                 "Hollow Pine Energy",
-                "Marlow & Finch",
-                "Stadtwerke Übersee",
-                "garden club"
+                "Stadtwerke Übersee"
               ]
             }
           }
@@ -2554,7 +2776,7 @@
     ]
   },
   "correspondents/permission to change and delete": {
-    "checksum": "6593a853c6e9c7b9",
+    "checksum": "469f7607a53f50f9",
     "results": [
       {
         "for": [
@@ -2584,6 +2806,27 @@
             },
             "body": {
               "detail": "<text>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document_count": 2,
+              "id": "{correspondent.energy}",
+              "is_insensitive": true,
+              "last_correspondence": "2019-04-18",
+              "match": "Hollow Pine Energy",
+              "matching_algorithm": 3,
+              "name": "Hollow Pine Energy",
+              "owner": "{user.admin}",
+              "slug": "hollow-pine-energy",
+              "user_can_change": true
             }
           }
         ]

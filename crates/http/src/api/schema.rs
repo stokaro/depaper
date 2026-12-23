@@ -160,6 +160,8 @@ fn kind(kind: &Kind) -> Value {
         Kind::Number => json!({ "type": "integer" }),
         Kind::Boolean => json!({ "type": "boolean" }),
         Kind::Time => json!({ "type": "string", "format": "date-time" }),
+        Kind::Date => json!({ "type": "string", "format": "date" }),
+        Kind::Any => json!({}),
         Kind::Choice(choices) => {
             let numbers: Vec<_> = choices.iter().map(|(number, _)| number).collect();
             let names = choices.iter();

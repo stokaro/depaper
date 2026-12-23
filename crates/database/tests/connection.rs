@@ -8,7 +8,7 @@ use common::{TestDatabase, random_password, reveals};
 use depaper_database::sea_query::{
     Alias, Expr, ExprTrait, Iden, InsertStatement, OnConflict, Order, Query, SelectStatement,
 };
-use depaper_database::{Database, Error, FromRow};
+use depaper_database::{Database, Error, FromRow, System};
 use time::{Date, Month};
 
 #[derive(Clone, Copy, Iden)]
@@ -329,6 +329,18 @@ on_every_system! {
         assert_eq!(connection.execute(&update).await.unwrap(), 1);
     }
 
+    async fn each_connection_has_the_settings_of_depaper(test: TestDatabase) {
+        let database = test.with_model().await;
+        let mut connection = database.connection().await.unwrap();
+        let (setting, expected) = match connection.system() {
+            System::Sqlite => ("(SELECT CAST(foreign_keys AS TEXT) FROM pragma_foreign_keys)", "1"),
+            System::Postgres => ("current_setting('jit')", "off"),
+            System::MariaDb => ("@@SESSION.tx_isolation", "READ-COMMITTED"),
+        };
+        let setting = Query::select().expr(Expr::cust(setting)).take();
+        assert_eq!(connection.fetch_one::<(String,)>(&setting).await.unwrap().0, expected);
+    }
+
     async fn a_transaction_without_commit_changes_nothing(test: TestDatabase) {
         let database = test.with_model().await;
         let mut transaction = database.begin().await.unwrap();
@@ -338,6 +350,37 @@ on_every_system! {
         transaction.insert(&new_document("kept")).await.unwrap();
         transaction.commit().await.unwrap();
         assert_eq!(count(&database, ModelDocuments::Table).await, 1);
+    }
+
+    async fn a_row_that_changes_while_a_statement_waits_for_it_is_a_conflict(test: TestDatabase) {
+        let database = test.with_model().await;
+        let mut connection = database.connection().await.unwrap();
+        let id = connection.insert(&new_document("old")).await.unwrap();
+        assert_eq!(connection.insert(&new_tag("one", None)).await.unwrap(), id);
+        // MariaDB remembers the moment of the subquery for the whole statement.
+        let first_tag =
+            Query::select().expr(Expr::col(ModelTags::Id).min()).from(ModelTags::Table).take();
+        let rename = |title: &str| {
+            Query::update()
+                .table(ModelDocuments::Table)
+                .value(ModelDocuments::Title, title)
+                .and_where(Expr::col(ModelDocuments::Id).eq(first_tag.clone()))
+                .take()
+        };
+        let mut first = database.begin().await.unwrap();
+        first.execute(&rename("first")).await.unwrap();
+        let to_second = rename("second");
+        let (second, ()) = tokio::join!(connection.execute(&to_second), async {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            first.commit().await.unwrap();
+        });
+        // Otherwise the system has used the new row.
+        if let Err(error) = second {
+            assert!(error.is_conflict(), "{error:?}");
+            connection.execute(&to_second).await.unwrap();
+        }
+        let document: Document = connection.fetch_one(&select_document(id)).await.unwrap();
+        assert_eq!(document.title, "second");
     }
 
     async fn simultaneous_transactions_that_read_first_all_succeed(test: TestDatabase) {

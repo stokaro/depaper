@@ -1,8 +1,11 @@
 //! Reads the fields of a request. The same code describes them for `OPTIONS`
 //! and for the schema, so that the description is always the truth.
 
+use std::ops::RangeInclusive;
+
+use depaper_core::Date;
 use jiff::Timestamp;
-use jiff::civil::DateTime;
+use jiff::civil::{self, DateTime};
 use jiff::tz::TimeZone;
 use serde_json::{Map, Value, json};
 
@@ -47,6 +50,9 @@ pub(super) enum Kind {
     Number,
     Boolean,
     Time,
+    Date,
+    /// Any JSON. The code of the resource knows more.
+    Any,
     Choice(Vec<(i64, &'static str)>),
     List(Box<Kind>),
     Object(Vec<Description>),
@@ -189,6 +195,13 @@ impl Field<'_, '_> {
         self.read(Kind::Text { longest: None }, read)
     }
 
+    /// A text of any length, also an empty one. Spaces around it do not count.
+    pub fn long_text(self) -> Option<String> {
+        self.read(Kind::Text { longest: None }, |value| {
+            Ok(text(value)?.trim().to_owned())
+        })
+    }
+
     /// The address of a mailbox, or nothing.
     pub fn email_or_empty(self) -> Option<String> {
         self.read(Kind::Email, |value| {
@@ -248,6 +261,31 @@ impl Field<'_, '_> {
         self.read(Kind::Number, id)
     }
 
+    /// A whole number of this range, or `null`. Unlike `or_null`, an empty text
+    /// is wrong.
+    pub fn number_or_null(self, range: RangeInclusive<i64>) -> Option<Option<i64>> {
+        let is_empty_text = match &self.fields.source {
+            Source::Request { values, .. } => {
+                !values.is_form() && values.get(self.name).is_some_and(|value| value == "")
+            }
+            Source::Description => false,
+        };
+        let read = |field: Self| {
+            field.read(Kind::Number, |value| match whole_number(value)? {
+                number if range.contains(&number) => Ok(number),
+                _ => problem(format!(
+                    "This must be a number from {} to {}.",
+                    range.start(),
+                    range.end()
+                )),
+            })
+        };
+        match is_empty_text {
+            true => read(self).map(Some),
+            false => self.or_null(read),
+        }
+    }
+
     pub fn ids(self) -> Option<Vec<i64>> {
         self.list(Kind::Number, id)
     }
@@ -278,41 +316,56 @@ impl Field<'_, '_> {
         })
     }
 
+    /// A day. A point in time also works, and its day in the time zone of the
+    /// server counts.
+    pub fn date(self) -> Option<Date> {
+        let zone = self.fields.zone;
+        self.read(Kind::Date, |value| {
+            let date = value.as_str().and_then(|text| {
+                let date = match text.parse::<Timestamp>() {
+                    Ok(time) => zone.to_datetime(time).date(),
+                    // Without an offset, the time is local.
+                    Err(_) => match text.parse::<DateTime>() {
+                        Ok(time) => time.date(),
+                        // Some programs write 2026-3-4. The year has no short form.
+                        Err(_) if text.find('-') == Some(4) => {
+                            civil::Date::strptime("%Y-%m-%d", text).ok()?
+                        }
+                        Err(_) => return None,
+                    },
+                };
+                let (year, day) = (date.year().into(), date.day_of_year());
+                Date::from_ordinal_date(year, day.unsigned_abs()).ok()
+            });
+            match date.filter(|date| date.year() > 0) {
+                Some(date) => Ok(date),
+                None => problem("This is not a date, for example 2026-12-31."),
+            }
+        })
+    }
+
+    /// Whatever the client sends, also `null`.
+    pub fn any(mut self) -> Option<Value> {
+        self.can_be_null = true;
+        self.read(Kind::Any, |value| Ok(value.clone()))
+    }
+
     /// An object with fields of its own. In a form, it is a text with JSON.
     pub fn object<T>(self, read: impl FnOnce(&mut Fields<'_>) -> T) -> Option<T> {
         if let Source::Description = self.fields.source {
             let kind = Kind::Object(Fields::describe(read));
             return self.read(kind, |_| problem(""));
         }
-        let zone = self.fields.zone;
-        let is_form =
-            matches!(self.fields.source, Source::Request { values, .. } if values.is_form());
+        let (is_form, zone) = (self.is_in_form(), self.fields.zone);
         self.read(Kind::Object(Vec::new()), |value| {
-            let object = match value {
-                Value::Object(object) => Some(object.clone()),
-                Value::String(text) if is_form => serde_json::from_str(text).ok(),
-                _ => None,
-            };
-            let Some(object) = object else {
-                return Err(json!({ "non_field_errors": ["This must be an object."] }));
-            };
-            let values = Values::from(object);
-            let mut fields = Fields::new(&values, false, zone);
-            let result = read(&mut fields);
-            match fields.problems.is_empty() {
-                true => Ok(result),
-                false => Err(Value::Object(fields.problems)),
-            }
+            object(value, is_form, zone, read)
         })
     }
 
     /// An object that the server keeps without looking at its keys. In a form, it
     /// is a text with JSON.
     pub fn any_object(self) -> Option<Map<String, Value>> {
-        let from_form = match &self.fields.source {
-            Source::Request { values, .. } => values.is_form(),
-            Source::Description => false,
-        };
+        let from_form = self.is_in_form();
         self.read(Kind::AnyObject, |value| {
             let object = match value {
                 Value::Object(object) => Some(object.clone()),
@@ -321,6 +374,17 @@ impl Field<'_, '_> {
             };
             object.map_or_else(|| problem("This must be an object."), Ok)
         })
+    }
+
+    /// A list of objects with fields of their own.
+    pub fn objects<T>(self, read: impl Fn(&mut Fields<'_>) -> T) -> Option<Vec<T>> {
+        let (is_form, zone) = (self.is_in_form(), self.fields.zone);
+        let kind = Kind::Object(Fields::describe(&read));
+        self.list(kind, |value| object(value, is_form, zone, &read))
+    }
+
+    fn is_in_form(&self) -> bool {
+        matches!(self.fields.source, Source::Request { values, .. } if values.is_form())
     }
 
     fn list<T>(self, kind: Kind, read: impl Fn(&Value) -> Read<T>) -> Option<Vec<T>> {
@@ -356,9 +420,10 @@ impl Field<'_, '_> {
             is_required,
             can_be_null,
         } = self;
-        let (is_list, is_text) = (
+        let (is_list, is_text, is_any) = (
             matches!(kind, Kind::List(_)),
-            matches!(kind, Kind::Text { .. } | Kind::Email),
+            matches!(kind, Kind::Text { .. } | Kind::Email | Kind::Any),
+            matches!(kind, Kind::Any),
         );
         fields.described.push(Description {
             name,
@@ -376,7 +441,7 @@ impl Field<'_, '_> {
         // An empty control of a form sends an empty text.
         let is_empty = |value: &Value| values.is_form() && !is_text && value == "";
         let result = match value {
-            Some(Value::Null) => problem("This field cannot be null."),
+            Some(Value::Null) if !is_any => problem("This field cannot be null."),
             Some(value) if !is_empty(&value) => read(&value),
             _ if is_required && !is_partial => problem("This field is required."),
             _ => return None,
@@ -404,14 +469,48 @@ fn text(value: &Value) -> Read<String> {
 }
 
 fn id(value: &Value) -> Read<i64> {
-    let id = match value {
-        Value::Number(number) => number.as_i64(),
-        Value::String(text) => text.trim().parse().ok(),
-        _ => None,
-    };
-    match id {
+    match integer(value) {
         Some(id) => Ok(id),
         None => problem("This must be the ID of an object, a whole number."),
+    }
+}
+
+fn whole_number(value: &Value) -> Read<i64> {
+    match integer(value) {
+        Some(number) => Ok(number),
+        None => problem("This must be a whole number."),
+    }
+}
+
+fn integer(value: &Value) -> Option<i64> {
+    match value {
+        // 1.0 is a whole number too.
+        Value::Number(number) => number.to_string().trim_end_matches(".0").parse().ok(),
+        Value::String(text) => text.trim().parse().ok(),
+        _ => None,
+    }
+}
+
+fn object<T>(
+    value: &Value,
+    is_form: bool,
+    zone: &TimeZone,
+    read: impl FnOnce(&mut Fields<'_>) -> T,
+) -> Read<T> {
+    let object = match value {
+        Value::Object(object) => Some(object.clone()),
+        Value::String(text) if is_form => serde_json::from_str(text).ok(),
+        _ => None,
+    };
+    let Some(object) = object else {
+        return Err(json!({ "non_field_errors": ["This must be an object."] }));
+    };
+    let values = Values::from(object);
+    let mut fields = Fields::new(&values, false, zone);
+    let result = read(&mut fields);
+    match fields.problems.is_empty() {
+        true => Ok(result),
+        false => Err(Value::Object(fields.problems)),
     }
 }
 
@@ -556,6 +655,94 @@ mod tests {
         for wrong in ["", "x", "2020-13-01", "2020-01-02T25:00:00Z"] {
             assert!(read(wrong).is_err(), "{wrong}");
         }
+    }
+
+    #[test]
+    fn a_date_is_the_day_in_the_zone_of_the_server() {
+        let read = |value: Value| from_json(json!({ "a": value }), |f| f.field("a").date());
+        for (text, expected) in [
+            ("2021-03-04", "2021-03-04"),
+            ("2021-3-4", "2021-03-04"),
+            ("2021-03-04T21:59:59Z", "2021-03-04"),
+            ("2021-03-04T22:00:00Z", "2021-03-05"),
+            ("2021-03-04T23:30:00+05:00", "2021-03-04"),
+            ("2021-03-04T01:00:00+05:00", "2021-03-03"),
+            ("2021-03-04T23:30", "2021-03-04"),
+            ("2021-03-04 10:00", "2021-03-04"),
+            ("2024-02-29", "2024-02-29"),
+            ("0001-01-01", "0001-01-01"),
+            ("9999-12-31", "9999-12-31"),
+        ] {
+            let date = read(text.into()).unwrap().unwrap();
+            assert_eq!(date.to_string(), expected, "{text}");
+        }
+        for wrong in [
+            "",
+            "17.03.2019",
+            "21-3-4",
+            "2021-3-4x",
+            "2021-2-30",
+            "2021-02-30",
+            "2021-03",
+            "2021-03-04T",
+            "-000001-01-01",
+        ] {
+            assert!(read(wrong.into()).is_err(), "{wrong}");
+        }
+        assert!(read(json!(null)).is_err() && read(json!(20_210_304)).is_err());
+    }
+
+    #[test]
+    fn a_number_has_a_range_and_is_no_empty_text() {
+        let read = |value: Value| {
+            from_json(json!({ "a": value }), |f| {
+                f.field("a").number_or_null(0..=9)
+            })
+        };
+        assert_eq!(read(json!(null)).unwrap(), Some(None));
+        assert_eq!(read(json!(" 7 ")).unwrap(), Some(Some(7)));
+        // A client that calculates with numbers sends this one.
+        assert_eq!(read(json!(7.0)).unwrap(), Some(Some(7)));
+        for wrong in [
+            json!(-1),
+            json!(10),
+            json!(""),
+            json!(1.5),
+            json!(true),
+            json!("1e3"),
+            json!([]),
+        ] {
+            assert!(read(wrong.clone()).is_err(), "{wrong}");
+        }
+        let form = from_form(&[("a", "")], |f| f.field("a").number_or_null(0..=9));
+        assert_eq!(form.unwrap(), Some(None));
+        let missing = from_json(json!({}), |f| f.field("a").number_or_null(0..=9));
+        assert_eq!(missing.unwrap(), None);
+    }
+
+    #[test]
+    fn a_list_can_have_objects_with_any_value() {
+        let read = |fields: &mut Fields<'_>| {
+            fields.field("a").objects(|fields| {
+                let id = fields.field("id").required().id();
+                (id, fields.field("value").any())
+            })
+        };
+        let list = json!([{ "id": 1, "value": null }, { "id": "2", "value": [3] }, { "id": 4 }]);
+        let list = from_json(json!({ "a": list }), read).unwrap().unwrap();
+        let expected = [
+            (Some(1), Some(Value::Null)),
+            (Some(2), Some(json!([3]))),
+            (Some(4), None),
+        ];
+        assert_eq!(list, expected);
+        let list = json!([{ "id": 1 }, { "value": 1 }, 5]);
+        let problems = from_json(json!({ "a": list }), read).unwrap_err();
+        assert!(problems["a"]["1"]["id"][0].is_string(), "{problems}");
+        assert!(problems["a"]["2"]["non_field_errors"][0].is_string());
+        let form = [("a", r#"{"id": 1, "value": "x"}"#), ("a", r#"{"id": 2}"#)];
+        let list = from_form(&form, read).unwrap().unwrap();
+        assert_eq!(list, [(Some(1), Some(json!("x"))), (Some(2), None)]);
     }
 
     #[test]

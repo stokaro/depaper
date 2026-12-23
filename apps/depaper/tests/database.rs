@@ -314,7 +314,7 @@ async fn a_host_and_a_password_are_enough_for_postgresql() {
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
-async fn the_older_variables_can_demand_a_known_server_and_show_a_certificate() {
+async fn the_older_variables_can_demand_a_known_postgresql_and_show_a_certificate() {
     let test = TestDatabase::create(System::Postgres).await;
     test.demand(Demand::ClientCertificate).await;
     let files = test.certificates().await;

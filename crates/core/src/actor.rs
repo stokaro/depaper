@@ -1,10 +1,11 @@
 use std::collections::BTreeSet;
 use std::fmt;
+use std::net::IpAddr;
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query, UnionType};
 use depaper_database::{Connection, FromRow};
 
-use crate::{Error, Right, right};
+use crate::{Error, Right, escaped, right};
 
 /// Who asks for something. Each function that reads or changes objects takes an
 /// actor.
@@ -12,7 +13,10 @@ use crate::{Error, Right, right};
 /// The functions that check a password, a token or a session return the actor
 /// of the user. Schedules and commands act as the system.
 #[derive(Clone)]
-pub struct Actor(Who);
+pub struct Actor {
+    who: Who,
+    address: Option<IpAddr>,
+}
 
 #[derive(Clone)]
 enum Who {
@@ -39,9 +43,24 @@ struct Account {
 }
 
 impl Actor {
+    fn new(who: Who) -> Self {
+        Self { who, address: None }
+    }
+
+    /// The same actor with the address that the request came from. The history
+    /// keeps it.
+    #[must_use]
+    pub fn at(self, address: Option<IpAddr>) -> Self {
+        Self { address, ..self }
+    }
+
+    pub(crate) fn address(&self) -> Option<IpAddr> {
+        self.address
+    }
+
     /// The server itself. It may do everything. Never use it for a request.
     pub fn system() -> Self {
-        Self(Who::System)
+        Self::new(Who::System)
     }
 
     /// The user with the permissions of this moment. An account that nobody can
@@ -60,7 +79,7 @@ impl Actor {
         let Some(account) = connection.fetch_optional::<Account>(&account).await? else {
             return Ok(None);
         };
-        Ok(Some(Self(Who::User(User {
+        Ok(Some(Self::new(Who::User(User {
             id,
             name: account.username,
             is_staff: account.is_staff,
@@ -72,7 +91,7 @@ impl Actor {
 
     /// The ID of the user, or nothing for the system.
     pub fn user_id(&self) -> Option<i64> {
-        match &self.0 {
+        match &self.who {
             Who::System => None,
             Who::User(user) => Some(user.id),
         }
@@ -81,14 +100,14 @@ impl Actor {
     /// The ID of the user, and the hash of the password at the time of the
     /// sign-in.
     pub(crate) fn account(&self) -> Option<(i64, &str)> {
-        match &self.0 {
+        match &self.who {
             Who::System => None,
             Who::User(user) => Some((user.id, &user.password_hash)),
         }
     }
 
     pub fn is_superuser(&self) -> bool {
-        match &self.0 {
+        match &self.who {
             Who::System => true,
             Who::User(user) => user.is_superuser,
         }
@@ -96,7 +115,7 @@ impl Actor {
 
     /// Whether the actor may see the logs and the status of the system.
     pub fn is_staff(&self) -> bool {
-        match &self.0 {
+        match &self.who {
             Who::System => true,
             Who::User(user) => user.is_staff,
         }
@@ -108,7 +127,7 @@ impl Actor {
     }
 
     pub(crate) fn has_code(&self, code: &str) -> bool {
-        match &self.0 {
+        match &self.who {
             Who::System => true,
             Who::User(user) => user.is_superuser || user.codes.contains(code),
         }
@@ -133,7 +152,7 @@ impl Actor {
     /// superuser, the list has some codes twice, because two parts of the
     /// reference have a `logentry`.
     pub fn codes(&self) -> Vec<String> {
-        match &self.0 {
+        match &self.who {
             Who::User(user) if !user.is_superuser => right::in_order(&user.codes),
             _ => right::all().map(|(_, code)| code).collect(),
         }
@@ -168,9 +187,9 @@ pub(crate) async fn codes_of(
 
 impl fmt::Debug for Actor {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match &self.0 {
+        match &self.who {
             Who::System => formatter.write_str("system"),
-            Who::User(user) => write!(formatter, "user {} ({:?})", user.id, user.name),
+            Who::User(user) => write!(formatter, "user {} ({})", user.id, escaped(&user.name)),
         }
     }
 }

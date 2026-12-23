@@ -6,7 +6,8 @@ use serde_json::Value;
 
 use super::Answer;
 
-pub fn compare(schema: &Value, method: &Method, path: &str, answer: &Answer) {
+/// With `is_partial`, the client asked for some of the fields only.
+pub fn compare(schema: &Value, method: &Method, path: &str, is_partial: bool, answer: &Answer) {
     let paths = schema["paths"].as_object().unwrap();
     let Some((_, operations)) = paths.iter().find(|(known, _)| matches(known, path)) else {
         return;
@@ -39,7 +40,8 @@ pub fn compare(schema: &Value, method: &Method, path: &str, answer: &Answer) {
         return;
     }
     let place = format!("{method} {path}");
-    if let Err(problem) = check(schema, expected, &answer.json) {
+    let check = Check { schema, is_partial };
+    if let Err(problem) = check.value(expected, &answer.json) {
         panic!(
             "{place} is different from its description: {problem}\n{}",
             answer.text
@@ -55,54 +57,64 @@ fn matches(template: &str, path: &str) -> bool {
             .all(|(known, given)| known.starts_with('{') || known == given)
 }
 
-fn check(root: &Value, schema: &Value, value: &Value) -> Result<(), String> {
-    if let Some(reference) = schema["$ref"].as_str() {
-        let target = root.pointer(reference.trim_start_matches('#')).unwrap();
-        return check(root, target, value);
-    }
-    if let Some(kinds) = schema["anyOf"].as_array() {
-        let mut problems = Vec::new();
-        for kind in kinds {
-            match check(root, kind, value) {
-                Ok(()) => return Ok(()),
-                Err(problem) => problems.push(problem),
+struct Check<'a> {
+    schema: &'a Value,
+    is_partial: bool,
+}
+
+impl Check<'_> {
+    fn value(&self, expected: &Value, value: &Value) -> Result<(), String> {
+        if let Some(reference) = expected["$ref"].as_str() {
+            let target = self.schema.pointer(reference.trim_start_matches('#'));
+            return self.value(target.unwrap(), value);
+        }
+        if value.is_null() && expected["nullable"] == true {
+            return Ok(());
+        }
+        if let Some(kinds) = expected["anyOf"].as_array() {
+            let mut problems = Vec::new();
+            for kind in kinds {
+                match self.value(kind, value) {
+                    Ok(()) => return Ok(()),
+                    Err(problem) => problems.push(problem),
+                }
+            }
+            return Err(problems.join(", or "));
+        }
+        let kind = expected["type"]
+            .as_str()
+            .ok_or(format!("no type in {expected}"))?;
+        let is_right = match kind {
+            "integer" => value.is_i64(),
+            "number" => value.is_number(),
+            "string" => value.is_string(),
+            "boolean" => value.is_boolean(),
+            "array" => value.is_array(),
+            "object" => value.is_object(),
+            other => return Err(format!("the test does not know the type {other}")),
+        };
+        if !is_right {
+            return Err(format!("{value} is not of the type {kind}"));
+        }
+        for item in value.as_array().into_iter().flatten() {
+            self.value(&expected["items"], item)?;
+        }
+        let required = expected["required"].as_array().into_iter().flatten();
+        for name in required.filter(|_| !self.is_partial) {
+            if value.get(name.as_str().unwrap()).is_none() {
+                return Err(format!("{name} is missing"));
             }
         }
-        return Err(problems.join(", or "));
-    }
-    if value.is_null() && schema["nullable"] == true {
-        return Ok(());
-    }
-    let kind = schema["type"]
-        .as_str()
-        .ok_or(format!("no type in {schema}"))?;
-    let is_right = match kind {
-        "integer" => value.is_i64(),
-        "string" => value.is_string(),
-        "boolean" => value.is_boolean(),
-        "array" => value.is_array(),
-        "object" => value.is_object(),
-        other => return Err(format!("the test does not know the type {other}")),
-    };
-    if !is_right {
-        return Err(format!("{value} is not of the type {kind}"));
-    }
-    for item in value.as_array().into_iter().flatten() {
-        check(root, &schema["items"], item)?;
-    }
-    for name in schema["required"].as_array().into_iter().flatten() {
-        if value.get(name.as_str().unwrap()).is_none() {
-            return Err(format!("{name} is missing"));
-        }
-    }
-    for (name, field) in value.as_object().into_iter().flatten() {
-        match &schema["properties"][name] {
-            Value::Null if schema["additionalProperties"] == true => {}
-            Value::Null => return Err(format!("{name} is not described")),
-            described => {
-                check(root, described, field).map_err(|error| format!("{name}: {error}"))?
+        for (name, field) in value.as_object().into_iter().flatten() {
+            match &expected["properties"][name] {
+                Value::Null if expected["additionalProperties"] == true => {}
+                Value::Null => return Err(format!("{name} is not described")),
+                described => {
+                    let result = self.value(described, field);
+                    result.map_err(|error| format!("{name}: {error}"))?;
+                }
             }
         }
+        Ok(())
     }
-    Ok(())
 }

@@ -3,7 +3,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use super::label::{self, LabelJson, NAME_FILTERS};
-use crate::api::{Call, Fields, Filters, Resource};
+use crate::api::{Call, EditableResource, Failure, Fields, Filters, Resource};
 
 #[derive(Serialize, JsonSchema)]
 #[schemars(rename = "DocumentType")]
@@ -25,21 +25,23 @@ impl Resource for DocumentType {
         ("match", Self::BY_MATCH_TEXT),
         ("document_count", Self::BY_DOCUMENT_COUNT),
     ];
-    const DEFAULT_ORDER: Order<Self> = Self::BY_NAME;
+    const DEFAULT_ORDER: &'static [Order<Self>] = &[Self::BY_NAME];
 
-    fn json(self, call: &Call) -> DocumentTypeJson {
-        DocumentTypeJson {
+    fn json(self, call: &Call) -> Result<DocumentTypeJson, Failure> {
+        Ok(DocumentTypeJson {
             label: self.label.into(),
             document_count: (!call.is_creation()).then_some(self.document_count),
-        }
-    }
-
-    fn input(fields: &mut Fields<'_>) -> LabelInput {
-        label::input(fields)
+        })
     }
 
     fn filters(filters: &mut Filters<'_, Self>) {
         filters.ids();
         filters.name(NAME_FILTERS, Self::with_name);
+    }
+}
+
+impl EditableResource for DocumentType {
+    fn input(fields: &mut Fields<'_>) -> LabelInput {
+        label::input(fields)
     }
 }

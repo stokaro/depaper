@@ -1,8 +1,9 @@
-use depaper_database::Database;
+use depaper_database::{Connection, Database};
 use ring::hmac;
 
-use crate::Error;
+use crate::object::Change;
 use crate::password::Passwords;
+use crate::{Actor, Error};
 
 /// The archive: everything that a user or the server itself can do with it.
 /// Clones share one state.
@@ -11,6 +12,7 @@ pub struct Archive {
     database: Database,
     passwords: Passwords,
     secret_key: hmac::Key,
+    keeps_history: bool,
 }
 
 impl Archive {
@@ -19,6 +21,17 @@ impl Archive {
             database,
             passwords: Passwords::new(),
             secret_key: hmac::Key::new(hmac::HMAC_SHA256, &[]),
+            keeps_history: true,
+        }
+    }
+
+    /// Decides whether changes of documents get into the history. Entries that
+    /// exist stay.
+    #[must_use]
+    pub fn with_history(self, keeps_history: bool) -> Self {
+        Self {
+            keeps_history,
+            ..self
         }
     }
 
@@ -42,6 +55,18 @@ impl Archive {
 
     pub(crate) fn database(&self) -> &Database {
         &self.database
+    }
+
+    pub(crate) fn change<'a>(
+        &self,
+        connection: &'a mut Connection,
+        actor: &'a Actor,
+    ) -> Change<'a> {
+        Change {
+            connection,
+            actor,
+            keeps_history: self.keeps_history,
+        }
     }
 
     pub(crate) fn passwords(&self) -> &Passwords {

@@ -43,11 +43,21 @@ impl Call {
         self.request.parts.method == Method::POST
     }
 
+    /// Whether the client sends a change of an object.
+    pub fn is_change(&self) -> bool {
+        matches!(self.request.parts.method, Method::PUT | Method::PATCH)
+    }
+
     /// A point in time, given in microseconds since 1970, with the offset of
     /// the time zone of the server.
     pub fn local_time(&self, time: i64) -> String {
         let zone = &self.request.state.settings.time_zone;
         local_time(time, zone)
+    }
+
+    /// The same point in time in UTC. A few fields have it.
+    pub fn utc_time(&self, time: i64) -> String {
+        local_time(time, &TimeZone::UTC)
     }
 }
 
@@ -65,8 +75,8 @@ fn local_time(time: i64, zone: &TimeZone) -> String {
 impl ApiRequest {
     /// The number in the place of `{id}`. A text there means a missing object.
     pub fn id(&self) -> Result<i64, Failure> {
-        let id = self.path.get("id").and_then(|id| id.trim().parse().ok());
-        id.ok_or_else(Failure::not_found)
+        let id = self.path.get("id").map(String::as_str);
+        id.and_then(digits).ok_or_else(Failure::not_found)
     }
 
     /// The address of this server as the client sees it, with the base path. A
@@ -77,6 +87,12 @@ impl ApiRequest {
             None => Err(Failure::bad_request("The header Host is not correct.")),
         }
     }
+}
+
+/// An ID without a sign or spaces.
+pub(crate) fn digits(text: &str) -> Option<i64> {
+    let is_number = text.bytes().all(|digit| digit.is_ascii_digit());
+    is_number.then(|| text.parse().ok()).flatten()
 }
 
 /// The parameters behind the question mark, in their order.
@@ -97,9 +113,11 @@ impl Query {
         Some(value)
     }
 
-    /// Whether the client turned something on with `true` or `1`.
+    /// Whether the client turned something on with `1` or `true`. Capital
+    /// letters do not matter, because Python writes `True`.
     pub fn is_on(&self, name: &str) -> bool {
-        matches!(self.get(name), Some("true" | "1"))
+        let value = self.get(name);
+        value.is_some_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
     }
 }
 

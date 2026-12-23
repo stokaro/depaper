@@ -37,6 +37,8 @@ The layer has five operations, `fetch_all`, `fetch_optional`, `fetch_one`, `exec
 | --- | --- |
 | SQLite has one writer. A transaction that reads first and writes later fails when another one was faster. | Each transaction takes the write lock at its start and waits up to 30 seconds, or as long as `timeout` in `PAPERLESS_DB_OPTIONS` says. |
 | MariaDB uses REPEATABLE READ by default, and simultaneous changes of one row fail or read old values. | Each connection uses READ COMMITTED, like PostgreSQL. |
+| MariaDB 12.3 refuses to change a row that another transaction changed since the statement began (error 1020). Other systems take the new row. | The error counts as a conflict, and the change runs again. |
+| PostgreSQL compiles queries that it expects to be slow (JIT). For the counts and rights in our lists, this took up to ten times as long as the query. | Each connection turns it off. |
 | MariaDB can cut values that are too long. | Each connection uses strict mode. |
 | MariaDB counts only rows with a new value as changed. | The driver counts all selected rows, like the other systems. |
 | MariaDB has no `RETURNING` in this builder. | `insert` returns the new number on every system, and an error when a conflict rule skipped the row. It is not for `ON CONFLICT DO UPDATE`. That statement needs `execute`, and a second statement reads the row. |

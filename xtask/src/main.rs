@@ -14,6 +14,9 @@ Usage: cargo xtask <command>
   check                  Run formatting, the skill checks, Clippy and the tests
   check --databases      The same, with the tests for PostgreSQL and MariaDB
                          and for a full and a read-only disk
+  check --part <part>    One part of `check --databases`, as CI runs them at the
+                         same time: `postgres` and `mariadb` have the tests with
+                         this word in their name, `rules` has everything else
   compare                Compare Depaper with the recorded answers of
                          paperless-ngx. docs/comparison.md has the other
                          commands, `compare --help` lists them.
@@ -30,8 +33,18 @@ fn main() -> ExitCode {
     let arguments: Vec<_> = std::env::args().skip(1).collect();
     let arguments: Vec<_> = arguments.iter().map(String::as_str).collect();
     let result = match arguments.as_slice() {
-        ["check"] => check(root(), false),
-        ["check", "--databases"] => check(root(), true),
+        ["check"] => rules(root()).and_then(|()| test(root(), &[])),
+        ["check", "--databases"] => {
+            rules(root()).and_then(|()| test(root(), &["--include-ignored"]))
+        }
+        ["check", "--part", "rules"] => {
+            let [postgres, mariadb] = SERVERS;
+            let others = ["--include-ignored", "--skip", postgres, "--skip", mariadb];
+            rules(root()).and_then(|()| test(root(), &others))
+        }
+        ["check", "--part", server] if SERVERS.contains(server) => {
+            test(root(), &["--include-ignored", server])
+        }
         ["compare"] => compare(root(), &["check"]),
         ["compare", arguments @ ..] => compare(root(), arguments),
         ["migration", name] => {
@@ -64,17 +77,22 @@ fn root() -> &'static Path {
         .expect("xtask is a direct child of the workspace root")
 }
 
-fn check(root: &Path, databases: bool) -> Result<()> {
+/// The words in the names of the tests that need a server. A test that needs one
+/// and has another name fails in the part `rules`, so CI forgets none.
+const SERVERS: [&str; 2] = ["postgres", "mariadb"];
+
+/// Everything that needs no running program.
+fn rules(root: &Path) -> Result<()> {
     cargo(root, &["fmt", "--all", "--", "--check"])?;
     skills::check(root)?;
     let clippy = "clippy --workspace --all-targets --locked -- -D warnings";
-    cargo(root, &clippy.split(' ').collect::<Vec<_>>())?;
+    cargo(root, &clippy.split(' ').collect::<Vec<_>>())
+}
+
+fn test(root: &Path, selection: &[&str]) -> Result<()> {
     install_ptah(root)?;
-    let mut test = vec!["test", "--workspace", "--locked"];
-    if databases {
-        test.extend(["--", "--include-ignored"]);
-    }
-    cargo(root, &test)
+    let test = ["test", "--workspace", "--locked", "--"];
+    cargo(root, &[&test[..], selection].concat())
 }
 
 fn compare(root: &Path, arguments: &[&str]) -> Result<()> {

@@ -139,7 +139,7 @@ async fn run(command: &Command, settings: &Settings) -> anyhow::Result<()> {
             _ => bail!("a signal ended the program before the database was ready"),
         },
     };
-    let archive = Archive::new(database);
+    let archive = Archive::new(database).with_history(settings.keeps_history);
     match command {
         Command::Serve => {
             if settings.administrator.name.is_some() {

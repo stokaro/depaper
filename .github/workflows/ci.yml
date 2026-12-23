@@ -14,20 +14,11 @@ concurrency:
 
 jobs:
   check:
-    name: check (PostgreSQL ${{ matrix.postgres }}, MariaDB ${{ matrix.mariadb }})
+    # Formatting, skills, Clippy, and all tests that need no database server.
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        # The oldest and the newest supported versions.
-        include:
-          - { postgres: "14", mariadb: "10.11" }
-          - { postgres: "18", mariadb: "12.3" }
+    timeout-minutes: 20
     env:
       CARGO_INCREMENTAL: "0"
-      POSTGRES_VERSION: ${{ matrix.postgres }}
-      MARIADB_VERSION: ${{ matrix.mariadb }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -37,17 +28,44 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: docker compose -f dev/compose.yaml up --wait
       - run: tools/test-disks.sh mount
-      - run: cargo xtask check --databases
+      - run: cargo xtask check --part rules
+
+  server:
+    name: ${{ matrix.server }} ${{ matrix.version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest and the newest supported versions.
+        include:
+          - { server: postgres, version: "14" }
+          - { server: postgres, version: "18" }
+          - { server: mariadb, version: "10.11" }
+          - { server: mariadb, version: "12.3" }
+    env:
+      CARGO_INCREMENTAL: "0"
+      # Only one of the two servers starts.
+      POSTGRES_VERSION: ${{ matrix.version }}
+      MARIADB_VERSION: ${{ matrix.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: docker compose -f dev/compose.yaml up --wait ${{ matrix.server }}
+      - run: cargo xtask check --part ${{ matrix.server }}
 
   comparison:
     # The recorded answers are enough here. comparison.yml runs the reference.
     # The search part imports 614 documents, so it has a job of its own.
     name: comparison (${{ matrix.part }})
     runs-on: ubuntu-latest
-    # A run takes 9 to 14 minutes, because the runners are not equally fast.
-    timeout-minutes: 25
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:

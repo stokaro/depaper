@@ -1,6 +1,6 @@
 # Comparison with paperless-ngx
 
-`comparison/` holds a suite that sends the same requests to paperless-ngx v3.6.3, called the reference here, and to Depaper, and shows the differences ([#17](https://github.com/stokaro/depaper/issues/17)). It uses HTTP, WebSocket, the documented commands, and the files in the media and export folders. It uses nothing from inside either program. So an implementer may write cases and run them.
+`comparison/` holds a suite that sends the same requests to paperless-ngx v3.6.3, called the reference here, and to Depaper, and shows the differences ([#17](https://github.com/stokaro/depaper/issues/17)). It uses HTTP, WebSocket, the documented commands, and the files in the media and export folders. It uses nothing from inside either program, except for the [missing endpoints](#endpoints-that-do-not-exist-yet) of Depaper. So an implementer may write cases and run them.
 
 ```sh
 cargo xtask compare                       # Depaper against the recorded answers, without Docker
@@ -33,7 +33,7 @@ All other failing cases are work that is still to do. They are in the report, an
 
 The command also compares the number of objects. It asks both servers for every list of the API that Depaper has, for example `/api/users/`, and fails if a number is different or 0. A new list needs no work here, but the synthetic data must have an object for it.
 
-This proves that the takeover loses no object of these kinds and that the fields in the cases are the same. It does not prove anything about kinds without a list in Depaper, for example documents and tags today. It also says nothing about fields that no case reads, and nothing about an installation with other data than the synthetic one.
+This proves that the takeover loses no object of these kinds and that the fields in the cases are the same. It does not prove anything about kinds without a list in Depaper, for example storage paths and custom fields today. It also says nothing about fields that no case reads, and nothing about an installation with other data than the synthetic one.
 
 A case that only reads and is in `passing.txt` must also pass here. `comparison/passing-takeover.txt` has the cases that pass only after a takeover, for example because Depaper cannot import a document yet. Run the command with `--accept` before the review of each change of the API or of the takeover, and look for lost cases in its output. The weekly run fails for a lost case, but not for one that is missing in the list.
 
@@ -156,6 +156,14 @@ A change of `rules.yaml` does not change the checksums. `cargo test -p depaper-c
 | `inactive` | cannot sign in |
 
 Passwords are new for each run. `{code.<name>}` is the code of an authenticator app with the secret `{secret.<name>}`, and `{used_code.<name>}` is the code that was sent before.
+
+### Endpoints that do not exist yet
+
+Many cases need the synthetic documents, and Depaper has no import yet (#35, #39). So `comparison/src/stand_in.rs` writes the rows of these objects into the database of Depaper when their endpoint is missing: documents, storage paths (#98), custom fields (#99) and notes (#88). The case in `data/objects.yaml` still fails, but the later cases find the objects.
+
+When the endpoint exists, the suite uses it and never calls the function for it. The pull request that adds the endpoint removes this function. The last one removes the file.
+
+A stand-in has the rows of the import and not its files. So it cannot help cases about downloads, previews or names on the disk.
 
 ## Recorded answers
 

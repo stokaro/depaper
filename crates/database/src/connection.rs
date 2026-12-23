@@ -32,6 +32,11 @@ const PAUSE_AFTER_DROP: Duration = Duration::from_secs(1);
 const MARIADB_SESSION: &str = "SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED; \
      SET SESSION sql_mode = 'STRICT_ALL_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION'";
 
+/// PostgreSQL compiles a query when it expects much work (JIT). Its estimate is
+/// far too high for the counts and the rights in a list, and compiling them
+/// takes longer than running them.
+const POSTGRES_SESSION: &str = "SET SESSION jit = off";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum System {
     Sqlite,
@@ -168,6 +173,14 @@ impl Database {
                     });
                 }
                 let pool = pool_options(server.connections, server.connect_timeout);
+                let pool = pool.after_connect(|connection, _| {
+                    Box::pin(async move {
+                        sqlx::raw_sql(POSTGRES_SESSION)
+                            .execute(connection)
+                            .await
+                            .map(|_| ())
+                    })
+                });
                 let options = postgres_options(server);
                 Ok(Self(Pool::Postgres(pool.connect_lazy_with(options))))
             }

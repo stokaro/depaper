@@ -101,6 +101,24 @@ pub(crate) async fn read(
     Ok(grants)
 }
 
+/// Whether anybody besides the owner can see the object of a row.
+pub(crate) fn is_shared(kind: Kind) -> Expr {
+    let place = kind.place();
+    let mut shared = Expr::val(1).eq(0);
+    for table in [USERS, GROUPS] {
+        let of_table = |name| Expr::col((Alias::new(table.name), Alias::new(name)));
+        let grants = Query::select()
+            .expr(Expr::val(1))
+            .from(Alias::new(table.name))
+            .and_where(of_table("object_kind").eq(place.grants().unwrap_or_default()))
+            .and_where(of_table("object_id").equals((Alias::new(place.table), Alias::new("id"))))
+            .and_where(of_table("can_view").eq(true))
+            .take();
+        shared = shared.or(Expr::exists(grants));
+    }
+    shared
+}
+
 /// The grants that have an effect. A right without the right to see comes from
 /// an old installation, and nobody can use it.
 async fn rows(

@@ -551,6 +551,7 @@ on_every_system! {
                 page_size: 4,
                 with_all_ids: true,
                 with_grants: false,
+                details: (),
             };
             let list = test.archive.list(&as_bert, selection).await?;
             assert_eq!(list.count, list.all_ids.unwrap().len() as u64);

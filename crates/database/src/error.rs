@@ -1,5 +1,7 @@
 use std::path::PathBuf;
 
+use sqlx::mysql::MySqlDatabaseError;
+
 use crate::System;
 
 #[derive(Debug, thiserror::Error)]
@@ -99,8 +101,12 @@ impl Error {
     }
 
     /// Whether another transaction at the same time is the likely reason: the
-    /// database ended a deadlock, or a row that this one refers to is gone.
-    /// Then the same transaction can succeed when it runs again.
+    /// database ended a deadlock, a row changed while a statement read it, or a
+    /// row that this one refers to is gone. Then the same transaction can
+    /// succeed when it runs again.
+    ///
+    /// A lock that nobody released in time is no conflict. The next try would
+    /// wait for as long again.
     pub fn is_conflict(&self) -> bool {
         let Self::Query(sqlx::Error::Database(error)) = self else {
             return false;
@@ -108,6 +114,10 @@ impl Error {
         // PostgreSQL has a code of its own for a deadlock. MariaDB uses the
         // one for all conflicts of transactions.
         let is_deadlock = matches!(error.code().as_deref(), Some("40P01" | "40001"));
-        is_deadlock || error.is_foreign_key_violation()
+        // "Record has changed since last read". MariaDB reports it with the
+        // setting innodb_snapshot_isolation, which new versions turn on.
+        let mariadb = error.try_downcast_ref::<MySqlDatabaseError>();
+        let has_changed = mariadb.is_some_and(|error| error.number() == 1020);
+        is_deadlock || has_changed || error.is_foreign_key_violation()
     }
 }

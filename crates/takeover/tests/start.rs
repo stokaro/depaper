@@ -519,7 +519,7 @@ async fn a_log_that_is_not_merged_is_read() {
 /// Another process begins the takeover after the first one lost its lock.
 #[tokio::test]
 #[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
-async fn a_lost_lock_stops_the_takeover() {
+async fn a_lost_lock_stops_the_takeover_on_postgresql() {
     let old = Installation::old(System::Postgres).await;
     // Enough rows, so that the takeover has many portions.
     old.run_old(

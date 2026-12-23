@@ -5,15 +5,34 @@
 pub mod app;
 #[path = "../../../database/tests/common/mod.rs"]
 mod database;
+pub mod documents;
 
 use depaper_core::{
-    Actor, Archive, DocumentType, Found, Grants, GrantsInput, GroupInput, Holders, HoldersInput,
-    LabelInput, NewPassword, Object, Page, PasswordCheck, Selection, SharingInput, User, UserInput,
+    Actor, Archive, DocumentType, Editable, Found, Grants, GrantsInput, GroupInput, Holders,
+    HoldersInput, LabelInput, NewPassword, Object, Page, PasswordCheck, Selection, SharingInput,
+    Tag, TagInput, User, UserInput,
 };
-use depaper_database::Database;
-use depaper_database::sea_query::{Alias, Query};
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, Query};
+use depaper_database::{Database, FromRow};
 
 pub use database::{TestDatabase, ptah, random_password};
+#[allow(unused_imports, reason = "not every test file needs both")]
+pub use documents::{NewDocument, NewFile};
+
+#[derive(Debug, FromRow)]
+pub struct HistoryEntry {
+    pub object_id: i64,
+    pub action: String,
+    pub actor_id: Option<i64>,
+    pub remote_address: Option<String>,
+    changes: String,
+}
+
+impl HistoryEntry {
+    pub fn changes(&self) -> serde_json::Value {
+        serde_json::from_str(&self.changes).unwrap()
+    }
+}
 
 /// The archive, and an administrator for the preparation of a test.
 pub struct Test {
@@ -70,7 +89,7 @@ impl Test {
         self.archive.by_token(&token).await.unwrap().unwrap()
     }
 
-    pub async fn create<T: Object>(&self, input: T::Input) -> Found<T> {
+    pub async fn create<T: Editable>(&self, input: T::Input) -> Found<T> {
         let sharing = SharingInput {
             owner: Some(None),
             grants: None,
@@ -96,7 +115,7 @@ impl Test {
         self.change::<User>(user, input).await;
     }
 
-    pub async fn change<T: Object>(&self, id: i64, input: T::Input) -> Found<T> {
+    pub async fn change<T: Editable>(&self, id: i64, input: T::Input) -> Found<T> {
         let object = self.archive.open::<T>(&self.system, id).await.unwrap();
         let saved = object.save(input, SharingInput::default(), false).await;
         saved.unwrap().shown().unwrap()
@@ -107,6 +126,55 @@ impl Test {
             .archive
             .create::<DocumentType>(&self.system, named(name), sharing);
         written.await.unwrap().shown().unwrap().object.label.id
+    }
+
+    /// A tag without an owner, perhaps below another one.
+    pub async fn tag(&self, name: &str, parent: Option<i64>) -> i64 {
+        let input = TagInput {
+            label: named(name),
+            parent_id: Some(parent),
+            ..Default::default()
+        };
+        self.create::<Tag>(input).await.object.label.id
+    }
+
+    /// The documents that the search index has to read again since the last
+    /// call.
+    pub async fn search_updates(&self) -> Vec<i64> {
+        let table = Alias::new("depaper_search_updates");
+        let read = Query::select()
+            .distinct()
+            .column(Alias::new("document_id"))
+            .from(table.clone())
+            .order_by(Alias::new("document_id"), Order::Asc)
+            .take();
+        let mut connection = self.database.connection().await.unwrap();
+        let rows: Vec<(i64,)> = connection.fetch_all(&read).await.unwrap();
+        let delete = Query::delete().from_table(table).take();
+        connection.execute(&delete).await.unwrap();
+        rows.into_iter().map(|(id,)| id).collect()
+    }
+
+    /// The history of a document, the oldest entry first.
+    pub async fn history(&self, document: i64) -> Vec<HistoryEntry> {
+        let read = Query::select()
+            .columns(
+                [
+                    "object_id",
+                    "action",
+                    "actor_id",
+                    "remote_address",
+                    "changes",
+                ]
+                .map(Alias::new),
+            )
+            .from(Alias::new("depaper_history_entries"))
+            .and_where(Expr::col(Alias::new("object_kind")).eq("document"))
+            .and_where(Expr::col(Alias::new("document_id")).eq(document))
+            .order_by(Alias::new("id"), Order::Asc)
+            .take();
+        let mut connection = self.database.connection().await.unwrap();
+        connection.fetch_all(&read).await.unwrap()
     }
 
     pub async fn password_is_right(&self, name: &str, password: &str) -> bool {
@@ -130,7 +198,7 @@ pub fn owned_by(owner: Option<i64>) -> SharingInput {
     }
 }
 
-pub fn everything<T>() -> Selection<T> {
+pub fn everything<T: Object>() -> Selection<T> {
     Selection {
         filters: Vec::new(),
         order: Vec::new(),
@@ -138,6 +206,7 @@ pub fn everything<T>() -> Selection<T> {
         page_size: 1000,
         with_all_ids: true,
         with_grants: true,
+        details: Default::default(),
     }
 }
 

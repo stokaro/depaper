@@ -498,10 +498,17 @@ async fn the_description_is_open_and_complete() {
     assert_eq!(
         paths,
         [
+            "/api/correspondents/",
+            "/api/correspondents/{id}/",
             "/api/document_types/",
             "/api/document_types/{id}/",
+            "/api/documents/",
+            "/api/documents/{id}/",
+            "/api/documents/{id}/root/",
             "/api/groups/",
             "/api/groups/{id}/",
+            "/api/tags/",
+            "/api/tags/{id}/",
             "/api/token/",
             "/api/ui_settings/",
             "/api/users/",

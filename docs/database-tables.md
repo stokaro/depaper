@@ -41,6 +41,7 @@ The last column has the main issues that build on the table.
 | `depaper_document_links` | Links between documents, for fields of the type `documentlink` | #100 |
 | `depaper_notes` | Notes on documents | #88 |
 | `depaper_history_entries` | Who changed what | #89 |
+| `depaper_search_updates` | Documents that the search index has to read again, see [documents.md](documents.md#search-index) | #48 |
 | `depaper_share_links` | Public links to one document | #96 |
 | `depaper_share_link_bundles` | Public links to a ZIP file with several documents | #188 |
 | `depaper_share_link_bundle_documents` | Documents of a bundle | #188 |
@@ -95,7 +96,7 @@ The price is space: the column is as large as the text itself.
 
 **A trigger and an action belong to one workflow.** The API writes them as parts of a workflow. An old installation can share one between several workflows. The takeover makes a copy for each, so a later change of one workflow does not change another one.
 
-**Objects in filters and actions of workflows are rows with a role.** The role is the name of the field in the API, such as `filter_has_tags`. One index answers the question "which workflow uses this tag", which the server has to ask before it deletes the tag. Without this check, a workflow would lose a filter and act on more documents than before.
+**Objects in filters and actions of workflows are rows with a role.** The role is the name of the field in the API, such as `filter_has_tags`. One index answers the question "which workflow uses this tag", which the server asks before it deletes the tag. It turns the workflow off then. Otherwise the workflow would lose a filter and act on more documents than before.
 
 **The history keeps entries of deleted objects.** So the object and the document have no foreign key. `document_id` is also there for changes of notes and values, because the page of a document shows all of them.
 

@@ -25,7 +25,10 @@ use tower::ServiceExt;
 use url::form_urlencoded;
 
 #[allow(unused_imports, reason = "not every test file needs everything")]
-pub use self::core::{Test, TestDatabase, app::App, owned_by, random_password};
+pub use self::core::{
+    NewDocument, NewFile, Test, TestDatabase, app::App, documents::insert, owned_by,
+    random_password,
+};
 
 pub struct Server {
     pub test: Test,
@@ -236,6 +239,8 @@ impl Call<'_> {
         let address = SocketAddr::new(self.address, 40_000);
         request.extensions_mut().insert(ConnectInfo(address));
         let (method, path) = (request.method().clone(), request.uri().path().to_owned());
+        let query = request.uri().query().unwrap_or_default();
+        let is_partial = query.contains("fields=");
         let answer = self.server.router.clone().oneshot(request).await.unwrap();
         let (status, headers) = (answer.status(), answer.headers().clone());
         let body = answer.into_body().collect().await.unwrap().to_bytes();
@@ -247,7 +252,7 @@ impl Call<'_> {
             text,
         };
         if method != Method::OPTIONS && method != Method::HEAD {
-            schema::compare(&self.server.schema, &method, &path, &answer);
+            schema::compare(&self.server.schema, &method, &path, is_partial, &answer);
         }
         answer
     }
@@ -269,9 +274,22 @@ impl Answer {
 
     /// The names in a list.
     pub fn names(&self) -> Vec<&str> {
-        let results = self.json["results"].as_array().unwrap();
-        let names = results.iter().map(|result| result["name"].as_str());
-        names.map(Option::unwrap).collect()
+        let results = self.results().iter();
+        results
+            .map(|result| result["name"].as_str().unwrap())
+            .collect()
+    }
+
+    /// The IDs in a list.
+    pub fn ids(&self) -> Vec<i64> {
+        let results = self.results().iter();
+        results
+            .map(|result| result["id"].as_i64().unwrap())
+            .collect()
+    }
+
+    pub fn results(&self) -> &Vec<Value> {
+        self.ok()["results"].as_array().unwrap()
     }
 
     /// Checks an answer without success.

@@ -36,6 +36,8 @@ pub struct Settings {
     pub administrator: Administrator,
     pub app_title: Option<String>,
     pub app_logo: Option<String>,
+    /// Whether the history gets the changes of documents.
+    pub keeps_history: bool,
     /// Whether to look for new versions. Without it, each user decides.
     pub update_check: Option<bool>,
     /// How many days a deleted document stays in the trash.
@@ -150,6 +152,7 @@ impl Settings {
             administrator: Administrator::read(values),
             app_title: values.get_filled("PAPERLESS_APP_TITLE"),
             app_logo: values.get_filled("PAPERLESS_APP_LOGO"),
+            keeps_history: values.get("PAPERLESS_AUDIT_LOG_ENABLED").unwrap_or(true),
             update_check: values.get("PAPERLESS_ENABLE_UPDATE_CHECK"),
             trash_delay: values
                 .get("PAPERLESS_EMPTY_TRASH_DELAY")
