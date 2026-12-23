@@ -179,7 +179,7 @@ impl StoredName<'_> {
 /// The client learns what happened, and only the log has the place of the file.
 fn missing(version: &StoredVersion, error: &Error) -> Failure {
     let (document, id) = (version.document_id, version.id);
-    let text = escaped(&error.to_string());
+    let text = escaped(error.to_string());
     tracing::error!("cannot send the file {id} of the document {document}: {text}");
     let (status, detail) = match error {
         Error::Missing { .. } | Error::OtherUnicodeForm { .. } | Error::NotAFolder { .. } => (

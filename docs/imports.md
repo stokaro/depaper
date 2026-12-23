@@ -55,7 +55,7 @@ Depaper deletes a file only after a success, or when it refuses a duplicate, bec
 - A file in the consumption folder stays where it is.
 - An upload stays in the folder `depaper-imports` in the data folder. Its name there is a random number.
 
-The reason in the task ends with the place of the file, and the log has the same text. Depaper does not try the file again by itself, and it never deletes it. This is what an administrator does:
+The reason in the task ends with the place of the file, and the log has the same text. The filter `result` of `/api/tasks/` does not search the place, because the digits of a random name would fit the number of any document. Depaper does not try the file again by itself, and it never deletes it. This is what an administrator does:
 
 1. Find the failed tasks with `GET /api/tasks/?status=failure`, or in the log with the words "Depaper keeps the file".
 2. Remove the cause that the reason names, for example a full disk or a missing language.

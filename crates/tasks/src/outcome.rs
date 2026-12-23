@@ -9,20 +9,26 @@ use crate::Task;
 /// What a task leaves in its record. Clients see it. The fields have the names
 /// that the API gives them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Outcome(pub(crate) Map<String, Value>);
+pub struct Outcome {
+    fields: Map<String, Value>,
+    /// The part of the message that filters look at, if it is not all of it.
+    searched: Option<String>,
+}
 
 impl Outcome {
     pub fn with(mut self, field: &str, value: impl Into<Value>) -> Self {
-        self.0.insert(field.into(), value.into());
+        self.fields.insert(field.into(), value.into());
         self
     }
 
     /// The columns of the record that follow from the result. Filters use them.
     pub(crate) fn columns(&self) -> Vec<(DynIden, SimpleExpr)> {
-        let number = |field: &str| self.0.get(field).and_then(Value::as_i64);
-        let message = self.0.get("error_message").or_else(|| self.0.get("reason"));
-        let result = (!self.0.is_empty()).then(|| Value::Object(self.0.clone()).to_string());
-        let message = message.and_then(Value::as_str).map(folded);
+        let fields = &self.fields;
+        let number = |field: &str| fields.get(field).and_then(Value::as_i64);
+        let message = fields.get("error_message").or_else(|| fields.get("reason"));
+        let message = self.searched.as_deref().or(message.and_then(Value::as_str));
+        let message = message.map(folded);
+        let result = (!fields.is_empty()).then(|| Value::Object(fields.clone()).to_string());
         [
             ("result", result.into()),
             ("message_fold", message.into()),
@@ -51,15 +57,19 @@ impl Failure {
         Self(self.0.with(field, value))
     }
 
-    /// Adds a sentence to the message.
+    /// Adds a sentence about the place of a file. Filters do not look at it: a
+    /// place can have a random name, and its digits are not the number of a
+    /// document.
     #[must_use]
-    pub fn and(self, sentence: &str) -> Self {
-        let message = format!("{} {sentence}", self.message());
-        self.with("error_message", message)
+    pub fn with_place(mut self, sentence: &str) -> Self {
+        let message = self.message().to_owned();
+        let complete = format!("{message} {sentence}");
+        self.0.searched.get_or_insert(message);
+        self.with("error_message", complete)
     }
 
     pub fn message(&self) -> &str {
-        let message = self.0.0.get("error_message").and_then(Value::as_str);
+        let message = self.0.fields.get("error_message").and_then(Value::as_str);
         message.unwrap_or_default()
     }
 }

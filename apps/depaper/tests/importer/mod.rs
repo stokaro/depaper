@@ -48,6 +48,8 @@ pub struct Record {
     pub trigger: String,
     pub owner: Option<i64>,
     pub result: Value,
+    /// The text that a filter for results looks at.
+    pub searched: Option<String>,
     pub private_input: Option<String>,
     pub attempt: i32,
 }
@@ -183,6 +185,7 @@ impl Importer {
             Option<i64>,
             Option<String>,
             Option<String>,
+            Option<String>,
             i32,
         );
         let columns = [
@@ -191,6 +194,7 @@ impl Importer {
             "trigger_source",
             "owner_id",
             "result",
+            "message_fold",
             "private_input",
             "attempt",
         ];
@@ -203,7 +207,7 @@ impl Importer {
         let rows: Vec<Row> = connection.fetch_all(&read).await.unwrap();
         let rows = rows.into_iter();
         rows.map(
-            |(id, status, trigger, owner, result, private_input, attempt)| {
+            |(id, status, trigger, owner, result, searched, private_input, attempt)| {
                 let result =
                     result.map_or(Value::Null, |text| serde_json::from_str(&text).unwrap());
                 let record = Record {
@@ -211,6 +215,7 @@ impl Importer {
                     trigger,
                     owner,
                     result,
+                    searched,
                     private_input,
                     attempt,
                 };

@@ -257,6 +257,9 @@ on_every_system! {
         assert!(message.starts_with("seven.txt: ") && message.contains("number 7"), "{message}");
         // The sender has perhaps deleted the file after the answer.
         assert_eq!(fs::read(record.kept_file()).unwrap(), b"seven");
+        // Its random name would fit the number of any document.
+        let searched = record.searched.as_deref().unwrap();
+        assert!(searched.contains("number 7") && !searched.contains("keeps the file"), "{searched}");
 
         assert!(importer.is_tidy().await);
         assert_eq!(importer.document_ids().await, [id]);

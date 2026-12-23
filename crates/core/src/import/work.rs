@@ -136,7 +136,7 @@ impl Imports {
         };
         let path = place.path(&self.0.area);
         let path = path.display();
-        failure.and(&match place {
+        failure.with_place(&match place {
             Place::Area(_) => format!(
                 "Depaper keeps the file, and an administrator can upload it again from {path}."
             ),
