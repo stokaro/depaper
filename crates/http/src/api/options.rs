@@ -86,6 +86,10 @@ fn kind(kind: &Kind) -> Value {
             item["read_only"] = false.into();
             json!({ "type": "list", "child": item })
         }
+        Kind::AnyObject => {
+            let child = json!({ "type": "field", "required": true, "read_only": false });
+            json!({ "type": "nested object", "child": child })
+        }
         Kind::Object(children) => {
             let children = children.iter();
             let children = children.map(|child| (child.name.to_owned(), describe(child)));

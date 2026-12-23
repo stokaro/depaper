@@ -172,6 +172,7 @@ fn kind(kind: &Kind) -> Value {
         }
         Kind::List(item) => json!({ "type": "array", "items": self::kind(item) }),
         Kind::Object(children) => object(children, false),
+        Kind::AnyObject => json!({ "type": "object", "additionalProperties": true }),
     }
 }
 

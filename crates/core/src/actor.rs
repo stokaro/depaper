@@ -129,16 +129,13 @@ impl Actor {
         self.user_id().filter(|_| !self.is_superuser())
     }
 
-    /// The codes of all global permissions, without the name of their part.
+    /// The codes of all global permissions, without the name of their part. For a
+    /// superuser, the list has some codes twice, because two parts of the
+    /// reference have a `logentry`.
     pub fn codes(&self) -> Vec<String> {
         match &self.0 {
             Who::User(user) if !user.is_superuser => right::in_order(&user.codes),
-            _ => {
-                let mut codes: Vec<_> = right::all().map(|(_, code)| code).collect();
-                codes.sort();
-                codes.dedup();
-                right::in_order(&codes.into_iter().collect())
-            }
+            _ => right::all().map(|(_, code)| code).collect(),
         }
     }
 }

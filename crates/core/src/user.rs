@@ -117,6 +117,15 @@ fn is_possible_username(name: &str) -> bool {
         && !name.contains(char::is_control)
 }
 
+impl Archive {
+    /// The account of the actor. Seeing the own account needs no permission.
+    pub async fn own_account(&self, actor: &Actor) -> Result<User, Error> {
+        let id = actor.user_id().ok_or(Error::NotFound)?;
+        let account = self.get::<User>(&Actor::system(), id, false).await?;
+        Ok(account.object)
+    }
+}
+
 impl Object for User {
     const KIND: Kind = Kind::User;
     const TAKEN: (&'static str, &'static str) = ("username", "Another user has this name.");

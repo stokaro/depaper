@@ -503,6 +503,7 @@ async fn the_description_is_open_and_complete() {
             "/api/groups/",
             "/api/groups/{id}/",
             "/api/token/",
+            "/api/ui_settings/",
             "/api/users/",
             "/api/users/{id}/",
         ]

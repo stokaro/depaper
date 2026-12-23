@@ -235,6 +235,6 @@ on_every_system! {
             panic!("the administrator cannot sign in");
         };
         assert!(root.is_superuser() && root.is_staff());
-        assert_eq!(root.codes().len(), 174);
+        assert_eq!(root.codes().len(), 178);
     }
 }

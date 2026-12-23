@@ -40,7 +40,9 @@ pub(super) struct Description {
 
 #[derive(Clone, Debug)]
 pub(super) enum Kind {
-    Text { longest: Option<usize> },
+    Text {
+        longest: Option<usize>,
+    },
     Email,
     Number,
     Boolean,
@@ -48,6 +50,8 @@ pub(super) enum Kind {
     Choice(Vec<(i64, &'static str)>),
     List(Box<Kind>),
     Object(Vec<Description>),
+    /// An object with keys that only the client knows.
+    AnyObject,
 }
 
 /// The most problems that an answer names for one list.
@@ -299,6 +303,23 @@ impl Field<'_, '_> {
                 true => Ok(result),
                 false => Err(Value::Object(fields.problems)),
             }
+        })
+    }
+
+    /// An object that the server keeps without looking at its keys. In a form, it
+    /// is a text with JSON.
+    pub fn any_object(self) -> Option<Map<String, Value>> {
+        let from_form = match &self.fields.source {
+            Source::Request { values, .. } => values.is_form(),
+            Source::Description => false,
+        };
+        self.read(Kind::AnyObject, |value| {
+            let object = match value {
+                Value::Object(object) => Some(object.clone()),
+                Value::String(text) if from_form => serde_json::from_str(text).ok(),
+                _ => None,
+            };
+            object.map_or_else(|| problem("This must be an object."), Ok)
         })
     }
 
@@ -595,6 +616,22 @@ mod tests {
             f.field("e").object(|f| f.field("x").id())
         });
         assert!(wrong.is_err());
+    }
+
+    #[test]
+    fn any_object_stays_as_it_is() {
+        let object = json!({ "a": { "b": [1, null] }, "": "" });
+        let read = |value: Value| from_json(json!({ "a": value }), |f| f.field("a").any_object());
+        assert_eq!(read(object.clone()).unwrap(), object.as_object().cloned());
+        for wrong in [json!([]), json!(null), json!("{}"), json!(1), json!("")] {
+            assert!(read(wrong.clone()).is_err(), "{wrong}");
+        }
+        let form = |text: &str| from_form(&[("a", text)], |f| f.field("a").any_object());
+        assert_eq!(
+            form(&object.to_string()).unwrap(),
+            object.as_object().cloned()
+        );
+        assert!(form("[]").is_err() && form("x").is_err());
     }
 
     #[test]
