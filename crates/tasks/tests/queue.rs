@@ -419,7 +419,7 @@ on_every_system! {
         test.wait_for(&["failure", "failure", "success"]).await;
         for record in &test.records().await[..2] {
             let message = record.message();
-            assert!(message.contains("exceeded the time limit of 1 seconds"), "{message}");
+            assert!(message.contains("longer than the limit of 1 seconds"), "{message}");
         }
         assert_eq!(script.journal(), [
             "start a 1", "stopped a", "start b 1", "succeed b false", "start c 1", "end c",

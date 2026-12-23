@@ -83,11 +83,10 @@ MariaDB closes the connection when a statement is larger than `max_allowed_packe
 
 ### Ubuntu without a container
 
-Ubuntu 26.04 has an AppArmor profile that lets qpdf open only files with certain names in certain folders. An upload that waits has a name without an ending, so the import of a scan fails with `Permission denied`. The file `/etc/apparmor.d/local/qpdf` can allow the folders of Depaper. This example is for the data folder `/srv/depaper/data` and the scratch folder `/tmp/paperless`:
+Ubuntu 26.04 lets qpdf open files only below the home folders, `/tmp`, `/var/tmp`, `/mnt` and `/media`. With `PAPERLESS_SCRATCH_DIR` in another place, the import of a PDF fails, and the reason names the security profile. The file is kept. The [decision about the engines](decisions/document-engines.md) has the details. This line in `/etc/apparmor.d/local/qpdf` allows the scratch folder `/srv/depaper/scratch`:
 
 ```
-owner /srv/depaper/data/depaper-imports/* r,
-owner /tmp/paperless/** rw,
+owner /srv/depaper/scratch/** rw,
 ```
 
 Then load the profile again with `apparmor_parser --replace /etc/apparmor.d/qpdf`.
@@ -115,7 +114,7 @@ The server can end at any moment: a restart, a power failure, a full memory. Aft
 
 - **A file that waits** stays in the folder `depaper-imports` in the data folder (`PAPERLESS_DATA_DIR`). Depaper needs this folder with every database, also with PostgreSQL and MariaDB, and does not start if it cannot create it. The folder belongs in every backup of the data folder. Do not delete files there while tasks wait.
 - **An upload that did not end** has no answer and no task. The next start removes what arrived.
-- **An import that ran** gets the status `failure` with the reason that the server ended. A new task starts from the beginning, so the list shows both. This happens at once with SQLite. With PostgreSQL and MariaDB it takes about 30 seconds, because a server that lost only its connection must stop first. It can take two minutes when a computer loses its power or its network, or when a server hangs: the database ends such a silent connection after one minute.
+- **An import that ran** gets the status `failure` with the reason that the server ended. A new task starts from the beginning, so the list shows both. This happens at once with SQLite. With PostgreSQL and MariaDB it takes about 30 seconds, because a server that lost only its connection must stop first. It takes about 90 seconds when a computer loses its power or its network: the database ends such a silent connection, and a transaction in it, after one minute. A server that hangs, or a paused container, can also hold the lock of the media folder. Then the others wait until it goes on or ends, and the log names the lock.
 - **After three attempts**, no fourth one follows. Perhaps the file itself ends the server. The reason of the last task has the place of the file, and Depaper keeps it there. Until then, no other import runs beside a second or third attempt, so one file does not use up the attempts of others.
 
 How this works: the media folder and the database are two systems, and no transaction covers both. So an import writes a note into `depaper_unfinished_imports` before it stores a file. The note has the names of the files. The transaction that creates the document changes the note: from then on, the files belong to the document, and the source can go. Whoever finds a note without a running import does what the note says. The files get their names only when they are complete and on the disk.

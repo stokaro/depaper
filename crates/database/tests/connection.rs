@@ -634,7 +634,10 @@ async fn a_silent_transaction_ends(system: System) {
         .execute(&rename("next"))
         .await
     {
-        assert!(error.is_conflict(), "{error:?}");
+        assert!(
+            format!("{error:?}").contains("Lock wait timeout"),
+            "{error:?}"
+        );
         assert!(start.elapsed() < Duration::from_secs(120), "the lock stays");
     }
     assert!(

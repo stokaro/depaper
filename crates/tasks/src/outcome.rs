@@ -98,8 +98,8 @@ impl Cause {
     pub fn message(self, task: &Task) -> String {
         let reason = match self {
             Self::TimeLimit(limit) => format!(
-                "The task exceeded the time limit of {} seconds and was ended. \
-                 PAPERLESS_WORKER_TIMEOUT sets the limit.",
+                "This took longer than the limit of {} seconds, so Depaper ended it. An \
+                 administrator can set another limit with PAPERLESS_WORKER_TIMEOUT.",
                 limit.as_secs()
             ),
             Self::ServerEnded => "The server ended during this task.".into(),

@@ -336,6 +336,9 @@ on_every_system! {
                     let headers = kind("application/json");
                     let line = "POST /api/tags/";
                     send_and_leave(&ada.address, line, &headers, tag.as_bytes(), after);
+                    // A read ends with its client, in the middle of a statement.
+                    let line = "GET /api/tags/";
+                    send_and_leave(&ada.address, line, &headers, b"", after / 4);
                     let headers = kind("multipart/form-data; boundary=part");
                     send_and_leave(&ada.address, UPLOAD, &headers, form(&name).as_bytes(), after);
                 });
@@ -511,6 +514,16 @@ async fn the_work_of_a_silent_server_goes_on(system: System) {
         assert!(start.elapsed() < SOON);
     }
     silent.signal("-STOP");
+    // This process is only stopped and keeps its locks on files. Those of a
+    // computer that is gone are free.
+    let lock = installation.folder.path().join("media/media.lock");
+    if let Ok(file) = fs::File::open(&lock) {
+        println!(
+            "{system:?}: the lock of the media folder was free: {}",
+            file.try_lock().is_ok()
+        );
+        fs::remove_file(&lock).unwrap();
+    }
     let start = Instant::now();
     let server = installation.start();
     let ada = installation.client(&server);

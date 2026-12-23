@@ -28,6 +28,10 @@ use crate::{Actor, Date, Error, Month};
 /// How long an import waits after a failure of the database.
 const PAUSE: Duration = Duration::from_secs(2);
 
+/// After how many seconds the log says that an import waits for the lock of the
+/// media folder.
+const LONG_WAIT: u32 = 60;
+
 /// How often an import tries a statement that the database refuses, or that
 /// ends the connection while the database answers others.
 const REFUSALS: usize = 5;
@@ -103,12 +107,16 @@ impl Work for Imports {
         if cause.is_interruption() && task.starts_again() {
             return failure(cause.error_type(), &name, cause.message(task));
         }
-        let message = match cause.is_interruption() {
-            false => cause.message(task),
-            true => format!(
+        let message = match cause {
+            Cause::ServerEnded | Cause::DatabaseLost => format!(
                 "The server ended {ATTEMPTS} times during this import, so it does not start \
                  again. Perhaps the file is the reason."
             ),
+            Cause::TimeLimit(_) => format!(
+                "{} A file with very many pages can need more time.",
+                cause.message(task)
+            ),
+            Cause::Defect => cause.message(task),
         };
         self.with_place(task, failure(cause.error_type(), &name, message))
     }
@@ -495,13 +503,24 @@ impl Imports {
         written.await
     }
 
-    /// Waits for the lock until the import has to stop.
+    /// Waits for the lock until the import has to stop. Nobody may break the
+    /// lock of another program, also when that program hangs.
     async fn lock_media(&self, name: &str, stop: &Stop) -> Result<MediaLock, End> {
         let (media, stop) = (self.0.media.clone(), stop.clone());
         let lock = blocking(move || {
+            let mut seconds = 0;
             loop {
                 match media.lock(Duration::from_secs(1)) {
-                    Err(depaper_storage::Error::LockTimeout { .. }) if !stop.is_stopped() => {}
+                    Err(depaper_storage::Error::LockTimeout { path, .. }) if !stop.is_stopped() => {
+                        seconds += 1;
+                        if seconds == LONG_WAIT {
+                            tracing::warn!(
+                                "an import waits for {}; another program holds this lock, \
+                                 perhaps a server that hangs or a paused container",
+                                path.display()
+                            );
+                        }
+                    }
                     lock => break lock,
                 }
             }
