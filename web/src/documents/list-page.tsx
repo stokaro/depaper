@@ -25,6 +25,7 @@ import { useFreshList } from './fresh-list.ts';
 import { DocumentCards } from './list/cards.tsx';
 import { ListContext } from './list/context.tsx';
 import { DisplayMenu, FormSwitch, Pager, SortMenu } from './list/controls.tsx';
+import { warningOf } from './list/passages.ts';
 import { DocumentTable } from './list/table.tsx';
 import {
   filtersFrom,
@@ -135,6 +136,7 @@ export function DocumentListPage() {
   );
 
   const isFiltered = Object.keys(filters).length > 0;
+  const warning = warningOf(data);
   const isWaiting = list.isPending || list.isPlaceholderData || isBeyond;
   const unused = unusedFilters(address);
   const pages = data ? Math.ceil(data.count / pageSize) : 0;
@@ -180,6 +182,15 @@ export function DocumentListPage() {
         {address.has('view') && <Message kind="info">{text('saved-view-planned')}</Message>}
         {unused.length > 0 && (
           <Message kind="info">{text('unknown-filters', { names: unused.join(', ') })}</Message>
+        )}
+        {warning && (
+          <Message
+            kind="info"
+            actions={<ActionButton onPress={() => void list.refetch()}>{text('try-again')}</ActionButton>}
+          >
+            <p>{text('search-incomplete')}</p>
+            <p lang="en">{warning}</p>
+          </Message>
         )}
         {list.isError && !isBeyond && <Failure error={error} onRetry={() => void list.refetch()} />}
         {failed.length > 0 && !list.isError && (

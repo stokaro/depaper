@@ -246,6 +246,8 @@ untitled = Untitled document { $id }
 no-documents = No documents yet.
 no-documents-help = Upload files with the button at the top, or drop them on this page.
 no-matches = No document matches these filters.
+# The words of the server follow, in English.
+search-incomplete = This search can miss documents at the moment.
 sort-by = Sort by
 direction = Direction
 order = Order of the list

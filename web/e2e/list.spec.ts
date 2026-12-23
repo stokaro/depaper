@@ -320,7 +320,7 @@ test.describe('the answers of the server', () => {
   });
 
   test('ask for patience when a search takes too long', async ({ page }) => {
-    const headers = { 'Retry-After': '5' };
+    const headers = { 'Retry-After': '1' };
     const json = { detail: 'The server has too many slow searches.' };
     await page.route(/api\/documents\/\?.*title_content/, (route) =>
       route.fulfill({ status: 503, headers, json }),
@@ -333,6 +333,21 @@ test.describe('the answers of the server', () => {
     await page.getByRole('button', { name: 'Try again' }).click();
     await expect(page.getByRole('alert')).toHaveCount(0);
     await expect(page.locator('[data-document]').first()).toContainText('Piano tuning');
+  });
+
+  test('can come from a search that is not ready for all documents', async ({ page }) => {
+    let warning: string | undefined = 'The search index has 60 of 100 documents.';
+    await page.route(/api\/documents\/\?.*title_content/, async (route) => {
+      const answer = await route.fetch();
+      await route.fulfill({ response: answer, json: { ...(await answer.json()), search_warning: warning } });
+    });
+    await page.goto('documents?title_content=piano');
+    await expect(page.locator('[data-document]').first()).toBeVisible();
+    await expect(page.getByText('This search can miss documents at the moment.')).toBeVisible();
+    await expect(page.getByText(warning)).toBeVisible();
+    warning = undefined;
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.getByText('This search can miss documents at the moment.')).toHaveCount(0);
   });
 
   test('can miss only the names, and the page says so', async ({ page }) => {

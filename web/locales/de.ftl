@@ -212,6 +212,7 @@ untitled = Dokument { $id } ohne Titel
 no-documents = Noch keine Dokumente.
 no-documents-help = Laden Sie Dateien mit dem Knopf oben hoch, oder legen Sie sie auf dieser Seite ab.
 no-matches = Kein Dokument passt zu diesen Filtern.
+search-incomplete = Dieser Suche können im Moment Dokumente fehlen.
 sort-by = Sortieren nach
 direction = Richtung
 order = Reihenfolge der Liste

@@ -168,6 +168,7 @@ export interface Messages {
   'no-documents': undefined;
   'no-documents-help': undefined;
   'no-matches': undefined;
+  'search-incomplete': undefined;
   'sort-by': undefined;
   'direction': undefined;
   'order': undefined;

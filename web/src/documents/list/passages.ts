@@ -11,6 +11,10 @@ export interface SearchHit {
 export const hitOf = (document: Document): SearchHit | undefined =>
   (document as { __search_hit__?: SearchHit }).__search_hit__;
 
+/** The words of the server when a search can miss documents, for example while it builds its index (#49). */
+export const warningOf = (list: object | undefined): string | undefined =>
+  (list as { search_warning?: string | null } | undefined)?.search_warning || undefined;
+
 export interface Part {
   text: string;
   isMarked: boolean;
