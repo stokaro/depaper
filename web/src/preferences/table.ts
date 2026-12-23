@@ -20,13 +20,15 @@ function kind<Value>(standard: Value, accept: (stored: unknown) => Value | undef
 }
 
 /** Other clients store some switches as the texts "true" and "false". */
-const toBoolean = (stored: unknown) =>
-  typeof stored === 'boolean' ? stored : ({ true: true, false: false } as Json)[String(stored)];
+function toBoolean(stored: unknown): boolean | undefined {
+  if (stored === true || stored === 'true') return true;
+  return stored === false || stored === 'false' ? false : undefined;
+}
 
-const boolean = (standard: boolean) => kind(standard, toBoolean as (stored: unknown) => boolean | undefined);
+const boolean = (standard: boolean) => kind(standard, toBoolean);
 
 /** Null means that the user has not decided. */
-const decision = kind<boolean | null>(null, toBoolean as (stored: unknown) => boolean | undefined);
+const decision = kind<boolean | null>(null, toBoolean);
 
 const text = kind('', (stored) => (typeof stored === 'string' ? stored : undefined));
 
@@ -214,6 +216,18 @@ function setValue(stored: Json, name: string, value: unknown): void {
   }
   if (value === undefined) delete place[last];
   else place[last] = value;
+}
+
+/** What is left of an older change after a newer one. */
+export function without(older: PreferenceChanges, newer: PreferenceChanges): PreferenceChanges {
+  const minus = (object: object, other: object) =>
+    Object.fromEntries(Object.entries(object).filter(([name]) => !Object.hasOwn(other, name)));
+  const { object_list_sizes: sizes, ...others } = older;
+  // One change can name some of the lists, and the next one others.
+  return {
+    ...minus(others, newer),
+    ...(sizes && { object_list_sizes: minus(sizes, newer.object_list_sizes ?? {}) }),
+  };
 }
 
 export function readPreference<Name extends Preference>(stored: Json, name: Name): PreferenceValue<Name> {

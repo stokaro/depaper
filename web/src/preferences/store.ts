@@ -1,4 +1,4 @@
-import { type Json, type PreferenceChanges, withChanges } from './table.ts';
+import { type Json, type PreferenceChanges, withChanges, without } from './table.ts';
 
 export interface PreferenceServer {
   /** Reads the object that is stored now. */
@@ -20,7 +20,9 @@ export type Lock = <Result>(step: () => Promise<Result>) => Promise<Result>;
 export class PreferenceStore {
   private stored: Json;
   /** Changes that the server does not have: they are on their way, failed, or may not be saved. */
-  private unsaved: PreferenceChanges[] = [];
+  private readonly unsaved = new Map<symbol, PreferenceChanges>();
+  /** How many changes this tab has not sent yet. */
+  private unsent = 0;
   private shown: Json;
   private readonly canSave: boolean;
   private readonly server: PreferenceServer;
@@ -55,22 +57,32 @@ export class PreferenceStore {
    * reload, and that is no failure.
    */
   async change(changes: PreferenceChanges): Promise<void> {
-    this.unsaved.push(changes);
+    // An older value of the same preference may have failed. It must not cover this one.
+    for (const [key, older] of this.unsaved) this.unsaved.set(key, without(older, changes));
+    const own = Symbol();
+    this.unsaved.set(own, changes);
     this.show();
     if (!this.canSave) return;
+    this.unsent += 1;
     // One after the other, or the second would read what the first has not written yet.
     const save = this.last.then(() =>
       this.lock(async () => {
-        const next = withChanges(await this.server.read(), changes);
+        const stored = await this.server.read().finally(() => {
+          this.unsent -= 1;
+        });
+        const next = withChanges(stored, changes);
         await this.server.write(next);
         return next;
       }),
     );
     this.last = save.catch(() => {});
     this.stored = await save;
-    this.unsaved = this.unsaved.filter((one) => one !== changes);
+    this.unsaved.delete(own);
     this.show();
   }
+
+  /** Whether a closed tab would lose a change. A change that is on its way arrives in any case. */
+  readonly hasUnsent = (): boolean => this.unsent > 0;
 
   /** Shows what another tab has saved. */
   async refresh(): Promise<void> {
@@ -80,7 +92,7 @@ export class PreferenceStore {
   }
 
   private show(): void {
-    this.shown = this.unsaved.reduce(withChanges, this.stored);
+    this.shown = [...this.unsaved.values()].reduce(withChanges, this.stored);
     for (const listener of this.listeners) listener();
   }
 }

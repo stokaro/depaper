@@ -83,6 +83,31 @@ describe('a changed preference', () => {
     expect(readPreference(store.current(), 'slim_sidebar')).toBe(true);
   });
 
+  it('takes the place of an older one that the server has refused', async () => {
+    const server = serverWith({});
+    server.refuses = true;
+    const store = new PreferenceStore({}, true, server);
+    const refused = {
+      slim_sidebar: true,
+      tour_complete: true,
+      object_list_sizes: { tags: 50, share_links: 50 },
+    } as const;
+    await expect(store.change(refused)).rejects.toThrow('refused');
+    server.refuses = false;
+    await store.change({ slim_sidebar: false, object_list_sizes: { tags: 100 } });
+    expect(readPreference(store.current(), 'slim_sidebar')).toBe(false);
+    expect(readPreference(store.current(), 'tour_complete')).toBe(true);
+    expect(readPreference(store.current(), 'object_list_sizes')).toMatchObject({
+      tags: 100,
+      share_links: 50,
+    });
+    // Another tab changes it. Nothing old may hide that.
+    server.stored = { slim_sidebar: true, object_list_sizes: { tags: 25 } };
+    await store.refresh();
+    expect(readPreference(store.current(), 'slim_sidebar')).toBe(true);
+    expect(readPreference(store.current(), 'object_list_sizes').tags).toBe(25);
+  });
+
   it('is only visible when nothing may be written', async () => {
     const server = serverWith({ language: 'de-de' });
     const store = new PreferenceStore({}, false, server);

@@ -110,12 +110,13 @@ export const sentHeaders = ({ cookie = '', 'content-type': type }: IncomingHttpH
   ...(type && { 'Content-Type': type }),
 });
 
-/** Tests that upload files are other users, so that they do not see the files of each other. */
+/** Tests that upload files or store preferences are other users, so that they do not disturb each other. */
 const userOf = (request: Request) =>
   Number(/\btest_user=(\d+)/.exec(request.headers.get('Cookie') ?? '')?.[1] ?? user.id);
 
 export function createApi(archive = createArchive()): (request: Request) => Promise<Response> {
-  let settings: Record<string, unknown> = {};
+  /** The preferences of each user. */
+  const stored = new Map<number, Record<string, unknown>>();
   const imports = createImports();
   return async (request) => {
     const url = new URL(request.url);
@@ -124,11 +125,13 @@ export function createApi(archive = createArchive()): (request: Request) => Prom
     if (resource === 'document_types') return listAnswer(archive.documentTypes, url);
     if (resource === 'tags') return listAnswer(archive.tags, url);
     if (resource === 'ui_settings') {
+      const id = userOf(request);
       if (request.method === 'POST') {
-        ({ settings } = (await request.json()) as { settings: Record<string, unknown> });
+        const { settings } = (await request.json()) as { settings: Record<string, unknown> };
+        stored.set(id, settings);
         return json({ success: true });
       }
-      return json({ user: { ...user, id: userOf(request) }, settings, permissions });
+      return json({ user: { ...user, id }, settings: stored.get(id) ?? {}, permissions });
     }
     if (resource === 'tasks') return listAnswer(imports.tasks(url.searchParams), url);
     if (resource !== 'documents') return missing();

@@ -1,5 +1,5 @@
-import type { Page } from '@playwright/test';
-import { asUser, expect, test } from './test.ts';
+import type { BrowserContext, Page } from '@playwright/test';
+import { asUser, expect, ownUser, test } from './test.ts';
 
 const token = (page: Page, name: string) =>
   page.evaluate((property) => {
@@ -114,6 +114,42 @@ test('a user without the right to save keeps a choice until the next reload', as
   expect(stored.writes).toBe(0);
   await page.reload();
   await expect(narrow(page)).toBeVisible();
+});
+
+test.describe('when the user leaves during a save', () => {
+  const slow = (page: Page, method: string) =>
+    page.route('**/api/ui_settings/', async (route) => {
+      if (route.request().method() === method) await new Promise((done) => setTimeout(done, 1500));
+      await route.continue();
+    });
+  const stored = async ({ request }: BrowserContext) =>
+    (await (await request.get('api/ui_settings/')).json()).settings;
+
+  test('a change that is on its way arrives', async ({ page, context, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Playwright ends a request that it holds back in other browsers.');
+    await ownUser(context);
+    await page.goto('dashboard');
+    await expect(narrow(page)).toBeVisible();
+    await slow(page, 'POST');
+    const sent = page.waitForRequest((request) => request.method() === 'POST');
+    await narrow(page).click();
+    await sent;
+    await page.goto('about:blank');
+    await expect.poll(() => stored(context)).toEqual({ slim_sidebar: true });
+  });
+
+  test('the browser asks if the change is not sent yet', async ({ page, context }) => {
+    await ownUser(context);
+    await page.goto('dashboard');
+    await expect(narrow(page)).toBeVisible();
+    await slow(page, 'GET');
+    const question = page.waitForEvent('dialog');
+    await narrow(page).click();
+    await page.evaluate(() => setTimeout(() => location.assign('about:blank')));
+    expect((await question).type()).toBe('beforeunload');
+    await (await question).dismiss();
+    await expect.poll(() => stored(context)).toEqual({ slim_sidebar: true });
+  });
 });
 
 test.describe('when the server fails', () => {

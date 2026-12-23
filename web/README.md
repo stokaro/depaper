@@ -19,15 +19,15 @@ pnpm e2e                       # browser and accessibility tests
 
 `pnpm format` repairs the format. The interface takes the language of the browser. To see another one, start it with `VITE_LANGUAGE=de pnpm dev`. Two languages exist for the work only: `ar-XB` shows the interface from right to left, and `en-XA` makes texts stand out that are not in the catalog.
 
-| Folder     | Content                                                                             |
-| ---------- | ----------------------------------------------------------------------------------- |
-| `src/`     | the interface                                                                       |
-| `locales/` | the texts, one Fluent file for each language                                        |
+| Folder     | Content                                                                                  |
+| ---------- | ---------------------------------------------------------------------------------------- |
+| `src/`     | the interface                                                                            |
+| `locales/` | the texts, one Fluent file for each language                                             |
 | `api/`     | the description of the API that the server writes, and what the server does not have yet |
-| `dev/`     | the synthetic archive, a synthetic API and a small server for tests                 |
-| `e2e/`     | browser and accessibility tests                                                     |
-| `proxies/` | browser tests with the real server                                                  |
-| `scripts/` | generated files and checks                                                          |
+| `dev/`     | the synthetic archive, a synthetic API and a small server for tests                      |
+| `e2e/`     | browser and accessibility tests                                                          |
+| `proxies/` | browser tests with the real server                                                       |
+| `scripts/` | generated files and checks                                                               |
 
 ## Rules
 

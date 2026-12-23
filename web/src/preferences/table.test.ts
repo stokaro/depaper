@@ -55,6 +55,7 @@ describe('a stored preference', () => {
   it('never comes from the inside of an object of JavaScript', () => {
     const stored = JSON.parse('{"__proto__": {"slim_sidebar": true}, "theme": {"constructor": 1}}');
     expect(readPreference(stored, 'slim_sidebar')).toBe(false);
+    expect(readPreference({ slim_sidebar: 'constructor' }, 'slim_sidebar')).toBe(false);
     expect(withChanges(stored, {})).toEqual({ theme: {} });
     expect(Object.getPrototypeOf(withChanges(stored, {}))).toBe(Object.prototype);
   });

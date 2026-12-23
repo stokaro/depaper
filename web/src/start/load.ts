@@ -74,12 +74,15 @@ export async function loadApp(queries: QueryClient): Promise<Omit<App, 'uploads'
     {
       read: async () => (await queries.fetchQuery({ ...myselfQuery, staleTime: 0 })).settings,
       write: async (settings) => {
-        body(await api.POST('/api/ui_settings/', { body: { settings } }));
+        // The request goes on when the user leaves. Browsers allow that up to 64 KiB.
+        const keepalive = new Blob([JSON.stringify(settings)]).size < 60_000;
+        body(await api.POST('/api/ui_settings/', { body: { settings }, keepalive }));
         tabs.postMessage('preferences-changed' satisfies TabMessage);
       },
     },
     lock,
   );
+  window.addEventListener('beforeunload', (event) => preferences.hasUnsent() && event.preventDefault());
   // VITE_LANGUAGE is for the work on the interface, see README.md.
   const { VITE_LANGUAGE } = import.meta.env;
   const chosen = VITE_LANGUAGE ?? readPreference(myself.settings, 'language');
