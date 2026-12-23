@@ -194,6 +194,31 @@ on_every_system! {
         working.stop().await;
     }
 
+    /// The documents have no tags, because a change of the tags tells the index
+    /// too.
+    async fn the_index_hears_of_a_new_document_and_of_its_link(database: TestDatabase) {
+        let importer = Importer::new(database).await;
+        let test = &importer.test;
+        test.sql(
+            "INSERT INTO depaper_custom_fields (id, name, name_sort, name_fold, data_type, \
+             created_at) VALUES (1, 'contract', 'contract', 'contract', 'documentlink', 0)"
+        ).await;
+        let working = importer.start().await;
+        let import = async |name: &str, values: ImportValues| {
+            let task = working.upload(&Actor::system(), name, name.as_bytes(), values).await;
+            let record = importer.end_of(&task.unwrap()).await;
+            assert_eq!(record.status, "success", "{record:?}");
+            record.result["document_id"].as_i64().unwrap()
+        };
+        let contract = import("contract.txt", ImportValues::default()).await;
+        assert_eq!(test.search_updates().await, [contract]);
+        let link = [(1, json!([contract]))];
+        let values = ImportValues { custom_fields: link.into(), ..Default::default() };
+        let letter = import("letter.txt", values).await;
+        assert_eq!(test.search_updates().await, [contract, letter]);
+        working.stop().await;
+    }
+
     async fn an_import_without_values_takes_them_from_the_file(database: TestDatabase) {
         let mut importer = Importer::new(database).await;
         importer.settings.time_zone = depaper_config::TimeZone::fixed(jiff::tz::offset(10));
