@@ -63,19 +63,22 @@ export function TextFilter({ filters, onChange, hasFocus }: TextFilterProps) {
   const read = readText(filters);
   const applied = read ? written(read.choice) : '[]';
   const [choice, setChoice] = useState(read?.choice ?? nothing);
-  /** The last state of the address that this field knows. */
-  const [known, setKnown] = useState(applied);
-  if (known !== applied) {
-    // Somebody else changed the address, for example the back button or "remove all filters".
-    setKnown(applied);
-    setChoice(read?.choice ?? { ...choice, value: '', test: 'is' });
+  /** The last state of the address that this field has seen, and the one that it has asked for. */
+  const [seen, setSeen] = useState(applied);
+  const [asked, setAsked] = useState(applied);
+  if (seen !== applied) {
+    setSeen(applied);
+    setAsked(applied);
+    // The address follows a moment later, and the user goes on typing. Only a change from
+    // outside replaces the text, for example the back button or "remove all filters".
+    if (applied !== asked) setChoice(read?.choice ?? { ...choice, value: '', test: 'is' });
   }
 
   const send = (next: TextChoice, isTyping: boolean) => {
     const set = isReady(next) || !isTyping ? writeText(next) : {};
-    const sent = JSON.stringify(Object.entries(set));
-    if (sent === applied) return;
-    setKnown(sent);
+    const wanted = JSON.stringify(Object.entries(set));
+    if (wanted === asked) return;
+    setAsked(wanted);
     onChange(read?.names ?? [], set, isTyping);
   };
   const sendLater = useEffectEvent(() => send(choice, true));

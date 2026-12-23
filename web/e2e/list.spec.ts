@@ -137,6 +137,30 @@ test.describe('the form of the list', () => {
     });
   }
 
+  for (const width of [390, 768, 1024, 1280, 1440]) {
+    test(`stays under the pointer while the list loads at ${width} pixels`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      for (const address of ['documents', 'documents?title_content=piano']) {
+        let answer = () => {};
+        const mayAnswer = new Promise<void>((resolve) => {
+          answer = resolve;
+        });
+        await page.route(/api\/documents\/\?/, async (route) => {
+          await mayAnswer;
+          await route.continue();
+        });
+        await page.goto(address);
+        await expect(documentCount(page)).toHaveText('Loading');
+        const before = await form(page, 'Table').boundingBox();
+        answer();
+        await expect(page.locator('[data-document]').first()).toBeVisible();
+        await expect(documentCount(page)).toContainText('documents');
+        expect(await form(page, 'Table').boundingBox()).toEqual(before);
+        await page.unroute(/api\/documents\/\?/);
+      }
+    });
+  }
+
   test('shows as many documents as the preference says, also as a text', async ({ page }) => {
     await asUser(page, { settings: { documentListSize: '25' } });
     await page.goto('documents');
@@ -281,13 +305,15 @@ test.describe('the answers of the server', () => {
   test('say why loading fails, and the next filter works again', async ({ page }) => {
     let status = 500;
     await page.route(/api\/documents\/\?.*tags__id__all/, (route) =>
-      route.fulfill({ status, json: { tags__id__all: ['This is no tag.'] } }),
+      route.fulfill({ status, json: { tags__id__all: ['This is no tag.'], detail: 'No.' } }),
     );
     await page.goto('documents?tags__id__all=3');
     await expect(page.getByRole('alert')).toContainText(/The server/);
     status = 400;
     await page.getByRole('button', { name: 'Try again' }).click();
-    await expect(page.getByRole('alert')).toContainText('This is no tag.');
+    // With several filters in the address, the user must see which one is meant.
+    await expect(page.getByRole('alert')).toContainText('tags__id__all: This is no tag.');
+    await expect(page.getByRole('alert')).not.toContainText('detail:');
     await page.getByRole('button', { name: 'Remove all filters' }).click();
     await expect(documentCount(page)).toHaveText(allDocuments);
     await expect(page.getByRole('alert')).toHaveCount(0);

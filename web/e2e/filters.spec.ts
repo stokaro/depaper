@@ -45,6 +45,19 @@ test.describe('the filter by text', () => {
     await expect(field).toHaveValue('');
   });
 
+  test('keeps every letter, also when the list follows while the user types', async ({ page }) => {
+    await page.goto('documents');
+    await listIsReady(page);
+    const field = page.getByRole('searchbox', { name: 'Title and content' });
+    // The pauses are around the time after which the list follows.
+    for (const [index, letter] of [...'piano tuning'].entries()) {
+      await page.keyboard.type(letter);
+      await page.waitForTimeout(460 + (index % 6) * 20);
+    }
+    await expect(field).toHaveValue('piano tuning');
+    await expect(page).toHaveURL(/title_content=piano(\+|%20)tuning$/);
+  });
+
   test('searches two letters with Enter, and Escape removes them', async ({ page }) => {
     await page.goto('documents');
     const field = page.getByRole('searchbox', { name: 'Title and content' });

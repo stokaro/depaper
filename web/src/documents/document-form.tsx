@@ -252,10 +252,14 @@ export function SaveFailure({ form }: { form: DocumentFormState }) {
   if (hasConflict) return <Message kind="alarm">{text('conflict')}</Message>;
   if (!error) return null;
   const names = Object.keys(reasons);
-  const areAtFields = names.length > 0 && names.every((name) => Object.hasOwn(labels, name));
+  if (names.length && names.every((name): name is keyof Fields => Object.hasOwn(labels, name))) {
+    // The field can be in the other section of the page.
+    const fields = names.map((name) => text(labels[name] as 'field-title')).join(', ');
+    return <Message kind="alarm">{text('reasons-at-fields', { fields })}</Message>;
+  }
   return (
     <Failure error={error} {...(!names.length && { onRetry: () => save() })}>
-      <p>{text(areAtFields ? 'reasons-at-fields' : 'entries-kept')}</p>
+      <p>{text('entries-kept')}</p>
     </Failure>
   );
 }

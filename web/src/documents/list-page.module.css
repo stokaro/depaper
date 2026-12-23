@@ -3,6 +3,7 @@
   grid-template-rows: auto minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
+  container-type: inline-size;
 }
 
 .top {
@@ -30,6 +31,17 @@
   gap: var(--space-2);
   align-items: center;
   margin-inline-start: auto;
+}
+
+/*
+ * The number of documents changes its width. Next to it, the controls would jump
+ * to another line under the pointer. So they share a line only where both always fit.
+ */
+@container (width < 68rem) {
+  .tools {
+    flex: 1 0 100%;
+    justify-content: end;
+  }
 }
 
 .area {
@@ -66,7 +78,7 @@
   }
 
   .tools {
-    margin-inline-start: 0;
+    justify-content: start;
   }
 
   .tools > [role="group"]:first-child {

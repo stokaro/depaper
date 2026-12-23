@@ -299,7 +299,7 @@ export interface Messages {
   'saved-title': { title: string | number };
   'saved-no-access': undefined;
   'entries-kept': undefined;
-  'reasons-at-fields': undefined;
+  'reasons-at-fields': { fields: string | number };
   'conflict': undefined;
   'conflict-value': { value: string | number };
   'conflict-take': undefined;

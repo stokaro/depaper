@@ -20,6 +20,11 @@ const ready: Record<string, RouteObject> = {
   dashboard: { element: <DashboardPage /> },
   documents: {
     lazy: async () => ({ Component: (await import('../documents/list-page.tsx')).DocumentListPage }),
+    // Whether the page is open does not depend on its filters. Without a loader on the way, the list
+    // follows a filter at once. Otherwise React may wait, and the page gets the next key too early.
+    shouldRevalidate: ({ currentUrl, nextUrl, defaultShouldRevalidate }) =>
+      defaultShouldRevalidate &&
+      (currentUrl.pathname !== nextUrl.pathname || currentUrl.search === nextUrl.search),
   },
 };
 

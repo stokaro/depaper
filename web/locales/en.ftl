@@ -416,7 +416,8 @@ discard = Discard changes
 saved-title = Saved: { $title }
 saved-no-access = Saved. You cannot see this document anymore.
 entries-kept = Nothing was saved. Your entries are still here.
-reasons-at-fields = Nothing was saved. The reasons are at the fields.
+# $fields has the names of the fields that have the reason below them.
+reasons-at-fields = Nothing was saved. The reason is at the field: { $fields }
 # Somebody else has saved the same document.
 conflict = Somebody else has changed the same field. Nothing was saved. Look at the marked fields, then save again.
 # At the field. $value is what somebody else has saved.

@@ -142,6 +142,7 @@ test.describe('a document', () => {
     await serial.fill(taken);
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(serial).toHaveAccessibleDescription(/has this number already/);
+    await expect(page.getByRole('alert')).toContainText(/at the field: \W*Archive serial number/);
     await expect(serial).toHaveValue(taken);
     await serial.fill(String(900000 + id));
     await page.getByRole('button', { name: 'Save', exact: true }).click();
