@@ -3,7 +3,7 @@ use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use depaper_database::DatabaseSettings;
+use depaper_database::{DatabaseSettings, Password};
 use jiff::tz::TimeZone;
 use url::Url;
 
@@ -31,6 +31,7 @@ pub struct Settings {
     pub directories: Directories,
     pub proxy: Proxy,
     pub sign_in: SignIn,
+    pub administrator: Administrator,
     pub app_title: Option<String>,
     pub app_logo: Option<String>,
     /// Whether to look for new versions. Without it, each user decides.
@@ -101,6 +102,17 @@ pub struct SignIn {
     pub redirect_to_provider: bool,
 }
 
+/// The first administrator of a new installation.
+#[derive(Clone, Debug)]
+pub struct Administrator {
+    /// Without it, the start creates nobody.
+    pub name: Option<String>,
+    pub mail_address: String,
+    pub password: Option<Password>,
+    /// Only for the command `createsuperuser --noinput`.
+    pub password_for_command: Option<Password>,
+}
+
 /// How the text of a document is read and how archive files are made.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ocr {
@@ -129,6 +141,7 @@ impl Settings {
             directories,
             proxy: Proxy::read(values),
             sign_in: SignIn::read(values),
+            administrator: Administrator::read(values),
             app_title: values.get_filled("PAPERLESS_APP_TITLE"),
             app_logo: values.get_filled("PAPERLESS_APP_LOGO"),
             update_check: values.get("PAPERLESS_ENABLE_UPDATE_CHECK"),
@@ -246,6 +259,20 @@ impl SignIn {
             redirect_to_provider: values
                 .get("PAPERLESS_REDIRECT_LOGIN_TO_SSO")
                 .unwrap_or(false),
+        }
+    }
+}
+
+impl Administrator {
+    fn read(values: &mut Values) -> Self {
+        let mut password = |name| values.get_filled::<String>(name).map(Password::new);
+        Self {
+            password: password("PAPERLESS_ADMIN_PASSWORD"),
+            password_for_command: password("DJANGO_SUPERUSER_PASSWORD"),
+            name: values.get_filled("PAPERLESS_ADMIN_USER"),
+            mail_address: values
+                .get_filled("PAPERLESS_ADMIN_MAIL")
+                .unwrap_or_else(|| "root@localhost".into()),
         }
     }
 }
