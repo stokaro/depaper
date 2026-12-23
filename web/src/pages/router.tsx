@@ -15,6 +15,10 @@ import { isOpen, olderAddresses, type Page, pages } from './table.ts';
 
 type Loader = (args: LoaderFunctionArgs) => Promise<Response | Gone | null> | Response | null;
 
+/** An address can have a query, such as the number of a page of a list. */
+const replaceKeepingQuery = (request: Request, target: string) =>
+  replace(target + new URL(request.url).search);
+
 /** The pages that exist, by their whole address, for example `attributes/tags`. All others are planned. */
 const ready: Record<string, RouteObject> = {
   dashboard: { element: <DashboardPage /> },
@@ -66,10 +70,10 @@ export function createRouter({ queries, myself: first, failure, language }: App)
 
   const routes = pages.flatMap((page): RouteObject[] => {
     if (!page.parts) return [pageRoute(page)];
-    const firstPart: Loader = () => {
+    const firstPart: Loader = ({ request }) => {
       const myself = queries.getQueryData(myselfQuery.queryKey) ?? first;
       const part = page.parts?.find((candidate) => isOpen(candidate, myself));
-      return replace(`/${page.path}/${part?.path}`);
+      return replaceKeepingQuery(request, `/${page.path}/${part?.path}`);
     };
     return [
       { path: page.path, loader: guarded(page, firstPart), element: null },
@@ -92,7 +96,7 @@ export function createRouter({ queries, myself: first, failure, language }: App)
 
   const older = Object.entries(olderAddresses).map(([path, target]) => ({
     path,
-    loader: ({ request }: LoaderFunctionArgs) => replace(target + new URL(request.url).search),
+    loader: ({ request }: LoaderFunctionArgs) => replaceKeepingQuery(request, target),
   }));
 
   const router = createBrowserRouter(
@@ -117,8 +121,9 @@ export function createRouter({ queries, myself: first, failure, language }: App)
               ...older,
               {
                 path: 'documentproperties/:section',
-                loader: ({ params: { section = '' } }) =>
-                  replace(
+                loader: ({ request, params: { section = '' } }) =>
+                  replaceKeepingQuery(
+                    request,
                     (Object.hasOwn(olderAddresses, section) && olderAddresses[section]) || '/attributes',
                   ),
               },
