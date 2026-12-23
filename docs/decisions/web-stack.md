@@ -85,9 +85,9 @@ An automated check finds only a part of the problems. A test with a real screen 
 
 One rule of the checker is accepted for open choices and calendars: it reports the fields behind them, because it cannot see that Tab closes the list first. A test shows that Tab does so.
 
-Times on a laptop (Apple silicon, Chromium 161, the middle one of five runs). The laptop was busy with other work, and an earlier measurement was up to two times faster. The synthetic server sends all 10,000 documents in one answer, which #53 will replace with pages.
+Times on a laptop (Apple silicon, Chromium 161, the middle one of five runs). The laptop was busy with other work, and an earlier measurement was up to two times faster. The synthetic server sent all 10,000 documents in one answer.
 
-Firefox was several times slower than Chromium on the same laptop, also with a plain loop without a page, so its times say little and are not in the table. One thing was visible in both: a new order of the list blocked the page for too long, 0.7 seconds in Chromium and more than ten in Firefox. The list now builds new rows for a new order and does not move the old ones. This takes less than half of the time. #53 measures Firefox again on a quiet machine.
+Firefox was several times slower than Chromium on the same laptop, also with a plain loop without a page, so its times say little and are not in the table. One thing was visible in both: a new order of the list blocked the page for too long, 0.7 seconds in Chromium and more than ten in Firefox. The list builds new rows for a new order and does not move the old ones. This takes less than half of the time.
 
 | | Desktop | Desktop, processor slowed down 4 times | Phone window, slowed down 4 times |
 | --- | ---: | ---: | ---: |
@@ -95,7 +95,17 @@ Firefox was several times slower than Chromium on the same laptop, also with a p
 | End key, until the last row is visible | 113 ms | 527 ms | 194 ms |
 | Table rows in the page | 34 | 34 | 17 |
 
-The finished files are 6.4 MB, and about half of them are fonts, character tables and decoders that PDF.js loads only for documents that need them. The list needs about 0.2 MB of compressed scripts, the preview about 0.6 MB more.
+With #53 the server cuts the list into pages, and these times became smaller. We measured the real server with SQLite, 100,000 documents and 5,000 tags, in a container on another computer that also had other work. A page had 100 documents, which is the most that the list offers. The time goes from the change of the address to the first picture with the new rows. It is the longest one of three changes: by title, by correspondent, and to page 1,000.
+
+| | Table | Small cards | Large cards |
+| --- | ---: | ---: | ---: |
+| Chromium | 494 ms | 727 ms | 521 ms |
+| Firefox | 1237 ms | 880 ms | 797 ms |
+| WebKit | 1031 ms | 915 ms | 801 ms |
+
+The menu with 5,000 tags opened in 0.6 seconds at most.
+
+The finished files are 6.4 MB, and about half of them are fonts, character tables and decoders that PDF.js loads only for documents that need them. The start and the list need about 0.3 MB of compressed scripts, the preview about 0.3 MB more. The build stops when a part becomes larger than its limit in `web/vite.config.ts`.
 
 ## Consequences
 
