@@ -27,9 +27,10 @@ pub struct Limits {
     /// How many documents are in work at the same time. A document whose pages
     /// are recognized in parallel counts once for each of these pages.
     pub at_once: usize,
-    /// How many short calls run beside these documents: types, facts,
-    /// languages and pictures of pages. An upload does not wait for the text
-    /// recognition of another document.
+    /// How many short calls run beside these documents: facts, languages and
+    /// pictures of pages. As many calls for the type of a file run beside them,
+    /// so an upload waits neither for the text recognition of another document
+    /// nor for the pictures of a list.
     pub short_at_once: usize,
     /// For one document. The time in the queue does not count.
     pub time: Duration,
@@ -70,6 +71,7 @@ pub struct Processing {
     limits: Limits,
     gate: Gate,
     short_gate: Gate,
+    type_gate: Gate,
 }
 
 /// The result for a document.
@@ -117,13 +119,14 @@ impl Processing {
             programs,
             gate: Gate::new(limits.at_once),
             short_gate: Gate::new(limits.short_at_once),
+            type_gate: Gate::new(limits.short_at_once),
             limits,
         }
     }
 
     /// The media type of the content. The name of the file does not matter.
     pub fn media_type(&self, file: &Path, stop: &Stop) -> Result<String> {
-        let _place = enter(&self.short_gate, 1, stop)?;
+        let _place = enter(&self.type_gate, 1, stop)?;
         let folder = self.folder()?;
         self.detect(file, folder.path(), self.short_end(), stop)
     }
@@ -147,7 +150,11 @@ impl Processing {
     ) -> Result<Identified> {
         let mut media_type = self.media_type(file, stop)?;
         if media_type::can_be_damaged_pdf(&media_type, name) {
-            match self.facts(file, stop) {
+            let facts = {
+                let _place = enter(&self.type_gate, 1, stop)?;
+                self.facts_until(file, self.short_end(), stop)
+            };
+            match facts {
                 Ok(_) => media_type = PDF.into(),
                 Err(Error::File(FileError::Damaged { .. })) => {}
                 Err(error) => return Err(error),
@@ -223,7 +230,10 @@ impl Processing {
                 text: facts.text(),
                 page_count: None,
                 archive: None,
-                report: Report::default(),
+                report: Report {
+                    warnings: facts.warnings.clone(),
+                    ..Report::default()
+                },
             },
         };
         processed.page_count = Some(facts.pages.len());

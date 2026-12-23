@@ -3,7 +3,7 @@
 use std::path::Path;
 #[cfg(target_os = "linux")]
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use depaper_processing::{Error, InstallationError, Source, Stop};
@@ -112,6 +112,66 @@ fn short_calls_do_not_wait_for_a_long_one() {
             "the long call was too short"
         );
         assert!(long.join().unwrap().is_ok());
+    });
+}
+
+/// A list with many documents asks for many pictures.
+#[test]
+fn the_type_of_a_file_does_not_wait_for_pictures() {
+    let place = folder("types");
+    let processing = processing(|_, limits| {
+        limits.folder.clone_from(&place);
+        limits.short_at_once = 1;
+    });
+    let (file, damaged) = (&sample("scan-long.pdf").file, place.with_extension("pdf"));
+    // Only a repair shows that this is a PDF.
+    let mut content = std::fs::read(&sample("text-51-letters.pdf").file).unwrap();
+    content[..5].copy_from_slice(b"\0\0\0\0\0");
+    std::fs::write(&damaged, content).unwrap();
+    let preview = depaper_processing::Preview {
+        page: 0,
+        width: 2480,
+        height: 3508,
+        pixels: None,
+    };
+    let (stop, started) = (Stop::default(), AtomicUsize::new(0));
+    std::thread::scope(|scope| {
+        // They stand in the queue until the end of the test.
+        for _ in 0..8 {
+            scope.spawn(|| {
+                started.fetch_add(1, Ordering::SeqCst);
+                while !stop.is_stopped() {
+                    let drawn = processing.picture(file, Source::Pdf, preview, &stop);
+                    assert!(matches!(drawn, Ok(_) | Err(Error::Canceled)), "{drawn:?}");
+                }
+            });
+        }
+        while started.load(Ordering::SeqCst) < 8 {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let own = Stop::default();
+        let waiting = |call: &dyn Fn()| {
+            let start = Instant::now();
+            call();
+            start.elapsed()
+        };
+        let picture = waiting(&|| {
+            processing
+                .picture(file, Source::Pdf, preview, &own)
+                .unwrap();
+        });
+        let kind = waiting(&|| {
+            let kind = processing.media_type(file, &own).unwrap();
+            assert_eq!(kind, "application/pdf");
+        });
+        let repair = waiting(&|| {
+            let identified = processing.identify(&damaged, "a.pdf", false, &own).unwrap();
+            assert_eq!(identified.media_type, "application/pdf");
+        });
+        stop.stop();
+        println!("{picture:?} {kind:?} {repair:?}");
+        assert!(kind * 3 < picture, "{kind:?}, {picture:?}");
+        assert!(repair < picture, "{repair:?}, {picture:?}");
     });
 }
 
