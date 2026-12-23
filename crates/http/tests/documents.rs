@@ -126,7 +126,7 @@ async fn a_document_has_the_fields_of_the_contract() {
     assert_eq!(duplicates[0]["id"], copy);
     assert_eq!(duplicates[0]["title"], "Copy");
     let deleted_at = duplicates[0]["deleted_at"].as_str().unwrap();
-    assert!(deleted_at.contains('+'), "{deleted_at}");
+    assert!(deleted_at.ends_with('Z'), "{deleted_at}");
     let user = json!({ "id": anna.id, "username": "anna", "first_name": "", "last_name": "" });
     let expected = json!({
         "id": id,

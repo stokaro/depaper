@@ -407,7 +407,7 @@ impl DuplicateJson {
         Self {
             id: duplicate.id,
             title: duplicate.title,
-            deleted_at: duplicate.deleted_at.map(|time| call.local_time(time)),
+            deleted_at: duplicate.deleted_at.map(|time| call.utc_time(time)),
         }
     }
 }

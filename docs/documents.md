@@ -6,11 +6,13 @@ Many parts of the server read or change documents: the API, the import, workflow
 
 | You need | Use |
 | --- | --- |
-| Documents of a list, with filters, an order and pages | `Archive::list::<Document>` |
+| Documents of a list, the newest first, with pages | `Archive::list::<Document>` |
 | One document | `Archive::get_details::<Document>` |
 | Only the IDs or a condition in a query of your own | `reader.visible(Kind::Document)` |
 | The document that a file belongs to | `Archive::document_of_file` |
 | The name of a download | `Document::file_name` |
+
+Documents have no filters and no other order before #33. Until then, `/api/documents/` ignores the parameters of a filter and `ordering`, and returns all documents that the user can see. A script that changes "all matches" would change all of them, so do not let one run against this state.
 
 `DocumentDetails` says how much to read. The text of a document is large, so a reader names the part that it needs, and the default is no text. The same type has the version whose text and pages the caller wants.
 
@@ -39,9 +41,9 @@ The input is a difference and never a complete document. So two people who chang
 
 A change that touches more than one document locks all of them first, in the order of their IDs. Otherwise two such changes can wait for each other. The database stops one of them then, and `repeated` runs it again, so the result is still right but late.
 
-### Archive serial number
-
 A change of a label, for example a tag that moves or is deleted, locks the label first and then its documents, with `label::lock_documents`. A change of one document works in the other direction: it locks the document first and then the tags that it adds. So these two can wait for each other. PostgreSQL notices that after one second, and MariaDB at once.
+
+### Archive serial number
 
 Only one document can have a number, and documents in the trash keep theirs. The error says that another document has the number. It says that this document is in the trash only if the user can see it. The same rule holds for each new message about another document.
 
@@ -54,14 +56,14 @@ Only one document can have a number, and documents in the trash keep theirs. The
 - When a tag moves below another one, all documents with this tag get the new tags above it, also the ones in the trash.
 - When somebody deletes a tag, the tags below it are deleted too. If one of them belongs to somebody else, nothing is deleted.
 
-### A related object is deleted
-
 These rules also hold when a tag and its documents change at the same moment. Two locks are the reason, and code that writes the tags of documents needs both:
 
 - Whoever adds a tag to a document locks the tag and looks at its place again, with `hold_places` in `change.rs`. So the tag cannot move or disappear before the document has it.
 - Whoever moves or deletes a tag locks all documents that have it. So a tag that a document has already needs no lock.
 
 The import (#35) gets both for free if it creates a document without tags and then calls `change_document` in the same transaction.
+
+### A related object is deleted
 
 The documents stay and lose the correspondent, the type, the storage path or the tag. Each one gets an entry in the history and a mark for the index. `modified_at` does not change, as in the reference.
 

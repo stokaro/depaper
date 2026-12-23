@@ -442,8 +442,8 @@ async fn duplicates(
         .and_where(column(FILES, "checksum").in_subquery(checksum))
         .and_where(Kind::Document.column("id").ne(document))
         .cond_where(reader.condition(Access::See, Kind::Document))
-        .order_by_expr(Kind::Document.column("added_at"), Order::Desc)
-        .order_by_expr(Kind::Document.column("id"), Order::Desc)
+        .order_by_expr(Kind::Document.column("created"), Order::Desc)
+        .order_by_expr(Kind::Document.column("id"), Order::Asc)
         .take();
     Ok(connection.fetch_all(&duplicates).await?)
 }

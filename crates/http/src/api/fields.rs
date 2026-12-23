@@ -5,7 +5,7 @@ use std::ops::RangeInclusive;
 
 use depaper_core::Date;
 use jiff::Timestamp;
-use jiff::civil::DateTime;
+use jiff::civil::{self, DateTime};
 use jiff::tz::TimeZone;
 use serde_json::{Map, Value, json};
 
@@ -325,7 +325,14 @@ impl Field<'_, '_> {
                 let date = match text.parse::<Timestamp>() {
                     Ok(time) => zone.to_datetime(time).date(),
                     // Without an offset, the time is local.
-                    Err(_) => text.parse::<DateTime>().ok()?.date(),
+                    Err(_) => match text.parse::<DateTime>() {
+                        Ok(time) => time.date(),
+                        // Some programs write 2026-3-4. The year has no short form.
+                        Err(_) if text.find('-') == Some(4) => {
+                            civil::Date::strptime("%Y-%m-%d", text).ok()?
+                        }
+                        Err(_) => return None,
+                    },
                 };
                 let (year, day) = (date.year().into(), date.day_of_year());
                 Date::from_ordinal_date(year, day.unsigned_abs()).ok()
@@ -477,7 +484,8 @@ fn whole_number(value: &Value) -> Read<i64> {
 
 fn integer(value: &Value) -> Option<i64> {
     match value {
-        Value::Number(number) => number.as_i64(),
+        // 1.0 is a whole number too.
+        Value::Number(number) => number.to_string().trim_end_matches(".0").parse().ok(),
         Value::String(text) => text.trim().parse().ok(),
         _ => None,
     }
@@ -654,6 +662,7 @@ mod tests {
         let read = |value: Value| from_json(json!({ "a": value }), |f| f.field("a").date());
         for (text, expected) in [
             ("2021-03-04", "2021-03-04"),
+            ("2021-3-4", "2021-03-04"),
             ("2021-03-04T21:59:59Z", "2021-03-04"),
             ("2021-03-04T22:00:00Z", "2021-03-05"),
             ("2021-03-04T23:30:00+05:00", "2021-03-04"),
@@ -670,6 +679,9 @@ mod tests {
         for wrong in [
             "",
             "17.03.2019",
+            "21-3-4",
+            "2021-3-4x",
+            "2021-2-30",
             "2021-02-30",
             "2021-03",
             "2021-03-04T",
@@ -689,6 +701,8 @@ mod tests {
         };
         assert_eq!(read(json!(null)).unwrap(), Some(None));
         assert_eq!(read(json!(" 7 ")).unwrap(), Some(Some(7)));
+        // A client that calculates with numbers sends this one.
+        assert_eq!(read(json!(7.0)).unwrap(), Some(Some(7)));
         for wrong in [
             json!(-1),
             json!(10),

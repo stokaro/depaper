@@ -221,20 +221,22 @@ on_every_system! {
         let test = Test::new(test).await;
         let (anna, _) = test.user("anna", &EDITOR).await;
         let (bert, _) = test.user("bert", &EDITOR).await;
-        let copy = async |owner, added_at| {
+        let copy = async |owner, year| {
             let file = NewFile { checksum: Some("a".repeat(64)), ..Default::default() };
-            let copy = NewDocument { owner, added_at, file, ..NewDocument::titled("Copy") };
+            let created = Date::from_calendar_date(year, Month::May, 5).unwrap();
+            let copy = NewDocument { owner, created, file, ..NewDocument::titled("Copy") };
             copy.insert(&test.database).await
         };
-        let one = copy(None, 1).await;
-        let newest = copy(None, 9).await;
-        let trashed = copy(None, 5).await;
-        let of_anna = copy(Some(anna), 3).await;
+        let one = copy(None, 2021).await;
+        let of_anna = copy(Some(anna), 2020).await;
+        let newest = copy(None, 2024).await;
+        let trashed = copy(None, 2022).await;
+        let same_day = copy(None, 2022).await;
         NewDocument::default().insert(&test.database).await;
         test.archive.move_to_trash(&test.system, trashed).await.unwrap();
         for (user, expected) in [
-            (anna, vec![newest, trashed, of_anna]),
-            (bert, vec![newest, trashed]),
+            (anna, vec![newest, trashed, same_day, of_anna]),
+            (bert, vec![newest, trashed, same_day]),
         ] {
             let actor = test.actor(user).await;
             let details = DocumentDetails::all();

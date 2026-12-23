@@ -188,11 +188,11 @@ async fn a_grant_opens_an_object() {
     let same = json!({ "name": "Receipt", "owner": anna.id });
     bert.send("PUT", &object, same).await.ok();
 
-    // `full_perms` accepts two words.
+    // Python sends `True` for `True`.
     for (word, is_full) in [
         ("true", true),
         ("1", true),
-        ("True", false),
+        ("True", true),
         ("yes", false),
         ("", false),
     ] {

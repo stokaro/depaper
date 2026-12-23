@@ -113,9 +113,11 @@ impl Query {
         Some(value)
     }
 
-    /// Whether the client turned something on with `true` or `1`.
+    /// Whether the client turned something on with `1` or `true`. Capital
+    /// letters do not matter, because Python writes `True`.
     pub fn is_on(&self, name: &str) -> bool {
-        matches!(self.get(name), Some("true" | "1"))
+        let value = self.get(name);
+        value.is_some_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
     }
 }
 
