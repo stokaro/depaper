@@ -72,12 +72,15 @@ pub enum InstallationError {
     Stopped { program: String, reason: String },
     #[error("{program} needed more than its limit of {megabytes} MB of memory")]
     OutOfMemory { program: String, megabytes: u64 },
-    #[error("{program} took too long and was stopped after {seconds} seconds{}", work(*.worked))]
+    #[error("{program} took too long and was stopped after {seconds} seconds{}", work(*.worked, *.was_idle))]
     TookTooLong {
         program: String,
         seconds: u64,
         /// The seconds of processor time, where the system tells it.
         worked: Option<u64>,
+        /// It waited for something, so it hangs. Otherwise the file needs more
+        /// time, or the machine is busy.
+        was_idle: bool,
     },
     #[error("{program} gave an answer that Depaper cannot read: {reason}")]
     Answer { program: String, reason: String },
@@ -85,9 +88,14 @@ pub enum InstallationError {
     Folder { reason: String },
 }
 
-fn work(seconds: Option<u64>) -> String {
+fn work(seconds: Option<u64>, was_idle: bool) -> String {
+    let end = if was_idle {
+        ". It did nothing then"
+    } else {
+        ""
+    };
     seconds.map_or_else(String::new, |seconds| {
-        format!(", with {seconds} seconds of processor time")
+        format!(", with {seconds} seconds of processor time{end}")
     })
 }
 

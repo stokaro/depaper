@@ -60,6 +60,8 @@ A signed PDF, or one that needs a password, is not an error. It is stored with w
 
 If a process needs more than its limit of memory, or if the system stops it, the error is about the installation too. It names the program and the limit. Depaper does not know then whether the file or the limit is the reason. PDFium cannot continue after a failed request for memory: it keeps a lock, and each later call waits forever. So Depaper ends the process at the first failure.
 
+A call that took too long says how much processor time it had, and whether it did nothing at the end. So a process that hangs can be told apart from one on a busy machine.
+
 A full disk is named as such. The programs cannot write their messages then, so Depaper looks at the free space when one of them fails.
 
 A drawing in a PDF can contain itself, or thousands of others. PDFium follows them until the memory is gone. If the process ends this way, Depaper cuts these drawings out of a copy and tries once more. The report says in how many places. The limits are 10,000 drawings on a page and a depth of 40.

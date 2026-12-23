@@ -347,10 +347,14 @@ fn is_expected(error: &Error) -> bool {
             use depaper_processing::InstallationError::*;
             match error {
                 Stopped { .. } | OutOfMemory { .. } => true,
-                // A process that waits for nothing is a mistake too.
+                // A process that hangs is a mistake too. Little processor time
+                // alone does not show it, because the machine can be busy.
                 TookTooLong {
-                    seconds, worked, ..
-                } => worked.is_none_or(|worked| worked * 4 >= *seconds),
+                    seconds,
+                    worked,
+                    was_idle,
+                    ..
+                } => !was_idle || worked.is_none_or(|worked| worked * 4 >= *seconds),
                 _ => false,
             }
         }
