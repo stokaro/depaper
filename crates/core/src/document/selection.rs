@@ -8,7 +8,7 @@ use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, SelectStatement
 
 use super::Document;
 use super::filter::Related;
-use crate::object::{Filter, existing, filtered, visible};
+use crate::object::{Filter, existing, filtered, ids, visible};
 use crate::{Action, Actor, Archive, Error, Kind, Problems, Right};
 
 /// The documents for one operation. A document in the trash is never one of
@@ -37,6 +37,10 @@ pub struct DocumentCounts {
 }
 
 impl DocumentSelection {
+    fn has_filters(&self) -> bool {
+        matches!(self, Self::Matching { filters, .. } if !filters.is_empty())
+    }
+
     /// The rows of the selected documents, without any columns yet.
     pub(crate) async fn rows(
         &self,
@@ -100,7 +104,16 @@ impl Archive {
     ) -> Result<DocumentCounts, Error> {
         actor.require(Right::To(Action::View, Kind::Document))?;
         let mut connection = self.database().connection().await?;
-        let rows = selection.rows(&mut connection, actor).await?;
+        let mut rows = selection.rows(&mut connection, actor).await?;
+        if selection.has_filters() {
+            // Some filters read the text of all documents. Here they do it
+            // once, and not for each kind.
+            let ids = ids::<Document>(&mut connection, rows).await?;
+            let is_selected = connection
+                .system()
+                .id_in_set(Kind::Document.column("id"), &ids);
+            rows = existing::<Document>().and_where(is_selected).take();
+        }
         let mut counts = DocumentCounts::default();
         for (related, counts) in [
             (Related::Correspondent, &mut counts.correspondents),

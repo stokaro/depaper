@@ -711,7 +711,7 @@ pub(crate) fn sort<T: Object>(rows: &mut SelectStatement, actor: &Actor, order: 
     }
 }
 
-async fn ids<T: Object>(
+pub(crate) async fn ids<T: Object>(
     connection: &mut Connection,
     mut rows: SelectStatement,
 ) -> Result<Vec<i64>, Error> {
