@@ -79,6 +79,7 @@ fn defaults_are_the_ones_of_the_container() {
         Duration::from_secs(21 * 24 * 60 * 60)
     );
     assert!(settings.sign_in.remember);
+    assert_eq!((settings.trash_delay, settings.audit_log), (30, true));
     assert_eq!(settings.ocr.mode, OcrMode::Auto);
     assert_eq!(settings.ocr.language, "eng");
     assert_eq!(settings.ocr.archive_files, ArchiveFileGeneration::Auto);
@@ -291,6 +292,10 @@ fn a_wrong_value_names_the_variable() {
         ("PAPERLESS_CONSUMER_IGNORE_DIRS", "[1]"),
         ("PAPERLESS_DBENGINE", "oracle"),
         ("PAPERLESS_EMAIL_CERTIFICATE_LOCATION", "/nonexistent"),
+        ("PAPERLESS_FORCE_SCRIPT_NAME", "https://docs.example.com/a"),
+        ("PAPERLESS_FORCE_SCRIPT_NAME", "/a//b"),
+        ("PAPERLESS_FORCE_SCRIPT_NAME", "/a/../b"),
+        ("PAPERLESS_FORCE_SCRIPT_NAME", "/a\"b"),
         ("PAPERLESS_OCR_IMAGE_DPI", ""),
         ("PAPERLESS_OCR_IMAGE_DPI", "0"),
         ("PAPERLESS_OCR_USER_ARGS", "{bad"),
@@ -326,12 +331,32 @@ fn an_empty_value_of_these_settings_counts_as_not_set() {
     ]);
     assert_eq!(settings.listen.port, 8000);
     assert_eq!(settings.proxy.url, None);
-    assert_eq!(settings.proxy.base_path, None);
+    assert_eq!(settings.proxy.base_path.as_str(), "");
     assert_eq!(settings.sign_in.token_rate.count, 5);
     assert_eq!(
         settings.directories.scratch,
         std::env::temp_dir().join("paperless")
     );
+}
+
+#[test]
+fn the_base_path_has_one_form() {
+    for path in ["/paperless", "/paperless/", "paperless", " /paperless "] {
+        let settings = settings(&[("PAPERLESS_FORCE_SCRIPT_NAME", path)]);
+        assert_eq!(settings.proxy.base_path.as_str(), "/paperless", "{path}");
+    }
+    for (path, expected) in [("/", ""), ("/a/b_1.~/", "/a/b_1.~")] {
+        let settings = settings(&[("PAPERLESS_FORCE_SCRIPT_NAME", path)]);
+        assert_eq!(settings.proxy.base_path.as_str(), expected, "{path}");
+    }
+}
+
+#[test]
+fn a_document_stays_in_the_trash_for_a_day_or_longer() {
+    for (days, expected) in [("7", 7), ("0", 1), ("-3", 1)] {
+        let settings = settings(&[("PAPERLESS_EMPTY_TRASH_DELAY", days)]);
+        assert_eq!(settings.trash_delay, expected, "{days}");
+    }
 }
 
 #[test]

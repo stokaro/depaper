@@ -22,7 +22,7 @@ pub use schedule::{Cron, Schedule};
 pub use settings::{Administrator, Directories, Listen, Ocr, Proxy, Settings, SignIn};
 pub use url::Url;
 pub use value::{
-    ArchiveFileGeneration, ColorConversion, HttpsHeader, OcrMode, OutputType, Rate, SecretKey,
+    ArchiveFileGeneration, BasePath, ColorConversion, HttpsHeader, OcrMode, OutputType, Rate, SecretKey,
 };
 
 use sources::Values;

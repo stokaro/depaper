@@ -11,8 +11,8 @@ use crate::database;
 use crate::sources::Values;
 use crate::value::{ExistingFile, Port};
 use crate::{
-    ArchiveFileGeneration, ColorConversion, HttpsHeader, INSTALLATION, OcrMode, OutputType,
-    Problems, Rate, Schedule, SecretKey,
+    ArchiveFileGeneration, BasePath, ColorConversion, HttpsHeader, INSTALLATION, OcrMode,
+    OutputType, Problems, Rate, Schedule, SecretKey,
 };
 
 /// The settings from the environment and the files. Many of them have no
@@ -25,6 +25,8 @@ pub struct Settings {
     pub debug: bool,
     /// The program that applies the migrations. Without it, Depaper searches.
     pub ptah: Option<PathBuf>,
+    /// The folder with the built web interface. Without it, Depaper searches.
+    pub web: Option<PathBuf>,
     pub time_zone: TimeZone,
     pub listen: Listen,
     pub database: DatabaseSettings,
@@ -36,6 +38,10 @@ pub struct Settings {
     pub app_logo: Option<String>,
     /// Whether to look for new versions. Without it, each user decides.
     pub update_check: Option<bool>,
+    /// How many days a deleted document stays in the trash.
+    pub trash_delay: i64,
+    /// Whether the archive keeps the history of documents.
+    pub audit_log: bool,
     pub ocr: Ocr,
     /// The font of the thumbnail of a text file.
     pub thumbnail_font: PathBuf,
@@ -82,8 +88,7 @@ pub struct Proxy {
     pub use_forwarded_host: bool,
     pub use_forwarded_port: bool,
     pub https_header: Option<HttpsHeader>,
-    /// The path in front of all addresses.
-    pub base_path: Option<String>,
+    pub base_path: BasePath,
     pub static_url: Option<String>,
     pub cookie_prefix: String,
     pub cookie_secure: bool,
@@ -135,6 +140,7 @@ impl Settings {
             secret_key: values.get("PAPERLESS_SECRET_KEY"),
             debug: values.get("PAPERLESS_DEBUG").unwrap_or(false),
             ptah: values.get_filled("DEPAPER_PTAH"),
+            web: values.get_filled("DEPAPER_WEB_DIR"),
             time_zone: values.get("PAPERLESS_TIME_ZONE").unwrap_or(TimeZone::UTC),
             listen: Listen::read(values),
             database: database::read(values, &directories.data),
@@ -145,6 +151,10 @@ impl Settings {
             app_title: values.get_filled("PAPERLESS_APP_TITLE"),
             app_logo: values.get_filled("PAPERLESS_APP_LOGO"),
             update_check: values.get("PAPERLESS_ENABLE_UPDATE_CHECK"),
+            trash_delay: values
+                .get("PAPERLESS_EMPTY_TRASH_DELAY")
+                .map_or(30, |days: i64| days.max(1)),
+            audit_log: values.get("PAPERLESS_AUDIT_LOG_ENABLED").unwrap_or(true),
             ocr: Ocr::read(values),
             thumbnail_font: values
                 .get_filled("PAPERLESS_THUMBNAIL_FONT_NAME")
@@ -225,7 +235,9 @@ impl Proxy {
             use_forwarded_host: values.get("PAPERLESS_USE_X_FORWARD_HOST").unwrap_or(false),
             use_forwarded_port: values.get("PAPERLESS_USE_X_FORWARD_PORT").unwrap_or(false),
             https_header: values.get("PAPERLESS_PROXY_SSL_HEADER"),
-            base_path: values.get_filled("PAPERLESS_FORCE_SCRIPT_NAME"),
+            base_path: values
+                .get("PAPERLESS_FORCE_SCRIPT_NAME")
+                .unwrap_or_default(),
             static_url: values.get_filled("PAPERLESS_STATIC_URL"),
             cookie_prefix: values.get("PAPERLESS_COOKIE_PREFIX").unwrap_or_default(),
             cookie_secure: values.get("PAPERLESS_COOKIE_SECURE").unwrap_or(false),

@@ -169,6 +169,38 @@ impl Value for Url {
     }
 }
 
+/// The path in front of all addresses of the server. It is empty, or it has a
+/// slash at the start and none at the end, for example `/paperless`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BasePath(String);
+
+impl BasePath {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl Value for BasePath {
+    fn parse(text: &str) -> Result<Self, Refusal> {
+        let path = text.trim().trim_matches('/');
+        if path.is_empty() {
+            return Ok(Self::default());
+        }
+        // The path gets into pages and headers, so it needs no quoting.
+        let is_name = |name: &str| {
+            let mut characters = name.chars();
+            !["", ".", ".."].contains(&name)
+                && characters.all(|one| one.is_ascii_alphanumeric() || "-._~".contains(one))
+        };
+        match path.split('/').all(is_name) {
+            true => Ok(Self(format!("/{path}"))),
+            false => Refusal::expected(
+                "a path such as /paperless, with letters, digits and the characters - . _ ~",
+            ),
+        }
+    }
+}
+
 /// A text that is a JSON object.
 #[derive(Debug)]
 pub(crate) struct JsonObject;
