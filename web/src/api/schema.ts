@@ -225,6 +225,38 @@ export interface paths {
         patch: operations["groups_partial_update"];
         trace?: never;
     };
+    "/api/storage_paths/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["storage_paths_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/storage_paths/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["storage_paths_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tags/": {
         parameters: {
             query?: never;
@@ -756,6 +788,16 @@ export interface components {
             previous: string | null;
             results: components["schemas"]["Group"][];
         };
+        PaginatedStoragePathList: {
+            /** @description The IDs of all pages, in version 9 only */
+            all?: number[];
+            count: number;
+            /** Format: uri */
+            next: string | null;
+            /** Format: uri */
+            previous: string | null;
+            results: components["schemas"]["StoragePath"][];
+        };
         PaginatedTagList: {
             /** @description The IDs of all pages, in version 9 only */
             all?: number[];
@@ -978,6 +1020,34 @@ export interface components {
             selected_document_types: components["schemas"]["DocumentCount"][];
             selected_storage_paths: components["schemas"]["DocumentCount"][];
             selected_tags: components["schemas"]["DocumentCount"][];
+        };
+        StoragePath: {
+            /** Format: int64 */
+            document_count: number;
+            /** Format: int64 */
+            id: number;
+            is_insensitive: boolean;
+            match: string;
+            /** Format: int32 */
+            matching_algorithm: number;
+            name: string;
+            owner: number | null;
+            /** @description The template of the file name */
+            path: string;
+            /** @description Only with `full_perms` */
+            permissions?: {
+                change: {
+                    groups: number[];
+                    users: number[];
+                };
+                view: {
+                    groups: number[];
+                    users: number[];
+                };
+            };
+            slug: string;
+            /** @description Missing with `full_perms` */
+            user_can_change?: boolean;
         };
         Tag: {
             /** @description The tags below this one, in the order of the list */
@@ -2799,6 +2869,108 @@ export interface operations {
                     "application/json": components["schemas"]["Group"] | {
                         id: number;
                     };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    storage_paths_list: {
+        parameters: {
+            query?: {
+                /** @description A number from 1, or `last` */
+                page?: string;
+                /** @description Objects on one page, 25 without it */
+                page_size?: number;
+                /** @description One or more of name, path, matching_algorithm, match, document_count, with commas. A minus in front reverses the order. */
+                ordering?: string;
+                /** @description Shows `permissions` in place of `user_can_change` */
+                full_perms?: boolean;
+                /** @description One ID */
+                id?: number;
+                /** @description Several IDs with commas */
+                id__in?: string;
+                /** @description The name begins with this text */
+                name__istartswith?: string;
+                /** @description The name ends with this text */
+                name__iendswith?: string;
+                /** @description The name contains this text */
+                name__icontains?: string;
+                /** @description The name is this text */
+                name__iexact?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedStoragePathList"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    storage_paths_retrieve: {
+        parameters: {
+            query?: {
+                /** @description Shows `permissions` in place of `user_can_change` */
+                full_perms?: boolean;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoragePath"];
                 };
             };
             /** @description The request has no success */

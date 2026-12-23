@@ -5,7 +5,7 @@
 mod common;
 
 use axum::http::StatusCode;
-use common::{NewDocument, Server, TestDatabase, User};
+use common::{NewDocument, Server, TestDatabase, User, insert};
 use depaper_core::{Date, Month};
 use depaper_database::System;
 use serde_json::{Value, json};
@@ -300,4 +300,71 @@ async fn hidden_tags_stop_a_deletion() {
     anna.get(&path(TAGS, &child)).await.ok();
     assert_eq!(admin.delete(&one).await.status, StatusCode::NO_CONTENT);
     assert_eq!(admin.get(TAGS).await.json["count"], 0);
+}
+
+/// The checks of the task for reading storage paths. #98 adds the changes.
+#[tokio::test]
+async fn storage_paths_can_be_read() {
+    const PATHS: &str = "/api/storage_paths/";
+    let server = server().await;
+    let anna = server
+        .user(
+            "anna",
+            &["view_document", "view_storagepath", "change_storagepath"],
+        )
+        .await;
+    let bert = server.user("bert", &["view_document"]).await;
+    let database = &server.test.database;
+    let mut connection = database.connection().await.unwrap();
+    for (id, name, path, owner) in [
+        (1, "Shelf", "b/{{ title }}", Some(anna.id)),
+        (2, "Attic", "c/{{ title }}", None),
+        (3, "Secret", "a/{{ title }}", Some(bert.id)),
+    ] {
+        let row = [
+            ("id", id.into()),
+            ("name", name.into()),
+            ("name_sort", name.to_lowercase().into()),
+            ("name_fold", name.to_lowercase().into()),
+            ("path", path.into()),
+            ("match_text", "".into()),
+            ("match_algorithm", 0.into()),
+            ("match_ignores_case", true.into()),
+            ("owner_id", owner.into()),
+        ];
+        insert(&mut connection, "depaper_storage_paths", row).await;
+    }
+    drop(connection);
+    for owner in [anna.id, bert.id] {
+        let document = NewDocument {
+            owner: Some(owner),
+            storage_path: Some(1),
+            ..NewDocument::titled("x")
+        };
+        document.insert(database).await;
+    }
+
+    assert_eq!(
+        *anna.get(&format!("{PATHS}1/")).await.ok(),
+        json!({
+            "id": 1, "slug": "shelf", "name": "Shelf", "path": "b/{{ title }}",
+            "match": "", "matching_algorithm": 0, "is_insensitive": true,
+            "owner": anna.id, "user_can_change": true, "document_count": 1,
+        })
+    );
+    for (query, names) in [
+        ("", ["Attic", "Shelf"].as_slice()),
+        ("?ordering=path", &["Shelf", "Attic"]),
+        ("?ordering=-document_count", &["Shelf", "Attic"]),
+        ("?name__icontains=SHE", &["Shelf"]),
+        ("?id__in=2,3", &["Attic"]),
+    ] {
+        let list = anna.get(&format!("{PATHS}{query}")).await;
+        assert_eq!(list.names(), names, "{query}");
+    }
+    anna.get(&format!("{PATHS}3/")).await.refused(404);
+    bert.get(PATHS).await.refused(403);
+    let one = format!("{PATHS}1/");
+    let refused = anna.send("PATCH", &one, json!({ "name": "x" })).await;
+    refused.refused(405);
 }

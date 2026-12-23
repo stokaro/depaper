@@ -512,6 +512,8 @@ async fn the_description_is_open_and_complete() {
             "/api/documents/{id}/thumb/",
             "/api/groups/",
             "/api/groups/{id}/",
+            "/api/storage_paths/",
+            "/api/storage_paths/{id}/",
             "/api/tags/",
             "/api/tags/{id}/",
             "/api/tasks/",

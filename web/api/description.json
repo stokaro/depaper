@@ -1195,6 +1195,43 @@
         ],
         "type": "object"
       },
+      "PaginatedStoragePathList": {
+        "properties": {
+          "all": {
+            "description": "The IDs of all pages, in version 9 only",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "next": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "previous": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/StoragePath"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "next",
+          "previous",
+          "results"
+        ],
+        "type": "object"
+      },
       "PaginatedTagList": {
         "properties": {
           "all": {
@@ -1874,6 +1911,110 @@
           "selected_document_types",
           "selected_storage_paths",
           "selected_custom_fields"
+        ],
+        "type": "object"
+      },
+      "StoragePath": {
+        "properties": {
+          "document_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "is_insensitive": {
+            "type": "boolean"
+          },
+          "match": {
+            "type": "string"
+          },
+          "matching_algorithm": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "path": {
+            "description": "The template of the file name",
+            "type": "string"
+          },
+          "permissions": {
+            "description": "Only with `full_perms`",
+            "properties": {
+              "change": {
+                "properties": {
+                  "groups": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  },
+                  "users": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "users",
+                  "groups"
+                ],
+                "type": "object"
+              },
+              "view": {
+                "properties": {
+                  "groups": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  },
+                  "users": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "users",
+                  "groups"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "view",
+              "change"
+            ],
+            "type": "object"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "user_can_change": {
+            "description": "Missing with `full_perms`",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "match",
+          "matching_algorithm",
+          "is_insensitive",
+          "path",
+          "document_count",
+          "owner"
         ],
         "type": "object"
       },
@@ -5965,6 +6106,208 @@
         ],
         "tags": [
           "groups"
+        ]
+      }
+    },
+    "/api/storage_paths/": {
+      "get": {
+        "operationId": "storage_paths_list",
+        "parameters": [
+          {
+            "description": "A number from 1, or `last`",
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Objects on one page, 25 without it",
+            "in": "query",
+            "name": "page_size",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "One or more of name, path, matching_algorithm, match, document_count, with commas. A minus in front reverses the order.",
+            "in": "query",
+            "name": "ordering",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Shows `permissions` in place of `user_can_change`",
+            "in": "query",
+            "name": "full_perms",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "One ID",
+            "in": "query",
+            "name": "id",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Several IDs with commas",
+            "in": "query",
+            "name": "id__in",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name begins with this text",
+            "in": "query",
+            "name": "name__istartswith",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name ends with this text",
+            "in": "query",
+            "name": "name__iendswith",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name contains this text",
+            "in": "query",
+            "name": "name__icontains",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name is this text",
+            "in": "query",
+            "name": "name__iexact",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedStoragePathList"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "storage_paths"
+        ]
+      }
+    },
+    "/api/storage_paths/{id}/": {
+      "get": {
+        "operationId": "storage_paths_retrieve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Shows `permissions` in place of `user_can_change`",
+            "in": "query",
+            "name": "full_perms",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoragePath"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "storage_paths"
         ]
       }
     },
