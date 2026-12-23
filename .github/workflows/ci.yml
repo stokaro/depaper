@@ -112,14 +112,27 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { platform: amd64, runner: ubuntu-24.04 }
-          - { platform: arm64, runner: ubuntu-24.04-arm }
+          - { platform: amd64, runner: ubuntu-26.04 }
+          - { platform: arm64, runner: ubuntu-26.04-arm }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: docker build --file image/Dockerfile --tag depaper:test .
       - run: image/test/run.sh depaper:test
+      - name: temporary look at the AppArmor profile of qpdf
+        if: always()
+        run: |
+          sudo aa-status | grep -n qpdf || echo "no profile for qpdf is loaded"
+          grep -rl "bin/qpdf" /etc/apparmor.d | while read -r file; do echo "== $file"; cat "$file"; done
+          docker run --rm --privileged --entrypoint bash depaper:test -c '
+            cp /usr/local/bin/qpdf /usr/bin/qpdf
+            for program in /usr/local/bin/qpdf /usr/bin/qpdf; do
+              for file in /tmp/work.tmp /usr/src/paperless/data/work.tmp /tmp/work.pdf; do
+                $program --empty "$file"; echo "$program $file: exit $?"
+              done
+            done'
+          sudo dmesg | grep -i "apparmor.*qpdf" | tail -5 || true
 
   dependencies:
     runs-on: ubuntu-latest

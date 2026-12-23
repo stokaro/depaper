@@ -112,6 +112,8 @@ RUN set -eu; \
     mkdir -m 700 paperless/.gnupg; \
     chown -R paperless:paperless paperless
 
+# Ubuntu 26.04 has an AppArmor profile for /usr/bin/qpdf, which allows only some
+# folders and names of files. It can reach a privileged container.
 COPY --from=qpdf /out/qpdf /usr/local/bin/
 COPY --from=program /out/program /usr/local/lib/depaper
 COPY --from=web /build/web/dist /usr/local/lib/depaper/web
