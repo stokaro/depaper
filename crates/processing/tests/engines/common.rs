@@ -18,18 +18,22 @@ pub static PROCESSING: LazyLock<Processing> = LazyLock::new(|| processing(|_, _|
 pub fn processing(change: impl FnOnce(&mut Programs, &mut Limits)) -> Processing {
     let mut programs = Programs {
         own: env!("CARGO_BIN_EXE_depaper-processing").into(),
+        pdfium: pdfium(),
         ..Programs::find()
     };
-    if std::env::var_os("DEPAPER_PDFIUM").is_none() {
-        let name = format!("libpdfium{}", std::env::consts::DLL_SUFFIX);
-        programs.pdfium = installed("pdfium").join(name);
-    }
     let mut limits = Limits {
         at_once: std::thread::available_parallelism().map_or(1, usize::from),
         ..Limits::default()
     };
     change(&mut programs, &mut limits);
     Processing::new(programs, limits)
+}
+
+/// The library that `DEPAPER_PDFIUM` names, or the one of `cargo xtask`.
+pub fn pdfium() -> PathBuf {
+    let name = format!("libpdfium{}", std::env::consts::DLL_SUFFIX);
+    let own = std::env::var_os("DEPAPER_PDFIUM");
+    own.map_or_else(|| installed("pdfium").join(name), PathBuf::from)
 }
 
 /// Where `cargo xtask check --engines` installs a tool.
@@ -173,10 +177,8 @@ pub fn run(program: &str, arguments: &[&str]) -> Vec<u8> {
     let output = Command::new(program).args(arguments).output();
     let output = output.unwrap_or_else(|error| panic!("{program}: {error}"));
     let messages = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        output.status.success(),
-        "{program} {arguments:?}: {messages}"
-    );
+    // The arguments can contain a password.
+    assert!(output.status.success(), "{program}: {messages}");
     output.stdout
 }
 

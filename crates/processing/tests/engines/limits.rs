@@ -140,6 +140,7 @@ fn the_child_processes_end_with_the_server() {
         .args([place.join("out"), "{\"archive_files\":\"Always\"}".into()])
         .arg(&sample("scan-long.pdf").file)
         .env("TMPDIR", &temporary)
+        .env("DEPAPER_PDFIUM", pdfium())
         .spawn()
         .unwrap();
     let start = Instant::now();
