@@ -141,10 +141,15 @@ A handler gets a `Call` with the actor. For `POST`, `PUT` and `PATCH` it also ge
 
 ## A client that leaves
 
-A client can close its connection at any moment. The request still comes to its end, because `crates/http/src/requests.rs` gives each one its own task. So a handler needs no protection between two steps. Two rules follow:
+A client can close its connection at any moment. `crates/http/src/requests.rs` gives each request its own task, and the method decides what happens then:
+
+- **GET, HEAD and OPTIONS** end with the client. A list goes through `Archive::read`, and its statement in the database runs on until its limit of time. A handler for these methods must not change anything in several steps.
+- **All other methods** come to their end. So a handler needs no protection between two steps.
+
+Two rules follow:
 
 - Do not put a time limit or a `tokio::select!` around a statement of the database, and do not abort a task that uses the database. All of them drop the statement in the middle. A transaction is undone then, but nobody knows the end of a commit. The pool finds out which MariaDB connections it cannot use anymore, and opens new ones.
-- Work that waits for a long time before it changes something can end with `requests::client_is_gone()`. The check of a password does this. At most 100 requests go on without a client, and new requests wait when there are more. So nothing that a visitor can start without an account may keep one of these places for long.
+- Work that waits for a long time before it changes something can end with `requests::client_is_gone()`. The check of a password does this. At most 100 changes go on without a client, and new requests wait when there are more. So nothing that a visitor can start without an account may keep one of these places for long.
 
 ## The address of the server
 

@@ -1,9 +1,13 @@
-//! Requests come to their end, also when their client is gone.
+//! Changes come to their end, also when their client is gone.
 //!
 //! The server drops the answer to a request when the client closes the
 //! connection. Without this module, that would also drop the work for it, in
 //! the middle of a statement of the database or between two steps that belong
 //! together. So each request has a task of its own.
+//!
+//! A request that only reads ends with its client, because nobody needs its
+//! result. That is safe: the pool checks a connection whose statement was
+//! dropped, before somebody else gets it.
 
 use std::future::pending;
 use std::sync::Arc;
@@ -16,6 +20,7 @@ use axum::response::{IntoResponse, Response};
 use depaper_core::escaped;
 use tokio::runtime::Handle;
 use tokio::sync::{Semaphore, watch};
+use tokio::task::AbortHandle;
 use tower::Layer;
 
 /// How many requests go on without a client. When there are more, new requests
@@ -32,9 +37,8 @@ tokio::task_local! {
     static IS_GONE: watch::Receiver<bool>;
 }
 
-/// Is ready when the client of the current request is gone. This is for work
-/// that waits for a long time and has not changed anything yet. Everything else
-/// comes to its end without a client.
+/// Is ready when the client of the current request is gone. This is for a
+/// change that waits for a long time and has not begun yet.
 pub(crate) async fn client_is_gone() {
     if let Ok(mut is_gone) = IS_GONE.try_with(Clone::clone)
         && is_gone.wait_for(|is_gone| *is_gone).await.is_ok()
@@ -81,12 +85,14 @@ async fn run(State(requests): State<Requests>, request: Request, next: Next) -> 
     // Nothing has begun yet, so a client can leave here without a trace.
     drop(requests.without_client.acquire().await);
     let place = Arc::clone(&requests.running).acquire_owned().await;
+    let only_reads = request.method().is_safe();
     let (sender, is_gone) = watch::channel(false);
     let work = tokio::spawn(IS_GONE.scope(is_gone, async move {
         let _place = place;
         next.run(request).await
     }));
     let _client = Client {
+        reads: only_reads.then(|| work.abort_handle()),
         is_gone: sender,
         without_client: requests.without_client,
     };
@@ -99,6 +105,8 @@ async fn run(State(requests): State<Requests>, request: Request, next: Next) -> 
 
 /// Lives as long as somebody waits for the answer.
 struct Client {
+    /// The work, if nobody else needs its end.
+    reads: Option<AbortHandle>,
     /// The request has the other end until it is done.
     is_gone: watch::Sender<bool>,
     without_client: Arc<Semaphore>,
@@ -108,6 +116,9 @@ impl Drop for Client {
     fn drop(&mut self) {
         if self.is_gone.is_closed() {
             return;
+        }
+        if let Some(reads) = &self.reads {
+            return reads.abort();
         }
         self.is_gone.send_replace(true);
         // Without a runtime, the server has ended.
@@ -126,7 +137,8 @@ mod tests {
     use std::time::Duration;
 
     use axum::body::Body;
-    use axum::routing::get;
+    use axum::http::request;
+    use axum::routing::{get, post};
     use tokio::sync::Notify;
     use tokio::time::{sleep, timeout};
     use tower::ServiceExt;
@@ -138,12 +150,12 @@ mod tests {
     const MOMENT: Duration = Duration::from_secs(1);
 
     /// A server with a path that waits for the signal, one that answers at
-    /// once, and one with a defect.
+    /// once, and one with a defect. Only the first one takes changes.
     fn server(requests: &Requests, signal: &Arc<Notify>) -> Router {
         let signal = Arc::clone(signal);
         let slow = move || async move { signal.notified().await };
         let server = Router::new()
-            .route("/slow", get(slow))
+            .route("/slow", get(slow.clone()).post(slow))
             .route("/fast", get(async || "an answer"))
             .route(
                 "/defect",
@@ -153,18 +165,33 @@ mod tests {
     }
 
     async fn status(server: &Router, path: &str) -> StatusCode {
-        let request = Request::get(path).body(Body::empty()).unwrap();
+        send(server, Request::get(path)).await
+    }
+
+    async fn send(server: &Router, request: request::Builder) -> StatusCode {
+        let request = request.body(Body::empty()).unwrap();
         server.clone().oneshot(request).await.unwrap().status()
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_request_goes_on_without_its_client() {
+    async fn a_change_goes_on_without_its_client() {
         let (requests, signal) = (Requests::new(2), Arc::new(Notify::new()));
         let server = server(&requests, &signal);
-        let left = timeout(MOMENT, status(&server, "/slow")).await;
+        let left = timeout(MOMENT, send(&server, Request::post("/slow"))).await;
         assert!(left.is_err(), "the request did not wait");
         assert!(timeout(MOMENT, requests.finished()).await.is_err());
         signal.notify_one();
+        timeout(MOMENT, requests.finished()).await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_read_ends_with_its_client() {
+        let (requests, signal) = (Requests::new(1), Arc::new(Notify::new()));
+        let server = server(&requests, &signal);
+        for _ in 0..3 {
+            let left = timeout(MOMENT, status(&server, "/slow")).await;
+            assert!(left.is_err(), "the request did not wait");
+        }
         timeout(MOMENT, requests.finished()).await.unwrap();
     }
 
@@ -176,8 +203,8 @@ mod tests {
             client_is_gone().await;
             has_left.notify_one();
         };
-        let server = requests.around(Router::new().route("/waits", get(waits)));
-        let left = timeout(MOMENT, status(&server, "/waits")).await;
+        let server = requests.around(Router::new().route("/waits", post(waits)));
+        let left = timeout(MOMENT, send(&server, Request::post("/waits"))).await;
         assert!(left.is_err(), "the client was there");
         timeout(MOMENT, signal.notified()).await.unwrap();
         timeout(MOMENT, requests.finished()).await.unwrap();
@@ -189,7 +216,8 @@ mod tests {
         let server = server(&requests, &signal);
         for _ in 0..2 {
             assert_eq!(status(&server, "/fast").await, StatusCode::OK);
-            assert!(timeout(MOMENT, status(&server, "/slow")).await.is_err());
+            let left = timeout(MOMENT, send(&server, Request::post("/slow"))).await;
+            assert!(left.is_err(), "the request did not wait");
             sleep(MOMENT).await;
         }
         assert!(timeout(MOMENT, status(&server, "/fast")).await.is_err());
