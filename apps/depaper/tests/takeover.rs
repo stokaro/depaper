@@ -7,6 +7,7 @@ mod common;
 mod started;
 
 use std::collections::BTreeMap;
+use std::fs;
 use std::num::NonZeroU32;
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
@@ -17,7 +18,7 @@ use common::{Installation, ptah_program, random_password};
 use depaper_database::{DatabaseSettings, System};
 use ring::pbkdf2;
 use serde_json::Value;
-use started::{Server, basic, get_with};
+use started::{Server, basic, exchange, get_with};
 
 fn program(old: &Installation, arguments: &[&str]) -> Command {
     let places = &old.places;
@@ -118,6 +119,41 @@ async fn the_commands_decide_between_two_archives() {
 /// The answers of the old installation, see `crates/takeover/tests/reference`.
 const ANSWERS: &str = include_str!("../../../crates/takeover/tests/data/answers.json");
 
+/// The files of the old documents. `fill.py` in the same folder makes them.
+const FILES: [(&str, &[u8]); 6] = [
+    ("1999/A text.txt", "Größe: 5 m²\n".as_bytes()),
+    (
+        "2024/Kontoauszug März 2024_v4.pdf",
+        include_bytes!("../../../crates/takeover/tests/data/files/version-3.pdf"),
+    ),
+    (
+        "2024/Kontoauszug März_01.pdf",
+        include_bytes!("../../../crates/takeover/tests/data/files/statement.pdf"),
+    ),
+    ("2026/Invoice 1.txt", b"First mail"),
+    (
+        "archive/none/Picture.png",
+        include_bytes!("../../../crates/takeover/tests/data/files/picture.png"),
+    ),
+    ("archive/Äcme & Söhne/by workflow.txt", b"workflow"),
+];
+
+/// The archive files of the old installation are not in the repository, because
+/// other programs made them. So the test has a file of its own for each document
+/// with one.
+const ARCHIVE_FILES: [(u8, &str, &[u8]); 2] = [
+    (
+        2,
+        "archive/none/Picture.pdf",
+        b"archive file of the picture",
+    ),
+    (
+        4,
+        "2024/Kontoauszug März_01.pdf",
+        b"archive file of the statement",
+    ),
+];
+
 /// Random letters and digits that need no quoting.
 fn random_name() -> String {
     random_password()[..32].to_owned()
@@ -199,12 +235,46 @@ fn correct_count(answer: &mut Value) {
     }
 }
 
-/// Depaper has another order on purpose: Ä is next to A and not behind Z. The
-/// order of documents by their ID comes with #33.
-fn sort_by_id(list: &mut Value) {
-    if let Some(Value::Array(results)) = list.get_mut("results") {
-        results.sort_unstable_by_key(|result| result["id"].as_i64());
+/// Depaper has another order on purpose: Ä is next to A and not behind Z. Only
+/// the list of the correspondents has such a name.
+fn put_accents_in_order(path: &str, answer: &mut Value) {
+    if path.starts_with("/api/correspondents/?") {
+        let results = answer["results"].as_array_mut().unwrap();
+        results.sort_by_key(|result| result["name"] != "Äcme & Söhne");
     }
+}
+
+/// Compares the files that the old installation sent with the ones of Depaper.
+fn assert_same_files(address: &str, token: &str, answers: &BTreeMap<String, Value>) -> usize {
+    let mut compared = 0;
+    for (request, expected) in answers {
+        let Some((path, query)) = request
+            .strip_prefix("admin ")
+            .and_then(|path| path.split_once("/download/"))
+        else {
+            continue;
+        };
+        let line = format!("GET {path}/download/{query}");
+        let headers = [("Authorization", token)];
+        let (status, content) = exchange(address, &line, &headers, b"").unwrap();
+        assert_eq!(expected["status"], status, "{request}");
+        let archive_file = ARCHIVE_FILES
+            .iter()
+            .find(|(id, ..)| query.is_empty() && path.ends_with(&format!("/{id}")));
+        if let Some((_, _, expected)) = archive_file {
+            assert_eq!(content, *expected, "{request}");
+        } else {
+            let sum = ring::digest::digest(&ring::digest::SHA256, &content);
+            let sum: String = sum
+                .as_ref()
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect();
+            assert_eq!(expected["sha256"], sum, "{request}");
+        }
+        compared += 1;
+    }
+    compared
 }
 
 /// The number of documents that the search finds. The start builds the index.
@@ -223,6 +293,15 @@ fn found_by_search(address: &str, credential: &str) -> Value {
 #[tokio::test]
 async fn everybody_signs_in_and_gets_the_same_answers() {
     let old = Installation::old(System::Sqlite).await;
+    for (name, content) in FILES {
+        fs::write(old.original(name), content).unwrap();
+    }
+    let archive = old.places.media_directory.join("documents/archive");
+    for (_, name, content) in ARCHIVE_FILES {
+        let path = archive.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    }
     let mut credentials = Vec::new();
     for (name, id) in [("admin", 2), ("anna", 3), ("bert", 4)] {
         let (password, token) = (random_password(), random_name());
@@ -261,12 +340,14 @@ async fn everybody_signs_in_and_gets_the_same_answers() {
             if status == 200 {
                 let mut expected = expected["body"].clone();
                 sort_sets(&mut expected);
-                sort_by_id(&mut content);
-                sort_by_id(&mut expected);
+                put_accents_in_order(path, &mut expected);
                 correct_count(&mut expected);
                 assert_eq!(content, expected, "{request}");
             }
             compared += 1;
+        }
+        if name == "admin" {
+            assert_eq!(assert_same_files(&address, &token, &answers), 12);
         }
         let (_, all) = answer(&address, "/api/documents/", &token);
         assert_eq!(all["count"], found_by_search(&address, &token), "{name}");
