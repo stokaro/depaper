@@ -7,8 +7,8 @@ use std::marker::PhantomData;
 use axum::Json;
 use axum::http::Method;
 use depaper_core::{
-    Action, Editable, Error, Found, Grants, GrantsInput, Holders, HoldersInput, Object, Order,
-    Page, Right, Selection, SharingInput, Written,
+    Action, Editable, Error, Found, Grants, GrantsInput, Holders, HoldersInput, List, Object,
+    Order, Page, Right, Selection, SharingInput, Written,
 };
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::{Serialize, Serializer};
@@ -44,6 +44,9 @@ pub(crate) trait Resource: Object {
 
     /// Whether the parameter `fields` selects the fields of the answer.
     const SELECTS_FIELDS: bool = false;
+
+    /// A field that stays in the answer without its name in `fields`.
+    const FIXED_FIELD: Option<&'static str> = None;
 
     fn json(self, call: &Call) -> Result<Self::Json, Failure>;
 
@@ -108,11 +111,19 @@ async fn list<T: Resource>(call: Call) -> Result<Json<PageOf<T>>, Failure> {
 
 /// The page of a list that the client asks for.
 pub(crate) async fn page_of<T: Resource>(call: &Call) -> Result<PageOf<T>, Failure> {
+    let selection = list_selection::<T>(call)?;
+    let archive = &call.request.state.archive;
+    let list = archive.list(&call.actor, selection).await?;
+    PageOf::new(list, call)
+}
+
+/// What the client asks for with the parameters of a list.
+pub(crate) fn list_selection<T: Resource>(call: &Call) -> Result<Selection<T>, Failure> {
     let query = &call.request.query;
     let page_size = query
         .get("page_size")
         .and_then(|size| size.trim().parse().ok());
-    let selection = Selection {
+    Ok(Selection {
         filters: Filters::read(&call.request, T::filters)?,
         order: order(query),
         page: page(query)?,
@@ -123,25 +134,6 @@ pub(crate) async fn page_of<T: Resource>(call: &Call) -> Result<PageOf<T>, Failu
         with_all_ids: call.request.version < Version::V10,
         with_grants: query.is_on("full_perms"),
         details: T::details(query, Target::List)?,
-    };
-    let archive = &call.request.state.archive;
-    let list = archive.list(&call.actor, selection).await?;
-    let has = |page: u64| (1..=list.last_page).contains(&page);
-    let link = |page: u64| match has(page) {
-        true => link(call, page).map(Some),
-        false => Ok(None),
-    };
-    Ok(PageOf {
-        count: list.count,
-        next: link(list.page + 1)?,
-        previous: link(list.page - 1)?,
-        display_count: list.count_with_descendants,
-        all: list.all_ids,
-        results: list
-            .objects
-            .into_iter()
-            .map(|found| Shown::new(found, call))
-            .collect::<Result<_, _>>()?,
     })
 }
 
@@ -333,6 +325,28 @@ pub(crate) struct PageOf<T> {
     results: Vec<Shown<T>>,
 }
 
+impl<T: Resource> PageOf<T> {
+    pub fn new(list: List<T>, call: &Call) -> Result<Self, Failure> {
+        let has = |page: u64| (1..=list.last_page).contains(&page);
+        let link = |page: u64| match has(page) {
+            true => link(call, page).map(Some),
+            false => Ok(None),
+        };
+        Ok(Self {
+            count: list.count,
+            next: link(list.page + 1)?,
+            previous: link(list.page - 1)?,
+            display_count: list.count_with_descendants,
+            all: list.all_ids,
+            results: list
+                .objects
+                .into_iter()
+                .map(|found| Shown::new(found, call))
+                .collect::<Result<_, _>>()?,
+        })
+    }
+}
+
 impl<T: Resource> JsonSchema for PageOf<T> {
     fn schema_name() -> Cow<'static, str> {
         format!("Paginated{}List", T::Json::schema_name()).into()
@@ -389,7 +403,9 @@ impl<T: Resource> Shown<T> {
             }
         }
         if let (true, Some(fields)) = (T::SELECTS_FIELDS, json.as_object_mut()) {
-            fields.retain(|name, _| is_wanted(&call.request.query, name));
+            fields.retain(|name, _| {
+                T::FIXED_FIELD == Some(name) || is_wanted(&call.request.query, name)
+            });
         }
         Ok(Self {
             json,

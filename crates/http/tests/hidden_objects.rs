@@ -12,7 +12,7 @@ mod common;
 use std::{fmt, iter};
 
 use common::worlds::{Accounts, HIDDEN, OTHER, REFERRED, VIEWED, VISIBLE, World};
-use common::{Answer, User};
+use common::{Answer, User, whole};
 use serde_json::{Map, Value, json};
 
 /// Resources that everybody with the global permission can see as a whole. The
@@ -82,6 +82,23 @@ const WORD: &str = "amber";
 
 /// How many differences the message of a failure shows.
 const SHOWN: usize = 10;
+
+/// Texts in the query language of the search. The names of labels and users are
+/// not in the index, and each field can have a mistake of its own.
+const SEARCHES: [&str; 12] = [
+    "*",
+    "am*er*",
+    "NOT+amber",
+    "title:amber",
+    "correspondent:amber",
+    "type:amber+OR+type:*",
+    "tag:amber+OR+tag:middle",
+    "path:amber*",
+    "notes:amber+OR+notes.user:other",
+    "custom_fields.name:amber",
+    "num_notes:[1+TO+]",
+    "asn:[500+TO+]",
+];
 
 /// The text in the fields of a request.
 const NEW: &str = "new";
@@ -287,12 +304,15 @@ impl Request {
 
     async fn send(&self, reader: &User<'_>) -> Answer {
         let accept = format!("application/json; version={}", self.version);
-        let call = reader.request(self.method, &self.path);
-        let call = call.header("accept", accept);
-        match &self.json {
-            Some(json) => call.json(json).send().await,
-            None => call.send().await,
-        }
+        let request = || {
+            let call = reader.request(self.method, &self.path);
+            let call = call.header("accept", &accept);
+            match &self.json {
+                Some(json) => call.json(json),
+                None => call,
+            }
+        };
+        whole(request).await
     }
 }
 
@@ -428,7 +448,11 @@ fn queries(operation: &Value) -> Vec<String> {
                             format!("{WORD}+{REFERRED}"),
                             "middle".into(),
                         ];
-                        texts.into_iter().chain(ids).collect()
+                        let mut texts: Vec<_> = texts.into_iter().chain(ids).collect();
+                        if name == "query" {
+                            texts.extend(SEARCHES.map(str::to_owned));
+                        }
+                        texts
                     }
                 }
             }

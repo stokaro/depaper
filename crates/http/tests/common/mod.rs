@@ -20,23 +20,27 @@ use axum::extract::ConnectInfo;
 use axum::http::{HeaderMap, Method, Request, StatusCode};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use depaper_core::{Action, Archive, ImportSettings, Imports, Kind, Right, UserInput};
+use depaper_core::{
+    Action, Archive, ImportSettings, Imports, Kind, Language, Right, SearchIndex, UserInput,
+};
 use depaper_database::sea_query::{Expr, Query};
 use depaper_http::Settings;
 use depaper_processing::{Processing, Programs, ThumbnailSettings};
 use depaper_storage::MediaStore;
 use http_body_util::BodyExt;
+use jiff::tz::TimeZone;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
+use tokio::task::JoinHandle;
 use tokio::time::sleep;
 use tower::ServiceExt;
 use url::form_urlencoded;
 
 #[allow(unused_imports, reason = "not every test file needs everything")]
 pub use self::core::{
-    NewDocument, NewFile, Test, TestDatabase, app::App, documents::insert, owned_by,
-    random_password,
+    NewDocument, NewFile, Test, TestDatabase, app::App, documents::insert, documents::mark,
+    owned_by, random_password,
 };
 
 pub struct Server {
@@ -45,8 +49,16 @@ pub struct Server {
     pub imports: Imports,
     router: Router,
     schema: Value,
-    /// The media folder and the data folder.
+    /// The parent of the media folder, of the folder with the uploads and of the
+    /// search index.
     pub folder: tempfile::TempDir,
+    keeper: JoinHandle<()>,
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        self.keeper.abort();
+    }
 }
 
 /// An upload starts the program of the server, so its tests are in
@@ -99,8 +111,12 @@ impl Server {
     ) -> Self {
         let secret_key = random_password();
         let mut test = Test::new(database).await;
-        test.archive = test.archive.with_secret_key(&secret_key);
         let folder = tempfile::tempdir().unwrap();
+        let index = folder.path().join("search");
+        let index = SearchIndex::new(index, Some(Language::English), TimeZone::UTC);
+        test.archive = test.archive.with_secret_key(&secret_key).with_search(index);
+        let archive = test.archive.clone();
+        let keeper = tokio::spawn(async move { archive.keep_search_index().await });
         let imports = imports(test.archive.clone(), folder.path(), None);
         let mut settings = settings(&secret_key, variables);
         change(&mut settings);
@@ -116,6 +132,7 @@ impl Server {
             router,
             schema: serde_json::from_slice(&schema).unwrap(),
             folder,
+            keeper,
         }
     }
 
@@ -255,7 +272,7 @@ impl User<'_> {
     }
 
     pub async fn get(&self, path: &str) -> Answer {
-        self.request("GET", path).send().await
+        whole(|| self.request("GET", path)).await
     }
 
     pub async fn send(&self, method: &str, path: &str, json: Value) -> Answer {
@@ -271,6 +288,20 @@ impl User<'_> {
         let answer = self.send("POST", path, json).await;
         assert_eq!(answer.status, StatusCode::CREATED, "{}", answer.text);
         answer.json
+    }
+}
+
+/// Sends the request again while the answer has a warning that the search index
+/// is not complete. A busy computer needs that.
+pub async fn whole<'a>(request: impl Fn() -> Call<'a>) -> Answer {
+    let start = Instant::now();
+    loop {
+        let answer = request().send().await;
+        if answer.json["search_warning"].is_null() {
+            return answer;
+        }
+        assert!(start.elapsed().as_secs() < 120, "{}", answer.text);
+        tokio::time::sleep(Duration::from_millis(20)).await;
     }
 }
 

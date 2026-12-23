@@ -35,11 +35,11 @@ pub(crate) use endpoint::{Caller, Deleted, Endpoint, Other, Permission};
 pub(crate) use failure::Failure;
 pub(crate) use fields::Fields;
 pub(crate) use file::{FileAnswer, StoredFile, Use, Validators, blocking, disposition};
-pub(crate) use filters::{Filters, Parameter, names, read_strictly};
+pub(crate) use filters::{Filters, Parameter, filter_text, names, read_strictly};
 pub(crate) use request::{ApiRequest, Body, Call, Input, Query, digits};
 pub(crate) use resource::{
     Changed, EditableResource, PageOf, Resource, Shown, Target, common_parameters, is_wanted,
-    list_parameters, page_of, readable, sharing, whole_list,
+    list_parameters, list_selection, page_of, readable, sharing, whole_list,
 };
 pub(crate) use values::Values;
 

@@ -72,6 +72,10 @@ impl Check<'_> {
             let target = self.schema.pointer(reference.trim_start_matches('#'));
             return self.value(target.unwrap(), value);
         }
+        // A description beside a reference has this form.
+        if let Some([one]) = expected["allOf"].as_array().map(Vec::as_slice) {
+            return self.value(one, value);
+        }
         if value.is_null() && expected["nullable"] == true {
             return Ok(());
         }

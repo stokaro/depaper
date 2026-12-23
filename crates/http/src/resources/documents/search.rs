@@ -1,0 +1,103 @@
+//! The full-text search as a part of the document list. `docs/search.md` has the
+//! query language.
+
+use depaper_core::{Document, SearchHit, SearchOrder, SearchResult, SearchText, Within};
+use schemars::JsonSchema;
+use serde::Serialize;
+
+use crate::api::{Call, Failure, Filters, Query};
+
+/// Why a document is in the result of a search
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "SearchHit")]
+pub(super) struct HitJson {
+    /// Between 0 and 1. The best document of the search has 1.
+    score: f64,
+    /// A part of the text as HTML, with `<b>` around the words of the search.
+    /// Empty if no complete word is in it.
+    highlights: String,
+    /// The same for the notes. Null if no word of the search is in them, without
+    /// the parameter `query`, and without the permission to view notes.
+    note_highlights: Option<String>,
+    /// The position in the complete result, from 1
+    rank: u64,
+}
+
+impl From<SearchHit> for HitJson {
+    fn from(hit: SearchHit) -> Self {
+        Self {
+            score: hit.score,
+            highlights: hit.content,
+            note_highlights: hit.notes,
+            rank: hit.rank,
+        }
+    }
+}
+
+/// What a page of a search has beyond a page of the list.
+#[derive(Serialize)]
+pub(super) struct SearchJson {
+    /// Always null. Depaper does not guess what a user meant.
+    corrected_query: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    search_warning: Option<String>,
+}
+
+impl From<SearchResult> for SearchJson {
+    fn from(result: SearchResult) -> Self {
+        Self {
+            corrected_query: None,
+            search_warning: result.warning,
+        }
+    }
+}
+
+pub(super) fn describe(filters: &mut Filters<'_, Document>) {
+    for (name, text) in [
+        (
+            "text",
+            "The title or the text contains each of these words, also inside of other words. \
+             Without `ordering`, the best document of a search is the first one. With \
+             `ordering=score`, it is the last one. `score` does not work together with other \
+             orders.",
+        ),
+        ("title_search", "The same as `text`, for the title only"),
+        (
+            "query",
+            "A search in the query language, which has fields, phrases, dates and operators. It \
+             can narrow the result of `text` or `title_search`.",
+        ),
+    ] {
+        filters.elsewhere(name, text);
+    }
+}
+
+/// The search that a client asks for with these parameters.
+pub(super) fn read(value: impl Fn(&str) -> Option<String>) -> Result<Option<SearchText>, Failure> {
+    let words = match (value("text"), value("title_search")) {
+        (Some(_), Some(_)) => {
+            let problem = "`text` and `title_search` do not work together. Use one of them.";
+            return Err(Failure::bad_request(problem));
+        }
+        (Some(text), None) => Some((text, Within::TitleAndContent)),
+        (None, title) => title.map(|title| (title, Within::Title)),
+    };
+    let query = value("query");
+    let is_search = words.is_some() || query.is_some();
+    Ok(is_search.then_some(SearchText { words, query }))
+}
+
+pub(super) async fn search(call: &Call, text: &SearchText) -> Result<SearchResult, Failure> {
+    let archive = &call.request.state.archive;
+    Ok(archive.search(&call.actor, text).await?)
+}
+
+/// `score` counts only alone. Beside other names it is an unknown one, like in
+/// v3.6.3.
+pub(super) fn order(query: &Query) -> SearchOrder {
+    match query.get("ordering") {
+        None | Some("" | "-score") => SearchOrder::BestFirst,
+        Some("score") => SearchOrder::WorstFirst,
+        Some(_) => SearchOrder::Usual,
+    }
+}

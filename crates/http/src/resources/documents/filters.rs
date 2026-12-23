@@ -2,6 +2,7 @@
 
 use depaper_core::{DatePart, Document, Filter, Order, Related, TextMatch, TimeOf};
 
+use super::search;
 use crate::api::{Filters, names, offsets, times, year};
 
 pub(super) const ORDERS: &[(&str, Order<Document>)] = &[
@@ -29,14 +30,9 @@ pub(super) fn read(filters: &mut Filters<'_, Document>) {
     tags_and_fields(filters);
     numbers_and_dates(filters);
     files_and_sharing(filters);
-    // The first four need the search index (#48), the last one is #190.
-    filters.missing(&[
-        "text",
-        "title_search",
-        "query",
-        "more_like_id",
-        "custom_field_query",
-    ]);
+    search::describe(filters);
+    // The first one is #208, the last one is #190.
+    filters.missing(&["more_like_id", "custom_field_query"]);
     filters.missing_orders("custom_field_");
 }
 
