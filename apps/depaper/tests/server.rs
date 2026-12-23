@@ -6,13 +6,14 @@ mod common;
 #[allow(dead_code)]
 mod program;
 
+use std::fs;
 use std::io::Write;
 use std::net::TcpStream;
 use std::process::Command;
 
 use common::{TestDatabase, ptah_program, random_password, reveals};
 use depaper_database::{Database, DatabaseSettings, Password, ServerSettings, SetupLock, System};
-use program::{Server, get};
+use program::{Server, failure, get, program};
 
 on_every_system! {
     async fn the_server_becomes_healthy_and_stops_cleanly(test: TestDatabase) {
@@ -26,6 +27,47 @@ on_every_system! {
             assert!(server.wait_for_end().success());
         }
     }
+}
+
+#[tokio::test]
+async fn the_server_prepares_the_media_folder() {
+    let test = TestDatabase::create(System::Sqlite).await;
+    let media = test.directory.path().join("media");
+    fs::create_dir(&media).unwrap();
+    let mut start = program("serve", &test.settings);
+    start.env("PAPERLESS_MEDIA_ROOT", &media);
+    let mut server = Server::run(&mut start);
+    server.wait_for("listening on ");
+    server.signal("-TERM");
+    assert!(server.wait_for_end().success());
+
+    let originals = media.join("documents/originals");
+    fs::write(originals.join("0000001.txt"), "content").unwrap();
+    test.run_sql("UPDATE depaper_installation SET last_document_id = 1")
+        .await;
+    // A process was killed while it stored a document.
+    let unfinished = originals.join(".depaper-tmp-0123456789abcdef0123456789abcdef");
+    fs::write(&unfinished, "half").unwrap();
+    let server = Server::run(&mut start);
+    server.wait_for("removed 1 unfinished file");
+    assert!(!unfinished.exists());
+    assert_eq!(fs::read(originals.join("0000001.txt")).unwrap(), b"content");
+}
+
+#[tokio::test]
+async fn a_missing_media_folder_stops_the_server() {
+    let test = TestDatabase::create(System::Sqlite).await;
+    let media = test.directory.path().join("not-mounted");
+    let log = failure(program("serve", &test.settings).env("PAPERLESS_MEDIA_ROOT", &media));
+    assert!(
+        log.contains("not-mounted") && log.contains("PAPERLESS_MEDIA_ROOT"),
+        "{log}"
+    );
+    assert!(!media.exists());
+    let DatabaseSettings::Sqlite { file, .. } = &test.settings else {
+        unreachable!()
+    };
+    assert!(!file.exists(), "the start must stop before it writes");
 }
 
 #[tokio::test]
@@ -81,12 +123,15 @@ async fn migrate_prepares_the_database_and_exits() {
 #[tokio::test]
 async fn the_data_directory_can_be_relative() {
     let directory = tempfile::tempdir().unwrap();
-    std::fs::create_dir(directory.path().join("data")).unwrap();
+    for name in ["data", "media"] {
+        fs::create_dir(directory.path().join(name)).unwrap();
+    }
     let output = Command::new(env!("CARGO_BIN_EXE_depaper"))
         .arg("migrate")
         .env_clear()
         .env("DEPAPER_PTAH", ptah_program())
         .env("PAPERLESS_DATA_DIR", "data")
+        .env("PAPERLESS_MEDIA_ROOT", "media")
         .current_dir(directory.path())
         .output()
         .unwrap();

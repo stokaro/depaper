@@ -12,7 +12,7 @@ The same program can later start only the web part or only the workers, for inst
 
 Code that can crash or grow without limit does not run inside the server process. This covers OCR programs, office converters and every decoder written in C or C++. Each of them runs as a short-lived child process with limits.
 
-What exists now: the workspace, the start and the stop of the server, `GET /healthz`, the access to three database systems, the migrations and the [settings](../settings.md). Everything else on this page is the plan for the issues that are named.
+What exists now: the workspace, the start and the stop of the server, `GET /healthz`, the access to three database systems, the migrations, the tables, the [settings](../settings.md), the takeover of an old installation from PostgreSQL and SQLite, and the access to the files of documents. No request can read or change a document yet. Everything else on this page is the plan for the issues that are named.
 
 ## Options
 
@@ -51,10 +51,10 @@ What exists now: the workspace, the start and the stop of the server, `GET /heal
 | `depaper-core` | Documents, tags, users and the other objects, with their rules and permissions. It has no HTTP and no JSON of the API | with #24, #26 and #27 |
 | `depaper-config` | All settings with their names, defaults and files | started, most settings have no effect yet |
 | `depaper-tasks` | Queue, claims, schedules and progress | with #40, #112 and #113 |
-| `depaper-storage` | Files of documents: names, checksums, moves, trash | with #51 |
+| `depaper-storage` | Files of documents: names, checksums, moves, trash | started, without filename formats and trash |
 | `depaper-processing` | Child processes with limits, OCR, conversion, previews | with #42 to #46 |
 | `depaper-search` | Full-text index | with #47 |
-| `depaper-takeover` | Reads an existing database of the reference, see [takeover.md](takeover.md) | with #19, #20 and #67 |
+| `depaper-takeover` | Reads an existing database of the reference, see [takeover.md](takeover.md) | started, without MariaDB (#67) |
 | `depaper-archive` | Export, import, bulk download and share link bundles | with #95, #142, #144 and #188 |
 
 A crate is added when it has content. The dependencies go one way: `depaper-http` and the commands call `depaper-core`, and `depaper-core` calls the database, the queue and the storage.

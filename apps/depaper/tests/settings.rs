@@ -118,10 +118,14 @@ async fn names_without_an_effect_are_in_the_log() {
         .env("PAPERLESS_OCR_LANGUGE", "deu")
         .env("PAPERLESS_OCR_LANGUAGE", "deu")
         .env("PAPERLESS_CONSUMER_RECURSIVE", "true")
+        .env("PAPERLESS_NLTK_DIR", "/does/not/exist")
         .env("PAPERLESS_REDIS", "redis://broker:6379");
     let server = Server::run(&mut serve);
     let not_needed = server.wait_for("INFO depaper: Depaper does not need these settings");
-    assert!(not_needed.ends_with(": PAPERLESS_REDIS"), "{not_needed}");
+    assert!(
+        not_needed.ends_with(": PAPERLESS_NLTK_DIR, PAPERLESS_REDIS"),
+        "{not_needed}"
+    );
     let unknown = server.wait_for("WARN depaper: Depaper does not know these settings");
     assert!(unknown.ends_with(": PAPERLESS_OCR_LANGUGE"), "{unknown}");
     let planned =

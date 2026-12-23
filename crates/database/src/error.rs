@@ -54,6 +54,12 @@ pub enum Error {
         source: Option<sqlx::Error>,
     },
 
+    #[error(
+        "another Depaper process has begun to take the old database over, so this one stops; \
+         run only one"
+    )]
+    AttemptLost,
+
     #[error("cannot unpack the migrations of the database schema")]
     UnpackMigrations(#[source] std::io::Error),
 

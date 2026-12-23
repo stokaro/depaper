@@ -1,0 +1,209 @@
+use std::fs::File;
+use std::path::{Path, PathBuf};
+
+use rustix::fs::{
+    AtFlags, CWD, Dir, FileType, Mode, OFlags, Stat, fstat, mkdirat, openat, statat, unlinkat,
+};
+use rustix::io::Errno;
+use unicode_normalization::UnicodeNormalization;
+
+use crate::rename::sync_folder;
+use crate::{Error, Refusal};
+
+pub(crate) const OPEN_FOLDER: OFlags = OFlags::RDONLY
+    .union(OFlags::DIRECTORY)
+    .union(OFlags::CLOEXEC);
+
+/// Without `NONBLOCK`, a named pipe in the media folder would stop the reader.
+const OPEN_FILE: OFlags = OFlags::RDONLY
+    .union(OFlags::NOFOLLOW)
+    .union(OFlags::NONBLOCK)
+    .union(OFlags::CLOEXEC);
+
+/// A checked name below a root folder.
+///
+/// The administrator may make the root a symbolic link, for example to another
+/// disk. Below the root, the folders are opened one by one, each from the open
+/// one before it, and no link is followed. So there is no moment between a
+/// check and the use in which another program can lead Depaper out of the root.
+pub(crate) struct Place<'a> {
+    root: &'a Path,
+    name: &'a str,
+    folders: Vec<&'a str>,
+    pub file: &'a str,
+}
+
+impl<'a> Place<'a> {
+    pub fn new(root: &'a Path, name: &'a str) -> Result<Self, Error> {
+        // The system ignores these parts too, so the same file is meant.
+        let mut folders: Vec<_> = name
+            .split('/')
+            .filter(|part| !["", "."].contains(part))
+            .collect();
+        let file = folders.pop().unwrap_or_default();
+        let place = Self {
+            root,
+            name,
+            folders,
+            file,
+        };
+        if name.starts_with('/') {
+            Err(place.refused(Refusal::Absolute))
+        } else if name.contains('\0') {
+            Err(place.refused(Refusal::ZeroByte))
+        } else if file.is_empty() {
+            Err(place.refused(Refusal::Empty))
+        } else if file == ".." || place.folders.contains(&"..") {
+            Err(place.refused(Refusal::ParentFolder))
+        } else {
+            Ok(place)
+        }
+    }
+
+    pub fn refused(&self, reason: Refusal) -> Error {
+        Error::NameRefused {
+            folder: self.root.into(),
+            name: self.name.into(),
+            reason,
+        }
+    }
+
+    pub fn path(&self) -> PathBuf {
+        self.root.join(self.name)
+    }
+
+    /// Opens the folder that contains the file.
+    pub fn open_folder(&self) -> Result<File, Error> {
+        self.open_first(self.folders.len())
+    }
+
+    /// The same, and creates the folders that are missing below the root.
+    pub fn create_folder(&self) -> Result<File, Error> {
+        let mut folder = self.open_first(0)?;
+        for depth in 0..self.folders.len() {
+            let mut next = self.step(&folder, depth);
+            if next.as_ref().is_err_and(|errno| *errno == Errno::NOENT) {
+                match mkdirat(&folder, self.folders[depth], Mode::from(0o777)) {
+                    // Another program can be faster. The next step looks at it.
+                    Ok(()) | Err(Errno::EXIST) => {}
+                    Err(errno) => return Err(Error::at(self.path_of(depth), errno)),
+                }
+                sync_folder(&folder).map_err(|error| Error::at(self.path_of(depth), error))?;
+                next = self.step(&folder, depth);
+            }
+            folder = next.map_err(|errno| self.explain(&folder, depth, errno))?;
+        }
+        Ok(folder)
+    }
+
+    /// Removes the empty folders of this name, from the last one upward. The
+    /// root stays. It is not an error when that is impossible, because an empty
+    /// folder does no harm.
+    pub fn remove_empty_folders(&self) {
+        for depth in (0..self.folders.len()).rev() {
+            if let Ok(parent) = self.open_first(depth) {
+                // The system refuses this for a folder that is not empty.
+                let _ = unlinkat(&parent, self.folders[depth], AtFlags::REMOVEDIR);
+            }
+        }
+    }
+
+    fn open_first(&self, count: usize) -> Result<File, Error> {
+        let root = openat(CWD, self.root, OPEN_FOLDER, Mode::empty())
+            .map_err(|errno| Error::at(self.root, errno))?;
+        let mut folder = File::from(root);
+        for depth in 0..count {
+            folder = self
+                .step(&folder, depth)
+                .map_err(|errno| self.explain(&folder, depth, errno))?;
+        }
+        Ok(folder)
+    }
+
+    pub fn open_file(&self) -> Result<File, Error> {
+        let folder = self.open_folder()?;
+        let depth = self.folders.len();
+        let file = openat(&folder, self.file, OPEN_FILE, Mode::empty())
+            .map(File::from)
+            .map_err(|errno| self.explain(&folder, depth, errno))?;
+        let stat = fstat(&file).map_err(|errno| Error::at(self.path(), errno))?;
+        self.regular(stat)?;
+        Ok(file)
+    }
+
+    /// Whether anything has this name in the open folder, also a broken link.
+    pub fn exists(&self, folder: &File) -> Result<bool, Error> {
+        match statat(folder, self.file, AtFlags::SYMLINK_NOFOLLOW) {
+            Ok(_) => Ok(true),
+            Err(Errno::NOENT) => Ok(false),
+            Err(errno) => Err(Error::at(self.path(), errno)),
+        }
+    }
+
+    /// What is known about the file, in its open folder.
+    pub fn stat(&self, folder: &File) -> Result<Stat, Error> {
+        let depth = self.folders.len();
+        match statat(folder, self.file, AtFlags::SYMLINK_NOFOLLOW) {
+            Ok(stat) if is_link(&stat) => Err(self.explain(folder, depth, Errno::LOOP)),
+            Ok(stat) => self.regular(stat),
+            Err(errno) => Err(self.explain(folder, depth, errno)),
+        }
+    }
+
+    fn step(&self, folder: &File, depth: usize) -> Result<File, Errno> {
+        let flags = OPEN_FOLDER | OFlags::NOFOLLOW;
+        openat(folder, self.folders[depth], flags, Mode::empty()).map(File::from)
+    }
+
+    fn regular(&self, stat: Stat) -> Result<Stat, Error> {
+        match FileType::from_raw_mode(stat.st_mode) {
+            FileType::RegularFile => Ok(stat),
+            _ => Err(Error::NotAFile { path: self.path() }),
+        }
+    }
+
+    /// The path of one part of the name. The last part is the file.
+    fn path_of(&self, depth: usize) -> PathBuf {
+        let mut path = self.root.to_path_buf();
+        path.extend(self.folders.iter().chain([&self.file]).take(depth + 1));
+        path
+    }
+
+    /// Finds the reason why one part of the name cannot be opened in the folder
+    /// that contains it.
+    fn explain(&self, folder: &File, depth: usize, errno: Errno) -> Error {
+        let part = self.folders.get(depth).copied().unwrap_or(self.file);
+        let path = self.path_of(depth);
+        // The systems answer with different errors for a link.
+        if statat(folder, part, AtFlags::SYMLINK_NOFOLLOW).is_ok_and(|stat| is_link(&stat)) {
+            return self.refused(Refusal::SymbolicLink(path));
+        }
+        match errno {
+            Errno::NOENT => match other_unicode_form(folder, part) {
+                Some(found) => Error::OtherUnicodeForm {
+                    found: path.with_file_name(found),
+                    path,
+                },
+                None => Error::Missing { path: self.path() },
+            },
+            Errno::NOTDIR => Error::NotAFolder { path },
+            _ => Error::at(path, errno),
+        }
+    }
+}
+
+fn is_link(stat: &Stat) -> bool {
+    FileType::from_raw_mode(stat.st_mode) == FileType::Symlink
+}
+
+/// Looks for an entry with the same characters as `name` but other bytes.
+fn other_unicode_form(folder: &File, name: &str) -> Option<String> {
+    if name.is_ascii() {
+        return None;
+    }
+    Dir::read_from(folder).ok()?.find_map(|entry| {
+        let entry = entry.ok()?;
+        let found = entry.file_name().to_str().ok()?;
+        found.nfc().eq(name.nfc()).then(|| found.to_owned())
+    })
+}

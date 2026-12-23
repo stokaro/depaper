@@ -85,21 +85,21 @@ struct SqliteFile {
 
 /// One connection from the pool. Functions that query the database take
 /// `&mut Connection`, so that a caller can run them inside a transaction.
-pub struct Connection(Link);
+pub struct Connection(pub(crate) Link);
 
-enum Link {
+pub(crate) enum Link {
     Sqlite(Held<Sqlite>),
     Postgres(Held<Postgres>),
     MariaDb(Held<MySql>),
 }
 
-enum Held<DB: sqlx::Database> {
+pub(crate) enum Held<DB: sqlx::Database> {
     Plain(PoolConnection<DB>),
     Transaction(sqlx::Transaction<'static, DB>),
 }
 
 impl<DB: sqlx::Database> Held<DB> {
-    fn raw(&mut self) -> &mut DB::Connection {
+    pub(crate) fn raw(&mut self) -> &mut DB::Connection {
         match self {
             Self::Plain(connection) => connection,
             Self::Transaction(transaction) => transaction,
@@ -340,7 +340,11 @@ async fn first_connection<DB: sqlx::Database>(
 /// `Encryption::Preferred` leaves the encryption to the server. This function
 /// tries it once and returns settings that say the result. All connections use
 /// them, so none of them is without encryption unless the log has a warning.
-pub(crate) async fn settle_encryption(
+///
+/// Every function of this crate that connects calls it. A caller of several
+/// functions calls it first, so that all of them use the same result and the
+/// warning is in the log once.
+pub async fn settle_encryption(
     settings: &DatabaseSettings,
 ) -> Result<Cow<'_, DatabaseSettings>, Error> {
     let mut settled = settings.clone();
@@ -393,7 +397,7 @@ fn is_encryption_failure(error: &sqlx::Error) -> bool {
     }
 }
 
-fn connect_error(settings: &DatabaseSettings, source: sqlx::Error) -> Error {
+pub(crate) fn connect_error(settings: &DatabaseSettings, source: sqlx::Error) -> Error {
     let target = settings.to_string();
     // The class of the SQL standard for a refused sign-in.
     let refused = |code: &str| code.starts_with("28");

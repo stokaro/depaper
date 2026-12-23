@@ -7,21 +7,26 @@
 mod connection;
 mod error;
 mod file_identity;
+mod folding;
 mod id_set;
 mod installation;
 mod migration;
 mod ptah;
+mod refill;
 mod settings;
 mod setup_lock;
+mod snapshot;
 
-pub use connection::{Connection, Database, Record, System, Transaction};
+pub use connection::{Connection, Database, Record, System, Transaction, settle_encryption};
 pub use error::Error;
-pub use installation::{Installation, installation};
-pub use migration::prepare;
+pub use folding::{folded, sort_key};
+pub use installation::{Attempt, Installation, Takeover, installation, register};
+pub use migration::migrate;
 pub use ptah::{Outcome, Ptah};
 pub use sea_query;
 pub use settings::{
     ClientCertificate, Connections, DatabaseSettings, Encryption, Password, ServerSettings,
 };
 pub use setup_lock::SetupLock;
+pub use snapshot::Snapshot;
 pub use sqlx::FromRow;

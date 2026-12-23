@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use depaper_database::{
-    ClientCertificate, Database, DatabaseSettings, Password, Ptah, ServerSettings, System,
+    ClientCertificate, Database, DatabaseSettings, Error, Password, Ptah, ServerSettings,
+    SetupLock, System, migrate, register, settle_encryption,
 };
 use sqlx::{AssertSqlSafe, Connection, MySqlConnection, PgConnection, SqliteConnection};
 use tempfile::TempDir;
@@ -43,6 +44,22 @@ macro_rules! on_every_system {
             }
         }
     )*};
+}
+
+/// Creates the tables, or brings them to the newest state, as a server does it
+/// without an old database.
+#[allow(dead_code, reason = "not every test file needs it")]
+pub async fn prepare(
+    settings: &DatabaseSettings,
+    ptah: &Ptah,
+    version: &str,
+) -> Result<Database, Error> {
+    let settings = settle_encryption(settings).await?;
+    let mut lock = SetupLock::acquire(&settings).await?;
+    let database = migrate(&settings, ptah).await?;
+    lock.check().await?;
+    register(&mut database.connection().await?, version).await?;
+    Ok(database)
 }
 
 /// An empty database. The user has the rights that the usual container images

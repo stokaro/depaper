@@ -1,0 +1,133 @@
+//! What the takeover needs to know about files and directories. It only reads.
+
+use std::fs::{self, File};
+use std::io::{self, ErrorKind};
+use std::path::{Component, Path, PathBuf};
+
+use rustix::process::{Flock, FlockType, fcntl_getlk};
+
+use crate::Error;
+
+pub async fn exists(path: &Path) -> Result<bool, Error> {
+    blocking(path, |path| path.try_exists()).await
+}
+
+pub async fn is_directory(path: &Path) -> Result<bool, Error> {
+    blocking(path, |path| match path.metadata() {
+        Ok(metadata) => Ok(metadata.is_dir()),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    })
+    .await
+}
+
+/// The size of a file, or 0 without a file.
+pub async fn size(path: &Path) -> Result<u64, Error> {
+    blocking(path, |path| match path.metadata() {
+        Ok(metadata) => Ok(metadata.len()),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(0),
+        Err(error) => Err(error),
+    })
+    .await
+}
+
+/// Whether a media directory has the original of any document.
+pub async fn has_documents(media: &Path) -> Result<bool, Error> {
+    blocking(&media.join("documents/originals"), has_file).await
+}
+
+/// The numbers of the documents and versions whose original is not in a media
+/// directory. `names` has their numbers and file names.
+pub async fn missing_originals(
+    media: &Path,
+    names: Vec<(i64, String)>,
+) -> Result<Vec<(i64,)>, Error> {
+    let originals = media.join("documents/originals");
+    let search = move || {
+        let mut missing = Vec::new();
+        for (id, name) in names {
+            let path = originals.join(&name);
+            // A name that leads out of the folder is not the name of an original.
+            let mut parts = Path::new(&name).components();
+            let is_inside = parts.all(|part| matches!(part, Component::Normal(_)));
+            if !is_inside || !is_file(&path).map_err(|source| Error::Read { path, source })? {
+                missing.push((id,));
+            }
+        }
+        Ok(missing)
+    };
+    tokio::task::spawn_blocking(search)
+        .await
+        .expect("the function does not panic")
+}
+
+fn is_file(path: &Path) -> io::Result<bool> {
+    match path.metadata() {
+        Ok(metadata) => Ok(metadata.is_file()),
+        Err(error) => match error.kind() {
+            ErrorKind::NotFound | ErrorKind::NotADirectory | ErrorKind::InvalidFilename => {
+                Ok(false)
+            }
+            _ => Err(error),
+        },
+    }
+}
+
+fn has_file(directory: &Path) -> io::Result<bool> {
+    let entries = match fs::read_dir(directory) {
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(false),
+        // Every ext4 disk has this folder, and only the administrator can read
+        // it.
+        Err(error)
+            if error.kind() == ErrorKind::PermissionDenied && directory.ends_with("lost+found") =>
+        {
+            return Ok(false);
+        }
+        entries => entries?,
+    };
+    for entry in entries {
+        let entry = entry?;
+        let found = if entry.file_type()?.is_dir() {
+            has_file(&entry.path())?
+        } else {
+            let name = entry.file_name();
+            !name
+                .to_str()
+                .is_some_and(depaper_storage::is_temporary_name)
+        };
+        if found {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Whether another program has a lock on a file. SQLite has one as long as a
+/// connection uses the write-ahead log.
+///
+/// This process must not have the file open as a database, because the end of
+/// this function removes all its locks on the file.
+pub async fn is_in_use(file: &Path) -> Result<bool, Error> {
+    blocking(file, |file| {
+        let file = match File::open(file) {
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(false),
+            file => file?,
+        };
+        let lock = fcntl_getlk(&file, &Flock::from(FlockType::WriteLock));
+        // Some network file systems have no locks. SQLite cannot use them
+        // either.
+        Ok(matches!(lock, Ok(Some(_))))
+    })
+    .await
+}
+
+async fn blocking<T: Send + 'static>(
+    path: &Path,
+    read: impl FnOnce(&Path) -> io::Result<T> + Send + 'static,
+) -> Result<T, Error> {
+    let path = PathBuf::from(path);
+    let task = tokio::task::spawn_blocking(move || {
+        read(&path).map_err(|source| Error::Read { path, source })
+    });
+    task.await.expect("the function does not panic")
+}

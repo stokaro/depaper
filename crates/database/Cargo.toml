@@ -9,6 +9,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+futures-util = { version = "0.3.34", default-features = false }
 percent-encoding = "2.3.2"
 sea-query = { version = "1.0.2", default-features = false, features = ["backend-mysql", "backend-postgres", "backend-sqlite", "derive", "with-time"] }
 sea-query-sqlx = { version = "0.9.1", default-features = false, features = ["sqlx-mysql", "sqlx-postgres", "sqlx-sqlite", "with-time"] }
@@ -20,6 +21,7 @@ thiserror = "2.0.21"
 time = "0.3.55"
 tokio = { version = "1.55.0", features = ["fs", "process", "rt", "time"] }
 tracing = "0.1.45"
+unicode-normalization = "0.1.26"
 uuid = { version = "1.29.3", features = ["v4"] }
 
 [dev-dependencies]

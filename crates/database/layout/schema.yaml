@@ -1,13 +1,896 @@
 # The desired layout of the database of Depaper, for all supported systems.
 # docs/database-changes.md explains how a change of this file becomes a
-# migration.
+# migration. docs/database-tables.md explains the tables.
 tables:
   # One row about this installation. The server writes it at the first start.
   depaper_installation:
-    platform: { mariadb: { charset: utf8mb4, collate: utf8mb4_nopad_bin } }
+    platform: &table { mariadb: { charset: utf8mb4, collate: utf8mb4_nopad_bin } }
     columns:
       id: { type: BIGINT, primary: true, check: "id = 1" }
       uuid: { type: VARCHAR(36), not_null: true }
       # Microseconds since 1970-01-01 UTC, like every point in time.
       created_at: { type: BIGINT, not_null: true }
       created_by_version: { type: VARCHAR(32), not_null: true }
+      # The state of the takeover: started, finished or declined. Empty if
+      # Depaper began without an old database.
+      takeover: { type: VARCHAR(16) }
+      # A random number for each attempt. Only the process that wrote it may
+      # write portions.
+      takeover_attempt: { type: VARCHAR(36) }
+      takeover_started_at: { type: BIGINT }
+      takeover_finished_at: { type: BIGINT }
+      # The highest number that a document or a version ever had.
+      last_document_id: { type: BIGINT, not_null: true, default: "0" }
+      # The same number at the end of the takeover. Documents with a higher one
+      # exist only in Depaper.
+      takeover_last_document_id: { type: BIGINT }
+
+  # Accounts of people, and the two internal accounts of an old installation.
+  depaper_users:
+    platform: *table
+    columns:
+      id: { type: BIGSERIAL, primary: true, auto_increment: true }
+      username: { type: VARCHAR(150), not_null: true }
+      # Every column that ends in _sort gives lists the same order on all
+      # systems: like _fold, but without accents and at most 255 characters.
+      username_sort: { type: VARCHAR(255), not_null: true, collate: C, platform: { sqlite: { collate: BINARY }, mariadb: { collate: utf8mb4_nopad_bin } } }
+      # Every column that ends in _fold is for searches without regard to case.
+      # It can be up to three times as long as its source.
+      username_fold: { type: VARCHAR(450), not_null: true }
+      email: { type: VARCHAR(254), not_null: true }
+      # The form of the old installation, for example pbkdf2_sha256$...
+      password_hash: { type: VARCHAR(255), not_null: true }
+      first_name: { type: VARCHAR(150), not_null: true }
+      last_name: { type: VARCHAR(150), not_null: true }
+      is_active: { type: BOOLEAN, not_null: true }
+      is_staff: { type: BOOLEAN, not_null: true }
+      is_superuser: { type: BOOLEAN, not_null: true }
+      # No list shows this account, and nobody can sign in with it.
+      is_internal: { type: BOOLEAN, not_null: true }
+      joined_at: { type: BIGINT, not_null: true }
+      last_login_at: { type: BIGINT }
+    indexes:
+      depaper_users_username: { fields: [username], unique: true }
+
+  # Groups of users.
+  depaper_groups:
+    platform: *table
+    columns:
+      id: { type: BIGSERIAL, primary: true, auto_increment: true }
+      name: { type: VARCHAR(150), not_null: true }
+      name_sort: { type: VARCHAR(255), not_null: true, collate: C, platform: { sqlite: { collate: BINARY }, mariadb: { collate: utf8mb4_nopad_bin } } }
+      name_fold: { type: VARCHAR(450), not_null: true }
+    indexes:
+      depaper_groups_name: { fields: [name], unique: true }
+
+  # Members of groups.
+  depaper_user_groups:
+    platform: *table
+    primary_key: [user_id, group_id]
+    columns:
+      user_id: { type: BIGINT, not_null: true, foreign: depaper_users(id), on_delete: CASCADE }
+      group_id: { type: BIGINT, not_null: true, foreign: depaper_groups(id), on_delete: CASCADE }
+    indexes:
+      depaper_user_groups_group: { fields: [group_id, user_id] }
+
+  # Global permissions that a user has directly, such as view_document.
+  depaper_user_permissions:
+    platform: *table
+    primary_key: [user_id, code]
+    columns:
+      user_id: { type: BIGINT, not_null: true, foreign: depaper_users(id), on_delete: CASCADE }
+      code: { type: VARCHAR(100), not_null: true }
+
+  # Global permissions that the members of a group have.
+  depaper_group_permissions:
+    platform: *table
+    primary_key: [group_id, code]
+    columns:
+      group_id: { type: BIGINT, not_null: true, foreign: depaper_groups(id), on_delete: CASCADE }
+      code: { type: VARCHAR(100), not_null: true }
+
+  # The settings of the web interface of a user, one JSON object.
+  depaper_user_preferences:
+    platform: *table
+    columns:
+      user_id: { type: BIGINT, primary: true, platform: { sqlite: { type: INTEGER } }, foreign: depaper_users(id), on_delete: CASCADE }
+      settings: { type: TEXT, not_null: true, platform: { mariadb: { type: LONGTEXT } } }
+
+  # Addresses that a user has to confirm, or has confirmed.
+  depaper_user_email_addresses:
+    platform: *table
+    primary_key: [user_id, email]
+    columns:
+      user_id: { type: BIGINT, not_null: true, foreign: depaper_users(id), on_delete: CASCADE }
+      email: { type: VARCHAR(254), not_null: true }
+      is_primary: { type: BOOLEAN, not_null: true }
+      is_confirmed: { type: BOOLEAN, not_null: true }
+      # Two users cannot confirm the same address.
+      confirmed_email: { type: VARCHAR(254), generated: "CASE WHEN is_confirmed THEN email END", generated_kind: STORED }
+    indexes:
+      depaper_user_email_addresses_confirmed: { fields: [confirmed_email], unique: true }
+
+  # The token of a user for API requests. The profile page shows it again, so
+  # the table has the token itself.
+  depaper_api_tokens:
+    platform: *table
+    columns:
+      user_id: { type: BIGINT, primary: true, platform: { sqlite: { type: INTEGER } }, foreign: depaper_users(id), on_delete: CASCADE }
+      token: { type: VARCHAR(255), not_null: true }
+      created_at: { type: BIGINT, not_null: true }
+    indexes:
+      depaper_api_tokens_token: { fields: [token], unique: true }
+
+  # The authenticator app and the recovery codes of a user.
+  depaper_second_factors:
+    platform: *table
+    primary_key: [user_id, kind]
+    columns:
+      user_id: { type: BIGINT, not_null: true, foreign: depaper_users(id), on_delete: CASCADE }
+      # totp or recovery_codes
+      kind: { type: VARCHAR(20), not_null: true }
+      # A JSON object with the secret: secret for totp, seed and used_mask for
+      # recovery_codes.
+      secret: { type: TEXT, not_null: true }
+      # The time step of the last code. A code works once.
+      last_used_step: { type: BIGINT }
+      created_at: { type: BIGINT, not_null: true }
+      last_used_at: { type: BIGINT }
+
+  # Accounts at an identity provider that belong to a user.
+  depaper_social_accounts:
+    platform: *table
+    columns:
+      id: { type: BIGSERIAL, primary: true, auto_increment: true }
+      user_id: { type: BIGINT, not_null: true, foreign: depaper_users(id), on_delete: CASCADE }
+      provider: { type: VARCHAR(200), not_null: true }
+      # The number or name of the person at the provider.
+      provider_uid: { type: VARCHAR(191), not_null: true }
+      # What the provider told about the person, a JSON object.
+      details: { type: TEXT, not_null: true, platform: { mariadb: { type: LONGTEXT } } }
+      linked_at: { type: BIGINT, not_null: true }
+      last_login_at: { type: BIGINT }
+    indexes:
+      depaper_social_accounts_uid: { fields: [provider, provider_uid], unique: true }
+      depaper_social_accounts_user: { fields: [user_id] }
+
+  # Rights of a user on one object of another owner. object_kind is one of
+  # document, tag, correspondent, document_type, storage_path, saved_view,
+  # ocr_template, mail_account, mail_rule, share_link and share_link_bundle.
+  depaper_object_user_grants:
+    platform: *table
+    primary_key: [object_kind, object_id, user_id]
+    columns:
+      object_kind: { type: VARCHAR(32), not_null: true }
+      object_id: { type: BIGINT, not_null: true }
+      user_id: { type: BIGINT, not_null: true, foreign: depaper_users(id), on_delete: CASCADE }
+      can_view: { type: BOOLEAN, not_null: true }
+      can_change: { type: BOOLEAN, not_null: true }
+      can_delete: { type: BOOLEAN, not_null: true }
+    indexes:
+      depaper_object_user_grants_user: { fields: [user_id, object_kind, object_id] }
+
+  # The same for the members of a group.
+  depaper_object_group_grants:
+    platform: *table
+    primary_key: [object_kind, object_id, group_id]
+    columns:
+      object_kind: { type: VARCHAR(32), not_null: true }
+      object_id: { type: BIGINT, not_null: true }
+      group_id: { type: BIGINT, not_null: true, foreign: depaper_groups(id), on_delete: CASCADE }
+      can_view: { type: BOOLEAN, not_null: true }
+      can_change: { type: BOOLEAN, not_null: true }
+      can_delete: { type: BOOLEAN, not_null: true }
+    indexes:
+      depaper_object_group_grants_group: { fields: [group_id, object_kind, object_id] }
+
+  # Tags. A tag can be below another one.
+  depaper_tags:
+    platform: *table
+    columns:
+      id: { type: BIGSERIAL, primary: true, auto_increment: true }
+      name: { type: VARCHAR(128), not_null: true }
+      name_sort: { type: VARCHAR(255), not_null: true, collate: C, platform: { sqlite: { collate: BINARY }, mariadb: { collate: utf8mb4_nopad_bin } } }
+      name_fold: { type: VARCHAR(384), not_null: true }
+      color: { type: VARCHAR(7), not_null: true }
+      is_inbox_tag: { type: BOOLEAN, not_null: true }
+      # No action on delete: the server deletes the whole branch after it has
+      # checked the rights for each tag.
+      parent_id: { type: BIGINT, foreign: depaper_tags(id) }
+      match_text: { type: VARCHAR(256), not_null: true }
+      match_algorithm: { type: INTEGER, not_null: true }
+      match_ignores_case: { type: BOOLEAN, not_null: true }
+      owner_id: { type: BIGINT, foreign: depaper_users(id) }
+      owner_key: { type: BIGINT, generated: "COALESCE(owner_id, 0)", generated_kind: STORED }
+    indexes:
+      depaper_tags_name: { fields: [name, owner_key], unique: true }
+      depaper_tags_sort: { fields: [name_sort, id] }
+      depaper_tags_owner: { fields: [owner_id] }
+      depaper_tags_parent: { fields: [parent_id] }
+
+  # People and organizations that a document comes from or goes to.
+  depaper_correspondents:
+    platform: *table
+    columns:
+      id: { type: BIGSERIAL, primary: true, auto_increment: true }
+      name: { type: VARCHAR(128), not_null: true }
+      name_sort: { type: VARCHAR(255), not_null: true, collate: C, platform: { sqlite: { collate: BINARY }, mariadb: { collate: utf8mb4_nopad_bin } } }
+      name_fold: { type: VARCHAR(384), not_null: true }
+      match_text: { type: VARCHAR(256), not_null: true }
+      match_algorithm: { type: INTEGER, not_null: true }
+      match_ignores_case: { type: BOOLEAN, not_null: true }
+      owner_id: { type: BIGINT, foreign: depaper_users(id) }
+      owner_key: { type: BIGINT, generated: "COALESCE(owner_id, 0)", generated_kind: STORED }
+    indexes:
+      depaper_correspondents_name: { fields: [name, owner_key], unique: true }
+      depaper_correspondents_sort: { fields: [name_sort, id] }
+      depaper_correspondents_owner: { fields: [owner_id] }
+
+  # Types of documents, such as invoice.
+  depaper_document_types:
+    platform: *table
+    columns:
+      id: { type: BIGSERIAL, primary: true, auto_increment: true }
+      name: { type: VARCHAR(128), not_null: true }
+      name_sort: { type: VARCHAR(255), not_null: true, collate: C, platform: { sqlite: { collate: BINARY }, mariadb: { collate: utf8mb4_nopad_bin } } }
+      name_fold: { type: VARCHAR(384), not_null: true }
+      match_text: { type: VARCHAR(256), not_null: true }
+      match_algorithm: { type: INTEGER, not_null: true }
+      match_ignores_case: { type: BOOLEAN, not_null: true }
+      owner_id: { type: BIGINT, foreign: depaper_users(id) }
+      owner_key: { type: BIGINT, generated: "COALESCE(owner_id, 0)", generated_kind: STORED }
+    indexes:
+      depaper_document_types_name: { fields: [name, owner_key], unique: true }
+      depaper_document_types_sort: { fields: [name_sort, id] }
+      depaper_document_types_owner: { fields: [owner_id] }
+
+  # Templates for the file names of documents.
+  depaper_storage_paths:
+    platform: *table
+    columns:
+      id: { type: BIGSERIAL, primary: true, auto_increment: true }
+      name: { type: VARCHAR(128), not_null: true }
+      name_sort: { type: VARCHAR(255), not_null: true, collate: C, platform: { sqlite: { collate: BINARY }, mariadb: { collate: utf8mb4_nopad_bin } } }
+      name_fold: { type: VARCHAR(384), not_null: true }
+      path: { type: TEXT, not_null: true }
+      match_text: { type: VARCHAR(256), not_null: true }
+      match_algorithm: { type: INTEGER, not_null: true }
+      match_ignores_case: { type: BOOLEAN, not_null: true }
+      owner_id: { type: BIGINT, foreign: depaper_users(id) }
+      owner_key: { type: BIGINT, generated: "COALESCE(owner_id, 0)", generated_kind: STORED }
+    indexes:
+      depaper_storage_paths_name: { fields: [name, owner_key], unique: true }
+      depaper_storage_paths_sort: { fields: [name_sort, id] }
+      depaper_storage_paths_owner: { fields: [owner_id] }
+
+  # Documents, with everything that all versions of a file have in common.
+  depaper_documents:
+    platform: *table
+    columns:
+      # The number of the first file. It does not come from the database, but
+      # from depaper_installation.last_document_id.
+      id: { type: BIGINT, primary: true, platform: { sqlite: { type: INTEGER } } }
+      title: { type: VARCHAR(128), not_null: true }
+      # Lowercase with accents, for a search without regard to case.
+      title_fold: { type: VARCHAR(384), not_null: true }
+      title_sort: { type: VARCHAR(255), not_null: true, collate: C, platform: { sqlite: { collate: BINARY }, mariadb: { collate: utf8mb4_nopad_bin } } }
+      # The date of the document, not of the import.
+      created: { type: DATE, not_null: true }
+      added_at: { type: BIGINT, not_null: true }
+      modified_at: { type: BIGINT, not_null: true }
+      # Set while the document is in the trash.
+      deleted_at: { type: BIGINT }
+      correspondent_id: { type: BIGINT, foreign: depaper_correspondents(id), on_delete: SET NULL }
+      document_type_id: { type: BIGINT, foreign: depaper_document_types(id), on_delete: SET NULL }
+      storage_path_id: { type: BIGINT, foreign: depaper_storage_paths(id), on_delete: SET NULL }
+      owner_id: { type: BIGINT, foreign: depaper_users(id), on_delete: SET NULL }
+      archive_serial_number: { type: BIGINT }
+      # The newest file that is not in the trash. The server writes it in the
+      # transaction that adds, deletes or restores a version.
+      current_file_id: { type: BIGINT, not_null: true }
+      # No version gets this number or a lower one again.
+      last_version_number: { type: INTEGER, not_null: true }
+    indexes:
+      depaper_documents_serial_number: { fields: [archive_serial_number], unique: true }
+      depaper_documents_current_file: { fields: [current_file_id], unique: true }
+      depaper_documents_created: { fields: [created, id] }
+      depaper_documents_added: { fields: [added_at, id] }
+      depaper_documents_modified: { fields: [modified_at, id] }
+      depaper_documents_title: { fields: [title_sort, id] }
+      depaper_documents_deleted: { fields: [deleted_at] }
+      depaper_documents_correspondent: { fields: [correspondent_id] }
+      depaper_documents_document_type: { fields: [document_type_id] }
+      depaper_documents_storage_path: { fields: [storage_path_id] }
+      depaper_documents_owner: { fields: [owner_id] }
+
+  # The files of a document: the first one, and one for each added version.
+  depaper_document_files:
+    platform: *table
+    columns:
+      # The number in the names of the files. The first file has the number of
+      # the document.
+      id: { type: BIGINT, primary: true, platform: { sqlite: { type: INTEGER } } }
+      document_id: { type: BIGINT, not_null: true, foreign: depaper_documents(id), on_delete: CASCADE }
+      # 0 for the first file.
+      version_number: { type: INTEGER, not_null: true }
+      version_label: { type: VARCHAR(64) }
+      added_at: { type: BIGINT, not_null: true }
+      # Set while this version alone is in the trash.
+      deleted_at: { type: BIGINT }
+      mime_type: { type: VARCHAR(256), not_null: true }
+      checksum: { type: VARCHAR(64), not_null: true }
+      page_count: { type: INTEGER }
+      # The name at the upload.
+      original_name: { type: VARCHAR(1024) }
+      original_name_fold: { type: TEXT, platform: { mariadb: { type: LONGTEXT } } }
+      # The place below originals. Without a value it is the number and the
+      # extension of the type.
+      original_path: { type: VARCHAR(1024) }
+      # The place below archive. Without a value there is no archive file.
+      archive_path: { type: VARCHAR(1024) }
+      archive_checksum: { type: VARCHAR(64) }
+    indexes:
+      depaper_document_files_version: { fields: [document_id, version_number], unique: true }
+      depaper_document_files_original_path: { fields: [original_path], unique: true }
+      depaper_document_files_archive_path: { fields: [archive_path], unique: true }
+      depaper_document_files_deleted: { fields: [deleted_at] }
+      depaper_document_files_checksum: { fields: [checksum] }
+      depaper_document_files_archive_checksum: { fields: [archive_checksum] }
+
+  # The text of a file. It is large and few queries read it.
+  depaper_document_texts:
+    platform: *table
+    columns:
+      file_id: { type: BIGINT, primary: true, platform: { sqlite: { type: INTEGER } }, foreign: depaper_document_files(id), on_delete: CASCADE }
+      content: { type: TEXT, not_null: true, platform: { mariadb: { type: LONGTEXT } } }
+      # For the filters that look for a part of the text.
+      content_fold: { type: TEXT, not_null: true, platform: { mariadb: { type: LONGTEXT } } }
+
+  # Barcodes on the pages of a file.
+  depaper_document_barcodes:
+    platform: *table
+    primary_key: [file_id, position]
+    columns:
+      file_id: { type: BIGINT, not_null: true, foreign: depaper_document_files(id), on_delete: CASCADE }
+      position: { type: INTEGER, not_null: true }
+      page: { type: INTEGER, not_null: true }
+      value: { type: TEXT, not_null: true }
+      format: { type: VARCHAR(32), not_null: true }
+
+  # Tags of documents.
+  depaper_document_tags:
+    platform: *table
+    primary_key: [document_id, tag_id]
+    columns:
+      document_id: { type: BIGINT, not_null: true, foreign: depaper_documents(id), on_delete: CASCADE }
+      tag_id: { type: BIGINT, not_null: true, foreign: depaper_tags(id), on_delete: CASCADE }
+    indexes:
+      depaper_document_tags_tag: { fields: [tag_id, document_id] }
+
+  # Fields that users add to documents. The names are unique for everyone.
+  depaper_custom_fields:
+    platform: *table
+    columns:
+      id: { type: BIGSERIAL, primary: true, auto_increment: true }
+      name: { type: VARCHAR(128), not_null: true }
+      name_sort: { type: VARCHAR(255), not_null: true, collate: C, platform: { sqlite: { collate: BINARY }, mariadb: { collate: utf8mb4_nopad_bin } } }
+      name_fold: { type: VARCHAR(384), not_null: true }
+      data_type: { type: VARCHAR(50), not_null: true }
+      # A JSON value: the choices of a select field, the currency of an amount.
+      extra_data: { type: TEXT, platform: { mariadb: { type: LONGTEXT } } }
+      created_at: { type: BIGINT, not_null: true }
+    indexes:
+      depaper_custom_fields_name: { fields: [name], unique: true }
+      depaper_custom_fields_sort: { fields: [name_sort, id] }
+
+  # The value of a field on a document. A row without a value is allowed.
+  depaper_custom_field_values:
+    platform: *table
+    primary_key: [document_id, field_id]
+    columns:
+      document_id: { type: BIGINT, not_null: true, foreign: depaper_documents(id), on_delete: CASCADE }
+      field_id: { type: BIGINT, not_null: true, foreign: depaper_custom_fields(id), on_delete: CASCADE }
+      # The order in which the fields came to the document.
+      added_at: { type: BIGINT, not_null: true }
+      # True if the document has the field, but the field has no value.
+      is_empty: { type: BOOLEAN, not_null: true }
+      # Text, link and amount as the user wrote them, and the ID of a choice.
+      text_value: { type: TEXT, platform: { mariadb: { type: LONGTEXT } } }
+      text_fold: { type: TEXT, platform: { mariadb: { type: LONGTEXT } } }
+      text_sort: { type: VARCHAR(255), collate: C, platform: { sqlite: { collate: BINARY }, mariadb: { collate: utf8mb4_nopad_bin } } }
+      # Whole and decimal numbers, and the number of an amount.
+      number_value: { type: DOUBLE PRECISION }
+      date_value: { type: DATE }
+      boolean_value: { type: BOOLEAN }
+    indexes:
+      depaper_custom_field_values_text: { fields: [field_id, text_sort] }
+      depaper_custom_field_values_number: { fields: [field_id, number_value] }
+      depaper_custom_field_values_date: { fields: [field_id, date_value] }
+
+  # Links of a documentlink field, one row for each direction.
+  depaper_document_links:
+    platform: *table
+    primary_key: [document_id, field_id, linked_document_id]
+    columns:
+      document_id: { type: BIGINT, not_null: true, foreign: depaper_documents(id), on_delete: CASCADE }
+      field_id: { type: BIGINT, not_null: true, foreign: depaper_custom_fields(id), on_delete: CASCADE }
+      linked_document_id: { type: BIGINT, not_null: true, foreign: depaper_documents(id), on_delete: CASCADE }
+      position: { type: INTEGER, not_null: true }
+    indexes:
+      depaper_document_links_linked_document: { fields: [linked_document_id, field_id] }
+      depaper_document_links_field: { fields: [field_id] }
+
+  # Remarks of users on documents.
+  depaper_notes:
+    platform: *table
+    columns:
+      id: { type: BIGSERIAL, primary: true, auto_increment: true }
+      document_id: { type: BIGINT, not_null: true, foreign: depaper_documents(id), on_delete: CASCADE }
+      # Set if the note is about one version only. It is hidden while this
+      # version is in the trash.
+      file_id: { type: BIGINT, foreign: depaper_document_files(id), on_delete: CASCADE }
+      author_id: { type: BIGINT, foreign: depaper_users(id), on_delete: SET NULL }
+      created_at: { type: BIGINT, not_null: true }
+      # plain or markdown
+      format: { type: VARCHAR(16), not_null: true }
+      content: { type: TEXT, not_null: true, platform: { mariadb: { type: LONGTEXT } } }
+    indexes:
+      depaper_notes_document: { fields: [document_id, id] }
+      depaper_notes_file: { fields: [file_id] }
+      depaper_notes_author: { fields: [author_id] }
+
+  # Who changed what. Entries stay when their object is gone, so only the
+  # actor is a foreign key.
+  depaper_history_entries:
+    platform: *table
+    columns:
+      id: { type: BIGSERIAL, primary: true, auto_increment: true }
+      # document, custom_field_value, tag and so on
+      object_kind: { type: VARCHAR(50), not_null: true }
+      object_id: { type: BIGINT, not_null: true }
+      # The document that the entry belongs to, also for versions and values.
+      document_id: { type: BIGINT }
+      field_id: { type: BIGINT }
+      # create, update or delete
+      action: { type: VARCHAR(16), not_null: true }
+      recorded_at: { type: BIGINT, not_null: true }
+      actor_id: { type: BIGINT, foreign: depaper_users(id), on_delete: SET NULL }
+      remote_address: { type: VARCHAR(45) }
+      # A JSON object in the form of the API.
+      changes: { type: TEXT, not_null: true, platform: { mariadb: { type: LONGTEXT } } }
+    indexes:
+      depaper_history_entries_document: { fields: [document_id, recorded_at] }
+      depaper_history_entries_object: { fields: [object_kind, object_id] }
+      depaper_history_entries_actor: { fields: [actor_id] }
+
+  # Public links to one document.
+  depaper_share_links:
+    platform: *table
+    columns:
+      id: { type: BIGSERIAL, primary: true, auto_increment: true }
+      document_id: { type: BIGINT, not_null: true, foreign: depaper_documents(id), on_delete: CASCADE }
+      # Set if the link sends this version and not the newest one.
+      file_id: { type: BIGINT, foreign: depaper_document_files(id), on_delete: CASCADE }
+      slug: { type: VARCHAR(50), not_null: true }
+      # archive or original
+      file_version: { type: VARCHAR(50), not_null: true }
+      created_at: { type: BIGINT, not_null: true }
+      expires_at: { type: BIGINT }
+      owner_id: { type: BIGINT, foreign: depaper_users(id), on_delete: SET NULL }
+    indexes:
+      depaper_share_links_slug: { fields: [slug], unique: true }
+      depaper_share_links_document: { fields: [document_id] }
+      depaper_share_links_file: { fields: [file_id] }
+      depaper_share_links_expires: { fields: [expires_at] }
+      depaper_share_links_owner: { fields: [owner_id] }
+
+  # Public links to a ZIP file with several documents.
+  depaper_share_link_bundles:
+    platform: *table
+    columns:
+      id: { type: BIGSERIAL, primary: true, auto_increment: true }
+      slug: { type: VARCHAR(50), not_null: true }
+      # archive or original
+      file_version: { type: VARCHAR(50), not_null: true }
+      created_at: { type: BIGINT, not_null: true }
+      expires_at: { type: BIGINT }
+      # pending, processing, ready or failed
+      status: { type: VARCHAR(50), not_null: true }
+      size_bytes: { type: BIGINT }
+      # A JSON object with the reason of a failure.
+      last_error: { type: TEXT }
+      # The name of the ZIP file below share_link_bundles.
+      file_path: { type: VARCHAR(512) }
+      built_at: { type: BIGINT }
+      owner_id: { type: BIGINT, foreign: depaper_users(id), on_delete: SET NULL }
+    indexes:
+      depaper_share_link_bundles_slug: { fields: [slug], unique: true }
+      depaper_share_link_bundles_expires: { fields: [expires_at] }
+      depaper_share_link_bundles_owner: { fields: [owner_id] }
+
+  # Documents of a bundle.
+  depaper_share_link_bundle_documents:
+    platform: *table
+    primary_key: [bundle_id, position]
+    columns:
+      bundle_id: { type: BIGINT, not_null: true, foreign: depaper_share_link_bundles(id), on_delete: CASCADE }
+      position: { type: INTEGER, not_null: true }
+      document_id: { type: BIGINT, not_null: true, foreign: depaper_documents(id), on_delete: CASCADE }
+      # Set if the bundle has this version and not the newest one.
+      file_id: { type: BIGINT, foreign: depaper_document_files(id), on_delete: CASCADE }
+      file_key: { type: BIGINT, generated: "COALESCE(file_id, 0)", generated_kind: STORED }
+    indexes:
+      depaper_share_link_bundle_documents_once: { fields: [bundle_id, document_id, file_key], unique: true }
+      depaper_share_link_bundle_documents_document: { fields: [document_id] }
+      depaper_share_link_bundle_documents_file: { fields: [file_id] }
+
+  # Filters of the document list with a name.
+  depaper_saved_views:
+    platform: *table
+    columns:
+      id: { type: BIGSERIAL, primary: true, auto_increment: true }
+      name: { type: VARCHAR(128), not_null: true }
+      name_sort: { type: VARCHAR(255), not_null: true, collate: C, platform: { sqlite: { collate: BINARY }, mariadb: { collate: utf8mb4_nopad_bin } } }
+      name_fold: { type: VARCHAR(384), not_null: true }
+      # 0, except for a view of an old installation that has the same name and
+      # owner as another one. A new view always has 0, so a name stays unique.
+      name_copy: { type: INTEGER, not_null: true }
+      icon: { type: VARCHAR(64), not_null: true }
+      sort_field: { type: VARCHAR(128) }
+      sort_reverse: { type: BOOLEAN, not_null: true }
+      page_size: { type: INTEGER }
+      display_mode: { type: VARCHAR(128) }
+      # A JSON list with the names of the columns.
+      display_fields: { type: TEXT }
+      owner_id: { type: BIGINT, foreign: depaper_users(id) }
+      owner_key: { type: BIGINT, generated: "COALESCE(owner_id, 0)", generated_kind: STORED }
+    indexes:
+      depaper_saved_views_name: { fields: [name, owner_key, name_copy], unique: true }
+      depaper_saved_views_sort: { fields: [name_sort, id] }
+      depaper_saved_views_owner: { fields: [owner_id] }
+
+  # The filter rules of a saved view, with the numbers of the API.
+  depaper_saved_view_rules:
+    platform: *table
+    primary_key: [saved_view_id, position]
+    columns:
+      saved_view_id: { type: BIGINT, not_null: true, foreign: depaper_saved_views(id), on_delete: CASCADE }
+      position: { type: INTEGER, not_null: true }
+      rule_type: { type: INTEGER, not_null: true }
+      value: { type: VARCHAR(255) }
+
+  # Templates that read zones of a page. The coordinates refer to a picture
+  # with the source size.
+  depaper_ocr_templates:
+    platform: *table
+    columns:
+      id: { type: BIGSERIAL, primary: true, auto_increment: true }
+      name: { type: VARCHAR(128), not_null: true }
+      name_sort: { type: VARCHAR(255), not_null: true, collate: C, platform: { sqlite: { collate: BINARY }, mariadb: { collate: utf8mb4_nopad_bin } } }
+      match_text: { type: VARCHAR(256), not_null: true }
+      match_algorithm: { type: INTEGER, not_null: true }
+      match_ignores_case: { type: BOOLEAN, not_null: true }
+      source_width: { type: INTEGER, not_null: true }
+      source_height: { type: INTEGER, not_null: true }
+      sample_document_id: { type: BIGINT, foreign: depaper_documents(id), on_delete: SET NULL }
+      is_enabled: { type: BOOLEAN, not_null: true }
+      # A JSON object with a format for each field.
+      combine_formats: { type: TEXT, not_null: true }
+      created_at: { type: BIGINT, not_null: true }
+      modified_at: { type: BIGINT, not_null: true }
+      owner_id: { type: BIGINT, foreign: depaper_users(id) }
+      owner_key: { type: BIGINT, generated: "COALESCE(owner_id, 0)", generated_kind: STORED }
+    indexes:
+      depaper_ocr_templates_name: { fields: [name, owner_key], unique: true }
+      depaper_ocr_templates_sort: { fields: [name_sort, id] }
+      depaper_ocr_templates_owner: { fields: [owner_id] }
+      depaper_ocr_templates_sample_document: { fields: [sample_document_id] }
+
+  # Zones of a template.
+  depaper_ocr_zones:
+    platform: *table
+    columns:
+      id: { type: BIGSERIAL, primary: true, auto_increment: true }
+      template_id: { type: BIGINT, not_null: true, foreign: depaper_ocr_templates(id), on_delete: CASCADE }
+      name: { type: VARCHAR(128), not_null: true }
+      # custom_field, title, asn or created
+      target: { type: VARCHAR(20), not_null: true }
+      custom_field_id: { type: BIGINT, foreign: depaper_custom_fields(id), on_delete: SET NULL }
+      # Null and 1 are the first page, -1 is the last one.
+      page: { type: INTEGER }
+      x: { type: INTEGER, not_null: true }
+      y: { type: INTEGER, not_null: true }
+      width: { type: INTEGER, not_null: true }
+      height: { type: INTEGER, not_null: true }
+      source_width: { type: INTEGER }
+      source_height: { type: INTEGER }
+      ocr_language: { type: VARCHAR(32), not_null: true }
+      transform: { type: VARCHAR(20), not_null: true }
+      date_format: { type: VARCHAR(64), not_null: true }
+      validation_regex: { type: VARCHAR(256), not_null: true }
+      position: { type: INTEGER, not_null: true }
+    indexes:
+      depaper_ocr_zones_template: { fields: [template_id, position] }
+      depaper_ocr_zones_custom_field: { fields: [custom_field_id] }
+
+  # Mailboxes to import from.
+  depaper_mail_accounts:
+    platform: *table
+    columns:
+      id: { type: BIGSERIAL, primary: true, auto_increment: true }
+      name: { type: VARCHAR(256), not_null: true }
+      imap_server: { type: VARCHAR(256), not_null: true }
+      imap_port: { type: INTEGER }
+      # 1 none, 2 TLS, 3 STARTTLS
+      imap_security: { type: INTEGER, not_null: true }
+      username: { type: VARCHAR(256), not_null: true }
+      # The password, or an access token if is_token is true.
+      password: { type: TEXT, not_null: true }
+      is_token: { type: BOOLEAN, not_null: true }
+      refresh_token: { type: TEXT }
+      token_expires_at: { type: BIGINT }
+      character_set: { type: VARCHAR(256), not_null: true }
+      # 1 IMAP, 2 Gmail, 3 Outlook
+      account_type: { type: INTEGER, not_null: true }
+      owner_id: { type: BIGINT, foreign: depaper_users(id), on_delete: SET NULL }
+    indexes:
+      depaper_mail_accounts_name: { fields: [name], unique: true }
+      depaper_mail_accounts_owner: { fields: [owner_id] }
+
+  # What Depaper does with the mails of an account. The numbers are those of
+  # the API.
+  depaper_mail_rules:
+    platform: *table
+    columns:
+      id: { type: BIGSERIAL, primary: true, auto_increment: true }
+      account_id: { type: BIGINT, not_null: true, foreign: depaper_mail_accounts(id), on_delete: CASCADE }
+      name: { type: VARCHAR(256), not_null: true }
+      position: { type: INTEGER, not_null: true }
+      is_enabled: { type: BOOLEAN, not_null: true }
+      folder: { type: VARCHAR(256), not_null: true }
+      filter_from: { type: VARCHAR(256) }
+      filter_to: { type: VARCHAR(256) }
+      filter_subject: { type: VARCHAR(256) }
+      filter_body: { type: VARCHAR(256) }
+      filter_attachment_filename_include: { type: VARCHAR(256) }
+      filter_attachment_filename_exclude: { type: VARCHAR(256) }
+      maximum_age_days: { type: INTEGER, not_null: true }
+      attachment_type: { type: INTEGER, not_null: true }
+      consumption_scope: { type: INTEGER, not_null: true }
+      pdf_layout: { type: INTEGER, not_null: true }
+      action: { type: INTEGER, not_null: true }
+      action_parameter: { type: VARCHAR(256) }
+      assign_title_from: { type: INTEGER, not_null: true }
+      assign_correspondent_from: { type: INTEGER, not_null: true }
+      assign_correspondent_id: { type: BIGINT, foreign: depaper_correspondents(id), on_delete: SET NULL }
+      assign_document_type_id: { type: BIGINT, foreign: depaper_document_types(id), on_delete: SET NULL }
+      assign_owner_from_rule: { type: BOOLEAN, not_null: true }
+      stop_processing: { type: BOOLEAN, not_null: true }
+      owner_id: { type: BIGINT, foreign: depaper_users(id) }
+      owner_key: { type: BIGINT, generated: "COALESCE(owner_id, 0)", generated_kind: STORED }
+    indexes:
+      depaper_mail_rules_name: { fields: [name, owner_key], unique: true }
+      depaper_mail_rules_account: { fields: [account_id, position] }
+      depaper_mail_rules_correspondent: { fields: [assign_correspondent_id] }
+      depaper_mail_rules_document_type: { fields: [assign_document_type_id] }
+      depaper_mail_rules_owner: { fields: [owner_id] }
+
+  # Tags that a mail rule assigns.
+  depaper_mail_rule_tags:
+    platform: *table
+    primary_key: [rule_id, tag_id]
+    columns:
+      rule_id: { type: BIGINT, not_null: true, foreign: depaper_mail_rules(id), on_delete: CASCADE }
+      tag_id: { type: BIGINT, not_null: true, foreign: depaper_tags(id), on_delete: CASCADE }
+    indexes:
+      depaper_mail_rule_tags_tag: { fields: [tag_id] }
+
+  # Mails that a rule has handled and must not handle again.
+  depaper_processed_mails:
+    platform: *table
+    columns:
+      id: { type: BIGSERIAL, primary: true, auto_increment: true }
+      rule_id: { type: BIGINT, not_null: true, foreign: depaper_mail_rules(id), on_delete: CASCADE }
+      folder: { type: VARCHAR(256), not_null: true }
+      uid: { type: VARCHAR(256), not_null: true }
+      # Without a value, the record always counts.
+      uid_validity: { type: VARCHAR(64) }
+      subject: { type: VARCHAR(256), not_null: true }
+      received_at: { type: BIGINT, not_null: true }
+      processed_at: { type: BIGINT, not_null: true }
+      # SUCCESS, FAILED or PROCESSED_WO_CONSUMPTION
+      status: { type: VARCHAR(256), not_null: true }
+      error: { type: TEXT }
+      owner_id: { type: BIGINT, foreign: depaper_users(id), on_delete: SET NULL }
+    indexes:
+      depaper_processed_mails_mail: { fields: [rule_id, folder, uid] }
+      depaper_processed_mails_owner: { fields: [owner_id] }
+
+  # Actions that run for documents after an event.
+  depaper_workflows:
+    platform: *table
+    columns:
+      id: { type: BIGSERIAL, primary: true, auto_increment: true }
+      name: { type: VARCHAR(256), not_null: true }
+      # The order in which the workflows run.
+      position: { type: INTEGER, not_null: true }
+      is_enabled: { type: BOOLEAN, not_null: true }
+    indexes:
+      depaper_workflows_name: { fields: [name], unique: true }
+      depaper_workflows_position: { fields: [position, id] }
+
+  # Events that start a workflow. The numbers are those of the API.
+  depaper_workflow_triggers:
+    platform: *table
+    columns:
+      id: { type: BIGSERIAL, primary: true, auto_increment: true }
+      # Empty for a trigger that was created alone.
+      workflow_id: { type: BIGINT, foreign: depaper_workflows(id), on_delete: CASCADE }
+      position: { type: INTEGER, not_null: true }
+      kind: { type: INTEGER, not_null: true }
+      # Numbers with commas between them.
+      sources: { type: VARCHAR(16), not_null: true }
+      filter_path: { type: VARCHAR(256) }
+      filter_filename: { type: VARCHAR(256) }
+      match_text: { type: VARCHAR(256), not_null: true }
+      match_algorithm: { type: INTEGER, not_null: true }
+      match_ignores_case: { type: BOOLEAN, not_null: true }
+      filter_custom_field_query: { type: TEXT }
+      schedule_offset_days: { type: INTEGER, not_null: true }
+      schedule_is_recurring: { type: BOOLEAN, not_null: true }
+      schedule_interval_days: { type: INTEGER, not_null: true }
+      schedule_date_field: { type: VARCHAR(20), not_null: true }
+    indexes:
+      depaper_workflow_triggers_workflow: { fields: [workflow_id, position] }
+
+  # Objects in the filters of a trigger. The server looks here before it
+  # deletes an object: a workflow must not run without one of its filters.
+  depaper_workflow_trigger_objects:
+    platform: *table
+    primary_key: [trigger_id, role, object_id]
+    columns:
+      trigger_id: { type: BIGINT, not_null: true, foreign: depaper_workflow_triggers(id), on_delete: CASCADE }
+      # The name of the field in the API, for example filter_has_tags.
+      role: { type: VARCHAR(40), not_null: true }
+      # The table of the object: tag, correspondent, user and so on.
+      object_kind: { type: VARCHAR(32), not_null: true }
+      object_id: { type: BIGINT, not_null: true }
+    indexes:
+      depaper_workflow_trigger_objects_object: { fields: [object_kind, object_id] }
+
+  # What a workflow does. The numbers are those of the API.
+  depaper_workflow_actions:
+    platform: *table
+    columns:
+      id: { type: BIGSERIAL, primary: true, auto_increment: true }
+      # Empty for an action that was created alone.
+      workflow_id: { type: BIGINT, foreign: depaper_workflows(id), on_delete: CASCADE }
+      position: { type: INTEGER, not_null: true }
+      kind: { type: INTEGER, not_null: true }
+      assign_title: { type: TEXT }
+      # A JSON object with a value for each field.
+      assign_custom_field_values: { type: TEXT, platform: { mariadb: { type: LONGTEXT } } }
+      remove_all_tags: { type: BOOLEAN, not_null: true }
+      remove_all_correspondents: { type: BOOLEAN, not_null: true }
+      remove_all_document_types: { type: BOOLEAN, not_null: true }
+      remove_all_storage_paths: { type: BOOLEAN, not_null: true }
+      remove_all_custom_fields: { type: BOOLEAN, not_null: true }
+      remove_all_owners: { type: BOOLEAN, not_null: true }
+      remove_all_permissions: { type: BOOLEAN, not_null: true }
+      # A JSON list with passwords for protected files.
+      passwords: { type: TEXT }
+      # A JSON list with the names of fields.
+      ai_suggestion_fields: { type: TEXT }
+      ai_create_missing: { type: BOOLEAN, not_null: true }
+      ai_overwrite_existing: { type: BOOLEAN, not_null: true }
+    indexes:
+      depaper_workflow_actions_workflow: { fields: [workflow_id, position] }
+
+  # Objects that an action assigns or removes.
+  depaper_workflow_action_objects:
+    platform: *table
+    primary_key: [action_id, role, object_id]
+    columns:
+      action_id: { type: BIGINT, not_null: true, foreign: depaper_workflow_actions(id), on_delete: CASCADE }
+      # The name of the field in the API, for example assign_tags.
+      role: { type: VARCHAR(40), not_null: true }
+      # The table of the object: tag, correspondent, user and so on.
+      object_kind: { type: VARCHAR(32), not_null: true }
+      object_id: { type: BIGINT, not_null: true }
+    indexes:
+      depaper_workflow_action_objects_object: { fields: [object_kind, object_id] }
+
+  # The mail of an action.
+  depaper_workflow_emails:
+    platform: *table
+    columns:
+      id: { type: BIGSERIAL, primary: true, auto_increment: true }
+      action_id: { type: BIGINT, not_null: true, foreign: depaper_workflow_actions(id), on_delete: CASCADE }
+      subject: { type: VARCHAR(256), not_null: true }
+      body: { type: TEXT, not_null: true, platform: { mariadb: { type: LONGTEXT } } }
+      recipients: { type: TEXT, not_null: true }
+      include_document: { type: BOOLEAN, not_null: true }
+    indexes:
+      depaper_workflow_emails_action: { fields: [action_id], unique: true }
+
+  # The web request of an action. params and headers are JSON objects.
+  depaper_workflow_webhooks:
+    platform: *table
+    columns:
+      id: { type: BIGSERIAL, primary: true, auto_increment: true }
+      action_id: { type: BIGINT, not_null: true, foreign: depaper_workflow_actions(id), on_delete: CASCADE }
+      url: { type: VARCHAR(256), not_null: true }
+      use_params: { type: BOOLEAN, not_null: true }
+      as_json: { type: BOOLEAN, not_null: true }
+      params: { type: TEXT }
+      body: { type: TEXT, platform: { mariadb: { type: LONGTEXT } } }
+      headers: { type: TEXT }
+      include_document: { type: BOOLEAN, not_null: true }
+    indexes:
+      depaper_workflow_webhooks_action: { fields: [action_id], unique: true }
+
+  # Runs of workflows. A schedule needs them to act once.
+  depaper_workflow_runs:
+    platform: *table
+    columns:
+      id: { type: BIGSERIAL, primary: true, auto_increment: true }
+      workflow_id: { type: BIGINT, not_null: true, foreign: depaper_workflows(id), on_delete: CASCADE }
+      # Empty if the run came before the document.
+      document_id: { type: BIGINT, foreign: depaper_documents(id), on_delete: CASCADE }
+      trigger_kind: { type: INTEGER }
+      run_at: { type: BIGINT, not_null: true }
+    indexes:
+      depaper_workflow_runs_workflow: { fields: [workflow_id, document_id, run_at] }
+      depaper_workflow_runs_document: { fields: [document_id] }
+
+  # Records of work in the background. The words are those of the API.
+  depaper_tasks:
+    platform: *table
+    columns:
+      id: { type: BIGSERIAL, primary: true, auto_increment: true }
+      # The number that a client receives after an upload.
+      task_id: { type: VARCHAR(72), not_null: true }
+      kind: { type: VARCHAR(50), not_null: true }
+      trigger_source: { type: VARCHAR(50), not_null: true }
+      status: { type: VARCHAR(30), not_null: true }
+      created_at: { type: BIGINT, not_null: true }
+      started_at: { type: BIGINT }
+      finished_at: { type: BIGINT }
+      duration_seconds: { type: DOUBLE PRECISION }
+      wait_seconds: { type: DOUBLE PRECISION }
+      # JSON objects. A failure has a reason for the user, never a trace of the
+      # program.
+      input: { type: TEXT, not_null: true, platform: { mariadb: { type: LONGTEXT } } }
+      result: { type: TEXT, platform: { mariadb: { type: LONGTEXT } } }
+      # A JSON object with what the work needs and no client may see, such as the
+      # place of the file. Empty when nothing is left to do.
+      private_input: { type: TEXT, platform: { mariadb: { type: LONGTEXT } } }
+      # 1 for the first attempt. An import that the end of the server interrupts
+      # gets a new record with the next number.
+      attempt: { type: INTEGER, not_null: true }
+      # A random number of the process that does the work.
+      claimed_by: { type: VARCHAR(36) }
+      # Copies for the filters of the task list.
+      file_name_fold: { type: TEXT, platform: { mariadb: { type: LONGTEXT } } }
+      message_fold: { type: TEXT, platform: { mariadb: { type: LONGTEXT } } }
+      # The new document and the existing one. They can be gone.
+      document_id: { type: BIGINT }
+      duplicate_of_id: { type: BIGINT }
+      is_acknowledged: { type: BOOLEAN, not_null: true }
+      owner_id: { type: BIGINT, foreign: depaper_users(id), on_delete: SET NULL }
+    indexes:
+      depaper_tasks_task: { fields: [task_id], unique: true }
+      depaper_tasks_status: { fields: [status, created_at] }
+      depaper_tasks_created: { fields: [created_at, id] }
+      depaper_tasks_kind: { fields: [kind, created_at] }
+      depaper_tasks_document: { fields: [document_id] }
+      depaper_tasks_owner: { fields: [owner_id] }
+
+  # Settings that an administrator saved in the web interface. They win over
+  # the environment. A setting without a row has no saved value.
+  depaper_configuration:
+    platform: *table
+    columns:
+      name: { type: VARCHAR(64), primary: true, not_null: true }
+      # A JSON value. Some of them are secrets.
+      value: { type: TEXT, not_null: true }

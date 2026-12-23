@@ -32,19 +32,23 @@ cargo xtask check
 
 This runs formatting, the skill checks, Clippy and the tests. rustup installs the pinned toolchain, and the command downloads the pinned version of [Ptah](https://github.com/stokaro/ptah), which applies the database migrations. You need a C compiler for SQLite.
 
-The tests for PostgreSQL and MariaDB need Docker:
+The tests for PostgreSQL and MariaDB need Docker. The tests for a full and a read-only disk need two small file systems, which a script mounts. On Linux it uses `sudo`.
 
 ```sh
 docker compose -f dev/compose.yaml up --wait
+tools/test-disks.sh mount
 cargo xtask check --databases
+tools/test-disks.sh unmount
 docker compose -f dev/compose.yaml down
 ```
 
-To start the server with an SQLite database in a directory of your choice:
+Run the tests as a normal user, because `root` ignores the rights of files.
+
+To start the server with an SQLite database and the files in directories of your choice:
 
 ```sh
-mkdir -p target/data
-export DEPAPER_PTAH=target/ptah/ptah PAPERLESS_DATA_DIR=target/data
+mkdir -p target/data target/media
+export DEPAPER_PTAH=target/ptah/ptah PAPERLESS_DATA_DIR=target/data PAPERLESS_MEDIA_ROOT=target/media
 PAPERLESS_SECRET_KEY=$(openssl rand -hex 32) cargo run -p depaper -- serve
 curl http://localhost:8000/healthz
 ```
@@ -53,7 +57,7 @@ A change of the API also needs `cargo xtask compare`. It sends requests to Depap
 
 [Settings](docs/settings.md) explains the variables, and `crates/config/src/names.rs` how to add one.
 
-[Database changes](docs/database-changes.md) explains how to change the tables. A new dependency needs a license from the list in `deny.toml`.
+[Tables of the database](docs/database-tables.md) lists the tables, and [Database changes](docs/database-changes.md) explains how to change them. A new dependency needs a license from the list in `deny.toml`.
 
 ## License
 

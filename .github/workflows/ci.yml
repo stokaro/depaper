@@ -38,6 +38,7 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: docker compose -f dev/compose.yaml up --wait
+      - run: tools/test-disks.sh mount
       - run: cargo xtask check --databases
 
   comparison:
