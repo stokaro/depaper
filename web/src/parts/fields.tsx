@@ -18,12 +18,14 @@ import {
   Label,
   ListBox,
   ListBoxItem,
+  ListLayout,
   Popover,
   Tag,
   TagGroup,
   TagList,
   Text,
   TextField,
+  Virtualizer,
 } from 'react-aria-components';
 import type { Tag as DocumentTag, Name } from '../api/client.ts';
 import { useLanguage } from '../text/language.tsx';
@@ -151,20 +153,23 @@ export function DateField({ label, value, onChange, error, hint, isReadOnly = fa
   );
 }
 
+/** Only the visible choices are in the page, because an archive can have thousands of tags. */
 function Choices<Item extends Name>({ children }: { children?: (item: Item) => ReactNode }) {
   const { text } = useLanguage();
   return (
-    <Popover className={styles.popover}>
-      <ListBox
-        className={styles.choices}
-        renderEmptyState={() => <p className={styles.nothing}>{text('no-match')}</p>}
-      >
-        {(item: Item) => (
-          <ListBoxItem className={styles.choice} textValue={item.name}>
-            {children?.(item) ?? item.name}
-          </ListBoxItem>
-        )}
-      </ListBox>
+    <Popover className={`${styles.popover} ${styles.below}`}>
+      <Virtualizer layout={ListLayout} layoutOptions={{ estimatedRowHeight: 32, padding: 4 }}>
+        <ListBox
+          className={styles.choices}
+          renderEmptyState={() => <p className={styles.nothing}>{text('no-match')}</p>}
+        >
+          {(item: Item) => (
+            <ListBoxItem className={styles.choice} textValue={item.name}>
+              {children?.(item) ?? item.name}
+            </ListBoxItem>
+          )}
+        </ListBox>
+      </Virtualizer>
     </Popover>
   );
 }

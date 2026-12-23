@@ -65,6 +65,24 @@ A page itself shows only that its own request failed: with `Failure` in the plac
 
 `may(myself, 'change_document')` says whether the user has a right. Do not show a control that the server would refuse. The server checks each request in any case.
 
+### A long list
+
+`src/documents/list-page.tsx` is the example. #53, #54 and #150 build on it. These points are decided:
+
+- **The address has the state.** Order, page and filters are in the address, so a bookmark, a shared link and the back button work without more code. `sort`, `reverse`, `page` and `view` belong to the interface. Every other parameter goes to the API with its name and value unchanged (`filtersFrom()` in `src/documents/order.ts`), also when no control of the page shows it. A new name that is not for the API must be in the list `others` there.
+- **A control changes only its own parameters.** Write a function like `orderParameters()`, which copies the address and leaves the rest alone. Each choice is a step for the back button. Typing is not: use `setAddress(next, { replace: true })` there. A new filter also deletes `page`.
+- **The key of the query has the order and the filters.** So an answer that arrives late never replaces a newer one, and TanStack Query cancels the request that nobody needs. `keepPreviousData` shows the old rows until the new ones are there.
+- **Only visible rows are in the page.** `Virtualizer` does this for the table, the rows of a phone and the choice fields. A test shows that a list of 10,000 documents and a field with 5,000 tags stay fast. With `aria-setsize`, a screen reader still hears the real length. A row needs a known height, or `estimatedRowHeight` if a name can have several lines.
+- **Names come from maps.** A document has only the IDs of its tags, correspondent and type. `tagsQuery` and its neighbors load all names once and keep them for a minute. Look a name up in the map, and never search the whole list for each row. An ID that is not in the map is private or deleted.
+
+A selection over several pages is not decided by the frame. Three facts matter for #150:
+
+- The table selects one row at the moment, and only to show where the keyboard is.
+- React Aria takes the selection as a set of IDs. With `selectionBehavior="toggle"` it keeps an ID whose row is not loaded. With `"replace"`, a plain click removes all others. The page must own this set, outside of the table, because the table is built anew after each change of the order. Store the object that `onSelectionChange` gives, not a copy: it also knows where a range with Shift begins. A range reaches only over loaded rows.
+- Its value `"all"` means "every loaded row" to the table. "All documents of the filter" needs its own state: the filter, and the IDs that the user has removed from it.
+
+The place in the list after the way back from a document, and "previous" and "next" on the document page, are not solved yet. They belong to #53 and #56.
+
 ### Preferences
 
 `src/preferences/table.ts` has the names, types and defaults of all preferences of a user. `usePreference()` reads one, and `useApp().preferences.change()` saves it. A change is visible at once. The store reads the newest object before it writes, so another tab and another program do not lose their changes.
