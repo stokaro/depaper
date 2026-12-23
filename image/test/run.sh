@@ -301,8 +301,8 @@ test_has_the_tools_and_their_licenses() {
         done
 
         cd /usr/share/licenses/depaper
-        for file in README.txt LICENSE rust.txt web/packages.md pdfium/LICENSE ptah/LICENSE \
-            qpdf/LICENSE.txt debian.txt; do
+        for file in README.txt LICENSE rust.txt rust-library.html web/packages.md \
+            pdfium/LICENSE ptah/LICENSE qpdf/LICENSE.txt debian.txt; do
             [ -s "$file" ] || fail "$file is missing"
         done
         dpkg-query --show --showformat "\${Package}\n" | while read -r package; do

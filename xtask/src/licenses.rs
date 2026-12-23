@@ -23,9 +23,13 @@ const NAMES: [&str; 6] = [
 
 pub fn write(root: &Path, file: &Path) -> Result<()> {
     let program = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-    let arguments = ["metadata", "--format-version", "1", "--locked"];
+    let version = Command::new("rustc").arg("-vV").output()?.stdout;
+    let version = String::from_utf8(version)?;
+    let platform = version.lines().find_map(|line| line.strip_prefix("host: "));
+    let platform = platform.ok_or("rustc does not name its platform")?;
     let output = Command::new(program)
-        .args(arguments)
+        .args(["metadata", "--format-version", "1", "--locked"])
+        .args(["--filter-platform", platform])
         .current_dir(root)
         .output()?;
     if !output.status.success() {

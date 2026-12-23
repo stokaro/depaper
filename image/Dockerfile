@@ -23,8 +23,9 @@ RUN set -eu; \
     sed -i '/libjbig-dev,/d' debian/control; \
     sed -i 's/--enable-ld-version-script/--disable-jbig &/' debian/rules; \
     sed -i '1s/(\(.*\))/(\1+depaper1)/' debian/changelog; \
+    export DEB_BUILD_PROFILES=nodoc DEB_BUILD_OPTIONS="nocheck nodoc parallel=$(nproc)"; \
     apt-get build-dep --yes --quiet --no-install-recommends ./; \
-    DEB_BUILD_OPTIONS="nocheck nodoc parallel=$(nproc)" dpkg-buildpackage -b -uc -us; \
+    dpkg-buildpackage -B -uc -us; \
     mkdir /packages; \
     mv ../libtiff6_*.deb /packages/
 
@@ -73,6 +74,8 @@ COPY comparison comparison
 COPY xtask xtask
 COPY apps apps
 COPY crates crates
+# The pages of the server have the colors of the interface.
+COPY web/src/styles/tokens.css web/src/styles/
 RUN cargo build --release --locked --package depaper
 RUN cargo run --locked --package xtask -- licenses /out/licenses/rust.txt
 RUN set -eu; \
@@ -81,6 +84,8 @@ RUN set -eu; \
     mkdir /out/licenses/ptah; \
     mv /out/ptah/ptah.LICENSE /out/licenses/ptah/LICENSE; \
     mv /out/pdfium/pdfium.LICENSES /out/licenses/pdfium; \
+    cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" \
+        /out/licenses/rust-library.html; \
     cp LICENSE /out/licenses/
 
 FROM ${DEBIAN}
