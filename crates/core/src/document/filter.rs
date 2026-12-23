@@ -444,10 +444,13 @@ impl Document {
 }
 
 /// The microseconds from UTC to the local time at this point in time.
+///
+/// All numbers are `i64`. PostgreSQL keeps the types of the first query with
+/// the same text, and refuses a later one with other types.
 fn local_offset(time: &Expr, offsets: &[(i64, i32)]) -> Expr {
     let micros = |seconds: i32| Expr::val(i64::from(seconds) * 1_000_000);
     let Some((&(_, last), newer)) = offsets.split_last() else {
-        return Expr::val(0);
+        return micros(0);
     };
     if newer.is_empty() {
         return micros(last);
@@ -579,7 +582,22 @@ fn words(text: &str) -> BTreeSet<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::words;
+    use depaper_database::sea_query::PostgresQueryBuilder;
+
+    use super::*;
+
+    /// A connection to PostgreSQL uses a statement again by its text, with the
+    /// types of the first use.
+    #[test]
+    fn the_same_text_of_a_query_has_values_of_the_same_types() {
+        let query = |offsets| {
+            let offset = local_offset(&Expr::val(5_i64), offsets);
+            let (text, values) = Query::select().expr(offset).build(PostgresQueryBuilder);
+            let types: Vec<_> = values.iter().map(std::mem::discriminant).collect();
+            (text, types)
+        };
+        assert_eq!(query(&[]), query(&[(0, 3600)]));
+    }
 
     #[test]
     fn quotation_marks_keep_words_together() {
