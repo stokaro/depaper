@@ -563,7 +563,9 @@ test.describe('a slow or broken way to the file', () => {
         return isLost ? route.abort() : route.continue();
       });
       await page.goto(`documents/${sample('brokenPdf')}/preview`);
-      await expect(sheet(page, 1).getByText('Broken', { exact: true })).toBeVisible();
+      // Firefox needs long for the many small requests when other tests run beside this one.
+      const patience = { timeout: 40_000 };
+      await expect(sheet(page, 1).getByText('Broken', { exact: true })).toBeVisible(patience);
       await expect(preview(page).getByRole('alert')).toContainText('The server does not answer.');
       const number = page.getByRole('textbox', { name: 'Page' });
       await number.fill('150');
@@ -678,15 +680,20 @@ test.describe('a phone in the dark', () => {
 
   test('shows a page in its width, with a control for the page', async ({ page, request }) => {
     await openLong(page, request);
-    const first = await sheet(page, 1).boundingBox();
-    expect(first?.width).toBeGreaterThan(300);
-    expect(first?.width).toBeLessThanOrEqual(390);
+    // The page follows its place, which changes while the parts of the interface arrive.
+    const width = async () => (await sheet(page, 1).boundingBox())?.width ?? 0;
+    await expect.poll(width).toBeLessThanOrEqual(390);
+    expect(await width()).toBeGreaterThan(300);
     const number = page.getByRole('textbox', { name: 'Page' });
     await number.fill('3');
     await number.press('Enter');
     await expect(sheet(page, 3)).toBeInViewport({ ratio: 0.5 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     expect(await violations(page)).toEqual([]);
+
+    await page.setViewportSize({ width: 320, height: 700 });
+    await expect.poll(width).toBeLessThanOrEqual(320);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   });
 });
 

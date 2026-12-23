@@ -101,6 +101,9 @@ test.describe('documents', () => {
     await request.patch(`api/documents/${id}/`, { data: { archive_serial_number: 900_000 + id } });
     await page.goto(`asn/${900_000 + id}`);
     await endsAt(page, `documents/${id}/details`);
+    // When the next address interrupts the scripts of the preview, Firefox reports an error.
+    const preview = page.locator('.textLayer span').first();
+    await expect(preview).toBeVisible();
     for (const number of ['999999999', 'x']) {
       await page.goto(`asn/${number}`);
       await endsAt(page, '404');
@@ -108,6 +111,7 @@ test.describe('documents', () => {
     await request.patch('api/documents/1950/', { data: { archive_serial_number: 0 } });
     await page.goto('asn/0');
     await endsAt(page, 'documents/1950/details');
+    await expect(preview).toBeVisible();
     // A server that ignores the filter sends any document.
     await page.route('**/api/documents/?archive_serial_number=5&*', async (route) =>
       route.continue({ url: route.request().url().replace('archive_serial_number=5&', '') }),
