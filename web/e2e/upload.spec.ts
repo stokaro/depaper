@@ -149,6 +149,26 @@ test('a folder brings all its files, also the ones of inner folders', async ({ p
   await expect(entry(page, 'DS_Store')).toHaveCount(0);
 });
 
+test('a thousand files leave the page and the server free for other work', async ({ page }) => {
+  test.slow();
+  await page.goto('documents');
+  await expect(page.getByRole('row').nth(1)).toBeVisible();
+  let lists = 0;
+  page.on('request', (request) => {
+    if (/\/api\/documents\/\?/.test(request.url())) lists += 1;
+  });
+  const start = Date.now();
+  await choose(
+    page,
+    Array.from({ length: 1000 }, (_, index) => file(`${index}.pdf`)),
+  );
+  await expect(panel(page).getByRole('status')).toHaveText(/1,000\W* done$/, { timeout: 150_000 });
+  const seconds = (Date.now() - start) / 1000;
+  test.info().annotations.push({ type: 'measured', description: `${seconds} s, ${lists} lists` });
+  // The page asks for the tasks once in a second, and only then for the list.
+  expect(lists).toBeLessThan(seconds + 3);
+});
+
 test('the same file twice says that it is there already', async ({ page }) => {
   await page.goto('dashboard');
   await choose(page, [file('first.pdf', 'same content')]);

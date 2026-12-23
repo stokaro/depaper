@@ -18,12 +18,14 @@ const popupsInTenSeconds = 3;
 export function startUploads(app: Omit<App, 'uploads'>): UploadStore {
   const { queries, preferences, language, myself } = app;
   let popups: number[] = [];
+  let hasNewDocuments = false;
 
   const onFinished = (upload: Upload) => {
     const { name, step, outcome } = upload;
     // The rights have changed, and the button must follow.
-    if (outcome?.kind === 'refused' && outcome.reason === 'forbidden') queries.invalidateQueries(myselfQuery);
-    if (step === 'done') queries.invalidateQueries({ queryKey: ['documents'] });
+    if (outcome?.kind === 'refused' && outcome.reason === 'forbidden')
+      queries.invalidateQueries(myselfQuery, { cancelRefetch: false });
+    if (step === 'done') hasNewDocuments = true;
     const isFailure = step === 'failed';
     const wants = isFailure ? 'notifications.consumer_failed' : 'notifications.consumer_success';
     if (step === 'handed-over' || !readPreference(preferences.current(), wants)) return;
@@ -65,6 +67,9 @@ export function startUploads(app: Omit<App, 'uploads'>): UploadStore {
       // The frame tells about a server that is away. The next question comes in any case.
       await uploads.ask().catch(() => {});
       isAsking = false;
+      // Once for all files of this answer. A list can be large.
+      if (hasNewDocuments) queries.invalidateQueries({ queryKey: ['documents'] });
+      hasNewDocuments = false;
     }
     askSoon(uploads.hasOpenTasks() ? pauses.open : pauses.idle);
   };

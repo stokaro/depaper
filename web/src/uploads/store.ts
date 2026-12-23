@@ -62,6 +62,9 @@ const automaticAttempts = 2;
 /** Imports in one answer. */
 const tasksAtOnce = 50;
 
+/** Milliseconds between two messages to the page. A thousand files change thousands of times. */
+const pause = 100;
+
 const isUnfinishedTask = ({ status }: Task) => status === 'pending' || status === 'started';
 
 /**
@@ -71,11 +74,14 @@ const isUnfinishedTask = ({ status }: Task) => status === 'pending' || status ==
  */
 export class UploadStore {
   private entries: readonly Entry[] = [];
-  private shown: readonly Upload[] = [];
+  /** Undefined after a change, until somebody asks. */
+  private shown: readonly Upload[] | undefined;
   private lastId = 0;
   /** The newest task that was there when the page was opened. Older ones are no news. */
   private newestTask: number | undefined;
   private readonly listeners = new Set<() => void>();
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private hasNews = false;
   private readonly server: UploadServer;
   private readonly onFinished: (upload: Upload) => void;
   private readonly maySeeTasks: () => boolean;
@@ -87,7 +93,10 @@ export class UploadStore {
   }
 
   /** The list is another one after each change, so React can compare it. The newest file is the first. */
-  readonly current = (): readonly Upload[] => this.shown;
+  readonly current = (): readonly Upload[] => {
+    this.shown ??= this.entries.map(({ upload }) => upload);
+    return this.shown;
+  };
 
   readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -258,7 +267,17 @@ export class UploadStore {
 
   private put(entries: readonly Entry[]): void {
     this.entries = entries;
-    this.shown = entries.map(({ upload }) => upload);
+    this.shown = undefined;
+    this.hasNews = true;
+    if (this.timer === undefined) this.tell();
+  }
+
+  /** Tells about the first change at once, and about the next ones together after a pause. */
+  private tell(): void {
+    this.timer = undefined;
+    if (!this.hasNews) return;
+    this.hasNews = false;
+    this.timer = setTimeout(() => this.tell(), pause);
     for (const listener of this.listeners) listener();
   }
 }
