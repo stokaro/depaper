@@ -81,7 +81,7 @@ A page itself shows only that its own request failed: with `Failure` in the plac
 `src/documents/list-page.tsx` is the example. #150 builds on it. These points are decided:
 
 - **The address has the state.** Order, page and filters are in the address, so a bookmark, a shared link and the back button work without more code. `sort`, `reverse`, `page` and `view` belong to the interface. Every filter that the API description names goes to the API with its name (`filtersFrom()` in `src/documents/list-address.ts`), also when no menu shows it. The filter bar then has an entry for it that can be removed. The page names every other parameter in a message, because the server ignores it without a word. A new parameter of the interface must be in the list `own` there.
-- **A filter is never shown when the server does not apply it.** `src/documents/filters/choices.ts` reads what a menu shows from the address, and writes it back. No component keeps a filter in its own state. The exception is a text that the user is typing, until it is long enough.
+- **A filter is never shown when the server does not apply it.** `src/documents/filters/choices.ts` reads what a menu shows from the address, and writes it back. No component keeps a filter in its own state. The exception is a text that the user is typing, until it is long enough. On a phone, `filter-bar.tsx` shows only the menus in use, and one button for the others.
 - **A control changes only its own parameters.** Use the functions `with…()` of `list-address.ts`, which copy the address and leave the rest alone. A new filter also deletes `page`. Each choice is a step for the back button. A word that the user types is one step, and not one for each letter.
 - **The key of the query has the order, the page and the filters.** So an answer that arrives late never replaces a newer one, and TanStack Query cancels the request that nobody needs. `keepPreviousData` shows the old rows until the new ones are there.
 - **The server cuts the list into pages** of 100 documents at most. The page has all rows of one page. A list that comes as a whole, for example the names in a menu, uses `Virtualizer`: a test shows that the menu stays fast with 5,000 tags.
@@ -162,7 +162,7 @@ At the start, `src/start/load.ts` asks the server who the user is, before anythi
 
 ### Tests with the real server
 
-`../dev/proxies/test.sh` starts Depaper behind nginx, Traefik and Caddy and runs the tests of `proxies/`. `sign-in.spec.ts` is about the cookies and addresses behind each proxy. `interface.spec.ts` shows that the interface and the real server agree, in three browsers. [docs/reverse-proxy.md](../docs/reverse-proxy.md) has the configurations.
+`../dev/proxies/test.sh` starts Depaper behind nginx, Traefik and Caddy and runs the tests of `proxies/`. `sign-in.spec.ts` is about the cookies and addresses behind each proxy. `interface.spec.ts` shows that the interface and the real server agree, in three browsers. [docs/reverse-proxy.md](../docs/reverse-proxy.md) has the configurations. `documents.spec.ts` is about the import, and `editing.spec.ts` finds, changes and shows the documents after it.
 
 `dist/licenses/` has the license texts of everything that is part of the build. It must stay in each package of Depaper.
 
