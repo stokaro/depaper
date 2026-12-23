@@ -2,7 +2,7 @@
 //! objects and different hidden ones, in all tables. The rows come from the
 //! layout of the database, so a new table or column has them without any work.
 
-use std::iter;
+use std::{fs, iter};
 
 use depaper_core::{Action, Kind, Right};
 use depaper_database::{DatabaseSettings, System};
@@ -131,6 +131,16 @@ impl World {
                 .await
                 .unwrap_or_else(|error| panic!("{insert}: {error}"));
         }
+        let documents = server.folder.path().join("media/documents");
+        for id in ids {
+            for file in [
+                documents.join("originals").join(path(id, word)),
+                documents.join(format!("thumbnails/{id:07}.webp")),
+            ] {
+                fs::create_dir_all(file.parent().unwrap()).unwrap();
+                fs::write(file, "content").unwrap();
+            }
+        }
         let last = format!("UPDATE depaper_installation SET last_document_id = {REFERRED}");
         server.test.sql(&last).await;
         Self {
@@ -210,6 +220,15 @@ fn owner(id: i64) -> i64 {
         id if VISIBLE.contains(&id) => READER,
         OF_CLERKS..REFERRED => FIRST_CLERK + id - OF_CLERKS,
         _ => OTHER,
+    }
+}
+
+/// The place of a file in the media folder. It has the names of the labels, so
+/// it has the word if one of them is hidden.
+fn path(id: i64, word: &str) -> String {
+    match id {
+        2 => format!("middle/{id}.txt"),
+        _ => format!("{word}/{id}.txt"),
     }
 }
 
@@ -351,6 +370,9 @@ impl Table {
                 return self.reference(column, "depaper_documents", id);
             }
             _ => {}
+        }
+        if name == "original_path" {
+            return format!("'{}'", path(id, word));
         }
         if !column.is_required {
             return "NULL".into();

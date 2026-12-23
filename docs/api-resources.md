@@ -69,7 +69,7 @@ Look at `document_type.rs` for a label with a name and a matching rule, and at `
    | `values` | the columns to write |
 
    The other functions have an empty default. `save_parts` writes other tables, `prepare` does slow work before the transaction, `check` holds rules for who may do what, and `before_deletion` does what a foreign key cannot do. A change of an object that documents show needs an entry in the history and a mark for the search index. `label::after_change` and `label::before_deletion` do this for labels.
-4. Give the type its orders (`Order::by`) and filters (`Filter::text`, `Filter::new`) as constants and functions.
+4. Give the type its orders (`Order::by`, or `Order::by_optional` if an object can be without a value) and filters (`Filter::text`, `Filter::new`, or `Filter::reading` if it has to read something first) as constants and functions.
 5. Export the types in `lib.rs`.
 
 Some objects are connected with others. The base cannot know these cases, so take care of them yourself:

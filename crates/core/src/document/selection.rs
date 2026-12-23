@@ -1,0 +1,174 @@
+//! Several documents that an actor names for one operation, and what they have
+//! in common.
+
+use std::collections::BTreeMap;
+
+use depaper_database::Connection;
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, SelectStatement};
+
+use super::Document;
+use super::filter::Related;
+use crate::object::{Filter, are_slow, existing, filtered, ids, visible};
+use crate::{Action, Actor, Archive, Error, Kind, Problems, Right};
+
+/// The documents for one operation. A document in the trash is never one of
+/// them.
+#[derive(Clone)]
+pub enum DocumentSelection {
+    /// Exactly these ones. A missing one is an error, and so is one that the
+    /// actor cannot see.
+    Ids(Vec<i64>),
+    /// All documents that the actor can see and that pass the filters.
+    Matching {
+        filters: Vec<Filter<Document>>,
+        excluded: Vec<i64>,
+    },
+}
+
+/// How many documents of a selection have each object, by the ID of the object.
+/// All objects are there that the reader can see, also with 0 documents.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DocumentCounts {
+    pub correspondents: BTreeMap<i64, i64>,
+    pub tags: BTreeMap<i64, i64>,
+    pub document_types: BTreeMap<i64, i64>,
+    pub storage_paths: BTreeMap<i64, i64>,
+    pub custom_fields: BTreeMap<i64, i64>,
+}
+
+impl DocumentSelection {
+    fn filters(&self) -> &[Filter<Document>] {
+        match self {
+            Self::Ids(_) => &[],
+            Self::Matching { filters, .. } => filters,
+        }
+    }
+
+    /// The rows of the selected documents, without any columns yet.
+    pub(crate) async fn rows(
+        &self,
+        connection: &mut Connection,
+        actor: &Actor,
+    ) -> Result<SelectStatement, Error> {
+        let system = connection.system();
+        let is_one_of = |ids: &[i64]| system.id_in_set(Kind::Document.column("id"), ids);
+        match self {
+            Self::Ids(ids) => {
+                check(connection, actor, ids).await?;
+                Ok(visible::<Document>(actor).and_where(is_one_of(ids)).take())
+            }
+            Self::Matching { filters, excluded } => {
+                let mut rows = filtered(connection, actor, filters).await?;
+                if !excluded.is_empty() {
+                    rows.and_where(is_one_of(excluded).not());
+                }
+                Ok(rows)
+            }
+        }
+    }
+}
+
+async fn check(connection: &mut Connection, actor: &Actor, ids: &[i64]) -> Result<(), Error> {
+    let system = connection.system();
+    let mut different = ids.to_vec();
+    different.sort_unstable();
+    different.dedup();
+    let mut counts = [0; 2];
+    for (count, rows) in counts
+        .iter_mut()
+        .zip([existing::<Document>(), visible::<Document>(actor)])
+    {
+        let rows = { rows }
+            .expr_as(Kind::Document.column("id").count(), Alias::new("count"))
+            .and_where(system.id_in_set(Kind::Document.column("id"), &different))
+            .take();
+        (*count,) = connection.fetch_one::<(i64,)>(&rows).await?;
+    }
+    let [exist, seen] = counts;
+    if exist != ids.len().cast_signed() as i64 {
+        let problem = "One of these documents does not exist, or it is there more than once.";
+        return Err(Problems::one("documents", problem).into());
+    }
+    match exist == seen {
+        true => Ok(()),
+        false => Err(Error::Forbidden(
+            "You cannot see one of these documents.".into(),
+        )),
+    }
+}
+
+impl Archive {
+    /// Counts the documents of a selection for each tag, correspondent, type,
+    /// storage path and custom field.
+    pub async fn count_selection(
+        &self,
+        actor: &Actor,
+        selection: &DocumentSelection,
+    ) -> Result<DocumentCounts, Error> {
+        actor.require(Right::To(Action::View, Kind::Document))?;
+        let (actor, selection) = (actor.clone(), selection.clone());
+        let is_slow = are_slow(selection.filters());
+        self.read(is_slow, |mut connection| async move {
+            count_all(&mut connection, &actor, &selection).await
+        })
+        .await
+    }
+}
+
+async fn count_all(
+    connection: &mut Connection,
+    actor: &Actor,
+    selection: &DocumentSelection,
+) -> Result<DocumentCounts, Error> {
+    let mut rows = selection.rows(connection, actor).await?;
+    if !selection.filters().is_empty() {
+        // Some filters read the text of all documents. Here they do it once,
+        // and not for each kind.
+        let ids = ids::<Document>(connection, rows).await?;
+        let is_selected = connection
+            .system()
+            .id_in_set(Kind::Document.column("id"), &ids);
+        rows = existing::<Document>().and_where(is_selected).take();
+    }
+    let mut counts = DocumentCounts::default();
+    for (related, counts) in [
+        (Related::Correspondent, &mut counts.correspondents),
+        (Related::Tag, &mut counts.tags),
+        (Related::DocumentType, &mut counts.document_types),
+        (Related::StoragePath, &mut counts.storage_paths),
+        (Related::CustomField, &mut counts.custom_fields),
+    ] {
+        *counts = count(connection, actor, &rows, related).await?;
+    }
+    Ok(counts)
+}
+
+async fn count(
+    connection: &mut Connection,
+    reader: &Actor,
+    documents: &SelectStatement,
+    related: Related,
+) -> Result<BTreeMap<i64, i64>, Error> {
+    let kind = related.kind();
+    let objects = reader
+        .visible(kind)
+        .expr(kind.column("id"))
+        .order_by_expr(kind.column("id"), Order::Asc)
+        .take();
+    let objects: Vec<(i64,)> = connection.fetch_all(&objects).await?;
+    let mut counts: BTreeMap<_, _> = objects.into_iter().map(|(id,)| (id, 0)).collect();
+    if counts.is_empty() {
+        return Ok(counts);
+    }
+    let used = related
+        .of(documents.clone())
+        .expr_as(related.id(), Alias::new("id"))
+        .expr_as(Expr::cust("COUNT(*)"), Alias::new("count"))
+        .add_group_by([related.id()])
+        .take();
+    for (id, count) in connection.fetch_all::<(i64, i64)>(&used).await? {
+        // A document can have a tag that the reader cannot see.
+        counts.entry(id).and_modify(|known| *known = count);
+    }
+    Ok(counts)
+}

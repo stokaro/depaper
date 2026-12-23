@@ -29,6 +29,9 @@ impl Version {
     }
 }
 
+/// The offer of an endpoint whose answers can have any type.
+pub(crate) const ANY: &str = "*/*";
+
 /// One media type of the header, for example `application/json; version=9`.
 struct Range {
     essence: String,
@@ -57,7 +60,12 @@ impl Range {
         }
     }
 
+    /// An endpoint that sends stored files offers [`ANY`], because nobody knows
+    /// their types before.
     fn matches(&self, media_type: &str) -> bool {
+        if media_type == ANY {
+            return true;
+        }
         match self.essence.strip_suffix('*') {
             Some("*/") => true,
             Some(start) => start.ends_with('/') && media_type.starts_with(start),

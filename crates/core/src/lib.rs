@@ -37,9 +37,11 @@ pub use actor::Actor;
 pub use administrator::{FirstAdministrator, NewAdministrator};
 pub use archive::Archive;
 pub use correspondent::Correspondent;
+pub use depaper_database::DatePart;
 pub use document::{
-    CustomValue, Document, DocumentDetails, DocumentInput, Duplicate, FieldValue, Note, NoteAuthor,
-    Text, Version,
+    CustomValue, Document, DocumentCounts, DocumentDetails, DocumentInput, DocumentSelection,
+    Duplicate, FieldValue, Note, NoteAuthor, Offsets, Related, StoredVersion, Text, TimeOf,
+    Version,
 };
 pub use document_type::DocumentType;
 pub use error::{Error, Problem, Problems};

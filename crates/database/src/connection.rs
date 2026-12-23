@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use std::{fmt, io};
 
 use sea_query::{
@@ -25,6 +25,10 @@ const ACQUIRE_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// How long to wait before a second try with encryption.
 const PAUSE_AFTER_DROP: Duration = Duration::from_secs(1);
+
+/// How many steps SQLite does between two looks at the clock. One step can
+/// compare a long text, so more of them would make the limit inexact.
+const SQLITE_STEPS: i32 = 1000;
 
 /// Depaper never holds a read lock on rows that it only looked at, so
 /// MariaDB gets the isolation level that PostgreSQL uses by default. Strict
@@ -104,19 +108,21 @@ pub(crate) enum Link {
 pub(crate) enum Held<DB: sqlx::Database> {
     Plain(PoolConnection<DB>),
     Transaction(sqlx::Transaction<'static, DB>),
+    /// Each statement may run for this time.
+    Limited(PoolConnection<DB>, Duration),
 }
 
 impl<DB: sqlx::Database> Held<DB> {
     pub(crate) fn raw(&mut self) -> &mut DB::Connection {
         match self {
-            Self::Plain(connection) => connection,
+            Self::Plain(connection) | Self::Limited(connection, _) => connection,
             Self::Transaction(transaction) => transaction,
         }
     }
 
     async fn commit(self) -> Result<(), sqlx::Error> {
         match self {
-            Self::Plain(_) => Ok(()),
+            Self::Plain(_) | Self::Limited(..) => Ok(()),
             Self::Transaction(transaction) => transaction.commit().await,
         }
     }
@@ -125,6 +131,32 @@ impl<DB: sqlx::Database> Held<DB> {
 /// A group of changes that all happen or do not happen. Without a call of
 /// `commit` the changes are undone.
 pub struct Transaction(Connection);
+
+impl Held<Sqlite> {
+    /// SQLite has no limit of its own. It asks this function again and again
+    /// whether the statement may go on.
+    async fn start_time(&mut self) -> Result<(), sqlx::Error> {
+        if let Self::Limited(connection, limit) = self {
+            let (start, limit) = (Instant::now(), *limit);
+            let mut handle = connection.lock_handle().await?;
+            handle.set_progress_handler(SQLITE_STEPS, move || start.elapsed() < limit);
+        }
+        Ok(())
+    }
+}
+
+impl Held<MySql> {
+    /// The limit is a part of the statement, so it ends with it.
+    fn limited(&self, sql: String) -> String {
+        match self {
+            Self::Limited(_, limit) => {
+                let seconds = limit.as_secs_f64();
+                format!("SET STATEMENT max_statement_time = {seconds} FOR {sql}")
+            }
+            Self::Plain(_) | Self::Transaction(_) => sql,
+        }
+    }
+}
 
 impl Database {
     /// Connects, and refuses a server that Depaper does not support. A missing
@@ -157,6 +189,13 @@ impl Database {
                     // When the file is removed later, a new and empty one must
                     // not take its place.
                     pool_options(Connections::default(), ACQUIRE_TIMEOUT)
+                        .after_release(|connection: &mut SqliteConnection, _| {
+                            Box::pin(async move {
+                                // The next use has no limit, or its own one.
+                                connection.lock_handle().await?.remove_progress_handler();
+                                Ok(true)
+                            })
+                        })
                         .connect_lazy_with(options.create_if_missing(false)),
                     SqliteFile { path, identity },
                 )))
@@ -223,6 +262,34 @@ impl Database {
             Pool::Postgres(pool) => Link::Postgres(Held::Plain(pool.acquire().await?)),
             Pool::MariaDb(pool) => Link::MariaDb(Held::Plain(pool.acquire().await?)),
         }))
+    }
+
+    /// A connection only for reading. The database itself ends each statement
+    /// that runs longer than the limit, also when nobody waits for it anymore.
+    /// Then the error is `is_out_of_time`.
+    pub async fn reader(&self, limit: Duration) -> Result<Connection, Error> {
+        Ok(Connection(match &self.0 {
+            Pool::Sqlite(pool, _) => Link::Sqlite(Held::Limited(pool.acquire().await?, limit)),
+            // The setting ends with the transaction.
+            Pool::Postgres(pool) => {
+                let begin = format!(
+                    "BEGIN READ ONLY; SET LOCAL statement_timeout = {}",
+                    limit.as_millis()
+                );
+                let transaction = pool.begin_with(AssertSqlSafe(begin)).await?;
+                Link::Postgres(Held::Transaction(transaction))
+            }
+            Pool::MariaDb(pool) => Link::MariaDb(Held::Limited(pool.acquire().await?, limit)),
+        }))
+    }
+
+    /// The most connections at the same time.
+    pub fn most_connections(&self) -> u32 {
+        match &self.0 {
+            Pool::Sqlite(pool, _) => pool.options().get_max_connections(),
+            Pool::Postgres(pool) => pool.options().get_max_connections(),
+            Pool::MariaDb(pool) => pool.options().get_max_connections(),
+        }
     }
 
     pub async fn begin(&self) -> Result<Transaction, Error> {
@@ -453,6 +520,7 @@ macro_rules! run {
     ($connection:expr, $statement:expr, $query:path, $method:ident $(, $result:ident)?) => {
         match &mut $connection.0 {
             Link::Sqlite(held) => {
+                held.start_time().await?;
                 let (sql, values) = $statement.build_sqlx(SqliteQueryBuilder);
                 $query(AssertSqlSafe(sql), values).$method(held.raw()).await? $(.$result())?
             }
@@ -462,6 +530,7 @@ macro_rules! run {
             }
             Link::MariaDb(held) => {
                 let (sql, values) = $statement.build_sqlx(MysqlQueryBuilder);
+                let sql = held.limited(sql);
                 $query(AssertSqlSafe(sql), values).$method(held.raw()).await? $(.$result())?
             }
         }

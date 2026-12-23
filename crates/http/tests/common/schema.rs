@@ -31,6 +31,10 @@ pub fn compare(schema: &Value, method: &Method, path: &str, is_partial: bool, an
         !described.is_null(),
         "{method} {path} has no description for {status}"
     );
+    if !described["content"]["*/*"].is_null() {
+        // A file of any type.
+        return;
+    }
     let expected = &described["content"]["application/json"]["schema"];
     if expected.is_null() {
         assert!(

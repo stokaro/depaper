@@ -1,5 +1,9 @@
 //! Documents. `docs/documents.md` explains the rules behind a change.
 
+pub(crate) mod files;
+mod filters;
+mod selection;
+
 use axum::Json;
 use depaper_core::{
     CustomValue, Document, DocumentDetails, DocumentInput, Duplicate, FieldValue, Found, Kind,
@@ -150,8 +154,12 @@ struct RootJson {
     root_id: i64,
 }
 
-pub(super) fn endpoints() -> [Endpoint<Call>; 3] {
-    let [list, one] = readable::<Document>();
+pub(super) fn endpoints() -> [Endpoint<Call>; 7] {
+    let permission = Permission::ByMethod(Kind::Document);
+    let list = Endpoint::new(Document::PATHS[0], permission)
+        .get("list", selection::list)
+        .parameters(selection::parameters());
+    let [_, one] = readable::<Document>();
     let parameters = || common_parameters::<Document>(Target::One);
     let one = one
         .put("update", update)
@@ -159,9 +167,10 @@ pub(super) fn endpoints() -> [Endpoint<Call>; 3] {
         .patch("partial_update", update)
         .parameters(parameters())
         .delete("destroy", trash);
-    let permission = Permission::ByMethod(Kind::Document);
     let root = Endpoint::new("documents/{id}/root/", permission).get("retrieve", root);
-    [list, one, root]
+    let [download, preview, thumbnail] = files::endpoints();
+    let counts = selection::endpoint();
+    [list, one, root, download, preview, thumbnail, counts]
 }
 
 async fn update(
@@ -287,7 +296,7 @@ fn value_json(value: Option<CustomValue>) -> Value {
 impl Resource for Document {
     const PATHS: [&'static str; 2] = ["documents/", "documents/{id}/"];
     type Json = DocumentJson;
-    const ORDERS: &'static [(&'static str, Order<Self>)] = &[];
+    const ORDERS: &'static [(&'static str, Order<Self>)] = filters::ORDERS;
     const DEFAULT_ORDER: &'static [Order<Self>] =
         &[Self::BY_CREATED.descending(), Self::BY_ID.descending()];
     const SELECTS_FIELDS: bool = true;
@@ -342,7 +351,9 @@ impl Resource for Document {
         })
     }
 
-    fn filters(_: &mut Filters<'_, Self>) {}
+    fn filters(filters: &mut Filters<'_, Self>) {
+        filters::read(filters);
+    }
 
     fn details(query: &Query, target: Target) -> Result<DocumentDetails, Failure> {
         let is_one = target == Target::One;

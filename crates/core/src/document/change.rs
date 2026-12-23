@@ -4,8 +4,9 @@ use depaper_database::sea_query::{Alias, Expr, ExprTrait, LockType, Order, Query
 use depaper_database::{Connection, folded, sort_key};
 use serde_json::{Map, Value};
 
+use super::parts::{self, TAGS};
 use super::tags::Tags;
-use super::{Document, DocumentDetails, Text, parts};
+use super::{Document, DocumentDetails, Text};
 use crate::object::{Change, existing, lock, new_owner, repeated, to_change, written};
 use crate::tree::Tree;
 use crate::{
@@ -366,7 +367,7 @@ async fn change_tags(
             .system()
             .id_in_set(Expr::col(Alias::new("tag_id")), &removed);
         let delete = Query::delete()
-            .from_table(Alias::new("depaper_document_tags"))
+            .from_table(Alias::new(TAGS))
             .and_where(Expr::col(Alias::new("document_id")).eq(old.id))
             .and_where(these)
             .take();
@@ -374,7 +375,7 @@ async fn change_tags(
     }
     if !added.is_empty() {
         let mut insert = Query::insert()
-            .into_table(Alias::new("depaper_document_tags"))
+            .into_table(Alias::new(TAGS))
             .columns(["document_id", "tag_id"].map(Alias::new))
             .take();
         for tag in &added {

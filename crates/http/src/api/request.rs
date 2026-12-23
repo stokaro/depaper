@@ -12,6 +12,7 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
 use super::fields::{Description, Fields};
+use super::file::{FileAnswer, StoredFile};
 use super::values::Values;
 use super::{Failure, Version};
 use crate::State;
@@ -77,6 +78,11 @@ impl ApiRequest {
     pub fn id(&self) -> Result<i64, Failure> {
         let id = self.path.get("id").map(String::as_str);
         id.and_then(digits).ok_or_else(Failure::not_found)
+    }
+
+    /// Answers with a file, or with the part that the client asks for.
+    pub fn send(&self, file: StoredFile) -> FileAnswer {
+        file.answer(&self.parts.method, &self.parts.headers)
     }
 
     /// The address of this server as the client sees it, with the base path. A

@@ -27,12 +27,14 @@ use axum::routing::{any, get};
 use axum::{Json, Router};
 use depaper_config::{Problems, Proxy, SecretKey, SignIn, TimeZone};
 use depaper_core::Archive;
+use depaper_storage::MediaStore;
 use serde_json::json;
 use tokio::net::TcpListener;
 
 use address::{Addresses, Visit};
 use cookies::Cookies;
 use limit::Limit;
+use resources::documents::files::from_old_address;
 use web::Web;
 pub use web::WebFiles;
 
@@ -85,6 +87,7 @@ impl Settings {
 /// What all requests share.
 pub(crate) struct State {
     archive: Archive,
+    media: MediaStore,
     settings: Settings,
     addresses: Addresses,
     cookies: Cookies,
@@ -120,11 +123,12 @@ impl State {
 pub async fn serve(
     listener: TcpListener,
     archive: Archive,
+    media: MediaStore,
     settings: Settings,
     stop: impl Future<Output = ()> + Send + 'static,
 ) -> io::Result<()> {
     let (stopping, stopped) = tokio::sync::oneshot::channel();
-    let router = router(archive.clone(), settings);
+    let router = router(archive.clone(), media, settings);
     let service = router.into_make_service_with_connect_info::<SocketAddr>();
     let server = axum::serve(listener, service).with_graceful_shutdown(async move {
         stop.await;
@@ -151,7 +155,7 @@ pub async fn serve(
 }
 
 /// All paths of the server.
-pub fn router(archive: Archive, mut settings: Settings) -> Router {
+pub fn router(archive: Archive, media: MediaStore, mut settings: Settings) -> Router {
     let archive = archive.with_secret_key(settings.secret_key.expose());
     let state = Arc::new(State {
         addresses: Addresses::new(&settings.proxy),
@@ -160,14 +164,21 @@ pub fn router(archive: Archive, mut settings: Settings) -> Router {
         token_limit: Limit::new(settings.sign_in.token_rate),
         sign_in_limit: Limit::new(sign_in::ATTEMPTS),
         archive: archive.clone(),
+        media,
         settings,
     });
     let (for_logo, for_web) = (Arc::clone(&state), Arc::clone(&state));
+    let for_old = Arc::clone(&state);
     let logo = move |Path(name): Path<String>| async move { web::logo(&for_logo, &name).await };
     let others = move |request: Request| async move { web::answer(&for_web, request).await };
+    let old = async move |path, request| match from_old_address(for_old.base(), &path) {
+        Some(new) => new,
+        None => web::answer(&for_old, request).await,
+    };
     let server = Router::new()
         .route("/healthz", get(move || health(archive.clone())))
         .route("/logo/{name}", get(logo))
+        .route("/fetch/{name}/{id}", get(old))
         .merge(sign_in::router(&state))
         .merge(resources::router(Arc::clone(&state)))
         .fallback(any(others));
@@ -218,10 +229,14 @@ mod tests {
         Settings::new(&loaded.settings.unwrap()).unwrap()
     }
 
-    async fn health_of(database: Database) -> (StatusCode, String) {
+    fn media(folder: &tempfile::TempDir) -> MediaStore {
+        MediaStore::open(folder.path()).unwrap()
+    }
+
+    async fn health_of(database: Database, media: MediaStore) -> (StatusCode, String) {
         let request = Request::get("/healthz").header("host", "localhost");
         let request = request.body(Body::empty()).unwrap();
-        let router = router(Archive::new(database), settings());
+        let router = router(Archive::new(database), media, settings());
         let response = router.oneshot(request).await.unwrap();
         let status = response.status();
         let body = response.into_body().collect().await.unwrap().to_bytes();
@@ -234,7 +249,7 @@ mod tests {
         let settings = DatabaseSettings::sqlite(directory.path().join("secret-name.sqlite3"));
         let database = Database::connect(&settings).await.unwrap();
         assert_eq!(
-            health_of(database.clone()).await,
+            health_of(database.clone(), media(&directory)).await,
             (StatusCode::OK, r#"{"status":"ok"}"#.into())
         );
         database.close().await;
@@ -242,7 +257,7 @@ mod tests {
             StatusCode::SERVICE_UNAVAILABLE,
             r#"{"status":"unavailable"}"#.into(),
         );
-        assert_eq!(health_of(database).await, expected);
+        assert_eq!(health_of(database, media(&directory)).await, expected);
     }
 
     #[tokio::test]
@@ -253,7 +268,13 @@ mod tests {
         let _in_use = database.connection().await.unwrap();
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let archive = Archive::new(database.clone());
-        let end = serve(listener, archive, settings(), std::future::ready(()));
+        let end = serve(
+            listener,
+            archive,
+            media(&directory),
+            settings(),
+            std::future::ready(()),
+        );
         // Docker kills a container after ten seconds.
         tokio::time::timeout(Duration::from_secs(9), end)
             .await

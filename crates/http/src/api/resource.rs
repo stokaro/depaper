@@ -103,12 +103,17 @@ pub(crate) fn readable<T: Resource>() -> [Endpoint<Call>; 2] {
 }
 
 async fn list<T: Resource>(call: Call) -> Result<Json<PageOf<T>>, Failure> {
+    page_of(&call).await.map(Json)
+}
+
+/// The page of a list that the client asks for.
+pub(crate) async fn page_of<T: Resource>(call: &Call) -> Result<PageOf<T>, Failure> {
     let query = &call.request.query;
     let page_size = query
         .get("page_size")
         .and_then(|size| size.trim().parse().ok());
     let selection = Selection {
-        filters: Filters::read(query, T::filters)?,
+        filters: Filters::read(&call.request, T::filters)?,
         order: order(query),
         page: page(query)?,
         page_size: match page_size {
@@ -123,10 +128,10 @@ async fn list<T: Resource>(call: Call) -> Result<Json<PageOf<T>>, Failure> {
     let list = archive.list(&call.actor, selection).await?;
     let has = |page: u64| (1..=list.last_page).contains(&page);
     let link = |page: u64| match has(page) {
-        true => link(&call, page).map(Some),
+        true => link(call, page).map(Some),
         false => Ok(None),
     };
-    Ok(Json(PageOf {
+    Ok(PageOf {
         count: list.count,
         next: link(list.page + 1)?,
         previous: link(list.page - 1)?,
@@ -135,9 +140,9 @@ async fn list<T: Resource>(call: Call) -> Result<Json<PageOf<T>>, Failure> {
         results: list
             .objects
             .into_iter()
-            .map(|found| Shown::new(found, &call))
+            .map(|found| Shown::new(found, call))
             .collect::<Result<_, _>>()?,
-    }))
+    })
 }
 
 async fn retrieve<T: Resource>(call: Call) -> Result<Json<Shown<T>>, Failure> {
@@ -269,7 +274,7 @@ pub(crate) fn common_parameters<T: Resource>(target: Target) -> Vec<Parameter> {
     parameters
 }
 
-fn list_parameters<T: Resource>() -> Vec<Parameter> {
+pub(crate) fn list_parameters<T: Resource>() -> Vec<Parameter> {
     let mut parameters = vec![
         Parameter::text("page", "A number from 1, or `last`"),
         Parameter::number("page_size", "Objects on one page, 25 without it"),
@@ -298,7 +303,7 @@ pub(crate) fn is_wanted(query: &Query, field: &str) -> bool {
 /// A page of a list.
 #[derive(Serialize)]
 #[serde(bound = "")]
-struct PageOf<T> {
+pub(crate) struct PageOf<T> {
     count: u64,
     next: Option<String>,
     previous: Option<String>,

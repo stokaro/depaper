@@ -4,6 +4,7 @@
 //! with `sea_query`. This crate renders them for the connected system.
 //! `docs/decisions/database.md` has the reasons and the rules.
 
+mod calendar;
 mod connection;
 mod error;
 mod file_identity;
@@ -17,6 +18,7 @@ mod settings;
 mod setup_lock;
 mod snapshot;
 
+pub use calendar::DatePart;
 pub use connection::{Connection, Database, Record, System, Transaction, settle_encryption};
 pub use error::Error;
 pub use folding::{folded, sort_key};

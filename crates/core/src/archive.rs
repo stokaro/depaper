@@ -1,15 +1,28 @@
+use std::panic::resume_unwind;
+use std::sync::Arc;
+use std::time::Duration;
+
 use depaper_database::{Connection, Database};
 use ring::hmac;
+use tokio::sync::Semaphore;
+use tokio::time::timeout;
 
 use crate::object::Change;
 use crate::password::Passwords;
 use crate::{Actor, Error};
+
+/// How long the database may work on one statement of a list.
+const LONGEST_READ: Duration = Duration::from_secs(30);
+
+/// How long a slow read waits for its place.
+const LONGEST_WAIT: Duration = Duration::from_secs(5);
 
 /// The archive: everything that a user or the server itself can do with it.
 /// Clones share one state.
 #[derive(Clone, Debug)]
 pub struct Archive {
     database: Database,
+    slow_reads: Arc<Semaphore>,
     passwords: Passwords,
     secret_key: hmac::Key,
     keeps_history: bool,
@@ -17,8 +30,11 @@ pub struct Archive {
 
 impl Archive {
     pub fn new(database: Database) -> Self {
+        // The other connections are for everybody else.
+        let slow_reads = (database.most_connections() / 3).max(1);
         Self {
             database,
+            slow_reads: Arc::new(Semaphore::new(slow_reads as usize)),
             passwords: Passwords::new(),
             secret_key: hmac::Key::new(hmac::HMAC_SHA256, &[]),
             keeps_history: true,
@@ -57,6 +73,44 @@ impl Archive {
         &self.database
     }
 
+    /// Runs work that only reads, and that takes longer in a large archive.
+    ///
+    /// A database goes on with a statement when nobody waits for it anymore,
+    /// and the statement keeps its connection. So the work has a task of its
+    /// own, which always runs to the end, and the database has a limit of time.
+    /// Only a few slow ones run at once, so the others find a connection.
+    pub(crate) async fn read<T, F>(
+        &self,
+        is_slow: bool,
+        work: impl FnOnce(Connection) -> F + Send + 'static,
+    ) -> Result<T, Error>
+    where
+        T: Send + 'static,
+        F: Future<Output = Result<T, Error>> + Send,
+    {
+        let place = match is_slow {
+            true => {
+                let place = Arc::clone(&self.slow_reads).acquire_owned();
+                let place = timeout(LONGEST_WAIT, place).await;
+                Some(place.map_err(|_| Error::Crowded)?)
+            }
+            false => None,
+        };
+        let database = self.database.clone();
+        let task = tokio::spawn(async move {
+            let result = work(database.reader(LONGEST_READ).await?).await;
+            drop(place);
+            result
+        });
+        let result = task.await;
+        match result.unwrap_or_else(|error| resume_unwind(error.into_panic())) {
+            Err(Error::Database(error)) if error.is_out_of_time() => {
+                Err(Error::TooSlow(LONGEST_READ))
+            }
+            result => result,
+        }
+    }
+
     pub(crate) fn change<'a>(
         &self,
         connection: &'a mut Connection,
@@ -75,5 +129,61 @@ impl Archive {
 
     pub(crate) fn secret_key(&self) -> &hmac::Key {
         &self.secret_key
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use depaper_database::DatabaseSettings;
+    use tokio::sync::Notify;
+    use tokio::task::yield_now;
+
+    use super::*;
+
+    async fn archive(folder: &tempfile::TempDir) -> Archive {
+        let settings = DatabaseSettings::Sqlite {
+            file: folder.path().join("test.sqlite3"),
+            timeout: Duration::from_secs(1),
+        };
+        Archive::new(Database::connect(&settings).await.unwrap())
+    }
+
+    #[tokio::test]
+    async fn slow_reads_leave_connections_for_the_others() {
+        let folder = tempfile::tempdir().unwrap();
+        let archive = archive(&folder).await;
+        let places = archive.slow_reads.available_permits();
+        assert_eq!(places, 3);
+        let end = Arc::new(Notify::new());
+        let slow = || {
+            let (archive, end) = (archive.clone(), Arc::clone(&end));
+            tokio::spawn(async move {
+                let work = |_: Connection| async move {
+                    end.notified().await;
+                    Ok(())
+                };
+                archive.read(true, work).await
+            })
+        };
+        let running: Vec<_> = (0..places).map(|_| slow()).collect();
+        while archive.slow_reads.available_permits() > 0 {
+            yield_now().await;
+        }
+        // The place belongs to the statement and not to the client.
+        for client in &running {
+            client.abort();
+        }
+
+        tokio::time::pause();
+        let result = archive.read(true, async |_| Ok(())).await;
+        assert!(matches!(result, Err(Error::Crowded)), "{result:?}");
+        tokio::time::resume();
+        archive.read(false, async |_| Ok(())).await.unwrap();
+
+        while archive.slow_reads.available_permits() < places {
+            end.notify_waiters();
+            yield_now().await;
+        }
+        archive.read(true, async |_| Ok(())).await.unwrap();
     }
 }

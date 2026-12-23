@@ -124,7 +124,7 @@ fn name_of(part: &str) -> &str {
 }
 
 /// Parameters that these tests cannot show, and why. A `*` is any path.
-const EXEMPT: [(&str, &str, &str); 19] = [
+const EXEMPT: [(&str, &str, &str); 20] = [
     ("/api/correspondents/", "name", NOT_A_FILTER),
     ("/api/document_types/", "name", NOT_A_FILTER),
     ("/api/storage_paths/", "name", NOT_A_FILTER),
@@ -153,7 +153,12 @@ const EXEMPT: [(&str, &str, &str); 19] = [
     (
         "/api/documents/{document.contract}/",
         "version",
-        "the document has one version, and the case also asks for a wrong one",
+        ONE_VERSION,
+    ),
+    (
+        "/api/documents/{document.contract}/download/",
+        "version",
+        ONE_VERSION,
     ),
     (
         "/api/tasks/summary/",
@@ -165,6 +170,7 @@ const NOT_A_FILTER: &str = "the reference has no such filter and ignores the par
 const NOT_AN_ORDER: &str = "the reference ignores an order that it does not know";
 const NO_PAGES: &str = "the list has no pages";
 const NO_MAIL: &str = "the reference has no mail server, so the list is empty";
+const ONE_VERSION: &str = "the document has one version, and the case also asks for a wrong one";
 const ONE_FIELD_MORE: &str = "the answer has a field that it does not have without the parameter";
 
 fn is_exempt((path, name): &Parameter) -> bool {

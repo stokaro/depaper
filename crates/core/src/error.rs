@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::time::Duration;
 
 /// Why the archive did not do what an actor asked for.
 #[derive(Debug, thiserror::Error)]
@@ -17,6 +18,13 @@ pub enum Error {
 
     #[error("too many sign-ins wait for the check of their password")]
     Busy,
+
+    /// Other slow reads have all places.
+    #[error("too many slow requests run at the same time")]
+    Crowded,
+
+    #[error("the database needed more than {0:?} for one part of a request")]
+    TooSlow(Duration),
 
     #[error(transparent)]
     Database(#[from] depaper_database::Error),

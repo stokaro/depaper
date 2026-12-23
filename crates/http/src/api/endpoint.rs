@@ -110,6 +110,7 @@ fn action(method: &Method) -> Option<Action> {
 /// The success of a request, with its description for the schema.
 pub trait Answer: Send {
     const STATUS: StatusCode;
+    const MEDIA_TYPE: &'static str = values::JSON;
 
     /// The schema of the content, or nothing for an answer without content.
     fn schema(schemas: &mut SchemaGenerator) -> Option<Value>;
@@ -197,6 +198,7 @@ pub(super) struct OperationDescription {
     /// The name and the fields of the content that the client sends.
     pub input: Option<(String, Vec<Description>)>,
     pub status: StatusCode,
+    pub media_type: &'static str,
     pub schema: fn(&mut SchemaGenerator) -> Option<Value>,
 }
 
@@ -369,6 +371,7 @@ impl<C: Caller> Endpoint<C> {
                 parameters: Vec::new(),
                 input,
                 status: A::STATUS,
+                media_type: A::MEDIA_TYPE,
                 schema: A::schema,
             },
         });

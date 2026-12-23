@@ -156,6 +156,7 @@ async fn run(command: &Command, settings: &Settings) -> anyhow::Result<()> {
             }
             let media = settings.directories.media.clone();
             let media = spawn_blocking(move || MediaStore::open(&media)).await??;
+            let of_requests = media.clone();
             spawn_blocking(move || remove_unfinished_files(&media));
             let folder = processing::limits(settings).folder;
             spawn_blocking(move || remove_unfinished_work(&folder));
@@ -169,7 +170,7 @@ async fn run(command: &Command, settings: &Settings) -> anyhow::Result<()> {
             let cleaning = tokio::spawn(sessions::clean_up(archive.clone(), schedule, zone));
             let mut settings = depaper_http::Settings::new(settings)?;
             settings.web = web;
-            depaper_http::serve(listener, archive, settings, stop).await?;
+            depaper_http::serve(listener, archive, of_requests, settings, stop).await?;
             cleaning.abort();
         }
         Command::ManageSuperuser => {

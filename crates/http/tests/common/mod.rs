@@ -9,7 +9,9 @@ mod core;
 mod schema;
 pub mod worlds;
 
+use std::fs;
 use std::net::{IpAddr, SocketAddr};
+use std::path::Path;
 
 use axum::Router;
 use axum::body::Body;
@@ -19,6 +21,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use depaper_core::{Action, Kind, Right, UserInput};
 use depaper_http::Settings;
+use depaper_storage::MediaStore;
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -35,6 +38,14 @@ pub struct Server {
     secret_key: String,
     router: Router,
     schema: Value,
+    /// The parent of the media folder.
+    pub folder: tempfile::TempDir,
+}
+
+fn media(folder: &Path) -> MediaStore {
+    let media = folder.join("media");
+    fs::create_dir_all(&media).unwrap();
+    MediaStore::open(&media).unwrap()
 }
 
 /// The settings of a server with these variables.
@@ -63,9 +74,10 @@ impl Server {
         let secret_key = random_password();
         let mut test = Test::new(database).await;
         test.archive = test.archive.with_secret_key(&secret_key);
+        let folder = tempfile::tempdir().unwrap();
         let mut settings = settings(&secret_key, variables);
         change(&mut settings);
-        let router = depaper_http::router(test.archive.clone(), settings);
+        let router = depaper_http::router(test.archive.clone(), media(folder.path()), settings);
         let request = Request::get("/api/schema/?format=json").header("host", "localhost");
         let request = request.body(Body::empty()).unwrap();
         let answer = router.clone().oneshot(request).await.unwrap();
@@ -75,6 +87,7 @@ impl Server {
             secret_key,
             router,
             schema: serde_json::from_slice(&schema).unwrap(),
+            folder,
         }
     }
 
@@ -86,7 +99,8 @@ impl Server {
     /// The same database behind a server with other settings.
     pub fn restart(&mut self, variables: &[(&str, &str)]) {
         let settings = settings(&self.secret_key, variables);
-        self.router = depaper_http::router(self.test.archive.clone(), settings);
+        let media = media(self.folder.path());
+        self.router = depaper_http::router(self.test.archive.clone(), media, settings);
     }
 
     /// A user with these permissions.
@@ -128,6 +142,13 @@ impl Server {
         };
         self.test.change::<depaper_core::User>(user.id, input).await;
         user
+    }
+
+    /// An answer whose content is not read yet.
+    pub async fn raw(&self, mut request: Request<Body>) -> axum::response::Response {
+        let address = SocketAddr::from(([127, 0, 0, 1], 40_000));
+        request.extensions_mut().insert(ConnectInfo(address));
+        self.router.clone().oneshot(request).await.unwrap()
     }
 
     pub fn request(&self, method: &str, path: &str) -> Call<'_> {
@@ -244,12 +265,13 @@ impl Call<'_> {
         let answer = self.server.router.clone().oneshot(request).await.unwrap();
         let (status, headers) = (answer.status(), answer.headers().clone());
         let body = answer.into_body().collect().await.unwrap().to_bytes();
-        let text = String::from_utf8(body.to_vec()).unwrap();
+        let text = String::from_utf8_lossy(&body).into_owned();
         let answer = Answer {
             status,
             headers,
             json: serde_json::from_str(&text).unwrap_or_default(),
             text,
+            content: body.into(),
         };
         if method != Method::OPTIONS && method != Method::HEAD {
             schema::compare(&self.server.schema, &method, &path, is_partial, &answer);
@@ -264,6 +286,7 @@ pub struct Answer {
     pub headers: HeaderMap,
     pub json: Value,
     pub text: String,
+    pub content: Vec<u8>,
 }
 
 impl Answer {

@@ -5,6 +5,7 @@ use schemars::SchemaGenerator;
 use schemars::generate::SchemaSettings;
 use serde_json::{Map, Value, json};
 
+use super::accept::ANY;
 use super::endpoint::{EndpointDescription, OperationDescription};
 use super::fields::{Description, Kind};
 use super::filters::Parameter;
@@ -90,7 +91,7 @@ fn describe(
     }));
     let mut answer = json!({ "description": "Success" });
     if let Some(schema) = (operation.schema)(schemas) {
-        answer["content"] = json!({ values::JSON: { "schema": schema } });
+        answer["content"] = json!({ operation.media_type: { "schema": schema } });
     }
     let problem = json!({
         "description": "The request has no success",
@@ -108,6 +109,12 @@ fn describe(
         },
         "responses": { operation.status.as_str(): answer, "4XX": problem, "5XX": problem },
     });
+    if operation.media_type == ANY {
+        let part = json!({ "description": "A part of the file", "content": answer["content"] });
+        let current = json!({ "description": "The copy of the client is still current" });
+        json["responses"]["206"] = part;
+        json["responses"]["304"] = current;
+    }
     if let Some((name, fields)) = &operation.input {
         let is_partial = operation.method == axum::http::Method::PATCH;
         let name = match is_partial {

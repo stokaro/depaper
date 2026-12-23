@@ -133,6 +133,9 @@ pub struct Field<'f, 'a> {
 
 type Read<T> = Result<T, Value>;
 
+pub(super) const NO_TIME: &str = "This is not a time, for example 2026-12-31T23:59:59+01:00.";
+pub(super) const NO_DATE: &str = "This is not a date, for example 2026-12-31.";
+
 fn problem<T>(text: impl Into<String>) -> Read<T> {
     Err(json!([text.into()]))
 }
@@ -299,19 +302,9 @@ impl Field<'_, '_> {
     pub fn time(self) -> Option<i64> {
         let zone = self.fields.zone;
         self.read(Kind::Time, |value| {
-            let time = value.as_str().and_then(|text| {
-                let local = || {
-                    text.parse::<DateTime>()
-                        .ok()?
-                        .to_zoned_datetime(zone.clone())
-                        .ok()
-                };
-                let time = text.parse::<Timestamp>().ok();
-                time.or_else(|| Some(local()?.timestamp()))
-            });
-            match time {
-                Some(time) => Ok(time.as_microsecond()),
-                None => problem("This is not a time, for example 2026-12-31T23:59:59+01:00."),
+            match value.as_str().and_then(|text| time(text, zone)) {
+                Some(time) => Ok(time),
+                None => problem(NO_TIME),
             }
         })
     }
@@ -339,7 +332,7 @@ impl Field<'_, '_> {
             });
             match date.filter(|date| date.year() > 0) {
                 Some(date) => Ok(date),
-                None => problem("This is not a date, for example 2026-12-31."),
+                None => problem(NO_DATE),
             }
         })
     }
@@ -456,6 +449,17 @@ impl Field<'_, '_> {
     }
 }
 
+/// A point in time, in microseconds since 1970. Without an offset, it is in the
+/// time zone.
+pub(super) fn time(text: &str, zone: &TimeZone) -> Option<i64> {
+    if let Ok(time) = text.parse::<Timestamp>() {
+        return Some(time.as_microsecond());
+    }
+    let local = text.parse::<DateTime>().ok()?;
+    let time = local.to_zoned_datetime(zone.clone()).ok()?;
+    Some(time.timestamp().as_microsecond())
+}
+
 fn text(value: &Value) -> Read<String> {
     let text = match value {
         Value::String(text) => text.clone(),
@@ -491,18 +495,21 @@ fn integer(value: &Value) -> Option<i64> {
     }
 }
 
+fn as_object(value: &Value, is_form: bool) -> Option<Map<String, Value>> {
+    match value {
+        Value::Object(object) => Some(object.clone()),
+        Value::String(text) if is_form => serde_json::from_str(text).ok(),
+        _ => None,
+    }
+}
+
 fn object<T>(
     value: &Value,
     is_form: bool,
     zone: &TimeZone,
     read: impl FnOnce(&mut Fields<'_>) -> T,
 ) -> Read<T> {
-    let object = match value {
-        Value::Object(object) => Some(object.clone()),
-        Value::String(text) if is_form => serde_json::from_str(text).ok(),
-        _ => None,
-    };
-    let Some(object) = object else {
+    let Some(object) = as_object(value, is_form) else {
         return Err(json!({ "non_field_errors": ["This must be an object."] }));
     };
     let values = Values::from(object);

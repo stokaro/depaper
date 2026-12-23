@@ -9,20 +9,65 @@ Many parts of the server read or change documents: the API, the import, workflow
 | Documents of a list, the newest first, with pages | `Archive::list::<Document>` |
 | One document | `Archive::get_details::<Document>` |
 | Only the IDs or a condition in a query of your own | `reader.visible(Kind::Document)` |
+| Documents that a client names for one operation, or what they have in common | `DocumentSelection`, `Archive::count_selection` |
 | The document that a file belongs to | `Archive::document_of_file` |
-| The name of a download | `Document::file_name` |
-
-Documents have no filters and no other order before #33. Until then, `/api/documents/` ignores the parameters of a filter and `ordering`, and returns all documents that the user can see. A script that changes "all matches" would change all of them, so do not let one run against this state.
+| The files of a document on the disk, for a client | `Archive::stored_version` |
 
 `DocumentDetails` says how much to read. The text of a document is large, so a reader names the part that it needs, and the default is no text. The same type has the version whose text and pages the caller wants.
 
 A document names other objects. What the reader learns about them follows #32:
 
 - The IDs of a hidden tag, correspondent, type or storage path are there. The names are not. So `correspondent_name` is empty for a hidden correspondent, also in a file name.
+- The path in the media folder can have the names of labels and of the owner in it. So a reader who cannot see one of these names never gets the path, see [Files](#files).
 - Notes need the permission to view notes. The name of an author needs the permission to view users, or it is the reader.
 - A copy of the same file is in `duplicates` only if the reader can see it. The API shows copies only in the answer to `GET` of one document.
 
 A count of documents, such as `document_count` of a tag, uses `reader.visible(Kind::Document)`. It never counts documents that the reader cannot see, or that are in the trash. A document with several versions counts once.
+
+### Filters
+
+`document/filter.rs` has the filters and says what they do. `crates/http/src/resources/documents/filters.rs` gives them the names of the contract. A filter follows three rules:
+
+- The name of a hidden object is no value. `with_name_of` finds nothing with it, and an order puts the document behind the ones with a value. The IDs are not secret, because the document shows them.
+- A document without a value comes last, in both directions. The databases have different defaults.
+- Days are the days of the time zone in the settings, also on the days when the clock changes.
+
+`custom_fields__icontains` looks for a part of a decimal number in the text that the database makes from it. The systems write very small and very large numbers in different ways, so the result depends on the system: 0.0000001 is `1e-07` with PostgreSQL, `0.0000001` with MariaDB, and `1.0e-07` with SQLite. This is a known difference, and other numbers have the same text everywhere.
+
+The list ignores an unknown filter and an unknown order, because old clients send some that nobody knows anymore. It refuses a value that it cannot read, with the name of the filter. A text can have 1000 characters, and `search` 20 words. Spaces around a text do not count. The list also refuses a filter of the contract that Depaper does not have yet, because all documents would look like a result. These are `text`, `title_search`, `query` and `more_like_id` (#49), and `custom_field_query` and `ordering=custom_field_<id>` (#190).
+
+A filter that waits for something, such as the search index, is a `Filter::reading`. It gets the reader and the connection, and returns a condition, for example the IDs that the index found. So it works together with all other filters, the orders, the pages, `all` and the counts, and it cannot show a hidden document. The function `list` in `resources/documents/selection.rs` makes the answer of the list. Fields that only a search has belong there.
+
+With 100,000 documents, 5,000 tags and 400,000 tags on documents, most filters answer in less than 0.4 seconds on the three systems, and all in about one second at most. Only the filters that look into the texts take longer, see [database-tables.md](database-tables.md): 0.4 to 1 second with SQLite and PostgreSQL, and 1 to 4 seconds with MariaDB. A search with 20 words is in these numbers too, because it reads each text once. A machine with other work can need several times as long. We found no filter that a new index makes faster.
+
+### Slow requests
+
+A database goes on with a statement when the client is gone, and the statement keeps its connection. Without limits, a few slow searches would take all connections, and nobody else could work. So each list and each count of a selection runs in `Archive::read`:
+
+- The database itself ends a statement after 30 seconds. The answer is 503 then.
+- Requests with a slow filter use at most a third of the connections. One more waits up to 5 seconds, and then it gets 503 with `Retry-After`. A request keeps its place until its last statement has ended, also when the client is gone.
+
+`Filter::slow` marks a slow filter. Use it for each filter that reads the texts, or that needs more than a second in a large archive. More than ten filters together count as slow too, and so does a page of more than 1000 documents. Code that reads many rows for a client uses `Archive::read`, and not a connection of its own.
+
+### A selection
+
+`DocumentSelection` has the documents for one operation: a list of IDs, or everything that passes some filters. Use it for each operation on several documents. It never contains a document in the trash.
+
+- In a list of IDs, an unknown document is a wrong value, and a hidden one is `Forbidden`. Nothing happens then.
+- With filters, the operation can change many documents. So `read_strictly` in `crates/http/src/api/filters.rs` refuses everything that the list ignores: an unknown filter, an empty value, a part of a list that is not a number. A spelling mistake would select documents that the user does not mean.
+
+### Files
+
+`Archive::stored_version` checks the rights and says which file a client gets: the newest version, the one that the client names, or the version whose ID is in the path. The files of an entry in the trash are there for everybody who sees the entry, which is its owner and not a user with a grant.
+
+Everything that sends a stored file makes its answer with `StoredFile` in `crates/http/src/api/file.rs`. Do not write these headers a second time:
+
+- The content comes from a stranger. All types except PDF get a policy that puts the file into a sandbox, so a stored page or SVG picture runs no script and belongs to no origin. A stored script or style sheet is sent as plain text, because a page of the interface could load it. Browsers show PDF files in a protected viewer, which does not work in a sandbox.
+- The name has two forms, `filename` in ASCII and `filename*` with the exact name. The name of a hidden correspondent is not in it. With `follow_formatting`, the name is the path in the media folder. A document with a label or an owner whose name the reader cannot see keeps the usual name, see `StoredVersion::has_hidden_name`. An older path can still have the name of a label that the document had before, until #140 moves the files.
+- The server opens the file once and takes the size, the time and the content from it. If a new file takes its place, the client still gets the old one completely. If the file gets shorter, the connection breaks. The server keeps 128 KiB of a file in the memory for each request.
+- A client can ask for one part of a file with `Range`. The reference always sends the whole file.
+- `ETag` has the checksum of the database, the size and the time of the open file, and the name for the client. So a thumbnail gets a new tag when it is made again, and a preview when the title changes. The preview and the thumbnail send `Cache-Control: no-cache`: the browser keeps the file and asks each time. A download has no tag.
+- A missing file is 404, and a name that leads out of its folder is 500. Only the log has the name of the file, together with the ID of the document.
 
 ## Change
 

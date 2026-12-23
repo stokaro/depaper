@@ -100,6 +100,19 @@ impl Error {
         matches!(self, Self::Query(sqlx::Error::Database(error)) if error.is_unique_violation())
     }
 
+    /// Whether the database ended a statement because of the limit of
+    /// `Database::reader`.
+    pub fn is_out_of_time(&self) -> bool {
+        let Self::Query(sqlx::Error::Database(error)) = self else {
+            return false;
+        };
+        if let Some(error) = error.try_downcast_ref::<MySqlDatabaseError>() {
+            return error.number() == 1969;
+        }
+        // PostgreSQL has a text as its code, and SQLite a number.
+        matches!(error.code().as_deref(), Some("57014" | "9"))
+    }
+
     /// Whether another transaction at the same time is the likely reason: the
     /// database ended a deadlock, a row changed while a statement read it, or a
     /// row that this one refers to is gone. Then the same transaction can
