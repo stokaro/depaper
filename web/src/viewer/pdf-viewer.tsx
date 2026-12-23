@@ -18,7 +18,7 @@ import { usePreference } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { FileFailure, Locked, Waiting } from './file-message.tsx';
 import { PasswordForm } from './password-form.tsx';
-import { keepPassword, passwordOf } from './passwords.ts';
+import { keepPassword, passwordOf, useKeptPassword } from './passwords.ts';
 import { openPdf, type PdfPages, type PdfState, type Zoom } from './pdf-pages.ts';
 import styles from './viewer.module.css';
 import { nextZoom, zoomSteps } from './zoom.ts';
@@ -73,7 +73,10 @@ export default function PdfViewer({ id, content, words, isSmall }: Props) {
       onShown: () => setShown(true),
       onQuestion: (answer, isWrong) => {
         keepPassword(id, undefined);
+        let isAnswered = false;
         const next = (password: string) => {
+          if (isAnswered) return;
+          isAnswered = true;
           given = password;
           answer(password);
         };
@@ -92,9 +95,29 @@ export default function PdfViewer({ id, content, words, isSmall }: Props) {
     return () => opened.close();
   }, [opening]);
 
+  // The user has just typed the password for the printer.
+  const kept = useKeptPassword(id);
+  const wasAskedHere = useRef(false);
+  const answerHere = (password: string) => {
+    wasAskedHere.current = true;
+    question?.answer(password);
+  };
+  const takeOver = useEffectEvent((password: string) => {
+    wasAskedHere.current = false;
+    question?.answer(password);
+  });
+  useEffect(() => {
+    if (kept !== undefined) takeOver(kept);
+  }, [kept]);
+
   // The form for the password is gone, and the keyboard goes on with the pages.
   const isAsked = !!question;
-  useEffect(() => (isAsked ? () => container.current?.focus() : undefined), [isAsked]);
+  useEffect(() => {
+    if (!isAsked) return;
+    return () => {
+      if (wasAskedHere.current) container.current?.focus();
+    };
+  }, [isAsked]);
 
   // The filter of the list has changed while the file is open.
   const search = useEffectEvent((_words: string) => {
@@ -215,7 +238,7 @@ export default function PdfViewer({ id, content, words, isSmall }: Props) {
         {isEmpty && failure}
         {question && !error && (
           <div className={styles.message}>
-            {isSmall ? <Locked /> : <PasswordForm question={question} onAnswer={question.answer} />}
+            {isSmall ? <Locked /> : <PasswordForm question={question} onAnswer={answerHere} />}
           </div>
         )}
         {!isShown && !error && !question && <Waiting id={id} />}

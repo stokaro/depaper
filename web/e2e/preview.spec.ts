@@ -327,15 +327,30 @@ test.describe('a protected file', () => {
   });
 });
 
+test('a password for the printer opens the preview too', async ({ page }) => {
+  await catchPrint(page);
+  const phrase = randomBytes(6).toString('hex');
+  await serve(page, createPdf('Payslip', 'Depaper', 2, { phrase }));
+  await page.goto(`documents/${ownDocument(4)}/preview`);
+  await expect(preview(page).getByLabel('Password of the file')).toBeVisible();
+  const print = page.getByRole('button', { name: 'Print' });
+  await print.click();
+  const field = page.getByRole('dialog', { name: 'Print' }).getByLabel('Password of the file');
+  await field.fill(phrase);
+  await field.press('Enter');
+  await expect.poll(() => printed(page)).toBe(2);
+  await expect(sheet(page, 1).getByText('Payslip')).toBeVisible();
+  await expect(preview(page).getByLabel('Password of the file')).toHaveCount(0);
+  await expect(print).toBeFocused();
+});
+
 /** The dialog of a browser would stop the test. The page then counts the sheets of paper. */
 const catchPrint = (page: Page) =>
   page.addInitScript(() => {
     const counter = window as typeof window & { sheets: number };
     counter.sheets = 0;
     window.print = () => {
-      counter.sheets += document.querySelectorAll(
-        'body > div:last-child img, body > div:last-child pre',
-      ).length;
+      counter.sheets += document.querySelectorAll('body > [class*="_area_"] :is(img, pre)').length;
     };
   });
 const printed = (page: Page) => page.evaluate(() => (window as typeof window & { sheets: number }).sheets);
@@ -349,9 +364,11 @@ test.describe('printing', () => {
     await expect.poll(() => printed(page)).toBe(20);
     await expect(page.getByRole('button', { name: 'Print' })).toBeEnabled();
 
+    // The window is the paper, so this is A4.
+    await page.setViewportSize({ width: 794, height: 1124 });
     await page.emulateMedia({ media: 'print' });
     await expect(page.getByRole('heading', { level: 1 })).toBeHidden();
-    const pictures = page.locator('body > div:last-child img');
+    const pictures = page.locator('body > [class*="_area_"] img');
     await expect(pictures).toHaveCount(20);
     const [first, last] = [await pictures.first().boundingBox(), await pictures.last().boundingBox()];
     expect((first?.height ?? 0) / (first?.width ?? 1)).toBeCloseTo(842 / 595, 1);
@@ -368,6 +385,41 @@ test.describe('printing', () => {
     await page.keyboard.press('Shift');
     await expect(pictures).toHaveCount(0);
   });
+
+  for (const [name, size, paper] of [
+    ['an A4 page', [595, 842], [816, 1056]],
+    ['an A4 page on its side', [842, 595], [1056, 816]],
+    ['a long receipt', [226, 990], [816, 1056]],
+  ] as const) {
+    test(`shows the whole height of ${name} on Letter paper`, async ({ page }) => {
+      await catchPrint(page);
+      const file = Buffer.from(createPdf('Receipt', 'Depaper', 2)).toString('latin1');
+      // The same number of characters, because the table of the file counts them.
+      const box = `[0 0 ${size.join(' ')}]`;
+      await serve(page, Buffer.from(file.replaceAll('[0 0 595 842]', box), 'latin1'));
+      await page.goto(`documents/${ownDocument(5)}/preview`);
+      await page.getByRole('button', { name: 'Print' }).click();
+      await expect.poll(() => printed(page)).toBe(2);
+      // A sheet is as large as the window, because the page is as large as the paper then.
+      await page.setViewportSize({ width: paper[0], height: paper[1] });
+      await page.emulateMedia({ media: 'print' });
+      const pictures = page.locator('body > [class*="_area_"] img');
+      for (const [index, picture] of (await pictures.all()).entries()) {
+        const { bottom, right, fit } = await picture.evaluate((one) => {
+          const place = one.getBoundingClientRect();
+          const sheet = one.parentElement?.getBoundingClientRect() ?? place;
+          return {
+            bottom: sheet.bottom - place.bottom,
+            right: sheet.right - place.right,
+            fit: getComputedStyle(one).objectFit,
+          };
+        });
+        expect(bottom, `sheet ${index + 1}`).toBeGreaterThanOrEqual(-0.5);
+        expect(right, `sheet ${index + 1}`).toBeGreaterThanOrEqual(-0.5);
+        expect(fit).toBe('contain');
+      }
+    });
+  }
 
   test.describe('in dark mode', () => {
     // In WebKit, each screenshot of Playwright adds an empty style, and the policy refuses it.
