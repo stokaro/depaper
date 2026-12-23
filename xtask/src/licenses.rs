@@ -37,18 +37,30 @@ pub fn write(root: &Path, file: &Path) -> Result<()> {
     }
     let metadata: Value = serde_json::from_slice(&output.stdout)?;
     let packages = packages(&metadata)?;
+    let own: Vec<_> = packages.iter().map(Package::texts).collect::<Result<_>>()?;
+    // Some projects write their name into the last lines of this license.
+    let is_apache = |text: &&String| {
+        text.trim_start().starts_with("Apache License")
+            && text.contains("[name of copyright owner]")
+    };
+    let apache = own.iter().flatten().find(is_apache);
 
     let mut list = String::new();
-    let mut texts: BTreeMap<String, BTreeSet<&str>> = BTreeMap::new();
-    for package in &packages {
+    let mut texts: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for (package, found) in packages.iter().zip(&own) {
         let Package { title, license, .. } = package;
         writeln!(list, "{title}, {license}")?;
-        let mut found = package.texts()?;
+        let mut found: Vec<_> = found.iter().collect();
         // Some packages leave the text to another one of the same project.
-        for other in &packages {
+        for (other, texts) in packages.iter().zip(&own) {
             if found.is_empty() && other.repository == package.repository {
-                found = other.texts()?;
+                found.extend(texts);
             }
+        }
+        // A project without any text. This license is the same for all, and it
+        // is enough if there is a choice.
+        if license.contains("Apache-2.0") && !license.contains("AND") && found.is_empty() {
+            found.extend(apache);
         }
         if found.is_empty() {
             return Err(format!("{title} has no license text, and its project neither").into());
