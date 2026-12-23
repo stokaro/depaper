@@ -138,7 +138,7 @@ pub(crate) static SETTINGS: &[Setting] = &[
     used("PAPERLESS_MEDIA_ROOT"),
     planned("PAPERLESS_CONSUMPTION_DIR", 106),
     used("PAPERLESS_SCRATCH_DIR"),
-    planned("PAPERLESS_STATICDIR", 52),
+    not_needed("PAPERLESS_STATICDIR"),
     planned("PAPERLESS_MODEL_FILE", 104),
     planned("PAPERLESS_EMPTY_TRASH_DIR", 141),
     planned("PAPERLESS_TRASH_DIR", 141),

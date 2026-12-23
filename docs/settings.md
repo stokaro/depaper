@@ -182,6 +182,6 @@ paperless-ngx has this rule only in its container and only for the environment. 
 | --- | --- |
 | `Depaper does not know these settings` | There is no such setting. Look for a spelling mistake. |
 | `this version of Depaper does not use these settings yet` | The names and the values are correct, but the function does not exist yet. Do not rely on it. |
-| `Depaper does not need these settings` | They belong to a part that Depaper does not have, such as the message broker. You can remove them. |
+| `Depaper does not need these settings` | They belong to a part that Depaper does not have, such as the message broker or the folder for the files of the old web interface. You can remove them. |
 
 `PAPERLESS_DEBUG=true` makes the log more detailed. Answers of the server never show internals, with or without it.

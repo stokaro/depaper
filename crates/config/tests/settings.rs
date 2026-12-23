@@ -188,6 +188,22 @@ fn two_settings_end_in_file_and_name_no_secret_file() {
     assert!(planned.ends_with(": PAPERLESS_MODEL_FILE"), "{planned}");
 }
 
+/// The program brings its web interface. The folder belongs to the old
+/// installation, and nothing reads or changes it.
+#[test]
+fn the_folder_for_the_files_of_the_old_interface_is_not_needed() {
+    let loaded = load_text(&[("PAPERLESS_STATICDIR", "/does/not/exist")]);
+    loaded.settings.unwrap();
+    assert_eq!(loaded.warnings, [""; 0]);
+    let [note] = &loaded.notes[..] else {
+        panic!("{:?}", loaded.notes)
+    };
+    assert!(
+        note.starts_with("Depaper does not need") && note.ends_with(": PAPERLESS_STATICDIR"),
+        "{note}"
+    );
+}
+
 #[test]
 fn values_that_are_not_text_are_refused() {
     let bytes = || OsString::from_vec(vec![b'a', 0xff]);
