@@ -1,0 +1,50 @@
+.control {
+  display: inline-grid;
+  place-items: center;
+  width: var(--control);
+  height: var(--control);
+  border-radius: var(--radius-control);
+  color: var(--ink);
+}
+
+.control:hover {
+  background: var(--well);
+}
+
+.window {
+  width: min(27rem, 90vw);
+  height: min(38rem, 90dvh);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  box-shadow: 0 6px 20px var(--shadow);
+  overflow: hidden;
+}
+
+/* It has only a message. */
+.short {
+  height: auto;
+}
+
+.window[data-entering] {
+  animation: appear var(--quick) ease-out;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.title {
+  padding: var(--space-2) var(--space-3);
+  border-block-end: 1px solid var(--line);
+  font-size: var(--text-table);
+  font-weight: var(--weight-strong);
+}

@@ -1,7 +1,78 @@
 .form {
   display: grid;
   gap: var(--space-4);
+  align-content: start;
+  min-height: 100%;
   padding: var(--space-3);
+}
+
+/* The text of the document fills the column. */
+.form:has(> .fill) {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+/* Two buttons at most stand beside a field, at the height of its input. */
+.line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--space-1);
+}
+
+.fill {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.line > :first-child {
+  grid-column: 1;
+}
+
+.controls {
+  display: flex;
+  align-items: start;
+  /* The label stands above the input. */
+  padding-block-start: calc(var(--text-small) * 1.4 + var(--space-1));
+}
+
+.controls:empty {
+  display: none;
+}
+
+/* Without a control, the field takes the gap before it too. */
+.line:not(:has(> .controls:not(:empty))) {
+  column-gap: 0;
+}
+
+.help {
+  grid-column: 1 / -1;
+  margin-block-start: var(--space-1);
+}
+
+/* A name can be as long as the server allows. */
+.help button {
+  max-width: 100%;
+  height: auto;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.conflict {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: var(--space-2);
+  align-items: center;
+  min-inline-size: 0;
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-inline-start: 4px solid var(--manila);
+  background: var(--manila-wash);
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+}
+
+.conflict p {
+  flex: 1 1 100%;
 }
 
 .actions {
@@ -11,8 +82,11 @@
   align-items: center;
 }
 
-.failure {
-  padding: var(--space-3);
-  border-inline-start: 4px solid var(--alarm);
-  background: var(--well);
+.saved {
+  color: var(--good);
+}
+
+.create {
+  display: grid;
+  gap: var(--space-3);
 }

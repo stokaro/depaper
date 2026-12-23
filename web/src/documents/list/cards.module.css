@@ -1,0 +1,181 @@
+.grid,
+.stack {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-3) var(--space-3);
+  outline: none;
+}
+
+.grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr));
+}
+
+.stack {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.card {
+  display: grid;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  cursor: default;
+}
+
+.card[data-hovered] {
+  border-color: var(--edge);
+}
+
+.card[data-focus-visible] {
+  outline: var(--focus);
+  outline-offset: 1px;
+}
+
+/* The place where you are has the color of the folder tab. */
+.card[data-selected] {
+  border-color: var(--manila);
+  background: var(--manila-wash);
+  box-shadow: 0 0 0 1px var(--manila);
+}
+
+.small {
+  grid-template-rows: 10rem minmax(0, 1fr) auto;
+}
+
+.small > :last-child {
+  padding: 0 var(--space-1) var(--space-1);
+}
+
+.large {
+  grid-template-columns: 9rem minmax(0, 1fr);
+}
+
+.picture {
+  overflow: hidden;
+  background: var(--well);
+}
+
+.small .picture {
+  border-block-end: 1px solid var(--line);
+}
+
+/* The picture must not make the card higher than its text. */
+.large .picture {
+  position: relative;
+  min-height: 9rem;
+  border-inline-end: 1px solid var(--line);
+}
+
+/* The page has its whole width, because a text without its left side says nothing. */
+.large .picture > * {
+  position: absolute;
+  inset: 0;
+  height: auto;
+}
+
+.body {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+  min-width: 0;
+  padding: var(--space-3);
+}
+
+.heading {
+  display: grid;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+/* A title from right to left has its own direction, but it stays at the side where all others begin. */
+.heading > a {
+  justify-self: start;
+  max-width: 100%;
+}
+
+.small .heading > a {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.correspondent {
+  min-width: 0;
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+.correspondent:empty {
+  display: none;
+}
+
+.text {
+  max-width: 80ch;
+  color: var(--ink-soft);
+  font-size: var(--text-table);
+  overflow-wrap: anywhere;
+}
+
+.text mark {
+  background: var(--manila);
+  color: var(--on-manila);
+}
+
+.source {
+  color: var(--ink);
+  font-weight: var(--weight-strong);
+}
+
+.end {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.relevance {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+.bar {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.bar i {
+  width: 0.75rem;
+  height: 0.375rem;
+  border: 1px solid var(--edge);
+}
+
+.high i,
+.medium i:nth-child(-n + 2),
+.low i:nth-child(1) {
+  background: var(--edge);
+}
+
+@media (width < 48rem) {
+  .grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(10.5rem, 100%), 1fr));
+    gap: var(--space-2);
+  }
+
+  .large {
+    grid-template-columns: 6rem minmax(0, 1fr);
+  }
+
+  .text {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 6;
+  }
+}

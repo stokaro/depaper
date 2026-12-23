@@ -14,7 +14,9 @@ const pages = [
   { name: 'navigation', address: 'attributes/tags', ready: 'main h1' },
   { name: 'parts', address: 'parts', ready: 'table' },
   { name: 'uploads', address: 'dashboard', ready: 'main h1' },
-  { name: 'list', address: 'documents', ready: '[aria-rowindex="3"]' },
+  { name: 'list', address: 'documents', ready: '[data-document] img' },
+  { name: 'filters', address: 'documents?tags__id__all=3&text=2025', ready: '[data-document]' },
+  { name: 'table', address: 'documents', ready: '[data-document]' },
   { name: 'document', address: 'documents/12/details', ready: 'form' },
   { name: 'preview', address: 'documents/12/preview', ready: '.textLayer span' },
 ];
@@ -66,7 +68,16 @@ try {
       if (name === 'document' && !window.isMobile) await page.locator('.textLayer span').first().waitFor();
       if (name === 'navigation') await page.locator('header button').first().click();
       if (name === 'uploads') await upload(page);
+      if (name === 'filters') {
+        await page.locator('main section button[aria-expanded]:not([aria-haspopup])').first().click();
+        await page.locator('[role=dialog] [role=option]').first().waitFor();
+      }
+      if (name === 'table') await page.locator('main [role=radiogroup] [role=radio]').first().click();
       await page.evaluate(() => document.fonts.ready);
+      await page.waitForFunction(() => {
+        const isVisible = (image: Element) => image.getBoundingClientRect().top < innerHeight;
+        return [...document.images].filter(isVisible).every(({ complete }) => complete);
+      });
       await page.evaluate(() => Promise.all(document.getAnimations().map(({ finished }) => finished)));
       await page.screenshot({ path: join(folder, `${name}-${window.name}-${suffix}.png`) });
     }

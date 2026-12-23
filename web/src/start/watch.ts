@@ -26,7 +26,17 @@ export async function checkSession({ queries, myself, language }: App): Promise<
   // Two reasons to look can come at the same time, for example the message of a tab and the focus.
   if (serverState() !== 'signed-out') return;
   signedIn();
-  notify({ kind: 'info', text: language.text(hasLostChange() ? 'signed-in-unsaved' : 'signed-in-again') });
+  if (!hasLostChange()) {
+    notify({ kind: 'info', text: language.text('signed-in-again') });
+    return;
+  }
+  const close = notify({ kind: 'info', text: language.text('signed-in-unsaved') });
+  // It asks for a save, and this would be wrong after one.
+  const stop = queries.getMutationCache().subscribe(({ mutation }) => {
+    if (mutation?.state.status !== 'success') return;
+    close();
+    stop();
+  });
 }
 
 /** Connects the parts that wait for something from outside of the page. */

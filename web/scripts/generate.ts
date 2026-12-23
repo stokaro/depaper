@@ -28,26 +28,43 @@ const read = (name: string) => JSON.parse(readFileSync(join(root, 'api', name), 
 
 // A test of the server writes this file, see crates/http/tests/description.rs.
 const description = read('description.json');
-/** The names of the parameters that the server really has. */
-const listParameters: { in: string; name: string }[] = description.paths['/api/documents/'].get.parameters;
+interface ListParameter {
+  in: string;
+  name: string;
+  description?: string;
+  schema: { type: Exclude<ParameterKind, 'date' | 'date-time' | 'refused'>; format?: 'date' | 'date-time' };
+}
+/** The parameters that the server really has. */
+const listParameters: ListParameter[] = description.paths['/api/documents/'].get.parameters;
 
 const fromDescription = '// Written by `pnpm generate` from the files in api/. Do not edit.\n\n';
 
 const apiTypes = async () => fromDescription + astToString(await openapiTS(description));
 
-/** The server ignores an unknown parameter without a word. With the names, the interface can say so. */
-function filterNames(): string {
-  const names = listParameters
+type ParameterKind = 'boolean' | 'date' | 'date-time' | 'integer' | 'string' | 'refused';
+
+/**
+ * The server ignores an unknown parameter without a word. With the names, the interface can say so. Some
+ * names are only there to be refused, because Depaper does not have the filter yet.
+ */
+function parameterKinds(): string {
+  const kindOf = ({ description = '', schema }: ListParameter): ParameterKind =>
+    description.endsWith('and refuses it.') ? 'refused' : (schema.format ?? schema.type);
+  const kinds = listParameters
     .filter((parameter) => parameter.in === 'query')
-    .map(({ name }) => `  '${name}',\n`);
-  return `${fromDescription}export const documentParameters: readonly string[] = [\n${names.join('')}];\n`;
+    .map((parameter) => `  ${parameter.name}: '${kindOf(parameter)}',\n`);
+  return [
+    `${fromDescription}export type ParameterKind = `,
+    "'boolean' | 'date' | 'date-time' | 'integer' | 'string' | 'refused';\n\n",
+    `export const documentParameters: Readonly<Record<string, ParameterKind>> = {\n${kinds.join('')}};\n`,
+  ].join('');
 }
 
 const check = process.argv.includes('--check');
 let stale = false;
 for (const [path, content] of [
   ['src/api/schema.ts', await apiTypes()],
-  ['src/api/parameters.ts', filterNames()],
+  ['src/api/parameters.ts', parameterKinds()],
   ['src/text/messages.ts', messageTypes()],
 ] as const) {
   if (!check) {

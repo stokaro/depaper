@@ -100,11 +100,14 @@ function compressedFiles(): Plugin {
  * How much a browser may have to load, in KB after compression. A phone with a
  * weak connection loads 200 KB in a second. So the interface starts there in
  * little more than a second, and each further page takes half a second at most.
- * Only the preview may be larger, because PDF.js alone has 270 KB.
+ * Only the preview and printing may be larger, because PDF.js alone has 270 KB.
  *
  * React, React Aria and the router are 180 KB of the start. A page that comes
  * too close to its limit has to load a part of itself later, for example a
  * dialog. Raise a limit only with a reason in this comment.
+ *
+ * The build for the browser tests is not measured. Its start has the test
+ * languages too, 14 KB that no release contains.
  */
 const sizeLimits = { start: 230, page: 100, preview: 320 };
 
@@ -143,9 +146,45 @@ function sizeLimit(): Plugin {
       for (const chunk of chunks.values()) {
         if (!chunk.isDynamicEntry) continue;
         const more = [...needs(chunk.fileName)].filter((name) => !start.has(name));
-        const limit = chunk.name === 'pdf-viewer' ? sizeLimits.preview : sizeLimits.page;
+        const hasPdf = ['pdf-viewer', 'print-pages'].includes(chunk.name);
+        const limit = hasPdf ? sizeLimits.preview : sizeLimits.page;
         report(chunk.name, more, limit);
       }
+    },
+  };
+}
+
+/** The comments in the text catalogs are for translators. A browser does not need them. */
+function textsWithoutComments(): Plugin {
+  return {
+    name: 'depaper-texts',
+    enforce: 'pre',
+    async load(id) {
+      const [file = '', query] = id.split('?');
+      if (!file.endsWith('.ftl') || query !== 'raw') return null;
+      this.addWatchFile(file);
+      const texts = readFileSync(file, 'utf8').replace(/^#.*\n/gm, '');
+      return { code: `export default ${JSON.stringify(texts)}`, map: null };
+    },
+  };
+}
+
+/**
+ * React Aria brings its own texts, for example for screen readers, in 34 languages, and a page loads all of
+ * them. The interface can use only those that it has a catalog for. The others would be 23 KB of the page of
+ * a document, and 5 KB of each start.
+ */
+function libraryTexts(): Plugin {
+  const catalogs = readdirSync(join(import.meta.dirname, 'locales'));
+  const used = new Set(catalogs.map((file) => file.slice(0, 2)));
+  return {
+    name: 'depaper-library-texts',
+    load(id) {
+      const language = /\/react-(?:aria|stately)\/dist\/private\/intl\/\w+\/([a-z]{2})-[A-Z]{2}\.mjs$/.exec(
+        id,
+      )?.[1];
+      // React Aria takes English for a language that it does not have.
+      return !language || used.has(language) ? null : `export { default } from './en-US.mjs';`;
     },
   };
 }
@@ -196,7 +235,9 @@ export default defineConfig(({ mode }) => ({
     pdfFiles(),
     assetLicenses(),
     compressedFiles(),
-    sizeLimit(),
+    mode === 'production' && sizeLimit(),
+    textsWithoutComments(),
+    libraryTexts(),
     testLanguages(mode !== 'production'),
     syntheticApi(),
   ],

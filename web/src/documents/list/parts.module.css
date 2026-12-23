@@ -1,0 +1,213 @@
+.unseen {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.title {
+  color: var(--ink);
+  font-weight: 550;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.title:hover {
+  color: var(--press);
+  text-decoration: underline;
+}
+
+.private {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  color: var(--ink-soft);
+  font-style: italic;
+  white-space: nowrap;
+}
+
+.private svg,
+.facts svg {
+  flex-shrink: 0;
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--ink-soft);
+}
+
+.attribute,
+.date {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  min-width: 0;
+  /* The smallest height that a finger or an unsteady hand can hit. */
+  min-height: 1.5rem;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: start;
+  cursor: pointer;
+}
+
+.attribute:hover,
+.date[data-hovered] {
+  color: var(--press);
+  text-decoration: underline;
+}
+
+.attribute[aria-pressed="true"] {
+  font-weight: var(--weight-strong);
+  text-decoration: underline;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+  min-width: 0;
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 1.5rem;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  cursor: pointer;
+}
+
+.tag:hover {
+  box-shadow: 0 0 0 2px var(--edge);
+}
+
+.tag[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+.more {
+  flex-shrink: 0;
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+  white-space: nowrap;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  align-items: center;
+  min-width: 0;
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.facts > * {
+  max-width: 100%;
+}
+
+/* Looks like the printed label on the paper original. */
+.serial {
+  padding: 0 0.375rem;
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.sign {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.popover {
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  box-shadow: 0 6px 20px var(--shadow);
+}
+
+.dates {
+  padding: var(--space-3) var(--space-4);
+  outline: none;
+  font-size: var(--text-small);
+}
+
+.dates dl {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+}
+
+.dates dt {
+  color: var(--ink-soft);
+}
+
+.dates dd {
+  margin: 0;
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.open {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: var(--control);
+  margin-inline-end: auto;
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-control);
+  color: var(--press);
+  text-decoration: none;
+}
+
+.open:hover {
+  background: var(--well);
+}
+
+/* A page is white, so in the dark it would be the brightest thing in the window. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .picture[data-inverted] {
+    filter: invert(1) hue-rotate(180deg);
+  }
+}
+
+:root[data-theme="dark"] .picture[data-inverted] {
+  filter: invert(1) hue-rotate(180deg);
+}
+
+.picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+.noPicture {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: var(--edge);
+}
+
+.noPicture svg {
+  width: 2.5rem;
+  height: 2.5rem;
+  stroke-width: 0.75;
+}

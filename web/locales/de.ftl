@@ -123,6 +123,7 @@ open-documents = Dokumente öffnen
 dashboard-planned = Für diese Seite sind gespeicherte Ansichten und Statistiken geplant.
 saved-view-planned = Depaper kann gespeicherte Ansichten noch nicht zeigen. Das ist die Liste aller Dokumente.
 unknown-filters = Depaper kennt diese Filter der Adresse nicht: { $names }. Die Liste zeigt die Dokumente ohne sie.
+wrong-filters = Depaper kann den Wert dieser Filter der Adresse nicht lesen: { $names }. Die Liste zeigt die Dokumente ohne sie.
 title-missing = Hier ist nichts
 missing-page = Diese Adresse gibt es nicht, oder Sie dürfen nicht sehen, was dort ist.
 title-failed = Diese Seite konnte nicht geladen werden
@@ -189,6 +190,11 @@ document-count =
         [one] { $count } Dokument
        *[other] { $count } Dokumente
     }
+document-count-filtered =
+    { $count ->
+        [one] { $count } Dokument mit diesen Filtern
+       *[other] { $count } Dokumente mit diesen Filtern
+    }
 column-title = Titel
 column-correspondent = Korrespondent
 column-created = Datum
@@ -196,11 +202,143 @@ column-type = Art
 column-tags = Schlagwörter
 column-serial = Archivnr.
 column-pages = Seiten
+column-path = Speicherpfad
+column-owner = Eigentümer
+column-notes = Notizen
+column-shared = Geteilt
+column-added = Hinzugefügt
+column-modified = Geändert
+column-score = Relevanz
 untitled = Dokument { $id } ohne Titel
 no-documents = Noch keine Dokumente.
+no-documents-help = Laden Sie Dateien mit dem Knopf oben hoch, oder legen Sie sie auf dieser Seite ab.
+no-matches = Kein Dokument passt zu diesen Filtern.
+search-incomplete = Dieser Suche können im Moment Dokumente fehlen.
 sort-by = Sortieren nach
-sort-descending = Neueste oder höchste zuerst
+direction = Richtung
+order = Reihenfolge der Liste
+order-is = Reihenfolge: { $field }, { $direction }
+order-ascending = Aufsteigend
+order-descending = Absteigend
 more-tags = { $more } weitere
+private = Privat
+private-tags =
+    { $count ->
+        [one] { $count } privates Schlagwort
+       *[other] { $count } private Schlagwörter
+    }
+filter-by = Nach { $name } filtern
+pages =
+    { $count ->
+        [one] { $count } Seite
+       *[other] { $count } Seiten
+    }
+notes =
+    { $count ->
+        [one] { $count } Notiz
+       *[other] { $count } Notizen
+    }
+shared = Mit anderen geteilt
+dates = Daten
+in-note = Notiz:
+open = Öffnen
+open-document = { $title } öffnen
+download-document = { $title } herunterladen
+relevance-low = Geringe Relevanz
+relevance-medium = Mittlere Relevanz
+relevance-high = Hohe Relevanz
+pages-of-list = Seiten der Liste
+pages-of-list-end = Seiten am Ende der Liste
+previous-page = Vorige Seite
+next-page = Nächste Seite
+form = Form der Liste
+form-table = Tabelle
+form-small-cards = Kleine Karten
+form-large-cards = Große Karten
+display = Anzeige
+visible-fields = Sichtbare Felder
+page-size = Dokumente auf einer Seite
+
+## Filters
+
+filters = Filter
+more-filters = Weitere Filter
+filter-of = Filter: { $name }
+remove-filter = Filter entfernen: { $name }
+remove-filters = Alle Filter entfernen
+other-filters = Weitere Filter
+search-in = Suchen in: { $name }
+excluded = ausgeschlossen
+gone-or-private = Gelöscht oder privat (ID { $id })
+filter-no-tags = Keine Schlagwörter
+filter-no-correspondent = Kein Korrespondent
+filter-no-type = Keine Dokumentart
+filter-no-path = Kein Speicherpfad
+filter-any-value = Beliebiger Wert
+filter-not = Nicht { $name }
+filter-tags-mode = Dokumente brauchen
+filter-tags-all = Alle diese Schlagwörter
+filter-tags-any = Eines dieser Schlagwörter
+filter-one-of-mode = Dokumente haben
+filter-one-of = Eines davon
+filter-none-of = Keines davon
+filter-year = { $field } in { $date }
+filter-after = { $field } nach dem { $date }
+filter-from = { $field } ab { $date }
+filter-before = { $field } vor dem { $date }
+filter-until = { $field } bis { $date }
+filter-month = { $field } im { $month } eines beliebigen Jahres
+filter-day = { $field } am { $day }. Tag eines beliebigen Monats
+filter-above = { $field } über { $value }
+filter-at-least = { $field } ab { $value }
+filter-below = { $field } unter { $value }
+filter-at-most = { $field } bis { $value }
+filter-is = { $field }: { $value }
+filter-is-not = { $field }: nicht { $value }
+filter-all-of = { $field }: alle von { $value }
+filter-starts = { $field }: beginnt mit „{ $value }“
+filter-ends = { $field }: endet mit „{ $value }“
+filter-contains = { $field }: enthält „{ $value }“
+filter-exactly = { $field }: genau „{ $value }“
+filter-id = ID
+filter-content = Text
+filter-search = Suche
+filter-file-name = Dateiname
+filter-checksum = Prüfsumme
+filter-shared-by = Geteilt von
+filter-no-owner = Kein Eigentümer
+filter-any-owner = Mit Eigentümer
+filter-any-correspondent = Mit Korrespondent
+filter-any-type = Mit Dokumentart
+filter-any-path = Mit Speicherpfad
+filter-no-serial = Keine Archivnummer
+filter-any-serial = Mit Archivnummer
+filter-custom-fields = Mit eigenen Feldern
+filter-no-custom-fields = Keine eigenen Felder
+filter-inbox = Im Posteingang
+filter-not-inbox = Nicht im Posteingang
+filter-tagged = Mit Schlagwörtern
+search-what = Suchen in
+search-what-is = Suchen in: { $mode }
+search-title = Titel
+search-text = Titel und Inhalt
+search-serial = Archivnummer
+search-type = Dateityp
+search-query = Volltext
+search-duplicates = Duplikate
+search-hint = Suchbegriff eingeben
+search-query-hint = Abfrage eingeben, dann Enter drücken
+search-short = Ab drei Buchstaben. Enter sucht sofort.
+serial-test = Archivnummer
+serial-test-is = Archivnummer: { $test }
+serial-is = ist
+serial-empty = fehlt
+serial-any = ist vorhanden
+serial-above = ist größer als
+serial-below = ist kleiner als
+duplicates-with = Hat Duplikate
+duplicates-without = Hat keine Duplikate
+similar-to = Ähnlich wie { $title }
 
 ## Document page
 
@@ -220,8 +358,26 @@ field-serial-hint = Die Nummer auf dem Etikett des Papieroriginals.
 field-created = Datum
 field-correspondent = Korrespondent
 field-type = Dokumentart
+field-path = Speicherpfad
 field-tags = Schlagwörter
 no-tags = Keine Schlagwörter
+default-path = Ohne Angabe gilt der Standardpfad des Servers.
+private-value = Der jetzige Wert ist privat. Er bleibt, bis Sie einen anderen wählen.
+no-value = kein Wert
+no-content = Dieses Dokument hat keinen Text.
+filter-by-new-tab = Dokumente mit { $name }, in neuem Tab
+filter-by-tags-new-tab = Dokumente mit diesen Schlagwörtern, in neuem Tab
+new-correspondent = Neuer Korrespondent
+new-type = Neue Dokumentart
+new-tag = Neues Schlagwort
+name-missing = Diesen Namen gibt es in der Liste nicht.
+name-several = Mehrere Einträge haben diesen Namen. Wählen Sie einen aus der Liste.
+create-name = „{ $name }“ anlegen
+date-incomplete = Dieses Datum ist nicht vollständig.
+date-no-day = Dieser Monat hat keinen { $day }. Tag.
+name = Name
+create = Anlegen
+cancel = Abbrechen
 no-match = Kein Treffer.
 show-choices = Auswahl zeigen
 show-calendar = Kalender zeigen
@@ -231,7 +387,36 @@ remove = Entfernen:
 save = Speichern
 saving = Wird gespeichert
 saved = Gespeichert.
+save-next = Speichern und nächstes öffnen
+save-close = Speichern und zur Liste
 discard = Änderungen verwerfen
+saved-title = Gespeichert: { $title }
+saved-no-access = Gespeichert. Sie können dieses Dokument nicht mehr sehen.
+entries-kept = Nichts wurde gespeichert. Ihre Eingaben sind noch hier.
+reasons-at-fields = Nichts wurde gespeichert. Der Grund steht beim Feld: { $fields }
+conflict = Jemand anderes hat dasselbe Feld geändert: { $fields }
+conflict-stops = Nichts wurde gespeichert. Wählen Sie zuerst einen der beiden Werte: { $fields }
+open-stops = Nichts wurde gespeichert. Vervollständigen Sie zuerst diese Felder: { $fields }
+show-field = Feld zeigen
+conflict-value = Jemand anderes hat gespeichert: { $value }
+conflict-take = Übernehmen
+conflict-keep = Meine Eingabe behalten
+document-gone = Dieses Dokument wurde gelöscht, oder Sie dürfen es nicht mehr sehen. Ihre Eingaben sind noch auf dieser Seite.
+document-missing = Dieses Dokument wurde gelöscht, oder Sie dürfen es nicht mehr sehen.
+read-only = Sie können dieses Dokument lesen, aber nicht ändern.
+close-document = Zurück zur Liste
+previous-document = Voriges Dokument
+next-document = Nächstes Dokument
+document-of = { $position } von { $count }
+download = Herunterladen
+download-archive = Archivdatei (PDF)
+download-original = Originaldatei
+download-named = Mit dem Dateinamen des Speicherpfads
+delete-document = Dieses Dokument löschen
+delete-title = Dieses Dokument löschen?
+delete-reason = { $title } kommt in den Papierkorb.
+delete-confirm = In den Papierkorb
+document-deleted = Im Papierkorb: { $title }
 
 ## Preview
 
@@ -254,10 +439,27 @@ find-result =
        *[other] { $current } von { $total }
     }
 preview-failed = Diese Datei kann nicht angezeigt werden.
+preview-partly = Ein Teil dieser Datei kann nicht angezeigt werden.
+preview-missing = Die Datei dieses Dokuments fehlt auf dem Server.
+preview-none = Für diese Art von Datei gibt es keine Vorschau.
+preview-cut = Dieser Text ist lang. Hier sehen Sie nur den Anfang.
+preview-download = Datei herunterladen
+file-protected = Diese Datei ist mit einem Passwort geschützt.
+file-password-note = Das Passwort bleibt im Speicher dieser Seite. Es wird nicht gesendet und nicht gespeichert.
+file-password = Passwort der Datei
+file-password-wrong = Dieses Passwort ist falsch. Versuchen Sie es erneut.
+file-open = Datei öffnen
+preview-open = Die Datei von { $title } in einem neuen Tab öffnen
+preview-of = Vorschau von { $title }
+print = Drucken
+print-stop = Drucken abbrechen
+print-prepares = Die Seiten werden für den Druck vorbereitet.
+print-page = Seite { $page } von { $pages }
+print-failed = { $title } kann nicht gedruckt werden.
+print-long = Dieser Text ist zu lang, um ihn von hier zu drucken. Laden Sie stattdessen die Datei herunter.
 
 ## Failures
 
-request-failed = Der Server hat nicht wie erwartet geantwortet. Ihre Eingaben sind noch da. Versuchen Sie es erneut.
 try-again = Erneut versuchen
 failure-away = Der Server antwortet nicht.
 failure-signed-out = Ihre Sitzung ist beendet. Melden Sie sich erneut an.

@@ -2,7 +2,7 @@
 
 The interface is TypeScript with React. It is one application that is loaded once and talks to the HTTP API. [The decision record](../docs/decisions/web-stack.md) explains the choice of the libraries.
 
-It has the frame around all pages: navigation, user menu, notifications, preferences and messages. Every address of paperless-ngx has a page, but most of them only say that their function is planned, and link to its task. The document list, the page of a document and the PDF preview are a first version.
+It has the frame around all pages: navigation, user menu, notifications, preferences and messages. Every address of paperless-ngx has a page, but most of them only say that their function is planned, and link to its task. Built are the document list with its filters, and the page of a document with its fields, its text and its file.
 
 ## Work on it
 
@@ -14,7 +14,7 @@ pnpm install
 pnpm dev                       # http://localhost:5173 with 10,000 synthetic documents
 pnpm check                     # format, lint, types, generated files, translations, licenses, unit tests
 pnpm exec playwright install   # once, downloads the browsers
-pnpm e2e                       # browser and accessibility tests
+pnpm e2e                       # browser and accessibility tests, on the port of DEPAPER_E2E_PORT or 4321
 ```
 
 `pnpm format` repairs the format. The interface takes the language of the browser. To see another one, start it with `VITE_LANGUAGE=de pnpm dev`. Two languages exist for the work only: `ar-XB` shows the interface from right to left, and `en-XA` makes texts stand out that are not in the catalog.
@@ -36,12 +36,12 @@ pnpm e2e                       # browser and accessibility tests
 - Take buttons, fields, menus, dialogs, messages, tables and empty states from `src/parts/`. `pnpm dev` shows all of them at `/parts`. They are built on React Aria Components, which brings the keyboard and the names for screen readers. A new common part also gets a place on this page, because the accessibility tests run there.
 - Show titles and names from the archive with `UserText` or in `<bdi>`. They can run in the other direction than the page.
 - Animations take their time from `--quick` or `--pulse`. Both are 0 for a user who does not want movements.
-- Each text comes from `locales/en.ftl`. `pnpm generate` turns the file into types, so an unknown name or a missing value does not compile.
+- Each text comes from `locales/en.ftl`. `pnpm generate` turns the file into types, so an unknown name or a missing value does not compile. The comments there are for translators, and the build leaves them out.
 - `src/api/schema.ts` and `src/api/parameters.ts` are generated from `api/description.json`. A test of the server compares this file with the description at `/api/schema/`. After a change of the API, run `DEPAPER_UPDATE_DESCRIPTION=1 cargo test -p depaper-http --test description` and then `pnpm generate`.
 
 ### A new language
 
-Copy `locales/en.ftl` to `locales/<code>.ftl` and translate the texts. `pnpm check` names texts that are unknown or have a wrong placeholder. A text that is missing appears in English. A language is loaded only when a user needs it.
+Copy `locales/en.ftl` to `locales/<code>.ftl` and translate the texts. `pnpm check` names texts that are unknown or have a wrong placeholder. A text that is missing appears in English. A language is loaded only when a user needs it. React Aria has own texts for screen readers. The build keeps those of the languages in `locales/` and leaves the others out.
 
 ### A new page
 
@@ -53,21 +53,28 @@ Copy `locales/en.ftl` to `locales/<code>.ftl` and translate the texts. `pnpm che
 
 ### A form
 
-`src/documents/document-form.tsx` is the example.
+`src/documents/document-form.tsx` is the example. Its rules are in two files without markup, so that another form can follow them: `draft.ts` knows what the user has changed, and `use-document-form.ts` saves it.
 
-- **`useUnsaved(changed, path)`** from `src/parts/unsaved.tsx` asks before entries get lost: after a link, the back button, a reload, a closed tab, and another object in the same page. `path` is the address of the form. Nobody is asked while the address stays the same or goes below it. A page that leaves by itself after a save calls `forgetUnsaved()` first.
+- **A save sends only the changed fields.** The page asks for the object again before the save. A list such as the tags is put together from both changes.
+- **Nothing replaces the value of somebody else without a decision.** If somebody else has saved the same field, the field shows the other value with two buttons, one for each value. Until the user has pressed one, no save is sent. The page then shows the section of the field and gives it the focus, because the user may look at another section. A decision counts only for the value that was on the screen.
+- **What is typed is an entry, also when it is no value yet.** A name that is not in the list and a date without a year stay in their field. They stop a save with a message, lead to the field, and count as unsaved. `DateField` gives an empty text while its date is not complete. `ChoiceField` and `TagsField` give the open text to the form through `onTyped`. A control of a library can throw such a text away or make a value of it: check what it does with half of an entry.
+- **An entry stays until the server has it.** A newer state of the object changes only the fields that the user has not touched. What is typed while a save is running stays too.
+- **`useUnsaved(changed, path)`** from `src/parts/unsaved.tsx` asks before entries get lost: after a link, the back button, a reload, a closed tab, and another object in the same page. `path` is the address of the form. Nobody is asked while the address stays the same or goes below it. It returns a function that the form calls before it leaves by itself, for example after a save. The entries of other forms stay protected.
+- **An answer can come late.** The user can then already type on another page. So everything that opens another page after an answer first asks the function of `useIsHere()` from `src/parts/here.ts`. While another page loads, `useIsLeaving()` makes the fields of the old one inert. The address changes a moment before React draws that, so a form with entries asks `useIsHere()` too before it takes one.
 - **`ActionButton` and `IconButton` keep the focus while they are disabled**, and they do nothing then. So a save with the keyboard does not send the user to the top of the page. Do not use the plain `Button` of React Aria for something that can be disabled. The Enter key in a field sends a form also without its button, so `onSubmit` must check again whether it may save.
+- **Give a text field the focus by yourself only when `hasMouse()` from `src/parts/media.ts` is true.** On a phone, the focus opens a keyboard that covers half of the page. A dialog that only asks for a text is the exception.
 - **`Dialog` gives the focus back**, and `useFocusStays()` from `src/parts/focus.ts` does the same for a list whose entries can be removed.
 
 ### Requests
 
 `src/api/client.ts` is the only way to the API. It is typed from the files in `api/`, and it sends the CSRF token. `body()` returns the answer or throws a `RequestError`, whose `kind` says what went wrong:
 
-| `kind`       | What happens without any code on the page                                                                       |
-| ------------ | --------------------------------------------------------------------------------------------------------------- |
-| `signed-out` | A dialog opens the sign-in in another window. The page stays as it is, with everything that the user has typed. |
-| `away`       | A message stands above the page, and the interface asks until the server is back. Then it loads its data again. |
-| `forbidden`  | The interface reads the rights again, so that a control that is not allowed goes away.                          |
+| `kind`       | What happens without any code on the page                                                                                                                                                           |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `signed-out` | A dialog opens the sign-in in another window. The page stays as it is, with everything that the user has typed.                                                                                     |
+| `away`       | A message stands above the page, and the interface asks until the server is back. Then it loads its data again.                                                                                     |
+| `busy`       | A question is asked once more after the time in `Retry-After`. Then the page shows the failure, and the user can try again. A 503 with this header is this kind too, for example for a slow search. |
+| `forbidden`  | The interface reads the rights again, so that a control that is not allowed goes away.                                                                                                              |
 
 A page itself shows only that its own request failed: with `Failure` in the place of missing data, with the texts of `reasons` at the fields of a form, or with `notify()` for something without a place. It keeps what the user has typed.
 
@@ -75,22 +82,51 @@ A page itself shows only that its own request failed: with `Failure` in the plac
 
 ### A long list
 
-`src/documents/list-page.tsx` is the example. #53, #54 and #150 build on it. These points are decided:
+`src/documents/list-page.tsx` is the example. #150 builds on it. These points are decided:
 
-- **The address has the state.** Order, page and filters are in the address, so a bookmark, a shared link and the back button work without more code. `sort`, `reverse`, `page` and `view` belong to the interface. Every filter that the API description names goes to the API with its name and value unchanged (`filtersFrom()` in `src/documents/order.ts`), also when no control of the page shows it. The page names every other parameter in a message, because the server ignores it without a word. A new parameter of the interface must be in the list `own` there.
-- **A control changes only its own parameters.** Write a function like `orderParameters()`, which copies the address and leaves the rest alone. Each choice is a step for the back button. Typing is not: use `setAddress(next, { replace: true })` there. A new filter also deletes `page`.
-- **The key of the query has the order and the filters.** So an answer that arrives late never replaces a newer one, and TanStack Query cancels the request that nobody needs. `keepPreviousData` shows the old rows until the new ones are there.
-- **Only visible rows are in the page.** `Virtualizer` does this for the table, the rows of a phone and the choice fields. A test shows that a list of 10,000 documents and a field with 5,000 tags stay fast. With `aria-setsize`, a screen reader still hears the real length. A row needs a known height, or `estimatedRowHeight` if a name can have several lines.
-- **A link in a row is a `RowLink`.** The row has an action itself, and React Aria takes a press of half a second for a long one. A normal link then does nothing after a slow click.
-- **Names come from maps.** A document has only the IDs of its tags, correspondent and type. `tagsQuery` and its neighbors load all names once and keep them for a minute. Look a name up in the map, and never search the whole list for each row. An ID that is not in the map is private or deleted.
+- **The address has the state.** Order, page and filters are in the address, so a bookmark, a shared link and the back button work without more code. `sort`, `reverse`, `page` and `view` belong to the interface. Every filter that the API description names goes to the API with its name (`filtersFrom()` in `src/documents/list-address.ts`), also when no menu shows it. The filter bar then has an entry for it that can be removed, with words from `src/documents/filters/words.ts`. A test fails when a parameter has no words. The page names every other parameter in a message, because the server ignores it without a word, and so does a filter with a value that the server cannot read. A new parameter of the interface must be in the list `own` there.
+- **A filter is never shown when the server does not apply it.** `src/documents/filters/choices.ts` reads what a menu shows from the address, and writes it back. No component keeps a filter in its own state. The exception is a text that the user is typing, until it is long enough. On a phone, `filter-bar.tsx` shows only the menus in use, and one button for the others.
+- **A control changes only its own parameters.** Use the functions `with…()` of `list-address.ts`, which copy the address and leave the rest alone. A new filter also deletes `page`. Each choice is a step for the back button. A word that the user types is one step, and not one for each letter.
+- **The key of the query has the order, the page and the filters.** So an answer that arrives late never replaces a newer one, and TanStack Query cancels the request that nobody needs. `keepPreviousData` shows the old rows until the new ones are there.
+- **The server cuts the list into pages** of 100 documents at most. The page has all rows of one page. A list that comes as a whole, for example the names in a menu, uses `Virtualizer`: a test shows that the menu stays fast with 5,000 tags.
+- **A link in a row is a `RowLink`, a button is a `RowButton`.** The row has an action itself, and React Aria takes a press of half a second for a long one. A normal link then does nothing after a slow click.
+- **Names come from maps.** A document has only the IDs of its tags, correspondent and type. `useNames()` loads all names once and keeps them for a minute. Look a name up in the map, and never search the whole list for each row. An ID that is not in the map is private or deleted, and the page says "Private". A map is `null` when the user has no right to see the names.
+- **A change of somebody else appears by itself.** `useFreshList()` asks every 20 seconds how many documents the filtered list has and which one changed last, and loads the page again after a difference. The live connection (#113) will replace the questions.
+- **The way back leads to the same place.** `src/documents/place.ts` keeps the scroll position for each address, and the document that was open. The links to a document carry the query of the list in the state of the history, so "previous", "next" and "back to the list" also work after a reload.
+- **A step leads to a document that exists.** The list on the page can be some seconds old. When the next document is gone, the page goes on to the one behind it. The buttons for a step belong to `DocumentPage` and not to the view of one document, because a click does not count when its button goes away in the middle of it.
+- **"Next" follows documents, not places.** The list changes while the user goes through it. `walk.ts` remembers the order in which the documents stood, and `useNeighbors()` compares it with the list by the IDs. It asks for the IDs of a hundred documents on both sides in one request. Two pages of the list from different moments do not fit together, and a document between them would be left out.
 
-A selection over several pages is not decided by the frame. Three facts matter for #150:
+What the list looks like (`src/documents/display.ts`) is no part of the address: the form, the visible fields and the last filters stay in the browser, for each user. A tab stores only what the user has changed in it, so that two tabs do not overwrite each other. A new field of a document needs an entry in `fields` there, and its place in `list/table.tsx` and `list/parts.tsx`.
 
-- The table selects one row at the moment, and only to show where the keyboard is.
-- React Aria takes the selection as a set of IDs. With `selectionBehavior="toggle"` it keeps an ID whose row is not loaded. With `"replace"`, a plain click removes all others. The page must own this set, outside of the table, because the table is built anew after each change of the order. Store the object that `onSelectionChange` gives, not a copy: it also knows where a range with Shift begins. A range reaches only over loaded rows.
+A selection over several pages is not decided yet. Three facts matter for #150:
+
+- The list selects one row at the moment, and only to show which document was open.
+- React Aria takes the selection as a set of IDs. With `selectionBehavior="toggle"` it keeps an ID whose row is not loaded. With `"replace"`, a plain click removes all others. The page must own this set, outside of the table. Store the object that `onSelectionChange` gives, not a copy: it also knows where a range with Shift begins. A range reaches only over loaded rows.
 - Its value `"all"` means "every loaded row" to the table. "All documents of the filter" needs its own state: the filter, and the IDs that the user has removed from it.
 
-The place in the list after the way back from a document, and "previous" and "next" on the document page, are not solved yet. They belong to #53 and #56.
+### The preview of a file
+
+`src/viewer/` shows files. Other pages use three parts of it. Each one takes a document of the API:
+
+- **`FilePreview`** is the large preview. It fills its place. `words` are marked in the file from the start.
+- **`PreviewControl`** is a sign for a row or a card. A click opens the file in a new tab. After half a second of rest, a small window shows the file. A row can have it without a cost, because nothing is loaded before that.
+- **`PrintButton`** opens the print dialog with the same file that the preview shows. It renders nothing for a file without a preview.
+
+`displayOf()` in `file.ts` chooses how a file is shown:
+
+| File                                         | Shown as                                        |
+| -------------------------------------------- | ----------------------------------------------- |
+| PDF, and every document with an archive file | pages, with PDF.js or the viewer of the browser |
+| `text/plain` and CSV                         | text, at most the first megabyte                |
+| TIFF without an archive file                 | pages, see `tiff.ts`                            |
+| other pictures                               | picture, if the browser knows the format        |
+| everything else, also HTML and mail          | a message with a link to download the file      |
+
+A file is hostile until the opposite is shown. Never put its content into the page as HTML, never open it in a frame except a PDF, and never give PDF.js a scripting manager or form fields. `dev/files.ts` has a document for each kind of file, also with scripts, damaged, slow and with a connection that breaks. They are not in the list: open `/documents/900001` and the numbers after it, or the list of files at `/parts`.
+
+The password of a protected file stays in `passwords.ts`, in the memory of the page. It is gone when the last of the parts above has left the page of the document. Do not put it into a query, an address or a message.
+
+[The decision record](../docs/decisions/web-stack.md#the-preview-of-a-file) has the reasons for printing, TIFF and loading in parts.
 
 ### Preferences
 
@@ -120,7 +156,7 @@ The place in the list after the way back from a document, and "previous" and "ne
 - Each address that is no file and does not belong to the API gets `index.html`, if the user has a session. Otherwise it leads to the sign-in page. That page is no part of `dist/`: the server writes it in plain HTML, so it works without scripts.
 - A missing file below `assets/` gets the status 404.
 - `<base href="/">` becomes the path prefix, for example `<base href="/paperless/">`.
-- `<meta property="csp-nonce" content="">` gets a new random nonce for each answer, and the content security policy gets the same one. React Aria needs it for one style element. The policy blocks all frames, which #57 changes for the viewer of the browser.
+- `<meta property="csp-nonce" content="">` gets a new random nonce for each answer, and the content security policy gets the same one. React Aria needs it for one style element. The policy allows only frames with a file of the server itself. The viewer of the browser stands in one, if the user prefers it.
 - `<meta name="cookie-prefix" content="">` gets the value of `PAPERLESS_COOKIE_PREFIX`. `src/api/client.ts` needs it to find the CSRF token.
 - Browsers keep the files below `assets/` for a year, because their names change with their content. They never store `index.html`.
 - `vite.config.ts` puts a copy in the format gzip next to each file that gets at least 1 KB smaller, for example `assets/index-a1.js.gz`. The server sends it to browsers that accept gzip. It compresses nothing itself: pages and answers of the API hold secrets, and their compressed size would tell something about them.
@@ -132,9 +168,11 @@ At the start, `src/start/load.ts` asks the server who the user is, before anythi
 
 ### Tests with the real server
 
-`../dev/proxies/test.sh` starts Depaper behind nginx, Traefik and Caddy and runs the tests of `proxies/`. `sign-in.spec.ts` is about the cookies and addresses behind each proxy. `interface.spec.ts` shows that the interface and the real server agree, in three browsers. [docs/reverse-proxy.md](../docs/reverse-proxy.md) has the configurations.
+`../dev/proxies/test.sh` starts Depaper behind nginx, Traefik and Caddy and runs the tests of `proxies/`. `sign-in.spec.ts` is about the cookies and addresses behind each proxy. `interface.spec.ts` shows that the interface and the real server agree, in three browsers. [docs/reverse-proxy.md](../docs/reverse-proxy.md) has the configurations. `documents.spec.ts` is about the import, and `editing.spec.ts` finds, changes and shows the documents after it.
 
 `dist/licenses/` has the license texts of everything that is part of the build. It must stay in each package of Depaper.
+
+`DEPAPER_E2E_PORT=4322 pnpm e2e` uses another port, for example while another working copy runs its tests.
 
 ## Size
 

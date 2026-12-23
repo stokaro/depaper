@@ -1,0 +1,209 @@
+import { Fragment, type ReactNode, useMemo, useState } from 'react';
+import type { Counts } from '../../api/client.ts';
+import { may } from '../../pages/table.ts';
+import { ActionButton } from '../../parts/button.tsx';
+import { DownIcon, UpIcon } from '../../parts/icons.tsx';
+import { useNarrow } from '../../parts/media.ts';
+import { useMyself } from '../../start/app.tsx';
+import type { MessageId } from '../../text/catalog.ts';
+import { useLanguage } from '../../text/language.tsx';
+import type { Filters } from '../list-address.ts';
+import { type Names, tagsBelow } from '../names.ts';
+import { ChoiceMenu, ChoiceSwitch } from './choice-menu.tsx';
+import {
+  noTags,
+  type OneOf,
+  readOneOf,
+  readTags,
+  readText,
+  type TagChoice,
+  tagState,
+  toggleOneOf,
+  toggleTag,
+  writeOneOf,
+  writeTags,
+} from './choices.ts';
+import styles from './filter-bar.module.css';
+import { OtherFilters } from './other-filters.tsx';
+import { TextFilter } from './text-filter.tsx';
+
+/** Takes filters out of the address and puts others in. */
+export type ChangeFilters = (removed: string[], set: Filters, isTyping?: boolean) => void;
+
+interface BarProps {
+  filters: Filters;
+  names: Names;
+  counts: Counts | undefined;
+  onChange: ChangeFilters;
+  onRemoveAll: () => void;
+  hasFocus: boolean;
+}
+
+function useCounts(list: { id: number; document_count: number }[] | undefined) {
+  return useMemo(() => list && new Map(list.map((one) => [one.id, one.document_count])), [list]);
+}
+
+function TagMenu({ filters, names, counts, onChange }: BarProps) {
+  const { text } = useLanguage();
+  const { choice, names: own } = readTags(filters);
+  const write = (next: TagChoice) => onChange(own, writeTags(next));
+  const tags = names.tag ?? undefined;
+  return (
+    <ChoiceMenu
+      label={text('title-tags')}
+      items={tags}
+      counts={useCounts(counts?.selected_tags)}
+      stateOf={(id) => tagState(choice, id)}
+      chosen={[...choice.chosen, ...choice.excluded]}
+      empty={{
+        label: text('filter-no-tags'),
+        state: choice.isEmpty ? 'chosen' : 'free',
+        // With "one of them", the server could not answer for both.
+        isDisabled: choice.mode === 'any' && choice.chosen.length > 1,
+      }}
+      summary={choice.isEmpty ? text('filter-no-tags') : undefined}
+      onToggle={(id) => write(toggleTag(choice, id, id === null || !tags ? [] : tagsBelow(id, tags)))}
+      onClear={() => write(noTags)}
+    >
+      {choice.chosen.length > 1 && (
+        <ChoiceSwitch
+          label={text('filter-tags-mode')}
+          value={choice.mode}
+          values={[
+            { id: 'all', label: text('filter-tags-all') },
+            { id: 'any', label: text('filter-tags-any') },
+          ]}
+          onChange={(mode) => write({ ...choice, mode })}
+        />
+      )}
+    </ChoiceMenu>
+  );
+}
+
+const menus = {
+  correspondent: {
+    name: 'column-correspondent',
+    empty: 'filter-no-correspondent',
+    counts: 'selected_correspondents',
+  },
+  document_type: { name: 'field-type', empty: 'filter-no-type', counts: 'selected_document_types' },
+  storage_path: { name: 'column-path', empty: 'filter-no-path', counts: 'selected_storage_paths' },
+} as const satisfies Record<string, { name: MessageId; empty: MessageId; counts: keyof Counts }>;
+
+function OneOfMenu({ field, filters, names, counts, onChange }: BarProps & { field: keyof typeof menus }) {
+  const { text } = useLanguage();
+  const { choice, names: own } = readOneOf(filters, field);
+  const menu = menus[field];
+  const write = (next: OneOf) => onChange(own, writeOneOf(field, next));
+  const isActive = choice.isEmpty || choice.ids.length > 0;
+  const [first] = choice.ids;
+  const firstName = first === undefined ? undefined : names[field]?.get(first)?.name;
+  const summary = () => {
+    if (choice.isEmpty) return text(choice.isNegated ? 'filter-any-value' : menu.empty);
+    if (!choice.isNegated) return undefined;
+    const isOne = choice.ids.length === 1 && firstName;
+    return text('filter-not', { name: isOne ? firstName : String(choice.ids.length) });
+  };
+  return (
+    <ChoiceMenu
+      label={text(menu.name)}
+      items={names[field] ?? undefined}
+      counts={useCounts(counts?.[menu.counts])}
+      stateOf={(id) => {
+        if (!choice.ids.includes(id)) return 'free';
+        return choice.isNegated ? 'excluded' : 'chosen';
+      }}
+      chosen={choice.ids}
+      empty={{
+        label: text(menu.empty),
+        state: !choice.isEmpty ? 'free' : choice.isNegated ? 'excluded' : 'chosen',
+      }}
+      summary={summary()}
+      onToggle={(id) => write(toggleOneOf(choice, id))}
+      onClear={() => write({ ids: [], isEmpty: false, isNegated: false })}
+    >
+      {isActive && (
+        <ChoiceSwitch
+          label={text('filter-one-of-mode')}
+          value={choice.isNegated ? 'none' : 'one'}
+          values={[
+            { id: 'one', label: text('filter-one-of') },
+            { id: 'none', label: text('filter-none-of') },
+          ]}
+          onChange={(mode) => write({ ...choice, isNegated: mode === 'none' })}
+        />
+      )}
+    </ChoiceMenu>
+  );
+}
+
+interface Menu {
+  id: string;
+  isUsed: boolean;
+  menu: ReactNode;
+}
+
+/**
+ * A phone has no room for all menus above the documents. It shows the ones in use, and the others on request.
+ * A menu that was in use stays when its filter goes, because the focus or the finger is still there.
+ */
+function Menus({ menus }: { menus: Menu[] }) {
+  const { text } = useLanguage();
+  const isPhone = useNarrow('phone');
+  const [isOpen, setOpen] = useState(false);
+  const used = menus.filter(({ isUsed }) => isUsed).map(({ id }) => id);
+  const [kept, setKept] = useState(used);
+  if (used.some((id) => !kept.includes(id))) setKept([...new Set([...kept, ...used])]);
+  const isShown = ({ id }: Menu) => !isPhone || isOpen || kept.includes(id);
+  const hasButton = isPhone && (isOpen || !menus.every(isShown));
+  return (
+    <div className={styles.menus}>
+      {menus.filter(isShown).map(({ id, menu }) => (
+        <Fragment key={id}>{menu}</Fragment>
+      ))}
+      {hasButton && (
+        <ActionButton
+          aria-expanded={isOpen}
+          onPress={() => {
+            setOpen(!isOpen);
+            setKept(used);
+          }}
+        >
+          {text('more-filters')}
+          {isOpen ? <UpIcon /> : <DownIcon />}
+        </ActionButton>
+      )}
+    </div>
+  );
+}
+
+/** All filters of the list. The address has their state. */
+export function FilterBar(props: BarProps) {
+  const { filters, names, onChange, onRemoveAll, hasFocus } = props;
+  const { text } = useLanguage();
+  const myself = useMyself();
+  const menuOf = (field: keyof typeof menus) => {
+    const { names: used } = readOneOf(filters, field);
+    return { id: field, used, menu: <OneOfMenu {...props} field={field} /> };
+  };
+  const shown = [
+    ...(may(myself, 'view_tag')
+      ? [{ id: 'tag', used: readTags(filters).names, menu: <TagMenu {...props} /> }]
+      : []),
+    ...(may(myself, 'view_correspondent') ? [menuOf('correspondent')] : []),
+    ...(may(myself, 'view_documenttype') ? [menuOf('document_type')] : []),
+    ...(may(myself, 'view_storagepath') ? [menuOf('storage_path')] : []),
+  ];
+  const used = [...(readText(filters)?.names ?? []), ...shown.flatMap((menu) => menu.used)];
+  const others = Object.fromEntries(Object.entries(filters).filter(([name]) => !used.includes(name)));
+  return (
+    <section className={styles.bar} aria-label={text('filters')}>
+      <TextFilter filters={filters} onChange={onChange} hasFocus={hasFocus} />
+      <Menus menus={shown.map(({ used: own, ...menu }) => ({ ...menu, isUsed: own.length > 0 }))} />
+      <OtherFilters filters={others} names={names} onRemove={(name) => onChange([name], {})} />
+      {Object.keys(filters).length > 0 && (
+        <ActionButton onPress={onRemoveAll}>{text('remove-filters')}</ActionButton>
+      )}
+    </section>
+  );
+}

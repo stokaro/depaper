@@ -1,32 +1,87 @@
 .page {
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
+  container-type: inline-size;
 }
 
-/* The list takes the rest of the window, with and without a failure above it. */
-.page > :not(.heading, .failure) {
-  grid-row: 3;
+.top {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3);
 }
 
 .heading {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1) var(--space-4);
-  align-items: baseline;
-  padding: var(--space-4) var(--space-3) var(--space-3);
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
 }
 
-.heading p {
+.heading > p {
   color: var(--ink-soft);
   font-variant-numeric: tabular-nums;
 }
 
-.failure {
-  display: grid;
-  gap: var(--space-3);
-  align-content: start;
-  justify-items: start;
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  margin-inline-start: auto;
+}
+
+/*
+ * The number of documents changes its width. Next to it, the controls would jump
+ * to another line under the pointer. So they share a line only where both always fit.
+ */
+@container (width < 68rem) {
+  .tools {
+    flex: 1 0 100%;
+    justify-content: end;
+  }
+}
+
+.area {
+  position: relative;
+  min-width: 0;
+  overflow: auto;
+  outline: none;
+  scroll-padding-block: calc(var(--control) + var(--space-2)) var(--space-2);
+}
+
+/* The old list stays until the next one is here. */
+.area[aria-busy="true"] {
+  opacity: 0.55;
+}
+
+.end {
+  position: sticky;
+  inset-inline-start: 0;
+  display: flex;
+  justify-content: center;
   padding: var(--space-3);
+}
+
+/* On a small window, the controls above the list would leave it no room. So the whole page scrolls. */
+@media (width < 48rem) or (height < 36rem) {
+  .page {
+    grid-template-rows: auto auto;
+    align-content: start;
+  }
+
+  .area {
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  .tools {
+    justify-content: start;
+  }
+
+  .tools > [role="group"]:first-child {
+    order: 1;
+  }
 }

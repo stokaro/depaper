@@ -1,0 +1,133 @@
+.table {
+  display: grid;
+  grid-template-columns: var(--columns);
+  grid-auto-rows: max-content;
+  width: 100%;
+  outline: none;
+  font-size: var(--text-table);
+}
+
+.table > thead,
+.table > tbody,
+.head > tr,
+.row {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+}
+
+.table > thead {
+  position: sticky;
+  z-index: 1;
+  inset-block-start: 0;
+  background: var(--sheet);
+}
+
+.column {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  min-height: var(--control);
+  padding-inline: var(--space-3);
+  border-block-end: 1px solid var(--edge);
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+  font-weight: inherit;
+  outline-offset: -2px;
+  text-align: start;
+  white-space: nowrap;
+}
+
+.column[data-allows-sorting] {
+  cursor: pointer;
+}
+
+.column[data-allows-sorting][data-hovered] {
+  color: var(--ink);
+}
+
+.column[data-sort-direction] {
+  color: var(--ink);
+  font-weight: var(--weight-strong);
+}
+
+.column[data-sort-direction="ascending"]::after {
+  content: "▲" / "";
+  font-size: 0.5rem;
+}
+
+.column[data-sort-direction="descending"]::after {
+  content: "▼" / "";
+  font-size: 0.5rem;
+}
+
+.row {
+  cursor: default;
+  outline-offset: -2px;
+}
+
+.row[data-hovered] {
+  background: var(--well);
+}
+
+.row[data-selected] {
+  background: var(--manila-wash);
+  box-shadow: inset 4px 0 0 var(--manila);
+}
+
+[dir="rtl"] .row[data-selected] {
+  box-shadow: inset -4px 0 0 var(--manila);
+}
+
+/* Not a flex box, because the dots at the end of a long text need a block. */
+.cell {
+  align-content: center;
+  overflow: hidden;
+  min-width: 0;
+  min-height: calc(var(--control) + 0.125rem);
+  padding-inline: var(--space-3);
+  border-block-end: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+  outline-offset: -2px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preview {
+  padding-inline: var(--space-1) 0;
+}
+
+.unseen {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+
+/* The focus of a link or a button must not be cut at the edge of the cell. */
+.cell :focus-visible {
+  outline-offset: -2px;
+}
+
+.cell:not(.preview) > a {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Short names get their whole width first, and long ones share the rest. A flex box would cut both. */
+.cell > span:has(button) {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, max-content);
+  justify-content: start;
+}
+
+.number {
+  justify-content: end;
+  text-align: end;
+}

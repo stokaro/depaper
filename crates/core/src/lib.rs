@@ -29,6 +29,7 @@ mod second_factor;
 mod session;
 mod sharing;
 mod sign_in;
+mod storage_path;
 mod tag;
 mod task;
 mod tree;
@@ -69,6 +70,7 @@ pub use search::{
 pub use session::{CodeCheck, SECOND_STEP};
 pub use sharing::{Grants, GrantsInput, Holders, HoldersInput, Sharing, SharingInput};
 pub use sign_in::{PasswordCheck, PasswordOnly, same_account};
+pub use storage_path::StoragePath;
 pub use tag::{Tag, TagInput};
 pub use task::{DuplicateOfTask, TaskDetails, TaskRecord, words};
 pub use time::{Date, Month};

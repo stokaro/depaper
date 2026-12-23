@@ -1,9 +1,12 @@
 import type { ReactNode } from 'react';
 import {
   Menu as AriaMenu,
+  Header,
   MenuItem,
   type MenuItemProps,
   type MenuProps,
+  MenuSection,
+  type MenuSectionProps,
   MenuTrigger,
   Popover,
   Separator,
@@ -42,3 +45,17 @@ export function Action({
 }
 
 export const ActionLine = () => <Separator className={styles.line} />;
+
+/** A group of entries with a heading. With `selectionMode`, a sign marks the chosen ones. */
+export function MenuPart<Item extends object>({
+  title,
+  children,
+  ...props
+}: MenuSectionProps<Item> & { title: string; children: ReactNode }) {
+  return (
+    <MenuSection {...props} className={styles.part ?? ''}>
+      <Header className={styles.heading}>{title}</Header>
+      {children}
+    </MenuSection>
+  );
+}

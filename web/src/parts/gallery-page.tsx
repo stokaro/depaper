@@ -1,11 +1,16 @@
 import { type ReactNode, useState } from 'react';
+import { GridList, GridListItem } from 'react-aria-components';
 import { RequestError } from '../api/client.ts';
 import { TagLabel } from '../documents/tag-label.tsx';
 import { notify } from '../notices/store.ts';
+import { PreviewControl } from '../viewer/preview-control.tsx';
+import { PrintButton } from '../viewer/print.tsx';
 import { ActionButton, IconButton } from './button.tsx';
+import { ChoiceField, TagsField, type Typed } from './choice-fields.tsx';
 import { CopyId } from './copy-id.tsx';
+import { DateField } from './date-field.tsx';
 import { Dialog } from './dialog.tsx';
-import { ChoiceField, DateField, TagsField, TextInputField, WholeNumberField } from './fields.tsx';
+import { TextInputField, WholeNumberField } from './fields.tsx';
 import styles from './gallery-page.module.css';
 import { DownIcon, SettingsIcon, TagIcon, TrashIcon } from './icons.tsx';
 import { Loading } from './loading.tsx';
@@ -19,9 +24,32 @@ const tag = (id: number, name: string, color: string, text_color: string) => ({
   name,
   color,
   text_color,
+  parent: null,
   document_count: id * 7,
 });
 const tags = [tag(1, 'Inbox', '#1f6f8b', '#ffffff'), tag(2, 'Tax', '#f2c66d', '#000000')];
+
+/** The documents of dev/files.ts, in the same order. */
+const files = [
+  'text/plain',
+  'text/plain',
+  'text/csv',
+  'image/png',
+  'image/svg+xml',
+  'image/tiff',
+  'image/heic',
+  'text/html',
+  'message/rfc822',
+  'application/pdf',
+  'application/pdf',
+  'application/pdf',
+  'application/pdf',
+].map((mime_type, index) => ({
+  id: 900_001 + index,
+  title: `${mime_type} ${index + 1}`,
+  mime_type,
+  archived_file_name: null,
+}));
 
 function Sample({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -43,6 +71,7 @@ export function GalleryPage() {
   const [date, setDate] = useState('2026-03-02');
   const [choice, setChoice] = useState<number | null>(1);
   const [chosen, setChosen] = useState([1, 2]);
+  const [typed, setTyped] = useState<{ one?: Typed | undefined; many?: Typed | undefined }>({});
   const [open, setOpen] = useState<'form' | 'question'>();
   const close = () => setOpen(undefined);
   return (
@@ -83,8 +112,22 @@ export function GalleryPage() {
           <TextInputField label="Title that cannot be changed" value={title} onChange={setTitle} isReadOnly />
           <WholeNumberField label="Number" value={serial} onChange={setSerial} />
           <DateField label="Date" value={date} onChange={setDate} />
-          <ChoiceField label="One of a list" items={tags} value={choice} onChange={setChoice} />
-          <TagsField label="Many of a list" items={tags} value={chosen} onChange={setChosen} />
+          <ChoiceField
+            label="One of a list"
+            items={tags}
+            value={choice}
+            onChange={setChoice}
+            typed={typed.one}
+            onTyped={(one) => setTyped({ ...typed, one })}
+          />
+          <TagsField
+            label="Many of a list"
+            items={tags}
+            value={chosen}
+            onChange={setChosen}
+            typed={typed.many}
+            onTyped={(many) => setTyped({ ...typed, many })}
+          />
         </div>
       </Sample>
       <Sample title="Messages and notifications">
@@ -157,6 +200,22 @@ export function GalleryPage() {
             { title: 'Documents', cell: (item) => item.document_count, isNumber: true },
           ]}
         />
+      </Sample>
+      <Sample title="Files">
+        <GridList
+          aria-label="Files"
+          className={styles.files ?? ''}
+          items={files}
+          onAction={(id) => notify({ kind: 'info', text: `Opened ${id}.` })}
+        >
+          {(file) => (
+            <GridListItem textValue={file.title} className={styles.file ?? ''}>
+              <span>{file.title}</span>
+              <PreviewControl document={file} words={['monday', 'invented']} />
+              <PrintButton document={file} />
+            </GridListItem>
+          )}
+        </GridList>
       </Sample>
       <Sample title="Empty and loading">
         <EmptyState title="No tags yet.">

@@ -53,9 +53,20 @@ function serverWords(error: unknown): string[] {
 }
 
 /** Stands where a part of the page failed. Trying again must not lose anything. */
-export function Failure({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
+export function Failure({
+  error,
+  onRetry,
+  children,
+}: {
+  error: unknown;
+  onRetry?: () => void;
+  /** What this means for the user, for example that the entries are still there. */
+  children?: ReactNode;
+}) {
   const { text } = useLanguage();
   const failureText = useFailureText();
+  // The dialog of the frame says it and leads to the sign-in. Afterward this would be wrong.
+  if (error instanceof RequestError && error.kind === 'signed-out') return null;
   return (
     <Message
       kind="alarm"
@@ -67,6 +78,7 @@ export function Failure({ error, onRetry }: { error: unknown; onRetry?: () => vo
           {words}
         </p>
       ))}
+      {children}
     </Message>
   );
 }

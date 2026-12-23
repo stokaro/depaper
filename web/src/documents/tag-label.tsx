@@ -1,25 +1,10 @@
 import type { Tag } from '../api/client.ts';
-import { useLanguage } from '../text/language.tsx';
+import { tagColors } from '../preferences/theme.ts';
 import styles from './tag-label.module.css';
 
-export const TagLabel = ({ tag }: { tag: Tag }) => (
-  <span className={styles.label} style={{ backgroundColor: tag.color, color: tag.text_color }}>
-    {tag.name}
+/** `name` can have the names of the tags above in front. */
+export const TagLabel = ({ tag, name = tag.name }: { tag: Pick<Tag, 'name' | 'color'>; name?: string }) => (
+  <span className={styles.label} dir="auto" style={tagColors(tag.color)}>
+    {name}
   </span>
 );
-
-/** Shows the first tags of a document in one line, and how many more there are. */
-export function TagLabels({ ids, tags, limit }: { ids: number[]; tags: Map<number, Tag>; limit: number }) {
-  const { text } = useLanguage();
-  const known = ids.flatMap((id) => tags.get(id) ?? []);
-  return (
-    <span className={styles.labels}>
-      {known.slice(0, limit).map((tag) => (
-        <TagLabel key={tag.id} tag={tag} />
-      ))}
-      {known.length > limit && (
-        <span className={styles.more}>{text('more-tags', { more: known.length - limit })}</span>
-      )}
-    </span>
-  );
-}

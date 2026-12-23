@@ -5,6 +5,7 @@ mod document_types;
 pub(crate) mod documents;
 mod groups;
 mod label;
+mod storage_paths;
 mod tags;
 mod tasks;
 mod token;
@@ -24,6 +25,7 @@ pub(crate) fn router(state: Arc<State>) -> Router {
     let documents = documents::endpoints().into_iter();
     let [tasks, task, acknowledge] = tasks::endpoints();
     documents
+        .chain(storage_paths::endpoints())
         .fold(Api::new(state), Api::endpoint)
         .endpoint(token::endpoint())
         .endpoint(ui_settings::endpoint())

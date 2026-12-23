@@ -17,11 +17,11 @@ interface Finding {
 
 /**
  * Returns the certain violations. The checker also lists things that a person
- * has to look at.
+ * has to look at. `accepted` has regular expressions for findings with a known reason.
  */
 export async function violations(page: Page, accepted: string[] = []): Promise<string[]> {
   await page.evaluate(checker);
-  return page.evaluate(async (acceptedRules) => {
+  return page.evaluate(async (acceptedFindings) => {
     // While something appears, its colors are not the ones that it has in the end.
     // The bar of an import that runs has no end.
     const moving = document
@@ -29,14 +29,21 @@ export async function violations(page: Page, accepted: string[] = []): Promise<s
       .filter(({ effect }) => effect?.getComputedTiming().endTime !== Infinity);
     await Promise.allSettled(moving.map(({ finished }) => finished));
     // Nobody can see or hear a template, but the checker stumbles over its content.
-    for (const template of document.querySelectorAll('template')) template.remove();
+    // Each one comes back to its place, because React still needs it.
+    const templates = [...document.querySelectorAll('template')].map((template) => {
+      const place = document.createComment('');
+      template.replaceWith(place);
+      return { template, place };
+    });
     const { ace } = globalThis as unknown as {
       ace: { Checker: new () => { check(page: Document, rules: string[]): Promise<{ results: Finding[] }> } };
     };
-    const { results } = await new ace.Checker().check(document, ['WCAG_2_2']);
+    const { results } = await new ace.Checker().check(document, ['WCAG_2_2']).finally(() => {
+      for (const { template, place } of templates) place.replaceWith(template);
+    });
     return results
       .filter(({ value: [kind, certainty] }) => kind === 'VIOLATION' && certainty === 'FAIL')
-      .filter(({ ruleId }) => !acceptedRules.includes(ruleId))
-      .map(({ ruleId, message, snippet }) => `${ruleId}: ${message} ${snippet}`);
+      .map(({ ruleId, message, snippet }) => `${ruleId}: ${message} ${snippet}`)
+      .filter((finding) => !acceptedFindings.some((accepted) => new RegExp(accepted).test(finding)));
   }, accepted);
 }

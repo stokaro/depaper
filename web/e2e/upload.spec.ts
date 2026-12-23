@@ -643,7 +643,7 @@ test('the button and the list work with the keyboard and on a phone', async ({ p
   await expect(panel(page)).toHaveCount(0);
   const open = page.getByRole('button', { name: 'Import status' });
   await expect(open).toBeFocused();
-  await expect(page.getByRole('button', { name: 'Save' })).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeInViewport();
   await page.keyboard.press('Enter');
   await expect(entry(page, 'phone.pdf')).toBeVisible();
   // A new file opens the list again.

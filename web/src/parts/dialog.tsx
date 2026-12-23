@@ -15,17 +15,21 @@ interface DialogProps {
   isAlert?: boolean;
 }
 
+/** Looks after the end of the dialog whether the focus is lost, because its control is gone by now. */
+function FocusCheck() {
+  useEffect(() => {
+    const check = () => document.activeElement === document.body && focusContent();
+    // React Aria gives the focus back in the next frame. A busy page can need long until then.
+    return () => void requestAnimationFrame(() => setTimeout(check, 100));
+  }, []);
+  return null;
+}
+
 /**
  * A question or a small form above the page. The rest of the page waits. It
  * gives the focus back to the control that has opened it.
  */
 export function Dialog({ title, children, actions, isOpen, onClose, isAlert }: DialogProps) {
-  useEffect(() => {
-    if (!isOpen) return;
-    // The control can be gone by now. React Aria gives the focus back in the next frame.
-    const check = () => document.activeElement === document.body && focusContent();
-    return () => void setTimeout(check, 100);
-  }, [isOpen]);
   return (
     <ModalOverlay
       className={styles.overlay}
@@ -41,6 +45,7 @@ export function Dialog({ title, children, actions, isOpen, onClose, isAlert }: D
           </Heading>
           <div className={styles.content}>{children}</div>
           <div className={styles.actions}>{actions}</div>
+          <FocusCheck />
         </AriaDialog>
       </Modal>
     </ModalOverlay>

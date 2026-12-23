@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { contrast, ownColor } from './theme.ts';
+import { contrast, ownColor, tagColors } from './theme.ts';
 
 const pair = (value: string | undefined) =>
   value?.match(/^light-dark\((#[0-9a-f]{6}), (#[0-9a-f]{6})\)$/)?.slice(1) ?? [];
@@ -22,4 +22,12 @@ it('an own color is readable in both themes', () => {
 it('a readable color stays as it is', () => {
   expect(pair(ownColor('#7722aa')['--press'])[0]).toBe('#7722aa');
   expect(ownColor('')).toEqual({});
+});
+
+it('the text on a tag is readable on every color', () => {
+  for (let step = 0; step < 4096; step += 1) {
+    const color = `#${[8, 4, 0].map((shift) => ((step >> shift) & 15).toString(16).repeat(2)).join('')}`;
+    expect(contrast(tagColors(color).color ?? '', color), color).toBeGreaterThanOrEqual(4.5);
+  }
+  expect(tagColors('blue')).toEqual({});
 });

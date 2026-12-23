@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { allDocuments, asUser, expect, ownUser, test } from './test.ts';
+import { allDocuments, asUser, documentCount, expect, ownUser, showAs, test } from './test.ts';
 import { violations } from './violations.ts';
 
 /**
@@ -7,7 +7,14 @@ import { violations } from './violations.ts';
  * from screen readers. The checker reports the fields behind it, because it
  * cannot know that Tab closes the list first. The last test shows that it does.
  */
-const behindOpenChoices = ['aria_hidden_nontabbable'];
+const behindOpenChoices = ['^aria_hidden_nontabbable:'];
+
+/**
+ * React Aria makes the title the header of its row, so that a screen reader says it in
+ * every column. HTML wants a `th` for that, and React Aria has a `td`. Browsers and
+ * screen readers go by the role.
+ */
+const rowHeaders = ['^table_aria_descendants: .*<td [^>]*role="rowheader"'];
 
 interface View {
   name: string;
@@ -88,7 +95,7 @@ const frameViews: View[] = [
       await page.goto('documents/12/details');
       await page.getByRole('textbox', { name: 'Title' }).fill('Changed');
       await page.route('**/api/**', (route) => route.fulfill({ status: 401, json: {} }));
-      await page.getByRole('button', { name: 'Save' }).click();
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
       await expect(page.getByRole('alertdialog', { name: 'You are signed out' })).toBeVisible();
     },
   },
@@ -117,7 +124,38 @@ const documentViews: View[] = [
     name: 'the document list',
     prepare: async (page) => {
       await page.goto('documents');
-      await expect(page.getByRole('status')).toHaveText(allDocuments);
+      await expect(documentCount(page)).toHaveText(allDocuments);
+    },
+  },
+  {
+    name: 'the document list as a table',
+    accepted: rowHeaders,
+    prepare: async (page) => {
+      await showAs(page, 'table');
+      await page.goto('documents');
+      await expect(page.getByRole('columnheader', { name: 'Title' })).toBeVisible();
+    },
+  },
+  {
+    name: 'the document list with large cards',
+    prepare: async (page) => {
+      await showAs(page, 'largeCards');
+      await page.goto('documents?tags__id__all=3');
+      await expect(page.locator('[data-document]').first()).toBeVisible();
+    },
+  },
+  {
+    name: 'the open filter by tags',
+    accepted: behindOpenChoices,
+    prepare: async (page) => {
+      await page.goto('documents');
+      const tags = page.getByRole('button', { name: /^Tags/ });
+      const more = page.getByRole('button', { name: 'More filters' });
+      await expect(tags.or(more)).toBeVisible();
+      // A phone shows the menu only on request.
+      if (await more.isVisible()) await more.click();
+      await tags.click();
+      await expect(page.getByRole('option').first()).toBeVisible();
     },
   },
   {
@@ -192,7 +230,7 @@ test('Tab closes the open choices and never stays behind them', async ({ page })
   await page.keyboard.press('Tab');
   await expect(page.getByRole('listbox')).toBeHidden();
   await expect(page.locator('[aria-hidden=true] :focus')).toHaveCount(0);
-  await expect(page.getByRole('combobox', { name: 'Tags' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'New document type' })).toBeFocused();
 });
 
 // 640 pixels is a window of 1280 pixels with a zoom of 200 percent.

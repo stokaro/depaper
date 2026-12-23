@@ -123,8 +123,9 @@ test('a bookmark with a filter shows only its documents after the sign-in, and t
   await page.goto(`${direct}/documents?tags__id__all=${id}`);
   await signIn(page, user);
   await expect(page).toHaveURL(`${direct}/documents?tags__id__all=${id}`);
-  await expect(page.getByRole('row')).toHaveCount(2);
-  await page.getByRole('link', { name: 'with tag' }).click();
+  const found = page.locator('[data-document]');
+  await expect(found).toHaveCount(1);
+  await found.getByRole('link', { name: 'with tag' }).first().click();
   await expect(page).toHaveURL(`${direct}/documents/${wanted}/details`);
   await expect(page.locator('.page canvas').first()).toBeVisible();
 });

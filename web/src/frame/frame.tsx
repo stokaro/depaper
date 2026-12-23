@@ -75,8 +75,11 @@ export function Frame() {
   const shownPage = useRef(page);
 
   // A screen reader starts to read at the new page, as after a full page load.
+  // A page can choose a better place itself, for example the row that the user came from.
   useEffect(() => {
-    if (shownPage.current !== page) content.current?.focus();
+    const area = content.current;
+    const hasFocus = document.activeElement !== area && area?.contains(document.activeElement);
+    if (shownPage.current !== page && !hasFocus) area?.focus();
     shownPage.current = page;
   }, [page]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: each change of the address closes the menu

@@ -2,7 +2,7 @@ import { type ReactNode, useId } from 'react';
 import { Button, Focusable } from 'react-aria-components';
 import { NavLink } from 'react-router';
 import { documentation } from '../address.ts';
-import { notify } from '../notices/store.ts';
+import { useListAddress } from '../documents/display.ts';
 import {
   documentationIcon as DocumentationIcon,
   isOpen,
@@ -12,24 +12,11 @@ import {
 } from '../pages/table.ts';
 import { Hint } from '../parts/hint.tsx';
 import { DownIcon, NarrowIcon } from '../parts/icons.tsx';
-import { useFailureText } from '../parts/message.tsx';
-import type { PreferenceChanges } from '../preferences/table.ts';
-import { useApp, useMyself, usePreference } from '../start/app.tsx';
+import { useSaveOnTheSide } from '../preferences/save.ts';
+import { useMyself, usePreference } from '../start/app.tsx';
 import type { MessageId } from '../text/catalog.ts';
 import { useLanguage } from '../text/language.tsx';
 import styles from './navigation.module.css';
-
-/** Saves a change that happens on the side, for example a folded group. */
-function useSaveOnTheSide(): (changes: PreferenceChanges) => void {
-  const { preferences } = useApp();
-  const { text } = useLanguage();
-  const failureText = useFailureText();
-  return (changes) => {
-    preferences.change(changes).catch((error) => {
-      notify({ kind: 'alarm', text: text('preference-not-saved'), details: failureText(error) });
-    });
-  };
-}
 
 interface EntryProps {
   page: Page & { icon?: MainPage['icon'] };
@@ -125,6 +112,7 @@ export function Navigation({ narrow = false }: { narrow?: boolean }) {
   const { text } = useLanguage();
   const myself = useMyself();
   const hidden = usePreference('sidebar.hidden_items');
+  const list = useListAddress();
   const visible = pages.filter(
     (page) => isOpen(page, myself) && !(page.hides && hidden.includes(page.hides)),
   );
@@ -145,7 +133,11 @@ export function Navigation({ narrow = false }: { narrow?: boolean }) {
                 {page.parts ? (
                   <Parts page={page} narrow={narrow} />
                 ) : (
-                  <Entry page={page} address={`/${page.path}`} narrow={narrow} />
+                  <Entry
+                    page={page}
+                    address={page.path === 'documents' ? list : `/${page.path}`}
+                    narrow={narrow}
+                  />
                 )}
               </li>
             ))}

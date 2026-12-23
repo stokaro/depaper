@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { Button, type ButtonProps } from 'react-aria-components';
+import type { AnchorHTMLAttributes, ReactNode } from 'react';
+import { Button, type ButtonProps, Focusable } from 'react-aria-components';
 import styles from './button.module.css';
 import { Hint } from './hint.tsx';
 
@@ -27,6 +27,28 @@ export function IconButton({
       <Button {...reachable(props)} aria-label={label} className={styles.icon}>
         {icon}
       </Button>
+    </Hint>
+  );
+}
+
+/** The same look for a link to a file of the server. The browser follows it itself. */
+export function IconLink({
+  label,
+  icon,
+  href,
+  ...props
+}: Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'children'> & {
+  label: string;
+  icon: ReactNode;
+  href: string;
+}) {
+  return (
+    <Hint text={label}>
+      <Focusable>
+        <a {...props} href={href} aria-label={label} className={styles.icon}>
+          {icon}
+        </a>
+      </Focusable>
     </Hint>
   );
 }

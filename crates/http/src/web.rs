@@ -161,12 +161,14 @@ fn static_url(url: &str) -> Option<String> {
 }
 
 /// Nothing from another place and no inline script. React Aria adds one style
-/// element and gives it the nonce. PDF.js decodes images with WebAssembly.
+/// element and gives it the nonce. PDF.js decodes images with WebAssembly. A
+/// frame shows a PDF in the viewer of the browser, if the user wants that.
 fn content_policy(nonce: &str) -> String {
     format!(
         "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; \
          style-src 'self' 'nonce-{nonce}'; img-src 'self' blob: data:; font-src 'self' data:; \
-         connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+         connect-src 'self'; frame-src 'self'; base-uri 'self'; form-action 'self'; \
+         frame-ancestors 'self'"
     )
 }
 

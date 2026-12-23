@@ -125,6 +125,7 @@ fn field(kind: Kind) -> &'static str {
     match kind {
         Kind::Correspondent => "correspondent_id",
         Kind::DocumentType => "document_type_id",
+        Kind::StoragePath => "storage_path_id",
         _ => unreachable!("{kind:?} has no column in the table of documents"),
     }
 }

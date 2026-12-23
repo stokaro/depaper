@@ -8,7 +8,7 @@ import type { MessageId } from '../text/catalog.ts';
 /** The parts of the document page, by their names in the address. The number is the task of a planned one. */
 export const sections = {
   details: { name: 'section-details' },
-  content: { name: 'section-content', planned: 56 },
+  content: { name: 'section-content' },
   metadata: { name: 'section-metadata', planned: 160 },
   preview: { name: 'section-preview' },
   notes: { name: 'section-notes', planned: 160 },
@@ -30,6 +30,11 @@ function wholeNumber(text: string | undefined): number | undefined {
   return /^\d{1,15}$/.test(text ?? '') ? Number(text) : undefined;
 }
 
+/** What the page of a document gets when there is no such document. */
+export interface Gone {
+  isGone: true;
+}
+
 /**
  * Finds the right address of a document. An old version leads to the document
  * that it belongs to. Whether a document does not exist or is hidden from the
@@ -41,6 +46,11 @@ export async function findDocument(queries: QueryClient, { params, request }: Lo
   const { search } = new URL(request.url);
   const { section } = params;
   if (!isSection(section)) return replace(`/documents/${id}/details${search}`);
+  const gone = async (): Promise<Gone> => {
+    // A list that is open still has this document. The page looks there for the next one.
+    await queries.invalidateQueries({ queryKey: ['documents'] });
+    return { isGone: true };
+  };
   try {
     await queries.ensureQueryData(documentQuery(id));
     return null;
@@ -51,10 +61,10 @@ export async function findDocument(queries: QueryClient, { params, request }: Lo
   try {
     const answer = await api.GET('/api/documents/{id}/root/', { params: { path: { id } } });
     const { root_id: root } = body(answer);
-    return root === id ? missing() : replace(`/documents/${root}/${section}${search}`);
+    return root === id ? await gone() : replace(`/documents/${root}/${section}${search}`);
   } catch (error) {
     // The server answers 403 here for a document that exists and is hidden.
-    if (isOneOf(error, 'missing', 'forbidden')) return missing();
+    if (isOneOf(error, 'missing', 'forbidden')) return gone();
     throw error;
   }
 }

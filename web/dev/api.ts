@@ -7,17 +7,28 @@
 import type { IncomingHttpHeaders } from 'node:http';
 import type { components } from '../src/api/schema.ts';
 import { type Archive, createArchive } from './archive.ts';
+import { fileAnswer, sampleDocument } from './files.ts';
 import { createImports } from './imports.ts';
-import { createPdf } from './pdf.ts';
+import { filtered, selectionData, sorted, withHit } from './list.ts';
 
 type Document = components['schemas']['Document'];
 
-const changeable = ['title', 'created', 'correspondent', 'document_type', 'tags', 'archive_serial_number'];
+const changeable = [
+  'title',
+  'created',
+  'correspondent',
+  'document_type',
+  'storage_path',
+  'tags',
+  'archive_serial_number',
+  'content',
+  'owner',
+];
 
 const json = (body: unknown, status = 200): Response => Response.json(body, { status });
 const missing = (): Response => json({ detail: 'No such object.' }, 404);
 
-function listAnswer(results: unknown[], url: URL): Response {
+function listAnswer(results: unknown[], url: URL, more: object = {}): Response {
   const size = Number(url.searchParams.get('page_size')) || 25;
   const page = Number(url.searchParams.get('page')) || 1;
   const start = (page - 1) * size;
@@ -32,31 +43,8 @@ function listAnswer(results: unknown[], url: URL): Response {
     next: start + size < results.length ? link(page + 1) : null,
     previous: page > 1 ? link(page - 1) : null,
     results: results.slice(start, start + size),
+    ...more,
   });
-}
-
-function sorted(archive: Archive, ordering: string): Document[] {
-  const descending = ordering.startsWith('-');
-  const field = ordering.replace(/^-/, '');
-  const names = (list: { id: number; name: string }[]) => new Map(list.map(({ id, name }) => [id, name]));
-  const correspondents = names(archive.correspondents);
-  const types = names(archive.documentTypes);
-  const value = (document: Document): string | number | undefined => {
-    if (field === 'correspondent__name') return correspondents.get(document.correspondent ?? 0);
-    if (field === 'document_type__name') return types.get(document.document_type ?? 0);
-    return (document as Record<string, unknown>)[field] as string | number | undefined;
-  };
-  const compare = new Intl.Collator('en').compare;
-  return archive.documents
-    .map((document) => ({ document, key: value(document) ?? null }))
-    .sort((left, right) => {
-      if (left.key === null || right.key === null)
-        return Number(left.key === null) - Number(right.key === null);
-      const order =
-        typeof left.key === 'number' ? left.key - Number(right.key) : compare(left.key, String(right.key));
-      return (descending ? -order : order) || right.document.id - left.document.id;
-    })
-    .map(({ document }) => document);
 }
 
 function change(archive: Archive, document: Document, body: Record<string, unknown>): Response {
@@ -69,8 +57,25 @@ function change(archive: Archive, document: Document, body: Record<string, unkno
   );
   if (owner) refused.archive_serial_number = [`Document ${owner.id} has this number already.`];
   if (Object.keys(refused).length) return json(refused, 400);
-  Object.assign(document, accepted);
+  Object.assign(document, accepted, { modified: new Date().toISOString() });
+  if (body.remove_inbox_tags) {
+    const inbox = archive.tags.filter((tag) => tag.is_inbox_tag).map(({ id }) => id);
+    document.tags = document.tags.filter((id) => !inbox.includes(id));
+  }
   return json(document);
+}
+
+type Label = Archive['tags'][number];
+
+function create(labels: Label[], { name, color }: { name: string; color?: string }): Response {
+  if (labels.some((label) => label.name === name))
+    return json({ name: ['You have an object with this name already.'] }, 400);
+  const [example] = labels;
+  const id = Math.max(...labels.map((label) => label.id)) + 1;
+  const own = { id, name, document_count: 0, parent: null, children: [] };
+  const label = { ...example, ...own, ...(color && { color }) } as Label;
+  labels.push(label);
+  return json(label, 201);
 }
 
 /** Everything that an administrator may do. A test that needs less replaces the answer. */
@@ -90,6 +95,7 @@ const permissions = [
   'mailrule',
   'user',
   'group',
+  'note',
   'paperlesstask',
   'uisettings',
   'applicationconfiguration',
@@ -109,10 +115,12 @@ export const sentHeaders = ({
   cookie = '',
   'content-type': type,
   'idempotency-key': key,
+  range,
 }: IncomingHttpHeaders) => ({
   Cookie: cookie,
   ...(typeof key === 'string' && { 'Idempotency-Key': key }),
   ...(type && { 'Content-Type': type }),
+  ...(range && { Range: range }),
 });
 
 /** Tests that upload files or store preferences are other users, so that they do not disturb each other. */
@@ -126,9 +134,15 @@ export function createApi(archive = createArchive()): (request: Request) => Prom
   return async (request) => {
     const url = new URL(request.url);
     const [, , resource, id, action] = url.pathname.split('/');
-    if (resource === 'correspondents') return listAnswer(archive.correspondents, url);
-    if (resource === 'document_types') return listAnswer(archive.documentTypes, url);
-    if (resource === 'tags') return listAnswer(archive.tags, url);
+    const labels = {
+      correspondents: archive.correspondents,
+      document_types: archive.documentTypes,
+      storage_paths: archive.storagePaths,
+      tags: archive.tags,
+    }[resource ?? ''] as Label[] | undefined;
+    if (labels)
+      return request.method === 'POST' ? create(labels, await request.json()) : listAnswer(labels, url);
+    if (resource === 'users') return listAnswer(archive.users, url);
     if (resource === 'ui_settings') {
       const id = userOf(request);
       if (request.method === 'POST') {
@@ -145,24 +159,31 @@ export function createApi(archive = createArchive()): (request: Request) => Prom
       return imports.receive(await request.formData(), userOf(request), key);
     }
     if (!id) {
-      const serial = url.searchParams.get('archive_serial_number');
-      const tags = (url.searchParams.get('tags__id__all') ?? '').split(',').filter(Boolean).map(Number);
-      const found = sorted(archive, url.searchParams.get('ordering') ?? '-created').filter(
-        (document) =>
-          (serial === null || String(document.archive_serial_number) === serial) &&
-          tags.every((tag) => document.tags.includes(tag)),
+      const { searchParams: query } = url;
+      const found = sorted(archive, filtered(archive, query), query.get('ordering') || '-created');
+      // The start of the text is enough for a card.
+      const cut = found.map((document) =>
+        withHit(
+          document.content.length > 550 ? { ...document, content: document.content.slice(0, 550) } : document,
+          query,
+        ),
       );
-      return listAnswer(found, url);
+      const isWanted = query.get('include_selection_data') === 'true';
+      return listAnswer(cut, url, isWanted ? { selection_data: selectionData(archive, found) } : {});
     }
 
     const document =
-      archive.documents.find((candidate) => String(candidate.id) === id) ?? imports.document(Number(id));
+      archive.documents.find((candidate) => String(candidate.id) === id) ??
+      imports.document(Number(id)) ??
+      sampleDocument(Number(id));
     if (!document) return missing();
     if (action === 'root') return json({ root_id: document.id });
-    if (action === 'preview') {
-      const sender = archive.correspondents.find(({ id: key }) => key === document.correspondent)?.name ?? '';
-      const file = createPdf(document.title || `Document ${id}`, sender, document.page_count ?? 1);
-      return new Response(file as BodyInit, { headers: { 'Content-Type': 'application/pdf' } });
+    const sender = archive.correspondents.find(({ id: key }) => key === document.correspondent)?.name ?? '';
+    const file = fileAnswer(document, sender, action, request);
+    if (file) return file;
+    if (request.method === 'DELETE') {
+      archive.documents.splice(archive.documents.indexOf(document), 1);
+      return new Response(null, { status: 204 });
     }
     if (request.method === 'PATCH') return change(archive, document, await request.json());
     return json(document);

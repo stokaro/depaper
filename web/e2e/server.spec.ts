@@ -1,5 +1,5 @@
 import type { Page, Route } from '@playwright/test';
-import { allDocuments, asUser, expect, ownDocument, ownUser, test } from './test.ts';
+import { allDocuments, asUser, documentCount, expect, ownDocument, ownUser, test } from './test.ts';
 
 test.use({
   expectedMessages: [
@@ -11,6 +11,8 @@ const title = (page: Page) => page.getByRole('textbox', { name: 'Title' });
 
 /** Ends the session of the page. Every answer of the API is then 401. */
 async function endSession(page: Page) {
+  // The preview would notice it too while its file is on the way, and before the user saves.
+  await expect(page.locator('.textLayer span').first()).toBeVisible();
   await page.route('**/api/**', (route) => route.fulfill({ status: 401, json: { detail: 'No session' } }));
   return () => page.unroute('**/api/**');
 }
@@ -19,7 +21,7 @@ test('after the end of the session, the user signs in again and loses nothing', 
   await page.goto(`documents/${ownDocument(40)}/details`);
   await title(page).fill('Typed before the session ended');
   const beginSession = await endSession(page);
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   const dialog = page.getByRole('alertdialog', { name: 'You are signed out' });
   await expect(dialog).toContainText('Your last change was not saved.');
   await expect(dialog).not.toContainText('sign-in.');
@@ -39,12 +41,15 @@ test('after the end of the session, the user signs in again and loses nothing', 
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText(/You are signed in again. Your last change was not saved/)).toBeVisible();
   await expect(title(page)).toHaveValue('Typed before the session ended');
+  // The session is there again, so nothing says that it is not.
+  await expect(page.getByText(/No session|session has ended/)).toHaveCount(0);
   // The focus is where it was before the dialog came.
-  const save = page.getByRole('button', { name: 'Save' });
+  const save = page.getByRole('button', { name: 'Save', exact: true });
   await expect(save).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
   await expect(save).toBeFocused();
+  await expect(page.getByText(/Your last change was not saved/)).toHaveCount(0, { timeout: 1000 });
 });
 
 test('a refused window leads to a link, and nothing gets lost', async ({ page, context }) => {
@@ -54,7 +59,7 @@ test('a refused window leads to a link, and nothing gets lost', async ({ page, c
   await page.goto(`documents/${ownDocument(44)}/details`);
   await title(page).fill('Typed before the session ended');
   const beginSession = await endSession(page);
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   const dialog = page.getByRole('alertdialog', { name: 'You are signed out' });
   await dialog.getByRole('button', { name: 'Sign in' }).click();
   await expect(dialog.getByRole('alert')).toContainText('Your browser did not open a new window.');
@@ -71,7 +76,7 @@ test('when another user signs in, nothing of the first one stays', async ({ page
   await page.goto(`documents/${ownDocument(41)}/details`);
   await title(page).fill('Private');
   const beginSession = await endSession(page);
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('alertdialog')).toBeVisible();
   await beginSession();
   await asUser(page, { id: 2, username: 'ben', first_name: 'Ben' });
@@ -87,7 +92,7 @@ test('a server that is away is noticed, and the page goes on when it is back', a
   await page.goto(`documents/${ownDocument(42)}/details`);
   await title(page).fill('Typed while the server is away');
   await page.route(/\/(api|healthz)/, (route) => route.fulfill({ status: 502, body: 'Bad gateway' }));
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   const notice = page.getByText('The server does not answer. Depaper tries again by itself.');
   await expect(notice).toBeVisible();
   await page.getByRole('button', { name: 'Try now' }).click();
@@ -95,7 +100,7 @@ test('a server that is away is noticed, and the page goes on when it is back', a
   await page.unroute(/\/(api|healthz)/);
   await expect(notice).toHaveCount(0);
   await expect(title(page)).toHaveValue('Typed while the server is away');
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
 });
 
@@ -114,11 +119,10 @@ test('a busy server takes neither a save nor a file, and both can be sent again'
   await page.route('**/api/documents/**', refuse);
   await page.goto('documents/12/details');
   await page.getByRole('textbox', { name: 'Title' }).fill('A new title');
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   const notice = page.getByRole('main').getByRole('alert');
-  await expect(notice).toHaveText(
-    'The server has too much to do. Try again in a moment. The database is locked.',
-  );
+  await expect(notice).toContainText('The server has too much to do. Try again in a moment.');
+  await expect(notice).toContainText('The database is locked.');
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('A new title');
   const bill = { name: 'bill.pdf', mimeType: 'application/pdf', buffer: Buffer.from('bill') };
   await page.locator('input[type=file]').first().setInputFiles([bill]);
@@ -137,6 +141,8 @@ for (const [name, refusals] of [
   test(name, async ({ page }) => {
     let requests = 0;
     await page.route('**/api/documents/?*', (route) => {
+      // The small question whether the list has changed comes after the list.
+      if (route.request().url().includes('fields=')) return route.continue();
       requests += 1;
       if (requests > refusals) return route.continue();
       const json = { detail: 'Too many slow searches run at the moment.' };
@@ -150,7 +156,7 @@ for (const [name, refusals] of [
       expect(requests).toBe(2);
       await notice.getByRole('button', { name: 'Try again' }).click();
     }
-    await expect(page.getByRole('status')).toHaveText(allDocuments);
+    await expect(documentCount(page)).toHaveText(allDocuments);
     expect(requests).toBe(refusals + 1);
     // It has answered, so it is not away.
     await expect(page.getByText('The server does not answer.')).toHaveCount(0);
@@ -162,12 +168,12 @@ test('after a refusal, the controls follow the new rights', async ({ page }) => 
   await page.goto(`documents/${ownDocument(43)}/details`);
   await title(page).fill('Not allowed any more');
   await asUser(page, { permissions: ['view_uisettings', 'view_document'] });
-  await page.route('**/api/documents/*/', (route) =>
+  await page.route(/api\/documents\/\d+\//, (route) =>
     route.request().method() === 'PATCH' ? route.fulfill({ status: 403, json: {} }) : route.fallback(),
   );
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('You do not have the right to do this.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0);
   await expect(title(page)).toHaveValue('Not allowed any more');
   await expect(page.getByRole('navigation').getByRole('link', { name: /Trash/ })).toHaveCount(0);
 });

@@ -1,27 +1,58 @@
 import type { Page } from '@playwright/test';
-import { allDocuments, expect, ownDocument, test } from './test.ts';
+import {
+  allDocuments,
+  documentCount,
+  documentsOfServer,
+  expect,
+  ownDocument,
+  shownDocuments,
+  test,
+} from './test.ts';
 
 const staysInWidth = (page: Page) =>
   expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
-test('the list has 10,000 documents, sorts and opens one with a tap', async ({ page }) => {
+test('the list has cards, sorts and opens a document with a tap', async ({ page, request }) => {
   await page.goto('documents');
-  await expect(page.getByRole('status')).toHaveText(allDocuments);
-  const list = page.getByRole('grid', { name: 'Documents' });
-  expect(await list.getByRole('row').count()).toBeLessThan(60);
+  await expect(documentCount(page)).toHaveText(allDocuments);
+  // The keyboard of the phone must not cover the list at once.
+  await expect(page.getByRole('searchbox', { name: 'Title and content' })).not.toBeFocused();
   await staysInWidth(page);
-  const ends = await list
-    .locator('[class*=date]')
-    .evaluateAll((dates) => dates.slice(0, 8).map((date) => Math.round(date.getBoundingClientRect().right)));
-  expect(new Set(ends).size).toBe(1);
-
-  await page.getByRole('button', { name: /Sort by/ }).tap();
-  await page.getByRole('option', { name: 'Title' }).tap();
+  await page.getByRole('button', { name: /^Order:/ }).tap();
+  await page.getByRole('menuitemradio', { name: 'Title' }).tap();
   await expect(page).toHaveURL(/sort=title&reverse=1$/);
-  await expect(list.getByRole('row').first()).toContainText('Winter tires 2026');
-  await list.getByRole('row').nth(2).tap();
+  const { ids } = await documentsOfServer(request, 'ordering=-title');
+  await expect.poll(() => shownDocuments(page)).toEqual(ids);
+  // On the picture. In the middle of the card can be a name, and a tap on a name filters.
+  await page
+    .locator('[data-document]')
+    .first()
+    .tap({ position: { x: 40, y: 40 } });
   await expect(page).toHaveURL(/\/documents\/\d+\/details$/);
   await expect(page.getByRole('textbox', { name: 'Title' })).toBeVisible();
+});
+
+test('a filter is chosen with a tap', async ({ page }) => {
+  await page.goto('documents');
+  const filters = page.getByRole('region', { name: 'Filters' });
+  await filters.getByRole('button', { name: 'More filters' }).tap();
+  await filters.getByRole('button', { name: /^Tags/ }).tap();
+  const menu = page.getByRole('dialog', { name: /Tags/ });
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  // The keyboard of the phone must not cover the entries.
+  await expect(menu.getByRole('searchbox')).not.toBeFocused();
+  await menu.getByRole('searchbox').fill('warr');
+  await menu.getByRole('option', { name: 'Warranty' }).tap();
+  await expect(page).toHaveURL(/\?tags__id__all=8$/);
+  await staysInWidth(page);
+});
+
+test('the save buttons stay in reach while the fields scroll', async ({ page }) => {
+  await page.goto(`documents/${ownDocument(3)}/details`);
+  const save = page.getByRole('button', { name: 'Save', exact: true });
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await page.getByRole('combobox', { name: 'Tags' }).scrollIntoViewIfNeeded();
+  await expect(save).toBeInViewport({ ratio: 1 });
 });
 
 test('the form keeps an entry while the preview is open', async ({ page }) => {
@@ -39,7 +70,7 @@ test('the form keeps an entry while the preview is open', async ({ page }) => {
 
   await sections.getByRole('link', { name: 'Details' }).tap();
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Typed on a phone');
-  await page.getByRole('button', { name: 'Save' }).tap();
+  await page.getByRole('button', { name: 'Save', exact: true }).tap();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Typed on a phone');
   await staysInWidth(page);
 });
@@ -48,7 +79,7 @@ test('controls are large enough for a finger', async ({ page }) => {
   await page.goto(`documents/${ownDocument(2)}/details`);
   const title = page.getByRole('textbox', { name: 'Title' });
   await title.fill('Changed');
-  for (const control of [title, page.getByRole('button', { name: 'Save' })]) {
+  for (const control of [title, page.getByRole('button', { name: 'Save', exact: true })]) {
     expect((await control.boundingBox())?.height).toBeGreaterThanOrEqual(43);
   }
 });

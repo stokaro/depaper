@@ -38,6 +38,17 @@ export function contrast(one: string, other: string): number {
 const mix = (color: Color, other: Color, part: number) =>
   color.map((value, index) => value + ((other[index] ?? 0) - value) * part) as Color;
 
+/**
+ * The colors of a tag. The API has a text color too, but its rule is the one that
+ * other clients expect, and the text can be hard to read. Black or white always
+ * reaches the contrast. A color that is none gives a tag without a color.
+ */
+export function tagColors(color: string): { backgroundColor?: string; color?: string } {
+  if (!/^#[0-9a-f]{6}$/i.test(color)) return {};
+  const isDark = contrast(color, '#ffffff') > contrast(color, '#000000');
+  return { backgroundColor: color, color: isDark ? '#ffffff' : '#000000' };
+}
+
 interface Shades {
   press: string;
   strong: string;
@@ -74,10 +85,12 @@ export function ownColor(color: string): Record<string, string> {
 
 const tokens = ['--press', '--press-strong', '--on-press'];
 
-export function applyTheme(stored: Json, { style }: HTMLElement = document.documentElement): void {
+export function applyTheme(stored: Json, { style, dataset }: HTMLElement = document.documentElement): void {
   const followsSystem = readPreference(stored, 'dark_mode.use_system');
   const theme = readPreference(stored, 'dark_mode.enabled') ? 'dark' : 'light';
   style.colorScheme = followsSystem ? '' : theme;
+  // For style sheets that change more than colors.
+  dataset.theme = followsSystem ? 'system' : theme;
   const own = ownColor(readPreference(stored, 'theme.color'));
   for (const token of tokens) {
     if (own[token]) style.setProperty(token, own[token]);

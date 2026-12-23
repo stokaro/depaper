@@ -1,5 +1,12 @@
 import { createHash } from 'node:crypto';
-import { type BrowserContext, test as base, expect, type Page } from '@playwright/test';
+import {
+  type APIRequestContext,
+  type BrowserContext,
+  test as base,
+  expect,
+  type Page,
+} from '@playwright/test';
+import type { components } from '../src/api/schema.ts';
 
 interface Checks {
   /** Messages in the console that a test expects, for example after a refused request. */
@@ -15,22 +22,31 @@ interface Checks {
  */
 const workerScript = 'chrome://juggler/content/content/WorkerMain.js';
 
+/**
+ * When somebody leaves while PDF.js still opens a file, its worker ends in the middle of the work. A promise
+ * in the worker then fails without a handler, and each browser writes that down in its own form. Nothing is
+ * lost.
+ */
+const endOfWorker = /Error: Worker was terminated\b.*\/pdf\.worker\.min-/s;
+
 export const test = base.extend<Checks>({
   expectedMessages: [[], { option: true }],
   quiet: [
     async ({ page, baseURL, expectedMessages }, use) => {
       const problems: string[] = [];
+      const note = (problem: string) => {
+        if (!endOfWorker.test(problem)) problems.push(problem);
+      };
       page.on('console', (message) => {
         if (message.type() !== 'error') return;
         // Firefox shows an error object as the one word "Error".
         const { url, lineNumber, columnNumber } = message.location();
         if (url === workerScript && message.text().includes('NS_BINDING_ABORTED')) return;
-        problems.push(`${message.text()} (${url}:${lineNumber}:${columnNumber})`);
+        note(`${message.text()} (${url}:${lineNumber}:${columnNumber})`);
       });
       page.on('pageerror', (error) => {
         // WebKit reports it when a table measures itself again in the next frame. Nothing is lost.
-        if (!error.message.startsWith('ResizeObserver loop completed'))
-          problems.push(error.stack || error.message);
+        if (!error.message.startsWith('ResizeObserver loop completed')) note(error.stack || error.message);
       });
       page.on('request', (request) => {
         const { protocol, origin } = new URL(request.url());
@@ -39,6 +55,8 @@ export const test = base.extend<Checks>({
         }
       });
       await use(undefined);
+      // A page that polls can still ask while the test ends.
+      if (!page.isClosed()) await page.unrouteAll({ behavior: 'ignoreErrors' });
       expect(problems.filter((text) => !expectedMessages.some((expected) => expected.test(text)))).toEqual(
         [],
       );
@@ -50,7 +68,44 @@ export const test = base.extend<Checks>({
 export { expect };
 
 /** Fluent puts invisible marks around inserted values, so that writing directions do not mix. */
-export const allDocuments = /^\u206810,000\u2069 documents$/;
+export const allDocuments = /^\u2068(?:10,\d{3}|9,9\d\d)\u2069 documents$/;
+
+/** The number of documents above the list. */
+export const documentCount = (page: Page) => page.locator('h1 + [role=status]');
+
+/** The IDs of the documents in the list, in their order. */
+export const shownDocuments = (page: Page): Promise<number[]> =>
+  page
+    .locator('[data-document]')
+    .evaluateAll((rows) => rows.map((row) => Number((row as HTMLElement).dataset.document)));
+
+/** What the server answers for the same list. */
+export async function documentsOfServer(request: APIRequestContext, query: string) {
+  const answer = await request.get(`api/documents/?page_size=50&${query}`);
+  expect(answer.ok()).toBe(true);
+  const { count, results }: { count: number; results: components['schemas']['Document'][] } =
+    await answer.json();
+  return { count, results, ids: results.map(({ id }) => id) };
+}
+
+/** A tag that only this test has, on these documents. So other tests do not change the list. */
+export async function ownTag(request: APIRequestContext, documents: number[]): Promise<number> {
+  const name = `Test ${test.info().testId} ${test.info().project.name} ${Math.random()}`;
+  const { id } = await (await request.post('api/tags/', { data: { name } })).json();
+  for (const document of documents) {
+    const { tags } = await (await request.get(`api/documents/${document}/`)).json();
+    await request.patch(`api/documents/${document}/`, { data: { tags: [...tags, id] } });
+  }
+  return id;
+}
+
+/** Shows the list in this form, as if the user had chosen it before. */
+export async function showAs(page: Page, form: 'table' | 'smallCards' | 'largeCards'): Promise<void> {
+  await page.addInitScript((chosen) => {
+    const key = 'depaper /paperless/ 1 documents';
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ form: chosen }));
+  }, form);
+}
 
 /**
  * An own document for each test and browser, because they share one server. A
@@ -59,7 +114,15 @@ export const allDocuments = /^\u206810,000\u2069 documents$/;
 export function ownDocument(number: number): number {
   const { project, retry, repeatEachIndex } = test.info();
   const index = ['chromium', 'firefox', 'webkit', 'phone'].indexOf(project.name);
-  return 2000 + index * 1000 + number * 20 + retry + repeatEachIndex * 2;
+  return 2000 + index * 2000 + number * 20 + retry + repeatEachIndex * 2;
+}
+
+/** Thirty own documents for a test that works through a stack. There are five stacks for each browser. */
+export function ownStack(number: number): number[] {
+  const { project, retry, repeatEachIndex } = test.info();
+  const index = ['chromium', 'firefox', 'webkit'].indexOf(project.name);
+  const first = 9000 + index * 300 + number * 60 + ((retry + repeatEachIndex) % 2) * 30;
+  return Array.from({ length: 30 }, (_, place) => first + place);
 }
 
 /**
@@ -70,7 +133,9 @@ export async function ownUser(context: BrowserContext): Promise<void> {
   const { testId, project, repeatEachIndex, retry } = test.info();
   const hash = createHash('sha256').update(`${testId} ${project.name} ${repeatEachIndex} ${retry}`);
   const id = 100 + (hash.digest().readUInt32BE() % 1_000_000_000);
-  await context.addCookies([{ name: 'test_user', value: String(id), url: 'http://127.0.0.1:4321/' }]);
+  await context.addCookies([
+    { name: 'test_user', value: String(id), url: new URL('/', project.use.baseURL).href },
+  ]);
 }
 
 /** The changes that the page sends, in the order of the requests. */

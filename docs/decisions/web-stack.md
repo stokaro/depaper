@@ -43,16 +43,25 @@ The interface is one application in TypeScript that runs in the browser and uses
 - **The IBM checker, not axe-core.** axe-core is under MPL-2.0. The project accepts only permissive licenses for libraries, and the IBM engine checks the same standard, WCAG 2.2.
 - **No `lightningcss`.** Vite uses it to make style sheets smaller. It is under MPL-2.0, so it is removed. The style sheets are a little larger.
 
+### The preview of a file
+
+Decided on 2026-12-23 with #57. A file comes from a stranger, and the page belongs to a user with a session. So nothing in a file may run or load anything.
+
+- **PDF.js without its scripting, forms and editor.** Links open in a new tab that knows nothing of the interface. HTML and mail files have no preview. A picture stands in an `<img>` element, where a browser runs no script of an SVG file and loads nothing for it. With the viewer of the browser, the file belongs to that program: it can run scripts of a PDF, but in a place that cannot reach the page.
+- **Depaper loads the parts of a PDF itself.** PDF.js can do that too, but when the connection breaks, it waits without end and tells nobody. `src/viewer/file-parts.ts` goes on at the same place, and says when the server is away.
+- **Printing uses pictures of the pages.** PDF.js draws each page with 300 dots for an inch, or with 200 if there are more than 30 pages. They stand in a part of the page that only the printer sees, and `window.print()` opens the dialog. This needs no viewer in the browser, it works for protected files, and the policy needs no `blob:` frame. The tests check the pages up to the call of `window.print()`. The dialogs themselves need a person. The price: a PDF that somebody makes in the dialog has no text to select. The downloaded file has it. The other way, a hidden frame with the viewer of the browser, depends on that viewer, and most phones have none.
+- **TIFF becomes a PDF in the browser.** Only Safari shows TIFF files. PDF knows the usual compressions of TIFF, also the ones of a fax, so `src/viewer/tiff.ts` copies the parts of the pictures into a PDF without unpacking them. The same viewer then shows and prints all pages. Two libraries were compared: `tiff` 7.1 (MIT) does not read fax compression, which most black and white scans have. `utif2` 4.1 (MIT) does, but nobody has worked on it since 2023. A rare kind of TIFF, such as one with floating point colors, has no preview. A document with an archive file does not need any of this, because its archive file is a PDF.
+
 ## How it carries the interface tasks
 
 | Need | Carried by | State |
 | --- | --- | --- |
 | Bookmarked addresses, path prefix (#52) | React Router with the prefix from `<base href>` | built, planned pages say that they are planned |
-| Document list as table and cards (#53) | table and list of React Aria, only visible rows are in the page | table and phone list in the prototype. It picks the form by the width of the window. This is a placeholder: #53 lets the user pick one of three forms at every width. |
-| Filters (#54) | choices with search, state in the address | sort order in the prototype |
+| Document list as table and cards (#53) | table and list of React Aria, the server cuts the list into pages | built with three forms at every width. The selection (#150), saved views (#101) and fields of the user (#99) are planned. |
+| Filters (#54) | choices with search, state in the address | built for text, number and attributes. The menus for dates and owners are planned (#149), but such a filter in an address works. |
 | Upload by dropping files (#55) | file button of React Aria, and the drag events of the window, because a file can be dropped on every page | built, asks the task list until the live connection exists |
-| Document page with fields (#56) | form that sends only changed fields and keeps entries after an error | in the prototype |
-| Preview, search, text selection (#57) | PDF.js | in the prototype, printing is planned |
+| Document page with fields (#56) | form that sends only changed fields and keeps entries after an error | built. Notes, history, permissions and the other sections are planned (#160), and so are fields of the user (#99). |
+| Preview, search, text selection, printing (#57) | PDF.js, or the viewer of the browser if the user prefers it | built. Older versions of a document (#216) and removing a protection (#217) are planned. |
 | Preferences (#58) | a store that saves single changes and keeps unknown keys | built, the page for the settings is planned (#163) |
 | Sign-in pages (#59) | plain HTML from the server with the same tokens, and Fluent files of its own in `crates/http/locales` | built in English and German. The forms for signing up and for a new password are planned (#75), and so are the buttons of identity providers (#77). |
 | Page editor | pictures of the pages by PDF.js, order by drag and drop of React Aria | planned |
@@ -61,7 +70,7 @@ The interface is one application in TypeScript that runs in the browser and uses
 
 ## The prototype
 
-It is the start of the real interface. It shows a list of 10,000 synthetic documents, a document form and a PDF preview with selectable text. Pictures are in [`screenshots/web-interface`](../../screenshots/web-interface).
+The interface began with it. It showed a list of 10,000 synthetic documents, a document form and a PDF preview with selectable text. The numbers of this section are from that time, except where the text names the real server. Pictures of the interface as it is now are in [`screenshots/web-interface`](../../screenshots/web-interface).
 
 | Check | Result |
 | --- | --- |
@@ -76,9 +85,9 @@ An automated check finds only a part of the problems. A test with a real screen 
 
 One rule of the checker is accepted for open choices and calendars: it reports the fields behind them, because it cannot see that Tab closes the list first. A test shows that Tab does so.
 
-Times on a laptop (Apple silicon, Chromium 161, the middle one of five runs). The laptop was busy with other work, and an earlier measurement was up to two times faster. The synthetic server sends all 10,000 documents in one answer, which #53 will replace with pages.
+Times on a laptop (Apple silicon, Chromium 161, the middle one of five runs). The laptop was busy with other work, and an earlier measurement was up to two times faster. The synthetic server sent all 10,000 documents in one answer.
 
-Firefox was several times slower than Chromium on the same laptop, also with a plain loop without a page, so its times say little and are not in the table. One thing was visible in both: a new order of the list blocked the page for too long, 0.7 seconds in Chromium and more than ten in Firefox. The list now builds new rows for a new order and does not move the old ones. This takes less than half of the time. #53 measures Firefox again on a quiet machine.
+Firefox was several times slower than Chromium on the same laptop, also with a plain loop without a page, so its times say little and are not in the table. One thing was visible in both: a new order of the list blocked the page for too long, 0.7 seconds in Chromium and more than ten in Firefox. The list builds new rows for a new order and does not move the old ones. This takes less than half of the time.
 
 | | Desktop | Desktop, processor slowed down 4 times | Phone window, slowed down 4 times |
 | --- | ---: | ---: | ---: |
@@ -86,7 +95,19 @@ Firefox was several times slower than Chromium on the same laptop, also with a p
 | End key, until the last row is visible | 113 ms | 527 ms | 194 ms |
 | Table rows in the page | 34 | 34 | 17 |
 
-The finished files are 6.4 MB, and about half of them are fonts, character tables and decoders that PDF.js loads only for documents that need them. The list needs about 0.2 MB of compressed scripts, the preview about 0.6 MB more.
+With #53 the server cuts the list into pages, and these times became smaller. We measured the real server with SQLite, 100,000 documents and 5,000 tags, in a container on another computer that also had other work. A page had 100 documents, which is the most that the list offers. The time goes from the change of the address to the first picture with the new rows. It is the longest one of three changes: by title, by correspondent, and to page 1,000.
+
+| | Table | Small cards | Large cards |
+| --- | ---: | ---: | ---: |
+| Chromium | 494 ms | 727 ms | 521 ms |
+| Firefox | 1237 ms | 880 ms | 797 ms |
+| WebKit | 1031 ms | 915 ms | 801 ms |
+
+On 2026-12-23 we measured the finished interface of #53 again on the same computer. These changes took 0.6 to 1.4 seconds at a load of 6 to 8, and up to 2.3 seconds at a load of about 20. We do not know how much of the difference to the table comes from the load.
+
+The menu with 5,000 tags opened in 0.6 seconds at most.
+
+The finished files are 6.4 MB, and about half of them are fonts, character tables and decoders that PDF.js loads only for documents that need them. The start and the list need about 0.3 MB of compressed scripts, the preview about 0.3 MB more. The build stops when a part becomes larger than its limit in `web/vite.config.ts`.
 
 ## Consequences
 
