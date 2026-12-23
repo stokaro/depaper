@@ -16,14 +16,14 @@ ring = "0.17.14"
 serde_json = "1.0.145"
 sqlx = { version = "0.9.1", default-features = false, features = ["derive"] }
 thiserror = "2.0.21"
-tokio = { version = "1.55.0", features = ["rt", "sync"] }
+tokio = { version = "1.55.0", features = ["rt", "sync", "time"] }
 tracing = "0.1.45"
 unicode-normalization = "0.1.26"
 
 [dev-dependencies]
 sqlx = { version = "0.9.1", default-features = false, features = ["mysql", "postgres", "runtime-tokio", "sqlite-bundled"] }
 tempfile = "3.23.0"
-tokio = { version = "1.55.0", features = ["macros", "rt-multi-thread"] }
+tokio = { version = "1.55.0", features = ["macros", "rt-multi-thread", "test-util"] }
 uuid = { version = "1.29.3", features = ["v4"] }
 
 [lints]

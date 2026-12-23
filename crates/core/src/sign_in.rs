@@ -31,8 +31,8 @@ struct Account {
 }
 
 impl Archive {
-    /// `client` is the address that the request comes from. One client cannot
-    /// use all the time of the server for checks.
+    /// `client` is the address that the request comes from. If many wait for a
+    /// check, the clients take turns.
     pub async fn check_password(
         &self,
         username: &str,
@@ -48,7 +48,7 @@ impl Archive {
             .map(|account| account.password_hash.clone());
         let is_right = self
             .passwords()
-            .matches(password.into(), stored, client)
+            .matches(client, username, password.into(), stored)
             .await?;
         let Some(account) = account.filter(|account| is_right && account.is_active) else {
             return Ok(PasswordCheck::Wrong);

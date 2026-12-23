@@ -15,6 +15,7 @@ mod group;
 mod label;
 mod object;
 mod password;
+mod queue;
 mod random;
 mod right;
 mod second_factor;

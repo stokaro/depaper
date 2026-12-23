@@ -4,17 +4,15 @@
 //! for new passwords too. So a user can go back to the reference with the
 //! same database content.
 
-use std::collections::HashMap;
 use std::net::IpAddr;
 use std::num::NonZeroU32;
-use std::sync::{Arc, Mutex, PoisonError};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use ring::pbkdf2;
-use tokio::sync::Semaphore;
 
 use crate::Error;
+use crate::queue::Queue;
 use crate::random::random_text;
 
 const ALGORITHM: &str = "pbkdf2_sha256";
@@ -22,9 +20,6 @@ const ALGORITHM: &str = "pbkdf2_sha256";
 /// The number of the reference in v3.6.3. One check needs about 0.2 seconds of
 /// a fast processor.
 const ROUNDS: NonZeroU32 = NonZeroU32::new(1_000_000).unwrap();
-
-/// How many checks can wait for each one that runs.
-const WAITING: usize = 8;
 
 /// Passwords that attackers try first, one in each line, in lowercase and in
 /// order. They are the ones of the first 20,000 in the list
@@ -113,96 +108,51 @@ fn matches(password: &str, stored: Option<&str>) -> bool {
     result.is_ok()
 }
 
-/// Checks passwords on threads of their own. The number of checks at the same
-/// time and of the waiting ones is limited, so that many wrong passwords
-/// neither stop other requests nor fill the memory. One client gets half of the
-/// places, so the others can still sign in.
+/// Checks passwords on threads of their own, so that they do not stop other
+/// requests.
 #[derive(Clone, Debug)]
-pub(crate) struct Passwords {
-    places: Arc<Semaphore>,
-    running: Arc<Semaphore>,
-    clients: Clients,
-    most_of_client: usize,
-}
-
-/// How many places each client has now.
-type Clients = Arc<Mutex<HashMap<IpAddr, usize>>>;
-
-/// One place of a client, until it is dropped.
-struct PlaceOfClient(Clients, IpAddr);
-
-impl PlaceOfClient {
-    fn new(clients: &Clients, client: IpAddr, most: usize) -> Result<Self, Error> {
-        let mut places = clients.lock().unwrap_or_else(PoisonError::into_inner);
-        let count = places.entry(client).or_default();
-        if *count >= most {
-            return Err(Error::Busy);
-        }
-        *count += 1;
-        Ok(Self(Arc::clone(clients), client))
-    }
-}
-
-impl Drop for PlaceOfClient {
-    fn drop(&mut self) {
-        let mut places = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(count) = places.get_mut(&self.1) {
-            *count -= 1;
-            if *count == 0 {
-                places.remove(&self.1);
-            }
-        }
-    }
-}
+pub(crate) struct Passwords(Queue);
 
 impl Passwords {
     pub fn new() -> Self {
-        // The other half of the processor stays for everything else.
         let processors = std::thread::available_parallelism().map_or(1, usize::from);
-        let running = processors.div_ceil(2);
-        let places = running * (WAITING + 1);
-        Self {
-            places: Arc::new(Semaphore::new(places)),
-            running: Arc::new(Semaphore::new(running)),
-            clients: Clients::default(),
-            most_of_client: places / 2,
-        }
+        Self::with_processors(processors)
+    }
+
+    fn with_processors(processors: usize) -> Self {
+        // The other half stays for everything else.
+        Self(Queue::new(processors.div_ceil(2)))
     }
 
     pub async fn hash(&self, password: String) -> Result<Hash, Error> {
-        self.run(None, move || Hash::of(&password)).await?
+        self.run(None, "", move || Hash::of(&password)).await?
     }
 
-    /// `stored` is `None` if there is no such account.
+    /// `client` and `name` say who has to share the time of the processors.
+    /// `stored` is `None` if there is no such account. That must not change
+    /// anything else, because it would tell which names exist.
     pub async fn matches(
         &self,
+        client: Option<IpAddr>,
+        name: &str,
         password: String,
         stored: Option<String>,
-        client: Option<IpAddr>,
     ) -> Result<bool, Error> {
-        self.run(client, move || matches(&password, stored.as_deref()))
+        self.run(client, name, move || matches(&password, stored.as_deref()))
             .await
     }
 
     async fn run<T: Send + 'static>(
         &self,
         client: Option<IpAddr>,
+        name: &str,
         work: impl FnOnce() -> T + Send + 'static,
     ) -> Result<T, Error> {
-        let of_client = client
-            .map(|client| PlaceOfClient::new(&self.clients, client, self.most_of_client))
-            .transpose()?;
-        let place = Arc::clone(&self.places)
-            .try_acquire_owned()
-            .map_err(|_| Error::Busy)?;
-        let running = Arc::clone(&self.running)
-            .acquire_owned()
-            .await
-            .map_err(|_| Error::Busy)?;
-        // The thread goes on when the client is gone, so it keeps its place.
+        let slot = self.0.slot(client, name).await?;
+        // The thread goes on when the client is gone, so it keeps its slot.
         let work = move || {
             let result = work();
-            drop((of_client, place, running));
+            drop(slot);
             result
         };
         tokio::task::spawn_blocking(work)
@@ -320,37 +270,43 @@ mod tests {
         assert_eq!(problem(&random, &["", &random[..1], "-"]), None);
     }
 
+    /// A flood from one address, such as a proxy that the settings do not name.
     #[tokio::test]
-    async fn too_many_checks_are_refused_and_not_kept() {
-        let passwords = Passwords::new();
-        let limit = passwords.places.available_permits();
-        let waiting: Vec<_> = (0..limit)
-            .map(|_| Arc::clone(&passwords.places).try_acquire_owned().unwrap())
-            .collect();
-        let client = Some([192, 0, 2, 1].into());
-        let check = async || passwords.matches(String::new(), None, client).await;
-        assert!(matches!(check().await, Err(Error::Busy)));
-        drop(waiting);
-        assert!(!check().await.unwrap());
-        assert_eq!(passwords.places.available_permits(), limit);
-        assert!(passwords.clients.lock().unwrap().is_empty());
-    }
-
-    #[tokio::test]
-    async fn one_client_leaves_places_for_the_others() {
-        let passwords = Passwords::new();
-        let [one, other] = [1, 2].map(|last| IpAddr::from([192, 0, 2, last]));
-        let of_one: Vec<_> = (0..passwords.places.available_permits())
-            .map_while(|_| {
-                let most = passwords.most_of_client;
-                PlaceOfClient::new(&passwords.clients, one, most).ok()
+    async fn a_right_password_gets_in_during_a_flood_of_wrong_ones() {
+        let passwords = Passwords::with_processors(2);
+        let proxy = Some([192, 0, 2, 1].into());
+        let password = random_text().unwrap();
+        let stored = Hash::of(&password).unwrap().as_str().to_owned();
+        let right = async |name| {
+            let check = passwords.matches(proxy, name, password.clone(), Some(stored.clone()));
+            check.await.unwrap()
+        };
+        let flood = |name: &'static str| {
+            let passwords = passwords.clone();
+            tokio::spawn(async move {
+                loop {
+                    let wrong = passwords.matches(proxy, name, String::from("x"), None);
+                    // Some are refused, and the program goes on at once.
+                    assert!(!wrong.await.unwrap_or(false));
+                    tokio::task::yield_now().await;
+                }
             })
-            .collect();
-        assert!(of_one.len() < passwords.places.available_permits());
-        let check = async |client| passwords.matches(String::new(), None, Some(client)).await;
-        assert!(matches!(check(one).await, Err(Error::Busy)));
-        assert!(!check(other).await.unwrap());
-        drop(of_one);
-        assert!(!check(one).await.unwrap());
+        };
+        let of_other_name: Vec<_> = (0..100).map(|_| flood("admin")).collect();
+        tokio::task::yield_now().await;
+        for _ in 0..3 {
+            assert!(right("anna").await);
+        }
+        of_other_name
+            .iter()
+            .for_each(tokio::task::JoinHandle::abort);
+        let of_same_name: Vec<_> = (0..20).map(|_| flood("anna")).collect();
+        tokio::task::yield_now().await;
+        assert!(right("anna").await);
+        of_same_name.iter().for_each(tokio::task::JoinHandle::abort);
+
+        // An app that loads many things at the same time.
+        let (one, two, three) = tokio::join!(right("anna"), right("anna"), right("anna"));
+        assert!(one && two && three);
     }
 }
