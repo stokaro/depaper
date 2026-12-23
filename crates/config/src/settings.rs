@@ -250,7 +250,7 @@ impl Settings {
 }
 
 impl Listen {
-    fn read(values: &mut Values) -> Self {
+    pub(crate) fn read(values: &mut Values) -> Self {
         let address = values
             .get("GRANIAN_HOST")
             .or(values.get_filled("PAPERLESS_BIND_ADDR"));

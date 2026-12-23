@@ -134,9 +134,16 @@ fn main() -> ExitCode {
     }
     let environment = Environment::new(std::env::vars_os());
     let container = environment.container();
-    if let (Command::ContainerUser, Ok(container)) = (&arguments.command, &container) {
-        println!("{}", container::Owner::from(container.user));
-        return ExitCode::SUCCESS;
+    match (&arguments.command, &container) {
+        (Command::ContainerUser, Ok(container)) => {
+            println!("{}", container::Owner::from(container.user));
+            return ExitCode::SUCCESS;
+        }
+        (Command::Health, Ok(container)) => {
+            start_log(false);
+            return end(container::listen(environment, container).and_then(health::check));
+        }
+        _ => {}
     }
     let loaded = match &container {
         Ok(container) => container::load(environment, container, step),
@@ -187,7 +194,6 @@ fn main() -> ExitCode {
             container::prepare_folders(&settings, &container, was_root);
             Ok(())
         }
-        Command::Health => health::check(settings.listen),
         command => block_on(run(&command, &settings, container.is_container)),
     };
     if step == Step::Check && result.is_err() {
@@ -195,6 +201,10 @@ fn main() -> ExitCode {
         // can be the reason.
         warn(&warnings);
     }
+    end(result)
+}
+
+fn end(result: anyhow::Result<()>) -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {

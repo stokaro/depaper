@@ -16,7 +16,7 @@ use std::time::Duration;
 #[cfg(target_os = "linux")]
 use anyhow::{Context, ensure};
 use depaper_config::{
-    Container, ContainerFolder, ContainerUser, Environment, Files, Loaded, Settings,
+    Container, ContainerFolder, ContainerUser, Environment, Files, Listen, Loaded, Settings,
 };
 use depaper_database::{DatabaseSettings, is_starting};
 use depaper_takeover::Error as TakeoverError;
@@ -111,6 +111,18 @@ pub fn load(environment: Environment, _: &Container, _: Step) -> anyhow::Result<
     Ok((environment.load(Files::All), false))
 }
 
+/// The address of the server, for the health check. No secret is needed for it,
+/// so this gives up root before it reads a file.
+pub fn listen(environment: Environment, container: &Container) -> anyhow::Result<Listen> {
+    #[cfg(target_os = "linux")]
+    if container.is_container && geteuid().is_root() {
+        leave_root(container.user.into())?;
+        return Ok(environment.listen(Files::AllWithoutRoot));
+    }
+    let _ = container;
+    Ok(environment.listen(Files::All))
+}
+
 /// Gets root back after `read`.
 #[cfg(target_os = "linux")]
 fn with_rights_of<T>(owner: Owner, read: impl FnOnce() -> T) -> anyhow::Result<T> {
@@ -177,8 +189,9 @@ pub fn explain(error: TakeoverError) -> anyhow::Error {
     }
     error.context(format!(
         "the user {user} cannot look for the data of an earlier installation, so Depaper has \
-         changed nothing. Give the files to this user, or set USERMAP_UID and USERMAP_GID to the \
-         numbers of their owner"
+         changed nothing. Give the folders and the files in them to this user. If they belong to \
+         another user, but not to root, you can set USERMAP_UID and USERMAP_GID to its numbers \
+         instead"
     ))
 }
 

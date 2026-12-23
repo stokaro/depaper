@@ -105,6 +105,14 @@ impl Environment {
         self.0.read_secret_files(read);
     }
 
+    /// The address of the server, also if other settings are wrong or cannot be
+    /// read.
+    pub fn listen(self, files: Files) -> Listen {
+        let Self(mut values) = self;
+        values.read_files(&FILES.map(PathBuf::from), files == Files::AllWithoutRoot);
+        Listen::read(&mut values)
+    }
+
     pub fn load(self, files: Files) -> Loaded {
         let Self(mut values) = self;
         if files != Files::None {

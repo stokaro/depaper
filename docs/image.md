@@ -75,7 +75,9 @@ Other people may be able to change some of the files that the start needs. So ro
 | `paperless.conf` and the files that it names | possibly the server, or somebody with access to the folder | The user of the server reads them. If only root can read one of them, the start ends with a message. |
 | Old data | the old container | The owner of the files reads it in step 2, but never root. |
 | Data, media, consumption, export and scratch folders | the server, and everybody with access to a share | Root changes only owners in them, and never reads or runs a file. |
+| `/usr/src/paperless/.gnupg` | the server | Root creates it and changes the owners in it, as in the folders above. |
 | `/usr/src/paperless` and `/usr/src/paperless/src` | root | |
+| Health check | whoever starts the container | Docker runs it as root every 30 seconds. It gives up root before it reads a file. |
 | Command in place of the server, `docker exec` | whoever starts it | It runs as the user who calls it. The commands of Depaper give up root before they read `paperless.conf`. |
 
 Root corrects the owners only in the folders that the environment names, and in the usual ones. If only `paperless.conf` names a folder, it must belong to the user of the server already, and a warning says so if it does not.
@@ -118,6 +120,7 @@ The commands have their known names, and any user can call them:
 ```sh
 docker compose exec webserver createsuperuser
 docker compose run --rm webserver manage_superuser
+docker compose exec webserver document_index reindex
 ```
 
 They run as the user of the container, in `/usr/src/paperless/src`, with the settings of the server. `depaper --help` lists the commands that exist. For the others, such as `document_exporter`, Depaper prints the issue that brings them, and the exit code is not zero. So a backup script notices it. [#71](https://github.com/stokaro/depaper/issues/71) has the whole list and the form `python3 manage.py`.
