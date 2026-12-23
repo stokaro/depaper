@@ -148,9 +148,25 @@ for (const { name, base } of places) {
       await expect(page.getByText(/Theirs/).first()).toBeVisible();
       await expect(title(page)).toHaveValue('Mine');
       expect((await archive.read(id)).title).toBe('Theirs');
+      await button(page, 'Keep my entry').click();
       await button(page, 'Save').click();
       await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
       expect((await archive.read(id)).title).toBe('Mine');
+
+      // The same with the text, while the user looks at the other fields.
+      const section = (name: string) => page.getByRole('link', { name, exact: true });
+      await section('Content').click();
+      await page.getByRole('textbox', { name: 'Content' }).fill('My text');
+      await section('Details').click();
+      await archive.change(id, { content: 'Their text' });
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })));
+      await expect(page.getByText(/Somebody else has changed the same field: \W*Content/)).toBeVisible();
+      await button(page, 'Save').click();
+      await expect(page).toHaveURL(`${base}/documents/${id}/content`);
+      expect((await archive.read(id)).content).toBe('Their text');
+      await button(page, 'Use this').click();
+      await expect(page.getByRole('textbox', { name: 'Content' })).toHaveValue('Their text');
+      await section('Details').click();
 
       const serial = page.getByRole('textbox', { name: 'Archive serial number' });
       await serial.fill(String(number));

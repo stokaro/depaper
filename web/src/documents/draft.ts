@@ -58,6 +58,16 @@ export function conflicts<Fields extends object>({ stored, edits, bases }: Draft
   return names(edits).filter((name) => !Array.isArray(stored[name]) && !same(stored[name], bases[name]));
 }
 
+/**
+ * The user stays with the own value although somebody else has saved `seen`. A value that came after this
+ * one is still a conflict.
+ */
+export const keepOwn = <Fields extends object, Name extends keyof Fields>(
+  draft: Draft<Fields>,
+  name: Name,
+  seen: Fields[Name],
+): Draft<Fields> => ({ ...draft, bases: { ...draft.bases, [name]: seen } });
+
 /** Puts what the user has added and removed into a list that somebody else has changed. */
 function merged(base: unknown[], own: unknown[], stored: unknown[]): unknown[] {
   const added = own.filter((item) => !base.includes(item) && !stored.includes(item));

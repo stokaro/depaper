@@ -18,13 +18,19 @@ import { Action, MenuOf } from '../parts/menu.tsx';
 import { Failure, Message } from '../parts/message.tsx';
 import { Page } from '../parts/page.tsx';
 import { PageTitle } from '../parts/page-title.tsx';
-import { forgetUnsaved } from '../parts/unsaved.tsx';
 import { useMyself } from '../start/app.tsx';
 import type { MessageId } from '../text/catalog.ts';
 import { useLanguage } from '../text/language.tsx';
 import { PrintButton } from '../viewer/print.tsx';
 import { useListAddress } from './display.ts';
-import { ContentSection, DetailsSection, DocumentForm, SaveButtons, SaveFailure } from './document-form.tsx';
+import {
+  ContentSection,
+  DetailsSection,
+  DocumentForm,
+  SaveButtons,
+  SaveFailure,
+  sectionOf,
+} from './document-form.tsx';
 import styles from './document-page.module.css';
 import { wordsToMark } from './filters/choices.ts';
 import { filtersFrom } from './list-address.ts';
@@ -76,7 +82,11 @@ function DocumentView({ document, isGone }: { document: Document; isGone: boolea
   const { previous, next, position, count } = useNeighbors(id, from);
 
   const close = () => navigate(from === undefined ? lastList : `/documents${from}`);
-  const form = useDocumentForm(document, close);
+  const form = useDocumentForm(document, {
+    onNoAccess: close,
+    // Also when the section seems to be right: the user can have changed it a moment ago.
+    onSeek: (field) => navigate(`/documents/${id}/${sectionOf(field)}`, { state, replace: true }),
+  });
   const goTo = ({ id: other, list }: Neighbor) =>
     navigate(`/documents/${other}/${section}`, { state: { list } });
 
@@ -106,7 +116,17 @@ function DocumentView({ document, isGone }: { document: Document; isGone: boolea
           <div className={styles.tools}>
             {!isGone && <PrintButton document={document} />}
             <DownloadMenu document={document} />
-            {!isGone && <DeleteButton document={document} title={title} onDeleted={close} />}
+            {!isGone && (
+              <DeleteButton
+                document={document}
+                title={title}
+                onDeleted={() => {
+                  if (!form.isHere.current) return;
+                  form.forget();
+                  close();
+                }}
+              />
+            )}
           </div>
         </header>
         <div className={styles.moves}>
@@ -137,7 +157,7 @@ function DocumentView({ document, isGone }: { document: Document; isGone: boolea
               onRetry={() => failed.forEach((query) => void query.refetch())}
             />
           )}
-          {!isPhone && <SaveFailure form={form} />}
+          {!isPhone && <SaveFailure form={form} section={section} />}
           {planned && (
             <Message
               kind="info"
@@ -169,7 +189,7 @@ function DocumentView({ document, isGone }: { document: Document; isGone: boolea
             )}
             {isPhone && buttons && (
               <div className={styles.end}>
-                <SaveFailure form={form} />
+                <SaveFailure form={form} section={section} />
                 {buttons}
               </div>
             )}
@@ -237,6 +257,7 @@ function DeleteButton({
 }: {
   document: Document;
   title: string;
+  /** The user can have left the page before this comes. */
   onDeleted: () => void;
 }) {
   const { text } = useLanguage();
@@ -248,7 +269,6 @@ function DeleteButton({
       body(await api.DELETE('/api/documents/{id}/', { params: { path: { id: document.id } } })),
     onSuccess: () => {
       queries.invalidateQueries({ queryKey: ['documents'] });
-      forgetUnsaved();
       notify({ kind: 'good', text: text('document-deleted', { title }) });
       onDeleted();
     },

@@ -5,6 +5,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { RequestError } from '../api/client.ts';
 import { documentsQuery } from '../api/queries.ts';
 import { ActionButton } from '../parts/button.tsx';
+import { useIsHere } from '../parts/here.ts';
 import { hasMouse } from '../parts/media.ts';
 import { EmptyState, Failure, Message } from '../parts/message.tsx';
 import { PageTitle } from '../parts/page-title.tsx';
@@ -81,10 +82,11 @@ export function DocumentListPage() {
     if (!address.has('view') && display.list !== plain) changeDisplay({ list: plain });
   }, [address, plain, display.list, changeDisplay]);
 
+  const isHere = useIsHere('/documents', false);
   const isBeyond = page > 1 && error instanceof RequestError && error.kind === 'missing';
   useEffect(() => {
-    if (isBeyond) setAddress((current) => withPage(current, 1), { replace: true });
-  }, [isBeyond, setAddress]);
+    if (isBeyond && isHere.current) setAddress((current) => withPage(current, 1), { replace: true });
+  }, [isBeyond, isHere, setAddress]);
 
   const area = useRef<HTMLDivElement>(null);
   const [returned] = useState(lastOpened);

@@ -47,12 +47,8 @@ export function CreateLabel({
   const { title, query, create } = kinds[kind];
   const creation = useMutation({
     mutationFn: create as (name: string) => Promise<Partial<Name> & { id: number }>,
-    onSuccess: async ({ id }) => {
-      // The field shows the new name only when it is in the list.
-      await queries.invalidateQueries({ queryKey: query.queryKey });
-      onCreated(id);
-      onClose();
-    },
+    // The field shows the new name only when it is in the list.
+    onSuccess: () => queries.invalidateQueries({ queryKey: query.queryKey }),
   });
   const { error } = creation;
   const reason = error instanceof RequestError ? error.reasons.name : undefined;
@@ -60,7 +56,14 @@ export function CreateLabel({
     event.preventDefault();
     // The dialog is inside of the form of the document, as React sees it.
     event.stopPropagation();
-    if (name.trim() && !creation.isPending) creation.mutate(name.trim());
+    if (!name.trim() || creation.isPending) return;
+    creation.mutate(name.trim(), {
+      // This runs only while the dialog is open. After "cancel" nobody waits for the name.
+      onSuccess: ({ id }) => {
+        onCreated(id);
+        onClose();
+      },
+    });
   };
   return (
     <Dialog

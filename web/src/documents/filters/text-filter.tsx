@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { Input, type Selection, TextField } from 'react-aria-components';
 import { documentQuery } from '../../api/queries.ts';
 import { ActionButton, IconButton } from '../../parts/button.tsx';
+import { useIsHere } from '../../parts/here.ts';
 import { CrossIcon, DownIcon, SearchIcon } from '../../parts/icons.tsx';
 import { Action, MenuOf, MenuPart } from '../../parts/menu.tsx';
 import type { MessageId } from '../../text/catalog.ts';
@@ -83,7 +84,9 @@ export function TextFilter({ filters, onChange, hasFocus }: TextFilterProps) {
     setAsked(wanted);
     onChange(read?.names ?? [], set, isTyping);
   };
-  const sendLater = useEffectEvent(() => send(choice, true));
+  const isHere = useIsHere('/documents', false);
+  // A document that the user has just opened comes before the text that was typed before.
+  const sendLater = useEffectEvent(() => isHere.current && send(choice, true));
   const isWaiting = choice.mode !== 'query' && !needsNoText(choice);
   // biome-ignore lint/correctness/useExhaustiveDependencies: each key starts the time again
   useEffect(() => {

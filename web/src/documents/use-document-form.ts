@@ -3,10 +3,11 @@ import { useEffect, useRef, useState } from 'react';
 import { api, body, type Document, RequestError } from '../api/client.ts';
 import { documentQuery } from '../api/queries.ts';
 import { notify } from '../notices/store.ts';
-import { forgetUnsaved, useUnsaved } from '../parts/unsaved.tsx';
+import { useIsHere } from '../parts/here.ts';
+import { useUnsaved } from '../parts/unsaved.tsx';
 import { usePreference } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
-import { conflicts, type Draft, edit, isChanged, newDraft, refresh, shown } from './draft.ts';
+import { conflicts, type Draft, edit, isChanged, keepOwn, newDraft, refresh, shown } from './draft.ts';
 
 export type Fields = Pick<
   Document,
@@ -31,8 +32,20 @@ const fieldsOf = (document: Document): Fields => ({
   content: document.content,
 });
 
-/** Somebody else has saved a field that the user has changed. Nothing was sent. */
-class Conflict extends Error {}
+/** Somebody else has saved a field that the user has changed, and the user has not decided. Nothing was sent. */
+class Conflict extends Error {
+  readonly field: keyof Fields;
+
+  constructor(field: keyof Fields) {
+    super(`somebody else has changed: ${field}`);
+    this.field = field;
+  }
+}
+
+function stopAtConflict(draft: Draft<Fields>): void {
+  const [field] = conflicts(draft);
+  if (field) throw new Conflict(field);
+}
 
 /** The newest version is the one that the page shows. */
 const shownVersion = ({ id, versions }: Document): number =>
@@ -41,8 +54,15 @@ const shownVersion = ({ id, versions }: Document): number =>
 /** What happens after a save: nothing, the next document, or the way back to the list. */
 export type AfterSave = () => void;
 
+interface Moves {
+  /** The own access is gone with a save. */
+  onNoAccess: () => void;
+  /** Shows the section of a field. The field then takes the focus. */
+  onSeek: (field: keyof Fields) => void;
+}
+
 /** The entries of the user over a document, and the way to the server. */
-export function useDocumentForm(document: Document, onNoAccess: () => void) {
+export function useDocumentForm(document: Document, { onNoAccess, onSeek }: Moves) {
   const { text } = useLanguage();
   const queries = useQueryClient();
   const removesInboxTags = usePreference('document_editing.remove_inbox_tags');
@@ -59,20 +79,28 @@ export function useDocumentForm(document: Document, onNoAccess: () => void) {
     current.current = draft;
   });
   const hasChanges = isChanged(draft);
-  useUnsaved(hasChanges, `/documents/${id}`);
+  const path = `/documents/${id}`;
+  const forget = useUnsaved(hasChanges, path);
+  const isHere = useIsHere(path, true);
+  /** The field with a conflict that waits for the focus. */
+  const [sought, setSought] = useState<keyof Fields>();
+  const seek = (field: keyof Fields) => {
+    setSought(field);
+    onSeek(field);
+  };
 
   const { queryKey } = documentQuery(id);
   const save = useMutation({
-    mutationFn: async ({ changes, seen }: { changes: Partial<Fields>; seen: Fields; then?: AfterSave }) => {
+    mutationFn: async ({ entries }: { entries: Draft<Fields>; then?: AfterSave }) => {
+      // The value of somebody else can be in a section that the user does not see. Only a decision counts.
+      stopAtConflict(entries);
       // Somebody else may have saved a moment ago. If it is the same field, the user decides first.
       // This asks directly: a shared query starts again whenever the server comes back.
       const now = body(await api.GET('/api/documents/{id}/', { params: { path: { id } } }));
-      const latest = refresh({ stored: seen, edits: changes, bases: seen }, fieldsOf(now));
-      if (conflicts(latest).length > 0) {
-        // The page shows the other value at its field.
-        queries.setQueryData(queryKey, now);
-        throw new Conflict();
-      }
+      const latest = refresh(entries, fieldsOf(now));
+      // The page shows the other value at its field.
+      if (conflicts(latest).length > 0) queries.setQueryData(queryKey, now);
+      stopAtConflict(latest);
       const { edits } = latest;
       if (!isChanged(latest)) return { answer: now, sent: edits };
       const params = { path: { id }, query: { version: shownVersion(now) } };
@@ -82,9 +110,9 @@ export function useDocumentForm(document: Document, onNoAccess: () => void) {
     onSuccess: async ({ answer, sent }, { then }) => {
       queries.invalidateQueries({ queryKey: ['documents'] });
       if (!('title' in answer)) {
-        // The own access is gone with this save.
-        forgetUnsaved();
         notify({ kind: 'good', text: text('saved-no-access') });
+        if (!isHere.current) return;
+        forget();
         return onNoAccess();
       }
       const next = refresh(current.current, fieldsOf(answer), sent);
@@ -94,13 +122,19 @@ export function useDocumentForm(document: Document, onNoAccess: () => void) {
       await queries.cancelQueries({ queryKey });
       queries.setQueryData(queryKey, answer);
       // What the user has typed in the meantime is still here, so the page stays.
-      if (!then || isChanged(next)) return;
-      forgetUnsaved();
+      const isEnd = !!then && !isChanged(next);
+      // The page itself says it, but not to a user who has left it.
+      if (isHere.current && !isEnd) return;
       notify({
         kind: 'good',
         text: text('saved-title', { title: answer.title || text('untitled', { id: String(id) }) }),
       });
-      then();
+      if (!isHere.current) return;
+      forget();
+      then?.();
+    },
+    onError: (error) => {
+      if (error instanceof Conflict && isHere.current) seek(error.field);
     },
   });
 
@@ -118,11 +152,23 @@ export function useDocumentForm(document: Document, onNoAccess: () => void) {
     hasConflict: error instanceof Conflict && conflicts(draft).length > 0,
     change: <Name extends keyof Fields>(name: Name, value: Fields[Name]) =>
       setDraft((present) => edit(present, name, value)),
+    addTag: (tag: number) =>
+      setDraft((present) => edit(present, 'tags', [...shown(present).tags.filter((id) => id !== tag), tag])),
+    keepOwn: <Name extends keyof Fields>(name: Name, seen: Fields[Name]) =>
+      setDraft((present) => keepOwn(present, name, seen)),
+    sought,
+    seek,
+    onFound: () => setSought(undefined),
+    /** For a page that leaves although there are entries, because the document is gone. */
+    forget,
+    isHere,
     save: (then?: AfterSave) => {
       if (!hasChanges || save.isPending) return;
-      save.mutate({ changes: draft.edits, seen: draft.stored, ...(then && { then }) });
+      setSought(undefined);
+      save.mutate({ entries: draft, ...(then && { then }) });
     },
     discard: () => {
+      setSought(undefined);
       save.reset();
       setDraft(newDraft(draft.stored));
       queries.invalidateQueries({ queryKey });

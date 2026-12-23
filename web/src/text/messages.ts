@@ -302,9 +302,12 @@ export interface Messages {
   'saved-no-access': undefined;
   'entries-kept': undefined;
   'reasons-at-fields': { fields: string | number };
-  'conflict': undefined;
+  'conflict': { fields: string | number };
+  'conflict-stops': { fields: string | number };
+  'conflict-show': undefined;
   'conflict-value': { value: string | number };
   'conflict-take': undefined;
+  'conflict-keep': undefined;
   'document-gone': undefined;
   'read-only': undefined;
   'close-document': undefined;

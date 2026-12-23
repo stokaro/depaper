@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { APIRequestContext, Page } from '@playwright/test';
 import type { components } from '../src/api/schema.ts';
 import {
   asUser,
@@ -11,6 +11,7 @@ import {
   shownDocuments,
   test,
 } from './test.ts';
+import { violations } from './violations.ts';
 
 type Document = components['schemas']['Document'];
 
@@ -235,10 +236,13 @@ test.describe('a document', () => {
     await title.fill('Own title');
     await request.patch(`api/documents/${id}/`, { data: { title: 'Title of somebody else' } });
     await save.click();
-    await expect(page.getByRole('alert')).toContainText('Somebody else has changed the same field.');
-    await expect(page.getByText(/Somebody else has saved: \W*Title of somebody else/)).toBeVisible();
+    await expect(page.getByRole('alert')).toContainText(/Nothing was saved.*Title/);
+    await expect(
+      page.getByRole('group', { name: /Somebody else has saved: \W*Title of somebody else/ }),
+    ).toBeFocused();
     await expect(title).toHaveValue('Own title');
     expect(changes).toEqual([]);
+    await page.getByRole('button', { name: 'Keep my entry' }).click();
     await save.click();
     await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
     expect(changes).toEqual([{ title: 'Own title' }]);
@@ -375,6 +379,199 @@ test.describe('one document after the other', () => {
     await expect(page).toHaveURL(new RegExp(`/documents/${ids[1]}/content$`));
     await page.getByRole('button', { name: 'Previous document' }).click();
     await expect(content).toHaveValue('A corrected text');
+  });
+});
+
+test.describe('a change of somebody else', () => {
+  const content = (page: Page) => page.getByRole('textbox', { name: 'Content' });
+  const section = (page: Page, name: string) => page.getByRole('link', { name, exact: true });
+  const stored = async (request: APIRequestContext, id: number): Promise<Document> =>
+    (await request.get(`api/documents/${id}/`)).json();
+
+  /** The user has changed the text and looks at the other fields, while somebody else saves another text. */
+  const openWithConflict = async (page: Page, request: APIRequestContext, id: number) => {
+    await page.goto(`documents/${id}/content`);
+    await content(page).fill('The own text');
+    await section(page, 'Details').click();
+    await request.patch(`api/documents/${id}/`, { data: { content: 'The text of somebody else' } });
+    const answer = page.waitForResponse(`**/api/documents/${id}/`);
+    await comeBack(page);
+    await answer;
+  };
+
+  test('in the other section is named, and nothing replaces it without a decision', async ({
+    page,
+    request,
+  }) => {
+    const id = ownDocument(60);
+    const changes = sentChanges(page);
+    await openWithConflict(page, request, id);
+    // The page says so before the user saves.
+    await expect(page.getByRole('status').filter({ hasText: /Somebody else.*Content/ })).toBeVisible();
+    for (const name of ['Save', 'Save and go to list', 'Save']) {
+      await section(page, 'Details').click();
+      await page.getByRole('button', { name, exact: true }).click();
+      await expect(page).toHaveURL(new RegExp(`/documents/${id}/content$`));
+      await expect(page.getByRole('alert').filter({ hasText: /Nothing was saved.*Content/ })).toBeVisible();
+      await expect(
+        page.getByRole('group', { name: /Somebody else has saved: \W*The text of somebody else/ }),
+      ).toBeFocused();
+    }
+    expect(changes).toEqual([]);
+    expect((await stored(request, id)).content).toBe('The text of somebody else');
+    expect(await violations(page)).toEqual([]);
+    await expect(content(page)).toHaveValue('The own text');
+
+    await page.getByRole('button', { name: 'Keep my entry' }).click();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await save(page).click();
+    await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+    expect(changes).toEqual([{ content: 'The own text' }]);
+  });
+
+  test('is asked about again when it changes after the decision', async ({ page, request }) => {
+    const id = ownDocument(61);
+    const changes = sentChanges(page);
+    await openWithConflict(page, request, id);
+    await page.getByRole('button', { name: 'Show the field' }).click();
+    await page.getByRole('button', { name: 'Keep my entry' }).click();
+    await request.patch(`api/documents/${id}/`, { data: { content: 'A third text' } });
+    await save(page).click();
+    const question = page.getByRole('group', { name: /Somebody else has saved: \W*A third text/ });
+    await expect(question).toBeFocused();
+    expect(changes).toEqual([]);
+    await question.getByRole('button', { name: 'Use this' }).click();
+    await expect(content(page)).toHaveValue('A third text');
+    await expect(save(page)).toBeDisabled();
+  });
+
+  test('shows the place where a long text differs', async ({ page, request }) => {
+    const id = ownDocument(62);
+    const long = 'the same words again and again '.repeat(40);
+    await request.patch(`api/documents/${id}/`, { data: { content: `${long}and the end` } });
+    await page.goto(`documents/${id}/content`);
+    await content(page).fill(`${long}and my end`);
+    await request.patch(`api/documents/${id}/`, { data: { content: `${long}and another end` } });
+    await save(page).click();
+    await expect(page.getByRole('group', { name: /Somebody else has saved/ })).toContainText(
+      'and another end',
+    );
+  });
+});
+
+test.describe('an answer that comes when the user is already somewhere else', () => {
+  /** Holds the answers to this method back until the returned function is called. */
+  const hold = async (page: Page, address: string | RegExp, method: string, json?: object) => {
+    let release = () => {};
+    const waiting = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(address, async (route) => {
+      if (route.request().method() !== method) return route.fallback();
+      await waiting;
+      await (json ? route.fulfill({ json }) : route.continue());
+    });
+    return async () => {
+      const answer = page.waitForResponse((response) => response.request().method() === method);
+      release();
+      await (await answer).finished();
+      // The page needs a moment to do something wrong.
+      await page.waitForTimeout(500);
+    };
+  };
+  const leave = async (page: Page) => {
+    await page.getByRole('navigation').getByRole('link', { name: 'Documents', exact: true }).click();
+    await page.getByRole('button', { name: 'Leave and discard' }).click();
+  };
+  /** The user types on the page of another document, and must stay there with the entry. */
+  const typesIn = async (page: Page, id: number) => {
+    await page.locator(`[data-document="${id}"]`).getByRole('link').first().click();
+    await title(page).fill('Typed on the other page');
+  };
+  const isUntouched = async (page: Page, id: number) => {
+    await expect(page).toHaveURL(new RegExp(`/documents/${id}/details$`));
+    await expect(title(page)).toHaveValue('Typed on the other page');
+    // The page still asks before the entry gets lost.
+    await page.getByRole('button', { name: 'Previous document' }).click();
+    await expect(page.getByRole('alertdialog', { name: 'Leave without saving?' })).toBeVisible();
+  };
+  const openList = async (page: Page, request: APIRequestContext, documents: number[]) => {
+    await page.goto(`documents?tags__id__all=${await ownTag(request, documents)}`);
+    await expect.poll(() => shownDocuments(page)).toHaveLength(documents.length);
+    return shownDocuments(page);
+  };
+
+  test('to a save does not move the page', async ({ page, request }) => {
+    const [first, , third] = await openList(page, request, [63, 64, 65].map(ownDocument));
+    await page.locator(`[data-document="${first}"]`).getByRole('link').first().click();
+    const release = await hold(page, `**/api/documents/${first}/*`, 'PATCH');
+    await title(page).fill('Saved late');
+    await page.getByRole('button', { name: 'Save and open next' }).click();
+    await leave(page);
+    await typesIn(page, Number(third));
+    await release();
+    await isUntouched(page, Number(third));
+    // The user has discarded it, but the request was on its way.
+    await expect(page.getByText(/^Saved: \W*Saved late/)).toBeVisible();
+  });
+
+  test('to a save that takes the own access does not move the page', async ({ page, request }) => {
+    const [first, , third] = await openList(page, request, [66, 67, 68].map(ownDocument));
+    await page.locator(`[data-document="${first}"]`).getByRole('link').first().click();
+    const release = await hold(page, `**/api/documents/${first}/*`, 'PATCH', { id: first });
+    await title(page).fill('For somebody else');
+    await save(page).click();
+    await leave(page);
+    await typesIn(page, Number(third));
+    await release();
+    await isUntouched(page, Number(third));
+  });
+
+  test('to a deletion does not move the page', async ({ page, request }) => {
+    const [first, , third] = await openList(page, request, [69, 70, 71].map(ownDocument));
+    await page.locator(`[data-document="${first}"]`).getByRole('link').first().click();
+    const release = await hold(page, `**/api/documents/${first}/`, 'DELETE');
+    await page.getByRole('button', { name: 'Delete this document' }).click();
+    await page.getByRole('button', { name: 'Move to the trash' }).click();
+    // The question covers the page, but the back button of the browser works.
+    await page.goBack();
+    await typesIn(page, Number(third));
+    await release();
+    await isUntouched(page, Number(third));
+  });
+
+  test('to a new name does not choose it after "cancel"', async ({ page, request }) => {
+    const id = ownDocument(72);
+    await request.patch(`api/documents/${id}/`, { data: { correspondent: null } });
+    await page.goto(`documents/${id}/details`);
+    const release = await hold(page, '**/api/correspondents/', 'POST');
+    const correspondent = page.getByRole('combobox', { name: 'Correspondent' });
+    await page.getByRole('button', { name: 'New correspondent' }).click();
+    const name = page.getByRole('dialog').getByRole('textbox', { name: 'Name' });
+    await name.fill(`Late ${Math.random()}`);
+    await name.press('Enter');
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+    await page.getByRole('button', { name: 'New document type' }).click();
+    await name.fill('Half a name');
+    await release();
+    await expect(name).toHaveValue('Half a name');
+    await page.keyboard.press('Escape');
+    await expect(correspondent).toHaveValue('');
+    await expect(save(page)).toBeDisabled();
+  });
+
+  test('to a click in the list wins over the text that was typed before', async ({ page, request }) => {
+    const ids = await openList(page, request, [73, 74].map(ownDocument));
+    const release = await hold(page, `**/api/documents/${ids[0]}/`, 'GET');
+    // The mouse is there already, so that the click comes before the field sends its text.
+    await page.locator(`[data-document="${ids[0]}"]`).getByRole('link').first().hover();
+    await page.getByRole('searchbox', { name: 'Title and content' }).fill('something');
+    await page.mouse.down();
+    await page.mouse.up();
+    // Longer than the field waits for the next key.
+    await page.waitForTimeout(1000);
+    await release();
+    await expect(page).toHaveURL(new RegExp(`/documents/${ids[0]}/details$`));
   });
 });
 

@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { useHref } from 'react-router';
 import type { Document, Name } from '../api/client.ts';
 import { may, type Right } from '../pages/table.ts';
@@ -19,6 +19,7 @@ import type { MessageId } from '../text/catalog.ts';
 import { useLanguage } from '../text/language.tsx';
 import { CreateLabel, type NewKind } from './create-label.tsx';
 import { useDates } from './dates.ts';
+import { placeOfDifference } from './difference.ts';
 import styles from './document-form.module.css';
 import type { Names } from './names.ts';
 import type { DocumentFormState, Fields } from './use-document-form.ts';
@@ -35,6 +36,9 @@ const labels = {
   tags: 'field-tags',
   content: 'section-content',
 } as const satisfies Record<keyof Fields, MessageId>;
+
+/** The section of the page that has this field. */
+export const sectionOf = (name: keyof Fields) => (name === 'content' ? 'content' : 'details');
 
 /** Leads to all documents with the same value. It opens beside the form, so no entry gets lost. */
 function FilterLink({ search, label }: { search: string; label: string }) {
@@ -63,25 +67,51 @@ function Line({
 }) {
   const { text } = useLanguage();
   const dates = useDates();
-  const { stored, conflicts, change } = form;
+  const { stored, values, conflicts, change, keepOwn, sought, onFound } = form;
+  const line = useRef<HTMLDivElement>(null);
+  const question = useRef<HTMLFieldSetElement>(null);
+  const questionId = useId();
+  const isConflict = conflicts.includes(name);
+  const isSought = isConflict && sought === name;
+  const show = useEffectEvent(() => {
+    question.current?.scrollIntoView({ block: 'center' });
+    question.current?.focus({ preventScroll: true });
+    onFound();
+  });
+  useEffect(() => {
+    if (isSought) show();
+  }, [isSought]);
+  // The question goes away with the decision. The focus stays at the field.
+  const decide = (decision: () => void) => () => {
+    line.current?.focus({ preventScroll: true });
+    decision();
+  };
   const theirs = () => {
     const value = stored[name];
     if (value === null || value === '') return text('no-value');
     if (name === 'created') return dates.day(String(value));
     if (name === 'correspondent' || name === 'document_type' || name === 'storage_path')
       return names[name]?.get(Number(value))?.name ?? text('private');
-    const words = String(value);
-    return words.length > 200 ? `${words.slice(0, 200)}…` : words;
+    return placeOfDifference(String(value), String(values[name] ?? ''));
   };
   return (
-    <div className={`${styles.line} ${name === 'content' ? styles.fill : ''}`}>
+    <div ref={line} tabIndex={-1} className={`${styles.line} ${name === 'content' ? styles.fill : ''}`}>
       {children}
       {controls && <div className={styles.controls}>{controls}</div>}
-      {conflicts.includes(name) && (
-        <div className={styles.conflict} role="status">
-          <p>{text('conflict-value', { value: theirs() })}</p>
-          <ActionButton onPress={() => change(name, stored[name])}>{text('conflict-take')}</ActionButton>
-        </div>
+      {isConflict && (
+        // The focus goes to the question and not to an answer, so that Enter decides nothing by accident.
+        <fieldset ref={question} tabIndex={-1} className={styles.conflict} aria-labelledby={questionId}>
+          {/* No legend: WebKit draws the box from the middle of a legend. */}
+          <p id={questionId} role="status">
+            {text('conflict-value', { value: theirs() })}
+          </p>
+          <ActionButton onPress={decide(() => change(name, stored[name]))}>
+            {text('conflict-take')}
+          </ActionButton>
+          <ActionButton onPress={decide(() => keepOwn(name, stored[name]))}>
+            {text('conflict-keep')}
+          </ActionButton>
+        </fieldset>
       )}
     </div>
   );
@@ -101,7 +131,9 @@ export function DetailsSection({ form, names, mayChange }: FormProps) {
     isReadOnly: !mayChange,
   });
   const line = (name: keyof Fields) => ({ name, form, names });
-  const shows = (name: Hidden, right?: Right) => !hidden.includes(name) && (!right || may(myself, right));
+  // Nobody can decide about a field that is not there.
+  const shows = (name: Hidden, right?: Right) =>
+    form.conflicts.includes(name) || (!hidden.includes(name) && (!right || may(myself, right)));
 
   const choice = (name: 'correspondent' | 'document_type' | 'storage_path', newKind?: NewKind) => {
     const value = values[name];
@@ -186,7 +218,7 @@ export function DetailsSection({ form, names, mayChange }: FormProps) {
         <CreateLabel
           kind={creates}
           onClose={() => setCreates(undefined)}
-          onCreated={(id) => (creates === 'tag' ? change('tags', [...values.tags, id]) : change(creates, id))}
+          onCreated={(id) => (creates === 'tag' ? form.addTag(id) : change(creates, id))}
         />
       )}
     </>
@@ -245,11 +277,23 @@ export function SaveButtons({
 
 export const formId = 'document-form';
 
-/** What went wrong with the last save. The entries are still in the fields. */
-export function SaveFailure({ form }: { form: DocumentFormState }) {
+/** What stands in the way of a save. The entries are still in the fields. */
+export function SaveFailure({ form, section }: { form: DocumentFormState; section: string | undefined }) {
   const { text } = useLanguage();
-  const { error, hasConflict, reasons, save } = form;
-  if (hasConflict) return <Message kind="alarm">{text('conflict')}</Message>;
+  const { error, conflicts, hasConflict, reasons, save, seek } = form;
+  const [first] = conflicts;
+  // A question that the user can see needs no message, until a save stops at it.
+  if (first && (hasConflict || conflicts.some((name) => sectionOf(name) !== section))) {
+    const fields = conflicts.map((name) => text(labels[name] as 'field-title')).join(', ');
+    return (
+      <Message
+        kind={hasConflict ? 'alarm' : 'info'}
+        actions={<ActionButton onPress={() => seek(first)}>{text('conflict-show')}</ActionButton>}
+      >
+        {text(hasConflict ? 'conflict-stops' : 'conflict', { fields })}
+      </Message>
+    );
+  }
   if (!error) return null;
   const names = Object.keys(reasons);
   if (names.length && names.every((name): name is keyof Fields => Object.hasOwn(labels, name))) {

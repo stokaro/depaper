@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { conflicts, edit, isChanged, newDraft, refresh, shown } from './draft.ts';
+import { conflicts, edit, isChanged, keepOwn, newDraft, refresh, shown } from './draft.ts';
 
 interface Fields {
   title: string;
@@ -79,6 +79,19 @@ describe('a change of somebody else', () => {
     expect(conflicts(edit(next, 'title', 'Mine too'))).toEqual(['title']);
     expect(refresh(next, theirs)).toEqual(next);
     expect(edit(next, 'title', 'Theirs')).toEqual(newDraft(theirs));
+  });
+
+  it('is decided when the user keeps the own value, until the next one comes', () => {
+    const theirs = { ...stored, title: 'Theirs' };
+    const kept = keepOwn(refresh(edit(fresh, 'title', 'Mine'), theirs), 'title', 'Theirs');
+    expect(conflicts(kept)).toEqual([]);
+    expect(kept.edits).toEqual({ title: 'Mine' });
+    expect(conflicts(refresh(kept, theirs))).toEqual([]);
+    expect(conflicts(edit(kept, 'title', 'Mine too'))).toEqual([]);
+    const newest = refresh(kept, { ...stored, title: 'A third one' });
+    expect(conflicts(newest)).toEqual(['title']);
+    // The decision was about a value that the server no longer has.
+    expect(conflicts(keepOwn(newest, 'title', 'Theirs'))).toEqual(['title']);
   });
 
   it('is no conflict when both have saved the same', () => {

@@ -423,11 +423,16 @@ saved-no-access = Saved. You cannot see this document anymore.
 entries-kept = Nothing was saved. Your entries are still here.
 # $fields has the names of the fields that have the reason below them.
 reasons-at-fields = Nothing was saved. The reason is at the field: { $fields }
-# Somebody else has saved the same document.
-conflict = Somebody else has changed the same field. Nothing was saved. Look at the marked fields, then save again.
+# Somebody else has saved the same document. $fields has the names of the fields.
+conflict = Somebody else has changed the same field: { $fields }
+# After a try to save.
+conflict-stops = Nothing was saved. Choose one of the two values first: { $fields }
+# Leads from the message to the field.
+conflict-show = Show the field
 # At the field. $value is what somebody else has saved.
 conflict-value = Somebody else has saved: { $value }
 conflict-take = Use this
+conflict-keep = Keep my entry
 document-gone = This document was deleted, or you may not see it anymore. Your entries are still on this page.
 read-only = You can read this document, but not change it.
 close-document = Back to the list
