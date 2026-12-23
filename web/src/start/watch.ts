@@ -1,7 +1,7 @@
 import { takeServerNotice } from '../address.ts';
 import { RequestError } from '../api/client.ts';
 import { myselfQuery } from '../api/queries.ts';
-import { serverState, signedIn, subscribeToServer } from '../api/server-state.ts';
+import { hasLostChange, serverState, signedIn, subscribeToServer } from '../api/server-state.ts';
 import { notify } from '../notices/store.ts';
 import { forgetUnsaved } from '../parts/unsaved.tsx';
 import type { App } from './app.tsx';
@@ -26,7 +26,7 @@ export async function checkSession({ queries, myself, language }: App): Promise<
   // Two reasons to look can come at the same time, for example the message of a tab and the focus.
   if (serverState() !== 'signed-out') return;
   signedIn();
-  notify({ kind: 'info', text: language.text('signed-in-again') });
+  notify({ kind: 'info', text: language.text(hasLostChange() ? 'signed-in-unsaved' : 'signed-in-again') });
 }
 
 /** Connects the parts that wait for something from outside of the page. */

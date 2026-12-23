@@ -9,7 +9,7 @@ import { taskFrom } from './task.ts';
  * Sends one file. It uses the older interface of the browser, because fetch
  * does not tell how much of a file has left the browser.
  */
-const send: UploadServer['send'] = (file, onSent) =>
+const send: UploadServer['send'] = (file, key, onSent) =>
   new Promise((accept, refuse) => {
     const form = new FormData();
     form.append('document', file, file.name);
@@ -18,8 +18,7 @@ const send: UploadServer['send'] = (file, onSent) =>
     request.open('POST', apiAddress('/api/documents/post_document/'));
     request.setRequestHeader('Accept', 'application/json; version=10');
     for (const [name, value] of Object.entries(changeHeaders())) request.setRequestHeader(name, value);
-    // Firefox fires `load` only with the answer. If the answer gets lost, the last progress is the only
-    // sign that the server can have the whole file, and sending it again could make a second document.
+    request.setRequestHeader('Idempotency-Key', key);
     request.upload.onprogress = ({ loaded, total }) => onSent(loaded / total);
     request.upload.onload = () => onSent(1);
     const fail = (error: RequestError) => {

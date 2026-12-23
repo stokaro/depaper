@@ -108,8 +108,10 @@ preference-not-saved = Your choice could not be saved. It stays until you close 
 ## Session and connection
 
 signed-out = You are signed out
-signed-out-reason = Your session has ended. Your last change was not saved.
-signed-out-help = Everything that you have typed is still on this page. Sign in, and save it again.
+signed-out-reason = Your session has ended.
+signed-out-unsaved = Your last change was not saved. Everything that you have typed is still on this page. Sign in, and save it again.
+signed-out-help = This page stays as it is. Sign in to go on.
+signed-out-uploads = The files that are not sent yet go on by themselves after the sign-in.
 sign-in = Sign in
 leave-page = Leave this page
 # The browser did not open the window for the sign-in. A link follows.
@@ -121,7 +123,8 @@ unsaved-title = Leave without saving?
 unsaved-reason = This page has entries that are not saved. They get lost when you leave.
 unsaved-stay = Stay here
 unsaved-leave = Leave and discard
-signed-in-again = You are signed in again. Your last change was not saved. Save it now.
+signed-in-again = You are signed in again.
+signed-in-unsaved = You are signed in again. Your last change was not saved. Save it now.
 title-signed-in = You are signed in
 signed-in-page = You can close this window and go on in the other one.
 stay-here = Go on in this window
@@ -189,7 +192,6 @@ upload-repeat = Send it again
 upload-step-queued = Waits for other files
 upload-step-sending = Is sent
 upload-step-interrupted = The connection is lost. It goes on by itself.
-upload-step-unknown = The connection was lost. The archive may have this file. Look for it before you send it again.
 upload-step-waiting = Waits for the server
 upload-step-working = Is read and stored
 upload-step-handed-over = The server has it. You may not see how it goes on.
@@ -201,10 +203,11 @@ upload-duplicate-in-trash = This file is already in the trash. Restore it there,
 upload-refused = The server did not accept this file.
 upload-too-large = This file is larger than the server or its proxy allows.
 upload-forbidden = You do not have the right to add documents.
-upload-lost = The connection was lost twice. If this happens with every large file, a proxy may limit the size or the time.
+upload-lost = The connection was lost twice. You can send the file again, and it is still added only once. If this happens with every large file, a proxy may limit the size or the time.
 upload-unreadable = The browser cannot read this file any more. It may have been moved or deleted.
 upload-broken = The server had a problem with this file. Its log has the reason.
 upload-failed-notice = { $name } was not added.
+upload-lost-notice = The connection was lost while { $name } was sent.
 upload-done-notice = { $name } is in the archive.
 
 ## Document list

@@ -14,6 +14,7 @@ x-depaper: &depaper
       # The programs that an import runs.
       RUN apt-get update -q && apt-get install -yq --no-install-recommends file qpdf tesseract-ocr
       COPY . /opt/depaper/
+      RUN install --directory --owner=nobody /data /media
       USER nobody
       CMD ["/opt/depaper/depaper", "serve"]
   tmpfs: ["/data:mode=1777", "/media:mode=1777"]
@@ -60,6 +61,16 @@ services:
       PAPERLESS_COOKIE_PREFIX: a_
       PAPERLESS_COOKIE_SECURE: "true"
     ports: ["127.0.0.1:9481:8000"]
+
+  # The tests kill this one and start it again, so its data is not in memory.
+  depaper-limited:
+    <<: *depaper
+    tmpfs: []
+    volumes: ["/data", "/media"]
+    environment:
+      <<: *settings
+      DEPAPER_MAX_UPLOAD_SIZE: "40"
+    ports: ["127.0.0.1:9482:8000"]
 
   nginx:
     build:

@@ -19,10 +19,16 @@ export const answerLimit = (): AbortSignal => AbortSignal.timeout(20_000);
 const pauses = [1, 2, 4, 8, 15];
 
 let state: ServerState = 'ready';
+let hasRefusedChange = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
+/** The newest question whether the server is back. The answers to older ones do not count. */
+let question = 0;
 const listeners = new Set<(state: ServerState) => void>();
 
 export const serverState = (): ServerState => state;
+
+/** Whether the server has refused a change since the session ended. Files are sent again by themselves. */
+export const hasLostChange = (): boolean => hasRefusedChange;
 
 export function subscribeToServer(listener: (state: ServerState) => void): () => void {
   listeners.add(listener);
@@ -38,10 +44,20 @@ function change(next: ServerState): void {
 }
 
 /** Every request reports how it ended. An end without a failure has no kind. */
-export function report(kind?: FailureKind): void {
-  if (kind === 'signed-out') change('signed-out');
+export function report(kind?: FailureKind, isChange = false): void {
+  if (kind === 'signed-out') {
+    // Several requests can end with the session, and the change is not always the first one.
+    const isNews = isChange && state === 'signed-out' && !hasRefusedChange;
+    hasRefusedChange = isChange || (state === 'signed-out' && hasRefusedChange);
+    if (isNews) for (const listener of listeners) listener(state);
+    change('signed-out');
+    return;
+  }
   // Without a session, an answer to another request does not make the page usable again.
-  else if (state !== 'signed-out') change(kind === 'away' ? 'away' : 'ready');
+  if (state === 'signed-out') return;
+  if (kind === 'away') change('away');
+  // This answer can be older than the failure, and the connection is still broken. A new question tells.
+  else if (state === 'away') askNow();
 }
 
 /** The user has signed in again. */
@@ -50,12 +66,15 @@ export function signedIn(): void {
 }
 
 function ask(attempt: number, pause = pauses[Math.min(attempt, pauses.length - 1)] ?? 15): void {
+  clearTimeout(timer);
+  question += 1;
+  const own = question;
   timer = setTimeout(async () => {
     const isBack = await fetch(pageAddress('healthz'), { signal: answerLimit() }).then(
       ({ ok }) => ok,
       () => false,
     );
-    if (state !== 'away') return;
+    if (state !== 'away' || own !== question) return;
     if (isBack) change('ready');
     else ask(attempt + 1);
   }, pause * 1000);
@@ -63,7 +82,5 @@ function ask(attempt: number, pause = pauses[Math.min(attempt, pauses.length - 1
 
 /** Asks at once, for a user who does not want to wait. */
 export function askNow(): void {
-  if (state !== 'away') return;
-  clearTimeout(timer);
-  ask(0, 0);
+  if (state === 'away') ask(0, 0);
 }

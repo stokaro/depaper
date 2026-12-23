@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { pageAddress } from '../address.ts';
-import { askNow, serverState, subscribeToServer } from '../api/server-state.ts';
+import { askNow, hasLostChange, serverState, subscribeToServer } from '../api/server-state.ts';
 import { ActionButton } from '../parts/button.tsx';
 import { Dialog } from '../parts/dialog.tsx';
 import { Message } from '../parts/message.tsx';
@@ -34,6 +34,9 @@ export function SignedOutDialog() {
   const { text } = useLanguage();
   const app = useApp();
   const state = useSyncExternalStore(subscribeToServer, serverState);
+  const isUnsaved = useSyncExternalStore(subscribeToServer, hasLostChange);
+  const { uploads } = app;
+  const hasTransfers = useSyncExternalStore(uploads.subscribe, () => uploads.hasTransfers());
   const isSignedOut = state === 'signed-out';
 
   useEffect(() => {
@@ -71,7 +74,8 @@ export function SignedOutDialog() {
       }
     >
       <p>{text('signed-out-reason')}</p>
-      <p>{text('signed-out-help')}</p>
+      <p>{text(isUnsaved ? 'signed-out-unsaved' : 'signed-out-help')}</p>
+      {hasTransfers && <p>{text('signed-out-uploads')}</p>}
       {isRefused && (
         <p role="alert">
           {text('sign-in-refused')}{' '}

@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { createServer, request as forward } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import type { Locator, Page } from '@playwright/test';
 import { startRelay } from './relay.ts';
 import { asUser, expect, ownUser, test } from './test.ts';
@@ -297,6 +299,45 @@ test('the import goes on when a question to the server never gets an answer', as
   await expect(page.getByText('The server does not answer.')).toHaveCount(0);
 });
 
+test('the import goes on after a restart of the server', async ({ page }) => {
+  await page.goto('dashboard');
+  await choose(page, [file('interrupted.pdf')]);
+  await expect(entry(page, 'interrupted.pdf').getByRole('link')).toBeVisible();
+  await expect(panel(page).getByRole('listitem')).toHaveCount(1);
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await page.getByRole('button', { name: /^Notifications, .1. new/ }).click();
+  const list = page.getByRole('dialog', { name: 'Notifications' });
+  await expect(list.getByRole('listitem')).toHaveText(/interrupted.pdf.* is in the archive/);
+});
+
+test('files can be added on an address without HTTPS', async ({ browser, baseURL }) => {
+  // An archive at home often has an address such as http://192.168.1.10:8000. A browser does not
+  // offer everything to such a page. `localhost` is an exception, so a proxy gives the server another name.
+  const { port, pathname: prefix } = new URL(baseURL ?? '');
+  const proxy = createServer((request, response) => {
+    const { url = '', method, headers } = request;
+    const { pathname, search } = new URL(url);
+    const target = { host: '127.0.0.1', port, path: pathname + search, method, headers };
+    request.pipe(
+      forward(target, (answer) => {
+        response.writeHead(answer.statusCode ?? 502, answer.headers);
+        answer.pipe(response);
+      }),
+    );
+  });
+  await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve));
+  const server = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`;
+  const context = await browser.newContext({ proxy: { server } });
+  await context.addCookies([{ name: 'test_user', value: '99', url: 'http://archive.test/' }]);
+  const page = await context.newPage();
+  await page.goto(`http://archive.test${prefix}dashboard`);
+  expect(await page.evaluate(() => [isSecureContext, 'randomUUID' in crypto])).toEqual([false, false]);
+  await choose(page, [file('home.pdf')]);
+  await expect(entry(page, 'home.pdf').getByRole('link')).toBeVisible();
+  await context.close();
+  proxy.close();
+});
+
 test('a file from another program of the same user appears, and one of another user does not', async ({
   page,
   context,
@@ -305,7 +346,9 @@ test('a file from another program of the same user appears, and one of another u
 }) => {
   await page.goto('dashboard');
   await expect(button(page)).toBeVisible();
-  const other = await playwright.request.newContext({ ...(baseURL && { baseURL }) });
+  // Not the user of the other test files, whose pages would show this upload.
+  const extraHTTPHeaders = { Cookie: 'test_user=98' };
+  const other = await playwright.request.newContext({ extraHTTPHeaders, ...(baseURL && { baseURL }) });
   await other.post('api/documents/post_document/', { multipart: { document: file('secret.pdf') } });
   await context.request.post('api/documents/post_document/', { multipart: { document: file('scan.pdf') } });
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
@@ -349,17 +392,18 @@ test.describe('a transfer', () => {
     const held = await holdUploads(page);
     await page.goto('dashboard');
     await choose(page, [file('lost.pdf')]);
-    // Playwright takes the whole file before it cuts the connection, or nothing of it. Both are right.
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      await expect.poll(() => held.length).toBeGreaterThan(attempt);
+      await expect.poll(() => held.length).toBe(attempt + 1);
       held[attempt]?.end('abort');
-      await expect(entry(page, 'lost.pdf')).toContainText(/The connection (is|was) lost/);
-      if (await entry(page, 'lost.pdf').getByRole('button', { name: 'Send it again' }).isVisible()) break;
     }
-    const attempts = held.length;
+    await expect(entry(page, 'lost.pdf')).toContainText('it is still added only once');
+    // Nobody knows whether the server has the file, so the message does not say that it was not added.
+    await expect(page.getByRole('alertdialog')).toContainText(
+      /The connection was lost while .*lost.pdf.* was/,
+    );
     await entry(page, 'lost.pdf').getByRole('button', { name: 'Send it again' }).click();
-    await expect.poll(() => held.length).toBe(attempts + 1);
-    held.at(-1)?.end('continue');
+    await expect.poll(() => held.length).toBe(3);
+    held[2]?.end('continue');
     await expect(entry(page, 'lost.pdf').getByRole('link')).toBeVisible();
   });
 
@@ -383,13 +427,13 @@ test.describe('a transfer', () => {
       ['small', 20_000],
       ['large', size],
     ] as const) {
-      test(`at the last byte of a ${text} file is not sent again`, async ({ page, baseURL }) => {
+      test(`at the last byte of a ${text} file adds it once`, async ({ page, baseURL }) => {
         const relay = await startRelay(baseURL ?? '');
         await page.goto(`${relay.address}dashboard`);
         relay.breakAtNextEnd();
         const last = { ...file('last.pdf'), name: `last ${randomUUID()}.pdf` };
         await choose(page, [{ ...last, buffer: Buffer.alloc(bytes, last.name) }]);
-        await expect(entry(page, last.name)).toContainText(/The connection (is|was) lost/);
+        await expect(entry(page, last.name)).toContainText('The connection is lost.');
         relay.repair();
         await expect(entry(page, last.name).getByRole('link')).toBeVisible();
         await expect(panel(page).getByRole('listitem')).toHaveCount(1);
@@ -398,31 +442,33 @@ test.describe('a transfer', () => {
       });
     }
 
-    test('is found also when the question for another document fails', async ({ page, baseURL }) => {
+    test('adds each of two files with one name once', async ({ page, baseURL }) => {
       const relay = await startRelay(baseURL ?? '');
       await page.goto(`${relay.address}dashboard`);
-      await expect(button(page)).toBeVisible();
-      const [scan, last] = ['scan', 'last'].map((name) => file(`${name} ${randomUUID()}.pdf`));
-      if (!scan || !last) throw new Error('no files');
-      // Another program has imported a file since the last question. Its task is older than the one of the lost file.
-      await page.request.post(`${baseURL}api/documents/post_document/`, { multipart: { document: scan } });
-      let failures = 0;
-      await page.route(/\/api\/documents\/\d+\/$/, (route) => {
-        failures += 1;
-        return failures === 1 ? route.fulfill({ status: 500 }) : route.fallback();
-      });
-      relay.breakAtNextEnd();
-      await choose(page, [last]);
-      await expect(entry(page, last.name)).toContainText(/The connection (is|was) lost/);
-      // The import of the other file has to end before the first question.
-      await page.waitForTimeout(3000);
+      const isLost = relay.loseBrowserAfter(size / 2);
+      const name = `scan ${randomUUID()}.pdf`;
+      await choose(
+        page,
+        ['c', 'd'].map((letter) => ({ ...file(name), buffer: Buffer.alloc(size / 4, letter) })),
+      );
+      await isLost;
       relay.repair();
-      for (const { name } of [scan, last]) {
-        await expect(entry(page, name).getByRole('link')).toBeVisible();
-      }
-      expect(failures).toBeGreaterThan(1);
+      await expect(panel(page).getByRole('link')).toHaveCount(2);
       await expect(panel(page).getByRole('listitem')).toHaveCount(2);
-      expect((await imported(page, baseURL)).toSorted()).toEqual([last.name, scan.name]);
+      expect(await imported(page, baseURL)).toEqual([name, name]);
+      relay.close();
+    });
+
+    test('adds the file once also for a user who may not see tasks', async ({ page, baseURL }) => {
+      const relay = await startRelay(baseURL ?? '');
+      await asUser(page, { permissions: ['view_uisettings', 'view_document', 'add_document'] });
+      await page.goto(`${relay.address}dashboard`);
+      relay.breakAtNextEnd();
+      await choose(page, [file('blind.pdf')]);
+      await expect(entry(page, 'blind.pdf')).toContainText('The connection is lost.');
+      relay.repair();
+      await expect(entry(page, 'blind.pdf')).toContainText('The server has it.');
+      expect(await imported(page, baseURL)).toEqual(['blind.pdf']);
       relay.close();
     });
 
@@ -442,16 +488,18 @@ test.describe('a transfer', () => {
         if (!isLast) isLost = relay.loseBrowserAfter(400_000);
         relay.repair();
       }
-      await expect(panel(page).getByRole('status')).toHaveText(/^\W*0\W* in progress/, { timeout: 30_000 });
+      const status = panel(page).getByRole('status');
+      await expect(status).toHaveText(/^\W*0\W* in progress/, { timeout: 30_000 });
+      // The connection was lost twice for some files. To send them again is safe.
+      const again = panel(page).getByRole('button', { name: 'Send it again' });
+      for (let left = await again.count(); left > 0; left -= 1) await again.first().click();
+      await expect(status).toHaveText(/^\W*0\W* in progress, \W*0\W* failed, \W*60\W* done$/);
       const names = await imported(page, baseURL);
-      expect(new Set(names).size).toBe(names.length);
-      // Where nobody can know, the panel says so and lets the user decide.
-      const open = await panel(page).getByRole('listitem').filter({ hasText: 'was lost' }).count();
-      expect(names.length + open).toBeGreaterThanOrEqual(files.length);
+      expect(names.toSorted()).toEqual(files.map(({ name }) => name).toSorted());
       relay.close();
     });
 
-    test('before the answer is not sent again', async ({ page, baseURL }) => {
+    test('before the answer adds the file once', async ({ page, baseURL }) => {
       const relay = await startRelay(baseURL ?? '');
       const sent: string[] = [];
       page.on('request', (request) => {
@@ -464,13 +512,12 @@ test.describe('a transfer', () => {
       // The server has the file and works on it, but the browser does not know that.
       await page.waitForTimeout(500);
       relay.breakOff();
-      await expect(entry(page, 'late.pdf')).toContainText(
-        'The connection was lost. The archive may have this file.',
-      );
+      await expect(entry(page, 'late.pdf')).toContainText('The connection is lost.');
       relay.repair();
       await expect(entry(page, 'late.pdf').getByRole('link')).toBeVisible();
       await expect(panel(page).getByRole('listitem')).toHaveCount(1);
-      expect(sent).toHaveLength(1);
+      expect(sent).toHaveLength(2);
+      expect(await imported(page, baseURL)).toEqual(['late.pdf']);
       relay.close();
     });
   });
@@ -490,10 +537,13 @@ test.describe('a transfer', () => {
     await page.route('**/api/**', (route) => route.fulfill({ status: 401, json: {} }));
     await choose(page, [file('patient.pdf')]);
     const dialog = page.getByRole('alertdialog', { name: 'You are signed out' });
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText('go on by themselves after the sign-in');
+    // There was no change that the user has to save.
+    await expect(dialog).not.toContainText('not saved');
     await page.unroute('**/api/**');
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await expect(dialog).toHaveCount(0);
+    await expect(page.getByText('You are signed in again.', { exact: true })).toBeVisible();
     await expect(entry(page, 'patient.pdf').getByRole('link')).toBeVisible();
   });
 });

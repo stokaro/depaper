@@ -88,8 +88,10 @@ preference-not-saved = Ihre Auswahl konnte nicht gespeichert werden. Sie gilt, b
 ## Session and connection
 
 signed-out = Sie sind abgemeldet
-signed-out-reason = Ihre Sitzung ist beendet. Ihre letzte Änderung wurde nicht gespeichert.
-signed-out-help = Alles, was Sie eingegeben haben, steht noch auf dieser Seite. Melden Sie sich an, und speichern Sie es erneut.
+signed-out-reason = Ihre Sitzung ist beendet.
+signed-out-unsaved = Ihre letzte Änderung wurde nicht gespeichert. Alles, was Sie eingegeben haben, steht noch auf dieser Seite. Melden Sie sich an, und speichern Sie es erneut.
+signed-out-help = Diese Seite bleibt, wie sie ist. Melden Sie sich an, um weiterzuarbeiten.
+signed-out-uploads = Dateien, die noch nicht gesendet sind, werden nach der Anmeldung von selbst gesendet.
 sign-in = Anmelden
 leave-page = Diese Seite verlassen
 sign-in-refused = Ihr Browser hat kein neues Fenster geöffnet. Benutzen Sie diesen Link. Ihre Eingaben bleiben hier.
@@ -99,7 +101,8 @@ unsaved-title = Ohne Speichern verlassen?
 unsaved-reason = Diese Seite hat Eingaben, die nicht gespeichert sind. Sie gehen verloren, wenn Sie die Seite verlassen.
 unsaved-stay = Hier bleiben
 unsaved-leave = Verlassen und verwerfen
-signed-in-again = Sie sind wieder angemeldet. Ihre letzte Änderung wurde nicht gespeichert. Speichern Sie sie jetzt.
+signed-in-again = Sie sind wieder angemeldet.
+signed-in-unsaved = Sie sind wieder angemeldet. Ihre letzte Änderung wurde nicht gespeichert. Speichern Sie sie jetzt.
 title-signed-in = Sie sind angemeldet
 signed-in-page = Sie können dieses Fenster schließen und im anderen weiterarbeiten.
 stay-here = In diesem Fenster weiterarbeiten
@@ -160,7 +163,6 @@ upload-repeat = Noch einmal senden
 upload-step-queued = Wartet auf andere Dateien
 upload-step-sending = Wird gesendet
 upload-step-interrupted = Die Verbindung ist unterbrochen. Es geht von selbst weiter.
-upload-step-unknown = Die Verbindung brach am Ende ab. Vielleicht ist die Datei im Archiv. Suchen Sie sie, bevor Sie sie noch einmal senden.
 upload-step-waiting = Wartet auf den Server
 upload-step-working = Wird gelesen und gespeichert
 upload-step-handed-over = Der Server hat die Datei. Sie dürfen nicht sehen, wie es weitergeht.
@@ -172,10 +174,11 @@ upload-duplicate-in-trash = Diese Datei ist schon im Papierkorb. Stellen Sie sie
 upload-refused = Der Server hat diese Datei nicht angenommen.
 upload-too-large = Diese Datei ist größer, als der Server oder sein Proxy erlaubt.
 upload-forbidden = Sie haben nicht das Recht, Dokumente hinzuzufügen.
-upload-lost = Die Verbindung ist zweimal abgebrochen. Wenn das bei jeder großen Datei geschieht, begrenzt vielleicht ein Proxy die Größe oder die Zeit.
+upload-lost = Die Verbindung ist zweimal abgebrochen. Sie können die Datei noch einmal senden, sie wird trotzdem nur einmal aufgenommen. Wenn das bei jeder großen Datei passiert, begrenzt vielleicht ein Proxy die Größe oder die Zeit.
 upload-unreadable = Der Browser kann diese Datei nicht mehr lesen. Vielleicht wurde sie verschoben oder gelöscht.
 upload-broken = Der Server hatte ein Problem mit dieser Datei. Der Grund steht in seinem Protokoll.
 upload-failed-notice = { $name } wurde nicht aufgenommen.
+upload-lost-notice = Die Verbindung ist abgebrochen, während { $name } gesendet wurde.
 upload-done-notice = { $name } ist im Archiv.
 
 ## Document list

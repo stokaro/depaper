@@ -105,8 +105,13 @@ const user = {
 };
 
 /** The headers of a request that this API looks at. */
-export const sentHeaders = ({ cookie = '', 'content-type': type }: IncomingHttpHeaders) => ({
+export const sentHeaders = ({
+  cookie = '',
+  'content-type': type,
+  'idempotency-key': key,
+}: IncomingHttpHeaders) => ({
   Cookie: cookie,
+  ...(typeof key === 'string' && { 'Idempotency-Key': key }),
   ...(type && { 'Content-Type': type }),
 });
 
@@ -135,7 +140,10 @@ export function createApi(archive = createArchive()): (request: Request) => Prom
     }
     if (resource === 'tasks') return listAnswer(imports.tasks(url.searchParams), url);
     if (resource !== 'documents') return missing();
-    if (id === 'post_document') return imports.receive(await request.formData(), userOf(request));
+    if (id === 'post_document') {
+      const key = request.headers.get('Idempotency-Key');
+      return imports.receive(await request.formData(), userOf(request), key);
+    }
     if (!id) {
       const serial = url.searchParams.get('archive_serial_number');
       const tags = (url.searchParams.get('tags__id__all') ?? '').split(',').filter(Boolean).map(Number);

@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
 import { createPdf } from '../dev/pdf.ts';
 import { startRelay } from '../e2e/relay.ts';
+import { kill, limited, start as startServer } from './server.ts';
 import { type Account, headers, headersOf, newUser, signIn } from './users.ts';
 
 /** Real documents, from the import to the page. The server accepts the same file twice, so a file that is sent again shows. */
@@ -20,14 +21,14 @@ const choose = (page: Page, files: ReturnType<typeof pdf>[]) =>
 const finished = (failed: number, done: number) =>
   new RegExp(`^\\W*0\\W* in progress, \\W*${failed}\\W* failed, \\W*${done}\\W* done$`);
 
-async function ownDocuments(request: APIRequestContext, user: Account) {
-  const answer = await request.get(`${direct}/api/documents/?page_size=100`, { headers: headersOf(user) });
+async function ownDocuments(request: APIRequestContext, user: Account, server = direct) {
+  const answer = await request.get(`${server}/api/documents/?page_size=100`, { headers: headersOf(user) });
   const { results } = (await answer.json()) as { results: { id: number; title: string; owner: number }[] };
   return results.filter(({ owner }) => owner === user.id);
 }
 
-const titles = async (request: APIRequestContext, user: Account): Promise<string[]> =>
-  (await ownDocuments(request, user)).map(({ title }) => title);
+const titles = async (request: APIRequestContext, user: Account, server = direct): Promise<string[]> =>
+  (await ownDocuments(request, user, server)).map(({ title }) => title);
 
 /** Another program of this user sends a file. */
 async function send(request: APIRequestContext, user: Account, name: string, fields = {}): Promise<void> {
@@ -44,8 +45,13 @@ async function documentId(request: APIRequestContext, user: Account, title: stri
   return (await ownDocuments(request, user)).find((document) => document.title === title)?.id ?? 0;
 }
 
-async function start(page: Page, request: APIRequestContext, base: string): Promise<Account> {
-  const user = await newUser(request, direct, rights);
+async function start(
+  page: Page,
+  request: APIRequestContext,
+  base: string,
+  server = direct,
+): Promise<Account> {
+  const user = await newUser(request, server, rights);
   await page.goto(new URL('dashboard', base).href);
   await signIn(page, user);
   await expect(page.getByRole('button', { name: 'Upload files' })).toBeVisible();
@@ -188,11 +194,81 @@ test.describe('a connection that breaks', () => {
     // The server has the file, and the browser does not know it.
     await expect.poll(() => titles(request, user), { timeout: 60_000 }).toEqual(['late']);
     relay.breakOff();
-    await expect(panel(page)).toContainText('The connection was lost. The archive may have this file.');
+    await expect(panel(page)).toContainText('The connection is lost. It goes on by itself.');
     relay.repair();
     await expect(panel(page).getByRole('link', { name: 'late' })).toBeVisible({ timeout: 60_000 });
     await expect(panel(page).getByRole('listitem')).toHaveCount(1);
     expect(await titles(request, user)).toEqual(['late']);
     relay.close();
+  });
+
+  // The server stores the first two names in another form: a Mac takes an accented letter apart.
+  for (const [names, moments] of [
+    [['Mu\u0308ller'], [0, 50]],
+    [['What now?'], [0, 50]],
+    [
+      ['same', 'same'],
+      [0, 10, 25, 50, 100, 200, 400],
+    ],
+  ] as const) {
+    test(`around the end of ${names.join(' and ')} adds each file once`, async ({ page, request }) => {
+      test.slow();
+      const relay = await startRelay(direct);
+      const user = await start(page, request, relay.address);
+      let count = 0;
+      for (const milliseconds of moments) {
+        relay.breakAtNextEnd(milliseconds);
+        await choose(
+          page,
+          names.map((name, index) => pdf(name, 1000 + index)),
+        );
+        count += names.length;
+        // As long as a short failure of a network takes.
+        await page.waitForTimeout(milliseconds + 300);
+        relay.repair();
+        await expect(panel(page).getByRole('status')).toHaveText(finished(0, count), { timeout: 60_000 });
+        await expect(panel(page).getByRole('listitem')).toHaveCount(count);
+        expect(await titles(request, user)).toHaveLength(count);
+      }
+      relay.close();
+    });
+  }
+
+  test('because the server dies while files arrive adds each of them once', async ({ page, request }) => {
+    test.slow();
+    const user = await start(page, request, limited, limited);
+    const names = Array.from({ length: 30 }, (_, index) => `file ${index}`);
+    await choose(
+      page,
+      names.map((name) => pdf(name, 500_000)),
+    );
+    for (const done of [1, 8]) {
+      await expect(async () => {
+        expect((await titles(request, user, limited)).length).toBeGreaterThanOrEqual(done);
+      }).toPass({ timeout: 60_000 });
+      await kill();
+      await startServer();
+    }
+    const status = panel(page).getByRole('status');
+    await expect(status).toHaveText(/^\W*0\W* in progress/, { timeout: 120_000 });
+    // A file that was on its way both times waits for the user.
+    const again = panel(page).getByRole('button', { name: 'Send it again' });
+    for (let left = await again.count(); left > 0; left -= 1) await again.first().click();
+    await expect(status).toHaveText(finished(0, 30), { timeout: 60_000 });
+    expect((await titles(request, user, limited)).toSorted()).toEqual(names.toSorted());
+    // The dead server has started some imports, and the next one has done them again. That is no failure.
+    await expect(page.getByRole('alertdialog').filter({ hasText: 'was not added' })).toHaveCount(0);
+  });
+
+  test('is not the reason that the page names for a file above the limit of the server', async ({
+    page,
+    request,
+  }) => {
+    await start(page, request, limited, limited);
+    await choose(page, [pdf('large', 45_000_000)]);
+    await expect(panel(page)).toContainText('This file is larger than the server or its proxy allows.', {
+      timeout: 60_000,
+    });
+    await expect(panel(page).getByRole('status')).toHaveText(finished(1, 0));
   });
 });

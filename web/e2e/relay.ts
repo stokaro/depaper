@@ -9,7 +9,7 @@ export async function startRelay(base: string) {
   const browsers = new Set<Socket>();
   let isBroken = false;
   let isMute = false;
-  let losesNextAnswer = false;
+  let lossAfterEnd: number | undefined;
   let received = 0;
   let steps: { after: number; step: () => void }[] = [];
 
@@ -45,9 +45,10 @@ export async function startRelay(base: string) {
         browser.pause();
         target.once('drain', () => browser.resume());
       }
-      if (losesNextAnswer && data.subarray(-4).equals(endOfForm)) {
-        losesNextAnswer = false;
-        loseBrowser();
+      if (lossAfterEnd !== undefined && data.subarray(-4).equals(endOfForm)) {
+        if (lossAfterEnd) setTimeout(loseBrowser, lossAfterEnd);
+        else loseBrowser();
+        lossAfterEnd = undefined;
       }
       for (const { step } of steps.filter(({ after }) => received > after)) step();
       steps = steps.filter(({ after }) => received <= after);
@@ -76,9 +77,12 @@ export async function startRelay(base: string) {
       });
     },
     breakOff,
-    /** Breaks the connection to the browser at the last byte of the next upload. The server has the whole file. */
-    breakAtNextEnd() {
-      losesNextAnswer = true;
+    /**
+     * Breaks the connection to the browser at the last byte of the next upload,
+     * or so many milliseconds later. The server has the whole file.
+     */
+    breakAtNextEnd(milliseconds = 0) {
+      lossAfterEnd = milliseconds;
     },
     /** The browser loses the connection after so many more bytes, at the moment of the result. The server still gets them. */
     loseBrowserAfter(bytes: number): Promise<void> {

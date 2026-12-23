@@ -14,7 +14,7 @@ export function UploadControls({ isOpen, onOpen }: { isOpen: boolean; onOpen: (i
   const mayAdd = may(useMyself(), 'add_document');
   const list = useSyncExternalStore(uploads.subscribe, uploads.current);
   const open = list.filter((upload) => !isFinished(upload)).length;
-  const failed = list.filter(({ step }) => step === 'failed' || step === 'unknown').length;
+  const failed = list.filter(({ step }) => step === 'failed').length;
   return (
     <>
       {list.length > 0 && (

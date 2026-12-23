@@ -33,10 +33,13 @@ export function startUploads(app: Omit<App, 'uploads'>): UploadStore {
     const hasPopup = isFailure && popups.length < popupsInTenSeconds;
     if (hasPopup) popups.push(Date.now());
     const document = outcome?.document;
+    // Without an answer, nobody knows whether the server has added the file.
+    const isLost = outcome?.kind === 'refused' && outcome.reason === 'lost';
+    const failure = isLost ? 'upload-lost-notice' : 'upload-failed-notice';
     notify(
       {
         kind: isFailure ? 'alarm' : 'good',
-        text: language.text(isFailure ? 'upload-failed-notice' : 'upload-done-notice', { name }),
+        text: language.text(isFailure ? failure : 'upload-done-notice', { name }),
         details: outcome && outcomeText(language, outcome),
         ...(document && {
           link: {
@@ -84,7 +87,6 @@ export function startUploads(app: Omit<App, 'uploads'>): UploadStore {
   subscribeToServer((state) => {
     if (state !== 'ready') return;
     uploads.resume();
-    // The server can have a file whose answer got lost.
     void ask();
   });
   window.addEventListener('beforeunload', (event) => uploads.hasTransfers() && event.preventDefault());

@@ -74,7 +74,9 @@ export interface Messages {
   'preference-not-saved': undefined;
   'signed-out': undefined;
   'signed-out-reason': undefined;
+  'signed-out-unsaved': undefined;
   'signed-out-help': undefined;
+  'signed-out-uploads': undefined;
   'sign-in': undefined;
   'leave-page': undefined;
   'sign-in-refused': undefined;
@@ -84,6 +86,7 @@ export interface Messages {
   'unsaved-stay': undefined;
   'unsaved-leave': undefined;
   'signed-in-again': undefined;
+  'signed-in-unsaved': undefined;
   'title-signed-in': undefined;
   'signed-in-page': undefined;
   'stay-here': undefined;
@@ -127,7 +130,6 @@ export interface Messages {
   'upload-step-queued': undefined;
   'upload-step-sending': undefined;
   'upload-step-interrupted': undefined;
-  'upload-step-unknown': undefined;
   'upload-step-waiting': undefined;
   'upload-step-working': undefined;
   'upload-step-handed-over': undefined;
@@ -143,6 +145,7 @@ export interface Messages {
   'upload-unreadable': undefined;
   'upload-broken': undefined;
   'upload-failed-notice': { name: string | number };
+  'upload-lost-notice': { name: string | number };
   'upload-done-notice': { name: string | number };
   'document-count': { count: number };
   'column-title': undefined;

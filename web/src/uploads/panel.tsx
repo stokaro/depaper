@@ -16,7 +16,6 @@ const stepTexts = {
   queued: 'upload-step-queued',
   sending: 'upload-step-sending',
   interrupted: 'upload-step-interrupted',
-  unknown: 'upload-step-unknown',
   waiting: 'upload-step-waiting',
   working: 'upload-step-working',
   'handed-over': 'upload-step-handed-over',
@@ -33,7 +32,7 @@ const Entry = memo(function Entry({ upload }: { upload: Upload }) {
   const { text } = language;
   const { uploads } = useApp();
   const { id, name, step, outcome, canRepeat } = upload;
-  const hasFailed = step === 'failed' || step === 'unknown';
+  const hasFailed = step === 'failed';
   const document = outcome?.document;
   const more = outcome && outcomeText(language, outcome);
   return (
@@ -94,7 +93,7 @@ export function UploadPanel({ onClose }: { onClose: () => void }) {
   const list = useSyncExternalStore(uploads.subscribe, uploads.current);
   const focus = useFocusStays();
   const count = (test: (upload: Upload) => boolean) => list.filter(test).length;
-  const failed = count(({ step }) => step === 'failed' || step === 'unknown');
+  const failed = count(({ step }) => step === 'failed');
   const summary = text('uploads-summary', {
     open: count((upload) => !isFinished(upload)),
     failed,

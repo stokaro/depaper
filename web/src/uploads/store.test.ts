@@ -9,6 +9,7 @@ const file = (name: string) => new File([name], name);
 /** A transfer that the test ends itself. */
 interface Transfer {
   name: string;
+  key: string;
   sent: (part: number) => void;
   accept: (taskId: string) => void;
   fail: (error: unknown) => void;
@@ -61,9 +62,9 @@ beforeEach(() => {
     if (failures.delete(question)) throw new RequestError(500);
   };
   const server: UploadServer = {
-    send: ({ name }, sent) =>
+    send: ({ name }, key, sent) =>
       new Promise((accept, fail) => {
-        transfers.push({ name, sent, accept, fail });
+        transfers.push({ name, key, sent, accept, fail });
       }),
     readTasks: async (count) => {
       failOnce('tasks');
@@ -130,177 +131,104 @@ describe('sending', () => {
 
 describe('a lost connection', () => {
   const lost = new RequestError(undefined);
-  /** The server says twice that it has no task for the file. */
-  const askTwice = async () => {
-    await store.ask();
-    await store.ask();
-  };
 
   beforeEach(() => store.ask());
 
-  test('sends a file again when the server does not have it, but not for ever', async () => {
+  test('sends the file again with the same key, but not for ever', async () => {
     store.add([file('a')]);
-    const first = await transfer('a');
-    first.sent(0.4);
-    first.fail(lost);
+    (await transfer('a')).fail(lost);
     await settle();
     expect(steps()).toEqual(['a: interrupted']);
     expect(store.hasTransfers()).toBe(true);
-    expect(store.hasOpenTasks()).toBe(true);
-    // The server can need a moment after the last byte, so its first answer does not count.
-    store.resume();
-    await store.ask();
-    await settle();
     expect(transfers).toHaveLength(1);
-    await store.ask();
+    store.resume();
     await vi.waitFor(() => expect(transfers).toHaveLength(2));
-    transfers[1]?.fail(lost);
+    transfers[1]?.fail(new RequestError(502));
     await settle();
-    await askTwice();
     expect(steps()).toEqual(['a: failed']);
     expect(outcome('a')).toEqual({ kind: 'refused', reason: 'lost' });
+    store.resume();
+    await settle();
+    expect(transfers).toHaveLength(2);
 
     const [upload] = store.current();
     expect(upload?.canRepeat).toBe(true);
     store.repeat(upload?.id ?? 0);
     await vi.waitFor(() => expect(transfers).toHaveLength(3));
     expect(store.current()[0]?.outcome).toBeUndefined();
+    expect(new Set(transfers.map(({ key }) => key)).size).toBe(1);
   });
 
-  test('does not send a file again that the server has, also when the browser did not see its end', async () => {
-    store.add([file('a')]);
-    (await transfer('a')).fail(lost);
-    await settle();
-    await store.ask();
-    documents.set(5, { id: 5, title: 'Bill' });
-    tasks.push(task(7, 'a', imported(5)));
-    await store.ask();
-    await settle();
-    expect(transfers).toHaveLength(1);
-    expect(steps()).toEqual(['a: done']);
-  });
-
-  test('lets the next files wait until it is clear where the lost one is', async () => {
+  test('lets the next files wait until the server is back', async () => {
     store.add(['a', 'b', 'c', 'd', 'e'].map(file));
     (await transfer('a')).fail(lost);
     (await transfer('b')).accept('task-2');
     await settle();
     expect(transfers.map(({ name }) => name)).toEqual(['a', 'b', 'c']);
-    await askTwice();
+    store.resume();
     await settle();
     expect(transfers.map(({ name }) => name)).toEqual(['a', 'b', 'c', 'a', 'd']);
   });
 
-  test('finds the file also when the question for a document fails', async () => {
+  test('shows no second entry for a file that the server has', async () => {
     store.add([file('a')]);
-    (await transfer('a')).fail(lost);
-    await settle();
-    tasks.push(task(6, 'mail', imported(5)), task(7, 'a'));
-    failures.add(5);
-    await expect(store.ask()).rejects.toThrow();
-    await askTwice();
-    expect(steps()).toEqual(['mail: done', 'a: waiting']);
-    expect(transfers).toHaveLength(1);
-  });
-
-  test('lets the user decide when a task with this name came before the browser saw the end', async () => {
-    store.add([file('a')]);
-    const { sent, fail } = await transfer('a');
-    sent(0.9);
-    tasks.push(task(7, 'a'));
+    const first = await transfer('a');
+    first.sent(1);
+    // Another program sends a file with the same name, and nobody can know yet which one is which.
+    tasks.push(task(7, 'a', imported(5)), task(8, 'a'));
     await store.ask();
-    fail(lost);
+    first.fail(lost);
     await settle();
-    await askTwice();
-    expect(steps()).toEqual(['a: waiting', 'a: unknown']);
-    expect(transfers).toHaveLength(1);
-  });
-
-  test('does not count a question that fails as an answer', async () => {
-    store.add([file('a')]);
-    (await transfer('a')).fail(lost);
-    await settle();
-    for (let question = 0; question < 3; question += 1) {
-      failures.add('tasks');
-      await expect(store.ask()).rejects.toThrow();
-    }
     await store.ask();
-    await settle();
     expect(steps()).toEqual(['a: interrupted']);
-    expect(transfers).toHaveLength(1);
-  });
-
-  test('lets the user decide when there are more new tasks than in one answer', async () => {
-    store.add([file('a')]);
-    (await transfer('a')).fail(lost);
-    await settle();
-    const others = Array.from({ length: 200 }, (_, index) => task(index + 8, `other ${index}`));
-    tasks.push(task(7, 'a'), ...others);
-    await askTwice();
-    expect(steps().filter((step) => step.startsWith('a: '))).toEqual(['a: unknown']);
-    expect(transfers).toHaveLength(1);
-  });
-
-  test('of two files with one name lets the user decide', async () => {
-    store.add([file('a'), file('a')]);
+    store.resume();
     await vi.waitFor(() => expect(transfers).toHaveLength(2));
-    for (const { fail } of transfers) fail(lost);
-    await settle();
-    tasks.push(task(7, 'a'));
-    await askTwice();
-    expect(steps()).toEqual(['a: waiting', 'a: unknown', 'a: unknown']);
-    expect(transfers).toHaveLength(2);
-  });
-
-  test('does not take the task of another file with the same name that is still sent', async () => {
-    store.add([file('a'), file('a')]);
-    await vi.waitFor(() => expect(transfers).toHaveLength(2));
-    transfers[0]?.fail(lost);
-    await settle();
-    // The server has the second file, and its answer is on the way.
-    tasks.push(task(7, 'a'));
-    await askTwice();
-    expect(steps()).toEqual(['a: sending', 'a: interrupted']);
+    await store.ask();
+    expect(steps()).toEqual(['a: sending']);
     transfers[1]?.accept('task-7');
     await settle();
-    await askTwice();
-    await vi.waitFor(() => expect(transfers).toHaveLength(3));
-    expect(steps()).toEqual(['a: waiting', 'a: sending']);
-  });
-
-  test('without the right to see tasks lets the user decide', async () => {
-    maySeeTasks = false;
-    store.add([file('a')]);
-    (await transfer('a')).fail(lost);
-    await settle();
     await store.ask();
-    expect(steps()).toEqual(['a: unknown']);
-    expect(store.current()[0]?.canRepeat).toBe(true);
+    expect(steps()).toEqual(['a: waiting', 'a: done']);
+    expect(finished).toHaveLength(1);
   });
 
-  test('after the end of a file never sends it again by itself, and finds its task', async () => {
+  test('works in the same way without the right to see tasks', async () => {
+    maySeeTasks = false;
     store.add([file('a')]);
     const { sent, fail } = await transfer('a');
     sent(1);
-    fail(new RequestError(502));
+    fail(lost);
     await settle();
-    expect(steps()).toEqual(['a: unknown']);
-    store.resume();
-    await askTwice();
-    expect(transfers).toHaveLength(1);
-    tasks.push(task(7, 'a', { status: 'started' }));
-    await store.ask();
-    expect(steps()).toEqual(['a: working']);
-  });
-
-  test('of the session waits for the user, and the server does not have the file', async () => {
-    store.add([file('a')]);
-    (await transfer('a')).fail(new RequestError(401));
-    await settle();
-    expect(steps()).toEqual(['a: interrupted']);
     store.resume();
     await vi.waitFor(() => expect(transfers).toHaveLength(2));
+    transfers[1]?.accept('task-7');
+    await settle();
+    expect(steps()).toEqual(['a: handed-over']);
+    expect(transfers[1]?.key).toBe(transfers[0]?.key);
   });
+
+  test('of the session waits for the user, and does not count as an attempt', async () => {
+    store.add([file('a')]);
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await vi.waitFor(() => expect(transfers).toHaveLength(attempt + 1));
+      transfers[attempt]?.fail(new RequestError(401));
+      await settle();
+      expect(steps()).toEqual(['a: interrupted']);
+      store.resume();
+    }
+  });
+});
+
+test('each file has its own key, also one that is chosen again, on an address without HTTPS', async () => {
+  vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
+  const same = file('a');
+  store.add([same, same]);
+  store.add([same]);
+  await vi.waitFor(() => expect(transfers).toHaveLength(3));
+  vi.unstubAllGlobals();
+  const keys = transfers.map(({ key }) => key);
+  expect(new Set(keys).size).toBe(3);
+  for (const key of keys) expect(key).toMatch(/^[0-9a-f]{32}$/);
 });
 
 test('a server with too much to do has not taken the file', async () => {
@@ -373,6 +301,22 @@ describe('the import', () => {
     expect(outcome('a')).toEqual({ kind: 'refused', reason: 'said', words: 'a: the file is damaged' });
   });
 
+  test('goes on with the next task after a restart of the server', async () => {
+    await start('a', 1);
+    const result_data = { error_message: 'The server was stopped.', next_task_id: 'task-2' };
+    tasks = [task(1, 'a', { status: 'failure', result_data }), task(2, 'a', { status: 'started' })];
+    await store.ask();
+    expect(steps()).toEqual(['a: working']);
+    // Also when many others came in the meantime.
+    const others = Array.from({ length: 60 }, (_, index) => task(index + 4, `other ${index}`, imported(6)));
+    const again = { status: 'failure' as const, result_data: { next_task_id: 'task-3' } };
+    tasks = [task(2, 'a', again), task(3, 'a', imported(5)), ...others];
+    await store.ask();
+    await store.ask();
+    expect(steps().filter((step) => step.startsWith('a: '))).toEqual(['a: done']);
+    expect(finished.filter(({ name }) => name === 'a')).toHaveLength(1);
+  });
+
   test('is found when many others came after it', async () => {
     await start('a', 1);
     documents.set(5, { id: 5, title: 'Bill' });
@@ -400,29 +344,61 @@ describe('an import that began somewhere else', () => {
     expect(steps()).toEqual(['mail: done', 'open: waiting']);
   });
 
-  test('is the own file when the browser learned late that the file has left', async () => {
+  test('gets its entry also when the next question fails', async () => {
     await store.ask();
-    store.add([file('a')]);
-    const own = await transfer('a');
-    tasks = [task(1, 'a')];
+    tasks = [task(6, 'mail', imported(5)), task(7, 'scan')];
+    failures.add(5);
+    await expect(store.ask()).rejects.toThrow();
     await store.ask();
-    own.accept('task-1');
-    await settle();
-    expect(steps()).toEqual(['a: waiting']);
+    expect(steps()).toEqual(['scan: waiting', 'mail: done']);
   });
 
-  test('is not mixed up with an own file whose answer is still on its way', async () => {
+  test('is the own file when the browser learned late that the file has left', async () => {
+    await store.ask();
+    for (const [index, status] of (['pending', 'success'] as const).entries()) {
+      const name = `file ${index}`;
+      store.add([file(name)]);
+      const own = await transfer(name);
+      tasks = [task(index + 1, name, { status })];
+      await store.ask();
+      expect(steps()).toHaveLength(index + 2);
+      own.accept(`task-${index + 1}`);
+      await settle();
+    }
+    expect(steps()).toEqual(['file 1: done', 'file 0: waiting']);
+    expect(finished).toHaveLength(1);
+  });
+
+  test('waits while the answer for an own file is on its way', async () => {
     await store.ask();
     store.add([file('a')]);
     const own = await transfer('a');
     own.sent(1);
     tasks = [task(1, 'a', imported(5)), task(2, 'mail', imported(6))];
     await store.ask();
-    expect(steps()).toEqual(['mail: done', 'a: sending']);
+    expect(steps()).toEqual(['a: sending']);
     own.accept('task-1');
     await settle();
     await store.ask();
     expect(steps()).toEqual(['mail: done', 'a: done']);
+  });
+
+  test('does not come back after it was removed', async () => {
+    await store.ask();
+    store.add([file('a')]);
+    (await transfer('a')).accept('task-1');
+    await settle();
+    store.add([file('b')]);
+    const open = await transfer('b');
+    open.sent(1);
+    tasks = [task(1, 'a', imported(5))];
+    await store.ask();
+    expect(steps()).toEqual(['b: sending', 'a: done']);
+    store.dismiss();
+    open.accept('task-2');
+    await settle();
+    await store.ask();
+    expect(steps()).toEqual(['b: waiting']);
   });
 });
 

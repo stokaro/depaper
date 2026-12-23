@@ -106,7 +106,10 @@ The place in the list after the way back from a document, and "previous" and "ne
 
 - `store.ts` has the rules without the browser and without React: three files at a time, one more attempt after a lost connection, and the way from the task of the server to the result.
 - `start.ts` connects it to the server. It asks for the tasks every second while an import is open, and every 20 seconds otherwise, so that files from other programs of the user appear too. The live connection (#113) will replace the questions.
-- When the connection breaks during a transfer, the server perhaps has the file, because the progress in the browser is a little late. The store keeps the next files back and asks for the tasks. It sends the file again only after two answers without a task for it. When nobody can know, the entry says so and the user decides: two files with one name, a transfer that was complete, a task with this name that came during the transfer, more new tasks than in one answer, or a user without the right to see tasks. A question can fail at any moment, so each new task gets its entry before the next question.
+- When the connection breaks during a transfer, nobody in the browser knows whether the server has the file. So each file has a random key, and the store sends the file again with the same key. The server adds it once and answers with the task that is there ([docs/imports.md](../docs/imports.md#send-a-file-again)). A file that the user chooses again gets a new key. Do not compare names: the server changes some of them.
+- Until this answer comes, a new task can belong to the own file or to another program. The store shows it only after that. If it was too early, the answer brings both entries together.
+- After a restart of the server in the middle of an import, the task ends with `next_task_id`, and the entry follows the next task.
+- A question can fail at any moment, so each new task gets its entry before the next question.
 - A question that comes again and again has a time limit, `answerLimit()`. Without it, one request that never gets an answer would stop the list.
 
 ## How the server delivers the interface

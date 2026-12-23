@@ -22,6 +22,7 @@ test('after the end of the session, the user signs in again and loses nothing', 
   await page.getByRole('button', { name: 'Save' }).click();
   const dialog = page.getByRole('alertdialog', { name: 'You are signed out' });
   await expect(dialog).toContainText('Your last change was not saved.');
+  await expect(dialog).not.toContainText('sign-in.');
   // It is no question that Escape can answer.
   await page.keyboard.press('Escape');
   await expect(dialog).toBeVisible();

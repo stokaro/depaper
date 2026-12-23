@@ -27,14 +27,16 @@ export function changeHeaders(): Record<string, string> {
   return token ? { 'X-CSRFToken': token } : {};
 }
 
+const isChange = ({ method }: Request) => !['GET', 'HEAD', 'OPTIONS'].includes(method);
+
 api.use({
   onRequest({ request }) {
-    if (['GET', 'HEAD', 'OPTIONS'].includes(request.method)) return;
+    if (!isChange(request)) return;
     for (const [name, value] of Object.entries(changeHeaders())) request.headers.set(name, value);
     return request;
   },
-  onResponse({ response }) {
-    report(response.ok ? undefined : new RequestError(response.status, undefined, response.headers).kind);
+  onResponse({ request, response: { ok, status, headers } }) {
+    report(ok ? undefined : new RequestError(status, undefined, headers).kind, isChange(request));
   },
   onError({ error, request }) {
     // The page has left before the answer came. WebKit has the same error for the end of a time limit.
