@@ -1,0 +1,103 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { type FormEvent, useState } from 'react';
+import { api, body, type Document, type Name, RequestError, type Tag } from '../api/client.ts';
+import { documentQuery } from '../api/queries.ts';
+import { ActionButton } from '../parts/button.tsx';
+import { ChoiceField, DateField, TagsField, TextInputField, WholeNumberField } from '../parts/fields.tsx';
+import { useLanguage } from '../text/language.tsx';
+import styles from './document-form.module.css';
+import { afterSave, type Draft, edit, shown } from './draft.ts';
+
+type Fields = Pick<
+  Document,
+  'title' | 'archive_serial_number' | 'created' | 'correspondent' | 'document_type' | 'tags'
+>;
+
+const fieldsOf = (document: Document): Fields => ({
+  title: document.title,
+  archive_serial_number: document.archive_serial_number,
+  created: document.created,
+  correspondent: document.correspondent,
+  document_type: document.document_type,
+  tags: document.tags,
+});
+
+interface DocumentFormProps {
+  document: Document;
+  correspondents: Name[];
+  documentTypes: Name[];
+  tags: Tag[];
+}
+
+export function DocumentForm({ document, correspondents, documentTypes, tags }: DocumentFormProps) {
+  const { text } = useLanguage();
+  const queries = useQueryClient();
+  const [draft, setDraft] = useState<Draft<Fields>>({ stored: fieldsOf(document), edits: {} });
+  const [loaded, setLoaded] = useState(document);
+  if (loaded !== document) {
+    // The document was loaded again, and somebody else may have changed it.
+    setLoaded(document);
+    setDraft(afterSave(draft, {}, fieldsOf(document)));
+  }
+  const values = shown(draft);
+  const changed = Object.keys(draft.edits).length > 0;
+
+  const save = useMutation({
+    mutationFn: async (changes: Partial<Fields>) =>
+      body(await api.PATCH('/api/documents/{id}/', { params: { path: { id: document.id } }, body: changes })),
+    onSuccess: async (answer, sent) => {
+      setDraft((current) => afterSave(current, sent, fieldsOf(answer)));
+      const { queryKey } = documentQuery(document.id);
+      // An answer that is still on its way can be older than this one.
+      await queries.cancelQueries({ queryKey });
+      queries.setQueryData(queryKey, answer);
+      queries.invalidateQueries({ queryKey: ['documents'] });
+    },
+  });
+  const reasons = save.error instanceof RequestError ? save.error.reasons : {};
+
+  const field = <FieldName extends keyof Fields>(name: FieldName) => ({
+    value: values[name],
+    onChange: (value: Fields[FieldName]) => setDraft((current) => edit(current, name, value)),
+    error: reasons[name],
+  });
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (changed && !save.isPending) save.mutate(draft.edits);
+  };
+
+  return (
+    <form className={styles.form} onSubmit={submit} noValidate>
+      <TextInputField label={text('field-title')} {...field('title')} />
+      <WholeNumberField
+        label={text('field-serial')}
+        hint={text('field-serial-hint')}
+        {...field('archive_serial_number')}
+      />
+      <DateField label={text('field-created')} {...field('created')} />
+      <ChoiceField label={text('field-correspondent')} items={correspondents} {...field('correspondent')} />
+      <ChoiceField label={text('field-type')} items={documentTypes} {...field('document_type')} />
+      <TagsField label={text('field-tags')} items={tags} {...field('tags')} />
+      <div className={styles.actions}>
+        <ActionButton main type="submit" isDisabled={!changed || save.isPending}>
+          {text(save.isPending ? 'saving' : 'save')}
+        </ActionButton>
+        <ActionButton
+          isDisabled={!changed}
+          onPress={() => {
+            save.reset();
+            setDraft((current) => ({ ...current, edits: {} }));
+          }}
+        >
+          {text('discard')}
+        </ActionButton>
+        <p role="status">{save.isSuccess && !changed && text('saved')}</p>
+      </div>
+      {save.isError && (
+        <p role="alert" className={styles.failure}>
+          {Object.values(reasons).join(' ') || text('request-failed')}
+        </p>
+      )}
+    </form>
+  );
+}

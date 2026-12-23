@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["apps/depaper", "crates/database", "crates/http", "xtask"]
+members = ["apps/depaper", "crates/database", "crates/http", "crates/test-documents", "xtask"]
 
 [workspace.package]
 version = "0.0.0"
@@ -11,3 +11,7 @@ repository = "https://github.com/stokaro/depaper"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+
+# It draws and compresses pages. Without optimization, its tests take minutes.
+[profile.dev.package.depaper-test-documents]
+opt-level = 3

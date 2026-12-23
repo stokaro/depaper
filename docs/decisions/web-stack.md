@@ -1,0 +1,96 @@
+# The web interface stack
+
+Issue: [#16](https://github.com/stokaro/depaper/issues/16). Date: 2026-12-22.
+
+Approval: the owner asked on 2026-12-22 to resolve the P0 backlog, and the record follows the recommendation of the issue.
+
+## Decision
+
+The interface is one application in TypeScript that runs in the browser and uses only the public API. This is option A of the issue. The framework is React. The code is in [`web/`](../../web/README.md).
+
+| Part | Choice | License |
+| --- | --- | --- |
+| Language | TypeScript 7 | Apache-2.0 |
+| Framework | React 19 | MIT |
+| Component base | React Aria Components 1.23 | Apache-2.0 |
+| Addresses of pages | React Router 8 | MIT |
+| Data from the server | TanStack Query 5 | MIT |
+| Types of the API | openapi-typescript 7 and openapi-fetch 0.17 | MIT |
+| PDF viewer | PDF.js 6 (`pdfjs-dist`, the build for older browsers, which contains core-js) with an own toolbar | Apache-2.0, core-js MIT |
+| Translation format | Project Fluent, files with the ending `.ftl` | Apache-2.0 |
+| Styles | CSS Modules and own design tokens, no style library | none |
+| Font | Commissioner | OFL-1.1 |
+| Build | Vite 8 | MIT |
+| Unit tests | Vitest 5 | MIT |
+| Browser tests | Playwright 1.66 with Chromium, Firefox and WebKit | Apache-2.0 |
+| Accessibility check | IBM Equal Access checker engine 4 | Apache-2.0 |
+| Format and lint | Biome 2.6 | MIT or Apache-2.0 |
+| Packages | pnpm 12 | MIT |
+
+`pnpm check` reads the license of each installed package and fails when one is not on the list. The build writes the license texts of everything that it contains.
+
+## The options
+
+**B, Rust through WebAssembly.** One language and shared types are worth a lot. But there is no component library with tested screen reader support for tables, date fields and choices, and the PDF viewer would still be a JavaScript library. Depaper would have to write and test these parts itself.
+
+**C, pages from the server with small scripts.** The document list, the viewer, the page editor and live updates need so much code in the browser that a second application would grow next to the pages.
+
+**A with another framework.** The issue asks for a framework other than Angular, which the reference uses. Vue with Reka UI and Svelte with Bits UI have permissive licenses too. They were compared by their documentation, not with a prototype. The component base decided: React Aria Components has the long table, selection, drag and drop with the keyboard, date fields, choices with search and languages from right to left in one library. With the others, the table and drag and drop come from further libraries, and their accessibility is then our work.
+
+### Smaller choices
+
+- **Fluent, not JSON files with plural keys.** #179 asks for one format for the interface and the server. Fluent has a library for JavaScript and one for Rust (`fluent-bundle`, Apache-2.0 or MIT), plural forms for all languages and texts that depend on a choice. MessageFormat 2 is the newer standard, but its Rust library is young.
+- **The IBM checker, not axe-core.** axe-core is under MPL-2.0. The project accepts only permissive licenses for libraries, and the IBM engine checks the same standard, WCAG 2.2.
+- **No `lightningcss`.** Vite uses it to make style sheets smaller. It is under MPL-2.0, so it is removed. The style sheets are a little larger.
+
+## How it carries the interface tasks
+
+| Need | Carried by | State |
+| --- | --- | --- |
+| Bookmarked addresses, path prefix (#52) | React Router with the prefix from `<base href>` | in the prototype |
+| Document list as table and cards (#53) | table and list of React Aria, only visible rows are in the page | table and phone list in the prototype. It picks the form by the width of the window. This is a placeholder: #53 lets the user pick one of three forms at every width. |
+| Filters (#54) | choices with search, state in the address | sort order in the prototype |
+| Upload by dropping files (#55) | drop zone and file button of React Aria | planned |
+| Document page with fields (#56) | form that sends only changed fields and keeps entries after an error | in the prototype |
+| Preview, search, text selection (#57) | PDF.js | in the prototype, printing is planned |
+| Preferences and sign-in pages (#58, #59) | the same fields and the same catalog | planned |
+| Page editor | pictures of the pages by PDF.js, order by drag and drop of React Aria | planned |
+| Live updates | WebSocket that marks data in TanStack Query as old | planned |
+| Languages (#178, #179) | one Fluent file for each language, loaded only when needed | English and German, one test language from right to left |
+
+## The prototype
+
+It is the start of the real interface. It shows a list of 10,000 synthetic documents, a document form and a PDF preview with selectable text. Pictures are in [`screenshots/web-interface`](../../screenshots/web-interface).
+
+| Check | Result |
+| --- | --- |
+| Browser tests in Chromium, Firefox and WebKit, and in a phone window of WebKit | 123 passed |
+| WCAG 2.2 check of the list, the form, the preview, an open choice and an open calendar, each light and dark, at 1440 and 390 pixels | no violation |
+| Keyboard only: skip link, list, open a document, change a field, save | passed in the three browsers |
+| Document page and list at 768, 1023 and 1024 pixels | nothing wider than the window, the preview at least 400 pixels wide |
+| From right to left, at 1440 and 390 pixels | mirrored, nothing wider than the window |
+| Browsers from the end of 2024: Chromium 131, Firefox 132, WebKit 18.2 | list, form, preview and search work, checked once by hand with a script |
+
+An automated check finds only a part of the problems. A test with a real screen reader and on a real phone was not done and belongs to #180.
+
+One rule of the checker is accepted for open choices and calendars: it reports the fields behind them, because it cannot see that Tab closes the list first. A test shows that Tab does so.
+
+Times on a laptop (Apple silicon, Chromium 161, the middle one of five runs). The laptop was busy with other work, and an earlier measurement was up to two times faster. The synthetic server sends all 10,000 documents in one answer, which #53 will replace with pages.
+
+Firefox was several times slower than Chromium on the same laptop, also with a plain loop without a page, so its times say little and are not in the table. One thing was visible in both: a new order of the list blocked the page for too long, 0.7 seconds in Chromium and more than ten in Firefox. The list now builds new rows for a new order and does not move the old ones. This takes less than half of the time. #53 measures Firefox again on a quiet machine.
+
+| | Desktop | Desktop, processor slowed down 4 times | Phone window, slowed down 4 times |
+| --- | ---: | ---: | ---: |
+| First rows after opening the address | 520 ms | 1869 ms | 748 ms |
+| End key, until the last row is visible | 113 ms | 527 ms | 194 ms |
+| Table rows in the page | 34 | 34 | 17 |
+
+The finished files are 6.4 MB, and about half of them are fonts, character tables and decoders that PDF.js loads only for documents that need them. The list needs about 0.2 MB of compressed scripts, the preview about 0.6 MB more.
+
+## Consequences
+
+- The project has a second tool chain: Node.js 24 and pnpm. Node.js is needed to build, not to run Depaper.
+- The server has four duties when it delivers the files. [web/README.md](../../web/README.md#what-the-server-has-to-do) lists them.
+- Browsers from the last two years work. The normal build of PDF.js does not: it failed in Chromium 131. So the viewer uses the build for older browsers, which is about 0.15 MB larger before compression. CI tests only the current browsers, so an update of PDF.js or of the build target needs a test in older ones.
+- An update of React Aria or PDF.js can change behavior. The browser tests cover the parts that we use.
+- Sharing with later applications for desktop and phone is possible for the API types and the catalogs. Nothing is prepared for it.

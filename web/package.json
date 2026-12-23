@@ -1,0 +1,48 @@
+{
+  "name": "depaper-web",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@12.26.0",
+  "engines": {
+    "node": ">=24.12"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "node dev/server.ts",
+    "generate": "node scripts/generate.ts",
+    "format": "biome check --write .",
+    "check": "biome ci . && tsc -p tsconfig.json && tsc -p tsconfig.tools.json && node scripts/generate.ts --check && node scripts/check-texts.ts && node scripts/check-licenses.ts && vitest run",
+    "test": "vitest run",
+    "e2e": "playwright test",
+    "screenshots": "vite build --mode test && node scripts/screenshots.ts"
+  },
+  "dependencies": {
+    "@fluent/bundle": "0.19.1",
+    "@fontsource-variable/commissioner": "5.3.1",
+    "@internationalized/date": "3.12.4",
+    "@tanstack/react-query": "5.108.9",
+    "openapi-fetch": "0.17.0",
+    "pdfjs-dist": "6.5.438",
+    "react": "19.3.1",
+    "react-aria-components": "1.23.0",
+    "react-dom": "19.3.1",
+    "react-router": "8.5.5"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@fluent/syntax": "0.19.0",
+    "@playwright/test": "1.66.1",
+    "@types/node": "^24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "accessibility-checker-engine": "4.0.36",
+    "openapi-typescript": "7.13.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.5",
+    "vitest": "5.1.2"
+  }
+}

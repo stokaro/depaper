@@ -1,0 +1,54 @@
+/*
+ * Colors, type and measures of Depaper.
+ *
+ * The page is a steel filing cabinet: a cool gray around white sheets. One
+ * warm color, the manila of a folder tab, has one meaning: this is the place
+ * where you are. Petrol marks what can be pressed.
+ *
+ * This file is plain CSS without a build step, so that pages that the server
+ * renders itself, such as the sign-in page, can use it too.
+ */
+:root {
+  color-scheme: light dark;
+
+  --steel: light-dark(#dfe5e9, #12181c);
+  --sheet: light-dark(#fdfdfc, #1b2328);
+  --well: light-dark(#eef1f3, #232d33);
+  --ink: light-dark(#18222a, #e3e9ec);
+  --ink-soft: light-dark(#4a5963, #a7b4bc);
+  --line: light-dark(#c3cdd4, #37444d);
+  --edge: light-dark(#74838e, #7d8c96);
+  --petrol: light-dark(#0b5468, #82cbdf);
+  --petrol-deep: light-dark(#083f4f, #a6deed);
+  --on-petrol: light-dark(#ffffff, #0d1a1f);
+  --manila: light-dark(#ebcb84, #d3ae5e);
+  --on-manila: #2b2009;
+  --manila-wash: light-dark(#fbf3df, #332d1d);
+  --alarm: light-dark(#9c2419, #f5a398);
+  --shadow: light-dark(rgb(24 34 42 / 22%), rgb(0 0 0 / 55%));
+
+  --font: "Commissioner Variable", system-ui, "Noto Sans", sans-serif;
+  --text-small: 0.8125rem;
+  --text-table: 0.875rem;
+  --text-body: 0.9375rem;
+  --text-heading: 1.375rem;
+  --weight-strong: 620;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+
+  --radius-control: 3px;
+  --radius-tab: 7px;
+  --control: 2rem;
+  --focus: 2px solid var(--petrol);
+}
+
+/* Fingers need more room than a mouse pointer. */
+@media (pointer: coarse) {
+  :root {
+    --control: 2.75rem;
+  }
+}

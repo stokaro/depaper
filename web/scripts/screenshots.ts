@@ -1,0 +1,58 @@
+/** Writes the pictures of the interface with synthetic documents: node scripts/screenshots.ts */
+
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { chromium } from '@playwright/test';
+
+const root = join(import.meta.dirname, '..');
+const folder = join(root, '../screenshots/web-interface');
+
+const pages = [
+  { name: 'list', address: 'documents', ready: '[aria-rowindex="3"]' },
+  { name: 'document', address: 'documents/12/details', ready: 'form' },
+  { name: 'preview', address: 'documents/12/preview', ready: '.textLayer span' },
+];
+const windows = [
+  { name: 'desktop', width: 1440, height: 900, isMobile: false },
+  { name: 'phone', width: 390, height: 844, isMobile: true },
+];
+
+await mkdir(folder, { recursive: true });
+const server = spawn(process.execPath, ['dev/server.ts', '--folder', 'dist-test', '--port', '4322'], {
+  cwd: root,
+  stdio: ['ignore', 'pipe', 'inherit'],
+});
+const browser = await chromium.launch();
+try {
+  await once(server.stdout, 'data');
+  const shots = windows.flatMap((window) => [
+    ...(['light', 'dark'] as const).map((scheme) => ({ window, scheme, locale: 'en-US', suffix: scheme })),
+    { window, scheme: 'light' as const, locale: 'ar-XB', suffix: 'right-to-left' },
+  ]);
+  for (const { window, scheme, locale, suffix } of shots) {
+    const context = await browser.newContext({
+      viewport: { width: window.width, height: window.height },
+      isMobile: window.isMobile,
+      hasTouch: window.isMobile,
+      colorScheme: scheme,
+      locale,
+    });
+    const page = await context.newPage();
+    for (const { name, address, ready } of pages) {
+      // On a wide window the preview stands next to the fields already.
+      if (name === 'preview' && !window.isMobile) continue;
+      await page.goto(`http://127.0.0.1:4322/${address}`);
+      await page.locator(ready).first().waitFor();
+      if (name === 'document' && !window.isMobile) await page.locator('.textLayer span').first().waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      await page.screenshot({ path: join(folder, `${name}-${window.name}-${suffix}.png`) });
+    }
+    await context.close();
+  }
+  console.log(`Chromium ${browser.version()}: ${folder}`);
+} finally {
+  await browser.close();
+  server.kill();
+}
