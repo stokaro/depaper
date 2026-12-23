@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use crate::child::{self, Bounds, Call, DOCUMENT, Ended, Gate, Places, Stop, plain};
-use crate::error::{Error, FileError, InstallationError, Result, SettingsError};
+use crate::error::{Error, FileError, InstallationError, Result};
 use crate::folder::{ArchiveFile, PrivateFolder, is_full};
 use crate::job::{self, Answer, Converted, Request, Task};
 use crate::media_type::{self, Identified, PDF, Source};
@@ -407,22 +407,16 @@ impl Processing {
             .collect())
     }
 
-    /// Checks that all languages are installed. The start of the server does it
-    /// for the languages of the environment.
-    ///
-    /// # Errors
-    ///
-    /// [`SettingsError::MissingLanguage`] names the first one without data.
-    pub fn check_languages(&self, languages: &Languages, stop: &Stop) -> Result<()> {
+    /// The languages that have no data. The start of the server looks for those
+    /// of the environment.
+    pub fn missing_languages(&self, languages: &Languages, stop: &Stop) -> Result<Vec<String>> {
         let installed = self.languages(stop)?;
-        let mut codes = languages.codes();
-        match codes.find(|code| !installed.iter().any(|installed| installed == code)) {
-            Some(language) => {
-                let language = language.into();
-                Err(SettingsError::MissingLanguage { language }.into())
-            }
-            None => Ok(()),
-        }
+        let is_missing = |code: &&str| !installed.iter().any(|installed| installed == code);
+        Ok(languages
+            .codes()
+            .filter(is_missing)
+            .map(Into::into)
+            .collect())
     }
 
     fn end(&self) -> Instant {

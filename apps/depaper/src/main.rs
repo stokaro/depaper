@@ -188,7 +188,7 @@ fn main() -> ExitCode {
             Ok(())
         }
         Command::Health => health::check(settings.listen),
-        command => block_on(run(&command, &settings)),
+        command => block_on(run(&command, &settings, container.is_container)),
     };
     if step == Step::Check && result.is_err() {
         // The server will not start, so it cannot say this. A spelling mistake
@@ -240,7 +240,7 @@ fn block_on<T>(future: impl Future<Output = anyhow::Result<T>>) -> anyhow::Resul
     result
 }
 
-async fn run(command: &Command, settings: &Settings) -> anyhow::Result<()> {
+async fn run(command: &Command, settings: &Settings, is_container: bool) -> anyhow::Result<()> {
     let ready = match command {
         Command::OldDatabase(decision) => return decide(decision, &places(settings)).await,
         Command::CheckStart => {
@@ -250,7 +250,10 @@ async fn run(command: &Command, settings: &Settings) -> anyhow::Result<()> {
         }
         Command::Serve => {
             settings.secret_key()?;
-            Some((imports::check(settings)?, web_files(settings)?))
+            Some((
+                imports::check(settings, is_container)?,
+                web_files(settings)?,
+            ))
         }
         Command::DocumentIndex(command) if !command.check()? => return Ok(()),
         _ => None,

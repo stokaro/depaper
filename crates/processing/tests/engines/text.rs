@@ -301,20 +301,21 @@ fn two_languages_are_read_together() {
 #[test]
 fn a_language_without_data_has_its_name_in_the_error() {
     let languages = Languages::parse("eng+pol").unwrap();
-    let missing = |error: Error| {
-        let is_missing = matches!(
-            &error,
-            Error::Settings(SettingsError::MissingLanguage { language }) if language == "pol"
-        );
-        assert!(is_missing, "{error}");
+    let missing = |languages: &str| {
+        let languages = Languages::parse(languages).unwrap();
+        PROCESSING.missing_languages(&languages, &Stop::default())
     };
-    let check = |languages: &Languages| PROCESSING.check_languages(languages, &Stop::default());
-    missing(check(&languages).unwrap_err());
-    check(&Languages::parse("deu+eng").unwrap()).unwrap();
+    assert_eq!(missing("eng+pol+deu+ces").unwrap(), ["pol", "ces"]);
+    assert_eq!(missing("deu+eng").unwrap(), [""; 0]);
     let processed = try_process("scan-gray.pdf", |settings| {
         settings.languages = languages.clone()
     });
-    missing(processed.unwrap_err());
+    let error = processed.unwrap_err();
+    let is_missing = matches!(
+        &error,
+        Error::Settings(SettingsError::MissingLanguage { language }) if language == "pol"
+    );
+    assert!(is_missing, "{error}");
     // A file that needs no recognition does not need the language.
     assert!(try_process("text.pdf", |settings| settings.languages = languages).is_ok());
 }

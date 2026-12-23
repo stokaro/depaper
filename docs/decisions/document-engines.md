@@ -32,7 +32,7 @@ The rules for child processes are in the [server architecture](server-architectu
 | `facts` | PDF | own text of each page, the mark "tagged", signed or not, protected or not | #43, #115 |
 | `process` | file, kind, settings | the text, the number of pages, the archive file if the rules ask for one, and the report | #43, #44, #45, #114 |
 | `picture` | file, kind, page, largest width and height | the picture, upright and on white, as WebP | #46 |
-| `languages`, `check_languages` | | the languages with data | #43, #70 |
+| `languages`, `missing_languages` | | the languages with data, and those without | #43, #70 |
 
 `process` makes the decisions of #43 and #44 itself: whether text recognition runs, which text counts, and whether there is an archive file. So the import, the workflow of new processing (#118) and the tests all follow the same rules.
 

@@ -418,9 +418,10 @@ async fn a_program_that_does_not_work_is_not_the_fault_of_the_file() {
 async fn a_language_without_data_stops_the_start() {
     let database = TestDatabase::create(System::Sqlite).await;
     let mut serve = program::program("serve", &database.settings);
-    serve.env("PAPERLESS_OCR_LANGUAGE", "eng+epo");
+    serve.env("PAPERLESS_OCR_LANGUAGE", "eng+epo+ces");
     let log = program::failure(&mut serve);
-    assert!(log.contains("epo"), "{log}");
+    let reason = "PAPERLESS_OCR_LANGUAGE needs data for Tesseract that is not installed: epo, ces;";
+    assert!(log.contains(reason), "{log}");
     assert!(!log.contains("listening on"), "{log}");
     serve.env("PAPERLESS_OCR_LANGUAGE", "eng+deu");
     program::Server::run(&mut serve).wait_for("listening on ");
