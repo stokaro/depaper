@@ -627,19 +627,15 @@ async fn a_silent_transaction_ends(system: System) {
     let start = Instant::now();
     // MariaDB ends the wait for a lock after 50 seconds, and not the
     // transaction that has it.
-    while let Err(error) = database
-        .connection()
-        .await
-        .unwrap()
-        .execute(&rename("next"))
-        .await
-    {
-        assert!(
-            format!("{error:?}").contains("Lock wait timeout"),
-            "{error:?}"
-        );
-        assert!(start.elapsed() < Duration::from_secs(120), "the lock stays");
-    }
+    let next = async {
+        let mut connection = database.connection().await.unwrap();
+        while let Err(error) = connection.execute(&rename("next")).await {
+            let error = format!("{error:?}");
+            assert!(error.contains("Lock wait timeout"), "{error}");
+        }
+    };
+    let next = tokio::time::timeout(Duration::from_secs(120), next);
+    next.await.expect("the lock stays");
     assert!(
         start.elapsed() > Duration::from_secs(50),
         "{:?}",
