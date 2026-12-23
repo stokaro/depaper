@@ -11,6 +11,7 @@ import { Boundary } from '../parts/boundary.tsx';
 import { ActionButton, IconButton } from '../parts/button.tsx';
 import { CopyId } from '../parts/copy-id.tsx';
 import { Dialog } from '../parts/dialog.tsx';
+import { useIsLeaving } from '../parts/here.ts';
 import { BackIcon, CrossIcon, DownIcon, DownloadIcon, ForwardIcon, TrashIcon } from '../parts/icons.tsx';
 import { Loading } from '../parts/loading.tsx';
 import { useNarrow } from '../parts/media.ts';
@@ -35,7 +36,7 @@ import styles from './document-page.module.css';
 import { wordsToMark } from './filters/choices.ts';
 import { filtersFrom } from './list-address.ts';
 import { useNames } from './names.ts';
-import { type Neighbor, useNeighbors } from './neighbors.ts';
+import { type Neighbor, type Neighbors, useNeighbors } from './neighbors.ts';
 import { noteOpened } from './place.ts';
 import { useDocumentForm } from './use-document-form.ts';
 
@@ -50,6 +51,8 @@ export function DocumentPage() {
   const list = useListAddress();
   const document = useQuery({ ...documentQuery(id), refetchInterval: 30_000 });
   useEffect(() => noteOpened(id), [id]);
+  const from = listOf(useLocation().state);
+  const neighbors = useNeighbors(id, from);
 
   // A page that is already there stays when loading it again fails. It can have entries that are not saved.
   if (document.isLoadingError) {
@@ -62,11 +65,22 @@ export function DocumentPage() {
   }
   if (!document.data) return <Loading />;
   const isGone = document.error instanceof RequestError && document.error.kind === 'missing';
-  return <DocumentView key={id} document={document.data} isGone={isGone} />;
+  return <DocumentView key={id} document={document.data} isGone={isGone} from={from} neighbors={neighbors} />;
 }
 
 /** One document with its fields and its file. Another document gets another view. */
-function DocumentView({ document, isGone }: { document: Document; isGone: boolean }) {
+function DocumentView({
+  document,
+  isGone,
+  from,
+  neighbors,
+}: {
+  document: Document;
+  isGone: boolean;
+  /** The query of the list that the user came from. */
+  from: string | undefined;
+  neighbors: Neighbors;
+}) {
   const { text } = useLanguage();
   const { id } = document;
   const { section } = useParams();
@@ -75,20 +89,20 @@ function DocumentView({ document, isGone }: { document: Document; isGone: boolea
   const isNarrow = useNarrow('laptop');
   const isPhone = useNarrow('phone');
   const state: unknown = useLocation().state;
-  const from = listOf(state);
   const lastList = useListAddress();
   const words = useMemo(() => wordsToMark(filtersFrom(new URLSearchParams(from))), [from]);
   const { names, failed } = useNames([document]);
-  const { previous, next, position, count } = useNeighbors(id, from);
+  const { previous, next, isSearching = false, position, count, list = from } = neighbors;
 
-  const close = () => navigate(from === undefined ? lastList : `/documents${from}`);
+  const close = () => navigate(list === undefined ? lastList : `/documents${list}`);
+  const isLeaving = useIsLeaving(`/documents/${id}`, true);
   const form = useDocumentForm(document, {
     onNoAccess: close,
     // Also when the section seems to be right: the user can have changed it a moment ago.
     onSeek: (field) => navigate(`/documents/${id}/${sectionOf(field)}`, { state, replace: true }),
   });
-  const goTo = ({ id: other, list }: Neighbor) =>
-    navigate(`/documents/${other}/${section}`, { state: { list } });
+  const goTo = (other: Neighbor) =>
+    navigate(`/documents/${other.id}/${section}`, { state: { list: other.list } });
 
   // What the server says about this user counts. The right alone is not enough.
   const mayChange = !isGone && may(myself, 'change_document') && document.user_can_change !== false;
@@ -96,7 +110,12 @@ function DocumentView({ document, isGone }: { document: Document; isGone: boolea
   const { name, planned }: { name: MessageId; planned?: number } = sections[section as SectionName];
   const isPreview = section === 'preview';
   const buttons = mayChange && (
-    <SaveButtons form={form} hasNext={!!next} onNext={() => (next ? goTo(next) : close())} />
+    <SaveButtons
+      form={form}
+      hasNext={!!next || isSearching}
+      isReady={!isSearching}
+      onNext={() => (next ? goTo(next) : close())}
+    />
   );
   const tab = (to: SectionName) => (
     <NavLink to={`/documents/${id}/${to}`} state={state} replace>
@@ -121,7 +140,7 @@ function DocumentView({ document, isGone }: { document: Document; isGone: boolea
                 document={document}
                 title={title}
                 onDeleted={() => {
-                  if (!form.isHere.current) return;
+                  if (!form.isHere()) return;
                   form.forget();
                   close();
                 }}
@@ -179,8 +198,9 @@ function DocumentView({ document, isGone }: { document: Document; isGone: boolea
           {tab('content')}
           {isNarrow && tab('preview')}
         </nav>
-        {/* Firefox stops with Tab at each area that scrolls. The fields take the keyboard here. */}
-        <div className={styles.form} hidden={isNarrow && isPreview} tabIndex={-1}>
+        {/* Firefox stops with Tab at each area that scrolls. The fields take the keyboard here.
+            While another page loads, nobody asks about a new entry any more. So the fields take none. */}
+        <div className={styles.form} hidden={isNarrow && isPreview} tabIndex={-1} inert={isLeaving}>
           <DocumentForm form={form}>
             {section === 'content' ? (
               <ContentSection document={document} form={form} names={names} mayChange={mayChange} />

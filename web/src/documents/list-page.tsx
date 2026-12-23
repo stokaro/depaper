@@ -85,7 +85,7 @@ export function DocumentListPage() {
   const isHere = useIsHere('/documents', false);
   const isBeyond = page > 1 && error instanceof RequestError && error.kind === 'missing';
   useEffect(() => {
-    if (isBeyond && isHere.current) setAddress((current) => withPage(current, 1), { replace: true });
+    if (isBeyond && isHere()) setAddress((current) => withPage(current, 1), { replace: true });
   }, [isBeyond, isHere, setAddress]);
 
   const area = useRef<HTMLDivElement>(null);

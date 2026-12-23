@@ -33,17 +33,20 @@ const kinds = {
 /** Asks for the name of a new object. Everything else about it can be changed on its own page. */
 export function CreateLabel({
   kind,
+  suggested,
   onClose,
   onCreated,
 }: {
   kind: NewKind;
+  /** What the user has typed into the field before. */
+  suggested: string;
   onClose: () => void;
   onCreated: (id: number) => void;
 }) {
   const { text } = useLanguage();
   const formId = useId();
   const queries = useQueryClient();
-  const [name, setName] = useState('');
+  const [name, setName] = useState(suggested);
   const { title, query, create } = kinds[kind];
   const creation = useMutation({
     mutationFn: create as (name: string) => Promise<Partial<Name> & { id: number }>,

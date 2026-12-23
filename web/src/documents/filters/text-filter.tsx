@@ -86,7 +86,7 @@ export function TextFilter({ filters, onChange, hasFocus }: TextFilterProps) {
   };
   const isHere = useIsHere('/documents', false);
   // A document that the user has just opened comes before the text that was typed before.
-  const sendLater = useEffectEvent(() => isHere.current && send(choice, true));
+  const sendLater = useEffectEvent(() => isHere() && send(choice, true));
   const isWaiting = choice.mode !== 'query' && !needsNoText(choice);
   // biome-ignore lint/correctness/useExhaustiveDependencies: each key starts the time again
   useEffect(() => {

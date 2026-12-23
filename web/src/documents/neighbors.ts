@@ -1,9 +1,10 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import { documentsQuery } from '../api/queries.ts';
+import { documentsQuery, listPartQuery } from '../api/queries.ts';
 import { usePreference } from '../start/app.tsx';
 import { useFreshList } from './fresh-list.ts';
 import { filtersFrom, orderFrom, orderText, pageFrom, searchText, withPage } from './list-address.ts';
+import { beside, follow, isNearEdge, pageAround } from './walk.ts';
 
 /** A document next to this one, and the query of the list page that has it. */
 export interface Neighbor {
@@ -14,57 +15,81 @@ export interface Neighbor {
 export interface Neighbors {
   previous?: Neighbor | undefined;
   next?: Neighbor | undefined;
-  /** The place in the list, from 1. It is missing when the document is no longer in the list. */
+  /** The next one can still turn up. */
+  isSearching?: boolean;
+  /** The place in the list, from 1. It is missing when the document is no longer at its place. */
   position?: number | undefined;
   count?: number | undefined;
+  /** The query of the page that has this document now. */
+  list?: string | undefined;
 }
 
 /**
- * Finds the documents before and behind this one in the list that the user
- * came from. A save can take the document out of the list, for example when it
- * leaves the inbox. The next one is then the one that stands in its place.
+ * Finds the documents before and behind this one in the list that the user came from. The list changes while
+ * the user works: a save takes a document out of it, and new ones arrive. So this remembers the order of the
+ * documents, not only the place of one. It belongs into a part of the page that stays when another document
+ * opens.
  */
 export function useNeighbors(id: number, list: string | undefined): Neighbors {
   const pageSize = usePreference('documentListSize');
+  const queries = useQueryClient();
   const address = useMemo(() => new URLSearchParams(list), [list]);
-  const page = pageFrom(address);
   const question = useMemo(() => {
     const order = orderFrom(address);
-    return { filters: filtersFrom(address), ordering: order && orderText(order), pageSize };
-  }, [address, pageSize]);
+    return { filters: filtersFrom(address), ordering: order && orderText(order) };
+  }, [address]);
   const isOn = list !== undefined;
-  const load = { placeholderData: undefined, staleTime: 5000 };
-  const { data } = useQuery({ ...documentsQuery({ ...question, page }), ...load, enabled: isOn });
-  useFreshList(question.filters, data);
 
-  const found = data?.results.findIndex((document) => document.id === id) ?? -1;
-  const [last, setLast] = useState<number>();
-  if (found >= 0 && found !== last) setLast(found);
-  const index = found >= 0 ? found : last;
-  const after = found >= 0 ? found + 1 : index;
-  const pages = data ? Math.ceil(data.count / pageSize) : 0;
-
-  const needsPrevious = isOn && index === 0 && page > 1;
-  const needsNext = isOn && !!data && after !== undefined && after >= data.results.length && page < pages;
-  const previousPage = useQuery({
-    ...documentsQuery({ ...question, page: page - 1 }),
-    ...load,
-    enabled: needsPrevious,
+  // The part of the list around this page, or around another one when the document has moved to its edge.
+  const page = pageFrom(address);
+  const [center, setCenter] = useState({ id, list, page });
+  const isHere = center.id === id && center.list === list;
+  if (!isHere) setCenter({ id, list, page });
+  const around = pageAround(isHere ? center.page : page, pageSize);
+  const answer = useQuery({
+    ...listPartQuery({ ...question, ...around }),
+    staleTime: 5000,
+    enabled: isOn,
+    // The page that the user comes from has most neighbors already.
+    placeholderData: () => {
+      const known = queries.getQueryData(documentsQuery({ ...question, page, pageSize }).queryKey);
+      return known && { start: (page - 1) * pageSize, count: known.count, results: known.results };
+    },
   });
-  const nextPage = useQuery({
-    ...documentsQuery({ ...question, page: page + 1 }),
-    ...load,
-    enabled: needsNext,
-  });
+  const { data, isPlaceholderData, isError } = answer;
+  useFreshList(question.filters, isPlaceholderData ? undefined : data);
+  const part = useMemo(() => data && { ...data, ids: data.results.map((document) => document.id) }, [data]);
 
-  if (!data || index === undefined || after === undefined) return {};
-  const neighbor = (one: { id: number } | undefined, on: number): Neighbor | undefined =>
-    one && one.id !== id ? { id: one.id, list: searchText(withPage(address, on)) } : undefined;
+  const key = JSON.stringify(question);
+  const [walk, setWalk] = useState<{ id: number; key: string; order: readonly number[] }>();
+  const before = walk?.key === key ? walk.order : [];
+  const isNew = walk?.key !== key || walk.id !== id;
+  const order = isNew && part?.ids.includes(id) ? part.ids : follow(before, id, part);
+  if (isOn && (isNew || order !== walk.order)) setWalk({ id, key, order });
+
+  if (!isOn) return {};
+  const real = isPlaceholderData ? undefined : part;
+  const found = beside(order, id, real);
+  const pageOf = (other: number) => {
+    const place = part?.ids.indexOf(other) ?? -1;
+    return part && place >= 0 ? Math.floor((part.start + place) / pageSize) + 1 : page;
+  };
+  const neighbor = (other: number | undefined): Neighbor | undefined =>
+    other === undefined ? undefined : { id: other, list: searchText(withPage(address, pageOf(other))) };
+
+  const shown = [id, found.next, found.previous].find((one) => one !== undefined && real?.ids.includes(one));
+  const needsMore = !!real && shown !== undefined && isNearEdge(real, real.ids.indexOf(shown));
+  if (needsMore && isHere && pageOf(shown) !== center.page) setCenter({ id, list, page: pageOf(shown) });
+
+  const isInPlace = part && order === part.ids && part.ids.includes(id);
   return {
-    previous: needsPrevious
-      ? neighbor(previousPage.data?.results.at(-1), page - 1)
-      : neighbor(index > 0 ? data.results[index - 1] : undefined, page),
-    next: needsNext ? neighbor(nextPage.data?.results[0], page + 1) : neighbor(data.results[after], page),
-    ...(found >= 0 && { position: (page - 1) * pageSize + found + 1, count: data.count }),
+    previous: neighbor(found.previous),
+    next: neighbor(found.next),
+    isSearching: found.next === undefined && !real && !isError,
+    ...(isInPlace && {
+      position: part.start + part.ids.indexOf(id) + 1,
+      count: part.count,
+      list: pageOf(id) === page ? list : searchText(withPage(address, pageOf(id))),
+    }),
   };
 }

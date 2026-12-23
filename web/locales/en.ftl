@@ -400,6 +400,14 @@ filter-by-tags-new-tab = Documents with these tags, in a new tab
 new-correspondent = New correspondent
 new-type = New document type
 new-tag = New tag
+# At a field, when the user has typed a name that does not exist.
+name-missing = This name is not in the list.
+name-several = More than one entry has this name. Choose one from the list.
+# $name is what the user has typed. The dialog for a new entry opens with it.
+create-name = Create “{ $name }”
+date-incomplete = This date is not complete.
+# $day is a number, for example 31 in April.
+date-no-day = This month has no day { $day }.
 name = Name
 create = Create
 cancel = Cancel
@@ -427,8 +435,10 @@ reasons-at-fields = Nothing was saved. The reason is at the field: { $fields }
 conflict = Somebody else has changed the same field: { $fields }
 # After a try to save.
 conflict-stops = Nothing was saved. Choose one of the two values first: { $fields }
+# After a try to save, when a date has no year or a name does not exist.
+open-stops = Nothing was saved. Complete these fields first: { $fields }
 # Leads from the message to the field.
-conflict-show = Show the field
+show-field = Show the field
 # At the field. $value is what somebody else has saved.
 conflict-value = Somebody else has saved: { $value }
 conflict-take = Use this

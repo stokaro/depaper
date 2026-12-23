@@ -6,6 +6,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router/dom';
 import { createRouter } from './pages/router.tsx';
+import { RouterContext } from './parts/here.ts';
 import { applyTheme } from './preferences/theme.ts';
 import { AppProvider } from './start/app.tsx';
 import { createQueries, loadApp } from './start/load.ts';
@@ -23,6 +24,7 @@ applyTheme(preferences.current());
 preferences.subscribe(() => applyTheme(preferences.current()));
 const mayEnter = app.failure?.kind !== 'forbidden';
 if (mayEnter) watchServer(app);
+const router = mayEnter ? createRouter(app) : undefined;
 
 const root = document.getElementById('root');
 if (!root) throw new Error('index.html has no element with the ID root');
@@ -31,7 +33,13 @@ createRoot(root).render(
     <LanguageProvider language={language}>
       <QueryClientProvider client={queries}>
         <AppProvider app={app}>
-          {mayEnter ? <RouterProvider router={createRouter(app)} /> : <NoAccess />}
+          {router ? (
+            <RouterContext value={router}>
+              <RouterProvider router={router} />
+            </RouterContext>
+          ) : (
+            <NoAccess />
+          )}
         </AppProvider>
       </QueryClientProvider>
     </LanguageProvider>

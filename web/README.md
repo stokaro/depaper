@@ -41,7 +41,7 @@ pnpm e2e                       # browser and accessibility tests, on the port of
 
 ### A new language
 
-Copy `locales/en.ftl` to `locales/<code>.ftl` and translate the texts. `pnpm check` names texts that are unknown or have a wrong placeholder. A text that is missing appears in English. A language is loaded only when a user needs it.
+Copy `locales/en.ftl` to `locales/<code>.ftl` and translate the texts. `pnpm check` names texts that are unknown or have a wrong placeholder. A text that is missing appears in English. A language is loaded only when a user needs it. React Aria has own texts for screen readers. The build keeps those of the languages in `locales/` and leaves the others out.
 
 ### A new page
 
@@ -57,9 +57,10 @@ Copy `locales/en.ftl` to `locales/<code>.ftl` and translate the texts. `pnpm che
 
 - **A save sends only the changed fields.** The page asks for the object again before the save. A list such as the tags is put together from both changes.
 - **Nothing replaces the value of somebody else without a decision.** If somebody else has saved the same field, the field shows the other value with two buttons, one for each value. Until the user has pressed one, no save is sent. The page then shows the section of the field and gives it the focus, because the user may look at another section. A decision counts only for the value that was on the screen.
+- **What is typed is an entry, also when it is no value yet.** A name that is not in the list and a date without a year stay in their field. They stop a save with a message, lead to the field, and count as unsaved. `DateField` gives an empty text while its date is not complete. `ChoiceField` and `TagsField` give the open text to the form through `onTyped`. A control of a library can throw such a text away or make a value of it: check what it does with half of an entry.
 - **An entry stays until the server has it.** A newer state of the object changes only the fields that the user has not touched. What is typed while a save is running stays too.
 - **`useUnsaved(changed, path)`** from `src/parts/unsaved.tsx` asks before entries get lost: after a link, the back button, a reload, a closed tab, and another object in the same page. `path` is the address of the form. Nobody is asked while the address stays the same or goes below it. It returns a function that the form calls before it leaves by itself, for example after a save. The entries of other forms stay protected.
-- **An answer can come late.** The user can then already type on another page. So everything that opens another page after an answer first looks at `useIsHere()` from `src/parts/here.ts`.
+- **An answer can come late.** The user can then already type on another page. So everything that opens another page after an answer first looks at `useIsHere()` from `src/parts/here.ts`. While another page loads, `useIsLeaving()` makes the fields of the old one inert.
 - **`ActionButton` and `IconButton` keep the focus while they are disabled**, and they do nothing then. So a save with the keyboard does not send the user to the top of the page. Do not use the plain `Button` of React Aria for something that can be disabled. The Enter key in a field sends a form also without its button, so `onSubmit` must check again whether it may save.
 - **Give a text field the focus by yourself only when `hasMouse()` from `src/parts/media.ts` is true.** On a phone, the focus opens a keyboard that covers half of the page. A dialog that only asks for a text is the exception.
 - **`Dialog` gives the focus back**, and `useFocusStays()` from `src/parts/focus.ts` does the same for a list whose entries can be removed.
@@ -92,6 +93,7 @@ A page itself shows only that its own request failed: with `Failure` in the plac
 - **Names come from maps.** A document has only the IDs of its tags, correspondent and type. `useNames()` loads all names once and keeps them for a minute. Look a name up in the map, and never search the whole list for each row. An ID that is not in the map is private or deleted, and the page says "Private". A map is `null` when the user has no right to see the names.
 - **A change of somebody else appears by itself.** `useFreshList()` asks every 20 seconds how many documents the filtered list has and which one changed last, and loads the page again after a difference. The live connection (#113) will replace the questions.
 - **The way back leads to the same place.** `src/documents/place.ts` keeps the scroll position for each address, and the document that was open. The links to a document carry the query of the list in the state of the history, so "previous", "next" and "back to the list" also work after a reload.
+- **"Next" follows documents, not places.** The list changes while the user goes through it. `walk.ts` remembers the order in which the documents stood, and `useNeighbors()` compares it with the list by the IDs. It asks for the IDs of a hundred documents on both sides in one request. Two pages of the list from different moments do not fit together, and a document between them would be left out.
 
 What the list looks like (`src/documents/display.ts`) is no part of the address: the form, the visible fields and the last filters stay in the browser, for each user. A new field of a document needs an entry in `fields` there, and its place in `list/table.tsx` and `list/parts.tsx`.
 

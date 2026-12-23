@@ -6,9 +6,11 @@ import { notify } from '../notices/store.ts';
 import { PreviewControl } from '../viewer/preview-control.tsx';
 import { PrintButton } from '../viewer/print.tsx';
 import { ActionButton, IconButton } from './button.tsx';
+import { ChoiceField, TagsField, type Typed } from './choice-fields.tsx';
 import { CopyId } from './copy-id.tsx';
+import { DateField } from './date-field.tsx';
 import { Dialog } from './dialog.tsx';
-import { ChoiceField, DateField, TagsField, TextInputField, WholeNumberField } from './fields.tsx';
+import { TextInputField, WholeNumberField } from './fields.tsx';
 import styles from './gallery-page.module.css';
 import { DownIcon, SettingsIcon, TagIcon, TrashIcon } from './icons.tsx';
 import { Loading } from './loading.tsx';
@@ -69,6 +71,7 @@ export function GalleryPage() {
   const [date, setDate] = useState('2026-03-02');
   const [choice, setChoice] = useState<number | null>(1);
   const [chosen, setChosen] = useState([1, 2]);
+  const [typed, setTyped] = useState<{ one?: Typed | undefined; many?: Typed | undefined }>({});
   const [open, setOpen] = useState<'form' | 'question'>();
   const close = () => setOpen(undefined);
   return (
@@ -109,8 +112,22 @@ export function GalleryPage() {
           <TextInputField label="Title that cannot be changed" value={title} onChange={setTitle} isReadOnly />
           <WholeNumberField label="Number" value={serial} onChange={setSerial} />
           <DateField label="Date" value={date} onChange={setDate} />
-          <ChoiceField label="One of a list" items={tags} value={choice} onChange={setChoice} />
-          <TagsField label="Many of a list" items={tags} value={chosen} onChange={setChosen} />
+          <ChoiceField
+            label="One of a list"
+            items={tags}
+            value={choice}
+            onChange={setChoice}
+            typed={typed.one}
+            onTyped={(one) => setTyped({ ...typed, one })}
+          />
+          <TagsField
+            label="Many of a list"
+            items={tags}
+            value={chosen}
+            onChange={setChosen}
+            typed={typed.many}
+            onTyped={(many) => setTyped({ ...typed, many })}
+          />
         </div>
       </Sample>
       <Sample title="Messages and notifications">

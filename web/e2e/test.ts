@@ -24,26 +24,29 @@ const workerScript = 'chrome://juggler/content/content/WorkerMain.js';
 
 /**
  * When somebody leaves while PDF.js still opens a file, its worker ends in the middle of the work. A promise
- * in the worker then fails without a handler, and Firefox writes that down. Nothing is lost.
+ * in the worker then fails without a handler, and each browser writes that down in its own form. Nothing is
+ * lost.
  */
-const endOfWorker = /Error: Worker was terminated" \{file: "[^"]*\/pdf\.worker\.min-/;
+const endOfWorker = /Error: Worker was terminated\b.*\/pdf\.worker\.min-/s;
 
 export const test = base.extend<Checks>({
   expectedMessages: [[], { option: true }],
   quiet: [
     async ({ page, baseURL, expectedMessages }, use) => {
       const problems: string[] = [];
+      const note = (problem: string) => {
+        if (!endOfWorker.test(problem)) problems.push(problem);
+      };
       page.on('console', (message) => {
-        if (message.type() !== 'error' || endOfWorker.test(message.text())) return;
+        if (message.type() !== 'error') return;
         // Firefox shows an error object as the one word "Error".
         const { url, lineNumber, columnNumber } = message.location();
         if (url === workerScript && message.text().includes('NS_BINDING_ABORTED')) return;
-        problems.push(`${message.text()} (${url}:${lineNumber}:${columnNumber})`);
+        note(`${message.text()} (${url}:${lineNumber}:${columnNumber})`);
       });
       page.on('pageerror', (error) => {
         // WebKit reports it when a table measures itself again in the next frame. Nothing is lost.
-        if (!error.message.startsWith('ResizeObserver loop completed'))
-          problems.push(error.stack || error.message);
+        if (!error.message.startsWith('ResizeObserver loop completed')) note(error.stack || error.message);
       });
       page.on('request', (request) => {
         const { protocol, origin } = new URL(request.url());
@@ -112,6 +115,14 @@ export function ownDocument(number: number): number {
   const { project, retry, repeatEachIndex } = test.info();
   const index = ['chromium', 'firefox', 'webkit', 'phone'].indexOf(project.name);
   return 2000 + index * 2000 + number * 20 + retry + repeatEachIndex * 2;
+}
+
+/** Thirty own documents for a test that works through a stack. There are five stacks for each browser. */
+export function ownStack(number: number): number[] {
+  const { project, retry, repeatEachIndex } = test.info();
+  const index = ['chromium', 'firefox', 'webkit'].indexOf(project.name);
+  const first = 9000 + index * 300 + number * 60 + ((retry + repeatEachIndex) % 2) * 30;
+  return Array.from({ length: 30 }, (_, place) => first + place);
 }
 
 /**

@@ -42,6 +42,19 @@
   display: none;
 }
 
+.help {
+  grid-column: 1 / -1;
+  margin-block-start: var(--space-1);
+}
+
+/* A name can be as long as the server allows. */
+.help button {
+  max-width: 100%;
+  height: auto;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
 .conflict {
   display: flex;
   flex-wrap: wrap;

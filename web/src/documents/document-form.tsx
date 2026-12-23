@@ -3,14 +3,9 @@ import { useHref } from 'react-router';
 import type { Document, Name } from '../api/client.ts';
 import { may, type Right } from '../pages/table.ts';
 import { ActionButton, IconButton, IconLink } from '../parts/button.tsx';
-import {
-  ChoiceField,
-  DateField,
-  LongTextField,
-  TagsField,
-  TextInputField,
-  WholeNumberField,
-} from '../parts/fields.tsx';
+import { ChoiceField, isMissing, TagsField, type Typed } from '../parts/choice-fields.tsx';
+import { DateField } from '../parts/date-field.tsx';
+import { LongTextField, TextInputField, WholeNumberField } from '../parts/fields.tsx';
 import { FilterIcon, PlusIcon } from '../parts/icons.tsx';
 import { Failure, Message } from '../parts/message.tsx';
 import type { Preference, PreferenceValue } from '../preferences/table.ts';
@@ -22,7 +17,7 @@ import { useDates } from './dates.ts';
 import { placeOfDifference } from './difference.ts';
 import styles from './document-form.module.css';
 import type { Names } from './names.ts';
-import type { DocumentFormState, Fields } from './use-document-form.ts';
+import type { DocumentFormState, Fields, NameField } from './use-document-form.ts';
 
 type Hidden = PreferenceValue<Extract<Preference, 'document_details.hidden_fields'>>[number];
 
@@ -53,16 +48,22 @@ interface FormProps {
   mayChange: boolean;
 }
 
+/** Where an entry is not complete: the missing part of a date, then its year, then the only input of a field. */
+const openParts = ['[data-placeholder]', '[data-type="year"]', 'input'];
+
 /** A field with what belongs to it: the controls beside it, and the value that somebody else has saved. */
 function Line({
   name,
   form,
   names,
   controls,
+  help,
   children,
 }: Omit<FormProps, 'document' | 'mayChange'> & {
   name: keyof Fields;
   controls?: ReactNode;
+  /** A way out when the entry is no value. */
+  help?: ReactNode;
   children: ReactNode;
 }) {
   const { text } = useLanguage();
@@ -72,10 +73,12 @@ function Line({
   const question = useRef<HTMLFieldSetElement>(null);
   const questionId = useId();
   const isConflict = conflicts.includes(name);
-  const isSought = isConflict && sought === name;
+  const isSought = sought === name && (isConflict || form.open.includes(name));
   const show = useEffectEvent(() => {
-    question.current?.scrollIntoView({ block: 'center' });
-    question.current?.focus({ preventScroll: true });
+    const parts = openParts.map((part) => line.current?.querySelector<HTMLElement>(part));
+    const target = form.open.includes(name) ? parts.find(Boolean) : question.current;
+    target?.scrollIntoView({ block: 'center' });
+    target?.focus({ preventScroll: true });
     onFound();
   });
   useEffect(() => {
@@ -98,6 +101,7 @@ function Line({
     <div ref={line} tabIndex={-1} className={`${styles.line} ${name === 'content' ? styles.fill : ''}`}>
       {children}
       {controls && <div className={styles.controls}>{controls}</div>}
+      {help && <div className={styles.help}>{help}</div>}
       {isConflict && (
         // The focus goes to the question and not to an answer, so that Enter decides nothing by accident.
         <fieldset ref={question} tabIndex={-1} className={styles.conflict} aria-labelledby={questionId}>
@@ -121,8 +125,8 @@ export function DetailsSection({ form, names, mayChange }: FormProps) {
   const { text } = useLanguage();
   const myself = useMyself();
   const hidden = usePreference('document_details.hidden_fields');
-  const [creates, setCreates] = useState<NewKind>();
-  const { values, reasons, change } = form;
+  const [creates, setCreates] = useState<{ kind: NewKind; name: string }>();
+  const { values, reasons, change, typed, type } = form;
   const field = <Name extends keyof Fields>(name: Name) => ({
     label: text(labels[name] as 'field-title'),
     value: values[name],
@@ -131,6 +135,28 @@ export function DetailsSection({ form, names, mayChange }: FormProps) {
     isReadOnly: !mayChange,
   });
   const line = (name: keyof Fields) => ({ name, form, names });
+  const typing = (name: NameField) => ({
+    typed: typed[name],
+    onTyped: (next: Typed | undefined) => type(name, next),
+  });
+  const plus = (kind: NewKind, name: NameField, label: MessageId) => (
+    <IconButton
+      label={text(label as 'new-tag')}
+      icon={<PlusIcon />}
+      onPress={() => setCreates({ kind, name: typed[name]?.text ?? '' })}
+    />
+  );
+  /** The way out of a name that is not in the list. */
+  const missing = (kind: NewKind, name: NameField, items: Name[] | undefined) => {
+    const entry = typed[name];
+    if (!isMissing(items, entry)) return undefined;
+    const wanted = entry.text.trim();
+    return (
+      <ActionButton onPress={() => setCreates({ kind, name: wanted })}>
+        {text('create-name', { name: wanted })}
+      </ActionButton>
+    );
+  };
   // Nobody can decide about a field that is not there.
   const shows = (name: Hidden, right?: Right) =>
     form.conflicts.includes(name) || (!hidden.includes(name) && (!right || may(myself, right)));
@@ -149,13 +175,9 @@ export function DetailsSection({ form, names, mayChange }: FormProps) {
         {...line(name)}
         controls={
           <>
-            {newKind && mayChange && (
-              <IconButton
-                label={text(newKind === 'correspondent' ? 'new-correspondent' : 'new-type')}
-                icon={<PlusIcon />}
-                onPress={() => setCreates(newKind)}
-              />
-            )}
+            {newKind &&
+              mayChange &&
+              plus(newKind, name, newKind === 'correspondent' ? 'new-correspondent' : 'new-type')}
             {known && (
               <FilterLink
                 search={`${name}__id__in=${value}`}
@@ -164,13 +186,15 @@ export function DetailsSection({ form, names, mayChange }: FormProps) {
             )}
           </>
         }
+        help={newKind && mayChange && missing(newKind, name, sorted(items))}
       >
-        <ChoiceField {...field(name)} items={sorted(items)} hint={hint()} />
+        <ChoiceField {...field(name)} {...typing(name)} items={sorted(items)} hint={hint()} />
       </Line>
     );
   };
 
   const tags = names.tag;
+  const mayCreateTag = mayChange && may(myself, 'add_tag');
   const privateTags = tags ? values.tags.filter((id) => !tags.has(id)).length : 0;
   return (
     <>
@@ -195,9 +219,7 @@ export function DetailsSection({ form, names, mayChange }: FormProps) {
           {...line('tags')}
           controls={
             <>
-              {mayChange && may(myself, 'add_tag') && (
-                <IconButton label={text('new-tag')} icon={<PlusIcon />} onPress={() => setCreates('tag')} />
-              )}
+              {mayCreateTag && plus('tag', 'tags', 'new-tag')}
               {values.tags.length > privateTags && (
                 <FilterLink
                   search={`tags__id__all=${values.tags.filter((id) => tags?.has(id)).join(',')}`}
@@ -206,9 +228,11 @@ export function DetailsSection({ form, names, mayChange }: FormProps) {
               )}
             </>
           }
+          help={mayCreateTag && missing('tag', 'tags', sorted(tags))}
         >
           <TagsField
             {...field('tags')}
+            {...typing('tags')}
             items={sorted(tags)}
             hint={privateTags ? text('private-tags', { count: privateTags }) : undefined}
           />
@@ -216,18 +240,25 @@ export function DetailsSection({ form, names, mayChange }: FormProps) {
       )}
       {creates && (
         <CreateLabel
-          kind={creates}
+          kind={creates.kind}
+          suggested={creates.name}
           onClose={() => setCreates(undefined)}
-          onCreated={(id) => (creates === 'tag' ? form.addTag(id) : change(creates, id))}
+          onCreated={(id) => {
+            const { kind } = creates;
+            if (kind === 'tag') form.addTag(id);
+            else change(kind, id);
+            type(kind === 'tag' ? 'tags' : kind, undefined);
+          }}
         />
       )}
     </>
   );
 }
 
-const sorted = <Item extends Name>(items: ReadonlyMap<number, Item> | null | undefined): Item[] => [
-  ...(items?.values() ?? []),
-];
+/** The names in the order of the server, or nothing while they load. */
+const sorted = <Item extends Name>(
+  items: ReadonlyMap<number, Item> | null | undefined,
+): Item[] | undefined => (items ? [...items.values()] : undefined);
 
 export function ContentSection({ form, names, mayChange }: FormProps) {
   const { text } = useLanguage();
@@ -250,8 +281,11 @@ export function SaveButtons({
   form,
   onNext,
   hasNext,
+  isReady,
 }: {
   form: DocumentFormState;
+  /** Whether it is known what comes next. */
+  isReady: boolean;
   /** Goes to the next document, or closes the page after the last one. */
   onNext: () => void;
   hasNext: boolean;
@@ -264,7 +298,7 @@ export function SaveButtons({
       <ActionButton main type="submit" form={formId} isDisabled={isIdle}>
         {text(isSaving ? 'saving' : 'save')}
       </ActionButton>
-      <ActionButton isDisabled={isIdle} onPress={() => save(onNext)}>
+      <ActionButton isDisabled={isIdle || !isReady} onPress={() => save(onNext)}>
         {text(hasNext ? 'save-next' : 'save-close')}
       </ActionButton>
       <ActionButton isDisabled={!isChanged} onPress={discard}>
@@ -280,17 +314,30 @@ export const formId = 'document-form';
 /** What stands in the way of a save. The entries are still in the fields. */
 export function SaveFailure({ form, section }: { form: DocumentFormState; section: string | undefined }) {
   const { text } = useLanguage();
-  const { error, conflicts, hasConflict, reasons, save, seek } = form;
+  const listed = (names: (keyof Fields)[]) =>
+    names.map((name) => text(labels[name] as 'field-title')).join(', ');
+  const { error, conflicts, open, stop, reasons, save, seek } = form;
   const [first] = conflicts;
-  // A question that the user can see needs no message, until a save stops at it.
-  if (first && (hasConflict || conflicts.some((name) => sectionOf(name) !== section))) {
-    const fields = conflicts.map((name) => text(labels[name] as 'field-title')).join(', ');
+  const [firstOpen] = open;
+  if (stop === 'open' && firstOpen) {
     return (
       <Message
-        kind={hasConflict ? 'alarm' : 'info'}
-        actions={<ActionButton onPress={() => seek(first)}>{text('conflict-show')}</ActionButton>}
+        kind="alarm"
+        actions={<ActionButton onPress={() => seek(firstOpen)}>{text('show-field')}</ActionButton>}
       >
-        {text(hasConflict ? 'conflict-stops' : 'conflict', { fields })}
+        {text('open-stops', { fields: listed(open) })}
+      </Message>
+    );
+  }
+  // A question that the user can see needs no message, until a save stops at it.
+  if (first && (stop || conflicts.some((name) => sectionOf(name) !== section))) {
+    const fields = listed(conflicts);
+    return (
+      <Message
+        kind={stop ? 'alarm' : 'info'}
+        actions={<ActionButton onPress={() => seek(first)}>{text('show-field')}</ActionButton>}
+      >
+        {text(stop ? 'conflict-stops' : 'conflict', { fields })}
       </Message>
     );
   }
@@ -298,8 +345,7 @@ export function SaveFailure({ form, section }: { form: DocumentFormState; sectio
   const names = Object.keys(reasons);
   if (names.length && names.every((name): name is keyof Fields => Object.hasOwn(labels, name))) {
     // The field can be in the other section of the page.
-    const fields = names.map((name) => text(labels[name] as 'field-title')).join(', ');
-    return <Message kind="alarm">{text('reasons-at-fields', { fields })}</Message>;
+    return <Message kind="alarm">{text('reasons-at-fields', { fields: listed(names) })}</Message>;
   }
   return (
     <Failure error={error} {...(!names.length && { onRetry: () => save() })}>

@@ -50,6 +50,24 @@ export const documentsQuery = ({ filters, ordering, page, pageSize }: ListQuesti
     placeholderData: keepPreviousData,
   });
 
+/** Only the IDs of a page, and what shows a change. The page can be large, because the answer is small. */
+export const listPartQuery = ({ filters, ordering, page, pageSize }: ListQuestion) =>
+  queryOptions({
+    queryKey: [lists, 'part', { filters, ordering, page, pageSize }],
+    queryFn: async ({ signal }) => {
+      const query = {
+        ...filters,
+        ...(ordering && { ordering }),
+        page: String(page),
+        page_size: pageSize,
+        fields: 'id,modified',
+      };
+      const { count, results } = body(await api.GET('/api/documents/', { params: { query }, signal }));
+      const known: { id: number; modified: string }[] = results;
+      return { start: (page - 1) * pageSize, count, results: known };
+    },
+  });
+
 /** The number of documents and the one that was changed last. */
 export interface ListState {
   count: number;

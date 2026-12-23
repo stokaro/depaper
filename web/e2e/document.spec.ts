@@ -275,8 +275,11 @@ test.describe('a document', () => {
     const correspondent = page.getByRole('combobox', { name: 'Correspondent' });
     await expect(correspondent).toHaveAccessibleDescription(/The present value is private/);
     await correspondent.fill('no such name');
-    await correspondent.press('Tab');
+    await correspondent.press('Escape');
     await expect(correspondent).toHaveValue('');
+    await correspondent.fill('no');
+    await correspondent.fill('');
+    await correspondent.press('Tab');
     await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
     await page.getByRole('textbox', { name: 'Title' }).fill('Only the title');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -513,6 +516,43 @@ test.describe('an answer that comes when the user is already somewhere else', ()
     await isUntouched(page, Number(third));
     // The user has discarded it, but the request was on its way.
     await expect(page.getByText(/^Saved: \W*Saved late/)).toBeVisible();
+  });
+
+  test('with the next document finds no text that was typed on the old page', async ({ page, request }) => {
+    const [first, second] = await openList(page, request, [73, 74].map(ownDocument));
+    await page.locator(`[data-document="${first}"]`).getByRole('link').first().click();
+    const release = await hold(page, `**/api/documents/${second}/`, 'GET');
+    await title(page).fill('Saved before the next one');
+    await page.getByRole('button', { name: 'Save and open next' }).click();
+    await expect(page.getByText(/^Saved: \W*Saved before the next one/)).toBeVisible();
+    // The old page is still there. It must not take a text that nobody would save.
+    await title(page).evaluate((field) => field.focus());
+    await page.keyboard.type(' and more');
+    await expect(title(page)).toHaveValue('Saved before the next one');
+    await release();
+    await expect(page).toHaveURL(new RegExp(`/documents/${second}/details$`));
+    await title(page).fill('The next page takes text again');
+  });
+
+  test('with the next document closes the old page at once', async ({ page, request }) => {
+    const [first, second] = await openList(page, request, [75, 76].map(ownDocument));
+    await page.locator(`[data-document="${first}"]`).getByRole('link').first().click();
+    await title(page).fill('Saved before the next one');
+    // The address changes a moment before the page. A key can come between them.
+    await page.evaluate(() => {
+      const push = history.pushState;
+      history.pushState = function (...step) {
+        push.apply(this, step);
+        const field = document.querySelector<HTMLInputElement>('form input');
+        if (!field) return;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, 'Too late');
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        document.body.dataset.kept = field.value;
+      };
+    });
+    await page.getByRole('button', { name: 'Save and open next' }).click();
+    await expect(page).toHaveURL(new RegExp(`/documents/${second}/details$`));
+    expect(await page.evaluate(() => document.body.dataset.kept)).toBe('Saved before the next one');
   });
 
   test('to a save that takes the own access does not move the page', async ({ page, request }) => {

@@ -26,19 +26,19 @@ export default defineConfig({
     {
       name: 'chromium',
       testMatch:
-        /(desktop|list|filters|document|frame|preferences|server|upload|choices|preview|native-viewer|languages|accessibility|session)\.spec/,
+        /(desktop|list|filters|document|entries|frame|preferences|server|upload|choices|preview|native-viewer|languages|accessibility|session)\.spec/,
       use: { ...devices['Desktop Chrome'] },
     },
     {
       name: 'firefox',
       testMatch:
-        /(desktop|list|filters|document|frame|preferences|server|upload|choices|preview|native-viewer)\.spec/,
+        /(desktop|list|filters|document|entries|frame|preferences|server|upload|choices|preview|native-viewer)\.spec/,
       use: { ...devices['Desktop Firefox'] },
     },
     {
       name: 'webkit',
       testMatch:
-        /(desktop|list|filters|document|frame|preferences|server|upload|choices|preview|native-viewer)\.spec/,
+        /(desktop|list|filters|document|entries|frame|preferences|server|upload|choices|preview|native-viewer)\.spec/,
       use: { ...devices['Desktop Safari'] },
     },
     {

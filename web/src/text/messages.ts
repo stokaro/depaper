@@ -283,6 +283,11 @@ export interface Messages {
   'new-correspondent': undefined;
   'new-type': undefined;
   'new-tag': undefined;
+  'name-missing': undefined;
+  'name-several': undefined;
+  'create-name': { name: string | number };
+  'date-incomplete': undefined;
+  'date-no-day': { day: string | number };
   'name': undefined;
   'create': undefined;
   'cancel': undefined;
@@ -304,7 +309,8 @@ export interface Messages {
   'reasons-at-fields': { fields: string | number };
   'conflict': { fields: string | number };
   'conflict-stops': { fields: string | number };
-  'conflict-show': undefined;
+  'open-stops': { fields: string | number };
+  'show-field': undefined;
   'conflict-value': { value: string | number };
   'conflict-take': undefined;
   'conflict-keep': undefined;
