@@ -96,10 +96,11 @@ A field that only one version has is an `Option` with `skip_serializing_if`. Com
 
 ### 4. Tests
 
-- `crates/http/tests/hidden_objects.rs` tests your resource without any work. It sends the same requests in two worlds. A user sees the same objects in both, but the objects of others are different. If one answer is not the same, the user learns something about them, and the message names the request and the field. The requests use each filter, each order and both versions, and they put the ID of a hidden object into each number that a client can send. The test also needs something from you in these cases:
+- `crates/http/tests/hidden_objects.rs` tests your resource without any work. It sends the same requests in two worlds. A user sees the same objects in both, but the hidden ones are different. If one answer is not the same, the user learns something about them, and the message names the user, the request and the field. One user has all permissions and sees nothing of the objects of others. There is also one user for each kind with the permissions for this kind only, so every object of another kind is hidden, also in a count. The requests use each parameter, each order and both versions. They put the ID and the full text of a hidden object into each parameter and each field that has a place for it. The test also checks that nobody changes an object that they may only see. It needs something from you in these cases:
   - The server cannot read a row, because a column needs a certain form. Add the column to `VALUES` in `common/worlds.rs`.
   - All users with the global permission may see all objects. Add the path to `FOR_EVERYBODY`, if the task says so.
   - Your resource has a hidden part that no row connects with a visible object. Add the connection in `Table::reference`.
+  - An answer tells something on purpose, for example that another user has an object with the same name. Add it to `EXCEPTIONS` with the reason. The test fails when an exception is not needed anymore.
 - The test does not know what is right for the deletion of a visible object, for bulk actions, and for files and the search. Write these tests yourself.
 - `crates/core/tests`: the rules of your kind, with `on_every_system!`. The common rights have their tests in `permissions.rs`, so do not repeat them.
 - `crates/http/tests`: the fields and their errors. `Server` in `tests/common` runs the whole HTTP part, and compares each answer with the schema. A field without a description fails the test.

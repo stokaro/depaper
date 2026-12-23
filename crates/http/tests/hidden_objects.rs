@@ -1,21 +1,54 @@
-//! What a user can find out about objects of others. The test asks every path
-//! of the API in two worlds with different hidden objects. If any answer is
-//! different, it tells something about them.
+//! What a user can find out about hidden objects. The test asks every path of
+//! the API in two worlds with different hidden objects. If any answer is
+//! different, it tells something about them. One user has all permissions, and
+//! cannot see the objects of others. The clerks have the permissions for one
+//! kind only, so for them every object of another kind is hidden.
 //!
 //! A new resource is in this test without any work. If it fails for yours,
-//! the message has the request and both answers.
+//! the message has the user, the request and both answers.
 
 mod common;
 
-use std::fmt;
+use std::{fmt, iter};
 
-use common::worlds::{HIDDEN, REFERRED, VISIBLE, World};
+use common::worlds::{Accounts, HIDDEN, OTHER, REFERRED, VIEWED, VISIBLE, World};
 use common::{Answer, User};
 use serde_json::{Map, Value, json};
 
 /// Resources that everybody with the global permission can see as a whole. The
 /// task of the resource must say so.
 const FOR_EVERYBODY: [&str; 2] = ["/api/groups/", "/api/users/"];
+
+/// Something that a refused request tells about hidden objects on purpose. Name
+/// yours here only if v3.6.3 tells it too or the task asks for it, and if every
+/// other answer would be worse for the users.
+struct Exception {
+    tells: &'static str,
+    because: &'static str,
+    is: fn(&Request) -> bool,
+}
+
+const EXCEPTIONS: [Exception; 2] = [
+    Exception {
+        tells: "another user has an object with this name",
+        because: "Somebody can create an object for another user, or give one away. One owner \
+                  cannot have two objects of a kind with the same name, so the server must refuse \
+                  the second one. v3.6.3 does the same.",
+        is: |request| {
+            let json = request.json.as_ref();
+            json.is_some_and(|json| json["owner"] == OTHER)
+        },
+    },
+    Exception {
+        tells: "a user who shall be deleted owns objects, and how many of each kind",
+        because: "Without an owner, everybody could see the objects. So the server refuses the \
+                  deletion (#78), and somebody has to know which objects need another owner.",
+        is: |request| request.method == "DELETE" && request.path.starts_with("/api/users/"),
+    },
+];
+
+/// The text in the hidden objects of the first world.
+const WORD: &str = "amber";
 
 /// How many differences the message of a failure shows.
 const SHOWN: usize = 10;
@@ -27,36 +60,48 @@ const NEW: &str = "new";
 async fn nobody_learns_anything_about_hidden_objects() {
     // In the order of the names, the hidden objects of one world are before the
     // visible ones, and those of the other world behind them.
-    let mut world = World::new("amber", true).await;
+    let mut world = World::new(WORD, true).await;
     let other_world = World::new("zinc", false).await;
-    let before = world.hidden_rows().await;
-    let (reader, other) = world.accounts().await;
-    let (same_reader, _) = other_world.accounts().await;
+    let before = world.rows_of_others().await;
+    let accounts = world.accounts().await;
+    let same_accounts = other_world.accounts().await;
     let schema = world.server.schema();
-    let resources = resources(schema);
-    for list in &resources {
-        let answer = reader.get(&format!("{list}{}/", VISIBLE[0])).await;
-        assert!(answer.status.is_success(), "{list} {}", answer.text);
-        if !FOR_EVERYBODY.contains(&list.as_str()) {
-            let hidden = other.get(&format!("{list}{}/", HIDDEN[0])).await;
-            assert!(
-                hidden.status.is_success(),
-                "{list} has no hidden object, so this test cannot find a mistake there. Add one \
-                 in common/worlds.rs."
-            );
-        }
+    let lists = lists(schema);
+    for list in &lists {
+        check_worlds(&accounts, list).await;
     }
 
     let mut differences = Vec::new();
-    for request in requests(schema, &resources) {
-        let one = shown(&request.send(&reader).await);
-        let same = shown(&request.send(&same_reader).await);
-        if let Some(difference) = difference(&one, &same) {
-            differences.push(format!("{request}\n  {difference}"));
+    let readers = iter::once(&accounts.reader).chain(&accounts.clerks);
+    let same_readers = iter::once(&same_accounts.reader).chain(&same_accounts.clerks);
+    for (reader, same_reader) in readers.zip(same_readers) {
+        let mut closed = Vec::new();
+        for list in &lists {
+            if !reader.get(list).await.status.is_success() {
+                closed.push(list.clone());
+            }
         }
-        let is_error = one["status"].as_u64() >= Some(500);
-        assert!(!is_error, "{request}\n  {one}");
+        for request in requests(schema, &lists, &closed, &reader.name) {
+            if request.exception().is_none() {
+                let difference = request.difference(reader, same_reader).await;
+                differences.extend(difference.map(|(_, text)| text));
+            }
+        }
     }
+    // These change only one of the worlds, so they are the last ones.
+    let mut told = Vec::new();
+    for request in requests(schema, &lists, &[], &accounts.reader.name) {
+        let Some(exception) = request.exception() else {
+            continue;
+        };
+        let difference = request.difference(&accounts.reader, &same_accounts.reader);
+        match difference.await {
+            Some((400, _)) => told.push(exception.tells),
+            Some((_, text)) => differences.push(text),
+            None => {}
+        }
+    }
+
     let count = differences.len();
     differences.truncate(SHOWN);
     assert!(
@@ -64,15 +109,46 @@ async fn nobody_learns_anything_about_hidden_objects() {
         "{count} answers depend on hidden objects:\n{}",
         differences.join("\n")
     );
-    let after = world.hidden_rows().await;
+    for Exception { tells, because, .. } in &EXCEPTIONS {
+        assert!(
+            told.contains(tells),
+            "no answer tells that {tells}, so remove this exception: {because}"
+        );
+    }
+    let after = world.rows_of_others().await;
     for (before, after) in before.iter().zip(&after) {
-        assert_eq!(before, after, "the reader changed a hidden object");
+        assert_eq!(before, after, "a reader changed an object of somebody else");
     }
     assert_eq!(before.len(), after.len(), "{after:?}");
 }
 
+/// Without these objects and permissions, the test could not find a mistake in
+/// this resource.
+async fn check_worlds(accounts: &Accounts<'_>, list: &str) {
+    let visible = format!("{list}{}/", VISIBLE[0]);
+    let answer = accounts.reader.get(&visible).await;
+    assert!(answer.status.is_success(), "{list} {}", answer.text);
+    let mut has_clerk = false;
+    for clerk in &accounts.clerks {
+        has_clerk |= clerk.get(&visible).await.status.is_success();
+    }
+    assert!(has_clerk, "no clerk can see the object {visible}");
+    if FOR_EVERYBODY.contains(&list) {
+        return;
+    }
+    let hidden = accounts.other.get(&format!("{list}{}/", HIDDEN[0])).await;
+    assert!(
+        hidden.status.is_success(),
+        "{list} has no hidden object. Add one in common/worlds.rs."
+    );
+    if answer.json["user_can_change"].is_boolean() {
+        let viewed = accounts.reader.get(&format!("{list}{VIEWED}/")).await;
+        assert_eq!(viewed.ok()["user_can_change"], false, "{list}");
+    }
+}
+
 /// The paths of the lists that also have a path for one object.
-fn resources(schema: &Value) -> Vec<String> {
+fn lists(schema: &Value) -> Vec<String> {
     let paths = schema["paths"].as_object().unwrap();
     let lists = paths.keys();
     let lists = lists.filter(|path| paths.contains_key(&format!("{path}{{id}}/")));
@@ -123,7 +199,7 @@ fn difference(one: &Value, other: &Value) -> Option<String> {
     }
 }
 
-/// The rows of the worlds are from 1970 and 2024.
+/// The rows of the worlds have times from 1970 and 2024.
 fn is_new_time(text: &str) -> bool {
     text.len() >= 19 && text.as_bytes()[10] == b'T' && text > "2025"
 }
@@ -159,6 +235,22 @@ impl Request {
         }
     }
 
+    fn exception(&self) -> Option<&'static Exception> {
+        EXCEPTIONS.iter().find(|exception| (exception.is)(self))
+    }
+
+    /// The status in the first world and a message, if the answers in the
+    /// worlds are different.
+    async fn difference(&self, reader: &User<'_>, same_reader: &User<'_>) -> Option<(u16, String)> {
+        let one = self.send(reader).await;
+        let status = one.status.as_u16();
+        let name = &reader.name;
+        assert!(status < 500, "{name}: {self}\n  {}", one.text);
+        let other = self.send(same_reader).await;
+        let difference = difference(&shown(&one), &shown(&other))?;
+        Some((status, format!("{name}: {self}\n  {difference}")))
+    }
+
     async fn send(&self, reader: &User<'_>) -> Answer {
         let accept = format!("application/json; version={}", self.version);
         let call = reader.request(self.method, &self.path);
@@ -170,10 +262,15 @@ impl Request {
     }
 }
 
-fn requests(schema: &Value, resources: &[String]) -> Vec<Request> {
+/// Every request that the description of the API allows, without the paths of
+/// lists that are closed for the reader.
+fn requests(schema: &Value, lists: &[String], closed: &[String], reader: &str) -> Vec<Request> {
     let mut requests = Vec::new();
     let paths = schema["paths"].as_object().unwrap();
     for (path, operations) in paths {
+        if closed.iter().any(|list| path.starts_with(list)) {
+            continue;
+        }
         // A path for everybody has no actor, so it cannot show an object.
         let is_open = |operation: &Value| operation["security"] == json!([]);
         if operations.as_object().unwrap().values().all(is_open) {
@@ -185,7 +282,7 @@ fn requests(schema: &Value, resources: &[String]) -> Vec<Request> {
         };
         let has_id = path.contains("{id}");
         let targets: Vec<_> = match has_id {
-            true => [VISIBLE[0], VISIBLE[1], HIDDEN[0], REFERRED]
+            true => [VISIBLE[0], VISIBLE[1], VIEWED, HIDDEN[0], REFERRED]
                 .map(of_id)
                 .into(),
             false => vec![path.clone()],
@@ -197,22 +294,28 @@ fn requests(schema: &Value, resources: &[String]) -> Vec<Request> {
             }
         }
         // Another path can change the account of the reader.
-        if !has_id && !resources.contains(path) {
+        if !has_id && !lists.contains(path) {
             continue;
         }
-        for (method, name) in [("PATCH", "patch"), ("PUT", "put"), ("POST", "post")] {
+        // The names are different, because the first request with one can give
+        // it to an object of the reader.
+        for (method, name, hidden) in [
+            ("PATCH", "patch", HIDDEN[1]),
+            ("PUT", "put", REFERRED),
+            ("POST", "post", HIDDEN[0]),
+        ] {
             let operation = &operations[name];
             if operation.is_null() {
                 continue;
             }
             for (index, target) in targets.iter().enumerate() {
-                for json in contents(schema, operation) {
+                for json in contents(schema, operation, &format!("{WORD} {hidden}")) {
                     requests.push(Request {
                         json: Some(json),
                         ..Request::new(method, target)
                     });
                     // The content does not matter for a hidden object.
-                    if index >= VISIBLE.len() {
+                    if index > VISIBLE.len() {
                         break;
                     }
                 }
@@ -221,20 +324,25 @@ fn requests(schema: &Value, resources: &[String]) -> Vec<Request> {
         if operations["delete"].is_object() && has_id {
             // Who may delete a visible object with hidden ones below is a
             // question for the tests of the kind.
-            for id in [HIDDEN[0], REFERRED] {
+            for id in [VIEWED, HIDDEN[0], REFERRED] {
                 requests.push(Request::new("DELETE", of_id(id)));
+            }
+            for target in &targets {
+                let queries = queries(&operations["delete"]);
+                let paths = queries.iter().map(|query| format!("{target}?{query}"));
+                requests.extend(paths.map(|path| Request::new("DELETE", path)));
             }
         }
     }
     // The state after all changes.
-    for list in resources {
+    for list in lists.iter().filter(|list| !closed.contains(list)) {
         requests.extend(questions(list, &paths[list]["get"]));
     }
     // A name can be taken, and then the answer says nothing about the rest.
     for (number, request) in requests.iter_mut().enumerate() {
         for field in request.json.iter_mut().filter_map(Value::as_object_mut) {
             for value in field.values_mut().filter(|value| *value == NEW) {
-                *value = format!("{NEW} {number}").into();
+                *value = format!("{NEW} {reader} {number}").into();
             }
         }
     }
@@ -243,11 +351,20 @@ fn requests(schema: &Value, resources: &[String]) -> Vec<Request> {
 
 /// A path with each order and each parameter.
 fn questions(path: &str, operation: &Value) -> Vec<Request> {
-    let mut queries = vec![
-        String::new(),
-        "full_perms=true".into(),
-        "page_size=1".into(),
-    ];
+    let usual = ["", "full_perms=true", "page_size=1"].map(str::to_owned);
+    let queries = usual.into_iter().chain(queries(operation));
+    let requests = queries.flat_map(|query| {
+        [9, 10].map(|version| Request {
+            version,
+            ..Request::new("GET", format!("{path}?{query}"))
+        })
+    });
+    requests.collect()
+}
+
+/// Each parameter of an operation with values of visible and hidden objects.
+fn queries(operation: &Value) -> Vec<String> {
+    let mut queries = Vec::new();
     for parameter in operation["parameters"].as_array().into_iter().flatten() {
         let name = parameter["name"].as_str().unwrap();
         if parameter["in"] != "query" {
@@ -264,27 +381,25 @@ fn questions(path: &str, operation: &Value) -> Vec<Request> {
                     .collect()
             }
             _ => vec![
-                "amber".to_owned(),
+                WORD.to_owned(),
+                format!("{WORD}+{}", HIDDEN[0]),
+                format!("{WORD}+{REFERRED}"),
                 "middle".into(),
                 "true".into(),
                 VISIBLE[0].to_string(),
+                VIEWED.to_string(),
                 HIDDEN[0].to_string(),
                 REFERRED.to_string(),
             ],
         };
         queries.extend(values.iter().map(|value| format!("{name}={value}")));
     }
-    let requests = queries.into_iter().flat_map(|query| {
-        [9, 10].map(|version| Request {
-            version,
-            ..Request::new("GET", format!("{path}?{query}"))
-        })
-    });
-    requests.collect()
+    queries
 }
 
-/// A right content, and then one for each field that can name hidden objects.
-fn contents(schema: &Value, operation: &Value) -> Vec<Value> {
+/// A right content, and then one for each field that can have the ID or this
+/// text of a hidden object.
+fn contents(schema: &Value, operation: &Value, text: &str) -> Vec<Value> {
     let content = &operation["requestBody"]["content"]["application/json"]["schema"];
     let content = resolve(schema, content);
     let empty = Map::new();
@@ -293,19 +408,27 @@ fn contents(schema: &Value, operation: &Value) -> Vec<Value> {
     let required: Map<_, _> = required
         .map(|name| {
             let name = name.as_str().unwrap();
-            (name.to_owned(), example(&fields[name], VISIBLE[0]))
+            (name.to_owned(), example(&fields[name], VISIBLE[0], NEW))
         })
         .collect();
     let mut contents = vec![Value::Object(required.clone())];
     for (name, field) in fields {
-        if !has_number(field) {
-            continue;
-        }
-        for id in [HIDDEN[0], REFERRED] {
+        let ids = match (has(field, "integer"), has(field, "string")) {
+            (true, _) => &[HIDDEN[0], REFERRED][..],
+            (false, true) => &[REFERRED],
+            (false, false) => continue,
+        };
+        for id in ids {
             let mut content = required.clone();
-            content.insert(name.clone(), example(field, id));
+            content.insert(name.clone(), example(field, *id, text));
             contents.push(content.into());
         }
+    }
+    if fields.contains_key("name") && fields.contains_key("owner") {
+        let mut content = required;
+        content.insert("name".into(), text.into());
+        content.insert("owner".into(), OTHER.into());
+        contents.push(content.into());
     }
     contents
 }
@@ -317,35 +440,35 @@ fn resolve<'a>(root: &'a Value, schema: &'a Value) -> &'a Value {
     }
 }
 
-/// Whether the field has a place for the ID of an object.
-fn has_number(field: &Value) -> bool {
+/// Whether the field has a place for a value of this type that the client can
+/// choose.
+fn has(field: &Value, kind: &str) -> bool {
     match field["type"].as_str() {
-        Some("integer") => field["enum"].is_null(),
-        Some("array") => has_number(&field["items"]),
-        Some("object") => field["properties"]
-            .as_object()
-            .is_some_and(|fields| fields.values().any(has_number)),
-        _ => false,
+        Some("array") => has(&field["items"], kind),
+        Some("object") => {
+            let mut fields = field["properties"].as_object().into_iter().flatten();
+            fields.any(|(_, field)| has(field, kind))
+        }
+        found => found == Some(kind) && field["enum"].is_null(),
     }
 }
 
-/// A value of the type with this ID in each number.
-fn example(field: &Value, id: i64) -> Value {
+/// A value of the type with this ID in each number, and this text in each text.
+fn example(field: &Value, id: i64, text: &str) -> Value {
+    if let Some(first) = field["enum"].get(0) {
+        return first.clone();
+    }
     match field["type"].as_str() {
-        Some("integer") => match field["enum"].get(0) {
-            Some(first) => first.clone(),
-            None => id.into(),
-        },
+        Some("integer") => id.into(),
         Some("boolean") => false.into(),
-        Some("array") => match has_number(field) {
-            true => json!([example(&field["items"], id)]),
-            false => json!([]),
-        },
+        // A list of permissions cannot have a new text.
+        Some("array") if text == NEW && !has(field, "integer") => json!([]),
+        Some("array") => json!([example(&field["items"], id, text)]),
         Some("object") => {
             let fields = field["properties"].as_object().into_iter().flatten();
-            let fields = fields.map(|(name, field)| (name.clone(), example(field, id)));
+            let fields = fields.map(|(name, field)| (name.clone(), example(field, id, text)));
             Value::Object(fields.collect())
         }
-        _ => NEW.into(),
+        _ => text.into(),
     }
 }

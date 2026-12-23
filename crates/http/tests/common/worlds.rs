@@ -1,6 +1,8 @@
-//! Two worlds that must look the same to one user. They have the same visible
+//! Two worlds that must look the same to some users. They have the same visible
 //! objects and different hidden ones, in all tables. The rows come from the
 //! layout of the database, so a new table or column has them without any work.
+
+use std::iter;
 
 use depaper_core::{Action, Kind, Right};
 use depaper_database::{DatabaseSettings, System};
@@ -13,12 +15,23 @@ use super::{Server, TestDatabase, User};
 /// and the second one to the first one.
 pub const VISIBLE: [i64; 2] = [1, 2];
 
-/// Objects of somebody else that refer to the second visible one. Only the
-/// first world has them.
+/// An object of somebody else that the readers can see, but not change. It
+/// refers to `REFERRED`.
+pub const VIEWED: i64 = 3;
+
+/// Objects of somebody else. The first one refers to the second visible one,
+/// and the second one to `VIEWED`. Only the first world has them.
 pub const HIDDEN: [i64; 2] = [501, 502];
 
-/// An object of somebody else in both worlds, with other values in each.
+/// An object of somebody else in both worlds, with other values in each. No
+/// other row has a higher number, so new objects get the same one in both.
 pub const REFERRED: i64 = 601;
+
+/// The objects of the first clerk. Those of the others have the next numbers.
+/// Clerks have the permissions for one kind only, so all objects of other kinds
+/// are hidden from them, also their own. These refer to the second visible
+/// object, and only the first world has them.
+const OF_CLERKS: i64 = 511;
 
 /// Tables without objects that somebody can hide. The accounts come from the
 /// server itself.
@@ -71,6 +84,16 @@ pub struct World {
     tables: Vec<Table>,
 }
 
+/// Each account has the same ID in both worlds.
+pub struct Accounts<'a> {
+    /// The owner of the visible objects, with all global permissions.
+    pub reader: User<'a>,
+    /// The owner of the hidden objects.
+    pub other: User<'a>,
+    /// For each kind a user with the permissions for this kind and no others.
+    pub clerks: Vec<User<'a>>,
+}
+
 impl World {
     /// `word` is in all texts of the hidden objects.
     pub async fn new(word: &str, has_all: bool) -> Self {
@@ -83,21 +106,30 @@ impl World {
             .foreign_keys(false);
         let server = Server::new(database).await;
         let mut connection = SqliteConnection::connect_with(&options).await.unwrap();
-        let mut ids = VISIBLE.to_vec();
+        let mut ids = vec![VISIBLE[0], VISIBLE[1], VIEWED];
         if has_all {
             ids.extend(HIDDEN);
         }
         ids.push(REFERRED);
+        if has_all {
+            ids.extend(clerks().map(|(_, id)| OF_CLERKS + id - FIRST_CLERK));
+        }
         let tables = tables(&mut connection).await;
-        for table in &tables {
-            for id in &ids {
-                if let Some(insert) = table.insert(*id, word) {
-                    sqlx::raw_sql(AssertSqlSafe(insert.as_str()))
-                        .execute(&mut connection)
-                        .await
-                        .unwrap_or_else(|error| panic!("{insert}: {error}"));
-                }
-            }
+        let rows = ids.iter().flat_map(|id| {
+            let inserts = tables.iter().filter_map(|table| table.insert(*id, word));
+            inserts.collect::<Vec<_>>()
+        });
+        let grants = tables.iter().flat_map(Table::grants);
+        let inserts: Vec<_> = iter::once("BEGIN".to_owned())
+            .chain(rows)
+            .chain(grants)
+            .chain(iter::once("COMMIT".into()))
+            .collect();
+        for insert in inserts {
+            sqlx::raw_sql(AssertSqlSafe(insert.as_str()))
+                .execute(&mut connection)
+                .await
+                .unwrap_or_else(|error| panic!("{insert}: {error}"));
         }
         let last = format!("UPDATE depaper_installation SET last_document_id = {REFERRED}");
         server.test.sql(&last).await;
@@ -108,13 +140,20 @@ impl World {
         }
     }
 
-    /// The content of all rows of hidden objects, and of the grants for them.
-    pub async fn hidden_rows(&mut self) -> Vec<String> {
-        let ids = format!("{}, {}, {REFERRED}", HIDDEN[0], HIDDEN[1]);
+    /// The content of all rows that nobody except the owner may change, and of
+    /// the grants for them.
+    pub async fn rows_of_others(&mut self) -> Vec<String> {
+        let clerks = clerks().map(|(_, id)| OF_CLERKS + id - FIRST_CLERK);
+        let ids = [VIEWED, HIDDEN[0], HIDDEN[1], REFERRED];
+        let ids: Vec<_> = ids.into_iter().chain(clerks).collect();
+        let ids: Vec<_> = ids.iter().map(ToString::to_string).collect();
+        let ids = ids.join(", ");
         let mut questions: Vec<_> = self.tables.iter().map(|table| table.rows(&ids)).collect();
-        for table in ["depaper_object_user_grants", "depaper_object_group_grants"] {
+        for holder in ["user", "group"] {
             questions.push(format!(
-                "SELECT '{table} ' || object_id FROM {table} WHERE object_id IN ({ids})"
+                "SELECT '{holder} ' || {holder}_id || ' has a grant for ' || object_kind || ' ' || \
+                 object_id || ' ' || can_view || can_change || can_delete \
+                 FROM depaper_object_{holder}_grants WHERE object_id IN ({ids})"
             ));
         }
         let mut rows = Vec::new();
@@ -126,9 +165,7 @@ impl World {
         rows
     }
 
-    /// The user who owns the visible objects, with all global permissions, and
-    /// the one who owns the others. Both have the same ID in each world.
-    pub async fn accounts(&self) -> (User<'_>, User<'_>) {
+    pub async fn accounts(&self) -> Accounts<'_> {
         let rights = Kind::ALL.iter();
         let rights = rights.flat_map(|kind| Action::ALL.map(|action| Right::To(action, *kind)));
         let codes: Vec<_> = rights
@@ -139,16 +176,42 @@ impl World {
         let reader = self.server.user("reader", &codes).await;
         let other = self.server.superuser("other").await;
         assert_eq!((reader.id, other.id), (READER, OTHER));
+        let mut accounts = Accounts {
+            reader,
+            other,
+            clerks: Vec::new(),
+        };
+        for (kind, id) in clerks() {
+            let name = format!("clerk-{}", kind.code());
+            let clerk = self.server.clerk(&name, kind).await;
+            assert_eq!(clerk.id, id);
+            accounts.clerks.push(clerk);
+        }
         // An answer must not depend on the time of the test.
         let joined = "UPDATE depaper_users SET joined_at = 0";
         self.server.test.sql(joined).await;
         self.server.test.group("group", &[]).await;
-        (reader, other)
+        accounts
     }
 }
 
 const READER: i64 = 1;
-const OTHER: i64 = 2;
+pub const OTHER: i64 = 2;
+const FIRST_CLERK: i64 = 3;
+
+/// The kind and the account of each clerk.
+fn clerks() -> impl Iterator<Item = (Kind, i64)> {
+    Kind::ALL.iter().copied().zip(FIRST_CLERK..)
+}
+
+/// The account that owns this object.
+fn owner(id: i64) -> i64 {
+    match id {
+        id if VISIBLE.contains(&id) => READER,
+        OF_CLERKS..REFERRED => FIRST_CLERK + id - OF_CLERKS,
+        _ => OTHER,
+    }
+}
 
 struct Table {
     name: String,
@@ -211,8 +274,49 @@ impl Table {
         )
     }
 
+    /// Whether the objects of this kind are here.
+    fn is_of(&self, kind: Kind) -> bool {
+        match kind {
+            Kind::HistoryEntry => self.name == "depaper_history_entries",
+            Kind::Task => self.name == "depaper_tasks",
+            _ => {
+                let name = self.name.trim_start_matches("depaper_").replace('_', "");
+                name.strip_suffix('s') == Some(kind.code())
+            }
+        }
+    }
+
+    /// The clerks may change the visible objects, and all readers may view the
+    /// one of somebody else.
+    fn grants(&self) -> Vec<String> {
+        if !self.has("owner_id") {
+            return Vec::new();
+        }
+        let kind = self.name.trim_start_matches("depaper_");
+        let kind = kind.trim_end_matches('s');
+        let grant = |user: i64, id: i64, may_change: bool| {
+            format!(
+                "INSERT INTO depaper_object_user_grants \
+                 (object_kind, object_id, user_id, can_view, can_change, can_delete) \
+                 VALUES ('{kind}', {id}, {user}, 1, {may_change}, {may_change})"
+            )
+        };
+        let of_clerks = clerks().flat_map(|(_, clerk)| {
+            [
+                grant(clerk, VISIBLE[0], true),
+                grant(clerk, VISIBLE[1], true),
+                grant(clerk, VIEWED, false),
+            ]
+        });
+        of_clerks.chain([grant(READER, VIEWED, false)]).collect()
+    }
+
     fn insert(&self, id: i64, word: &str) -> Option<String> {
         if FOR_EVERYBODY.contains(&self.name.as_str()) && !VISIBLE.contains(&id) {
+            return None;
+        }
+        // A clerk could see this one.
+        if clerks().any(|(kind, clerk)| owner(id) == clerk && self.is_of(kind)) {
             return None;
         }
         let columns: Vec<_> = self.columns.iter().map(|column| &*column.name).collect();
@@ -230,17 +334,18 @@ impl Table {
 
     /// The SQL for the value of a column in the row with this ID.
     fn value(&self, column: &Column, id: i64, word: &str) -> String {
-        let is_visible = VISIBLE.contains(&id);
+        let is_visible = VISIBLE.contains(&id) || id == VIEWED;
         let name = column.name.as_str();
         if let Some((_, value)) = VALUES.iter().find(|(known, _)| *known == name) {
             return (*value).into();
         }
         match (name, column.target.as_deref()) {
-            // The first file of a document has its number.
-            ("id" | "current_file_id" | "object_id", _) => return id.to_string(),
-            (_, Some("depaper_users")) => {
-                return if is_visible { READER } else { OTHER }.to_string();
+            // The first file of a document has its number. The serial number is
+            // different for each document of all users.
+            ("id" | "current_file_id" | "object_id" | "archive_serial_number", _) => {
+                return id.to_string();
             }
+            (_, Some("depaper_users")) => return owner(id).to_string(),
             (_, Some(target)) => return self.reference(column, target, id),
             ("document_id" | "duplicate_of_id", None) => {
                 return self.reference(column, "depaper_documents", id);
@@ -268,16 +373,17 @@ impl Table {
         // a table that connects two kinds, this is the first one.
         let is_first = !self.has("id") && self.columns[0].name == column.name;
         let is_part = self.has("id") && column.is_required;
-        // Somebody else can share a document of the reader.
+        // Somebody else can share a document that a reader sees.
         let is_shared = self.name == "depaper_share_links" && HIDDEN.contains(&id);
         if (is_first || is_part) && !is_shared {
             return id.to_string();
         }
         let target = match id {
-            1 => REFERRED,
+            1 | VIEWED => REFERRED,
             2 => VISIBLE[0],
             REFERRED if column.is_required => REFERRED,
             REFERRED => return "NULL".into(),
+            _ if id == HIDDEN[1] => VIEWED,
             _ => VISIBLE[1],
         };
         target.to_string()

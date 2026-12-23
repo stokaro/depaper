@@ -16,6 +16,7 @@ use axum::extract::ConnectInfo;
 use axum::http::{HeaderMap, Method, Request, StatusCode};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use depaper_core::{Action, Kind, Right, UserInput};
 use depaper_http::Settings;
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
@@ -85,9 +86,28 @@ impl Server {
         }
     }
 
+    /// A user with all permissions for one kind, and without a password.
+    pub async fn clerk(&self, name: &str, kind: Kind) -> User<'_> {
+        let rights = Action::ALL.map(|action| Right::To(action, kind).code());
+        let input = UserInput {
+            username: Some(name.into()),
+            permissions: Some(rights.into()),
+            ..Default::default()
+        };
+        let id = self.test.create::<depaper_core::User>(input).await;
+        let id = id.object.id;
+        User {
+            server: self,
+            id,
+            name: name.into(),
+            password: String::new(),
+            token: self.test.archive.token_of(id).await.unwrap(),
+        }
+    }
+
     pub async fn superuser(&self, name: &str) -> User<'_> {
         let user = self.user(name, &[]).await;
-        let input = depaper_core::UserInput {
+        let input = UserInput {
             is_superuser: Some(true),
             ..Default::default()
         };
