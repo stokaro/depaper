@@ -110,3 +110,99 @@
   depaper: 3.6.3
   issue: 25
   reason: A client that asks for an unknown version learns the newest one.
+- case: "*"
+  field: headers.cache-control
+  depaper: private, no-store
+  issue: 28
+  reason: No browser and no proxy keeps an answer of the API or a page with private data. Otherwise the way back after the sign-out would show it again.
+- case: auth/*
+  field: headers.set-cookie
+  reference: messages; HttpOnly; Path=/; SameSite=Lax | csrftoken; Expires; Max-Age=31449600; Path=/; SameSite=Lax | sessionid; Expires; HttpOnly; Max-Age=1814400; Path=/; SameSite=Lax
+  depaper: csrftoken; Expires; Max-Age=31449600; Path=/; SameSite=Lax | sessionid; Expires; HttpOnly; Max-Age=1814400; Path=/; SameSite=Lax
+  issue: 28
+  reason: Depaper has no messages that wait in a cookie for the next page.
+- case: auth/*
+  field: headers.set-cookie
+  reference: messages; HttpOnly; Path=/; SameSite=Lax | sessionid; Expires; Max-Age=0; Path=/; SameSite=Lax
+  depaper: sessionid; Expires; Max-Age=0; Path=/; SameSite=Lax
+  issue: 28
+  reason: Depaper has no messages that wait in a cookie for the next page.
+- case: auth/*
+  field: headers.set-cookie
+  reference: csrftoken; Expires; Max-Age=31449600; Path=/; SameSite=Lax | messages; Expires; Max-Age=0; Path=/; SameSite=Lax
+  depaper: csrftoken; Expires; Max-Age=31449600; Path=/; SameSite=Lax
+  issue: 28
+  reason: Depaper has no messages that wait in a cookie for the next page.
+- case: "auth/sign-in form: *"
+  field: headers.set-cookie
+  reference: sessionid; Expires; HttpOnly; Max-Age=1814400; Path=/; SameSite=Lax
+  issue: 28
+  reason: A user who cannot sign in gets no session.
+- case: "auth/sign-in form: *"
+  field: headers.set-cookie
+  depaper: csrftoken; Expires; Max-Age=31449600; Path=/; SameSite=Lax
+  issue: 28
+  reason: The answer to a form from another page is the form again, so that the user can go on.
+- case: "auth/sign-in form: *"
+  field: headers.cache-control
+  depaper: max-age=0, no-cache, no-store, must-revalidate, private
+  issue: 28
+  reason: The answer to a form from another page is the form again, so that the user can go on.
+- case: "auth/pages without a session: GET /accounts/account_inactive/*"
+  field: headers.set-cookie
+  reference: csrftoken; Expires; Max-Age=31449600; Path=/; SameSite=Lax
+  issue: 28
+  reason: A page without a form needs no cookie.
+- case: "auth/pages without a session: GET /accounts/account_inactive/*"
+  field: headers.cache-control
+  depaper: max-age=0, no-cache, no-store, must-revalidate, private
+  issue: 28
+  reason: No page of the server stays in a cache.
+- case: "auth/pages of other origins: *"
+  field: headers.access-control-allow-origin
+  reference: http://localhost:8000
+  issue: 31
+  reason: A page on the computer of the user can read answers only if the administrator allows its address in PAPERLESS_CORS_ALLOWED_HOSTS.
+- case: ui_settings/*
+  field: body.settings.depaper_version
+  depaper: <version of Depaper>
+  issue: 30
+  reason: "`version` is the version of paperless-ngx whose contract Depaper follows, because clients look at it. The version of Depaper has its own key."
+- case: ui_settings/write
+  field: status
+  reference: 200
+  depaper: 400
+  issue: 29
+  reason: "In the reference, a content without `settings` locks the user out until a correct object is saved."
+- case: ui_settings/write
+  field: body.success
+  reference: true
+  issue: 29
+  reason: "In the reference, a content without `settings` locks the user out until a correct object is saved."
+- case: ui_settings/write
+  field: body.settings
+  depaper: [<text>]
+  issue: 29
+  reason: "In the reference, a content without `settings` locks the user out until a correct object is saved."
+- case: "ui_settings/methods: OPTIONS *"
+  field: body.name
+  reference: Ui Settings
+  depaper: Ui Setting List
+  issue: 25
+  reason: The titles of all descriptions follow one rule.
+- case: "ui_settings/methods: OPTIONS *"
+  field: body.actions.POST.id
+  reference: {label: ID, read_only: true, required: false, type: integer}
+  issue: 25
+  reason: The description names the fields that Depaper reads and sends.
+- case: "ui_settings/methods: OPTIONS *"
+  field: body.actions.POST.success
+  depaper: {label: Success, read_only: true, required: false, type: boolean}
+  issue: 25
+  reason: The description names the fields that Depaper reads and sends.
+- case: "ui_settings/methods: OPTIONS *"
+  field: body.actions.POST.settings.required
+  reference: false
+  depaper: true
+  issue: 29
+  reason: The description names the fields that Depaper reads and sends.

@@ -56,7 +56,12 @@ struct Installation {
 
 /// Commands start in the empty folder `src`, so that `../export` is the same
 /// folder as in the container.
-const FOLDERS: [&str; 6] = ["data", "media", "consume", "export", SCRIPTS, "src"];
+const FOLDERS: [&str; 7] = ["data", "media", "consume", "export", SCRIPTS, "src", WEB];
+
+/// The web interface has only its start page here. The suite does not look into
+/// a page, so the interface does not have to be built.
+const WEB: &str = "web";
+const INDEX: &str = include_str!("../../web/index.html");
 
 impl Installation {
     fn command(&self) -> Command {
@@ -76,6 +81,7 @@ impl Depaper {
         for folder in FOLDERS {
             std::fs::create_dir(directory.path().join(folder))?;
         }
+        std::fs::write(directory.path().join(WEB).join("index.html"), INDEX)?;
         for (name, content) in &old.files {
             let file = directory.path().join(name);
             std::fs::create_dir_all(file.parent().context("a file is in a folder")?)?;
@@ -94,6 +100,7 @@ impl Depaper {
         let mut settings = vec![
             ("PATH", std::env::var("PATH").unwrap_or_default()),
             ("DEPAPER_PTAH", absolute(ptah)?),
+            ("DEPAPER_WEB_DIR", path(WEB)),
             ("PAPERLESS_ADMIN_USER", "admin".into()),
             (
                 "PAPERLESS_ADMIN_PASSWORD",
