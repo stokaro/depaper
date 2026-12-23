@@ -169,6 +169,26 @@ function textsWithoutComments(): Plugin {
   };
 }
 
+/**
+ * React Aria brings its own texts, for example for screen readers, in 34 languages, and a page loads all of
+ * them. The interface can use only those that it has a catalog for. The others would be 23 KB of the page of
+ * a document, and 5 KB of each start.
+ */
+function libraryTexts(): Plugin {
+  const catalogs = readdirSync(join(import.meta.dirname, 'locales'));
+  const used = new Set(catalogs.map((file) => file.slice(0, 2)));
+  return {
+    name: 'depaper-library-texts',
+    load(id) {
+      const language = /\/react-(?:aria|stately)\/dist\/private\/intl\/\w+\/([a-z]{2})-[A-Z]{2}\.mjs$/.exec(
+        id,
+      )?.[1];
+      // React Aria takes English for a language that it does not have.
+      return !language || used.has(language) ? null : `export { default } from './en-US.mjs';`;
+    },
+  };
+}
+
 /** The test languages exist while developing and in the build for the browser tests, never in a release. */
 function testLanguages(enabled: boolean): Plugin {
   const name = 'virtual:test-languages';
@@ -217,6 +237,7 @@ export default defineConfig(({ mode }) => ({
     compressedFiles(),
     mode === 'production' && sizeLimit(),
     textsWithoutComments(),
+    libraryTexts(),
     testLanguages(mode !== 'production'),
     syntheticApi(),
   ],
