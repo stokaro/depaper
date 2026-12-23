@@ -23,7 +23,11 @@ test('the list has cards, sorts and opens a document with a tap', async ({ page,
   await expect(page).toHaveURL(/sort=title&reverse=1$/);
   const { ids } = await documentsOfServer(request, 'ordering=-title');
   await expect.poll(() => shownDocuments(page)).toEqual(ids);
-  await page.locator('[data-document]').first().tap();
+  // On the picture. In the middle of the card can be a name, and a tap on a name filters.
+  await page
+    .locator('[data-document]')
+    .first()
+    .tap({ position: { x: 40, y: 40 } });
   await expect(page).toHaveURL(/\/documents\/\d+\/details$/);
   await expect(page.getByRole('textbox', { name: 'Title' })).toBeVisible();
 });
