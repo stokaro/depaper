@@ -119,8 +119,8 @@ impl Editable for Group {
     }
 
     async fn before_deletion(&self, change: &mut Change<'_>) -> Result<(), Error> {
-        workflow::before_deletion(change, Self::KIND, vec![self.id]).await?;
-        preferences::forget(change.connection, Holder::Group, self.id).await
+        preferences::forget(change.connection, Holder::Group, self.id).await?;
+        workflow::before_deletion(change, Self::KIND, vec![self.id]).await
     }
 }
 
