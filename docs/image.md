@@ -74,7 +74,7 @@ A command that is not from Depaper, such as `bash`, runs as the user of the cont
 
 `/usr/share/licenses/depaper` in the image has the license texts of all parts, and `README.txt` there says which file is for which part. The base is Debian 13. Three parts are not what Debian offers:
 
-- **libtiff** comes from the source of Debian, without the support for JBIG. That needs JBIG-KIT, which is under the GPL. A TIFF file with JBIG compression, a rare format of fax machines, cannot be read. All other TIFF files work.
+- **libtiff** comes from the source of Debian, without the support for JBIG. That needs JBIG-KIT, which is under the GPL. Only Tesseract loads this library. Depaper reads TIFF files itself and gives Tesseract another format.
 - **qpdf** is built from its own source with its own cryptography, because the packages contain GnuTLS.
 - **PDFium** is a build of [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) with a fixed checksum.
 
