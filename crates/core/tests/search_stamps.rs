@@ -1,0 +1,444 @@
+//! Each function that changes something in the search index writes a new stamp
+//! for the documents. A new table or function makes these tests fail until it
+//! is in one of the lists.
+
+mod common;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::pin::Pin;
+
+use common::documents::insert;
+use common::{NewDocument, Test, TestDatabase, named, random_password};
+use depaper_core::{
+    Correspondent, Document, DocumentInput, DocumentType, Editable, Group, GroupInput, NewPassword,
+    SharingInput, Tag, TagInput, User, UserInput,
+};
+use depaper_database::System;
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Func, Query};
+
+/// The tables that `search::entries` reads, and the documents of a row.
+const IN_THE_INDEX: [(&str, &str); 9] = [
+    ("depaper_documents", "SELECT ROW.id"),
+    ("depaper_document_files", "SELECT ROW.document_id"),
+    (
+        "depaper_document_texts",
+        "SELECT document_id FROM depaper_document_files WHERE id = ROW.file_id",
+    ),
+    (
+        "depaper_document_barcodes",
+        "SELECT document_id FROM depaper_document_files WHERE id = ROW.file_id",
+    ),
+    ("depaper_document_tags", "SELECT ROW.document_id"),
+    (
+        "depaper_custom_fields",
+        "SELECT document_id FROM depaper_custom_field_values WHERE field_id = ROW.id",
+    ),
+    ("depaper_custom_field_values", "SELECT ROW.document_id"),
+    ("depaper_document_links", "SELECT ROW.document_id"),
+    ("depaper_notes", "SELECT ROW.document_id"),
+];
+
+/// Columns of these tables that no search depends on. All others count, also
+/// new ones.
+const NOT_IN_THE_INDEX: [(&str, &str); 2] = [
+    // The database decides who sees a document.
+    ("depaper_documents", "owner_id"),
+    // The index knows only the ID, and each search brings the names. If a user
+    // is gone, the ID has no name.
+    ("depaper_notes", "author_id"),
+];
+
+/// Tables without anything for the index. The names of tags, correspondents,
+/// document types, storage paths and users come with each search.
+const OTHER_TABLES: &[&str] = &[
+    "depaper_api_tokens",
+    "depaper_configuration",
+    "depaper_correspondents",
+    "depaper_document_types",
+    "depaper_group_permissions",
+    "depaper_groups",
+    "depaper_history_entries",
+    "depaper_installation",
+    "depaper_mail_accounts",
+    "depaper_mail_rule_tags",
+    "depaper_mail_rules",
+    "depaper_object_group_grants",
+    "depaper_object_user_grants",
+    "depaper_ocr_templates",
+    "depaper_ocr_zones",
+    "depaper_processed_mails",
+    "depaper_saved_view_rules",
+    "depaper_saved_views",
+    // Both belong to Ptah.
+    "depaper_schema_migrations",
+    "depaper_schema_migrations_log",
+    "depaper_search_stamps",
+    "depaper_second_factors",
+    "depaper_sessions",
+    "depaper_share_link_bundle_documents",
+    "depaper_share_link_bundles",
+    "depaper_share_links",
+    "depaper_social_accounts",
+    "depaper_storage_paths",
+    "depaper_tags",
+    "depaper_tasks",
+    "depaper_unfinished_imports",
+    "depaper_user_email_addresses",
+    "depaper_user_groups",
+    "depaper_user_permissions",
+    "depaper_user_preferences",
+    "depaper_users",
+    "depaper_workflow_action_objects",
+    "depaper_workflow_actions",
+    "depaper_workflow_emails",
+    "depaper_workflow_runs",
+    "depaper_workflow_trigger_objects",
+    "depaper_workflow_triggers",
+    "depaper_workflow_webhooks",
+    "depaper_workflows",
+];
+
+/// Public functions that do not write to the tables of the index. The imports of
+/// `queue` need the program of the server, so `apps/depaper/tests/imports.rs`
+/// checks their stamps.
+const OTHER_FUNCTIONS: &[&str] = &[
+    "acknowledge_tasks",
+    "add",
+    "appearance",
+    "by_session",
+    "by_token",
+    "check_code",
+    "check_media",
+    "check_password",
+    "close",
+    "count_selection",
+    "create_administrator",
+    "create_first_administrator",
+    "document_of_file",
+    "end_session",
+    "get",
+    "get_details",
+    "hash",
+    "is_new",
+    "keep_search_index",
+    "list",
+    "list_found",
+    "matches",
+    "next",
+    "open",
+    "own_account",
+    "ping",
+    "preferences",
+    "queue",
+    "read",
+    "rebuild_search_index",
+    "receive",
+    "remove_expired_sessions",
+    "repair_search_index",
+    "require_all",
+    "save_preferences",
+    "search",
+    "slot",
+    "start_session",
+    "step",
+    "stored_version",
+    "take",
+    "token_of",
+    "write",
+];
+
+/// These work with every type that has `Editable`.
+const FOR_EACH_TYPE: [&str; 3] = ["create", "save", "delete"];
+const FOR_DOCUMENTS: [&str; 2] = ["change", "move_to_trash"];
+
+fn source_files(folder: &Path, files: &mut Vec<PathBuf>) {
+    for entry in fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        match path.is_dir() {
+            true => source_files(&path, files),
+            false => files.push(path),
+        }
+    }
+}
+
+/// The words behind `start` in all source files of this crate.
+fn names_behind(start: &str) -> BTreeSet<String> {
+    let mut files = Vec::new();
+    source_files(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut files,
+    );
+    let mut names = BTreeSet::new();
+    for file in files {
+        let text = fs::read_to_string(file).unwrap();
+        let lines = text
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix(start));
+        names.extend(lines.map(|rest| {
+            let end = rest.find(|character: char| !character.is_alphanumeric() && character != '_');
+            rest[..end.unwrap_or(rest.len())].to_owned()
+        }));
+    }
+    names
+}
+
+/// Notes in a table of its own which documents get other data.
+async fn watch(test: &Test) {
+    test.sql("CREATE TABLE changed_documents (id INTEGER)")
+        .await;
+    for (table, documents) in IN_THE_INDEX {
+        let mut columns = columns(test, table).await;
+        columns.retain(|column| !NOT_IN_THE_INDEX.contains(&(table, column)));
+        for (event, row) in [
+            ("INSERT".to_owned(), "NEW"),
+            ("DELETE".to_owned(), "OLD"),
+            (format!("UPDATE OF {}", columns.join(", ")), "NEW"),
+        ] {
+            let name = format!("{table}_{}", &event[..6]);
+            let documents = documents.replace("ROW", row);
+            test.sql(&format!(
+                "CREATE TRIGGER {name} BEFORE {event} ON {table} BEGIN INSERT INTO \
+                 changed_documents {documents}; END"
+            ))
+            .await;
+        }
+    }
+}
+
+type Work<'a> = Pin<Box<dyn Future<Output = ()> + 'a>>;
+
+/// Runs a function that must change these documents, and no other ones.
+async fn check(test: &Test, name: &str, work: Work<'_>, expected: &[i64]) {
+    test.sql("DELETE FROM changed_documents").await;
+    let before = stamps(test).await;
+    work.await;
+    let after = stamps(test).await;
+    let changed = Query::select()
+        .distinct()
+        .column(Alias::new("id"))
+        .from(Alias::new("changed_documents"))
+        .take();
+    let mut connection = test.database.connection().await.unwrap();
+    let changed: Vec<(i64,)> = connection.fetch_all(&changed).await.unwrap();
+    let changed: Vec<_> = changed.into_iter().map(|(id,)| id).collect();
+    assert_eq!(changed, expected, "{name}");
+    for id in changed {
+        assert!(
+            after.get(&id) > before.get(&id),
+            "{name} changes a document without `search::update_later`"
+        );
+    }
+}
+
+async fn stamps(test: &Test) -> BTreeMap<i64, i64> {
+    let stamps = Query::select()
+        .columns(["document_id", "stamp"].map(Alias::new))
+        .from(Alias::new("depaper_search_stamps"))
+        .take();
+    let mut connection = test.database.connection().await.unwrap();
+    let stamps: Vec<(i64, i64)> = connection.fetch_all(&stamps).await.unwrap();
+    stamps.into_iter().collect()
+}
+
+async fn columns(test: &Test, table: &str) -> Vec<String> {
+    let columns = Query::select()
+        .column(Alias::new("name"))
+        .from_function(
+            Func::cust(Alias::new("pragma_table_info")).arg(table),
+            Alias::new("columns"),
+        )
+        .take();
+    let mut connection = test.database.connection().await.unwrap();
+    let columns: Vec<(String,)> = connection.fetch_all(&columns).await.unwrap();
+    columns.into_iter().map(|(name,)| name).collect()
+}
+
+fn create<'a, T: Editable>(test: &'a Test, input: T::Input) -> Work<'a>
+where
+    T::Input: 'a,
+{
+    Box::pin(async { drop(test.create::<T>(input).await) })
+}
+
+fn save<'a, T: Editable>(test: &'a Test, id: i64, input: T::Input) -> Work<'a>
+where
+    T::Input: 'a,
+{
+    Box::pin(async move { drop(test.change::<T>(id, input).await) })
+}
+
+fn delete<T: Editable>(test: &Test, id: i64) -> Work<'_> {
+    Box::pin(async move { test.archive.delete::<T>(&test.system, id).await.unwrap() })
+}
+
+async fn change(test: &Test, id: i64) {
+    let input = DocumentInput {
+        title: Some("New title".into()),
+        content: Some("New text".into()),
+        archive_serial_number: Some(Some(17)),
+        ..Default::default()
+    };
+    let sharing = SharingInput::default();
+    let document = test.archive.open::<Document>(&test.system, id).await;
+    let changed = document
+        .unwrap()
+        .change(&input, &sharing, Default::default());
+    changed.await.unwrap();
+}
+
+/// A document with rows in more tables than a new one has.
+async fn document(test: &Test, input: NewDocument, author: i64) -> i64 {
+    let id = input.insert(&test.database).await;
+    let note = [
+        ("document_id", id.into()),
+        ("author_id", author.into()),
+        ("created_at", 1.into()),
+        ("format", "plain".into()),
+        ("content", "A note".into()),
+    ];
+    let mut connection = test.database.connection().await.unwrap();
+    insert(&mut connection, "depaper_notes", note).await;
+    id
+}
+
+#[tokio::test]
+async fn every_change_of_a_document_has_a_stamp() {
+    let test = &Test::new(TestDatabase::create(System::Sqlite).await).await;
+    let (author, _) = test.user("author", &[]).await;
+    let group = test.group("group", &[]).await;
+    let bank = test.create::<Correspondent>(named("Bank")).await;
+    let bank = bank.object.label.id;
+    let invoice = test.document_type("Invoice", SharingInput::default()).await;
+    let parent = test.tag("Parent", None).await;
+    let child = test.tag("Child", None).await;
+    let one = NewDocument {
+        correspondent: Some(bank),
+        document_type: Some(invoice),
+        tags: vec![child],
+        ..Default::default()
+    };
+    let one = document(test, one, author).await;
+    document(test, NewDocument::default(), author).await;
+    watch(test).await;
+
+    let label = named;
+    let tag = |name, parent_id| TagInput {
+        label: named(name),
+        parent_id,
+        ..Default::default()
+    };
+    let user = |name: &str| UserInput {
+        username: Some(name.into()),
+        password: Some(NewPassword::new(random_password())),
+        ..Default::default()
+    };
+    let group_named = |name: &str| GroupInput {
+        name: Some(name.into()),
+        ..Default::default()
+    };
+    // `true` if the function changes the first document.
+    let steps = [
+        (
+            "create Correspondent",
+            create::<Correspondent>(test, label("a")),
+            false,
+        ),
+        (
+            "save Correspondent",
+            save::<Correspondent>(test, bank, label("b")),
+            false,
+        ),
+        (
+            "delete Correspondent",
+            delete::<Correspondent>(test, bank),
+            true,
+        ),
+        (
+            "create DocumentType",
+            create::<DocumentType>(test, label("a")),
+            false,
+        ),
+        (
+            "save DocumentType",
+            save::<DocumentType>(test, invoice, label("b")),
+            false,
+        ),
+        (
+            "delete DocumentType",
+            delete::<DocumentType>(test, invoice),
+            true,
+        ),
+        ("create Tag", create::<Tag>(test, tag("a", None)), false),
+        // The documents of the tag get the new parent too.
+        (
+            "save Tag",
+            save::<Tag>(test, child, tag("b", Some(Some(parent)))),
+            true,
+        ),
+        ("delete Tag", delete::<Tag>(test, parent), true),
+        ("create User", create::<User>(test, user("a")), false),
+        ("save User", save::<User>(test, author, user("b")), false),
+        ("delete User", delete::<User>(test, author), false),
+        (
+            "create Group",
+            create::<Group>(test, group_named("a")),
+            false,
+        ),
+        (
+            "save Group",
+            save::<Group>(test, group, group_named("b")),
+            false,
+        ),
+        ("delete Group", delete::<Group>(test, group), false),
+        ("change", Box::pin(change(test, one)), true),
+        (
+            "move_to_trash",
+            Box::pin(async { test.archive.move_to_trash(&test.system, one).await.unwrap() }),
+            true,
+        ),
+    ];
+    let mut names = BTreeSet::new();
+    for (name, work, changes) in steps {
+        let expected = if changes { &[one][..] } else { &[] };
+        check(test, name, work, expected).await;
+        names.insert(name.to_owned());
+    }
+
+    let types = names_behind("impl Editable for ");
+    let for_types = FOR_EACH_TYPE.iter();
+    let for_types = for_types.flat_map(|name| types.iter().map(move |of| format!("{name} {of}")));
+    let expected: BTreeSet<_> = for_types.chain(FOR_DOCUMENTS.map(String::from)).collect();
+    assert_eq!(names, expected);
+}
+
+#[test]
+fn every_function_is_in_a_list() {
+    let known = FOR_EACH_TYPE
+        .iter()
+        .chain(&FOR_DOCUMENTS)
+        .chain(OTHER_FUNCTIONS);
+    let known: BTreeSet<_> = known.copied().map(String::from).collect();
+    assert_eq!(names_behind("pub async fn "), known);
+}
+
+#[tokio::test]
+async fn every_table_is_in_a_list() {
+    let test = Test::new(TestDatabase::create(System::Sqlite).await).await;
+    let tables = Query::select()
+        .column(Alias::new("name"))
+        .from(Alias::new("sqlite_master"))
+        .and_where(Expr::col(Alias::new("type")).eq("table"))
+        .and_where(Expr::col(Alias::new("name")).like("depaper_%"))
+        .take();
+    let mut connection = test.database.connection().await.unwrap();
+    let tables: Vec<(String,)> = connection.fetch_all(&tables).await.unwrap();
+    let tables: BTreeSet<_> = tables.into_iter().map(|(name,)| name).collect();
+    let known = IN_THE_INDEX.map(|(table, _)| table).into_iter();
+    let known: BTreeSet<_> = known
+        .chain(OTHER_TABLES.iter().copied())
+        .map(String::from)
+        .collect();
+    assert_eq!(tables, known);
+}

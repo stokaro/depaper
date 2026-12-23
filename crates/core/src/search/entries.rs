@@ -2,9 +2,11 @@
 
 use std::collections::BTreeMap;
 
-use depaper_database::sea_query::{Alias, Expr, ExprTrait, Func, Order, Query, SelectStatement};
+use depaper_database::sea_query::{
+    Alias, Cond, Expr, ExprTrait, Func, Order, Query, SelectStatement, UnionType,
+};
 use depaper_database::{Connection, FromRow};
-use depaper_search::{Entry, Index};
+use depaper_search::{Entry, Index, Stamp};
 use serde_json::Value;
 
 use super::{STAMPS, blocking};
@@ -13,9 +15,11 @@ use crate::document::{CustomValue, Document, Text, parts};
 use crate::object::existing;
 use crate::{Date, Error, Kind};
 
-/// A document, and the stamp of its state. It has none if it is gone or in the
-/// trash.
-pub(super) type State = (i64, Option<i64>);
+/// A document, and what the index knows its state by: the stamp, and the time of
+/// the last change. Each function that changes a document must write a stamp,
+/// but if one forgets it, the time is still there. A document that is gone or in
+/// the trash has no state.
+pub(super) type State = (i64, Option<Stamp>);
 
 /// How much text is in memory at one time, unless one document has more.
 const MOST_TEXT: i64 = 8 << 20;
@@ -25,29 +29,49 @@ pub(super) async fn all(connection: &mut Connection) -> Result<Vec<State>, Error
     let documents = with_stamp(existing::<Document>())
         .expr(Kind::Document.column("id"))
         .expr(stamp())
+        .expr(modified())
         .order_by_expr(Kind::Document.column("id"), Order::Asc)
         .take();
-    let documents: Vec<(i64, i64)> = connection.fetch_all(&documents).await?;
-    let documents = documents.into_iter();
-    Ok(documents.map(|(id, stamp)| (id, Some(stamp))).collect())
+    states(connection, &documents).await
 }
 
-/// The documents with a stamp that is not older than `since`.
+/// The documents with a stamp or a time that is not older than `since`.
 pub(super) async fn changed(connection: &mut Connection, since: i64) -> Result<Vec<State>, Error> {
-    let documents = existing::<Document>()
+    let is_same = Kind::Document.column("id").equals((STAMPS, "document_id"));
+    let modified_since = with_stamp(existing::<Document>())
         .expr(Kind::Document.column("id"))
-        .and_where(Kind::Document.column("id").equals((STAMPS, "document_id")))
+        .expr(stamp())
+        .expr(modified())
+        .and_where(modified().gte(since))
         .take();
-    let exists = Expr::exists(documents);
-    let stamp = Expr::case(exists, column(STAMPS, "stamp")).finally(Option::<i64>::None);
+    // Without a time, the document is gone.
     let changed = Query::select()
         .expr(column(STAMPS, "document_id"))
-        .expr(stamp)
+        .expr(column(STAMPS, "stamp"))
+        .expr(modified())
         .from(Alias::new(STAMPS))
+        .left_join(
+            Alias::new(Kind::Document.place().table),
+            Cond::all().add(is_same).add(Kind::Document.exists()),
+        )
         .and_where(column(STAMPS, "stamp").gte(since))
-        .order_by_expr(column(STAMPS, "document_id"), Order::Asc)
+        .union(UnionType::Distinct, modified_since)
         .take();
-    Ok(connection.fetch_all(&changed).await?)
+    let mut states = states(connection, &changed).await?;
+    states.sort_unstable();
+    Ok(states)
+}
+
+async fn states(
+    connection: &mut Connection,
+    documents: &SelectStatement,
+) -> Result<Vec<State>, Error> {
+    let rows: Vec<(i64, i64, Option<i64>)> = connection.fetch_all(documents).await?;
+    let states = rows.into_iter().map(|(id, stamp, modified)| {
+        let stamp = modified.map(|modified| Stamp { stamp, modified });
+        (id, stamp)
+    });
+    Ok(states.collect())
 }
 
 /// Adds the table with the stamps to a query for documents.
@@ -58,8 +82,11 @@ fn with_stamp(mut documents: SelectStatement) -> SelectStatement {
 
 /// Documents from an old installation have no stamp before their first change.
 fn stamp() -> Expr {
-    let modified = Kind::Document.column("modified_at");
-    Func::coalesce([column(STAMPS, "stamp"), modified]).into()
+    Func::coalesce([column(STAMPS, "stamp"), modified()]).into()
+}
+
+fn modified() -> Expr {
+    Kind::Document.column("modified_at")
 }
 
 /// The documents whose entry has to change. If `are_all`, then the index must

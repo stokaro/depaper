@@ -18,7 +18,7 @@ mod text;
 
 pub use error::Error;
 pub use folder::{Folder, NewIndex};
-pub use index::{Hit, Index, LONGEST_SEARCH, SMALLEST_MEMORY, Writer};
+pub use index::{Hit, Index, LONGEST_SEARCH, SMALLEST_MEMORY, Stamp, Writer};
 pub use language::Language;
 pub use names::Names;
 pub use query::{Context, LONGEST, Named, Search, Within};

@@ -7,7 +7,7 @@ mod log;
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use common::documents::insert;
 use common::{
@@ -208,6 +208,36 @@ on_every_system! {
         mark(&test, two).await;
         assert_eq!(server.find(system, &query("pelican")).await, [new, two]);
         assert_eq!(server.status(), SearchStatus::Complete);
+    }
+
+    /// A function can forget the stamp, and an old installation can have
+    /// documents with a time in the future.
+    async fn a_stamp_or_the_time_of_a_change_is_enough(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let folder = tempfile::tempdir().unwrap();
+        let [one, two] = [1, 2].map(letter);
+        let (one, two) = (one.insert(&test.database).await, two.insert(&test.database).await);
+        let server = start(&test, folder.path(), ENGLISH);
+        let system = &test.system;
+        assert_eq!(server.find(system, &query("pelican")).await, [two, one]);
+
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_micros();
+        let rename = |title: &str, time: u128| {
+            format!("UPDATE depaper_documents SET title = '{title}', modified_at = {time} WHERE id = {one}")
+        };
+        test.sql(&rename("walrus", now)).await;
+        assert_eq!(server.find(system, &query("walrus")).await, [one]);
+        let next_year = now + 365 * 86_400_000_000;
+        test.sql(&rename("zebra", next_year)).await;
+        assert_eq!(server.find(system, &query("zebra")).await, [one]);
+
+        // Now the stamp is the smaller one of both.
+        test.sql(&rename("giraffe", next_year)).await;
+        let mut connection = test.database.connection().await.unwrap();
+        common::documents::mark(&mut connection, one).await;
+        drop(connection);
+        assert_eq!(server.find(system, &query("giraffe")).await, [one]);
+        assert!(server.find(system, &query("zebra")).await.is_empty());
     }
 
     async fn everything_about_a_document_is_found(test: TestDatabase) {

@@ -19,7 +19,7 @@ use tantivy::{
 };
 
 use crate::matching::{Around, Space};
-use crate::query::Search;
+use crate::query::{NumberField, Search};
 use crate::schema::{Entry, Fields, ID, STAMP, VERSION, tokenizers};
 use crate::{Error, Language, Names};
 
@@ -57,6 +57,15 @@ pub struct Index {
     fields: Arc<Fields>,
     language: Option<Language>,
     path: Arc<Path>,
+}
+
+/// What tells one state of a document from another one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Stamp {
+    /// See `Entry::stamp`.
+    pub stamp: i64,
+    /// See `Entry::modified`.
+    pub modified: i64,
 }
 
 /// A document that a search found.
@@ -161,13 +170,16 @@ impl Index {
 
     /// The ID and the stamp of each entry, sorted. An ID can be there twice
     /// only after a mistake.
-    pub fn stamps(&self) -> Result<Vec<(i64, i64)>, Error> {
+    pub fn stamps(&self) -> Result<Vec<(i64, Stamp)>, Error> {
         let mut stamps = Vec::new();
         for reader in self.reader.searcher().segment_readers() {
-            let ids = reader.fast_fields().i64(ID)?;
-            let column = reader.fast_fields().i64(STAMP)?;
+            let [ids, all, times] = [ID, STAMP, NumberField::Modified.name()]
+                .map(|name| reader.fast_fields().i64(name));
+            let (ids, all, times) = (ids?, all?, times?);
             for document in reader.doc_ids_alive() {
-                stamps.extend(ids.first(document).zip(column.first(document)));
+                let stamp = all.first(document).zip(times.first(document));
+                let stamp = stamp.map(|(stamp, modified)| Stamp { stamp, modified });
+                stamps.extend(ids.first(document).zip(stamp));
             }
         }
         stamps.sort_unstable();

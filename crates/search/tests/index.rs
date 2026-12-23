@@ -16,6 +16,12 @@ fn files(index: &TestIndex) -> Vec<PathBuf> {
     files.map(|file| file.unwrap().path()).collect()
 }
 
+/// The ID and the stamp of each entry.
+fn stamps(index: &Index) -> Vec<(i64, i64)> {
+    let stamps = index.stamps().unwrap().into_iter();
+    stamps.map(|(id, stamp)| (id, stamp.stamp)).collect()
+}
+
 #[test]
 fn an_entry_replaces_the_old_one() {
     let mut index = index(ENGLISH);
@@ -26,10 +32,10 @@ fn an_entry_replaces_the_old_one() {
     }]);
     assert!(index.query("old").is_empty());
     assert_eq!(index.query("new"), [1]);
-    assert_eq!(index.index.stamps().unwrap(), [(1, 5), (2, 0)]);
+    assert_eq!(stamps(&index.index), [(1, 5), (2, 0)]);
     index.writer.remove(1);
     index.writer.commit().unwrap();
-    assert_eq!(index.index.stamps().unwrap(), [(2, 0)]);
+    assert_eq!(stamps(&index.index), [(2, 0)]);
 }
 
 #[test]
@@ -39,7 +45,7 @@ fn the_last_of_several_changes_counts() {
         stamp,
         ..entry(1, &format!("t{stamp}"), "")
     }));
-    assert_eq!(index.index.stamps().unwrap(), [(1, 20)]);
+    assert_eq!(stamps(&index.index), [(1, 20)]);
     assert_eq!(index.query("t20"), [1]);
     assert!(index.query("t19").is_empty());
 }
@@ -68,11 +74,11 @@ fn an_interrupted_writer_leaves_the_old_state() {
     drop(writer);
     drop(index);
     let index = Index::open(folder.path(), ENGLISH, "").unwrap();
-    assert_eq!(index.stamps().unwrap(), [(1, 0)]);
+    assert_eq!(stamps(&index), [(1, 0)]);
     let mut writer = index.writer(SMALLEST_MEMORY, 1).unwrap();
     writer.put(&entry(3, "third", "")).unwrap();
     writer.commit().unwrap();
-    assert_eq!(index.stamps().unwrap(), [(1, 0), (3, 0)]);
+    assert_eq!(stamps(&index), [(1, 0), (3, 0)]);
 }
 
 #[test]
@@ -204,7 +210,7 @@ fn many_changes_of_one_document_need_little_space() {
         std::thread::yield_now();
     }
     index.writer.commit().unwrap();
-    assert_eq!(index.index.stamps().unwrap(), [(1, 60)]);
+    assert_eq!(stamps(&index.index), [(1, 60)]);
     let size: u64 = files(&index)
         .iter()
         .map(|file| file.metadata().unwrap().len())
@@ -242,7 +248,7 @@ fn a_failed_commit_keeps_the_old_state() {
     let mut writer = opened.writer(SMALLEST_MEMORY, 1).unwrap();
     writer.put(&entry(3, "after", "")).unwrap();
     writer.commit().unwrap();
-    assert!(opened.stamps().unwrap().contains(&(3, 0)));
+    assert!(stamps(&opened).contains(&(3, 0)));
 }
 
 fn folder(path: &std::path::Path) -> Folder {
