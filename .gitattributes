@@ -2,3 +2,10 @@
 * text=auto eol=lf
 # Some PDFs begin like a text. A changed line end would damage them.
 *.pdf binary
+
+# Written by `cargo xtask compare record`. docs/comparison.md says what to do
+# after a conflict.
+/comparison/recorded/*.json linguist-generated
+/comparison/operations.json linguist-generated
+# Two branches can both add lines. `cargo xtask compare` checks the result.
+/comparison/passing.txt merge=union

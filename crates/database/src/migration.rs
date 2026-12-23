@@ -3,6 +3,7 @@ use std::path::Path;
 
 use tempfile::TempDir;
 
+use crate::connection::settle_encryption;
 use crate::{Database, DatabaseSettings, Error, Ptah, SetupLock, System, installation};
 
 type Files = &'static [(&'static str, &'static str)];
@@ -17,6 +18,7 @@ pub async fn prepare(
     ptah: &Ptah,
     version: &str,
 ) -> Result<Database, Error> {
+    let settings = &*settle_encryption(settings).await?;
     // Even the first connection needs the lock: SQLite does not wait when two
     // processes create the same file.
     let mut lock = SetupLock::acquire(settings).await?;

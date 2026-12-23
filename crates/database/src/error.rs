@@ -11,6 +11,13 @@ pub enum Error {
         source: sqlx::Error,
     },
 
+    #[error("the database server refused the sign-in to {target}")]
+    SignIn {
+        target: String,
+        #[source]
+        source: sqlx::Error,
+    },
+
     #[error(
         "the database server reports version \"{found}\", but Depaper needs PostgreSQL 14 or later, \
          or MariaDB 10.11 or later"

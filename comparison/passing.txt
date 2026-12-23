@@ -1,0 +1,2 @@
+# The cases that Depaper passes. A case in this list that fails is an error.
+# `cargo xtask compare check --accept` writes this file.

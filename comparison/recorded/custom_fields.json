@@ -1,0 +1,1633 @@
+{
+  "custom_fields/create, change and delete": {
+    "checksum": "9596ed4a913592df",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "data_type": "string",
+              "extra_data": null,
+              "id": "{custom_field.new}",
+              "name": "New field"
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "name": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "data_type": "string",
+              "document_count": 0,
+              "extra_data": null,
+              "id": "{custom_field.new}",
+              "name": "Renamed"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "data_type": "integer",
+              "document_count": 0,
+              "extra_data": null,
+              "id": "{custom_field.new}",
+              "name": "Renamed"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "data_type": "string",
+              "document_count": 0,
+              "extra_data": null,
+              "id": "{custom_field.new}",
+              "name": "Replaced"
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "custom_fields/filter and order: GET /api/custom_fields/": {
+    "checksum": "84acf42fc1395454",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 10,
+              "results[].name": [
+                "Amount",
+                "Checked",
+                "Due date",
+                "Hours",
+                "Pages",
+                "Reference",
+                "Related documents",
+                "Remark",
+                "State",
+                "Website"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "custom_fields/filter and order: GET /api/custom_fields/?id={custom_field.state}": {
+    "checksum": "412c849997773e07",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].name": [
+                "State"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "custom_fields/filter and order: GET /api/custom_fields/?id__in={custom_field.state},{custom_field.due}": {
+    "checksum": "aa7dcee8848988f7",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 2,
+              "results[].name": [
+                "Due date",
+                "State"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "custom_fields/filter and order: GET /api/custom_fields/?name__icontains=RE": {
+    "checksum": "e1467ddeeb554deb",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 3,
+              "results[].name": [
+                "Reference",
+                "Related documents",
+                "Remark"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "custom_fields/filter and order: GET /api/custom_fields/?name__icontains=d": {
+    "checksum": "9d280646e4c8ab88",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 3,
+              "results[].name": [
+                "Checked",
+                "Due date",
+                "Related documents"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "custom_fields/filter and order: GET /api/custom_fields/?name__iendswith=T": {
+    "checksum": "eb8d2677858beaec",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].name": [
+                "Amount"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "custom_fields/filter and order: GET /api/custom_fields/?name__iendswith=d": {
+    "checksum": "338876ff3e55f756",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].name": [
+                "Checked"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "custom_fields/filter and order: GET /api/custom_fields/?name__iexact=d": {
+    "checksum": "8b2beccb88efb536",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "results[].name": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "custom_fields/filter and order: GET /api/custom_fields/?name__iexact=state": {
+    "checksum": "50cc8c773d489306",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].name": [
+                "State"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "custom_fields/filter and order: GET /api/custom_fields/?name__istartswith=d": {
+    "checksum": "b5b22582f8649b88",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].name": [
+                "Due date"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "custom_fields/filter and order: GET /api/custom_fields/?name__istartswith=re": {
+    "checksum": "f5d165b4c275c707",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 3,
+              "results[].name": [
+                "Reference",
+                "Related documents",
+                "Remark"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "custom_fields/filter and order: GET /api/custom_fields/?ordering=-document_count": {
+    "checksum": "a4c839b2a26f0fc9",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 10,
+              "results[].name": [
+                "Reference",
+                "Amount",
+                "Checked",
+                "State",
+                "Website",
+                "Due date",
+                "Pages",
+                "Hours",
+                "Related documents",
+                "Remark"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "custom_fields/filter and order: GET /api/custom_fields/?ordering=-name": {
+    "checksum": "5f4dd18c2b154ca5",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 10,
+              "results[].name": [
+                "Website",
+                "State",
+                "Remark",
+                "Related documents",
+                "Reference",
+                "Pages",
+                "Hours",
+                "Due date",
+                "Checked",
+                "Amount"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "custom_fields/filter and order: GET /api/custom_fields/?ordering=data_type": {
+    "checksum": "91757aaa9f0eb988",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 10,
+              "results[].name": [
+                "Checked",
+                "Due date",
+                "Related documents",
+                "Hours",
+                "Pages",
+                "Remark",
+                "Amount",
+                "State",
+                "Reference",
+                "Website"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "custom_fields/list": {
+    "checksum": "1277ef1c8fa56666",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": [
+                "{custom_field.amount}",
+                "{custom_field.checked}",
+                "{custom_field.due}",
+                "{custom_field.hours}",
+                "{custom_field.pages}",
+                "{custom_field.reference}",
+                "{custom_field.related}",
+                "{custom_field.remark}",
+                "{custom_field.state}",
+                "{custom_field.website}"
+              ],
+              "count": 10,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "data_type": "monetary",
+                  "document_count": 3,
+                  "extra_data": {
+                    "default_currency": "EUR"
+                  },
+                  "id": "{custom_field.amount}",
+                  "name": "Amount"
+                },
+                {
+                  "data_type": "boolean",
+                  "document_count": 2,
+                  "extra_data": null,
+                  "id": "{custom_field.checked}",
+                  "name": "Checked"
+                },
+                {
+                  "data_type": "date",
+                  "document_count": 1,
+                  "extra_data": null,
+                  "id": "{custom_field.due}",
+                  "name": "Due date"
+                },
+                {
+                  "data_type": "float",
+                  "document_count": 1,
+                  "extra_data": null,
+                  "id": "{custom_field.hours}",
+                  "name": "Hours"
+                },
+                {
+                  "data_type": "integer",
+                  "document_count": 1,
+                  "extra_data": null,
+                  "id": "{custom_field.pages}",
+                  "name": "Pages"
+                },
+                {
+                  "data_type": "string",
+                  "document_count": 3,
+                  "extra_data": null,
+                  "id": "{custom_field.reference}",
+                  "name": "Reference"
+                },
+                {
+                  "data_type": "documentlink",
+                  "document_count": 1,
+                  "extra_data": null,
+                  "id": "{custom_field.related}",
+                  "name": "Related documents"
+                },
+                {
+                  "data_type": "longtext",
+                  "document_count": 1,
+                  "extra_data": null,
+                  "id": "{custom_field.remark}",
+                  "name": "Remark"
+                },
+                {
+                  "data_type": "select",
+                  "document_count": 2,
+                  "extra_data": {
+                    "select_options": [
+                      {
+                        "id": "'{option.open}'",
+                        "label": "open"
+                      },
+                      {
+                        "id": "'{option.done}'",
+                        "label": "done"
+                      }
+                    ]
+                  },
+                  "id": "{custom_field.state}",
+                  "name": "State"
+                },
+                {
+                  "data_type": "url",
+                  "document_count": 1,
+                  "extra_data": null,
+                  "id": "{custom_field.website}",
+                  "name": "Website"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "editor v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": [
+                "{custom_field.amount}",
+                "{custom_field.checked}",
+                "{custom_field.due}",
+                "{custom_field.hours}",
+                "{custom_field.pages}",
+                "{custom_field.reference}",
+                "{custom_field.related}",
+                "{custom_field.remark}",
+                "{custom_field.state}",
+                "{custom_field.website}"
+              ],
+              "count": 10,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "data_type": "monetary",
+                  "document_count": 2,
+                  "extra_data": {
+                    "default_currency": "EUR"
+                  },
+                  "id": "{custom_field.amount}",
+                  "name": "Amount"
+                },
+                {
+                  "data_type": "boolean",
+                  "document_count": 2,
+                  "extra_data": null,
+                  "id": "{custom_field.checked}",
+                  "name": "Checked"
+                },
+                {
+                  "data_type": "date",
+                  "document_count": 1,
+                  "extra_data": null,
+                  "id": "{custom_field.due}",
+                  "name": "Due date"
+                },
+                {
+                  "data_type": "float",
+                  "document_count": 0,
+                  "extra_data": null,
+                  "id": "{custom_field.hours}",
+                  "name": "Hours"
+                },
+                {
+                  "data_type": "integer",
+                  "document_count": 1,
+                  "extra_data": null,
+                  "id": "{custom_field.pages}",
+                  "name": "Pages"
+                },
+                {
+                  "data_type": "string",
+                  "document_count": 3,
+                  "extra_data": null,
+                  "id": "{custom_field.reference}",
+                  "name": "Reference"
+                },
+                {
+                  "data_type": "documentlink",
+                  "document_count": 0,
+                  "extra_data": null,
+                  "id": "{custom_field.related}",
+                  "name": "Related documents"
+                },
+                {
+                  "data_type": "longtext",
+                  "document_count": 0,
+                  "extra_data": null,
+                  "id": "{custom_field.remark}",
+                  "name": "Remark"
+                },
+                {
+                  "data_type": "select",
+                  "document_count": 2,
+                  "extra_data": {
+                    "select_options": [
+                      {
+                        "id": "'{option.open}'",
+                        "label": "open"
+                      },
+                      {
+                        "id": "'{option.done}'",
+                        "label": "done"
+                      }
+                    ]
+                  },
+                  "id": "{custom_field.state}",
+                  "name": "State"
+                },
+                {
+                  "data_type": "url",
+                  "document_count": 1,
+                  "extra_data": null,
+                  "id": "{custom_field.website}",
+                  "name": "Website"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": [
+                "{custom_field.amount}",
+                "{custom_field.checked}",
+                "{custom_field.due}",
+                "{custom_field.hours}",
+                "{custom_field.pages}",
+                "{custom_field.reference}",
+                "{custom_field.related}",
+                "{custom_field.remark}",
+                "{custom_field.state}",
+                "{custom_field.website}"
+              ],
+              "count": 10,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "data_type": "monetary",
+                  "document_count": 2,
+                  "extra_data": {
+                    "default_currency": "EUR"
+                  },
+                  "id": "{custom_field.amount}",
+                  "name": "Amount"
+                },
+                {
+                  "data_type": "boolean",
+                  "document_count": 2,
+                  "extra_data": null,
+                  "id": "{custom_field.checked}",
+                  "name": "Checked"
+                },
+                {
+                  "data_type": "date",
+                  "document_count": 1,
+                  "extra_data": null,
+                  "id": "{custom_field.due}",
+                  "name": "Due date"
+                },
+                {
+                  "data_type": "float",
+                  "document_count": 0,
+                  "extra_data": null,
+                  "id": "{custom_field.hours}",
+                  "name": "Hours"
+                },
+                {
+                  "data_type": "integer",
+                  "document_count": 1,
+                  "extra_data": null,
+                  "id": "{custom_field.pages}",
+                  "name": "Pages"
+                },
+                {
+                  "data_type": "string",
+                  "document_count": 3,
+                  "extra_data": null,
+                  "id": "{custom_field.reference}",
+                  "name": "Reference"
+                },
+                {
+                  "data_type": "documentlink",
+                  "document_count": 1,
+                  "extra_data": null,
+                  "id": "{custom_field.related}",
+                  "name": "Related documents"
+                },
+                {
+                  "data_type": "longtext",
+                  "document_count": 1,
+                  "extra_data": null,
+                  "id": "{custom_field.remark}",
+                  "name": "Remark"
+                },
+                {
+                  "data_type": "select",
+                  "document_count": 2,
+                  "extra_data": {
+                    "select_options": [
+                      {
+                        "id": "'{option.open}'",
+                        "label": "open"
+                      },
+                      {
+                        "id": "'{option.done}'",
+                        "label": "done"
+                      }
+                    ]
+                  },
+                  "id": "{custom_field.state}",
+                  "name": "State"
+                },
+                {
+                  "data_type": "url",
+                  "document_count": 1,
+                  "extra_data": null,
+                  "id": "{custom_field.website}",
+                  "name": "Website"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v9",
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 10,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "data_type": "monetary",
+                  "document_count": 3,
+                  "extra_data": {
+                    "default_currency": "EUR"
+                  },
+                  "id": "{custom_field.amount}",
+                  "name": "Amount"
+                },
+                {
+                  "data_type": "boolean",
+                  "document_count": 2,
+                  "extra_data": null,
+                  "id": "{custom_field.checked}",
+                  "name": "Checked"
+                },
+                {
+                  "data_type": "date",
+                  "document_count": 1,
+                  "extra_data": null,
+                  "id": "{custom_field.due}",
+                  "name": "Due date"
+                },
+                {
+                  "data_type": "float",
+                  "document_count": 1,
+                  "extra_data": null,
+                  "id": "{custom_field.hours}",
+                  "name": "Hours"
+                },
+                {
+                  "data_type": "integer",
+                  "document_count": 1,
+                  "extra_data": null,
+                  "id": "{custom_field.pages}",
+                  "name": "Pages"
+                },
+                {
+                  "data_type": "string",
+                  "document_count": 3,
+                  "extra_data": null,
+                  "id": "{custom_field.reference}",
+                  "name": "Reference"
+                },
+                {
+                  "data_type": "documentlink",
+                  "document_count": 1,
+                  "extra_data": null,
+                  "id": "{custom_field.related}",
+                  "name": "Related documents"
+                },
+                {
+                  "data_type": "longtext",
+                  "document_count": 1,
+                  "extra_data": null,
+                  "id": "{custom_field.remark}",
+                  "name": "Remark"
+                },
+                {
+                  "data_type": "select",
+                  "document_count": 2,
+                  "extra_data": {
+                    "select_options": [
+                      {
+                        "id": "'{option.open}'",
+                        "label": "open"
+                      },
+                      {
+                        "id": "'{option.done}'",
+                        "label": "done"
+                      }
+                    ]
+                  },
+                  "id": "{custom_field.state}",
+                  "name": "State"
+                },
+                {
+                  "data_type": "url",
+                  "document_count": 1,
+                  "extra_data": null,
+                  "id": "{custom_field.website}",
+                  "name": "Website"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "editor v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 10,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "data_type": "monetary",
+                  "document_count": 2,
+                  "extra_data": {
+                    "default_currency": "EUR"
+                  },
+                  "id": "{custom_field.amount}",
+                  "name": "Amount"
+                },
+                {
+                  "data_type": "boolean",
+                  "document_count": 2,
+                  "extra_data": null,
+                  "id": "{custom_field.checked}",
+                  "name": "Checked"
+                },
+                {
+                  "data_type": "date",
+                  "document_count": 1,
+                  "extra_data": null,
+                  "id": "{custom_field.due}",
+                  "name": "Due date"
+                },
+                {
+                  "data_type": "float",
+                  "document_count": 0,
+                  "extra_data": null,
+                  "id": "{custom_field.hours}",
+                  "name": "Hours"
+                },
+                {
+                  "data_type": "integer",
+                  "document_count": 1,
+                  "extra_data": null,
+                  "id": "{custom_field.pages}",
+                  "name": "Pages"
+                },
+                {
+                  "data_type": "string",
+                  "document_count": 3,
+                  "extra_data": null,
+                  "id": "{custom_field.reference}",
+                  "name": "Reference"
+                },
+                {
+                  "data_type": "documentlink",
+                  "document_count": 0,
+                  "extra_data": null,
+                  "id": "{custom_field.related}",
+                  "name": "Related documents"
+                },
+                {
+                  "data_type": "longtext",
+                  "document_count": 0,
+                  "extra_data": null,
+                  "id": "{custom_field.remark}",
+                  "name": "Remark"
+                },
+                {
+                  "data_type": "select",
+                  "document_count": 2,
+                  "extra_data": {
+                    "select_options": [
+                      {
+                        "id": "'{option.open}'",
+                        "label": "open"
+                      },
+                      {
+                        "id": "'{option.done}'",
+                        "label": "done"
+                      }
+                    ]
+                  },
+                  "id": "{custom_field.state}",
+                  "name": "State"
+                },
+                {
+                  "data_type": "url",
+                  "document_count": 1,
+                  "extra_data": null,
+                  "id": "{custom_field.website}",
+                  "name": "Website"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 10,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "data_type": "monetary",
+                  "document_count": 2,
+                  "extra_data": {
+                    "default_currency": "EUR"
+                  },
+                  "id": "{custom_field.amount}",
+                  "name": "Amount"
+                },
+                {
+                  "data_type": "boolean",
+                  "document_count": 2,
+                  "extra_data": null,
+                  "id": "{custom_field.checked}",
+                  "name": "Checked"
+                },
+                {
+                  "data_type": "date",
+                  "document_count": 1,
+                  "extra_data": null,
+                  "id": "{custom_field.due}",
+                  "name": "Due date"
+                },
+                {
+                  "data_type": "float",
+                  "document_count": 0,
+                  "extra_data": null,
+                  "id": "{custom_field.hours}",
+                  "name": "Hours"
+                },
+                {
+                  "data_type": "integer",
+                  "document_count": 1,
+                  "extra_data": null,
+                  "id": "{custom_field.pages}",
+                  "name": "Pages"
+                },
+                {
+                  "data_type": "string",
+                  "document_count": 3,
+                  "extra_data": null,
+                  "id": "{custom_field.reference}",
+                  "name": "Reference"
+                },
+                {
+                  "data_type": "documentlink",
+                  "document_count": 1,
+                  "extra_data": null,
+                  "id": "{custom_field.related}",
+                  "name": "Related documents"
+                },
+                {
+                  "data_type": "longtext",
+                  "document_count": 1,
+                  "extra_data": null,
+                  "id": "{custom_field.remark}",
+                  "name": "Remark"
+                },
+                {
+                  "data_type": "select",
+                  "document_count": 2,
+                  "extra_data": {
+                    "select_options": [
+                      {
+                        "id": "'{option.open}'",
+                        "label": "open"
+                      },
+                      {
+                        "id": "'{option.done}'",
+                        "label": "done"
+                      }
+                    ]
+                  },
+                  "id": "{custom_field.state}",
+                  "name": "State"
+                },
+                {
+                  "data_type": "url",
+                  "document_count": 1,
+                  "extra_data": null,
+                  "id": "{custom_field.website}",
+                  "name": "Website"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "custom_fields/one field: GET /api/custom_fields/{custom_field.amount}/": {
+    "checksum": "45f7a5016eb2e093",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "data_type": "monetary",
+              "document_count": 3,
+              "extra_data": {
+                "default_currency": "EUR"
+              },
+              "id": "{custom_field.amount}",
+              "name": "Amount"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v9",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "data_type": "monetary",
+              "document_count": 2,
+              "extra_data": {
+                "default_currency": "EUR"
+              },
+              "id": "{custom_field.amount}",
+              "name": "Amount"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v9",
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "custom_fields/one field: GET /api/custom_fields/{custom_field.state}/": {
+    "checksum": "6d59402c0f4e2e6b",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "viewer v9",
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "data_type": "select",
+              "document_count": 2,
+              "extra_data": {
+                "select_options": [
+                  {
+                    "id": "'{option.open}'",
+                    "label": "open"
+                  },
+                  {
+                    "id": "'{option.done}'",
+                    "label": "done"
+                  }
+                ]
+              },
+              "id": "{custom_field.state}",
+              "name": "State"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v9",
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "custom_fields/options of a choice": {
+    "checksum": "3d3618f8cb06468c",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "data_type": "select",
+              "extra_data": {
+                "select_options": [
+                  {
+                    "id": "'{option.a}'",
+                    "label": "a"
+                  },
+                  {
+                    "id": "'{option.b}'",
+                    "label": "b"
+                  }
+                ]
+              },
+              "id": "{custom_field.choice}",
+              "name": "New choice"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "data_type": "select",
+              "document_count": 0,
+              "extra_data": {
+                "select_options": [
+                  {
+                    "id": "'{option.a}'",
+                    "label": "a longer"
+                  }
+                ]
+              },
+              "id": "{custom_field.choice}",
+              "name": "New choice"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "custom_fields/values that are refused: POST /api/custom_fields/ {\"data_type\":\"color\",\"name\":\"x\"}": {
+    "checksum": "d533d45f3f43d472",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "data_type": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "custom_fields/values that are refused: POST /api/custom_fields/ {\"data_type\":\"monetary\",\"extra_data\":{\"default_currency\":\"EURO\"},\"name\":\"x\"}": {
+    "checksum": "4227515a56902903",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "error": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "custom_fields/values that are refused: POST /api/custom_fields/ {\"data_type\":\"select\",\"extra_data\":{\"select_options\":[]},\"name\":\"x\"}": {
+    "checksum": "ba1b3bfde40b59c9",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "error": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "custom_fields/values that are refused: POST /api/custom_fields/ {\"data_type\":\"select\",\"name\":\"x\"}": {
+    "checksum": "c4ae492c7acbc24a",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "error": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "custom_fields/values that are refused: POST /api/custom_fields/ {\"data_type\":\"string\",\"name\":\"\"}": {
+    "checksum": "3cd6614215c11152",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "name": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "custom_fields/values that are refused: POST /api/custom_fields/ {\"name\":\"x\"}": {
+    "checksum": "094b0ffa94c7bfa1",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "data_type": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "custom_fields/values that are refused: POST /api/custom_fields/ {}": {
+    "checksum": "fee67c072547da4e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "data_type": [
+                "<text>"
+              ],
+              "name": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

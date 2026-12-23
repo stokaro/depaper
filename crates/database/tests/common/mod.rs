@@ -5,7 +5,9 @@ mod password;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use depaper_database::{Database, DatabaseSettings, Password, Ptah, ServerSettings, System};
+use depaper_database::{
+    ClientCertificate, Database, DatabaseSettings, Password, Ptah, ServerSettings, System,
+};
 use sqlx::{AssertSqlSafe, Connection, MySqlConnection, PgConnection, SqliteConnection};
 use tempfile::TempDir;
 use uuid::Uuid;
@@ -57,9 +59,7 @@ impl TestDatabase {
         // The name starts with a letter, and a test run can be told apart.
         let name = format!("depaper_test_{}", Uuid::new_v4().simple());
         let settings = match system {
-            System::Sqlite => DatabaseSettings::Sqlite {
-                file: directory.path().join("depaper.sqlite3"),
-            },
+            System::Sqlite => DatabaseSettings::sqlite(directory.path().join("depaper.sqlite3")),
             System::Postgres => {
                 let server = server("DEPAPER_TEST_POSTGRES", "127.0.0.1:55432", &name);
                 postgres(
@@ -132,7 +132,7 @@ impl TestDatabase {
     pub async fn run_sql(&self, statement: &str) {
         let statements = [statement.to_owned()];
         match &self.settings {
-            DatabaseSettings::Sqlite { file } => {
+            DatabaseSettings::Sqlite { file, .. } => {
                 let options = sqlx::sqlite::SqliteConnectOptions::new().filename(file);
                 let mut connection = SqliteConnection::connect_with(&options).await.unwrap();
                 sqlx::raw_sql(AssertSqlSafe(statement))
@@ -192,24 +192,137 @@ impl Drop for TestDatabase {
     }
 }
 
-fn server(variable: &str, default: &str, name: &str) -> ServerSettings {
-    let address = std::env::var(variable).unwrap_or_else(|_| default.into());
-    let (host, port) = address.rsplit_once(':').unwrap();
-    ServerSettings {
-        host: host.into(),
-        port: port.parse().unwrap(),
-        name: name.into(),
-        user: name.into(),
-        password: Password::new(random_password()),
+#[allow(dead_code, reason = "not every test file needs it")]
+pub fn password_of(settings: &DatabaseSettings) -> Option<&str> {
+    match settings {
+        DatabaseSettings::Sqlite { .. } => None,
+        DatabaseSettings::Postgres(server) | DatabaseSettings::MariaDb(server) => {
+            Some(server.password.expose())
+        }
     }
 }
 
-async fn postgres(database: &str, server: &ServerSettings, statements: &[String]) {
-    let url = format!(
+fn server(variable: &str, default: &str, name: &str) -> ServerSettings {
+    let address = std::env::var(variable).unwrap_or_else(|_| default.into());
+    let (host, port) = address.rsplit_once(':').unwrap();
+    let password = Password::new(random_password());
+    ServerSettings::new(host, port.parse().unwrap(), name, name, password)
+}
+
+/// What a server demands from the user of a test database.
+#[allow(dead_code, reason = "not every test file needs it")]
+#[derive(Clone, Copy)]
+pub enum Demand {
+    Encryption,
+    ClientCertificate,
+}
+
+/// The certificates that the container of a server made, see
+/// dev/compose.yaml.
+#[allow(dead_code, reason = "not every test file needs it")]
+pub struct Certificates {
+    pub authority: PathBuf,
+    /// The server has no certificate from this one.
+    pub other_authority: PathBuf,
+    pub client: ClientCertificate,
+    /// For a server with the name `localhost`. It is from the right authority,
+    /// but its time is over.
+    pub expired: ClientCertificate,
+}
+
+#[allow(dead_code, reason = "not every test file needs them")]
+impl TestDatabase {
+    pub fn server(&self) -> &ServerSettings {
+        match &self.settings {
+            DatabaseSettings::Sqlite { .. } => panic!("SQLite has no server"),
+            DatabaseSettings::Postgres(server) | DatabaseSettings::MariaDb(server) => server,
+        }
+    }
+
+    /// The same database with changed settings.
+    pub fn with_server(&self, change: impl FnOnce(&mut ServerSettings)) -> DatabaseSettings {
+        let mut settings = self.settings.clone();
+        match &mut settings {
+            DatabaseSettings::Sqlite { .. } => panic!("SQLite has no server"),
+            DatabaseSettings::Postgres(server) | DatabaseSettings::MariaDb(server) => {
+                change(server);
+            }
+        }
+        settings
+    }
+
+    pub async fn demand(&self, demand: Demand) {
+        let user = &self.server().user;
+        self.run_sql(&match (self.settings.system(), demand) {
+            (System::MariaDb, Demand::Encryption) => format!("ALTER USER {user} REQUIRE SSL"),
+            (System::MariaDb, Demand::ClientCertificate) => {
+                format!("ALTER USER {user} REQUIRE X509")
+            }
+            (_, Demand::Encryption) => format!("GRANT depaper_encryption TO {user}"),
+            (_, Demand::ClientCertificate) => format!("GRANT depaper_certificate TO {user}"),
+        })
+        .await;
+    }
+
+    /// Copies the certificates from the server into the directory of the test.
+    pub async fn certificates(&self) -> Certificates {
+        Certificates {
+            authority: self.certificate("authority.crt").await,
+            other_authority: self.certificate("other-authority.crt").await,
+            client: self.certificate_and_key("client").await,
+            expired: self.certificate_and_key("expired").await,
+        }
+    }
+
+    async fn certificate_and_key(&self, name: &str) -> ClientCertificate {
+        ClientCertificate {
+            certificate: self.certificate(&format!("{name}.crt")).await,
+            key: self.certificate(&format!("{name}.key")).await,
+        }
+    }
+
+    async fn certificate(&self, name: &str) -> PathBuf {
+        let server = self.server();
+        let content: Vec<u8> = if self.settings.system() == System::Postgres {
+            let mut connection = PgConnection::connect(&postgres_url("postgres", server))
+                .await
+                .unwrap();
+            sqlx::query_scalar("SELECT pg_read_binary_file('/certificates/' || $1)")
+                .bind(name)
+                .fetch_one(&mut connection)
+                .await
+                .unwrap()
+        } else {
+            let mut connection = MySqlConnection::connect(&mariadb_url(server))
+                .await
+                .unwrap();
+            sqlx::query_scalar("SELECT LOAD_FILE(CONCAT('/certificates/', ?))")
+                .bind(name)
+                .fetch_one(&mut connection)
+                .await
+                .unwrap()
+        };
+        let path = self.directory.path().join(name);
+        std::fs::write(&path, content).unwrap();
+        path
+    }
+}
+
+fn postgres_url(database: &str, server: &ServerSettings) -> String {
+    format!(
         "postgres://postgres:depaper@{}:{}/{database}",
         server.host, server.port
-    );
-    let mut connection = PgConnection::connect(&url).await.unwrap();
+    )
+}
+
+fn mariadb_url(server: &ServerSettings) -> String {
+    format!("mysql://root:depaper@{}:{}", server.host, server.port)
+}
+
+async fn postgres(database: &str, server: &ServerSettings, statements: &[String]) {
+    let mut connection = PgConnection::connect(&postgres_url(database, server))
+        .await
+        .unwrap();
     for statement in statements {
         sqlx::raw_sql(AssertSqlSafe(statement.as_str()))
             .execute(&mut connection)
@@ -219,8 +332,9 @@ async fn postgres(database: &str, server: &ServerSettings, statements: &[String]
 }
 
 async fn mariadb(server: &ServerSettings, statements: &[String]) {
-    let url = format!("mysql://root:depaper@{}:{}", server.host, server.port);
-    let mut connection = MySqlConnection::connect(&url).await.unwrap();
+    let mut connection = MySqlConnection::connect(&mariadb_url(server))
+        .await
+        .unwrap();
     for statement in statements {
         sqlx::raw_sql(AssertSqlSafe(statement.as_str()))
             .execute(&mut connection)
@@ -263,7 +377,7 @@ pub fn run_ptah(settings: Option<&DatabaseSettings>, arguments: &[&str]) -> std:
 
 fn ptah_url(settings: &DatabaseSettings) -> String {
     match settings {
-        DatabaseSettings::Sqlite { file } => format!("sqlite:file:{}", file.display()),
+        DatabaseSettings::Sqlite { file, .. } => format!("sqlite:file:{}", file.display()),
         DatabaseSettings::Postgres(server) => {
             format!(
                 "postgres://postgres:depaper@{}:{}/{}",

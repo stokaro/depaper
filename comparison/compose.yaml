@@ -1,0 +1,65 @@
+# The reference for the comparison, with an empty database. The suite starts
+# and removes it, see docs/comparison.md. REFERENCE_* variables come from there.
+name: ${REFERENCE_PROJECT:?}
+
+services:
+  reference:
+    image: ghcr.io/paperless-ngx/paperless-ngx:3.6.3
+    depends_on: [broker]
+    ports: ["127.0.0.1:${REFERENCE_PORT:?}:8000"]
+    environment:
+      PAPERLESS_REDIS: redis://broker:6379
+      PAPERLESS_SECRET_KEY: ${REFERENCE_SECRET_KEY:?}
+      PAPERLESS_ADMIN_USER: admin
+      PAPERLESS_ADMIN_PASSWORD: ${REFERENCE_ADMIN_PASSWORD:?}
+      # An offset that never changes and is not zero, so that a time in UTC
+      # does not pass for a local one.
+      PAPERLESS_TIME_ZONE: Asia/Kolkata
+      # The suite signs in several users within a minute.
+      PAPERLESS_TOKEN_THROTTLE_RATE: 100000/day
+      PAPERLESS_TASK_WORKERS: ${REFERENCE_WORKERS:?}
+      PAPERLESS_OCR_LANGUAGE: eng
+      PAPERLESS_PRE_CONSUME_SCRIPT: /comparison/before-import
+      PAPERLESS_POST_CONSUME_SCRIPT: /comparison/after-import
+      COMPARISON_SCRIPTS: /scripts
+      # A job that starts by the clock would change the list of tasks.
+      PAPERLESS_INDEX_TASK_CRON: disable
+      PAPERLESS_EMAIL_TASK_CRON: disable
+      PAPERLESS_TRAIN_TASK_CRON: disable
+      PAPERLESS_SANITY_TASK_CRON: disable
+      PAPERLESS_EMPTY_TRASH_TASK_CRON: disable
+      PAPERLESS_WORKFLOW_SCHEDULED_TASK_CRON: disable
+      PAPERLESS_LLM_INDEX_TASK_CRON: disable
+      PAPERLESS_SHARE_LINK_BUNDLE_CLEANUP_CRON: disable
+      PAPERLESS_SESSION_CLEANUP_TASK_CRON: disable
+    configs:
+      - {source: script, target: /comparison/before-import, mode: 0555}
+      - {source: script, target: /comparison/after-import, mode: 0555}
+    volumes:
+      - data:/usr/src/paperless/data
+      - media:/usr/src/paperless/media
+      - export:/usr/src/paperless/export
+      - scripts:/scripts
+
+  broker:
+    image: redis:8-alpine
+
+  # Shows files of the reference to the suite. It does not have the volume
+  # `data`, because the logs there have lines of the source.
+  files:
+    image: alpine:3.23
+    # The scripts do not run as root.
+    command: [sh, -c, chmod 777 /scripts && exec sleep infinity]
+    init: true
+    volumes: [media:/media:ro, export:/export:ro, scripts:/scripts]
+
+configs:
+  # The text itself and not the path, so that it works with a remote Docker.
+  script:
+    content: ${REFERENCE_SCRIPT:?}
+
+volumes:
+  data:
+  media:
+  export:
+  scripts:

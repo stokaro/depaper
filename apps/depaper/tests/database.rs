@@ -1,0 +1,333 @@
+//! The connection of the program to a database server.
+
+#[allow(dead_code)]
+#[path = "../../../crates/database/tests/common/mod.rs"]
+mod common;
+#[allow(dead_code)]
+mod program;
+
+use std::path::Path;
+use std::process::Command;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
+
+use common::{Demand, TestDatabase, random_password, reveals};
+use depaper_database::{Database, DatabaseSettings, Password, System, installation};
+use program::{Server, failure, get, program};
+use tokio::io::{AsyncReadExt, AsyncWriteExt, copy_bidirectional};
+use tokio::net::{TcpListener, TcpStream};
+use tokio::task::{JoinHandle, JoinSet};
+
+const OPTIONS: &str = "PAPERLESS_DB_OPTIONS";
+
+/// Runs a test on both servers.
+macro_rules! on_every_server {
+    ($(async fn $name:ident($database:ident: TestDatabase) $body:block)*) => {$(
+        mod $name {
+            use super::*;
+
+            async fn test($database: TestDatabase) $body
+
+            #[tokio::test(flavor = "multi_thread")]
+            #[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
+            async fn postgres() {
+                test(TestDatabase::create(System::Postgres).await).await;
+            }
+
+            #[tokio::test(flavor = "multi_thread")]
+            #[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+            async fn mariadb() {
+                test(TestDatabase::create(System::MariaDb).await).await;
+            }
+        }
+    )*};
+}
+
+/// Stands between the program and the database server. It counts connections
+/// and can end them all, as a restart of the server does.
+struct Relay {
+    port: u16,
+    target: Target,
+    counts: Arc<Counts>,
+    task: JoinHandle<()>,
+}
+
+/// The database server, and what the relay changes.
+#[derive(Clone)]
+struct Target {
+    address: String,
+    /// The program sees a server without encryption.
+    hides_encryption_of: Option<System>,
+}
+
+#[derive(Default)]
+struct Counts {
+    open: AtomicUsize,
+    most: AtomicUsize,
+}
+
+impl Relay {
+    async fn start(test: &TestDatabase) -> Self {
+        Self::start_with(test, None).await
+    }
+
+    async fn start_with(test: &TestDatabase, hides_encryption_of: Option<System>) -> Self {
+        let server = test.server();
+        let target = Target {
+            address: format!("{}:{}", server.host, server.port),
+            hides_encryption_of,
+        };
+        let counts = Arc::default();
+        let (port, task) = Self::listen(0, &target, &counts).await;
+        Self {
+            port,
+            target,
+            counts,
+            task,
+        }
+    }
+
+    async fn listen(port: u16, target: &Target, counts: &Arc<Counts>) -> (u16, JoinHandle<()>) {
+        let listener = TcpListener::bind(("127.0.0.1", port)).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (target, counts) = (target.clone(), Arc::clone(counts));
+        let task = tokio::spawn(async move {
+            // The end of this set ends all connections.
+            let mut connections = JoinSet::new();
+            loop {
+                let (client, _) = listener.accept().await.unwrap();
+                connections.spawn(relay(client, target.clone(), Counted::new(&counts)));
+            }
+        });
+        (port, task)
+    }
+
+    async fn restart(&mut self) {
+        self.task.abort();
+        let _ = (&mut self.task).await;
+        let (_, task) = Self::listen(self.port, &self.target, &self.counts).await;
+        self.task = task;
+    }
+
+    /// Counts from now on, without the connections of the start. One of them
+    /// holds the lock for the preparation. It is closed when the server
+    /// listens, but the other side needs a moment to notice that.
+    async fn count_from_now(&self) {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let open = self.counts.open.load(Ordering::SeqCst);
+        self.counts.most.store(open, Ordering::SeqCst);
+    }
+
+    /// The settings of the test, with the relay as the server.
+    fn settings(&self, test: &TestDatabase) -> DatabaseSettings {
+        test.with_server(|server| {
+            server.host = "127.0.0.1".into();
+            server.port = self.port;
+        })
+    }
+}
+
+async fn relay(mut client: TcpStream, target: Target, _counted: Counted) {
+    // With a slow server, a pool wants more connections.
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let mut server = TcpStream::connect(target.address).await.unwrap();
+    let hidden = match target.hides_encryption_of {
+        Some(System::Postgres) => refuse_encryption(&mut client).await,
+        Some(_) => remove_encryption_from_greeting(&mut client, &mut server).await,
+        None => Ok(()),
+    };
+    if hidden.is_err() {
+        return;
+    }
+    // An abrupt end is as good as a clean one.
+    let _ = copy_bidirectional(&mut client, &mut server).await;
+}
+
+/// A client of PostgreSQL asks for encryption first.
+async fn refuse_encryption(client: &mut TcpStream) -> std::io::Result<()> {
+    const WISH: [u8; 8] = [0, 0, 0, 8, 4, 210, 22, 47];
+    let mut start = [0; 8];
+    if client.peek(&mut start).await? == start.len() && start == WISH {
+        client.read_exact(&mut start).await?;
+        client.write_all(b"N").await?;
+    }
+    Ok(())
+}
+
+/// The first packet of MariaDB says what the server can do.
+async fn remove_encryption_from_greeting(
+    client: &mut TcpStream,
+    server: &mut TcpStream,
+) -> std::io::Result<()> {
+    let mut header = [0; 4];
+    server.read_exact(&mut header).await?;
+    let mut greeting = vec![0; usize::from(header[0])];
+    server.read_exact(&mut greeting).await?;
+    // The text of the version, the number of the connection and a part of a
+    // random value are before the abilities.
+    let version_end = greeting.iter().position(|byte| *byte == 0).unwrap();
+    greeting[version_end + 4 + 8 + 1 + 2] &= !0x08;
+    client.write_all(&header).await?;
+    client.write_all(&greeting).await
+}
+
+struct Counted(Arc<Counts>);
+
+impl Counted {
+    fn new(counts: &Arc<Counts>) -> Self {
+        let open = counts.open.fetch_add(1, Ordering::SeqCst) + 1;
+        counts.most.fetch_max(open, Ordering::SeqCst);
+        Self(Arc::clone(counts))
+    }
+}
+
+impl Drop for Counted {
+    fn drop(&mut self) {
+        self.0.open.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+fn assert_healthy(address: &str) {
+    let answer = get(address, "/healthz");
+    assert!(answer.starts_with("HTTP/1.1 200 "), "{answer}");
+}
+
+/// The most connections at one moment while 20 requests come at once.
+async fn connections_for_20_requests(test: &TestDatabase, max: Option<usize>) -> usize {
+    let relay = Relay::start(test).await;
+    let mut serve = program("serve", &relay.settings(test));
+    if let Some(max) = max {
+        serve.env(OPTIONS, format!("pool.max_size={max}"));
+    }
+    let server = Server::run(&mut serve);
+    let address = server.wait_for("listening on ");
+    relay.count_from_now().await;
+    std::thread::scope(|scope| {
+        for _ in 0..20 {
+            scope.spawn(|| assert_healthy(&address));
+        }
+    });
+    relay.counts.most.load(Ordering::SeqCst)
+}
+
+on_every_server! {
+    async fn the_pool_has_the_size_of_the_settings(test: TestDatabase) {
+        for max in [1, 2] {
+            let most = connections_for_20_requests(&test, Some(max)).await;
+            assert!(most <= max, "{most} connections, but the settings allow {max}");
+        }
+        // The requests take more connections when they can have them.
+        assert!(connections_for_20_requests(&test, None).await > 2);
+    }
+
+    async fn a_request_after_a_restart_of_the_database_succeeds(test: TestDatabase) {
+        let mut relay = Relay::start(&test).await;
+        let server = Server::start("serve", &relay.settings(&test));
+        let address = server.wait_for("listening on ");
+        assert_healthy(&address);
+        relay.restart().await;
+        assert_healthy(&address);
+    }
+
+    async fn a_wrong_password_is_reported_without_the_password(test: TestDatabase) {
+        let password = random_password();
+        let settings = test.with_server(|server| server.password = Password::new(&password));
+        let log = failure(program("serve", &settings).env("PAPERLESS_DEBUG", "true"));
+        assert!(log.contains("the database server refused the sign-in to the "), "{log}");
+        assert!(!reveals(&log, &password), "{log}");
+    }
+
+    async fn the_options_can_demand_a_server_with_a_known_certificate(test: TestDatabase) {
+        test.demand(Demand::Encryption).await;
+        let files = test.certificates().await;
+        let settings = test.with_server(|server| server.host = "localhost".into());
+        let options = |authority: &Path| {
+            let authority = authority.display();
+            match test.settings.system() {
+                System::MariaDb => format!("ssl_mode=VERIFY_IDENTITY,ssl.ca={authority}"),
+                _ => format!("sslmode=verify-full,sslrootcert={authority}"),
+            }
+        };
+        let mut serve = program("serve", &settings);
+        let server = Server::run(serve.env(OPTIONS, options(&files.authority)));
+        assert_healthy(&server.wait_for("listening on "));
+        let log = failure(serve.env(OPTIONS, options(&files.other_authority)));
+        assert!(log.contains("invalid peer certificate"), "{log}");
+    }
+
+    async fn a_connection_without_encryption_is_in_the_log(test: TestDatabase) {
+        let system = test.settings.system();
+        let warnings = |migrate: &mut Command| {
+            let mut migrate = Server::run(migrate);
+            let status = migrate.wait_for_end();
+            let log = migrate.rest_of_log();
+            assert!(status.success(), "{log}");
+            log.matches(" is not encrypted: ").count()
+        };
+        assert_eq!(warnings(&mut program("migrate", &test.settings)), 0);
+
+        // The lock, the pool and Ptah connect, but one warning is enough.
+        let relay = Relay::start_with(&test, Some(system)).await;
+        let mut migrate = program("migrate", &relay.settings(&test));
+        assert_eq!(warnings(&mut migrate), 1);
+
+        let (off, demand) = match system {
+            System::MariaDb => ("ssl_mode=DISABLED", "ssl_mode=REQUIRED"),
+            _ => ("sslmode=disable", "sslmode=require"),
+        };
+        assert_eq!(warnings(migrate.env(OPTIONS, off)), 0);
+        let log = failure(migrate.env(OPTIONS, demand));
+        assert!(log.contains("does not support TLS"), "{log}");
+    }
+
+    async fn an_option_wins_over_an_older_variable(test: TestDatabase) {
+        test.demand(Demand::Encryption).await;
+        let (off, option) = match test.settings.system() {
+            System::MariaDb => ("DISABLED", "ssl_mode=REQUIRED"),
+            _ => ("disable", "sslmode=require"),
+        };
+        let mut serve = program("serve", &test.settings);
+        let log = failure(serve.env("PAPERLESS_DBSSLMODE", off));
+        assert!(log.contains("refused the sign-in"), "{log}");
+        // The user can only sign in with encryption.
+        let server = Server::run(serve.env(OPTIONS, option));
+        server.wait_for("WARN depaper: PAPERLESS_DBSSLMODE has no effect");
+        assert_healthy(&server.wait_for("listening on "));
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
+async fn a_host_and_a_password_are_enough_for_postgresql() {
+    let test = TestDatabase::create(System::Postgres).await;
+    let mut serve = program("serve", &test.settings);
+    let server = Server::run(serve.env_remove("PAPERLESS_DBENGINE"));
+    assert_healthy(&server.wait_for("listening on "));
+    let database = Database::connect(&test.settings).await.unwrap();
+    assert!(installation(&database).await.unwrap().is_some());
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
+async fn the_older_variables_can_demand_a_known_server_and_show_a_certificate() {
+    let test = TestDatabase::create(System::Postgres).await;
+    test.demand(Demand::ClientCertificate).await;
+    let files = test.certificates().await;
+    let settings = test.with_server(|server| server.host = "localhost".into());
+    let mut serve = program("serve", &settings);
+    serve
+        .env("PAPERLESS_DBSSLMODE", "verify-full")
+        .env("PAPERLESS_DBSSLROOTCERT", &files.authority)
+        .env("PAPERLESS_DBSSLCERT", &files.client.certificate)
+        .env("PAPERLESS_DBSSLKEY", &files.client.key);
+    let server = Server::run(&mut serve);
+    let (log, address) = server.read_until("listening on ");
+    assert_healthy(&address);
+    for name in ["MODE", "ROOTCERT", "CERT", "KEY"] {
+        let warning = format!(" WARN depaper: PAPERLESS_DBSSL{name} is deprecated");
+        assert_eq!(log.matches(&warning).count(), 1, "{log}");
+    }
+    let log = failure(serve.env("PAPERLESS_DBSSLROOTCERT", &files.other_authority));
+    assert!(log.contains("invalid peer certificate"), "{log}");
+}

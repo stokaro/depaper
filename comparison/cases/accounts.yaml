@@ -1,0 +1,118 @@
+# Users, groups and the own profile (#78, #79, #26).
+
+- case: lists
+  as: [admin, viewer, stranger]
+  each: [GET /api/users/, GET /api/groups/]
+- case: filter of users
+  version: 10
+  only: [count, "results[].username"]
+  each:
+    - GET /api/users/
+    - GET /api/users/?username__icontains=in
+    - GET /api/users/?username__istartswith=in
+    - GET /api/users/?username__iendswith=in
+    - GET /api/users/?username__iexact=in
+    - GET /api/users/?username__icontains=IT
+    - GET /api/users/?username__istartswith=v
+    - GET /api/users/?username__iendswith=er
+    - GET /api/users/?username__iexact=ADMIN
+    - GET /api/users/?ordering=-username
+- case: filter of groups
+  version: 10
+  only: [count, "results[].name"]
+  each:
+    - GET /api/groups/
+    - GET /api/groups/?name__icontains=g
+    - GET /api/groups/?name__istartswith=g
+    - GET /api/groups/?name__iendswith=g
+    - GET /api/groups/?name__iexact=g
+    - GET /api/groups/?name__icontains=ACC
+    - GET /api/groups/?name__iendswith=n
+    - GET /api/groups/?name__iexact=garden
+    - GET /api/groups/?ordering=-name
+- case: one user and one group
+  as: [admin, viewer, stranger]
+  version: 10
+  each: ["GET /api/users/{user.editor}/", "GET /api/groups/{group.accounting}/", GET /api/users/4711/]
+- case: create, change and delete a user
+  version: 10
+  steps:
+    - request: POST /api/users/
+      json: {username: new-user, password: "{password.new}", groups: ["{group.garden}"], user_permissions: [view_tag, add_tag]}
+      name: user.new
+    - {request: POST /api/token/, as: nobody, json: {username: new-user, password: "{password.new}"}, name: {token.new: token}}
+    - {request: POST /api/profile/generate_auth_token/, as: new, name: {token.newer: $}}
+    - {request: GET /api/tags/, as: new}
+    - {request: GET /api/tags/, as: newer, only: [count]}
+    - {request: GET /api/documents/, as: newer}
+    - {request: "PATCH /api/users/{user.new}/", json: {first_name: New, user_permissions: [view_document]}}
+    - {request: GET /api/tags/, as: newer}
+    - {request: "PATCH /api/users/{user.new}/", json: {is_active: false}, only: [is_active]}
+    - {request: GET /api/documents/, as: newer}
+    - {request: "PUT /api/users/{user.new}/", json: {username: new-user}}
+    - {request: "PATCH /api/users/{user.new}/", as: editor, json: {first_name: No}}
+    - DELETE /api/users/{user.new}/
+    - GET /api/users/{user.new}/
+- case: user values that are refused
+  version: 10
+  each:
+    - {request: POST /api/users/, json: {}}
+    - {request: POST /api/users/, json: {username: viewer}}
+    - {request: POST /api/users/, json: {username: a b}}
+    - {request: POST /api/users/, json: {username: x, email: no address}}
+    - {request: POST /api/users/, json: {username: x, user_permissions: [fly]}}
+    - {request: POST /api/users/, json: {username: x, groups: [4711]}}
+- case: create, change and delete a group
+  version: 10
+  steps:
+    - {request: POST /api/groups/, json: {name: new group, permissions: [view_tag, add_token]}, name: group.new}
+    - {request: "PATCH /api/groups/{group.new}/", json: {name: renamed}}
+    - {request: "PUT /api/groups/{group.new}/", json: {name: replaced, permissions: []}}
+    - {request: "PATCH /api/groups/{group.new}/", json: {permissions: [fly]}}
+    - {request: POST /api/groups/, json: {name: garden, permissions: []}}
+    - {request: POST /api/groups/, json: {name: no list}}
+    - DELETE /api/groups/{group.new}/
+    - GET /api/groups/{group.new}/
+- case: second factor of another user
+  version: 10
+  as: [admin, viewer]
+  steps: ["POST /api/users/{user.editor}/deactivate_totp/"]
+- case: profile
+  as: [admin, viewer, stranger]
+  version: 10
+  each: [GET /api/profile/, GET /api/profile/social_account_providers/]
+- case: start with a second factor
+  version: 10
+  steps: [GET /api/profile/totp/]
+- case: change the profile
+  version: 10
+  as: stranger
+  steps:
+    - {request: PATCH /api/profile/, json: {first_name: Inès, email: other@example.org}}
+    - {request: PATCH /api/profile/, json: {email: no address}}
+    - {request: PATCH /api/profile/, json: {first_name: Ines, email: stranger@example.org}}
+    - {request: POST /api/profile/disconnect_social_account/, json: {id: 4711}}
+    - GET /api/ui_settings/
+    - {request: POST /api/profile/totp/, json: {secret: ABCDEFGHABCDEFGH, code: "000000"}}
+    - DELETE /api/profile/totp/
+# Clients read the text of an answer to know that they have to ask for a code
+# (#24). It is the only way to tell this answer from a wrong password.
+- case: second factor
+  version: 10
+  as: nobody
+  steps:
+    - {request: POST /api/users/, as: admin, json: {username: two-factors, password: "{password.two-factors}"}, name: user.two-factors, only: [username, is_mfa_enabled]}
+    - {request: POST /api/token/, json: {username: two-factors, password: "{password.two-factors}"}, name: {token.two-factors: token}}
+    - {request: GET /api/profile/totp/, as: two-factors, name: {secret.two-factors: secret}}
+    - {request: POST /api/profile/totp/, as: two-factors, json: {secret: "{secret.two-factors}", code: "{code.two-factors}"}}
+    - {request: "GET /api/users/{user.two-factors}/", as: admin, only: [is_mfa_enabled]}
+    - {request: POST /api/token/, json: {username: two-factors, password: "{password.two-factors}"}, exact_text: true}
+    - {request: POST /api/token/, json: {username: two-factors, password: "{password.two-factors}", code: wrong}, exact_text: true}
+    - {request: POST /api/token/, json: {username: two-factors, password: wrong, code: wrong}}
+    - {request: POST /api/token/, json: {username: two-factors, password: "{password.two-factors}", code: "{code.two-factors}"}}
+    - {request: POST /api/token/, json: {username: two-factors, password: "{password.two-factors}", code: "{used_code.two-factors}"}, exact_text: true}
+    - {request: GET /api/tags/, headers: {Authorization: "Basic {basic.two-factors}"}, only: [count]}
+    - {request: GET /api/tags/, as: two-factors, only: [count]}
+    - {request: "POST /api/users/{user.two-factors}/deactivate_totp/", as: admin}
+    - {request: POST /api/token/, json: {username: two-factors, password: "{password.two-factors}"}}
+    - {request: "DELETE /api/users/{user.two-factors}/", as: admin}

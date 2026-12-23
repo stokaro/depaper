@@ -1,0 +1,541 @@
+# The synthetic data. Each entry is a case too: its answers are recorded and
+# compared. `docs/comparison.md` explains the format.
+#
+# A change of this file, or of a file that it uploads, makes all recordings
+# invalid. Create an object in the steps of your case if you can.
+
+- case: token of admin
+  as: nobody
+  version: 10
+  steps:
+    - request: POST /api/token/
+      json: {username: admin, password: "{password.admin}"}
+      name: {token.admin: token}
+- case: numbers of the first users
+  version: 10
+  steps:
+    - request: GET /api/users/?page_size=100
+      only: ["results[username=admin].username"]
+      name: {user.admin: "results[username=admin].id"}
+
+# Users. The editor may change documents and their metadata, the viewer may
+# only look, and the stranger has no permission. The inactive user cannot sign
+# in.
+- case: group accounting
+  version: 10
+  steps:
+    - request: POST /api/groups/
+      json: {"name": "accounting", "permissions": ["view_document", "view_tag", "view_correspondent", "view_documenttype", "view_storagepath", "view_customfield", "view_savedview", "view_note", "view_sharelink", "view_sharelinkbundle", "view_uisettings", "change_uisettings", "add_uisettings", "view_paperlesstask", "view_user", "view_group", "view_logentry"]}
+      name: group.accounting
+- case: group garden
+  version: 10
+  steps:
+    - request: POST /api/groups/
+      json: {"name": "garden", "permissions": []}
+      name: group.garden
+- case: user editor
+  version: 10
+  steps:
+    - request: POST /api/users/
+      json: {"username": "editor", "password": "{password.editor}", "email": "editor@example.org", "first_name": "Ada", "last_name": "Brennan", "is_active": true, "groups": ["{group.accounting}"], "user_permissions": ["add_document", "change_document", "delete_document", "add_tag", "change_tag", "delete_tag", "add_correspondent", "change_correspondent", "delete_correspondent", "add_documenttype", "change_documenttype", "delete_documenttype", "add_storagepath", "change_storagepath", "delete_storagepath", "add_customfield", "change_customfield", "delete_customfield", "add_savedview", "change_savedview", "delete_savedview", "add_note", "change_note", "delete_note", "add_sharelink", "change_sharelink", "delete_sharelink", "add_sharelinkbundle", "change_sharelinkbundle", "delete_sharelinkbundle", "change_paperlesstask"]}
+      name: user.editor
+- case: user viewer
+  version: 10
+  steps:
+    - request: POST /api/users/
+      json: {"username": "viewer", "password": "{password.viewer}", "email": "viewer@example.org", "first_name": "Tom", "last_name": "Marlow", "is_active": true, "groups": ["{group.accounting}"], "user_permissions": []}
+      name: user.viewer
+- case: user stranger
+  version: 10
+  steps:
+    - request: POST /api/users/
+      json: {"username": "stranger", "password": "{password.stranger}", "email": "stranger@example.org", "first_name": "Ines", "last_name": "Falk", "is_active": true, "groups": ["{group.garden}"], "user_permissions": []}
+      name: user.stranger
+- case: user inactive
+  version: 10
+  steps:
+    - request: POST /api/users/
+      json: {"username": "inactive", "password": "{password.inactive}", "email": "inactive@example.org", "first_name": "Old", "last_name": "Account", "is_active": false, "groups": ["{group.accounting}"], "user_permissions": []}
+      name: user.inactive
+- case: token of editor
+  as: nobody
+  version: 10
+  steps:
+    - request: POST /api/token/
+      json: {username: editor, password: "{password.editor}"}
+      name: {token.editor: token}
+- case: token of viewer
+  as: nobody
+  version: 10
+  steps:
+    - request: POST /api/token/
+      json: {username: viewer, password: "{password.viewer}"}
+      name: {token.viewer: token}
+- case: token of stranger
+  as: nobody
+  version: 10
+  steps:
+    - request: POST /api/token/
+      json: {username: stranger, password: "{password.stranger}"}
+      name: {token.stranger: token}
+
+# Metadata. Names that differ in case and in accents show the sort order.
+- case: tag invoice
+  version: 10
+  steps:
+    - request: POST /api/tags/
+      json: {"name": "Invoice", "color": "#a6cee3", "matching_algorithm": 1, "match": "invoice"}
+      name: tag.invoice
+- case: tag paid
+  version: 10
+  steps:
+    - request: POST /api/tags/
+      json: {"name": "paid", "color": "#33a02c"}
+      name: tag.paid
+- case: tag inbox
+  version: 10
+  steps:
+    - request: POST /api/tags/
+      json: {"name": "Inbox", "is_inbox_tag": true}
+      name: tag.inbox
+- case: tag travel
+  version: 10
+  steps:
+    - request: POST /api/tags/
+      json: {"name": "Travel", "color": "#ffffff"}
+      name: tag.travel
+- case: tag hotel
+  version: 10
+  steps:
+    - request: POST /api/tags/
+      json: {"name": "Hotel", "parent": "{tag.travel}"}
+      name: tag.hotel
+- case: tag uebersee
+  version: 10
+  steps:
+    - request: POST /api/tags/
+      json: {"name": "Übersee"}
+      name: tag.uebersee
+- case: tag private
+  version: 10
+  steps:
+    - request: POST /api/tags/
+      json: {"name": "private of the editor", "owner": "{user.editor}"}
+      name: tag.private
+- case: tag shared
+  version: 10
+  steps:
+    - request: POST /api/tags/
+      json: {"name": "shared by the editor", "owner": "{user.editor}", "set_permissions": {"view": {"users": ["{user.viewer}"], "groups": []}, "change": {"users": [], "groups": ["{group.accounting}"]}}}
+      name: tag.shared
+- case: correspondent energy
+  version: 10
+  steps:
+    - request: POST /api/correspondents/
+      json: {"name": "Hollow Pine Energy", "matching_algorithm": 3, "match": "Hollow Pine Energy"}
+      name: correspondent.energy
+- case: correspondent finch
+  version: 10
+  steps:
+    - request: POST /api/correspondents/
+      json: {"name": "Marlow & Finch"}
+      name: correspondent.finch
+- case: correspondent uebersee
+  version: 10
+  steps:
+    - request: POST /api/correspondents/
+      json: {"name": "Stadtwerke Übersee"}
+      name: correspondent.uebersee
+- case: correspondent employer
+  version: 10
+  steps:
+    - request: POST /api/correspondents/
+      json: {"name": "Employer", "owner": "{user.admin}"}
+      name: correspondent.employer
+- case: correspondent garden
+  version: 10
+  steps:
+    - request: POST /api/correspondents/
+      json: {"name": "garden club", "owner": "{user.editor}", "set_permissions": {"view": {"users": [], "groups": ["{group.garden}"]}, "change": {"users": [], "groups": []}}}
+      name: correspondent.garden
+- case: document type invoice
+  version: 10
+  steps:
+    - request: POST /api/document_types/
+      json: {"name": "Invoice", "matching_algorithm": 2, "match": "invoice total"}
+      name: document_type.invoice
+- case: document type contract
+  version: 10
+  steps:
+    - request: POST /api/document_types/
+      json: {"name": "Contract"}
+      name: document_type.contract
+- case: document type payslip
+  version: 10
+  steps:
+    - request: POST /api/document_types/
+      json: {"name": "payslip", "owner": "{user.admin}"}
+      name: document_type.payslip
+- case: storage path archive
+  version: 10
+  steps:
+    - request: POST /api/storage_paths/
+      json: {"name": "Archive by year", "path": "archive/{{ created_year }}/{{ title }}"}
+      name: storage_path.archive
+- case: storage path private
+  version: 10
+  steps:
+    - request: POST /api/storage_paths/
+      json: {"name": "Private", "path": "private/{{ title }} by {{ correspondent }}", "owner": "{user.admin}"}
+      name: storage_path.private
+- case: custom field reference
+  version: 10
+  steps:
+    - request: POST /api/custom_fields/
+      json: {"name": "Reference", "data_type": "string"}
+      name: custom_field.reference
+- case: custom field website
+  version: 10
+  steps:
+    - request: POST /api/custom_fields/
+      json: {"name": "Website", "data_type": "url"}
+      name: custom_field.website
+- case: custom field due
+  version: 10
+  steps:
+    - request: POST /api/custom_fields/
+      json: {"name": "Due date", "data_type": "date"}
+      name: custom_field.due
+- case: custom field checked
+  version: 10
+  steps:
+    - request: POST /api/custom_fields/
+      json: {"name": "Checked", "data_type": "boolean"}
+      name: custom_field.checked
+- case: custom field pages
+  version: 10
+  steps:
+    - request: POST /api/custom_fields/
+      json: {"name": "Pages", "data_type": "integer"}
+      name: custom_field.pages
+- case: custom field hours
+  version: 10
+  steps:
+    - request: POST /api/custom_fields/
+      json: {"name": "Hours", "data_type": "float"}
+      name: custom_field.hours
+- case: custom field amount
+  version: 10
+  steps:
+    - request: POST /api/custom_fields/
+      json: {"name": "Amount", "data_type": "monetary", "extra_data": {"default_currency": "EUR"}}
+      name: custom_field.amount
+- case: custom field related
+  version: 10
+  steps:
+    - request: POST /api/custom_fields/
+      json: {"name": "Related documents", "data_type": "documentlink"}
+      name: custom_field.related
+- case: custom field state
+  version: 10
+  steps:
+    - request: POST /api/custom_fields/
+      json: {"name": "State", "data_type": "select", "extra_data": {"select_options": [{"label": "open"}, {"label": "done"}]}}
+      name: {custom_field.state: id, option.open: "extra_data.select_options[0].id", option.done: "extra_data.select_options[1].id"}
+- case: custom field remark
+  version: 10
+  steps:
+    - request: POST /api/custom_fields/
+      json: {"name": "Remark", "data_type": "longtext"}
+      name: custom_field.remark
+
+# Documents. Each one is imported before the next one, so that both servers
+# number them in the same order.
+- case: document invoice-march
+  version: 10
+  steps:
+    - request: POST /api/documents/post_document/
+      multipart: {"document": "@invoice-march", "title": "Electricity March 2019", "created": "2019-03-17", "tags": ["{tag.invoice}", "{tag.paid}"], "correspondent": "{correspondent.energy}", "document_type": "{document_type.invoice}", "archive_serial_number": "101", "custom_fields": "{\"{custom_field.reference}\": \"2019-0317\", \"{custom_field.amount}\": \"EUR98.40\", \"{custom_field.due}\": \"2019-04-16\", \"{custom_field.checked}\": true}"}
+      name: {task.invoice-march: $}
+    - request: GET /api/tasks/?task_id={task.invoice-march}
+      until: {"results[0].status": [success, failure]}
+      name: {document.invoice-march: "results[0].related_document_ids[0]"}
+    - request: PATCH /api/documents/{document.invoice-march}/
+      json: {"owner": null}
+- case: document invoice-april
+  version: 10
+  steps:
+    - request: POST /api/documents/post_document/
+      multipart: {"document": "@invoice-april", "title": "Electricity April 2019", "created": "2019-04-18", "tags": ["{tag.invoice}"], "correspondent": "{correspondent.energy}", "document_type": "{document_type.invoice}", "archive_serial_number": "102", "custom_fields": "{\"{custom_field.reference}\": \"2019-0418\", \"{custom_field.amount}\": \"EUR92.65\", \"{custom_field.checked}\": false}"}
+      name: {task.invoice-april: $}
+    - request: GET /api/tasks/?task_id={task.invoice-april}
+      until: {"results[0].status": [success, failure]}
+      name: {document.invoice-april: "results[0].related_document_ids[0]"}
+    - request: PATCH /api/documents/{document.invoice-april}/
+      json: {"owner": null}
+- case: document contract
+  version: 10
+  steps:
+    - request: POST /api/documents/post_document/
+      multipart: {"document": "@contract", "title": "Rental contract", "created": "2018-06-01", "tags": ["{tag.paid}"], "correspondent": "{correspondent.finch}", "document_type": "{document_type.contract}", "storage_path": "{storage_path.archive}", "custom_fields": "{\"{custom_field.pages}\": 2, \"{custom_field.website}\": \"https://example.org/contract\", \"{custom_field.state}\": \"{option.open}\"}"}
+      name: {task.contract: $}
+    - request: GET /api/tasks/?task_id={task.contract}
+      until: {"results[0].status": [success, failure]}
+      name: {document.contract: "results[0].related_document_ids[0]"}
+    - request: PATCH /api/documents/{document.contract}/
+      json: {"owner": "{user.editor}", "set_permissions": {"view": {"users": ["{user.viewer}"], "groups": []}, "change": {"users": [], "groups": []}}}
+- case: document letter
+  version: 10
+  steps:
+    - request: POST /api/documents/post_document/
+      multipart: {"document": "@letter", "title": "Zählerstand", "created": "2020-05-05", "tags": ["{tag.uebersee}", "{tag.inbox}"], "correspondent": "{correspondent.uebersee}"}
+      name: {task.letter: $}
+    - request: GET /api/tasks/?task_id={task.letter}
+      until: {"results[0].status": [success, failure]}
+      name: {document.letter: "results[0].related_document_ids[0]"}
+    - request: PATCH /api/documents/{document.letter}/
+      json: {"owner": "{user.editor}", "set_permissions": {"view": {"users": [], "groups": ["{group.garden}"]}, "change": {"users": [], "groups": ["{group.accounting}"]}}}
+- case: document payslip
+  version: 10
+  steps:
+    - request: POST /api/documents/post_document/
+      multipart: {"document": "@payslip", "title": "Payslip January 2021", "created": "2021-01-31", "correspondent": "{correspondent.employer}", "document_type": "{document_type.payslip}", "storage_path": "{storage_path.private}", "custom_fields": "{\"{custom_field.amount}\": \"EUR2310.00\", \"{custom_field.hours}\": 160.5}"}
+      name: {task.payslip: $}
+    - request: GET /api/tasks/?task_id={task.payslip}
+      until: {"results[0].status": [success, failure]}
+      name: {document.payslip: "results[0].related_document_ids[0]"}
+    - request: PATCH /api/documents/{document.payslip}/
+      json: {"owner": "{user.admin}"}
+- case: document manual
+  version: 10
+  steps:
+    - request: POST /api/documents/post_document/
+      multipart: {"document": "@manual", "title": "washing machine", "created": "2016-11-02"}
+      name: {task.manual: $}
+    - request: GET /api/tasks/?task_id={task.manual}
+      until: {"results[0].status": [success, failure]}
+      name: {document.manual: "results[0].related_document_ids[0]"}
+    - request: PATCH /api/documents/{document.manual}/
+      json: {"owner": null}
+- case: document report
+  version: 10
+  steps:
+    - request: POST /api/documents/post_document/
+      multipart: {"document": "@report", "title": "Annual report 2017", "created": "2018-01-20", "tags": ["{tag.shared}"], "correspondent": "{correspondent.garden}", "custom_fields": "{\"{custom_field.related}\": [\"{document.contract}\", \"{document.manual}\"], \"{custom_field.remark}\": \"Two lines\\nof text\"}"}
+      name: {task.report: $}
+    - request: GET /api/tasks/?task_id={task.report}
+      until: {"results[0].status": [success, failure]}
+      name: {document.report: "results[0].related_document_ids[0]"}
+    - request: PATCH /api/documents/{document.report}/
+      json: {"owner": "{user.viewer}"}
+- case: document recipe
+  version: 10
+  steps:
+    - request: POST /api/documents/post_document/
+      multipart: {"document": "@recipe", "title": "Apple cake", "created": "2015-10-03", "tags": ["{tag.private}"]}
+      name: {task.recipe: $}
+    - request: GET /api/tasks/?task_id={task.recipe}
+      until: {"results[0].status": [success, failure]}
+      name: {document.recipe: "results[0].related_document_ids[0]"}
+    - request: PATCH /api/documents/{document.recipe}/
+      json: {"owner": "{user.editor}"}
+- case: document tax
+  version: 10
+  steps:
+    - request: POST /api/documents/post_document/
+      multipart: {"document": "@tax", "title": "Tax notice 2019", "created": "2020-09-30", "tags": ["{tag.paid}", "{tag.inbox}"], "archive_serial_number": "7", "custom_fields": "{\"{custom_field.reference}\": \"47/113/0815\", \"{custom_field.state}\": \"{option.done}\"}"}
+      name: {task.tax: $}
+    - request: GET /api/tasks/?task_id={task.tax}
+      until: {"results[0].status": [success, failure]}
+      name: {document.tax: "results[0].related_document_ids[0]"}
+    - request: PATCH /api/documents/{document.tax}/
+      json: {"owner": null}
+- case: document ticket
+  version: 10
+  steps:
+    - request: POST /api/documents/post_document/
+      multipart: {"document": "@ticket", "title": "Train to Lake Harrow", "created": "2022-08-14", "tags": ["{tag.travel}", "{tag.hotel}"]}
+      name: {task.ticket: $}
+    - request: GET /api/tasks/?task_id={task.ticket}
+      until: {"results[0].status": [success, failure]}
+      name: {document.ticket: "results[0].related_document_ids[0]"}
+    - request: PATCH /api/documents/{document.ticket}/
+      json: {"owner": "{user.stranger}"}
+# A second document with the same content. It is the only one without a tag.
+- case: document copy
+  version: 10
+  steps:
+    - request: POST /api/documents/post_document/
+      as: editor
+      multipart: {"document": "@recipe", "title": "Cake for the party", "created": "2017-07-07"}
+      name: {task.copy: $}
+    - request: GET /api/tasks/?task_id={task.copy}
+      until: {"results[0].status": [success, failure]}
+      name: {document.copy: "results[0].related_document_ids[0]"}
+    - request: PATCH /api/documents/{document.copy}/
+      json: {"owner": null, "tags": []}
+- case: document old-offer
+  version: 10
+  steps:
+    - request: POST /api/documents/post_document/
+      multipart: {"document": "@old-offer", "title": "Old offer", "created": "2014-01-01"}
+      name: {task.old-offer: $}
+    - request: GET /api/tasks/?task_id={task.old-offer}
+      until: {"results[0].status": [success, failure]}
+      name: {document.old-offer: "results[0].related_document_ids[0]"}
+- case: old offer in the trash
+  version: 10
+  steps:
+    - DELETE /api/documents/{document.old-offer}/
+
+# Tasks that are not a good import: one that fails, one of another kind, and one
+# that somebody has seen.
+- case: import that fails
+  version: 10
+  steps:
+    - request: POST /api/documents/post_document/
+      multipart: {"document": "@damaged"}
+      name: {task.damaged: $}
+    - request: GET /api/tasks/?task_id={task.damaged}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+- case: check of the archive
+  version: 10
+  steps:
+    - request: POST /api/tasks/run/
+      json: {"task_type": "sanity_check"}
+      name: {task.check: task_id}
+    - request: GET /api/tasks/?task_id={task.check}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+- case: task that somebody has seen
+  version: 10
+  steps:
+    - request: GET /api/tasks/?task_id={task.invoice-march}
+      only: ["results[].acknowledged"]
+      name: {task_number.invoice-march: "results[0].id"}
+    - request: POST /api/tasks/acknowledge/
+      json: {"tasks": ["{task_number.invoice-march}"]}
+
+# Objects that belong to documents.
+- case: note of admin
+  version: 10
+  steps:
+    - request: POST /api/documents/{document.invoice-march}/notes/
+      json: {"note": "Paid by bank transfer"}
+      name: {note.admin: "[0].id"}
+- case: note of editor
+  version: 10
+  as: editor
+  steps:
+    - request: POST /api/documents/{document.contract}/notes/
+      json: {"note": "Ask for a *longer* notice", "format": "markdown"}
+      name: {note.editor: "[0].id"}
+- case: share link without an end
+  version: 10
+  steps:
+    - request: POST /api/share_links/
+      json: {"document": "{document.invoice-march}", "file_version": "original"}
+      name: {share_link.open: id, slug.open: slug}
+- case: share link of the editor
+  version: 10
+  as: editor
+  steps:
+    - request: POST /api/share_links/
+      json: {"document": "{document.contract}", "file_version": "archive", "expiration": "2099-01-01T00:00:00Z"}
+      name: {share_link.editor: id, slug.editor: slug}
+- case: share link that ended
+  version: 10
+  steps:
+    - request: POST /api/share_links/
+      json: {"document": "{document.tax}", "file_version": "original", "expiration": "2020-01-01T00:00:00Z"}
+      name: {share_link.ended: id, slug.ended: slug}
+- case: bundle without an end
+  version: 10
+  steps:
+    - request: POST /api/share_link_bundles/
+      json: {"document_ids": ["{document.invoice-march}", "{document.manual}"], "file_version": "original", "expiration_days": null}
+      name: {share_link_bundle.open: id, slug.open-bundle: slug}
+      only: [document_count, documents, expiration, file_version]
+    - request: GET /api/share_link_bundles/{share_link_bundle.open}/
+      until: {"status": [ready, failed]}
+- case: bundle of the editor
+  version: 10
+  as: editor
+  steps:
+    - request: POST /api/share_link_bundles/
+      json: {"document_ids": ["{document.contract}"], "file_version": "archive", "expiration_days": 30}
+      name: {share_link_bundle.editor: id, slug.editor-bundle: slug}
+      only: [document_count, documents, expiration, file_version]
+    - request: GET /api/share_link_bundles/{share_link_bundle.editor}/
+      until: {"status": [ready, failed]}
+- case: saved view of open invoices
+  version: 10
+  steps:
+    - request: POST /api/saved_views/
+      json: {"name": "Open invoices", "icon": "receipt", "sort_field": "created", "sort_reverse": true, "filter_rules": [{"rule_type": 0, "value": "electricity"}, {"rule_type": 6, "value": "{tag.invoice}"}], "page_size": 10, "display_mode": "table", "display_fields": ["title", "created", "correspondent"]}
+      name: saved_view.invoices
+- case: saved view of the editor
+  version: 10
+  as: editor
+  steps:
+    - request: POST /api/saved_views/
+      json: {"name": "all contracts", "sort_field": "title", "sort_reverse": false, "filter_rules": [], "set_permissions": {"view": {"users": ["{user.viewer}"], "groups": []}, "change": {"users": [], "groups": []}}}
+      name: saved_view.editor
+- case: mail account
+  version: 10
+  steps:
+    - request: POST /api/mail_accounts/
+      json: {"name": "Post box", "imap_server": "mail.invalid", "imap_port": 993, "imap_security": 2, "username": "ada", "password": "{password.mail}", "character_set": "UTF-8"}
+      name: mail_account.box
+- case: mail rule
+  version: 10
+  steps:
+    - request: POST /api/mail_rules/
+      json: {"name": "Invoices by mail", "account": "{mail_account.box}", "enabled": false, "folder": "INBOX", "filter_subject": "invoice", "maximum_age": 30, "action": 3, "assign_title_from": 1, "assign_tags": ["{tag.invoice}"], "assign_correspondent_from": 1, "order": 1, "attachment_type": 1, "consumption_scope": 1, "assign_owner_from_rule": true}
+      name: mail_rule.invoices
+- case: workflow
+  version: 10
+  steps:
+    - request: POST /api/workflows/
+      json: {"name": "Tag files with a rare name", "order": 3, "enabled": true, "triggers": [{"type": 1, "sources": [2], "filter_filename": "*rare-name*"}], "actions": [{"type": 1, "assign_title": "{{ original_filename }}", "assign_tags": ["{tag.paid}"], "assign_correspondent": "{correspondent.finch}"}]}
+      name: {workflow.rare: id, workflow_trigger.rare: "triggers[0].id", workflow_action.rare: "actions[0].id"}
+- case: workflow that is turned off
+  version: 10
+  steps:
+    - request: POST /api/workflows/
+      json: {"name": "Mark paid documents", "order": 1, "enabled": false, "triggers": [{"type": 3, "filter_has_tags": ["{tag.paid}"]}], "actions": [{"type": 1, "assign_tags": ["{tag.travel}"]}]}
+      name: {workflow.paid: id, workflow_trigger.paid: "triggers[0].id", workflow_action.paid: "actions[0].id"}
+- case: ocr template
+  version: 10
+  steps:
+    - request: POST /api/ocr_templates/
+      json: {"name": "Invoice head", "match": "", "matching_algorithm": 0, "source_width": 595, "source_height": 842, "sample_document": "{document.invoice-march}", "enabled": false, "zones": [{"name": "number", "target": "custom_field", "custom_field": "{custom_field.reference}", "page": 1, "x": 50, "y": 90, "width": 300, "height": 30, "transform": "strip", "order": 0}]}
+      name: {ocr_template.invoice: id, ocr_zone.number: "zones[0].id"}
+
+# Values that the filters use as limits. The object with the value is on one
+# side of the limit, so `gt` and `gte` give different lists.
+- case: limits for documents
+  version: 10
+  steps:
+    - request: GET /api/documents/{document.contract}/
+      only: [title]
+      name: {added.contract: added}
+    - request: GET /api/documents/{document.payslip}/
+      only: [title]
+      name: {modified.payslip: modified, content.payslip: content}
+    - request: GET /api/documents/{document.recipe}/metadata/
+      only: [original_filename]
+      name: {checksum.recipe: original_checksum}
+- case: limits for other objects
+  version: 10
+  steps:
+    - request: GET /api/tasks/?task_id={task.contract}
+      only: ["results[].status"]
+      name: {date_created.contract: "results[0].date_created"}
+    - request: GET /api/share_links/{share_link.editor}/
+      only: [file_version]
+      name: {created.link: created}
+    - request: GET /api/share_link_bundles/{share_link_bundle.editor}/
+      only: [file_version]
+      name: {created.bundle: created, expiration.bundle: expiration}

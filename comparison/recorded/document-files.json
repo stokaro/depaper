@@ -1,0 +1,1176 @@
+{
+  "document-files/description: GET /api/documents/4711/metadata/": {
+    "checksum": "c7ceb8c060ae9cd4",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-files/description: GET /api/documents/{document.contract}/metadata/": {
+    "checksum": "ee96a6b6f29398fb",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "archive_checksum": null,
+              "archive_media_filename": null,
+              "archive_metadata": null,
+              "archive_size": null,
+              "barcodes": [],
+              "has_archive_version": false,
+              "lang": "en",
+              "media_filename": "archive/2018/Rental contract.pdf",
+              "original_checksum": "53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3",
+              "original_filename": "contract.pdf",
+              "original_metadata": [],
+              "original_mime_type": "application/pdf",
+              "original_size": 1133
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-files/description: GET /api/documents/{document.manual}/metadata/": {
+    "checksum": "5e550f79531ea964",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "archive_checksum": null,
+              "archive_media_filename": null,
+              "archive_metadata": null,
+              "archive_size": null,
+              "barcodes": [],
+              "has_archive_version": false,
+              "lang": "en",
+              "media_filename": "0000006.txt",
+              "original_checksum": "42a05f8083c0b21f29df05e2e60c9685083bcd91ca9997597c3b1ca14919cf64",
+              "original_filename": "washing machine.txt",
+              "original_metadata": [],
+              "original_mime_type": "text/plain",
+              "original_size": 119
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-files/description: GET /api/documents/{document.payslip}/metadata/": {
+    "checksum": "67e98d8fb62e2073",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "archive_checksum": null,
+              "archive_media_filename": null,
+              "archive_metadata": null,
+              "archive_size": null,
+              "barcodes": [],
+              "has_archive_version": false,
+              "lang": "tl",
+              "media_filename": "private/Payslip January 2021 by Employer.pdf",
+              "original_checksum": "1011d1d43c00263c238bf52d86b7b61ec46023df8181fbf98d0201bd01e4f052",
+              "original_filename": "payslip-2021-01.pdf",
+              "original_metadata": [],
+              "original_mime_type": "application/pdf",
+              "original_size": 683
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "text/html; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<page>"
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-files/file: GET /api/documents/{document.invoice-march}/download/": {
+    "checksum": "1ab7ffe982b6fe58",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-disposition": "attachment; filename=\"2019-03-17 Hollow Pine Energy Electricity March 2019.pdf\"; filename*=utf-8''2019-03-17%20Hollow%20Pine%20Energy%20Electricity%20March%202019.pdf",
+              "content-type": "application/pdf",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "file": "PDF 789 bytes, d93435779cfa27d34820276857260c550cabd0926a31633ec603424a8ebf9ffc"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-files/file: GET /api/documents/{document.invoice-march}/download/?original=true": {
+    "checksum": "302046aa36985e7e",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-disposition": "attachment; filename=\"2019-03-17 Hollow Pine Energy Electricity March 2019.pdf\"; filename*=utf-8''2019-03-17%20Hollow%20Pine%20Energy%20Electricity%20March%202019.pdf",
+              "content-type": "application/pdf",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "file": "PDF 789 bytes, d93435779cfa27d34820276857260c550cabd0926a31633ec603424a8ebf9ffc"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-files/file: GET /api/documents/{document.invoice-march}/preview/": {
+    "checksum": "a0a5be7748bc9639",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-disposition": "inline; filename=\"2019-03-17 Hollow Pine Energy Electricity March 2019.pdf\"; filename*=utf-8''2019-03-17%20Hollow%20Pine%20Energy%20Electricity%20March%202019.pdf",
+              "content-type": "application/pdf",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "file": "PDF 789 bytes, d93435779cfa27d34820276857260c550cabd0926a31633ec603424a8ebf9ffc"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-files/file: GET /api/documents/{document.invoice-march}/thumb/": {
+    "checksum": "7e7f62b022bf9b13",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-disposition": "inline; filename=\"<number with seven digits>.webp\"",
+              "content-type": "image/webp",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "file": "<WebP picture>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-files/file: GET /api/documents/{document.payslip}/download/": {
+    "checksum": "8fdea36884444e69",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-disposition": "attachment; filename=\"2021-01-31 Employer Payslip January 2021.pdf\"; filename*=utf-8''2021-01-31%20Employer%20Payslip%20January%202021.pdf",
+              "content-type": "application/pdf",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "file": "PDF 683 bytes, 1011d1d43c00263c238bf52d86b7b61ec46023df8181fbf98d0201bd01e4f052"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "text/html; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<page>"
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-files/file: GET /api/documents/{document.payslip}/preview/": {
+    "checksum": "66fa6121614589ee",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-disposition": "inline; filename=\"2021-01-31 Employer Payslip January 2021.pdf\"; filename*=utf-8''2021-01-31%20Employer%20Payslip%20January%202021.pdf",
+              "content-type": "application/pdf",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "file": "PDF 683 bytes, 1011d1d43c00263c238bf52d86b7b61ec46023df8181fbf98d0201bd01e4f052"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "text/html; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<page>"
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-files/file: GET /api/documents/{document.payslip}/thumb/": {
+    "checksum": "c50650436b2efd69",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-disposition": "inline; filename=\"<number with seven digits>.webp\"",
+              "content-type": "image/webp",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "file": "<WebP picture>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "text/html; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<page>"
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-files/folders": {
+    "checksum": "ceb244366feda4a5",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "body": {
+              "archive/2018/Rental contract.pdf": "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3",
+              "private/Payslip January 2021 by Employer.pdf": "PDF 683 bytes, 1011d1d43c00263c238bf52d86b7b61ec46023df8181fbf98d0201bd01e4f052",
+              "{document.copy}.txt": "text 732 bytes, 77e3534cbb6269052c76cba53cf3b3e16515219b457651d0daaf02fc962cc35c",
+              "{document.invoice-april}.pdf": "PDF 789 bytes, 698bd2bc4679fd664aca29c875720141bccd4647efe8e954a8f1193055985cd5",
+              "{document.invoice-march}.pdf": "PDF 789 bytes, d93435779cfa27d34820276857260c550cabd0926a31633ec603424a8ebf9ffc",
+              "{document.letter}.pdf": "PDF 715 bytes, 777b9dd77179b2ced6b98dadc8bee99eae6c0d58ffb25a3788c19f17d15356b3",
+              "{document.manual}.txt": "text 119 bytes, 42a05f8083c0b21f29df05e2e60c9685083bcd91ca9997597c3b1ca14919cf64",
+              "{document.old-offer}.txt": "text 54 bytes, 3835d45251f7cb652b07ccfd3abc1feba38db827c79d9bfb8070394e35a509ea",
+              "{document.recipe}.txt": "text 732 bytes, 77e3534cbb6269052c76cba53cf3b3e16515219b457651d0daaf02fc962cc35c",
+              "{document.report}.pdf": "PDF 1321 bytes, 0e69bf33dc9ba90193e63065a28cf0c2ce9b636b54e6672de977290d212500fa",
+              "{document.tax}.pdf": "PDF 722 bytes, e2b052b3ceabbd75f2848d0dd945c45b80d0a9d17bc40b78381fc78de9030fc5",
+              "{document.ticket}.csv": "text 57 bytes, bf491c0579d8b567baf5e2dfeb758c289e5dd349c8cfb8fc900321da44377198"
+            }
+          },
+          {
+            "status": 200,
+            "body": {}
+          },
+          {
+            "status": 200,
+            "body": {
+              "{document.contract}.webp": "<WebP picture>",
+              "{document.copy}.webp": "<WebP picture>",
+              "{document.invoice-april}.webp": "<WebP picture>",
+              "{document.invoice-march}.webp": "<WebP picture>",
+              "{document.letter}.webp": "<WebP picture>",
+              "{document.manual}.webp": "<WebP picture>",
+              "{document.old-offer}.webp": "<WebP picture>",
+              "{document.payslip}.webp": "<WebP picture>",
+              "{document.recipe}.webp": "<WebP picture>",
+              "{document.report}.webp": "<WebP picture>",
+              "{document.tax}.webp": "<WebP picture>",
+              "{document.ticket}.webp": "<WebP picture>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-files/names and types: GET /api/documents/{document.contract}/download/": {
+    "checksum": "249dd5c714000237",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-disposition": "attachment; filename=\"2018-06-01 Marlow & Finch Rental contract.pdf\"; filename*=utf-8''2018-06-01%20Marlow%20%26%20Finch%20Rental%20contract.pdf",
+              "content-type": "application/pdf",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "file": "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-files/names and types: GET /api/documents/{document.contract}/download/?follow_formatting=true": {
+    "checksum": "922dab571715241d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-disposition": "attachment; filename=\"archive/2018/Rental contract.pdf\"; filename*=utf-8''archive/2018/Rental%20contract.pdf",
+              "content-type": "application/pdf",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "file": "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-files/names and types: GET /api/documents/{document.letter}/download/": {
+    "checksum": "647208f3d50e1d9c",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-disposition": "attachment; filename=\"2020-05-05 Stadtwerke Ubersee Zahlerstand.pdf\"; filename*=utf-8''2020-05-05%20Stadtwerke%20%C3%9Cbersee%20Z%C3%A4hlerstand.pdf",
+              "content-type": "application/pdf",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "file": "PDF 715 bytes, 777b9dd77179b2ced6b98dadc8bee99eae6c0d58ffb25a3788c19f17d15356b3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-files/names and types: GET /api/documents/{document.manual}/download/": {
+    "checksum": "4d501d8eb0248d34",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-disposition": "attachment; filename=\"2016-11-02 washing machine.txt\"; filename*=utf-8''2016-11-02%20washing%20machine.txt",
+              "content-type": "text/plain; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "Washing machine WM-300, short manual\n1. Close the door.\n2. Fill in the detergent.\n3. Choose a program and press Start.\n"
+          }
+        ]
+      }
+    ]
+  },
+  "document-files/names and types: GET /api/documents/{document.manual}/preview/": {
+    "checksum": "9b8f30b40e724902",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-disposition": "inline; filename=\"2016-11-02 washing machine.txt\"; filename*=utf-8''2016-11-02%20washing%20machine.txt",
+              "content-type": "text/plain; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "Washing machine WM-300, short manual\n1. Close the door.\n2. Fill in the detergent.\n3. Choose a program and press Start.\n"
+          }
+        ]
+      }
+    ]
+  },
+  "document-files/names and types: GET /api/documents/{document.ticket}/download/": {
+    "checksum": "53de3d40a7e81f36",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-disposition": "attachment; filename=\"2022-08-14 Train to Lake Harrow.csv\"; filename*=utf-8''2022-08-14%20Train%20to%20Lake%20Harrow.csv",
+              "content-type": "text/csv; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "file": "text 57 bytes, bf491c0579d8b567baf5e2dfeb758c289e5dd349c8cfb8fc900321da44377198"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-files/names and types: GET /api/documents/{document.ticket}/preview/": {
+    "checksum": "db06b268a4977182",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-disposition": "inline; filename=\"2022-08-14 Train to Lake Harrow.csv\"; filename*=utf-8''2022-08-14%20Train%20to%20Lake%20Harrow.csv",
+              "content-type": "text/plain; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "date,from,to,price\n2022-08-14,Eastmoor,Lake Harrow,23.80\n"
+          }
+        ]
+      }
+    ]
+  },
+  "document-files/names and types: HEAD /api/documents/{document.contract}/download/": {
+    "checksum": "3b1faf6099298db1",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-disposition": "attachment; filename=\"2018-06-01 Marlow & Finch Rental contract.pdf\"; filename*=utf-8''2018-06-01%20Marlow%20%26%20Finch%20Rental%20contract.pdf",
+              "content-type": "application/pdf",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-files/names and types: HEAD /api/documents/{document.contract}/thumb/": {
+    "checksum": "6ceec560b30974ab",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-disposition": "inline; filename=\"<number with seven digits>.webp\"",
+              "content-type": "image/webp",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-files/part of a file: GET /api/documents/{document.contract}/preview/ {\"If-None-Match\":\"\\\"x\\\"\"}": {
+    "checksum": "0f2bed8e252c3bf8",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-disposition": "inline; filename=\"2018-06-01 Marlow & Finch Rental contract.pdf\"; filename*=utf-8''2018-06-01%20Marlow%20%26%20Finch%20Rental%20contract.pdf",
+              "content-type": "application/pdf",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "file": "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-files/part of a file: GET /api/documents/{document.contract}/preview/ {\"Range\":\"bytes=0-7\"}": {
+    "checksum": "a805d127febe5c80",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-disposition": "inline; filename=\"2018-06-01 Marlow & Finch Rental contract.pdf\"; filename*=utf-8''2018-06-01%20Marlow%20%26%20Finch%20Rental%20contract.pdf",
+              "content-type": "application/pdf",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "file": "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-files/suggestions: GET /api/documents/{document.invoice-march}/ai_suggestions/": {
+    "checksum": "ef7b6064d362fa09",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "text/html; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<page>"
+          }
+        ]
+      }
+    ]
+  },
+  "document-files/suggestions: GET /api/documents/{document.invoice-march}/suggestions/": {
+    "checksum": "5188b2650950cb8d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "correspondents": [
+                "{correspondent.energy}"
+              ],
+              "dates": [
+                "2019-03-17"
+              ],
+              "document_types": [
+                "{document_type.invoice}"
+              ],
+              "storage_paths": [],
+              "tags": [
+                "{tag.invoice}"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "correspondents": [],
+              "dates": [
+                "2019-03-17"
+              ],
+              "document_types": [],
+              "storage_paths": [],
+              "tags": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-files/suggestions: GET /api/documents/{document.payslip}/suggestions/": {
+    "checksum": "5310946ae515cbd7",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "correspondents": [],
+              "dates": [
+                "2021-01-01"
+              ],
+              "document_types": [],
+              "storage_paths": [],
+              "tags": []
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "text/html; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<page>"
+          }
+        ]
+      }
+    ]
+  },
+  "document-files/unknown document: GET /api/documents/4711/download/": {
+    "checksum": "418bf84c8490974e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-files/unknown document: GET /api/documents/4711/preview/": {
+    "checksum": "84ec73782297fe8b",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-files/unknown document: GET /api/documents/4711/thumb/": {
+    "checksum": "1ef0b2f2598bf1f8",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-files/unknown document: GET /api/documents/{document.contract}/download/?version=4711": {
+    "checksum": "b1bcfa73a479a258",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-files/unknown document: GET /api/documents/{document.old-offer}/download/": {
+    "checksum": "a7dea6ef39788d26",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-disposition": "attachment; filename=\"2014-01-01 Old offer.txt\"; filename*=utf-8''2014-01-01%20Old%20offer.txt",
+              "content-type": "text/plain; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "An old offer for a bicycle that nobody needs anymore.\n"
+          }
+        ]
+      }
+    ]
+  }
+}

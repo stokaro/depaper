@@ -20,6 +20,8 @@ pub use installation::{Installation, installation};
 pub use migration::prepare;
 pub use ptah::{Outcome, Ptah};
 pub use sea_query;
-pub use settings::{DatabaseSettings, Password, ServerSettings};
+pub use settings::{
+    ClientCertificate, Connections, DatabaseSettings, Encryption, Password, ServerSettings,
+};
 pub use setup_lock::SetupLock;
 pub use sqlx::FromRow;

@@ -35,13 +35,40 @@ The layer has five operations, `fetch_all`, `fetch_optional`, `fetch_one`, `exec
 
 | Difference | Rule in the layer |
 | --- | --- |
-| SQLite has one writer. A transaction that reads first and writes later fails when another one was faster. | Each transaction takes the write lock at its start and waits up to 30 seconds. |
+| SQLite has one writer. A transaction that reads first and writes later fails when another one was faster. | Each transaction takes the write lock at its start and waits up to 30 seconds, or as long as `timeout` in `PAPERLESS_DB_OPTIONS` says. |
 | MariaDB uses REPEATABLE READ by default, and simultaneous changes of one row fail or read old values. | Each connection uses READ COMMITTED, like PostgreSQL. |
 | MariaDB can cut values that are too long. | Each connection uses strict mode. |
 | MariaDB counts only rows with a new value as changed. | The driver counts all selected rows, like the other systems. |
 | MariaDB has no `RETURNING` in this builder. | `insert` returns the new number on every system, and an error when a conflict rule skipped the row. It is not for `ON CONFLICT DO UPDATE`. That statement needs `execute`, and a second statement reads the row. |
 | A statement can bind 32,766 values on SQLite and 65,535 on the servers. | `id_in_set` binds a set of IDs as one JSON text. On MariaDB the set is a derived table with `DISTINCT`, because version 10.11 otherwise reads the text again for each row that `UPDATE` or `DELETE` looks at. |
 | Each system sorts text in its own order. | Lists sort by a column with the folded name, see the rules below. |
+
+## Connections to a server
+
+Three users open connections: the pool, the lock for the preparation, and Ptah. All of them follow the same settings, and none may end with less protection than the settings demand. `sqlx` encrypts with `rustls` and the certificate authorities of the operating system. The alternative `native-tls` needs OpenSSL on Linux.
+
+| Setting | Pool and lock | Ptah 0.44.0 |
+| --- | --- | --- |
+| PostgreSQL `prefer` | encrypted when the server can | the same |
+| PostgreSQL `require` | encrypted, the server is not checked | the same |
+| PostgreSQL `verify-ca` | authority checked, those of the operating system count too | authority checked |
+| PostgreSQL `verify-full` | authority and host name checked | the same |
+| PostgreSQL client certificate | yes | yes |
+| MariaDB `PREFERRED`, `REQUIRED` | as with PostgreSQL | `tls=preferred`, `tls=skip-verify` |
+| MariaDB `VERIFY_CA`, `VERIFY_IDENTITY` | authority and host name checked | `ssl-ca` checks both, there is no form for the authority alone |
+| MariaDB client certificate | yes | no, it refuses the address |
+
+`crates/database/tests/encryption.rs` tries each row with real servers, and with servers that only pretend to have no encryption. These rules follow:
+
+- **A client certificate for MariaDB stops the start** with a message. Without the migrations Depaper cannot run, and a connection without the certificate would be a surprise. A test fails as soon as Ptah can send one.
+- **`VERIFY_CA` with MariaDB also checks the host name** in all three users, because Ptah does.
+- **A certificate authority or a client certificate raises the mode.** With PostgreSQL's own library, `prefer` and an authority give a connection that can end without encryption. Depaper treats an authority as `verify-ca` and a client certificate as `require`.
+- **`verify-ca` with PostgreSQL gives a warning.** `sqlx` always adds the authorities of the operating system to the one in the settings. Without a check of the host name, the holder of any public certificate could pretend to be the server. `verify-full` does not have this problem.
+- **`prefer` goes on without encryption, with a warning, when the handshake fails.** `rustls` refuses certificates of X.509 version 1 and protocols before TLS 1.2, which old set-ups with their own certificates still have. Programs with OpenSSL accept such a certificate when they do not check the server. Without this rule, an installation with a server like that would not start with its unchanged settings.
+
+The pool has at most ten connections by default. A connection that the server closed is found by a short question before its next use, and replaced.
+
+`connect_timeout` limits each attempt of the first connections, and of Ptah with PostgreSQL. A request waits at least ten seconds for a connection of the pool, also with a smaller value, because the time includes the wait for other requests. With MariaDB, Ptah applies the value only to the network connection and gives up after ten seconds in any case.
 
 ## Rules for the tables
 
@@ -168,7 +195,7 @@ The lock on a server belongs to a connection that has nothing to do during the m
 
 **Limits that we found in Ptah 0.44.0:**
 
-- It cannot use a client certificate for MariaDB, which is a setting of the reference (`ssl.cert`, `ssl.key`). This concerns #22.
+- It cannot use a client certificate for MariaDB, and it cannot check the authority without the host name there, see [connections to a server](#connections-to-a-server).
 - A comparison ignores a type or a collation that the YAML file sets for one system, and proposes the same change again. `cargo xtask migration` and the tests for SQLite and MariaDB compare with rendered SQL, which is correct.
 - On PostgreSQL 14 it cannot compare foreign keys that come from an SQL file, and calls them undecided. The test uses the YAML file there.
 - `sqlite://` with an encoded question mark opens another file without an error. Depaper uses the form `sqlite:file:`, which is correct.

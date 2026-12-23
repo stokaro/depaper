@@ -1,0 +1,23 @@
+# The trash (#86).
+
+- case: list
+  as: [admin, editor, viewer]
+  steps: [GET /api/trash/]
+- case: restore and delete again
+  version: 10
+  steps:
+    - {request: POST /api/trash/, json: {documents: ["{document.old-offer}"], action: restore}}
+    - {request: "GET /api/documents/{document.old-offer}/", only: [title, deleted_at]}
+    - DELETE /api/documents/{document.old-offer}/
+    - {request: GET /api/trash/, only: [count, "results[].title"]}
+- case: requests that are refused
+  version: 10
+  each:
+    - {request: POST /api/trash/, json: {}}
+    - {request: POST /api/trash/, json: {action: burn}}
+    - {request: POST /api/trash/, json: {documents: [4711], action: restore}}
+    - {request: POST /api/trash/, as: viewer, json: {documents: ["{document.old-offer}"], action: restore}}
+- case: rights to delete a document
+  version: 10
+  as: [viewer, stranger]
+  each: ["DELETE /api/documents/{document.contract}/", "DELETE /api/documents/{document.payslip}/", DELETE /api/documents/4711/]

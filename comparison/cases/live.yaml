@@ -1,0 +1,16 @@
+# The live connection (#83, #113).
+
+- case: import
+  version: 10
+  steps:
+    - sign_in: admin
+    - sign_in: stranger
+    - listen: admin
+    - listen: stranger
+    - {request: POST /api/documents/post_document/, multipart: {document: "@upload", title: Heard}, name: {task.live: $}}
+    - heard: admin
+      until: {data.status: [SUCCESS, FAILED]}
+      name: {document.live: "[data.status=SUCCESS].data.document_id"}
+    - heard: stranger
+    - DELETE /api/documents/{document.live}/
+    - {request: POST /api/trash/, json: {documents: ["{document.live}"], action: empty}}

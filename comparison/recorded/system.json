@@ -1,0 +1,611 @@
+{
+  "system/change of the configuration": {
+    "checksum": "2c1cf5f4f0fc4c1d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[].app_title": [
+                null
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "app_title": "Our papers",
+              "barcodes_enabled": true,
+              "output_type": "pdfa-2"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "app_title": "Our papers",
+              "barcodes_enabled": true,
+              "output_type": "pdfa-2"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "settings.app_title": "Our papers"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "app_title": null,
+              "barcodes_enabled": null,
+              "output_type": null
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "output_type": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "image_dpi": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "barcode_tag_mapping": [
+                "<text>"
+              ],
+              "user_args": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "app_title": null,
+              "output_type": null
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "settings.app_title": null
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "system/configuration": {
+    "checksum": "01b8a12a7603e31a",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": [
+              {
+                "ai_enabled": null,
+                "app_logo": null,
+                "app_title": null,
+                "archive_file_generation": null,
+                "barcode_asn_prefix": null,
+                "barcode_dpi": null,
+                "barcode_enable_asn": null,
+                "barcode_enable_tag": null,
+                "barcode_enable_tiff_support": null,
+                "barcode_max_pages": null,
+                "barcode_retain_split_pages": null,
+                "barcode_store_values": null,
+                "barcode_string": null,
+                "barcode_tag_mapping": null,
+                "barcode_tag_split": null,
+                "barcode_upscale": null,
+                "barcodes_enabled": null,
+                "color_conversion_strategy": null,
+                "deskew": null,
+                "externally_configured_variables": [
+                  "PAPERLESS_ADMIN_PASSWORD",
+                  "PAPERLESS_ADMIN_USER",
+                  "PAPERLESS_EMAIL_TASK_CRON",
+                  "PAPERLESS_EMPTY_TRASH_TASK_CRON",
+                  "PAPERLESS_INDEX_TASK_CRON",
+                  "PAPERLESS_LLM_INDEX_TASK_CRON",
+                  "PAPERLESS_OCR_LANGUAGE",
+                  "PAPERLESS_POST_CONSUME_SCRIPT",
+                  "PAPERLESS_PRE_CONSUME_SCRIPT",
+                  "PAPERLESS_REDIS",
+                  "PAPERLESS_SANITY_TASK_CRON",
+                  "PAPERLESS_SECRET_KEY",
+                  "PAPERLESS_SESSION_CLEANUP_TASK_CRON",
+                  "PAPERLESS_SHARE_LINK_BUNDLE_CLEANUP_CRON",
+                  "PAPERLESS_SRC_DIR",
+                  "PAPERLESS_START_TIME_S",
+                  "PAPERLESS_TASK_WORKERS",
+                  "PAPERLESS_TIME_ZONE",
+                  "PAPERLESS_TOKEN_THROTTLE_RATE",
+                  "PAPERLESS_TRAIN_TASK_CRON",
+                  "PAPERLESS_WORKFLOW_SCHEDULED_TASK_CRON"
+                ],
+                "id": 1,
+                "image_dpi": null,
+                "language": null,
+                "llm_api_key": null,
+                "llm_backend": null,
+                "llm_context_size": null,
+                "llm_embedding_api_key": null,
+                "llm_embedding_backend": null,
+                "llm_embedding_chunk_size": null,
+                "llm_embedding_endpoint": null,
+                "llm_embedding_model": null,
+                "llm_endpoint": null,
+                "llm_model": null,
+                "llm_output_language": null,
+                "llm_request_timeout": null,
+                "max_image_pixels": null,
+                "mode": null,
+                "output_type": null,
+                "pages": null,
+                "remote_ocr_api_key": null,
+                "remote_ocr_endpoint": null,
+                "remote_ocr_engine": null,
+                "remote_ocr_mode": null,
+                "rotate_pages": null,
+                "rotate_pages_threshold": null,
+                "unpaper_clean": null,
+                "user_args": null
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v9",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "system/logs: GET /api/logs/": {
+    "checksum": "ddfb7680d358e06d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[0]": [
+                "paperless"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "system/logs: GET /api/logs/../": {
+    "checksum": "6bd4fc57d3e3ae0c",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "OPTIONS",
+              "content-type": "application/json"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "system/logs: GET /api/logs/nonsense/": {
+    "checksum": "bca3c2c0e0874d4f",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "system/release notes that are refused: GET /api/release_notes/ as nobody": {
+    "checksum": "158b8ab118e62aaf",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 401,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "www-authenticate": "Token"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "system/release notes that are refused: GET /api/release_notes/?since=x": {
+    "checksum": "5901666b9ee28cc1",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "text/html; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<page>"
+          }
+        ]
+      }
+    ]
+  },
+  "system/statistics": {
+    "checksum": "765b11c7085be6c0",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "character_count": 2512,
+              "correspondent_count": 5,
+              "current_asn": 102,
+              "document_file_type_counts": [
+                {
+                  "mime_type": "application/pdf",
+                  "mime_type_count": 7
+                },
+                {
+                  "mime_type": "text/plain",
+                  "mime_type_count": 3
+                },
+                {
+                  "mime_type": "text/csv",
+                  "mime_type_count": 1
+                }
+              ],
+              "document_type_count": 3,
+              "documents_inbox": 10,
+              "documents_total": 11,
+              "inbox_tag": "{tag.inbox}",
+              "inbox_tags": [
+                "{tag.inbox}"
+              ],
+              "storage_path_count": 2,
+              "tag_count": 8
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v9",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "character_count": 1669,
+              "correspondent_count": 0,
+              "current_asn": 102,
+              "document_file_type_counts": [
+                {
+                  "mime_type": "application/pdf",
+                  "mime_type_count": 6
+                },
+                {
+                  "mime_type": "text/plain",
+                  "mime_type_count": 2
+                }
+              ],
+              "document_type_count": 0,
+              "documents_inbox": null,
+              "documents_total": 8,
+              "inbox_tag": null,
+              "inbox_tags": null,
+              "storage_path_count": 0,
+              "tag_count": 1
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v9",
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "character_count": 1351,
+              "correspondent_count": 1,
+              "current_asn": 102,
+              "document_file_type_counts": [
+                {
+                  "mime_type": "application/pdf",
+                  "mime_type_count": 4
+                },
+                {
+                  "mime_type": "text/plain",
+                  "mime_type_count": 2
+                },
+                {
+                  "mime_type": "text/csv",
+                  "mime_type_count": 1
+                }
+              ],
+              "document_type_count": 0,
+              "documents_inbox": null,
+              "documents_total": 7,
+              "inbox_tag": null,
+              "inbox_tags": null,
+              "storage_path_count": 0,
+              "tag_count": 0
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "system/status": {
+    "checksum": "9073f425340665a7",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "database.error": null,
+              "database.migration_status.unapplied_migrations": [],
+              "database.status": "OK",
+              "database.type": "sqlite",
+              "install_type": "docker",
+              "pngx_version": "3.6.3",
+              "tasks.celery_status": "OK",
+              "tasks.classifier_status": "WARNING",
+              "tasks.index_error": null,
+              "tasks.index_status": "OK",
+              "tasks.llmindex_status": "DISABLED",
+              "tasks.redis_status": "OK",
+              "tasks.sanity_check_status": "OK"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

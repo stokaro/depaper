@@ -1,0 +1,31 @@
+name: Comparison with the reference
+
+# Pull requests use the recorded answers. This run asks whether the reference
+# still gives them, and then compares Depaper. Start it before a release.
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  comparison:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
+      - run: cargo xtask compare check-reference
+      - run: cargo xtask compare
+        if: ${{ !cancelled() }}
+      - run: cat target/comparison/report.md >> "$GITHUB_STEP_SUMMARY"
+        if: ${{ !cancelled() }}

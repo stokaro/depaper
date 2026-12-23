@@ -1,0 +1,150 @@
+# Share links and bundles (#96, #188).
+
+- case: links
+  as: [admin, editor, viewer, stranger]
+  each: [GET /api/share_links/, GET /api/share_link_bundles/, "GET /api/share_links/{share_link.open}/", "GET /api/documents/{document.contract}/share_links/", "GET /api/documents/{document.invoice-march}/share_links/"]
+- case: filter
+  version: 10
+  only: [count, "results[].document_title"]
+  each:
+    - GET /api/share_links/
+    - GET /api/share_links/?ordering=created
+    - GET /api/share_links/?ordering=-created
+    - GET /api/share_links/?ordering=-expiration
+    - GET /api/share_links/?expiration__year=2099
+    - GET /api/share_links/?expiration__year=1999
+    - GET /api/share_links/?expiration__month=1
+    - GET /api/share_links/?expiration__month=13
+    - GET /api/share_links/?expiration__day=1
+    - GET /api/share_links/?expiration__day=0
+    - GET /api/share_links/?expiration__gt=2099-01-01T00:00:00Z
+    - GET /api/share_links/?expiration__gt=2050-01-01T00:00:00Z
+    - GET /api/share_links/?expiration__gte=2099-01-01T00:00:00Z
+    - GET /api/share_links/?expiration__lt=2099-01-01T00:00:00Z
+    - GET /api/share_links/?expiration__lte=2099-01-01T00:00:00Z
+    - GET /api/share_links/?expiration__date__gt=2099-01-01
+    - GET /api/share_links/?expiration__date__gt=2050-01-01
+    - GET /api/share_links/?expiration__date__gte=2099-01-01
+    - GET /api/share_links/?expiration__date__lt=2099-01-01
+    - GET /api/share_links/?expiration__date__lte=2099-01-01
+    - GET /api/share_links/?expiration__gt=x
+    - GET /api/share_links/?expiration__date__gt=x
+    - GET /api/share_links/?created__year={created.link:year}
+    - GET /api/share_links/?created__year=1999
+    - GET /api/share_links/?created__month={created.link:month}
+    - GET /api/share_links/?created__month=13
+    - GET /api/share_links/?created__day={created.link:day}
+    - GET /api/share_links/?created__day=0
+    - GET /api/share_links/?created__gt={created.link}
+    - GET /api/share_links/?created__gte={created.link}
+    - GET /api/share_links/?created__lt={created.link}
+    - GET /api/share_links/?created__lte={created.link}
+    - GET /api/share_links/?created__date__gt={created.link:date}
+    - GET /api/share_links/?created__date__gt=2020-01-01
+    - GET /api/share_links/?created__date__gte={created.link:date}
+    - GET /api/share_links/?created__date__gte=2999-01-01
+    - GET /api/share_links/?created__date__lt={created.link:date}
+    - GET /api/share_links/?created__date__lt=2999-01-01
+    - GET /api/share_links/?created__date__lte={created.link:date}
+    - GET /api/share_links/?created__date__lte=2020-01-01
+    - GET /api/share_links/?created__gt=x
+    - GET /api/share_links/?created__date__gt=x
+- case: public address
+  as: nobody
+  version: 10
+  each: ["GET /share/{slug.open}", "GET /share/{slug.editor}", "GET /share/{slug.ended}", GET /share/nope]
+- case: create and delete
+  version: 10
+  as: editor
+  steps:
+    - {request: POST /api/share_links/, json: {document: "{document.invoice-april}", file_version: original}, name: {share_link.new: id, slug.new: slug}}
+    - {request: "GET /share/{slug.new}", as: nobody}
+    - DELETE /api/share_links/{share_link.new}/
+    - {request: "GET /share/{slug.new}", as: nobody}
+- case: values that are refused
+  version: 10
+  each:
+    - {request: POST /api/share_links/, json: {document: 4711}}
+    - {request: POST /api/share_links/, json: {document: "{document.contract}", file_version: thumbnail}}
+    - {request: POST /api/share_links/, json: {document: "{document.contract}", expiration: tomorrow}}
+    - {request: POST /api/share_links/, as: viewer, json: {document: "{document.contract}"}}
+    - {request: POST /api/share_links/, as: editor, json: {document: "{document.payslip}"}}
+- case: filter of bundles
+  version: 10
+  only: [count, "results[].documents"]
+  each:
+    - GET /api/share_link_bundles/
+    - GET /api/share_link_bundles/?ordering=created
+    - GET /api/share_link_bundles/?ordering=-created
+    - GET /api/share_link_bundles/?ordering=-expiration
+    - GET /api/share_link_bundles/?status=ready
+    - GET /api/share_link_bundles/?status=failed
+    - GET /api/share_link_bundles/?status=nonsense
+    - GET /api/share_link_bundles/?documents={document.manual}
+    - GET /api/share_link_bundles/?documents=4711
+    - GET /api/share_link_bundles/?created__year={created.bundle:year}
+    - GET /api/share_link_bundles/?created__year=1999
+    - GET /api/share_link_bundles/?created__month={created.bundle:month}
+    - GET /api/share_link_bundles/?created__month=13
+    - GET /api/share_link_bundles/?created__day={created.bundle:day}
+    - GET /api/share_link_bundles/?created__day=0
+    - GET /api/share_link_bundles/?created__gt={created.bundle}
+    - GET /api/share_link_bundles/?created__gt=2020-01-01T00:00:00Z
+    - GET /api/share_link_bundles/?created__gte={created.bundle}
+    - GET /api/share_link_bundles/?created__lt={created.bundle}
+    - GET /api/share_link_bundles/?created__lte={created.bundle}
+    - GET /api/share_link_bundles/?created__lte=2020-01-01T00:00:00Z
+    - GET /api/share_link_bundles/?created__date__gt={created.bundle:date}
+    - GET /api/share_link_bundles/?created__date__gt=2020-01-01
+    - GET /api/share_link_bundles/?created__date__gte={created.bundle:date}
+    - GET /api/share_link_bundles/?created__date__gte=2999-01-01
+    - GET /api/share_link_bundles/?created__date__lt={created.bundle:date}
+    - GET /api/share_link_bundles/?created__date__lt=2999-01-01
+    - GET /api/share_link_bundles/?created__date__lte={created.bundle:date}
+    - GET /api/share_link_bundles/?created__date__lte=2020-01-01
+    - GET /api/share_link_bundles/?created__gt=x
+    - GET /api/share_link_bundles/?created__date__gt=x
+    - GET /api/share_link_bundles/?expiration__year={expiration.bundle:year}
+    - GET /api/share_link_bundles/?expiration__year=1999
+    - GET /api/share_link_bundles/?expiration__month={expiration.bundle:month}
+    - GET /api/share_link_bundles/?expiration__month=13
+    - GET /api/share_link_bundles/?expiration__day={expiration.bundle:day}
+    - GET /api/share_link_bundles/?expiration__day=0
+    - GET /api/share_link_bundles/?expiration__gt={expiration.bundle}
+    - GET /api/share_link_bundles/?expiration__gt=2020-01-01T00:00:00Z
+    - GET /api/share_link_bundles/?expiration__gte={expiration.bundle}
+    - GET /api/share_link_bundles/?expiration__lt={expiration.bundle}
+    - GET /api/share_link_bundles/?expiration__lt=2999-01-01T00:00:00Z
+    - GET /api/share_link_bundles/?expiration__lte={expiration.bundle}
+    - GET /api/share_link_bundles/?expiration__date__gt={expiration.bundle:date}
+    - GET /api/share_link_bundles/?expiration__date__gt=2020-01-01
+    - GET /api/share_link_bundles/?expiration__date__gte={expiration.bundle:date}
+    - GET /api/share_link_bundles/?expiration__date__lt={expiration.bundle:date}
+    - GET /api/share_link_bundles/?expiration__date__lt=2999-01-01
+    - GET /api/share_link_bundles/?expiration__date__lte={expiration.bundle:date}
+    - GET /api/share_link_bundles/?expiration__gt=x
+    - GET /api/share_link_bundles/?expiration__date__gt=x
+- case: bundle
+  version: 10
+  steps:
+    - request: POST /api/share_link_bundles/
+      json: {document_ids: ["{document.invoice-march}", "{document.manual}"], file_version: original, expiration_days: null}
+      name: {share_link_bundle.new: id, slug.bundle: slug}
+      only: [document_count, documents, expiration, file_version]
+    - request: GET /api/share_link_bundles/{share_link_bundle.new}/
+      until: {status: [ready, failed]}
+      only: [document_count, documents, expiration, file_version, status, last_error]
+    - {request: "GET /share/{slug.bundle}", as: nobody}
+    - {request: "POST /api/share_link_bundles/{share_link_bundle.new}/rebuild/", only: [document_count, file_version]}
+    - request: GET /api/share_link_bundles/{share_link_bundle.new}/
+      until: {status: [ready, failed]}
+      only: [status]
+    - DELETE /api/share_link_bundles/{share_link_bundle.new}/
+    - GET /api/share_link_bundles/{share_link_bundle.new}/
+- case: bundle that is refused
+  version: 10
+  each:
+    - {request: POST /api/share_link_bundles/, json: {}}
+    - {request: POST /api/share_link_bundles/, json: {document_ids: []}}
+    - {request: POST /api/share_link_bundles/, json: {document_ids: [4711]}}
+    - {request: POST /api/share_link_bundles/, as: viewer, json: {document_ids: ["{document.contract}"]}}

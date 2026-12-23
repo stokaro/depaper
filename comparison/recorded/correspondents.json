@@ -1,0 +1,2740 @@
+{
+  "correspondents/create, change and delete": {
+    "checksum": "a0a5d78751eebd4c",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": "{correspondent.new}",
+              "is_insensitive": false,
+              "match": "one two",
+              "matching_algorithm": 2,
+              "name": "Ünï & Söhne/GmbH",
+              "owner": "{user.admin}",
+              "slug": "uni-sohnegmbh",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document_count": 0,
+              "id": "{correspondent.new}",
+              "is_insensitive": false,
+              "last_correspondence": null,
+              "match": "one two",
+              "matching_algorithm": 2,
+              "name": "Ünï & Söhne/GmbH",
+              "owner": "{user.admin}",
+              "slug": "uni-sohnegmbh",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document_count": 0,
+              "id": "{correspondent.new}",
+              "is_insensitive": false,
+              "match": "one two",
+              "matching_algorithm": 2,
+              "name": "Another name",
+              "owner": "{user.admin}",
+              "slug": "another-name",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document_count": 0,
+              "id": "{correspondent.new}",
+              "is_insensitive": false,
+              "match": "one two",
+              "matching_algorithm": 2,
+              "name": "Only a name",
+              "owner": null,
+              "slug": "only-a-name",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "name": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/filter: GET /api/correspondents/": {
+    "checksum": "d3611f62454b8c5a",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 5,
+              "results[].name": [
+                "Employer",
+                "garden club",
+                "Hollow Pine Energy",
+                "Marlow & Finch",
+                "Stadtwerke Übersee"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/filter: GET /api/correspondents/?id=a": {
+    "checksum": "faae604c0d369f8e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/filter: GET /api/correspondents/?id={correspondent.energy}": {
+    "checksum": "03b5d336c14b7d8a",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].name": [
+                "Hollow Pine Energy"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/filter: GET /api/correspondents/?id__in=a": {
+    "checksum": "18c499b26c4fde6f",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id__in": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/filter: GET /api/correspondents/?id__in={correspondent.energy},{correspondent.employer}": {
+    "checksum": "a267ce92377acd7e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 2,
+              "results[].name": [
+                "Employer",
+                "Hollow Pine Energy"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/filter: GET /api/correspondents/?name=Employer": {
+    "checksum": "deffa193c3474a8c",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 5,
+              "results[].name": [
+                "Employer",
+                "garden club",
+                "Hollow Pine Energy",
+                "Marlow & Finch",
+                "Stadtwerke Übersee"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/filter: GET /api/correspondents/?name__icontains=IN": {
+    "checksum": "303f071b98b9ad53",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 2,
+              "results[].name": [
+                "Hollow Pine Energy",
+                "Marlow & Finch"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/filter: GET /api/correspondents/?name__icontains=e": {
+    "checksum": "bffe799537775e83",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 4,
+              "results[].name": [
+                "Employer",
+                "garden club",
+                "Hollow Pine Energy",
+                "Stadtwerke Übersee"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/filter: GET /api/correspondents/?name__icontains=ü": {
+    "checksum": "cec54f93d673f823",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "results[].name": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/filter: GET /api/correspondents/?name__iendswith=E": {
+    "checksum": "d82e731dd95aa39a",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].name": [
+                "Stadtwerke Übersee"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/filter: GET /api/correspondents/?name__iendswith=e": {
+    "checksum": "fc4ecc057c719164",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].name": [
+                "Stadtwerke Übersee"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/filter: GET /api/correspondents/?name__iexact=e": {
+    "checksum": "1b2d8481bd79a946",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "results[].name": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/filter: GET /api/correspondents/?name__iexact=employer": {
+    "checksum": "bf3eb11958a6a44f",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].name": [
+                "Employer"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/filter: GET /api/correspondents/?name__istartswith=STADT": {
+    "checksum": "c99410163f52d43c",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].name": [
+                "Stadtwerke Übersee"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/filter: GET /api/correspondents/?name__istartswith=e": {
+    "checksum": "90ed4a61efbd7d5b",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].name": [
+                "Employer"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/filter: GET /api/correspondents/?name__istartswith=p": {
+    "checksum": "1b7ec7cb94753ae4",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "results[].name": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/full permissions": {
+    "checksum": "2c97a6b81be2fb86",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": [
+                "{correspondent.employer}",
+                "{correspondent.garden}",
+                "{correspondent.energy}",
+                "{correspondent.finch}",
+                "{correspondent.uebersee}"
+              ],
+              "count": 5,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "document_count": 1,
+                  "id": "{correspondent.employer}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Employer",
+                  "owner": "{user.admin}",
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [],
+                      "users": []
+                    }
+                  },
+                  "slug": "employer"
+                },
+                {
+                  "document_count": 1,
+                  "id": "{correspondent.garden}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "garden club",
+                  "owner": "{user.editor}",
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [
+                        "{group.garden}"
+                      ],
+                      "users": []
+                    }
+                  },
+                  "slug": "garden-club"
+                },
+                {
+                  "document_count": 2,
+                  "id": "{correspondent.energy}",
+                  "is_insensitive": true,
+                  "match": "Hollow Pine Energy",
+                  "matching_algorithm": 3,
+                  "name": "Hollow Pine Energy",
+                  "owner": "{user.admin}",
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [],
+                      "users": []
+                    }
+                  },
+                  "slug": "hollow-pine-energy"
+                },
+                {
+                  "document_count": 1,
+                  "id": "{correspondent.finch}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Marlow & Finch",
+                  "owner": "{user.admin}",
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [],
+                      "users": []
+                    }
+                  },
+                  "slug": "marlow-finch"
+                },
+                {
+                  "document_count": 1,
+                  "id": "{correspondent.uebersee}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Stadtwerke Übersee",
+                  "owner": "{user.admin}",
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [],
+                      "users": []
+                    }
+                  },
+                  "slug": "stadtwerke-ubersee"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document_count": 2,
+              "id": "{correspondent.energy}",
+              "is_insensitive": true,
+              "last_correspondence": "2019-04-18",
+              "match": "Hollow Pine Energy",
+              "matching_algorithm": 3,
+              "name": "Hollow Pine Energy",
+              "owner": "{user.admin}",
+              "permissions": {
+                "change": {
+                  "groups": [],
+                  "users": []
+                },
+                "view": {
+                  "groups": [],
+                  "users": []
+                }
+              },
+              "slug": "hollow-pine-energy"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "editor v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": [
+                "{correspondent.garden}"
+              ],
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "document_count": 0,
+                  "id": "{correspondent.garden}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "garden club",
+                  "owner": "{user.editor}",
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [
+                        "{group.garden}"
+                      ],
+                      "users": []
+                    }
+                  },
+                  "slug": "garden-club"
+                }
+              ]
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": [],
+              "count": 0,
+              "next": null,
+              "previous": null,
+              "results": []
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 5,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "document_count": 1,
+                  "id": "{correspondent.employer}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Employer",
+                  "owner": "{user.admin}",
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [],
+                      "users": []
+                    }
+                  },
+                  "slug": "employer"
+                },
+                {
+                  "document_count": 1,
+                  "id": "{correspondent.garden}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "garden club",
+                  "owner": "{user.editor}",
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [
+                        "{group.garden}"
+                      ],
+                      "users": []
+                    }
+                  },
+                  "slug": "garden-club"
+                },
+                {
+                  "document_count": 2,
+                  "id": "{correspondent.energy}",
+                  "is_insensitive": true,
+                  "match": "Hollow Pine Energy",
+                  "matching_algorithm": 3,
+                  "name": "Hollow Pine Energy",
+                  "owner": "{user.admin}",
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [],
+                      "users": []
+                    }
+                  },
+                  "slug": "hollow-pine-energy"
+                },
+                {
+                  "document_count": 1,
+                  "id": "{correspondent.finch}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Marlow & Finch",
+                  "owner": "{user.admin}",
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [],
+                      "users": []
+                    }
+                  },
+                  "slug": "marlow-finch"
+                },
+                {
+                  "document_count": 1,
+                  "id": "{correspondent.uebersee}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Stadtwerke Übersee",
+                  "owner": "{user.admin}",
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [],
+                      "users": []
+                    }
+                  },
+                  "slug": "stadtwerke-ubersee"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document_count": 2,
+              "id": "{correspondent.energy}",
+              "is_insensitive": true,
+              "last_correspondence": "2019-04-18",
+              "match": "Hollow Pine Energy",
+              "matching_algorithm": 3,
+              "name": "Hollow Pine Energy",
+              "owner": "{user.admin}",
+              "permissions": {
+                "change": {
+                  "groups": [],
+                  "users": []
+                },
+                "view": {
+                  "groups": [],
+                  "users": []
+                }
+              },
+              "slug": "hollow-pine-energy"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "editor v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "document_count": 0,
+                  "id": "{correspondent.garden}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "garden club",
+                  "owner": "{user.editor}",
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [
+                        "{group.garden}"
+                      ],
+                      "users": []
+                    }
+                  },
+                  "slug": "garden-club"
+                }
+              ]
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "next": null,
+              "previous": null,
+              "results": []
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/last correspondence: GET /api/correspondents/": {
+    "checksum": "bc176ff0baf8fc3c",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 5,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "document_count": 1,
+                  "id": "{correspondent.employer}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Employer",
+                  "owner": "{user.admin}",
+                  "slug": "employer",
+                  "user_can_change": true
+                },
+                {
+                  "document_count": 1,
+                  "id": "{correspondent.garden}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "garden club",
+                  "owner": "{user.editor}",
+                  "slug": "garden-club",
+                  "user_can_change": true
+                },
+                {
+                  "document_count": 2,
+                  "id": "{correspondent.energy}",
+                  "is_insensitive": true,
+                  "match": "Hollow Pine Energy",
+                  "matching_algorithm": 3,
+                  "name": "Hollow Pine Energy",
+                  "owner": "{user.admin}",
+                  "slug": "hollow-pine-energy",
+                  "user_can_change": true
+                },
+                {
+                  "document_count": 1,
+                  "id": "{correspondent.finch}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Marlow & Finch",
+                  "owner": "{user.admin}",
+                  "slug": "marlow-finch",
+                  "user_can_change": true
+                },
+                {
+                  "document_count": 1,
+                  "id": "{correspondent.uebersee}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Stadtwerke Übersee",
+                  "owner": "{user.admin}",
+                  "slug": "stadtwerke-ubersee",
+                  "user_can_change": true
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "next": null,
+              "previous": null,
+              "results": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/last correspondence: GET /api/correspondents/?last_correspondence=true": {
+    "checksum": "ad3e0590d634ae33",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 5,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "document_count": 1,
+                  "id": "{correspondent.employer}",
+                  "is_insensitive": true,
+                  "last_correspondence": "2021-01-31",
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Employer",
+                  "owner": "{user.admin}",
+                  "slug": "employer",
+                  "user_can_change": true
+                },
+                {
+                  "document_count": 1,
+                  "id": "{correspondent.garden}",
+                  "is_insensitive": true,
+                  "last_correspondence": "2018-01-20",
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "garden club",
+                  "owner": "{user.editor}",
+                  "slug": "garden-club",
+                  "user_can_change": true
+                },
+                {
+                  "document_count": 2,
+                  "id": "{correspondent.energy}",
+                  "is_insensitive": true,
+                  "last_correspondence": "2019-04-18",
+                  "match": "Hollow Pine Energy",
+                  "matching_algorithm": 3,
+                  "name": "Hollow Pine Energy",
+                  "owner": "{user.admin}",
+                  "slug": "hollow-pine-energy",
+                  "user_can_change": true
+                },
+                {
+                  "document_count": 1,
+                  "id": "{correspondent.finch}",
+                  "is_insensitive": true,
+                  "last_correspondence": "2018-06-01",
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Marlow & Finch",
+                  "owner": "{user.admin}",
+                  "slug": "marlow-finch",
+                  "user_can_change": true
+                },
+                {
+                  "document_count": 1,
+                  "id": "{correspondent.uebersee}",
+                  "is_insensitive": true,
+                  "last_correspondence": "2020-05-05",
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Stadtwerke Übersee",
+                  "owner": "{user.admin}",
+                  "slug": "stadtwerke-ubersee",
+                  "user_can_change": true
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "next": null,
+              "previous": null,
+              "results": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/last correspondence: GET /api/correspondents/?last_correspondence=true&ordering=-last_correspondence": {
+    "checksum": "71b8ee19a9887c2d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Employer",
+                "Stadtwerke Übersee",
+                "Hollow Pine Energy",
+                "Marlow & Finch",
+                "garden club"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/list": {
+    "checksum": "bc176ff0baf8fc3c",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": [
+                "{correspondent.employer}",
+                "{correspondent.garden}",
+                "{correspondent.energy}",
+                "{correspondent.finch}",
+                "{correspondent.uebersee}"
+              ],
+              "count": 5,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "document_count": 1,
+                  "id": "{correspondent.employer}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Employer",
+                  "owner": "{user.admin}",
+                  "slug": "employer",
+                  "user_can_change": true
+                },
+                {
+                  "document_count": 1,
+                  "id": "{correspondent.garden}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "garden club",
+                  "owner": "{user.editor}",
+                  "slug": "garden-club",
+                  "user_can_change": true
+                },
+                {
+                  "document_count": 2,
+                  "id": "{correspondent.energy}",
+                  "is_insensitive": true,
+                  "match": "Hollow Pine Energy",
+                  "matching_algorithm": 3,
+                  "name": "Hollow Pine Energy",
+                  "owner": "{user.admin}",
+                  "slug": "hollow-pine-energy",
+                  "user_can_change": true
+                },
+                {
+                  "document_count": 1,
+                  "id": "{correspondent.finch}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Marlow & Finch",
+                  "owner": "{user.admin}",
+                  "slug": "marlow-finch",
+                  "user_can_change": true
+                },
+                {
+                  "document_count": 1,
+                  "id": "{correspondent.uebersee}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Stadtwerke Übersee",
+                  "owner": "{user.admin}",
+                  "slug": "stadtwerke-ubersee",
+                  "user_can_change": true
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "editor v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": [
+                "{correspondent.garden}"
+              ],
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "document_count": 0,
+                  "id": "{correspondent.garden}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "garden club",
+                  "owner": "{user.editor}",
+                  "slug": "garden-club",
+                  "user_can_change": true
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": [],
+              "count": 0,
+              "next": null,
+              "previous": null,
+              "results": []
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v9",
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 5,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "document_count": 1,
+                  "id": "{correspondent.employer}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Employer",
+                  "owner": "{user.admin}",
+                  "slug": "employer",
+                  "user_can_change": true
+                },
+                {
+                  "document_count": 1,
+                  "id": "{correspondent.garden}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "garden club",
+                  "owner": "{user.editor}",
+                  "slug": "garden-club",
+                  "user_can_change": true
+                },
+                {
+                  "document_count": 2,
+                  "id": "{correspondent.energy}",
+                  "is_insensitive": true,
+                  "match": "Hollow Pine Energy",
+                  "matching_algorithm": 3,
+                  "name": "Hollow Pine Energy",
+                  "owner": "{user.admin}",
+                  "slug": "hollow-pine-energy",
+                  "user_can_change": true
+                },
+                {
+                  "document_count": 1,
+                  "id": "{correspondent.finch}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Marlow & Finch",
+                  "owner": "{user.admin}",
+                  "slug": "marlow-finch",
+                  "user_can_change": true
+                },
+                {
+                  "document_count": 1,
+                  "id": "{correspondent.uebersee}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Stadtwerke Übersee",
+                  "owner": "{user.admin}",
+                  "slug": "stadtwerke-ubersee",
+                  "user_can_change": true
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "editor v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "document_count": 0,
+                  "id": "{correspondent.garden}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "garden club",
+                  "owner": "{user.editor}",
+                  "slug": "garden-club",
+                  "user_can_change": true
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "next": null,
+              "previous": null,
+              "results": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/one object: GET /api/correspondents/{correspondent.employer}/": {
+    "checksum": "7a9a7fa7da953e98",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document_count": 1,
+              "id": "{correspondent.employer}",
+              "is_insensitive": true,
+              "last_correspondence": "2021-01-31",
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Employer",
+              "owner": "{user.admin}",
+              "slug": "employer",
+              "user_can_change": true
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "editor v9",
+          "viewer v9",
+          "editor v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v9",
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/one object: GET /api/correspondents/{correspondent.energy}/": {
+    "checksum": "6f73753343691610",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document_count": 2,
+              "id": "{correspondent.energy}",
+              "is_insensitive": true,
+              "last_correspondence": "2019-04-18",
+              "match": "Hollow Pine Energy",
+              "matching_algorithm": 3,
+              "name": "Hollow Pine Energy",
+              "owner": "{user.admin}",
+              "slug": "hollow-pine-energy",
+              "user_can_change": true
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "editor v9",
+          "viewer v9",
+          "editor v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v9",
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/options": {
+    "checksum": "209912789e05cf6a",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "actions.POST.name.max_length": 128,
+              "actions.POST.name.required": true,
+              "actions.POST.name.type": "string"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/order: GET /api/correspondents/": {
+    "checksum": "949219b0895055ed",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Employer",
+                "garden club",
+                "Hollow Pine Energy",
+                "Marlow & Finch",
+                "Stadtwerke Übersee"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/order: GET /api/correspondents/?ordering=-document_count": {
+    "checksum": "f3578f74c3597778",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Hollow Pine Energy",
+                "Marlow & Finch",
+                "Stadtwerke Übersee",
+                "Employer",
+                "garden club"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/order: GET /api/correspondents/?ordering=-match": {
+    "checksum": "d2899d2d00a5c045",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Hollow Pine Energy",
+                "Marlow & Finch",
+                "Stadtwerke Übersee",
+                "Employer",
+                "garden club"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/order: GET /api/correspondents/?ordering=-name": {
+    "checksum": "1543f362690db316",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "garden club",
+                "Stadtwerke Übersee",
+                "Marlow & Finch",
+                "Hollow Pine Energy",
+                "Employer"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/order: GET /api/correspondents/?ordering=document_count": {
+    "checksum": "a47f8846ec7a575c",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Marlow & Finch",
+                "Stadtwerke Übersee",
+                "Employer",
+                "garden club",
+                "Hollow Pine Energy"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/order: GET /api/correspondents/?ordering=matching_algorithm": {
+    "checksum": "b806c2e897863945",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Marlow & Finch",
+                "Stadtwerke Übersee",
+                "Employer",
+                "garden club",
+                "Hollow Pine Energy"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/order: GET /api/correspondents/?ordering=name": {
+    "checksum": "bc2fbdfbd65b52b7",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Employer",
+                "Hollow Pine Energy",
+                "Marlow & Finch",
+                "Stadtwerke Übersee",
+                "garden club"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/order: GET /api/correspondents/?ordering=nonsense": {
+    "checksum": "7934fc1cb308effb",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Employer",
+                "garden club",
+                "Hollow Pine Energy",
+                "Marlow & Finch",
+                "Stadtwerke Übersee"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/owner and shared access": {
+    "checksum": "190e0790c5f5cdda",
+    "results": [
+      {
+        "for": [
+          "editor v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": "{correspondent.mine}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Mine",
+              "owner": "{user.editor}",
+              "slug": "mine",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document_count": 0,
+              "id": "{correspondent.mine}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Mine",
+              "owner": "{user.editor}",
+              "slug": "mine",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document_count": 0,
+              "id": "{correspondent.mine}",
+              "is_insensitive": true,
+              "last_correspondence": null,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Mine",
+              "owner": "{user.editor}",
+              "slug": "mine",
+              "user_can_change": false
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document_count": 0,
+              "id": "{correspondent.mine}",
+              "is_insensitive": true,
+              "last_correspondence": null,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Mine",
+              "owner": "{user.editor}",
+              "permissions": {
+                "change": {
+                  "groups": [],
+                  "users": []
+                },
+                "view": {
+                  "groups": [],
+                  "users": [
+                    "{user.viewer}"
+                  ]
+                }
+              },
+              "slug": "mine"
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document_count": 0,
+              "id": "{correspondent.mine}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Mine",
+              "owner": "{user.editor}",
+              "slug": "mine",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document_count": 0,
+              "id": "{correspondent.mine}",
+              "is_insensitive": true,
+              "last_correspondence": null,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Mine",
+              "owner": "{user.editor}",
+              "permissions": {
+                "change": {
+                  "groups": [
+                    "{group.garden}"
+                  ],
+                  "users": [
+                    "{user.admin}"
+                  ]
+                },
+                "view": {
+                  "groups": [
+                    "{group.garden}"
+                  ],
+                  "users": [
+                    "{user.admin}",
+                    "{user.viewer}"
+                  ]
+                }
+              },
+              "slug": "mine"
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "set_permissions": {
+                "read": "<text>"
+              }
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "set_permissions": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "set_permissions": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "set_permissions": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document_count": 0,
+              "id": "{correspondent.mine}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Mine",
+              "owner": null,
+              "slug": "mine",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document_count": 0,
+              "id": "{correspondent.mine}",
+              "is_insensitive": true,
+              "last_correspondence": null,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Mine",
+              "owner": null,
+              "slug": "mine",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/permission to change and delete": {
+    "checksum": "6593a853c6e9c7b9",
+    "results": [
+      {
+        "for": [
+          "viewer v10",
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/same name twice": {
+    "checksum": "22e337f84c20599e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": "{correspondent.first}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Twice",
+              "owner": "{user.admin}",
+              "slug": "twice",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "error": "<text>"
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": "{correspondent.second}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Twice",
+              "owner": null,
+              "slug": "twice",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": "{correspondent.third}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Twice",
+              "owner": "{user.editor}",
+              "slug": "twice",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/values that are refused: POST /api/correspondents/ {\"is_insensitive\":\"maybe\",\"name\":\"new\"}": {
+    "checksum": "e7cf23fda3552ac6",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "is_insensitive": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/values that are refused: POST /api/correspondents/ {\"match\":\"[\",\"matching_algorithm\":4,\"name\":\"new\"}": {
+    "checksum": "891d82fec91db497",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "match": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/values that are refused: POST /api/correspondents/ {\"match\":null,\"name\":\"new\"}": {
+    "checksum": "fa2968d8b616728b",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "match": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/values that are refused: POST /api/correspondents/ {\"matching_algorithm\":9,\"name\":\"new\"}": {
+    "checksum": "0ba9dddfa0fbae57",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "matching_algorithm": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/values that are refused: POST /api/correspondents/ {\"name\":\"\"}": {
+    "checksum": "52a9043c268f8670",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "name": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/values that are refused: POST /api/correspondents/ {\"name\":\"new\",\"owner\":4711}": {
+    "checksum": "a034679cc0ab9de4",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "owner": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/values that are refused: POST /api/correspondents/ {\"name\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…": {
+    "checksum": "0e6c158bd27d2eea",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "name": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/values that are refused: POST /api/correspondents/ {\"name\":null}": {
+    "checksum": "328a569faf71bac4",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "name": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/values that are refused: POST /api/correspondents/ {}": {
+    "checksum": "8569cf6cee9a862e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "name": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

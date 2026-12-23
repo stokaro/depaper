@@ -1,0 +1,118 @@
+# Changes of single documents (#34), and what happens to their parts.
+
+- case: change and restore
+  steps:
+    - {request: "PATCH /api/documents/{document.recipe}/", json: {title: Apple pie}}
+    - {request: "PATCH /api/documents/{document.recipe}/", json: {title: Apple cake, created: "2015-10-04T10:00:00Z"}}
+    - {request: "PATCH /api/documents/{document.recipe}/", json: {created: "2015-10-03"}}
+- case: metadata
+  version: 10
+  steps:
+    - request: PATCH /api/documents/{document.recipe}/
+      json: {correspondent: "{correspondent.finch}", document_type: "{document_type.contract}", storage_path: "{storage_path.archive}", tags: ["{tag.paid}", "{tag.travel}"], archive_serial_number: 4294967295}
+    - {request: "GET /api/documents/{document.recipe}/metadata/", only: [media_filename, archive_media_filename, original_filename]}
+    - request: PATCH /api/documents/{document.recipe}/
+      json: {correspondent: null, document_type: null, storage_path: null, tags: ["{tag.private}", "{tag.inbox}"], archive_serial_number: null}
+    - {request: "GET /api/documents/{document.recipe}/metadata/", only: [media_filename, archive_media_filename, original_filename]}
+- case: replace
+  version: 10
+  steps:
+    - request: POST /api/documents/post_document/
+      multipart: {document: {file: replace.txt, pages: [The old text]}, title: Old title, correspondent: "{correspondent.finch}"}
+      name: {task.replace: $}
+    - request: GET /api/tasks/?task_id={task.replace}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.replace: "results[0].related_document_ids[0]"}
+    - {request: "PUT /api/documents/{document.replace}/", json: {title: New title}}
+    - request: PUT /api/documents/{document.replace}/
+      json: {title: New title, correspondent: null, document_type: null, storage_path: null, tags: [], owner: null, content: The new text}
+    - DELETE /api/documents/{document.replace}/
+    - {request: POST /api/trash/, json: {documents: ["{document.replace}"], action: empty}}
+- case: custom fields
+  version: 10
+  steps:
+    - request: PATCH /api/documents/{document.manual}/
+      json: {custom_fields: [{field: "{custom_field.pages}", value: 3}, {field: "{custom_field.state}", value: "{option.open}"}, {field: "{custom_field.related}", value: ["{document.recipe}"]}]}
+      only: [custom_fields]
+    - {request: "GET /api/documents/{document.recipe}/", only: [custom_fields]}
+    - {request: "PATCH /api/documents/{document.manual}/", json: {custom_fields: [{field: "{custom_field.pages}", value: null}]}, only: [custom_fields]}
+    - {request: "PATCH /api/documents/{document.manual}/", json: {custom_fields: []}, only: [custom_fields]}
+    # The link in the other document stays, without a value.
+    - {request: "GET /api/documents/{document.recipe}/", only: [custom_fields]}
+    - {request: "PATCH /api/documents/{document.recipe}/", json: {custom_fields: []}, only: [custom_fields]}
+- case: custom field values that are refused
+  version: 10
+  each:
+    - {request: "PATCH /api/documents/{document.manual}/", json: {custom_fields: [{field: "{custom_field.pages}", value: three}]}}
+    - {request: "PATCH /api/documents/{document.manual}/", json: {custom_fields: [{field: "{custom_field.website}", value: no address}]}}
+    - {request: "PATCH /api/documents/{document.manual}/", json: {custom_fields: [{field: "{custom_field.due}", value: 31.12.2020}]}}
+    - {request: "PATCH /api/documents/{document.manual}/", json: {custom_fields: [{field: "{custom_field.amount}", value: "12,50"}]}}
+    - {request: "PATCH /api/documents/{document.manual}/", json: {custom_fields: [{field: "{custom_field.state}", value: closed}]}}
+    - {request: "PATCH /api/documents/{document.manual}/", json: {custom_fields: [{field: "{custom_field.related}", value: [4711]}]}}
+    - {request: "PATCH /api/documents/{document.manual}/", json: {custom_fields: [{field: 4711, value: x}]}}
+- case: values that are refused
+  version: 10
+  each:
+    - {request: "PATCH /api/documents/{document.manual}/", json: {title: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx}}
+    - {request: "PATCH /api/documents/{document.manual}/", json: {title: null}}
+    - {request: "PATCH /api/documents/{document.manual}/", json: {content: null}}
+    - {request: "PATCH /api/documents/{document.manual}/", json: {created: 17.03.2019}}
+    - {request: "PATCH /api/documents/{document.manual}/", json: {created: null}}
+    - {request: "PATCH /api/documents/{document.manual}/", json: {correspondent: 4711}}
+    - {request: "PATCH /api/documents/{document.manual}/", json: {correspondent: x}}
+    - {request: "PATCH /api/documents/{document.manual}/", json: {document_type: 4711}}
+    - {request: "PATCH /api/documents/{document.manual}/", json: {storage_path: 4711}}
+    - {request: "PATCH /api/documents/{document.manual}/", json: {tags: [4711]}}
+    - {request: "PATCH /api/documents/{document.manual}/", json: {tags: null}}
+    - {request: "PATCH /api/documents/{document.manual}/", json: {archive_serial_number: 101}}
+    - {request: "PATCH /api/documents/{document.manual}/", json: {archive_serial_number: -1}}
+    - {request: "PATCH /api/documents/{document.manual}/", json: {archive_serial_number: 4294967296}}
+    - {request: "PATCH /api/documents/{document.manual}/", json: {archive_serial_number: ""}}
+    - {request: "PATCH /api/documents/{document.manual}/", json: {owner: 4711}}
+    - {request: "PATCH /api/documents/{document.manual}/", json: {set_permissions: {view: null}}}
+- case: rights to change
+  version: 10
+  steps:
+    - {request: "PATCH /api/documents/{document.contract}/", as: viewer, json: {title: No}}
+    - {request: "PATCH /api/documents/{document.payslip}/", as: editor, json: {title: No}}
+    - {request: "PATCH /api/documents/{document.payslip}/", as: stranger, json: {title: No}}
+    - {request: "PATCH /api/documents/{document.contract}/", json: {set_permissions: {change: {users: ["{user.viewer}"], groups: []}}}, only: [title]}
+    - {request: "PATCH /api/documents/{document.contract}/", as: viewer, json: {title: No}}
+    - {request: "PATCH /api/documents/{document.contract}/", json: {set_permissions: {change: {users: [], groups: []}}}, only: [title]}
+    # A tag that the user cannot see and one that does not exist look the same.
+    - {request: "PATCH /api/documents/{document.letter}/", as: editor, json: {correspondent: "{correspondent.employer}"}}
+    - {request: "PATCH /api/documents/{document.letter}/", as: editor, json: {owner: "{user.viewer}"}}
+    - {request: "PATCH /api/documents/{document.letter}/", as: editor, json: {owner: "{user.editor}", title: Zählerstand}, only: [title, owner]}
+    - {request: "PATCH /api/documents/{document.letter}/", json: {owner: "{user.editor}", correspondent: "{correspondent.uebersee}"}, only: [owner, correspondent]}
+- case: inbox tags
+  version: 10
+  steps:
+    - {request: "PATCH /api/documents/{document.tax}/", json: {remove_inbox_tags: true}, only: [tags]}
+    - {request: "PATCH /api/documents/{document.tax}/", json: {tags: ["{tag.paid}", "{tag.inbox}"]}, only: [tags]}
+- case: child tag
+  version: 10
+  steps:
+    - {request: "PATCH /api/documents/{document.manual}/", json: {tags: ["{tag.hotel}"]}, only: [tags]}
+    - {request: "PATCH /api/documents/{document.manual}/", json: {tags: ["{tag.inbox}"]}, only: [tags]}
+- case: notes
+  version: 10
+  steps:
+    - {request: "POST /api/documents/{document.manual}/notes/", json: {note: First}, name: {note.first: "[0].id"}}
+    - {request: "POST /api/documents/{document.manual}/notes/", as: editor, json: {note: Second, format: markdown}, name: {note.second: "[1].id"}}
+    - GET /api/documents/{document.manual}/notes/
+    - {request: "GET /api/documents/{document.manual}/notes/", as: stranger}
+    - {request: "POST /api/documents/{document.manual}/notes/", as: viewer, json: {note: No}}
+    - {request: "POST /api/documents/{document.manual}/notes/", json: {}}
+    - {request: "POST /api/documents/{document.manual}/notes/", json: {note: x, format: html}}
+    - DELETE /api/documents/{document.manual}/notes/?id={note.first}
+    - DELETE /api/documents/{document.manual}/notes/?id=4711
+    - DELETE /api/documents/{document.manual}/notes/
+    - DELETE /api/documents/{document.manual}/notes/?id={note.second}
+- case: history
+  version: 10
+  as: [admin, viewer, stranger]
+  each:
+    - GET /api/documents/{document.tax}/history/
+    - GET /api/documents/{document.payslip}/history/
+    - GET /api/documents/4711/history/

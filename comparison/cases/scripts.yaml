@@ -1,0 +1,17 @@
+# The scripts of the administrator before and after an import (#198). The suite
+# sets both, see data/script.sh.
+
+- case: variables
+  version: 10
+  steps:
+    - request: POST /api/documents/post_document/
+      multipart: {document: "@upload", title: Script, created: "2021-02-03", correspondent: "{correspondent.energy}", tags: ["{tag.invoice}", "{tag.travel}"]}
+      name: {task.script: $}
+    - request: "GET /api/tasks/?task_id={task.script}"
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.script: "results[0].related_document_ids[0]"}
+    - variables: before-import/{task.script}
+    - variables: after-import/{task.script}
+    - DELETE /api/documents/{document.script}/
+    - {request: POST /api/trash/, json: {documents: ["{document.script}"], action: empty}}

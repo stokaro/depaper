@@ -12,7 +12,7 @@ The same program can later start only the web part or only the workers, for inst
 
 Code that can crash or grow without limit does not run inside the server process. This covers OCR programs, office converters and every decoder written in C or C++. Each of them runs as a short-lived child process with limits.
 
-What exists now: the workspace, the start and the stop of the server, `GET /healthz`, the access to three database systems and the migrations. Everything else on this page is the plan for the issues that are named.
+What exists now: the workspace, the start and the stop of the server, `GET /healthz`, the access to three database systems, the migrations and the [settings](../settings.md). Everything else on this page is the plan for the issues that are named.
 
 ## Options
 
@@ -45,11 +45,11 @@ What exists now: the workspace, the start and the stop of the server, `GET /heal
 
 | Crate | Responsibility | State |
 | --- | --- | --- |
-| `depaper` (in `apps/depaper`) | The program: commands, settings, logging, signals, and the connection of the other crates | started |
+| `depaper` (in `apps/depaper`) | The program: commands, logging, signals, and the connection of the other crates | started |
 | `depaper-database` | Connections to the three systems, statements, transactions, schema and migrations | started |
 | `depaper-http` | Router, authentication of requests, API versions, translation between JSON and the rules | started, health answer only |
 | `depaper-core` | Documents, tags, users and the other objects, with their rules and permissions. It has no HTTP and no JSON of the API | with #24, #26 and #27 |
-| `depaper-config` | All settings with their names, defaults and files | with #21 |
+| `depaper-config` | All settings with their names, defaults and files | started, most settings have no effect yet |
 | `depaper-tasks` | Queue, claims, schedules and progress | with #40, #112 and #113 |
 | `depaper-storage` | Files of documents: names, checksums, moves, trash | with #51 |
 | `depaper-processing` | Child processes with limits, OCR, conversion, previews | with #42 to #46 |

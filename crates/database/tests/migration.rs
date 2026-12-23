@@ -9,8 +9,8 @@ use std::{fs, io};
 
 use common::{TestDatabase, layout, ptah, ptah_program, run_ptah};
 use depaper_database::{
-    DatabaseSettings, Error, Outcome, Ptah, ServerSettings, SetupLock, System, installation,
-    prepare,
+    Database, DatabaseSettings, Encryption, Error, Outcome, Ptah, ServerSettings, SetupLock,
+    System, installation, prepare,
 };
 use sqlx::{AssertSqlSafe, Connection, MySqlConnection, PgConnection};
 use tokio::io::copy_bidirectional;
@@ -102,7 +102,7 @@ on_every_system! {
         let mut held = SetupLock::acquire(&test.settings).await.unwrap();
         held.check().await.unwrap();
         match &test.settings {
-            DatabaseSettings::Sqlite { file } => {
+            DatabaseSettings::Sqlite { file, .. } => {
                 fs::remove_file(file.with_extension("setup-lock")).unwrap();
             }
             DatabaseSettings::Postgres(server) => {
@@ -489,11 +489,39 @@ async fn a_file_name_with_special_characters_is_the_one_that_ptah_changes() {
     let test = TestDatabase::create(System::Sqlite).await;
     let directory = test.directory.path().join("my docs?#%41&=ä");
     fs::create_dir(&directory).unwrap();
-    let settings = DatabaseSettings::Sqlite {
-        file: directory.join("a?b.sqlite3"),
-    };
+    let settings = DatabaseSettings::sqlite(directory.join("a?b.sqlite3"));
     prepare(&settings, &ptah().await, "1.0.0").await.unwrap();
     assert_eq!(fs::read_dir(test.directory.path()).unwrap().count(), 1);
+}
+
+/// Another program, such as a backup, can write to the file at the start.
+#[tokio::test]
+async fn ptah_waits_for_another_writer_of_a_sqlite_file() {
+    let test = TestDatabase::create(System::Sqlite).await;
+    let DatabaseSettings::Sqlite { file, .. } = &test.settings else {
+        unreachable!()
+    };
+    let database = Database::connect(&test.settings).await.unwrap();
+    database.close().await;
+    let options = sqlx::sqlite::SqliteConnectOptions::new().filename(file);
+    let mut writer = sqlx::SqliteConnection::connect_with(&options)
+        .await
+        .unwrap();
+    let begin = sqlx::raw_sql("BEGIN IMMEDIATE");
+    begin.execute(&mut writer).await.unwrap();
+
+    let ptah = ptah().await;
+    let model = layout("tests/model", System::Sqlite);
+    let impatient = DatabaseSettings::Sqlite {
+        file: file.clone(),
+        timeout: Duration::from_millis(100),
+    };
+    assert!(ptah.migrate(&impatient, &model).await.is_err());
+    let (outcome, ()) = tokio::join!(ptah.migrate(&test.settings, &model), async {
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        writer.close().await.unwrap();
+    });
+    assert_eq!(outcome.unwrap(), Outcome::Applied);
 }
 
 /// The setting for the host can be the directory of a socket.
@@ -514,10 +542,11 @@ async fn postgresql_can_be_behind_a_socket() {
             tokio::spawn(async move { copy_bidirectional(&mut client, &mut server).await });
         }
     });
-    let settings = DatabaseSettings::Postgres(ServerSettings {
-        host: directory.path().to_str().unwrap().into(),
-        port: 5432,
-        ..server.clone()
+    let settings = test.with_server(|server| {
+        server.host = directory.path().to_str().unwrap().into();
+        server.port = 5432;
+        // A socket has no encryption and needs none.
+        server.encryption = Encryption::Verified(None);
     });
     let database = prepare(&settings, &ptah().await, "1.0.0").await.unwrap();
     assert!(installation(&database).await.unwrap().is_some());

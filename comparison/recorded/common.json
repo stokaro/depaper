@@ -1,0 +1,1770 @@
+{
+  "common/broken body": {
+    "checksum": "15d1e7378763beea",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 415,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "non_field_errors": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "name": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/description: GET /api/": {
+    "checksum": "6431d78136451ce4",
+    "results": [
+      {
+        "for": [
+          "nobody v10"
+        ],
+        "answers": [
+          {
+            "status": 302,
+            "headers": {
+              "content-type": "text/html; charset=utf-8",
+              "location": "schema/view/"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/description: GET /api/schema/view/": {
+    "checksum": "bcfc3d68a846bcff",
+    "results": [
+      {
+        "for": [
+          "nobody v10"
+        ],
+        "answers": [
+          {
+            "status": 406,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "text/html; charset=utf-8"
+            },
+            "body": "<page>"
+          }
+        ]
+      }
+    ]
+  },
+  "common/form data": {
+    "checksum": "3e8470106acbf7d6",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": "{correspondent.form}",
+              "is_insensitive": false,
+              "match": "a b",
+              "matching_algorithm": 1,
+              "name": "From a form",
+              "owner": "{user.admin}",
+              "slug": "from-a-form",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/head: HEAD /api/tags/": {
+    "checksum": "1374f3dd34ad126e",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/method that is not allowed: DELETE /api/tags/": {
+    "checksum": "8eb41570cdd38d26",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 405,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/method that is not allowed: PATCH /api/token/": {
+    "checksum": "8066eaf0477465c6",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 405,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/method that is not allowed: POST /api/documents/": {
+    "checksum": "33e67c49723a1817",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 405,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/method that is not allowed: PUT /api/statistics/": {
+    "checksum": "2f658303f6eb774e",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 405,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/multipart form": {
+    "checksum": "1303c15d5e8b9397",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": "{correspondent.form}",
+              "is_insensitive": false,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "From a multipart form",
+              "owner": "{user.admin}",
+              "slug": "from-a-multipart-form",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/pages in version 9: GET /api/custom_fields/": {
+    "checksum": "d6b2dc30f16163e6",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all[]": [
+                "{custom_field.amount}",
+                "{custom_field.checked}",
+                "{custom_field.due}",
+                "{custom_field.hours}",
+                "{custom_field.pages}",
+                "{custom_field.reference}",
+                "{custom_field.related}",
+                "{custom_field.remark}",
+                "{custom_field.state}",
+                "{custom_field.website}"
+              ],
+              "count": 10,
+              "next": null,
+              "previous": null,
+              "results[].name": [
+                "Amount",
+                "Checked",
+                "Due date",
+                "Hours",
+                "Pages",
+                "Reference",
+                "Related documents",
+                "Remark",
+                "State",
+                "Website"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/pages in version 9: GET /api/custom_fields/?page_size=2&page=2&name__icontains=a&ordering=-name": {
+    "checksum": "adda0e323c8b7eb3",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all[]": [
+                "{custom_field.state}",
+                "{custom_field.remark}",
+                "{custom_field.related}",
+                "{custom_field.pages}",
+                "{custom_field.due}",
+                "{custom_field.amount}"
+              ],
+              "count": 6,
+              "next": "<server>/api/custom_fields/?name__icontains=a&ordering=-name&page=3&page_size=2",
+              "previous": "<server>/api/custom_fields/?name__icontains=a&ordering=-name&page_size=2",
+              "results[].name": [
+                "Related documents",
+                "Pages"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/pages in version 9: GET /api/custom_fields/?page_size=3": {
+    "checksum": "9d13fbc90ed6b81b",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all[]": [
+                "{custom_field.amount}",
+                "{custom_field.checked}",
+                "{custom_field.due}",
+                "{custom_field.hours}",
+                "{custom_field.pages}",
+                "{custom_field.reference}",
+                "{custom_field.related}",
+                "{custom_field.remark}",
+                "{custom_field.state}",
+                "{custom_field.website}"
+              ],
+              "count": 10,
+              "next": "<server>/api/custom_fields/?page=2&page_size=3",
+              "previous": null,
+              "results[].name": [
+                "Amount",
+                "Checked",
+                "Due date"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/pages in version 9: GET /api/custom_fields/?page_size=3&page=2": {
+    "checksum": "99a7bfa59462a276",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all[]": [
+                "{custom_field.amount}",
+                "{custom_field.checked}",
+                "{custom_field.due}",
+                "{custom_field.hours}",
+                "{custom_field.pages}",
+                "{custom_field.reference}",
+                "{custom_field.related}",
+                "{custom_field.remark}",
+                "{custom_field.state}",
+                "{custom_field.website}"
+              ],
+              "count": 10,
+              "next": "<server>/api/custom_fields/?page=3&page_size=3",
+              "previous": "<server>/api/custom_fields/?page_size=3",
+              "results[].name": [
+                "Hours",
+                "Pages",
+                "Reference"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/pages of each list: GET /api/correspondents/?page_size=1&page=2": {
+    "checksum": "a1d52ce984349a8f",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 5,
+              "next": "<server>/api/correspondents/?page=3&page_size=1",
+              "previous": "<server>/api/correspondents/?page_size=1",
+              "results[].id": [
+                "{correspondent.garden}"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/pages of each list: GET /api/document_types/?page_size=1&page=2": {
+    "checksum": "882f57c80c1fc73a",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 3,
+              "next": "<server>/api/document_types/?page=3&page_size=1",
+              "previous": "<server>/api/document_types/?page_size=1",
+              "results[].id": [
+                "{document_type.invoice}"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/pages of each list: GET /api/documents/?page_size=1&page=2": {
+    "checksum": "cd3c82505203567e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 11,
+              "next": "<server>/api/documents/?page=3&page_size=1",
+              "previous": "<server>/api/documents/?page_size=1",
+              "results[].id": [
+                "{document.payslip}"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/pages of each list: GET /api/documents/{document.tax}/history/?page_size=1&page=2": {
+    "checksum": "919f279a871feec1",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[].action": [
+                "update",
+                "update",
+                "update",
+                "create",
+                "create",
+                "update",
+                "update",
+                "create"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/pages of each list: GET /api/groups/?page_size=1&page=2": {
+    "checksum": "3681c3c458f5f705",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 2,
+              "next": null,
+              "previous": "<server>/api/groups/?page_size=1",
+              "results[].id": [
+                "{group.garden}"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/pages of each list: GET /api/mail_accounts/?page_size=1&page=2": {
+    "checksum": "fb0f45873158e8d8",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/pages of each list: GET /api/mail_rules/?page_size=1&page=2": {
+    "checksum": "2c3b312a66e4a89b",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/pages of each list: GET /api/ocr_templates/?page_size=1&page=2": {
+    "checksum": "3a4d6da83cc19b64",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/pages of each list: GET /api/processed_mail/?page_size=1&page=2": {
+    "checksum": "17d4998359efebcd",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/pages of each list: GET /api/saved_views/?page_size=1&page=2": {
+    "checksum": "a904f48527c8da90",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 2,
+              "next": null,
+              "previous": "<server>/api/saved_views/?page_size=1",
+              "results[].id": [
+                "{saved_view.editor}"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/pages of each list: GET /api/share_link_bundles/?page_size=1&page=2": {
+    "checksum": "28c4e5539e0c516b",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 2,
+              "next": null,
+              "previous": "<server>/api/share_link_bundles/?page_size=1",
+              "results[].id": [
+                "{share_link_bundle.editor}"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/pages of each list: GET /api/share_links/?page_size=1&page=2": {
+    "checksum": "bd3ba7e9424be2e4",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 3,
+              "next": "<server>/api/share_links/?page=3&page_size=1",
+              "previous": "<server>/api/share_links/?page_size=1",
+              "results[].id": [
+                "{share_link.editor}"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/pages of each list: GET /api/storage_paths/?page_size=1&page=2": {
+    "checksum": "e7d17411ba053991",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 2,
+              "next": null,
+              "previous": "<server>/api/storage_paths/?page_size=1",
+              "results[].id": [
+                "{storage_path.private}"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/pages of each list: GET /api/tags/?page_size=1&page=2": {
+    "checksum": "1fc1bb8fa4bda3e8",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 8,
+              "next": "<server>/api/tags/?page=3&page_size=1",
+              "previous": "<server>/api/tags/?page_size=1",
+              "results[].id": [
+                "{tag.inbox}"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/pages of each list: GET /api/tasks/?page_size=1&page=2": {
+    "checksum": "bcf1bb557133e0a8",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 16,
+              "next": "<server>/api/tasks/?page=3&page_size=1",
+              "previous": "<server>/api/tasks/?page_size=1",
+              "results[].id": [
+                "<whole number>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/pages of each list: GET /api/trash/?page_size=1&page=2": {
+    "checksum": "082ed05d4bd91d71",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/pages of each list: GET /api/users/?page_size=1&page=2": {
+    "checksum": "5b70f2a8d7b8d0da",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 5,
+              "next": "<server>/api/users/?page=3&page_size=1",
+              "previous": "<server>/api/users/?page_size=1",
+              "results[].id": [
+                "{user.editor}"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/pages of each list: GET /api/workflow_actions/?page_size=1&page=2": {
+    "checksum": "142eec8b33864ee6",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 2,
+              "next": null,
+              "previous": "<server>/api/workflow_actions/?page_size=1",
+              "results[].id": [
+                "{workflow_action.paid}"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/pages of each list: GET /api/workflow_triggers/?page_size=1&page=2": {
+    "checksum": "045fca5b6d62b87e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 2,
+              "next": null,
+              "previous": "<server>/api/workflow_triggers/?page_size=1",
+              "results[].id": [
+                "{workflow_trigger.paid}"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/pages of each list: GET /api/workflows/?page_size=1&page=2": {
+    "checksum": "d47892c6e0538781",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 2,
+              "next": null,
+              "previous": "<server>/api/workflows/?page_size=1",
+              "results[].id": [
+                "{workflow.rare}"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/pages: GET /api/custom_fields/": {
+    "checksum": "2ecfb3cc455dca5b",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 10,
+              "next": null,
+              "previous": null,
+              "results[].name": [
+                "Amount",
+                "Checked",
+                "Due date",
+                "Hours",
+                "Pages",
+                "Reference",
+                "Related documents",
+                "Remark",
+                "State",
+                "Website"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/pages: GET /api/custom_fields/?page=0": {
+    "checksum": "737e3f101b87c4a4",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/pages: GET /api/custom_fields/?page=x": {
+    "checksum": "b9865b7b4e2a8fbf",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/pages: GET /api/custom_fields/?page_size=-1": {
+    "checksum": "13329067175d737c",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 10,
+              "next": null,
+              "previous": null,
+              "results[].name": [
+                "Amount",
+                "Checked",
+                "Due date",
+                "Hours",
+                "Pages",
+                "Reference",
+                "Related documents",
+                "Remark",
+                "State",
+                "Website"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/pages: GET /api/custom_fields/?page_size=0": {
+    "checksum": "fe80c9e9ff361f85",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 10,
+              "next": null,
+              "previous": null,
+              "results[].name": [
+                "Amount",
+                "Checked",
+                "Due date",
+                "Hours",
+                "Pages",
+                "Reference",
+                "Related documents",
+                "Remark",
+                "State",
+                "Website"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/pages: GET /api/custom_fields/?page_size=2&page=2&name__icontains=a&ordering=-name": {
+    "checksum": "3b86778c0c6e8a4c",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 6,
+              "next": "<server>/api/custom_fields/?name__icontains=a&ordering=-name&page=3&page_size=2",
+              "previous": "<server>/api/custom_fields/?name__icontains=a&ordering=-name&page_size=2",
+              "results[].name": [
+                "Related documents",
+                "Pages"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/pages: GET /api/custom_fields/?page_size=200000": {
+    "checksum": "bdd9dbeccaac1be0",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 10,
+              "next": null,
+              "previous": null,
+              "results[].name": [
+                "Amount",
+                "Checked",
+                "Due date",
+                "Hours",
+                "Pages",
+                "Reference",
+                "Related documents",
+                "Remark",
+                "State",
+                "Website"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/pages: GET /api/custom_fields/?page_size=3": {
+    "checksum": "6984162a223caaf5",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 10,
+              "next": "<server>/api/custom_fields/?page=2&page_size=3",
+              "previous": null,
+              "results[].name": [
+                "Amount",
+                "Checked",
+                "Due date"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/pages: GET /api/custom_fields/?page_size=3&page=2": {
+    "checksum": "435766a0b3199f60",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 10,
+              "next": "<server>/api/custom_fields/?page=3&page_size=3",
+              "previous": "<server>/api/custom_fields/?page_size=3",
+              "results[].name": [
+                "Hours",
+                "Pages",
+                "Reference"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/pages: GET /api/custom_fields/?page_size=3&page=5": {
+    "checksum": "c991012482d50f6e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/pages: GET /api/custom_fields/?page_size=3&page=last": {
+    "checksum": "868a4509ecb7e32e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 10,
+              "next": null,
+              "previous": "<server>/api/custom_fields/?page=3&page_size=3",
+              "results[].name": [
+                "Website"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/pages: GET /api/custom_fields/?page_size=x": {
+    "checksum": "efff94f5d2a189c9",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 10,
+              "next": null,
+              "previous": null,
+              "results[].name": [
+                "Amount",
+                "Checked",
+                "Due date",
+                "Hours",
+                "Pages",
+                "Reference",
+                "Related documents",
+                "Remark",
+                "State",
+                "Website"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/unknown path: GET /api/nope/": {
+    "checksum": "c0b9269cca64e43e",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "nobody v9",
+          "admin v10",
+          "nobody v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "OPTIONS",
+              "content-type": "application/json"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/unknown path: GET /api/tags": {
+    "checksum": "ec687c90d1ad52e7",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "nobody v9",
+          "admin v10",
+          "nobody v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "OPTIONS",
+              "content-type": "application/json"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/unknown path: GET /api/tags/4711/": {
+    "checksum": "ff0cc8d9e6a23d0b",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "nobody v9",
+          "nobody v10"
+        ],
+        "answers": [
+          {
+            "status": 401,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "www-authenticate": "Token"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/unknown path: GET /api/tags/nope/": {
+    "checksum": "0a677bf1eebcf9c2",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "nobody v9",
+          "nobody v10"
+        ],
+        "answers": [
+          {
+            "status": 401,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "www-authenticate": "Token"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/unknown path: POST /api/nope/": {
+    "checksum": "b83e428453fcb608",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "nobody v9",
+          "admin v10",
+          "nobody v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "OPTIONS",
+              "content-type": "application/json"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/unsupported type of an answer": {
+    "checksum": "0e5fd34af0740117",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 406,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/version": {
+    "checksum": "480059db13dd4427",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 406,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 406,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 406,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 8
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 8
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "common/version header": {
+    "checksum": "797ae967f2e9b73c",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": [
+                "{tag.hotel}",
+                "{tag.inbox}",
+                "{tag.invoice}",
+                "{tag.paid}",
+                "{tag.private}",
+                "{tag.shared}",
+                "{tag.travel}",
+                "{tag.uebersee}"
+              ],
+              "count": 8,
+              "display_count": 8,
+              "next": "<server>/api/tags/?page=2&page_size=1",
+              "previous": null,
+              "results": [
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 1,
+                  "id": "{tag.hotel}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Hotel",
+                  "owner": "{user.admin}",
+                  "parent": "{tag.travel}",
+                  "slug": "hotel",
+                  "text_color": "#000000",
+                  "user_can_change": true
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 8,
+              "display_count": 8,
+              "next": "<server>/api/tags/?page=2&page_size=1",
+              "previous": null,
+              "results": [
+                {
+                  "children": [],
+                  "color": "#a6cee3",
+                  "document_count": 1,
+                  "id": "{tag.hotel}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Hotel",
+                  "owner": "{user.admin}",
+                  "parent": "{tag.travel}",
+                  "slug": "hotel",
+                  "text_color": "#000000",
+                  "user_can_change": true
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

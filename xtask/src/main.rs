@@ -13,6 +13,9 @@ Usage: cargo xtask <command>
 
   check                  Run formatting, the skill checks, Clippy and the tests
   check --databases      The same, with the tests for PostgreSQL and MariaDB
+  compare                Compare Depaper with the recorded answers of
+                         paperless-ngx. docs/comparison.md has the other
+                         commands, `compare --help` lists them.
   migration <name>       Write a migration for each database system from the
                          changes in crates/database/layout/schema.yaml
   migration <name> <dir> The same for another layout directory
@@ -27,6 +30,8 @@ fn main() -> ExitCode {
     let result = match arguments.as_slice() {
         ["check"] => check(root(), false),
         ["check", "--databases"] => check(root(), true),
+        ["compare"] => compare(root(), &["check"]),
+        ["compare", arguments @ ..] => compare(root(), arguments),
         ["migration", name] => {
             migration::write(root(), name, &root().join("crates/database/layout"))
         }
@@ -68,6 +73,16 @@ fn check(root: &Path, databases: bool) -> Result<()> {
         test.extend(["--", "--include-ignored"]);
     }
     cargo(root, &test)
+}
+
+fn compare(root: &Path, arguments: &[&str]) -> Result<()> {
+    if arguments.contains(&"check") {
+        install_ptah(root)?;
+        cargo(root, &["build", "--locked", "--package", "depaper"])?;
+    }
+    let run = "run --quiet --locked --package depaper-comparison --";
+    let run: Vec<_> = run.split(' ').chain(arguments.iter().copied()).collect();
+    cargo(root, &run)
 }
 
 /// Returns the path of the pinned Ptah program. The tests look for it at the

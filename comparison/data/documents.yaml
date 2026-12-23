@@ -1,0 +1,130 @@
+# The files of the synthetic documents. All names, addresses and numbers are
+# invented. A PDF gets one page for each text.
+
+invoice-march:
+  file: invoice-2019-03.pdf
+  pages:
+    - |
+      Hollow Pine Energy
+      12 Quarry Lane, Eastmoor
+      Invoice 2019-0317
+      Date: 17 March 2019
+      Electricity for the workshop, 412 kWh
+      Total: 98.40 EUR
+
+invoice-april:
+  file: Invoice April 2019.pdf
+  pages:
+    - |
+      Hollow Pine Energy
+      12 Quarry Lane, Eastmoor
+      Invoice 2019-0418
+      Date: 18 April 2019
+      Electricity for the workshop, 388 kWh
+      Total: 92.65 EUR
+
+contract:
+  file: contract.pdf
+  pages:
+    - |
+      Rental contract
+      Between Marlow & Finch and Ada Brennan
+      The storage room number 14 is rented from 1 June 2018.
+    - |
+      Terms (page 2)
+      The rent is 75.00 EUR for each month.
+      Either side can end the contract with three months of notice.
+
+letter:
+  file: Brief an Frau Müller.pdf
+  pages:
+    - |
+      Stadtwerke Übersee
+      Sehr geehrte Frau Müller,
+      Ihr Zähler wird am 5. Mai 2020 abgelesen.
+
+payslip:
+  file: payslip-2021-01.pdf
+  pages:
+    - |
+      Payslip January 2021
+      Ada Brennan
+      Net pay: 2,310.00 EUR
+
+manual:
+  file: washing machine.txt
+  pages:
+    - |
+      Washing machine WM-300, short manual
+      1. Close the door.
+      2. Fill in the detergent.
+      3. Choose a program and press Start.
+
+report:
+  file: report.pdf
+  pages:
+    - "Annual report 2017 of the garden club\nMembers: 48"
+    - "Finances\nIncome: 1,204.50 EUR\nExpenses: 987.10 EUR"
+    - "Plans for 2018\nA new greenhouse and a summer party"
+
+recipe:
+  file: recipe.txt
+  pages:
+    # Longer than the part that `truncate_content` keeps.
+    - |
+      Apple cake
+      Four apples, 200 g flour, 100 g sugar, two eggs.
+      Bake for 45 minutes at 180 degrees.
+      Peel the apples, remove the core and cut them into thin slices.
+      Mix the soft butter with the sugar until the mixture is light and smooth.
+      Add the eggs one after the other, and then the flour with a spoon of baking powder.
+      Grease a round tin of 26 cm, fill in the dough and spread it to the edge.
+      Lay the slices on the dough in circles, from the outside to the middle.
+      Mix two spoons of brown sugar with a little cinnamon and put it on the apples.
+      The cake is ready when a wooden stick comes out dry.
+      Leave it in the tin for ten minutes, and then let it cool on a grid.
+      It tastes best on the second day. Whipped cream goes well with it.
+
+tax:
+  file: tax-2019.pdf
+  pages:
+    - |
+      Tax office Eastmoor
+      Notice for the year 2019
+      Reference 47/113/0815
+      Refund: 312.00 EUR
+
+ticket:
+  file: ticket.csv
+  pages:
+    - "date,from,to,price\n2022-08-14,Eastmoor,Lake Harrow,23.80\n"
+
+old-offer:
+  file: old offer.txt
+  pages:
+    - "An old offer for a bicycle that nobody needs anymore.\n"
+
+# Files that several cases upload. A case can also describe a file itself, see
+# docs/comparison.md.
+upload:
+  file: upload.txt
+  pages:
+    - "A note for the test of an upload.\nThe number is 4711.\n"
+
+second-version:
+  file: contract-signed.pdf
+  pages:
+    - "Rental contract, signed copy\nStorage room number 14"
+
+empty:
+  file: empty.txt
+  pages: [""]
+
+# The server takes it, because it can be a damaged PDF.
+damaged:
+  file: damaged.pdf
+  noise: 400
+
+unknown-type:
+  file: unknown.bin
+  noise: 400

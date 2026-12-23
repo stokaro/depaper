@@ -1,0 +1,2032 @@
+{
+  "workflows/create, change and delete": {
+    "checksum": "28133a5df3eed578",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "actions": [
+                {
+                  "ai_create_missing": false,
+                  "ai_overwrite_existing": false,
+                  "ai_suggestion_fields": null,
+                  "assign_change_groups": [],
+                  "assign_change_users": [],
+                  "assign_correspondent": null,
+                  "assign_custom_fields": [
+                    "{custom_field.pages}"
+                  ],
+                  "assign_custom_fields_values": {
+                    "{custom_field.pages}": 1
+                  },
+                  "assign_document_type": null,
+                  "assign_owner": "{user.editor}",
+                  "assign_storage_path": null,
+                  "assign_tags": [],
+                  "assign_title": null,
+                  "assign_view_groups": [
+                    "{group.garden}"
+                  ],
+                  "assign_view_users": [],
+                  "email": null,
+                  "id": "{workflow_action.new}",
+                  "passwords": null,
+                  "remove_all_correspondents": false,
+                  "remove_all_custom_fields": false,
+                  "remove_all_document_types": false,
+                  "remove_all_owners": false,
+                  "remove_all_permissions": false,
+                  "remove_all_storage_paths": false,
+                  "remove_all_tags": false,
+                  "remove_change_groups": [],
+                  "remove_change_users": [],
+                  "remove_correspondents": [],
+                  "remove_custom_fields": [],
+                  "remove_document_types": [],
+                  "remove_owners": [],
+                  "remove_storage_paths": [],
+                  "remove_tags": [],
+                  "remove_view_groups": [],
+                  "remove_view_users": [],
+                  "type": 1,
+                  "webhook": null
+                },
+                {
+                  "ai_create_missing": false,
+                  "ai_overwrite_existing": false,
+                  "ai_suggestion_fields": null,
+                  "assign_change_groups": [],
+                  "assign_change_users": [],
+                  "assign_correspondent": null,
+                  "assign_custom_fields": [],
+                  "assign_custom_fields_values": {},
+                  "assign_document_type": null,
+                  "assign_owner": null,
+                  "assign_storage_path": null,
+                  "assign_tags": [],
+                  "assign_title": null,
+                  "assign_view_groups": [],
+                  "assign_view_users": [],
+                  "email": null,
+                  "id": "{workflow_action.remove}",
+                  "passwords": null,
+                  "remove_all_correspondents": false,
+                  "remove_all_custom_fields": false,
+                  "remove_all_document_types": false,
+                  "remove_all_owners": false,
+                  "remove_all_permissions": false,
+                  "remove_all_storage_paths": false,
+                  "remove_all_tags": true,
+                  "remove_change_groups": [],
+                  "remove_change_users": [],
+                  "remove_correspondents": [
+                    "{correspondent.finch}"
+                  ],
+                  "remove_custom_fields": [],
+                  "remove_document_types": [],
+                  "remove_owners": [],
+                  "remove_storage_paths": [],
+                  "remove_tags": [],
+                  "remove_view_groups": [],
+                  "remove_view_users": [],
+                  "type": 2,
+                  "webhook": null
+                },
+                {
+                  "ai_create_missing": false,
+                  "ai_overwrite_existing": false,
+                  "ai_suggestion_fields": null,
+                  "assign_change_groups": [],
+                  "assign_change_users": [],
+                  "assign_correspondent": null,
+                  "assign_custom_fields": [],
+                  "assign_custom_fields_values": {},
+                  "assign_document_type": null,
+                  "assign_owner": null,
+                  "assign_storage_path": null,
+                  "assign_tags": [],
+                  "assign_title": null,
+                  "assign_view_groups": [],
+                  "assign_view_users": [],
+                  "email": null,
+                  "id": "{workflow_action.hook}",
+                  "passwords": null,
+                  "remove_all_correspondents": false,
+                  "remove_all_custom_fields": false,
+                  "remove_all_document_types": false,
+                  "remove_all_owners": false,
+                  "remove_all_permissions": false,
+                  "remove_all_storage_paths": false,
+                  "remove_all_tags": false,
+                  "remove_change_groups": [],
+                  "remove_change_users": [],
+                  "remove_correspondents": [],
+                  "remove_custom_fields": [],
+                  "remove_document_types": [],
+                  "remove_owners": [],
+                  "remove_storage_paths": [],
+                  "remove_tags": [],
+                  "remove_view_groups": [],
+                  "remove_view_users": [],
+                  "type": 4,
+                  "webhook": {
+                    "as_json": true,
+                    "body": "{}",
+                    "headers": null,
+                    "id": "{webhook.?}",
+                    "include_document": false,
+                    "params": null,
+                    "url": "https://example.org/hook",
+                    "use_params": false
+                  }
+                }
+              ],
+              "enabled": false,
+              "id": "{workflow.new}",
+              "name": "New workflow",
+              "order": 9,
+              "triggers": [
+                {
+                  "filter_custom_field_query": null,
+                  "filter_filename": null,
+                  "filter_has_all_tags": [],
+                  "filter_has_any_correspondents": [],
+                  "filter_has_any_document_types": [],
+                  "filter_has_any_storage_paths": [],
+                  "filter_has_correspondent": null,
+                  "filter_has_document_type": null,
+                  "filter_has_not_correspondents": [],
+                  "filter_has_not_document_types": [],
+                  "filter_has_not_storage_paths": [],
+                  "filter_has_not_tags": [],
+                  "filter_has_storage_path": null,
+                  "filter_has_tags": [
+                    "{tag.invoice}"
+                  ],
+                  "filter_mailrule": null,
+                  "filter_path": null,
+                  "id": "{workflow_trigger.new}",
+                  "is_insensitive": true,
+                  "match": "electricity",
+                  "matching_algorithm": 1,
+                  "schedule_date_custom_field": null,
+                  "schedule_date_field": "added",
+                  "schedule_is_recurring": false,
+                  "schedule_offset_days": 0,
+                  "schedule_recurring_interval_days": 1,
+                  "sources": [
+                    1,
+                    2,
+                    3
+                  ],
+                  "type": 2
+                },
+                {
+                  "filter_custom_field_query": null,
+                  "filter_filename": null,
+                  "filter_has_all_tags": [],
+                  "filter_has_any_correspondents": [],
+                  "filter_has_any_document_types": [],
+                  "filter_has_any_storage_paths": [],
+                  "filter_has_correspondent": null,
+                  "filter_has_document_type": null,
+                  "filter_has_not_correspondents": [],
+                  "filter_has_not_document_types": [],
+                  "filter_has_not_storage_paths": [],
+                  "filter_has_not_tags": [],
+                  "filter_has_storage_path": null,
+                  "filter_has_tags": [],
+                  "filter_mailrule": null,
+                  "filter_path": null,
+                  "id": "{workflow_trigger.time}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 0,
+                  "schedule_date_custom_field": null,
+                  "schedule_date_field": "created",
+                  "schedule_is_recurring": false,
+                  "schedule_offset_days": 30,
+                  "schedule_recurring_interval_days": 1,
+                  "sources": [
+                    1,
+                    2,
+                    3
+                  ],
+                  "type": 4
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "enabled": false,
+              "name": "Renamed",
+              "order": 1
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "actions": [],
+              "enabled": false,
+              "id": "{workflow.new}",
+              "name": "Replaced",
+              "order": 1,
+              "triggers": [
+                {
+                  "filter_custom_field_query": null,
+                  "filter_filename": null,
+                  "filter_has_all_tags": [],
+                  "filter_has_any_correspondents": [],
+                  "filter_has_any_document_types": [],
+                  "filter_has_any_storage_paths": [],
+                  "filter_has_correspondent": null,
+                  "filter_has_document_type": null,
+                  "filter_has_not_correspondents": [],
+                  "filter_has_not_document_types": [],
+                  "filter_has_not_storage_paths": [],
+                  "filter_has_not_tags": [],
+                  "filter_has_storage_path": null,
+                  "filter_has_tags": [],
+                  "filter_mailrule": null,
+                  "filter_path": null,
+                  "id": "{workflow_trigger.last}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 0,
+                  "schedule_date_custom_field": null,
+                  "schedule_date_field": "added",
+                  "schedule_is_recurring": false,
+                  "schedule_offset_days": 0,
+                  "schedule_recurring_interval_days": 1,
+                  "sources": [
+                    1,
+                    2,
+                    3
+                  ],
+                  "type": 5
+                }
+              ]
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "workflows/filter: GET /api/workflows/": {
+    "checksum": "b26a903b548b7519",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 2,
+              "results[].name": [
+                "Mark paid documents",
+                "Tag files with a rare name"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "workflows/filter: GET /api/workflows/?enabled=false": {
+    "checksum": "e52f6524e4732d9d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].name": [
+                "Mark paid documents"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "workflows/filter: GET /api/workflows/?enabled=true": {
+    "checksum": "baff91c7898d9652",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].name": [
+                "Tag files with a rare name"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "workflows/filter: GET /api/workflows/?id={workflow.rare}": {
+    "checksum": "d040041e91926f40",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].name": [
+                "Tag files with a rare name"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "workflows/filter: GET /api/workflows/?id__in={workflow.rare},4711": {
+    "checksum": "e520e7ca55dbdd05",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].name": [
+                "Tag files with a rare name"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "workflows/filter: GET /api/workflows/?trigger_type=1": {
+    "checksum": "f276d41423f2df9e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].name": [
+                "Tag files with a rare name"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "workflows/filter: GET /api/workflows/?trigger_type=3": {
+    "checksum": "e08434658fade196",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].name": [
+                "Mark paid documents"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "workflows/lists: GET /api/workflow_actions/": {
+    "checksum": "b18d26cac937ed99",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": [
+                "{workflow_action.rare}",
+                "{workflow_action.paid}"
+              ],
+              "count": 2,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "ai_create_missing": false,
+                  "ai_overwrite_existing": false,
+                  "ai_suggestion_fields": null,
+                  "assign_change_groups": [],
+                  "assign_change_users": [],
+                  "assign_correspondent": "{correspondent.finch}",
+                  "assign_custom_fields": [],
+                  "assign_custom_fields_values": {},
+                  "assign_document_type": null,
+                  "assign_owner": null,
+                  "assign_storage_path": null,
+                  "assign_tags": [
+                    "{tag.paid}"
+                  ],
+                  "assign_title": "{{ original_filename }}",
+                  "assign_view_groups": [],
+                  "assign_view_users": [],
+                  "email": null,
+                  "id": "{workflow_action.rare}",
+                  "passwords": null,
+                  "remove_all_correspondents": false,
+                  "remove_all_custom_fields": false,
+                  "remove_all_document_types": false,
+                  "remove_all_owners": false,
+                  "remove_all_permissions": false,
+                  "remove_all_storage_paths": false,
+                  "remove_all_tags": false,
+                  "remove_change_groups": [],
+                  "remove_change_users": [],
+                  "remove_correspondents": [],
+                  "remove_custom_fields": [],
+                  "remove_document_types": [],
+                  "remove_owners": [],
+                  "remove_storage_paths": [],
+                  "remove_tags": [],
+                  "remove_view_groups": [],
+                  "remove_view_users": [],
+                  "type": 1,
+                  "webhook": null
+                },
+                {
+                  "ai_create_missing": false,
+                  "ai_overwrite_existing": false,
+                  "ai_suggestion_fields": null,
+                  "assign_change_groups": [],
+                  "assign_change_users": [],
+                  "assign_correspondent": null,
+                  "assign_custom_fields": [],
+                  "assign_custom_fields_values": {},
+                  "assign_document_type": null,
+                  "assign_owner": null,
+                  "assign_storage_path": null,
+                  "assign_tags": [
+                    "{tag.travel}"
+                  ],
+                  "assign_title": null,
+                  "assign_view_groups": [],
+                  "assign_view_users": [],
+                  "email": null,
+                  "id": "{workflow_action.paid}",
+                  "passwords": null,
+                  "remove_all_correspondents": false,
+                  "remove_all_custom_fields": false,
+                  "remove_all_document_types": false,
+                  "remove_all_owners": false,
+                  "remove_all_permissions": false,
+                  "remove_all_storage_paths": false,
+                  "remove_all_tags": false,
+                  "remove_change_groups": [],
+                  "remove_change_users": [],
+                  "remove_correspondents": [],
+                  "remove_custom_fields": [],
+                  "remove_document_types": [],
+                  "remove_owners": [],
+                  "remove_storage_paths": [],
+                  "remove_tags": [],
+                  "remove_view_groups": [],
+                  "remove_view_users": [],
+                  "type": 1,
+                  "webhook": null
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v9",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 2,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "ai_create_missing": false,
+                  "ai_overwrite_existing": false,
+                  "ai_suggestion_fields": null,
+                  "assign_change_groups": [],
+                  "assign_change_users": [],
+                  "assign_correspondent": "{correspondent.finch}",
+                  "assign_custom_fields": [],
+                  "assign_custom_fields_values": {},
+                  "assign_document_type": null,
+                  "assign_owner": null,
+                  "assign_storage_path": null,
+                  "assign_tags": [
+                    "{tag.paid}"
+                  ],
+                  "assign_title": "{{ original_filename }}",
+                  "assign_view_groups": [],
+                  "assign_view_users": [],
+                  "email": null,
+                  "id": "{workflow_action.rare}",
+                  "passwords": null,
+                  "remove_all_correspondents": false,
+                  "remove_all_custom_fields": false,
+                  "remove_all_document_types": false,
+                  "remove_all_owners": false,
+                  "remove_all_permissions": false,
+                  "remove_all_storage_paths": false,
+                  "remove_all_tags": false,
+                  "remove_change_groups": [],
+                  "remove_change_users": [],
+                  "remove_correspondents": [],
+                  "remove_custom_fields": [],
+                  "remove_document_types": [],
+                  "remove_owners": [],
+                  "remove_storage_paths": [],
+                  "remove_tags": [],
+                  "remove_view_groups": [],
+                  "remove_view_users": [],
+                  "type": 1,
+                  "webhook": null
+                },
+                {
+                  "ai_create_missing": false,
+                  "ai_overwrite_existing": false,
+                  "ai_suggestion_fields": null,
+                  "assign_change_groups": [],
+                  "assign_change_users": [],
+                  "assign_correspondent": null,
+                  "assign_custom_fields": [],
+                  "assign_custom_fields_values": {},
+                  "assign_document_type": null,
+                  "assign_owner": null,
+                  "assign_storage_path": null,
+                  "assign_tags": [
+                    "{tag.travel}"
+                  ],
+                  "assign_title": null,
+                  "assign_view_groups": [],
+                  "assign_view_users": [],
+                  "email": null,
+                  "id": "{workflow_action.paid}",
+                  "passwords": null,
+                  "remove_all_correspondents": false,
+                  "remove_all_custom_fields": false,
+                  "remove_all_document_types": false,
+                  "remove_all_owners": false,
+                  "remove_all_permissions": false,
+                  "remove_all_storage_paths": false,
+                  "remove_all_tags": false,
+                  "remove_change_groups": [],
+                  "remove_change_users": [],
+                  "remove_correspondents": [],
+                  "remove_custom_fields": [],
+                  "remove_document_types": [],
+                  "remove_owners": [],
+                  "remove_storage_paths": [],
+                  "remove_tags": [],
+                  "remove_view_groups": [],
+                  "remove_view_users": [],
+                  "type": 1,
+                  "webhook": null
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "workflows/lists: GET /api/workflow_triggers/": {
+    "checksum": "c9e886c1d6c02168",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": [
+                "{workflow_trigger.rare}",
+                "{workflow_trigger.paid}"
+              ],
+              "count": 2,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "filter_custom_field_query": null,
+                  "filter_filename": "*rare-name*",
+                  "filter_has_all_tags": [],
+                  "filter_has_any_correspondents": [],
+                  "filter_has_any_document_types": [],
+                  "filter_has_any_storage_paths": [],
+                  "filter_has_correspondent": null,
+                  "filter_has_document_type": null,
+                  "filter_has_not_correspondents": [],
+                  "filter_has_not_document_types": [],
+                  "filter_has_not_storage_paths": [],
+                  "filter_has_not_tags": [],
+                  "filter_has_storage_path": null,
+                  "filter_has_tags": [],
+                  "filter_mailrule": null,
+                  "filter_path": null,
+                  "id": "{workflow_trigger.rare}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 0,
+                  "schedule_date_custom_field": null,
+                  "schedule_date_field": "added",
+                  "schedule_is_recurring": false,
+                  "schedule_offset_days": 0,
+                  "schedule_recurring_interval_days": 1,
+                  "sources": [
+                    2
+                  ],
+                  "type": 1
+                },
+                {
+                  "filter_custom_field_query": null,
+                  "filter_filename": null,
+                  "filter_has_all_tags": [],
+                  "filter_has_any_correspondents": [],
+                  "filter_has_any_document_types": [],
+                  "filter_has_any_storage_paths": [],
+                  "filter_has_correspondent": null,
+                  "filter_has_document_type": null,
+                  "filter_has_not_correspondents": [],
+                  "filter_has_not_document_types": [],
+                  "filter_has_not_storage_paths": [],
+                  "filter_has_not_tags": [],
+                  "filter_has_storage_path": null,
+                  "filter_has_tags": [
+                    "{tag.paid}"
+                  ],
+                  "filter_mailrule": null,
+                  "filter_path": null,
+                  "id": "{workflow_trigger.paid}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 0,
+                  "schedule_date_custom_field": null,
+                  "schedule_date_field": "added",
+                  "schedule_is_recurring": false,
+                  "schedule_offset_days": 0,
+                  "schedule_recurring_interval_days": 1,
+                  "sources": [
+                    1,
+                    2,
+                    3
+                  ],
+                  "type": 3
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v9",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 2,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "filter_custom_field_query": null,
+                  "filter_filename": "*rare-name*",
+                  "filter_has_all_tags": [],
+                  "filter_has_any_correspondents": [],
+                  "filter_has_any_document_types": [],
+                  "filter_has_any_storage_paths": [],
+                  "filter_has_correspondent": null,
+                  "filter_has_document_type": null,
+                  "filter_has_not_correspondents": [],
+                  "filter_has_not_document_types": [],
+                  "filter_has_not_storage_paths": [],
+                  "filter_has_not_tags": [],
+                  "filter_has_storage_path": null,
+                  "filter_has_tags": [],
+                  "filter_mailrule": null,
+                  "filter_path": null,
+                  "id": "{workflow_trigger.rare}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 0,
+                  "schedule_date_custom_field": null,
+                  "schedule_date_field": "added",
+                  "schedule_is_recurring": false,
+                  "schedule_offset_days": 0,
+                  "schedule_recurring_interval_days": 1,
+                  "sources": [
+                    2
+                  ],
+                  "type": 1
+                },
+                {
+                  "filter_custom_field_query": null,
+                  "filter_filename": null,
+                  "filter_has_all_tags": [],
+                  "filter_has_any_correspondents": [],
+                  "filter_has_any_document_types": [],
+                  "filter_has_any_storage_paths": [],
+                  "filter_has_correspondent": null,
+                  "filter_has_document_type": null,
+                  "filter_has_not_correspondents": [],
+                  "filter_has_not_document_types": [],
+                  "filter_has_not_storage_paths": [],
+                  "filter_has_not_tags": [],
+                  "filter_has_storage_path": null,
+                  "filter_has_tags": [
+                    "{tag.paid}"
+                  ],
+                  "filter_mailrule": null,
+                  "filter_path": null,
+                  "id": "{workflow_trigger.paid}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 0,
+                  "schedule_date_custom_field": null,
+                  "schedule_date_field": "added",
+                  "schedule_is_recurring": false,
+                  "schedule_offset_days": 0,
+                  "schedule_recurring_interval_days": 1,
+                  "sources": [
+                    1,
+                    2,
+                    3
+                  ],
+                  "type": 3
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "workflows/lists: GET /api/workflows/": {
+    "checksum": "5daf7e78e1b08fff",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": [
+                "{workflow.paid}",
+                "{workflow.rare}"
+              ],
+              "count": 2,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "actions": [
+                    {
+                      "ai_create_missing": false,
+                      "ai_overwrite_existing": false,
+                      "ai_suggestion_fields": null,
+                      "assign_change_groups": [],
+                      "assign_change_users": [],
+                      "assign_correspondent": null,
+                      "assign_custom_fields": [],
+                      "assign_custom_fields_values": {},
+                      "assign_document_type": null,
+                      "assign_owner": null,
+                      "assign_storage_path": null,
+                      "assign_tags": [
+                        "{tag.travel}"
+                      ],
+                      "assign_title": null,
+                      "assign_view_groups": [],
+                      "assign_view_users": [],
+                      "email": null,
+                      "id": "{workflow_action.paid}",
+                      "passwords": null,
+                      "remove_all_correspondents": false,
+                      "remove_all_custom_fields": false,
+                      "remove_all_document_types": false,
+                      "remove_all_owners": false,
+                      "remove_all_permissions": false,
+                      "remove_all_storage_paths": false,
+                      "remove_all_tags": false,
+                      "remove_change_groups": [],
+                      "remove_change_users": [],
+                      "remove_correspondents": [],
+                      "remove_custom_fields": [],
+                      "remove_document_types": [],
+                      "remove_owners": [],
+                      "remove_storage_paths": [],
+                      "remove_tags": [],
+                      "remove_view_groups": [],
+                      "remove_view_users": [],
+                      "type": 1,
+                      "webhook": null
+                    }
+                  ],
+                  "enabled": false,
+                  "id": "{workflow.paid}",
+                  "name": "Mark paid documents",
+                  "order": 1,
+                  "triggers": [
+                    {
+                      "filter_custom_field_query": null,
+                      "filter_filename": null,
+                      "filter_has_all_tags": [],
+                      "filter_has_any_correspondents": [],
+                      "filter_has_any_document_types": [],
+                      "filter_has_any_storage_paths": [],
+                      "filter_has_correspondent": null,
+                      "filter_has_document_type": null,
+                      "filter_has_not_correspondents": [],
+                      "filter_has_not_document_types": [],
+                      "filter_has_not_storage_paths": [],
+                      "filter_has_not_tags": [],
+                      "filter_has_storage_path": null,
+                      "filter_has_tags": [
+                        "{tag.paid}"
+                      ],
+                      "filter_mailrule": null,
+                      "filter_path": null,
+                      "id": "{workflow_trigger.paid}",
+                      "is_insensitive": true,
+                      "match": "",
+                      "matching_algorithm": 0,
+                      "schedule_date_custom_field": null,
+                      "schedule_date_field": "added",
+                      "schedule_is_recurring": false,
+                      "schedule_offset_days": 0,
+                      "schedule_recurring_interval_days": 1,
+                      "sources": [
+                        1,
+                        2,
+                        3
+                      ],
+                      "type": 3
+                    }
+                  ]
+                },
+                {
+                  "actions": [
+                    {
+                      "ai_create_missing": false,
+                      "ai_overwrite_existing": false,
+                      "ai_suggestion_fields": null,
+                      "assign_change_groups": [],
+                      "assign_change_users": [],
+                      "assign_correspondent": "{correspondent.finch}",
+                      "assign_custom_fields": [],
+                      "assign_custom_fields_values": {},
+                      "assign_document_type": null,
+                      "assign_owner": null,
+                      "assign_storage_path": null,
+                      "assign_tags": [
+                        "{tag.paid}"
+                      ],
+                      "assign_title": "{{ original_filename }}",
+                      "assign_view_groups": [],
+                      "assign_view_users": [],
+                      "email": null,
+                      "id": "{workflow_action.rare}",
+                      "passwords": null,
+                      "remove_all_correspondents": false,
+                      "remove_all_custom_fields": false,
+                      "remove_all_document_types": false,
+                      "remove_all_owners": false,
+                      "remove_all_permissions": false,
+                      "remove_all_storage_paths": false,
+                      "remove_all_tags": false,
+                      "remove_change_groups": [],
+                      "remove_change_users": [],
+                      "remove_correspondents": [],
+                      "remove_custom_fields": [],
+                      "remove_document_types": [],
+                      "remove_owners": [],
+                      "remove_storage_paths": [],
+                      "remove_tags": [],
+                      "remove_view_groups": [],
+                      "remove_view_users": [],
+                      "type": 1,
+                      "webhook": null
+                    }
+                  ],
+                  "enabled": true,
+                  "id": "{workflow.rare}",
+                  "name": "Tag files with a rare name",
+                  "order": 3,
+                  "triggers": [
+                    {
+                      "filter_custom_field_query": null,
+                      "filter_filename": "*rare-name*",
+                      "filter_has_all_tags": [],
+                      "filter_has_any_correspondents": [],
+                      "filter_has_any_document_types": [],
+                      "filter_has_any_storage_paths": [],
+                      "filter_has_correspondent": null,
+                      "filter_has_document_type": null,
+                      "filter_has_not_correspondents": [],
+                      "filter_has_not_document_types": [],
+                      "filter_has_not_storage_paths": [],
+                      "filter_has_not_tags": [],
+                      "filter_has_storage_path": null,
+                      "filter_has_tags": [],
+                      "filter_mailrule": null,
+                      "filter_path": null,
+                      "id": "{workflow_trigger.rare}",
+                      "is_insensitive": true,
+                      "match": "",
+                      "matching_algorithm": 0,
+                      "schedule_date_custom_field": null,
+                      "schedule_date_field": "added",
+                      "schedule_is_recurring": false,
+                      "schedule_offset_days": 0,
+                      "schedule_recurring_interval_days": 1,
+                      "sources": [
+                        2
+                      ],
+                      "type": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v9",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 2,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "actions": [
+                    {
+                      "ai_create_missing": false,
+                      "ai_overwrite_existing": false,
+                      "ai_suggestion_fields": null,
+                      "assign_change_groups": [],
+                      "assign_change_users": [],
+                      "assign_correspondent": null,
+                      "assign_custom_fields": [],
+                      "assign_custom_fields_values": {},
+                      "assign_document_type": null,
+                      "assign_owner": null,
+                      "assign_storage_path": null,
+                      "assign_tags": [
+                        "{tag.travel}"
+                      ],
+                      "assign_title": null,
+                      "assign_view_groups": [],
+                      "assign_view_users": [],
+                      "email": null,
+                      "id": "{workflow_action.paid}",
+                      "passwords": null,
+                      "remove_all_correspondents": false,
+                      "remove_all_custom_fields": false,
+                      "remove_all_document_types": false,
+                      "remove_all_owners": false,
+                      "remove_all_permissions": false,
+                      "remove_all_storage_paths": false,
+                      "remove_all_tags": false,
+                      "remove_change_groups": [],
+                      "remove_change_users": [],
+                      "remove_correspondents": [],
+                      "remove_custom_fields": [],
+                      "remove_document_types": [],
+                      "remove_owners": [],
+                      "remove_storage_paths": [],
+                      "remove_tags": [],
+                      "remove_view_groups": [],
+                      "remove_view_users": [],
+                      "type": 1,
+                      "webhook": null
+                    }
+                  ],
+                  "enabled": false,
+                  "id": "{workflow.paid}",
+                  "name": "Mark paid documents",
+                  "order": 1,
+                  "triggers": [
+                    {
+                      "filter_custom_field_query": null,
+                      "filter_filename": null,
+                      "filter_has_all_tags": [],
+                      "filter_has_any_correspondents": [],
+                      "filter_has_any_document_types": [],
+                      "filter_has_any_storage_paths": [],
+                      "filter_has_correspondent": null,
+                      "filter_has_document_type": null,
+                      "filter_has_not_correspondents": [],
+                      "filter_has_not_document_types": [],
+                      "filter_has_not_storage_paths": [],
+                      "filter_has_not_tags": [],
+                      "filter_has_storage_path": null,
+                      "filter_has_tags": [
+                        "{tag.paid}"
+                      ],
+                      "filter_mailrule": null,
+                      "filter_path": null,
+                      "id": "{workflow_trigger.paid}",
+                      "is_insensitive": true,
+                      "match": "",
+                      "matching_algorithm": 0,
+                      "schedule_date_custom_field": null,
+                      "schedule_date_field": "added",
+                      "schedule_is_recurring": false,
+                      "schedule_offset_days": 0,
+                      "schedule_recurring_interval_days": 1,
+                      "sources": [
+                        1,
+                        2,
+                        3
+                      ],
+                      "type": 3
+                    }
+                  ]
+                },
+                {
+                  "actions": [
+                    {
+                      "ai_create_missing": false,
+                      "ai_overwrite_existing": false,
+                      "ai_suggestion_fields": null,
+                      "assign_change_groups": [],
+                      "assign_change_users": [],
+                      "assign_correspondent": "{correspondent.finch}",
+                      "assign_custom_fields": [],
+                      "assign_custom_fields_values": {},
+                      "assign_document_type": null,
+                      "assign_owner": null,
+                      "assign_storage_path": null,
+                      "assign_tags": [
+                        "{tag.paid}"
+                      ],
+                      "assign_title": "{{ original_filename }}",
+                      "assign_view_groups": [],
+                      "assign_view_users": [],
+                      "email": null,
+                      "id": "{workflow_action.rare}",
+                      "passwords": null,
+                      "remove_all_correspondents": false,
+                      "remove_all_custom_fields": false,
+                      "remove_all_document_types": false,
+                      "remove_all_owners": false,
+                      "remove_all_permissions": false,
+                      "remove_all_storage_paths": false,
+                      "remove_all_tags": false,
+                      "remove_change_groups": [],
+                      "remove_change_users": [],
+                      "remove_correspondents": [],
+                      "remove_custom_fields": [],
+                      "remove_document_types": [],
+                      "remove_owners": [],
+                      "remove_storage_paths": [],
+                      "remove_tags": [],
+                      "remove_view_groups": [],
+                      "remove_view_users": [],
+                      "type": 1,
+                      "webhook": null
+                    }
+                  ],
+                  "enabled": true,
+                  "id": "{workflow.rare}",
+                  "name": "Tag files with a rare name",
+                  "order": 3,
+                  "triggers": [
+                    {
+                      "filter_custom_field_query": null,
+                      "filter_filename": "*rare-name*",
+                      "filter_has_all_tags": [],
+                      "filter_has_any_correspondents": [],
+                      "filter_has_any_document_types": [],
+                      "filter_has_any_storage_paths": [],
+                      "filter_has_correspondent": null,
+                      "filter_has_document_type": null,
+                      "filter_has_not_correspondents": [],
+                      "filter_has_not_document_types": [],
+                      "filter_has_not_storage_paths": [],
+                      "filter_has_not_tags": [],
+                      "filter_has_storage_path": null,
+                      "filter_has_tags": [],
+                      "filter_mailrule": null,
+                      "filter_path": null,
+                      "id": "{workflow_trigger.rare}",
+                      "is_insensitive": true,
+                      "match": "",
+                      "matching_algorithm": 0,
+                      "schedule_date_custom_field": null,
+                      "schedule_date_field": "added",
+                      "schedule_is_recurring": false,
+                      "schedule_offset_days": 0,
+                      "schedule_recurring_interval_days": 1,
+                      "sources": [
+                        2
+                      ],
+                      "type": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "workflows/one object: GET /api/workflow_actions/{workflow_action.rare}/": {
+    "checksum": "13bf57ed1b0fec69",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "ai_create_missing": false,
+              "ai_overwrite_existing": false,
+              "ai_suggestion_fields": null,
+              "assign_change_groups": [],
+              "assign_change_users": [],
+              "assign_correspondent": "{correspondent.finch}",
+              "assign_custom_fields": [],
+              "assign_custom_fields_values": {},
+              "assign_document_type": null,
+              "assign_owner": null,
+              "assign_storage_path": null,
+              "assign_tags": [
+                "{tag.paid}"
+              ],
+              "assign_title": "{{ original_filename }}",
+              "assign_view_groups": [],
+              "assign_view_users": [],
+              "email": null,
+              "id": "{workflow_action.rare}",
+              "passwords": null,
+              "remove_all_correspondents": false,
+              "remove_all_custom_fields": false,
+              "remove_all_document_types": false,
+              "remove_all_owners": false,
+              "remove_all_permissions": false,
+              "remove_all_storage_paths": false,
+              "remove_all_tags": false,
+              "remove_change_groups": [],
+              "remove_change_users": [],
+              "remove_correspondents": [],
+              "remove_custom_fields": [],
+              "remove_document_types": [],
+              "remove_owners": [],
+              "remove_storage_paths": [],
+              "remove_tags": [],
+              "remove_view_groups": [],
+              "remove_view_users": [],
+              "type": 1,
+              "webhook": null
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "workflows/one object: GET /api/workflow_triggers/{workflow_trigger.rare}/": {
+    "checksum": "1909eabed1ce07ea",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "filter_custom_field_query": null,
+              "filter_filename": "*rare-name*",
+              "filter_has_all_tags": [],
+              "filter_has_any_correspondents": [],
+              "filter_has_any_document_types": [],
+              "filter_has_any_storage_paths": [],
+              "filter_has_correspondent": null,
+              "filter_has_document_type": null,
+              "filter_has_not_correspondents": [],
+              "filter_has_not_document_types": [],
+              "filter_has_not_storage_paths": [],
+              "filter_has_not_tags": [],
+              "filter_has_storage_path": null,
+              "filter_has_tags": [],
+              "filter_mailrule": null,
+              "filter_path": null,
+              "id": "{workflow_trigger.rare}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 0,
+              "schedule_date_custom_field": null,
+              "schedule_date_field": "added",
+              "schedule_is_recurring": false,
+              "schedule_offset_days": 0,
+              "schedule_recurring_interval_days": 1,
+              "sources": [
+                2
+              ],
+              "type": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "workflows/one object: GET /api/workflows/4711/": {
+    "checksum": "00dc5b8b6d82189d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "workflows/one object: GET /api/workflows/{workflow.rare}/": {
+    "checksum": "fa995d7bd6e38422",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "actions": [
+                {
+                  "ai_create_missing": false,
+                  "ai_overwrite_existing": false,
+                  "ai_suggestion_fields": null,
+                  "assign_change_groups": [],
+                  "assign_change_users": [],
+                  "assign_correspondent": "{correspondent.finch}",
+                  "assign_custom_fields": [],
+                  "assign_custom_fields_values": {},
+                  "assign_document_type": null,
+                  "assign_owner": null,
+                  "assign_storage_path": null,
+                  "assign_tags": [
+                    "{tag.paid}"
+                  ],
+                  "assign_title": "{{ original_filename }}",
+                  "assign_view_groups": [],
+                  "assign_view_users": [],
+                  "email": null,
+                  "id": "{workflow_action.rare}",
+                  "passwords": null,
+                  "remove_all_correspondents": false,
+                  "remove_all_custom_fields": false,
+                  "remove_all_document_types": false,
+                  "remove_all_owners": false,
+                  "remove_all_permissions": false,
+                  "remove_all_storage_paths": false,
+                  "remove_all_tags": false,
+                  "remove_change_groups": [],
+                  "remove_change_users": [],
+                  "remove_correspondents": [],
+                  "remove_custom_fields": [],
+                  "remove_document_types": [],
+                  "remove_owners": [],
+                  "remove_storage_paths": [],
+                  "remove_tags": [],
+                  "remove_view_groups": [],
+                  "remove_view_users": [],
+                  "type": 1,
+                  "webhook": null
+                }
+              ],
+              "enabled": true,
+              "id": "{workflow.rare}",
+              "name": "Tag files with a rare name",
+              "order": 3,
+              "triggers": [
+                {
+                  "filter_custom_field_query": null,
+                  "filter_filename": "*rare-name*",
+                  "filter_has_all_tags": [],
+                  "filter_has_any_correspondents": [],
+                  "filter_has_any_document_types": [],
+                  "filter_has_any_storage_paths": [],
+                  "filter_has_correspondent": null,
+                  "filter_has_document_type": null,
+                  "filter_has_not_correspondents": [],
+                  "filter_has_not_document_types": [],
+                  "filter_has_not_storage_paths": [],
+                  "filter_has_not_tags": [],
+                  "filter_has_storage_path": null,
+                  "filter_has_tags": [],
+                  "filter_mailrule": null,
+                  "filter_path": null,
+                  "id": "{workflow_trigger.rare}",
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 0,
+                  "schedule_date_custom_field": null,
+                  "schedule_date_field": "added",
+                  "schedule_is_recurring": false,
+                  "schedule_offset_days": 0,
+                  "schedule_recurring_interval_days": 1,
+                  "sources": [
+                    2
+                  ],
+                  "type": 1
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "workflows/trigger and action alone": {
+    "checksum": "47989ab69ee274dc",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "filter_custom_field_query": null,
+              "filter_filename": "*.pdf",
+              "filter_has_all_tags": [],
+              "filter_has_any_correspondents": [],
+              "filter_has_any_document_types": [],
+              "filter_has_any_storage_paths": [],
+              "filter_has_correspondent": null,
+              "filter_has_document_type": null,
+              "filter_has_not_correspondents": [],
+              "filter_has_not_document_types": [],
+              "filter_has_not_storage_paths": [],
+              "filter_has_not_tags": [],
+              "filter_has_storage_path": null,
+              "filter_has_tags": [],
+              "filter_mailrule": null,
+              "filter_path": null,
+              "id": "{workflow_trigger.alone}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 0,
+              "schedule_date_custom_field": null,
+              "schedule_date_field": "added",
+              "schedule_is_recurring": false,
+              "schedule_offset_days": 0,
+              "schedule_recurring_interval_days": 1,
+              "sources": [
+                1,
+                2,
+                3
+              ],
+              "type": 3
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "filter_custom_field_query": null,
+              "filter_filename": "*.txt",
+              "filter_has_all_tags": [],
+              "filter_has_any_correspondents": [],
+              "filter_has_any_document_types": [],
+              "filter_has_any_storage_paths": [],
+              "filter_has_correspondent": null,
+              "filter_has_document_type": null,
+              "filter_has_not_correspondents": [],
+              "filter_has_not_document_types": [],
+              "filter_has_not_storage_paths": [],
+              "filter_has_not_tags": [],
+              "filter_has_storage_path": null,
+              "filter_has_tags": [],
+              "filter_mailrule": null,
+              "filter_path": null,
+              "id": "{workflow_trigger.alone}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 0,
+              "schedule_date_custom_field": null,
+              "schedule_date_field": "added",
+              "schedule_is_recurring": false,
+              "schedule_offset_days": 0,
+              "schedule_recurring_interval_days": 1,
+              "sources": [
+                1,
+                2,
+                3
+              ],
+              "type": 3
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "filter_custom_field_query": null,
+              "filter_filename": "*.txt",
+              "filter_has_all_tags": [],
+              "filter_has_any_correspondents": [],
+              "filter_has_any_document_types": [],
+              "filter_has_any_storage_paths": [],
+              "filter_has_correspondent": null,
+              "filter_has_document_type": null,
+              "filter_has_not_correspondents": [],
+              "filter_has_not_document_types": [],
+              "filter_has_not_storage_paths": [],
+              "filter_has_not_tags": [],
+              "filter_has_storage_path": null,
+              "filter_has_tags": [],
+              "filter_mailrule": null,
+              "filter_path": null,
+              "id": "{workflow_trigger.alone}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 0,
+              "schedule_date_custom_field": null,
+              "schedule_date_field": "added",
+              "schedule_is_recurring": false,
+              "schedule_offset_days": 0,
+              "schedule_recurring_interval_days": 1,
+              "sources": [
+                1,
+                2,
+                3
+              ],
+              "type": 2
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "ai_create_missing": false,
+              "ai_overwrite_existing": false,
+              "ai_suggestion_fields": null,
+              "assign_change_groups": [],
+              "assign_change_users": [],
+              "assign_correspondent": null,
+              "assign_custom_fields": [],
+              "assign_custom_fields_values": {},
+              "assign_document_type": null,
+              "assign_owner": null,
+              "assign_storage_path": null,
+              "assign_tags": [],
+              "assign_title": "x",
+              "assign_view_groups": [],
+              "assign_view_users": [],
+              "email": null,
+              "id": "{workflow_action.alone}",
+              "passwords": null,
+              "remove_all_correspondents": false,
+              "remove_all_custom_fields": false,
+              "remove_all_document_types": false,
+              "remove_all_owners": false,
+              "remove_all_permissions": false,
+              "remove_all_storage_paths": false,
+              "remove_all_tags": false,
+              "remove_change_groups": [],
+              "remove_change_users": [],
+              "remove_correspondents": [],
+              "remove_custom_fields": [],
+              "remove_document_types": [],
+              "remove_owners": [],
+              "remove_storage_paths": [],
+              "remove_tags": [],
+              "remove_view_groups": [],
+              "remove_view_users": [],
+              "type": 1,
+              "webhook": null
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "assign_title": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "ai_create_missing": false,
+              "ai_overwrite_existing": false,
+              "ai_suggestion_fields": null,
+              "assign_change_groups": [],
+              "assign_change_users": [],
+              "assign_correspondent": null,
+              "assign_custom_fields": [],
+              "assign_custom_fields_values": {},
+              "assign_document_type": null,
+              "assign_owner": null,
+              "assign_storage_path": null,
+              "assign_tags": [],
+              "assign_title": "x",
+              "assign_view_groups": [],
+              "assign_view_users": [],
+              "email": null,
+              "id": "{workflow_action.alone}",
+              "passwords": null,
+              "remove_all_correspondents": false,
+              "remove_all_custom_fields": false,
+              "remove_all_document_types": false,
+              "remove_all_owners": false,
+              "remove_all_permissions": false,
+              "remove_all_storage_paths": false,
+              "remove_all_tags": false,
+              "remove_change_groups": [],
+              "remove_change_users": [],
+              "remove_correspondents": [],
+              "remove_custom_fields": [],
+              "remove_document_types": [],
+              "remove_owners": [],
+              "remove_storage_paths": [],
+              "remove_tags": [],
+              "remove_view_groups": [],
+              "remove_view_users": [],
+              "type": 6,
+              "webhook": null
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "workflows/values that are refused: POST /api/workflows/ {\"actions\":[],\"name\":\"x\",\"triggers\":[{\"type\":1}]}": {
+    "checksum": "63ac5e4211f9877d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "triggers": {
+                "0": {
+                  "non_field_errors": [
+                    "<text>"
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "workflows/values that are refused: POST /api/workflows/ {\"actions\":[],\"name\":\"x\",\"triggers\":[{\"type\":77}]}": {
+    "checksum": "ed6fa3823f9d1049",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "triggers": {
+                "0": {
+                  "type": [
+                    "<text>"
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "workflows/values that are refused: POST /api/workflows/ {\"actions\":[{\"assign_title\":\"{{ broken\",\"type\":1}],\"name\":\"x\",\"triggers\":[]}": {
+    "checksum": "eb7f431166a2db7c",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "actions": {
+                "0": {
+                  "assign_title": [
+                    "<text>"
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "workflows/values that are refused: POST /api/workflows/ {\"actions\":[{\"type\":3}],\"name\":\"x\",\"triggers\":[]}": {
+    "checksum": "828bf14ae28d82ac",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "actions": {
+                "0": {
+                  "non_field_errors": [
+                    "<text>"
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "workflows/values that are refused: POST /api/workflows/ {}": {
+    "checksum": "9085fa604c2a5f33",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "actions": [
+                "<text>"
+              ],
+              "name": [
+                "<text>"
+              ],
+              "triggers": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -7,9 +7,60 @@
 # POSTGRES_VERSION and MARIADB_VERSION select other versions.
 name: depaper-dev
 
+# The servers offer encrypted connections. Each container makes its own
+# certificates, so there is no key in the repository. The tests read the files
+# of the client through SQL. The certificate of the server is valid for the
+# name "localhost" and not for 127.0.0.1, because the tests need both cases.
+x-certificates: &with-certificates
+  - bash
+  - -c
+  - |
+    set -e
+    mkdir /certificates
+    cd /certificates
+    new=(openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes)
+    for name in authority other-authority; do
+      "$${new[@]}" -x509 -days 30 -subj "/CN=Depaper $$name" -keyout $$name.key -out $$name.crt
+    done
+    # The arguments are the name of the file, the name in it and the days.
+    certificate() {
+      "$${new[@]}" -subj "/CN=$$2" -keyout $$1.key -out $$1.csr
+      echo "subjectAltName=DNS:$$2" > $$1.ext
+      openssl x509 -req -days $$3 -CA authority.crt -CAkey authority.key -CAcreateserial \
+        -extfile $$1.ext -in $$1.csr -out $$1.crt
+    }
+    certificate localhost localhost 30
+    certificate client client 30
+    # This one ends when it begins.
+    certificate expired localhost 0
+    # PostgreSQL has these rules for groups of users, MariaDB for each user.
+    cat > /docker-entrypoint-initdb.d/groups.sql <<END
+    CREATE ROLE depaper_encryption;
+    CREATE ROLE depaper_certificate;
+    END
+    cat > pg_hba.conf <<END
+    local     all all                      trust
+    hostnossl all +depaper_encryption  all reject
+    hostnossl all +depaper_certificate all reject
+    hostssl   all +depaper_certificate all scram-sha-256 clientcert=verify-ca
+    host      all all                  all scram-sha-256
+    END
+    chown -R 999 .
+    chmod +r client.key expired.key
+    exec docker-entrypoint.sh "$$@"
+  - certificates
+
 services:
   postgres:
     image: postgres:${POSTGRES_VERSION:-18}
+    entrypoint: *with-certificates
+    command:
+      - postgres
+      - --hba_file=/certificates/pg_hba.conf
+      - --ssl=on
+      - --ssl_ca_file=/certificates/authority.crt
+      - --ssl_cert_file=/certificates/localhost.crt
+      - --ssl_key_file=/certificates/localhost.key
     environment:
       POSTGRES_PASSWORD: depaper
       POSTGRES_DB: depaper_replay
@@ -23,6 +74,12 @@ services:
 
   mariadb:
     image: mariadb:${MARIADB_VERSION:-12.3}
+    entrypoint: *with-certificates
+    command:
+      - mariadbd
+      - --ssl-ca=/certificates/authority.crt
+      - --ssl-cert=/certificates/localhost.crt
+      - --ssl-key=/certificates/localhost.key
     environment:
       MARIADB_ROOT_PASSWORD: depaper
       MARIADB_DATABASE: depaper_replay

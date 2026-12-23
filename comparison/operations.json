@@ -1,0 +1,5856 @@
+{
+  "operations": {
+    "/api/bulk_edit_objects/": {
+      "POST": {
+        "body": [
+          "application/json: BulkEditObjectsRequest"
+        ],
+        "answers": {
+          "200": "application/json: BulkEditResult"
+        }
+      }
+    },
+    "/api/config/": {
+      "GET": {
+        "answers": {
+          "200": "application/json: [ApplicationConfiguration]"
+        }
+      }
+    },
+    "/api/config/{id}/": {
+      "DELETE": {
+        "answers": {
+          "204": ""
+        }
+      },
+      "GET": {
+        "answers": {
+          "200": "application/json: ApplicationConfiguration"
+        }
+      },
+      "PATCH": {
+        "body": [
+          "application/json: PatchedApplicationConfigurationRequest",
+          "application/x-www-form-urlencoded: PatchedApplicationConfigurationRequest",
+          "multipart/form-data: PatchedApplicationConfigurationRequest"
+        ],
+        "answers": {
+          "200": "application/json: ApplicationConfiguration"
+        }
+      },
+      "PUT": {
+        "body": [
+          "application/json: ApplicationConfigurationRequest",
+          "application/x-www-form-urlencoded: ApplicationConfigurationRequest",
+          "multipart/form-data: ApplicationConfigurationRequest"
+        ],
+        "answers": {
+          "200": "application/json: ApplicationConfiguration"
+        }
+      }
+    },
+    "/api/correspondents/": {
+      "GET": {
+        "query": {
+          "full_perms": "boolean",
+          "id": "integer",
+          "id__in": "[integer]",
+          "name__icontains": "string",
+          "name__iendswith": "string",
+          "name__iexact": "string",
+          "name__istartswith": "string",
+          "ordering": "string",
+          "page": "integer",
+          "page_size": "integer"
+        },
+        "answers": {
+          "200": "application/json: PaginatedCorrespondentList"
+        }
+      },
+      "POST": {
+        "body": [
+          "application/json: CorrespondentRequest",
+          "application/x-www-form-urlencoded: CorrespondentRequest",
+          "multipart/form-data: CorrespondentRequest"
+        ],
+        "answers": {
+          "201": "application/json: Correspondent"
+        }
+      }
+    },
+    "/api/correspondents/{id}/": {
+      "DELETE": {
+        "answers": {
+          "204": ""
+        }
+      },
+      "GET": {
+        "query": {
+          "full_perms": "boolean"
+        },
+        "answers": {
+          "200": "application/json: Correspondent"
+        }
+      },
+      "PATCH": {
+        "body": [
+          "application/json: PatchedCorrespondentRequest",
+          "application/x-www-form-urlencoded: PatchedCorrespondentRequest",
+          "multipart/form-data: PatchedCorrespondentRequest"
+        ],
+        "answers": {
+          "200": "application/json: Correspondent"
+        }
+      },
+      "PUT": {
+        "body": [
+          "application/json: CorrespondentRequest",
+          "application/x-www-form-urlencoded: CorrespondentRequest",
+          "multipart/form-data: CorrespondentRequest"
+        ],
+        "answers": {
+          "200": "application/json: Correspondent"
+        }
+      }
+    },
+    "/api/custom_fields/": {
+      "GET": {
+        "query": {
+          "id": "integer",
+          "id__in": "[integer]",
+          "name__icontains": "string",
+          "name__iendswith": "string",
+          "name__iexact": "string",
+          "name__istartswith": "string",
+          "ordering": "string",
+          "page": "integer",
+          "page_size": "integer"
+        },
+        "answers": {
+          "200": "application/json: PaginatedCustomFieldList"
+        }
+      },
+      "POST": {
+        "body": [
+          "application/json: CustomFieldRequest",
+          "application/x-www-form-urlencoded: CustomFieldRequest",
+          "multipart/form-data: CustomFieldRequest"
+        ],
+        "answers": {
+          "201": "application/json: CustomField"
+        }
+      }
+    },
+    "/api/custom_fields/{id}/": {
+      "DELETE": {
+        "answers": {
+          "204": ""
+        }
+      },
+      "GET": {
+        "answers": {
+          "200": "application/json: CustomField"
+        }
+      },
+      "PATCH": {
+        "body": [
+          "application/json: PatchedCustomFieldRequest",
+          "application/x-www-form-urlencoded: PatchedCustomFieldRequest",
+          "multipart/form-data: PatchedCustomFieldRequest"
+        ],
+        "answers": {
+          "200": "application/json: CustomField"
+        }
+      },
+      "PUT": {
+        "body": [
+          "application/json: CustomFieldRequest",
+          "application/x-www-form-urlencoded: CustomFieldRequest",
+          "multipart/form-data: CustomFieldRequest"
+        ],
+        "answers": {
+          "200": "application/json: CustomField"
+        }
+      }
+    },
+    "/api/document_types/": {
+      "GET": {
+        "query": {
+          "full_perms": "boolean",
+          "id": "integer",
+          "id__in": "[integer]",
+          "name__icontains": "string",
+          "name__iendswith": "string",
+          "name__iexact": "string",
+          "name__istartswith": "string",
+          "ordering": "string",
+          "page": "integer",
+          "page_size": "integer"
+        },
+        "answers": {
+          "200": "application/json: PaginatedDocumentTypeList"
+        }
+      },
+      "POST": {
+        "body": [
+          "application/json: DocumentTypeRequest",
+          "application/x-www-form-urlencoded: DocumentTypeRequest",
+          "multipart/form-data: DocumentTypeRequest"
+        ],
+        "answers": {
+          "201": "application/json: DocumentType"
+        }
+      }
+    },
+    "/api/document_types/{id}/": {
+      "DELETE": {
+        "answers": {
+          "204": ""
+        }
+      },
+      "GET": {
+        "query": {
+          "full_perms": "boolean"
+        },
+        "answers": {
+          "200": "application/json: DocumentType"
+        }
+      },
+      "PATCH": {
+        "body": [
+          "application/json: PatchedDocumentTypeRequest",
+          "application/x-www-form-urlencoded: PatchedDocumentTypeRequest",
+          "multipart/form-data: PatchedDocumentTypeRequest"
+        ],
+        "answers": {
+          "200": "application/json: DocumentType"
+        }
+      },
+      "PUT": {
+        "body": [
+          "application/json: DocumentTypeRequest",
+          "application/x-www-form-urlencoded: DocumentTypeRequest",
+          "multipart/form-data: DocumentTypeRequest"
+        ],
+        "answers": {
+          "200": "application/json: DocumentType"
+        }
+      }
+    },
+    "/api/documents/": {
+      "GET": {
+        "query": {
+          "added__date__gt": "string date",
+          "added__date__gte": "string date",
+          "added__date__lt": "string date",
+          "added__date__lte": "string date",
+          "added__day": "number",
+          "added__gt": "string date-time",
+          "added__gte": "string date-time",
+          "added__lt": "string date-time",
+          "added__lte": "string date-time",
+          "added__month": "number",
+          "added__year": "number",
+          "archive_serial_number": "integer",
+          "archive_serial_number__gt": "integer",
+          "archive_serial_number__gte": "integer",
+          "archive_serial_number__isnull": "boolean",
+          "archive_serial_number__lt": "integer",
+          "archive_serial_number__lte": "integer",
+          "checksum__icontains": "string",
+          "checksum__iendswith": "string",
+          "checksum__iexact": "string",
+          "checksum__istartswith": "string",
+          "content__icontains": "string",
+          "content__iendswith": "string",
+          "content__iexact": "string",
+          "content__istartswith": "string",
+          "correspondent__id": "integer",
+          "correspondent__id__in": "[integer]",
+          "correspondent__id__none": "[integer]",
+          "correspondent__isnull": "boolean",
+          "correspondent__name__icontains": "string",
+          "correspondent__name__iendswith": "string",
+          "correspondent__name__iexact": "string",
+          "correspondent__name__istartswith": "string",
+          "created__date__gt": "string date",
+          "created__date__gte": "string date",
+          "created__date__lt": "string date",
+          "created__date__lte": "string date",
+          "created__day": "number",
+          "created__gt": "string date",
+          "created__gte": "string date",
+          "created__lt": "string date",
+          "created__lte": "string date",
+          "created__month": "number",
+          "created__year": "number",
+          "custom_field_query": "string",
+          "custom_fields__icontains": "string",
+          "custom_fields__id__all": "[integer]",
+          "custom_fields__id__in": "[integer]",
+          "custom_fields__id__none": "[integer]",
+          "document_type__id": "integer",
+          "document_type__id__in": "[integer]",
+          "document_type__id__none": "[integer]",
+          "document_type__isnull": "boolean",
+          "document_type__name__icontains": "string",
+          "document_type__name__iendswith": "string",
+          "document_type__name__iexact": "string",
+          "document_type__name__istartswith": "string",
+          "fields": "[string]",
+          "full_perms": "boolean",
+          "has_custom_fields": "boolean",
+          "has_duplicates": "boolean",
+          "id": "integer",
+          "id__in": "[integer]",
+          "is_in_inbox": "boolean",
+          "is_tagged": "boolean",
+          "mime_type": "string",
+          "modified__date__gt": "string date",
+          "modified__date__gte": "string date",
+          "modified__date__lt": "string date",
+          "modified__date__lte": "string date",
+          "modified__day": "number",
+          "modified__gt": "string date-time",
+          "modified__gte": "string date-time",
+          "modified__lt": "string date-time",
+          "modified__lte": "string date-time",
+          "modified__month": "number",
+          "modified__year": "number",
+          "ordering": "string",
+          "original_filename__icontains": "string",
+          "original_filename__iendswith": "string",
+          "original_filename__iexact": "string",
+          "original_filename__istartswith": "string",
+          "owner__id": "integer",
+          "owner__id__in": "[integer]",
+          "owner__id__none": "[integer]",
+          "owner__isnull": "boolean",
+          "page": "integer",
+          "page_size": "integer",
+          "query": "string",
+          "search": "string",
+          "shared_by__id": "boolean",
+          "storage_path__id": "integer",
+          "storage_path__id__in": "[integer]",
+          "storage_path__id__none": "[integer]",
+          "storage_path__isnull": "boolean",
+          "storage_path__name__icontains": "string",
+          "storage_path__name__iendswith": "string",
+          "storage_path__name__iexact": "string",
+          "storage_path__name__istartswith": "string",
+          "tags__id": "integer",
+          "tags__id__all": "[integer]",
+          "tags__id__in": "[integer]",
+          "tags__id__none": "[integer]",
+          "tags__name__icontains": "string",
+          "tags__name__iendswith": "string",
+          "tags__name__iexact": "string",
+          "tags__name__istartswith": "string",
+          "text": "string",
+          "title__icontains": "string",
+          "title__iendswith": "string",
+          "title__iexact": "string",
+          "title__istartswith": "string",
+          "title_content": "string",
+          "title_search": "string"
+        },
+        "answers": {
+          "200": "application/json: PaginatedDocumentList"
+        }
+      }
+    },
+    "/api/documents/bulk_download/": {
+      "POST": {
+        "body": [
+          "application/json: BulkDownloadRequest"
+        ],
+        "answers": {
+          "200": "application/zip: string binary",
+          "403": ""
+        }
+      }
+    },
+    "/api/documents/bulk_edit/": {
+      "POST": {
+        "body": [
+          "application/json: BulkEditRequest"
+        ],
+        "answers": {
+          "200": "application/json: BulkEditDocumentsResult"
+        }
+      }
+    },
+    "/api/documents/chat/": {
+      "POST": {
+        "body": [
+          "application/json: ChatStreamingRequest",
+          "application/x-www-form-urlencoded: ChatStreamingRequest",
+          "multipart/form-data: ChatStreamingRequest"
+        ],
+        "answers": {
+          "200": "application/json: ChatStreaming"
+        }
+      }
+    },
+    "/api/documents/delete/": {
+      "POST": {
+        "body": [
+          "application/json: DeleteDocumentsRequest"
+        ],
+        "answers": {
+          "200": "application/json: DeleteDocumentsResult"
+        }
+      }
+    },
+    "/api/documents/edit_pdf/": {
+      "POST": {
+        "body": [
+          "application/json: EditPdfDocumentsRequest"
+        ],
+        "answers": {
+          "200": "application/json: EditPdfDocumentsResult"
+        }
+      }
+    },
+    "/api/documents/email/": {
+      "POST": {
+        "body": [
+          "application/json: EmailRequest",
+          "application/x-www-form-urlencoded: EmailRequest",
+          "multipart/form-data: EmailRequest"
+        ],
+        "answers": {
+          "200": "application/json: EmailDocumentsResponse",
+          "400": "",
+          "403": "",
+          "404": "",
+          "500": ""
+        }
+      }
+    },
+    "/api/documents/merge/": {
+      "POST": {
+        "body": [
+          "application/json: MergeDocumentsRequest"
+        ],
+        "answers": {
+          "200": "application/json: MergeDocumentsResult"
+        }
+      }
+    },
+    "/api/documents/merge_as_versions/": {
+      "POST": {
+        "body": [
+          "application/json: MergeDocumentsAsVersionsRequest"
+        ],
+        "answers": {
+          "200": "application/json: MergeDocumentsAsVersionsResult"
+        }
+      }
+    },
+    "/api/documents/next_asn/": {
+      "GET": {
+        "answers": {
+          "200": "application/json: integer"
+        }
+      }
+    },
+    "/api/documents/post_document/": {
+      "POST": {
+        "body": [
+          "multipart/form-data: PostDocumentRequest"
+        ],
+        "answers": {
+          "200": "application/json: string"
+        }
+      }
+    },
+    "/api/documents/remove_password/": {
+      "POST": {
+        "body": [
+          "application/json: RemovePasswordDocumentsRequest"
+        ],
+        "answers": {
+          "200": "application/json: RemovePasswordDocumentsResult"
+        }
+      }
+    },
+    "/api/documents/reprocess/": {
+      "POST": {
+        "body": [
+          "application/json: ReprocessDocumentsRequest"
+        ],
+        "answers": {
+          "200": "application/json: ReprocessDocumentsResult"
+        }
+      }
+    },
+    "/api/documents/rotate/": {
+      "POST": {
+        "body": [
+          "application/json: RotateDocumentsRequest"
+        ],
+        "answers": {
+          "200": "application/json: RotateDocumentsResult"
+        }
+      }
+    },
+    "/api/documents/run_zone_ocr/": {
+      "POST": {
+        "body": [
+          "application/json: RunZoneOcrDocumentsRequest"
+        ],
+        "answers": {
+          "200": "application/json: RunZoneOcrDocumentsResult"
+        }
+      }
+    },
+    "/api/documents/selection_data/": {
+      "POST": {
+        "body": [
+          "application/json: DocumentSelectionRequest",
+          "multipart/form-data: DocumentSelectionRequest"
+        ],
+        "answers": {
+          "200": "application/json: SelectionData"
+        }
+      }
+    },
+    "/api/documents/{id}/": {
+      "DELETE": {
+        "answers": {
+          "204": ""
+        }
+      },
+      "GET": {
+        "query": {
+          "fields": "[string]",
+          "full_perms": "boolean"
+        },
+        "answers": {
+          "200": "application/json: Document",
+          "400": ""
+        }
+      },
+      "PATCH": {
+        "body": [
+          "application/json: PatchedDocumentRequest",
+          "application/x-www-form-urlencoded: PatchedDocumentRequest",
+          "multipart/form-data: PatchedDocumentRequest"
+        ],
+        "answers": {
+          "200": "application/json: Document"
+        }
+      },
+      "PUT": {
+        "body": [
+          "application/json: DocumentRequest",
+          "application/x-www-form-urlencoded: DocumentRequest",
+          "multipart/form-data: DocumentRequest"
+        ],
+        "answers": {
+          "200": "application/json: Document"
+        }
+      }
+    },
+    "/api/documents/{id}/ai_suggestions/": {
+      "GET": {
+        "answers": {
+          "200": "application/json: AISuggestions",
+          "400": "",
+          "403": "",
+          "404": ""
+        }
+      }
+    },
+    "/api/documents/{id}/download/": {
+      "GET": {
+        "query": {
+          "follow_formatting": "boolean",
+          "original": "boolean"
+        },
+        "answers": {
+          "200": "application/json: string binary"
+        }
+      }
+    },
+    "/api/documents/{id}/email/": {
+      "POST": {
+        "body": [
+          "application/json: EmailDocumentRequestRequest",
+          "application/x-www-form-urlencoded: EmailDocumentRequestRequest",
+          "multipart/form-data: EmailDocumentRequestRequest"
+        ],
+        "answers": {
+          "200": "application/json: EmailDocumentResponse",
+          "400": "",
+          "403": "",
+          "404": "",
+          "500": ""
+        }
+      }
+    },
+    "/api/documents/{id}/history/": {
+      "GET": {
+        "query": {
+          "page": "integer",
+          "page_size": "integer"
+        },
+        "answers": {
+          "200": "application/json: PaginatedLogEntryList",
+          "400": "",
+          "403": "",
+          "404": ""
+        }
+      }
+    },
+    "/api/documents/{id}/metadata/": {
+      "GET": {
+        "answers": {
+          "200": "application/json: Metadata",
+          "400": "",
+          "403": "",
+          "404": ""
+        }
+      }
+    },
+    "/api/documents/{id}/notes/": {
+      "DELETE": {
+        "query": {
+          "id": "integer"
+        },
+        "answers": {
+          "200": "application/json: [Notes]",
+          "400": "",
+          "403": "",
+          "404": ""
+        }
+      },
+      "GET": {
+        "query": {
+          "id": "integer"
+        },
+        "answers": {
+          "200": "application/json: [Notes]",
+          "400": "",
+          "403": "",
+          "404": ""
+        }
+      },
+      "POST": {
+        "query": {
+          "id": "integer"
+        },
+        "body": [
+          "application/json: NoteCreateRequest",
+          "application/x-www-form-urlencoded: NoteCreateRequest",
+          "multipart/form-data: NoteCreateRequest"
+        ],
+        "answers": {
+          "200": "application/json: [Notes]",
+          "400": "",
+          "403": "",
+          "404": ""
+        }
+      }
+    },
+    "/api/documents/{id}/preview/": {
+      "GET": {
+        "answers": {
+          "200": "application/json: string binary"
+        }
+      }
+    },
+    "/api/documents/{id}/root/": {
+      "GET": {
+        "answers": {
+          "200": "application/json: DocumentRootResponse"
+        }
+      }
+    },
+    "/api/documents/{id}/run-zone-ocr/": {
+      "POST": {
+        "query": {
+          "version": "integer"
+        },
+        "body": [
+          "application/json: RunZoneOcrRequest",
+          "application/x-www-form-urlencoded: RunZoneOcrRequest",
+          "multipart/form-data: RunZoneOcrRequest"
+        ],
+        "answers": {
+          "200": "application/json: RunZoneOcrResponse",
+          "404": "application/json: OcrError"
+        }
+      }
+    },
+    "/api/documents/{id}/share_links/": {
+      "GET": {
+        "answers": {
+          "200": "application/json: [{created: string date-time, expiration: string date-time, id: integer, slug: string}]",
+          "400": "",
+          "403": "",
+          "404": ""
+        }
+      }
+    },
+    "/api/documents/{id}/suggestions/": {
+      "GET": {
+        "answers": {
+          "200": "application/json: Suggestions",
+          "400": "",
+          "403": "",
+          "404": ""
+        }
+      }
+    },
+    "/api/documents/{id}/thumb/": {
+      "GET": {
+        "answers": {
+          "200": "application/json: string binary"
+        }
+      }
+    },
+    "/api/documents/{id}/update_version/": {
+      "POST": {
+        "body": [
+          "multipart/form-data: DocumentVersionRequest"
+        ],
+        "answers": {
+          "200": "application/json: string"
+        }
+      }
+    },
+    "/api/documents/{id}/versions/{version_id}/": {
+      "DELETE": {
+        "answers": {
+          "204": ""
+        }
+      },
+      "PATCH": {
+        "body": [
+          "application/json: PatchedDocumentVersionLabelRequest",
+          "application/x-www-form-urlencoded: PatchedDocumentVersionLabelRequest",
+          "multipart/form-data: PatchedDocumentVersionLabelRequest"
+        ],
+        "answers": {
+          "200": "application/json: UpdateDocumentVersionLabelResult"
+        }
+      }
+    },
+    "/api/groups/": {
+      "GET": {
+        "query": {
+          "name__icontains": "string",
+          "name__iendswith": "string",
+          "name__iexact": "string",
+          "name__istartswith": "string",
+          "ordering": "string",
+          "page": "integer",
+          "page_size": "integer"
+        },
+        "answers": {
+          "200": "application/json: PaginatedGroupList"
+        }
+      },
+      "POST": {
+        "body": [
+          "application/json: GroupRequest",
+          "application/x-www-form-urlencoded: GroupRequest",
+          "multipart/form-data: GroupRequest"
+        ],
+        "answers": {
+          "201": "application/json: Group"
+        }
+      }
+    },
+    "/api/groups/{id}/": {
+      "DELETE": {
+        "answers": {
+          "204": ""
+        }
+      },
+      "GET": {
+        "answers": {
+          "200": "application/json: Group"
+        }
+      },
+      "PATCH": {
+        "body": [
+          "application/json: PatchedGroupRequest",
+          "application/x-www-form-urlencoded: PatchedGroupRequest",
+          "multipart/form-data: PatchedGroupRequest"
+        ],
+        "answers": {
+          "200": "application/json: Group"
+        }
+      },
+      "PUT": {
+        "body": [
+          "application/json: GroupRequest",
+          "application/x-www-form-urlencoded: GroupRequest",
+          "multipart/form-data: GroupRequest"
+        ],
+        "answers": {
+          "200": "application/json: Group"
+        }
+      }
+    },
+    "/api/logs/": {
+      "GET": {
+        "answers": {
+          "200": "application/json: [string]"
+        }
+      }
+    },
+    "/api/logs/{id}/": {
+      "GET": {
+        "query": {
+          "limit": "integer"
+        },
+        "answers": {
+          "200": "application/json: [string]",
+          "404": ""
+        }
+      }
+    },
+    "/api/mail_accounts/": {
+      "GET": {
+        "query": {
+          "page": "integer",
+          "page_size": "integer"
+        },
+        "answers": {
+          "200": "application/json: PaginatedMailAccountList"
+        }
+      },
+      "POST": {
+        "body": [
+          "application/json: MailAccountRequest",
+          "application/x-www-form-urlencoded: MailAccountRequest",
+          "multipart/form-data: MailAccountRequest"
+        ],
+        "answers": {
+          "201": "application/json: MailAccount"
+        }
+      }
+    },
+    "/api/mail_accounts/test/": {
+      "POST": {
+        "body": [
+          "application/json: MailAccountRequest",
+          "application/x-www-form-urlencoded: MailAccountRequest",
+          "multipart/form-data: MailAccountRequest"
+        ],
+        "answers": {
+          "200": "application/json: MailAccountTestResponse",
+          "400": "application/json: string"
+        }
+      }
+    },
+    "/api/mail_accounts/{id}/": {
+      "DELETE": {
+        "answers": {
+          "204": ""
+        }
+      },
+      "GET": {
+        "answers": {
+          "200": "application/json: MailAccount"
+        }
+      },
+      "PATCH": {
+        "body": [
+          "application/json: PatchedMailAccountRequest",
+          "application/x-www-form-urlencoded: PatchedMailAccountRequest",
+          "multipart/form-data: PatchedMailAccountRequest"
+        ],
+        "answers": {
+          "200": "application/json: MailAccount"
+        }
+      },
+      "PUT": {
+        "body": [
+          "application/json: MailAccountRequest",
+          "application/x-www-form-urlencoded: MailAccountRequest",
+          "multipart/form-data: MailAccountRequest"
+        ],
+        "answers": {
+          "200": "application/json: MailAccount"
+        }
+      }
+    },
+    "/api/mail_accounts/{id}/process/": {
+      "POST": {
+        "body": [
+          "application/json: MailAccountRequest",
+          "application/x-www-form-urlencoded: MailAccountRequest",
+          "multipart/form-data: MailAccountRequest"
+        ],
+        "answers": {
+          "200": "application/json: MailAccountProcessResponse",
+          "404": ""
+        }
+      }
+    },
+    "/api/mail_rules/": {
+      "GET": {
+        "query": {
+          "page": "integer",
+          "page_size": "integer"
+        },
+        "answers": {
+          "200": "application/json: PaginatedMailRuleList"
+        }
+      },
+      "POST": {
+        "body": [
+          "application/json: MailRuleRequest",
+          "application/x-www-form-urlencoded: MailRuleRequest",
+          "multipart/form-data: MailRuleRequest"
+        ],
+        "answers": {
+          "201": "application/json: MailRule"
+        }
+      }
+    },
+    "/api/mail_rules/{id}/": {
+      "DELETE": {
+        "answers": {
+          "204": ""
+        }
+      },
+      "GET": {
+        "answers": {
+          "200": "application/json: MailRule"
+        }
+      },
+      "PATCH": {
+        "body": [
+          "application/json: PatchedMailRuleRequest",
+          "application/x-www-form-urlencoded: PatchedMailRuleRequest",
+          "multipart/form-data: PatchedMailRuleRequest"
+        ],
+        "answers": {
+          "200": "application/json: MailRule"
+        }
+      },
+      "PUT": {
+        "body": [
+          "application/json: MailRuleRequest",
+          "application/x-www-form-urlencoded: MailRuleRequest",
+          "multipart/form-data: MailRuleRequest"
+        ],
+        "answers": {
+          "200": "application/json: MailRule"
+        }
+      }
+    },
+    "/api/oauth/callback/": {
+      "GET": {
+        "query": {
+          "code": "string (required)",
+          "scope": "string",
+          "state": "string (required)"
+        },
+        "answers": {
+          "302": "",
+          "400": "text/html: string"
+        }
+      }
+    },
+    "/api/ocr_templates/": {
+      "GET": {
+        "query": {
+          "ordering": "string",
+          "page": "integer",
+          "page_size": "integer"
+        },
+        "answers": {
+          "200": "application/json: PaginatedOcrTemplateList"
+        }
+      },
+      "POST": {
+        "body": [
+          "application/json: OcrTemplateRequest",
+          "application/x-www-form-urlencoded: OcrTemplateRequest",
+          "multipart/form-data: OcrTemplateRequest"
+        ],
+        "answers": {
+          "201": "application/json: OcrTemplate"
+        }
+      }
+    },
+    "/api/ocr_templates/document-page-image/{doc_id}/{page}/": {
+      "GET": {
+        "answers": {
+          "200": "image/jpeg: string binary"
+        }
+      }
+    },
+    "/api/ocr_templates/test-zone/": {
+      "POST": {
+        "body": [
+          "application/json: OcrTemplateTestRequest",
+          "application/x-www-form-urlencoded: OcrTemplateTestRequest",
+          "multipart/form-data: OcrTemplateTestRequest"
+        ],
+        "answers": {
+          "200": "application/json: OcrTemplateTestResult",
+          "404": "application/json: OcrError"
+        }
+      }
+    },
+    "/api/ocr_templates/{id}/": {
+      "DELETE": {
+        "answers": {
+          "204": ""
+        }
+      },
+      "GET": {
+        "answers": {
+          "200": "application/json: OcrTemplate"
+        }
+      },
+      "PATCH": {
+        "body": [
+          "application/json: PatchedOcrTemplateRequest",
+          "application/x-www-form-urlencoded: PatchedOcrTemplateRequest",
+          "multipart/form-data: PatchedOcrTemplateRequest"
+        ],
+        "answers": {
+          "200": "application/json: OcrTemplate"
+        }
+      },
+      "PUT": {
+        "body": [
+          "application/json: OcrTemplateRequest",
+          "application/x-www-form-urlencoded: OcrTemplateRequest",
+          "multipart/form-data: OcrTemplateRequest"
+        ],
+        "answers": {
+          "200": "application/json: OcrTemplate"
+        }
+      }
+    },
+    "/api/processed_mail/": {
+      "GET": {
+        "query": {
+          "ordering": "string",
+          "page": "integer",
+          "page_size": "integer",
+          "rule": "integer",
+          "status": "string"
+        },
+        "answers": {
+          "200": "application/json: PaginatedProcessedMailList"
+        }
+      }
+    },
+    "/api/processed_mail/bulk_delete/": {
+      "POST": {
+        "body": [
+          "application/json: BulkDeleteMailRequestRequest",
+          "application/x-www-form-urlencoded: BulkDeleteMailRequestRequest",
+          "multipart/form-data: BulkDeleteMailRequestRequest"
+        ],
+        "answers": {
+          "200": "application/json: BulkDeleteMailResponse",
+          "400": "",
+          "403": ""
+        }
+      }
+    },
+    "/api/processed_mail/{id}/": {
+      "GET": {
+        "answers": {
+          "200": "application/json: ProcessedMail"
+        }
+      }
+    },
+    "/api/profile/": {
+      "GET": {
+        "answers": {
+          "200": "application/json: Profile"
+        }
+      },
+      "PATCH": {
+        "body": [
+          "application/json: PatchedProfileRequest",
+          "application/x-www-form-urlencoded: PatchedProfileRequest",
+          "multipart/form-data: PatchedProfileRequest"
+        ],
+        "answers": {
+          "200": "application/json: Profile"
+        }
+      }
+    },
+    "/api/profile/disconnect_social_account/": {
+      "POST": {
+        "body": [
+          "application/json: {id: integer}"
+        ],
+        "answers": {
+          "200": "application/json: integer",
+          "400": "application/json: string"
+        }
+      }
+    },
+    "/api/profile/generate_auth_token/": {
+      "POST": {
+        "answers": {
+          "200": "application/json: string"
+        }
+      }
+    },
+    "/api/profile/social_account_providers/": {
+      "GET": {
+        "answers": {
+          "200": "application/json: [SocialAccountProvider]"
+        }
+      }
+    },
+    "/api/profile/totp/": {
+      "DELETE": {
+        "answers": {
+          "200": "application/json: boolean",
+          "404": "application/json: string"
+        }
+      },
+      "GET": {
+        "answers": {
+          "200": "application/json: TotpSetup"
+        }
+      },
+      "POST": {
+        "body": [
+          "application/json: {code: string, secret: string}"
+        ],
+        "answers": {
+          "200": "application/json: TotpActivation"
+        }
+      }
+    },
+    "/api/release_notes/": {
+      "GET": {
+        "query": {
+          "since": "string",
+          "until": "string"
+        },
+        "answers": {
+          "200": "application/json: ReleaseNotes"
+        }
+      }
+    },
+    "/api/remote_version/": {
+      "GET": {
+        "answers": {
+          "200": "application/json: RemoteVersion"
+        }
+      }
+    },
+    "/api/saved_views/": {
+      "GET": {
+        "query": {
+          "full_perms": "boolean",
+          "ordering": "string",
+          "page": "integer",
+          "page_size": "integer"
+        },
+        "answers": {
+          "200": "application/json: PaginatedSavedViewList"
+        }
+      },
+      "POST": {
+        "body": [
+          "application/json: SavedViewRequest",
+          "application/x-www-form-urlencoded: SavedViewRequest",
+          "multipart/form-data: SavedViewRequest"
+        ],
+        "answers": {
+          "201": "application/json: SavedView"
+        }
+      }
+    },
+    "/api/saved_views/{id}/": {
+      "DELETE": {
+        "answers": {
+          "204": ""
+        }
+      },
+      "GET": {
+        "query": {
+          "full_perms": "boolean"
+        },
+        "answers": {
+          "200": "application/json: SavedView"
+        }
+      },
+      "PATCH": {
+        "body": [
+          "application/json: PatchedSavedViewRequest",
+          "application/x-www-form-urlencoded: PatchedSavedViewRequest",
+          "multipart/form-data: PatchedSavedViewRequest"
+        ],
+        "answers": {
+          "200": "application/json: SavedView"
+        }
+      },
+      "PUT": {
+        "body": [
+          "application/json: SavedViewRequest",
+          "application/x-www-form-urlencoded: SavedViewRequest",
+          "multipart/form-data: SavedViewRequest"
+        ],
+        "answers": {
+          "200": "application/json: SavedView"
+        }
+      }
+    },
+    "/api/search/": {
+      "GET": {
+        "query": {
+          "db_only": "boolean",
+          "query": "string (required)"
+        },
+        "answers": {
+          "200": "application/json: SearchResult"
+        }
+      }
+    },
+    "/api/search/autocomplete/": {
+      "GET": {
+        "query": {
+          "limit": "integer",
+          "term": "string"
+        },
+        "answers": {
+          "200": "application/json: [string]"
+        }
+      }
+    },
+    "/api/share_link_bundles/": {
+      "GET": {
+        "query": {
+          "created__date__gt": "string date",
+          "created__date__gte": "string date",
+          "created__date__lt": "string date",
+          "created__date__lte": "string date",
+          "created__day": "number",
+          "created__gt": "string date-time",
+          "created__gte": "string date-time",
+          "created__lt": "string date-time",
+          "created__lte": "string date-time",
+          "created__month": "number",
+          "created__year": "number",
+          "documents": "integer",
+          "expiration__date__gt": "string date",
+          "expiration__date__gte": "string date",
+          "expiration__date__lt": "string date",
+          "expiration__date__lte": "string date",
+          "expiration__day": "number",
+          "expiration__gt": "string date-time",
+          "expiration__gte": "string date-time",
+          "expiration__lt": "string date-time",
+          "expiration__lte": "string date-time",
+          "expiration__month": "number",
+          "expiration__year": "number",
+          "ordering": "string",
+          "page": "integer",
+          "page_size": "integer",
+          "status": "[\"failed\",\"pending\",\"processing\",\"ready\"]"
+        },
+        "answers": {
+          "200": "application/json: PaginatedShareLinkBundleList"
+        }
+      },
+      "POST": {
+        "body": [
+          "application/json: ShareLinkBundleRequest",
+          "application/x-www-form-urlencoded: ShareLinkBundleRequest",
+          "multipart/form-data: ShareLinkBundleRequest"
+        ],
+        "answers": {
+          "201": "application/json: ShareLinkBundle"
+        }
+      }
+    },
+    "/api/share_link_bundles/{id}/": {
+      "DELETE": {
+        "answers": {
+          "204": ""
+        }
+      },
+      "GET": {
+        "answers": {
+          "200": "application/json: ShareLinkBundle"
+        }
+      }
+    },
+    "/api/share_link_bundles/{id}/rebuild/": {
+      "POST": {
+        "body": [
+          "application/json: ShareLinkBundleRequest",
+          "application/x-www-form-urlencoded: ShareLinkBundleRequest",
+          "multipart/form-data: ShareLinkBundleRequest"
+        ],
+        "answers": {
+          "200": "application/json: ShareLinkBundle",
+          "400": "application/json: RebuildBundleError"
+        }
+      }
+    },
+    "/api/share_links/": {
+      "GET": {
+        "query": {
+          "created__date__gt": "string date",
+          "created__date__gte": "string date",
+          "created__date__lt": "string date",
+          "created__date__lte": "string date",
+          "created__day": "number",
+          "created__gt": "string date-time",
+          "created__gte": "string date-time",
+          "created__lt": "string date-time",
+          "created__lte": "string date-time",
+          "created__month": "number",
+          "created__year": "number",
+          "expiration__date__gt": "string date",
+          "expiration__date__gte": "string date",
+          "expiration__date__lt": "string date",
+          "expiration__date__lte": "string date",
+          "expiration__day": "number",
+          "expiration__gt": "string date-time",
+          "expiration__gte": "string date-time",
+          "expiration__lt": "string date-time",
+          "expiration__lte": "string date-time",
+          "expiration__month": "number",
+          "expiration__year": "number",
+          "ordering": "string",
+          "page": "integer",
+          "page_size": "integer"
+        },
+        "answers": {
+          "200": "application/json: PaginatedShareLinkList"
+        }
+      },
+      "POST": {
+        "body": [
+          "application/json: ShareLinkRequest",
+          "application/x-www-form-urlencoded: ShareLinkRequest",
+          "multipart/form-data: ShareLinkRequest"
+        ],
+        "answers": {
+          "201": "application/json: ShareLink"
+        }
+      }
+    },
+    "/api/share_links/{id}/": {
+      "DELETE": {
+        "answers": {
+          "204": ""
+        }
+      },
+      "GET": {
+        "answers": {
+          "200": "application/json: ShareLink"
+        }
+      }
+    },
+    "/api/statistics/": {
+      "GET": {
+        "answers": {
+          "200": "application/json: Statistics"
+        }
+      }
+    },
+    "/api/status/": {
+      "GET": {
+        "answers": {
+          "200": "application/json: SystemStatus"
+        }
+      }
+    },
+    "/api/storage_paths/": {
+      "GET": {
+        "query": {
+          "full_perms": "boolean",
+          "id": "integer",
+          "id__in": "[integer]",
+          "name__icontains": "string",
+          "name__iendswith": "string",
+          "name__iexact": "string",
+          "name__istartswith": "string",
+          "ordering": "string",
+          "page": "integer",
+          "page_size": "integer",
+          "path__icontains": "string",
+          "path__iendswith": "string",
+          "path__iexact": "string",
+          "path__istartswith": "string"
+        },
+        "answers": {
+          "200": "application/json: PaginatedStoragePathList"
+        }
+      },
+      "POST": {
+        "body": [
+          "application/json: StoragePathRequest",
+          "application/x-www-form-urlencoded: StoragePathRequest",
+          "multipart/form-data: StoragePathRequest"
+        ],
+        "answers": {
+          "201": "application/json: StoragePath"
+        }
+      }
+    },
+    "/api/storage_paths/test/": {
+      "POST": {
+        "body": [
+          "application/json: StoragePathTestRequest",
+          "application/x-www-form-urlencoded: StoragePathTestRequest",
+          "multipart/form-data: StoragePathTestRequest"
+        ],
+        "answers": {
+          "200": "application/json: string"
+        }
+      }
+    },
+    "/api/storage_paths/{id}/": {
+      "DELETE": {
+        "answers": {
+          "204": ""
+        }
+      },
+      "GET": {
+        "query": {
+          "full_perms": "boolean"
+        },
+        "answers": {
+          "200": "application/json: StoragePath"
+        }
+      },
+      "PATCH": {
+        "body": [
+          "application/json: PatchedStoragePathRequest",
+          "application/x-www-form-urlencoded: PatchedStoragePathRequest",
+          "multipart/form-data: PatchedStoragePathRequest"
+        ],
+        "answers": {
+          "200": "application/json: StoragePath"
+        }
+      },
+      "PUT": {
+        "body": [
+          "application/json: StoragePathRequest",
+          "application/x-www-form-urlencoded: StoragePathRequest",
+          "multipart/form-data: StoragePathRequest"
+        ],
+        "answers": {
+          "200": "application/json: StoragePath"
+        }
+      }
+    },
+    "/api/tags/": {
+      "GET": {
+        "query": {
+          "full_perms": "boolean",
+          "id": "integer",
+          "id__in": "[integer]",
+          "is_root": "boolean",
+          "name__icontains": "string",
+          "name__iendswith": "string",
+          "name__iexact": "string",
+          "name__istartswith": "string",
+          "ordering": "string",
+          "page": "integer",
+          "page_size": "integer"
+        },
+        "answers": {
+          "200": "application/json: PaginatedTagList"
+        }
+      },
+      "POST": {
+        "body": [
+          "application/json: TagRequest",
+          "application/x-www-form-urlencoded: TagRequest",
+          "multipart/form-data: TagRequest"
+        ],
+        "answers": {
+          "201": "application/json: Tag"
+        }
+      }
+    },
+    "/api/tags/{id}/": {
+      "DELETE": {
+        "answers": {
+          "204": ""
+        }
+      },
+      "GET": {
+        "query": {
+          "full_perms": "boolean"
+        },
+        "answers": {
+          "200": "application/json: Tag"
+        }
+      },
+      "PATCH": {
+        "body": [
+          "application/json: PatchedTagRequest",
+          "application/x-www-form-urlencoded: PatchedTagRequest",
+          "multipart/form-data: PatchedTagRequest"
+        ],
+        "answers": {
+          "200": "application/json: Tag"
+        }
+      },
+      "PUT": {
+        "body": [
+          "application/json: TagRequest",
+          "application/x-www-form-urlencoded: TagRequest",
+          "multipart/form-data: TagRequest"
+        ],
+        "answers": {
+          "200": "application/json: Tag"
+        }
+      }
+    },
+    "/api/tasks/": {
+      "GET": {
+        "query": {
+          "acknowledged": "boolean",
+          "date_created_after": "string date-time",
+          "date_created_before": "string date-time",
+          "is_complete": "boolean",
+          "name": "string",
+          "ordering": "string",
+          "owner": "integer",
+          "page": "integer",
+          "page_size": "integer",
+          "result": "string",
+          "status": "[[\"failure\",\"pending\",\"revoked\",\"started\",\"success\"]]",
+          "task_id": "string",
+          "task_type": "[[\"apply_ai_suggestions\",\"build_share_link\",\"bulk_delete\",\"bulk_update\",\"check_workflows\",\"consume_file\",\"empty_trash\",\"index_optimize\",\"llm_index\",\"mail_fetch\",\"reprocess_document\",\"sanity_check\",\"train_classifier\"]]",
+          "trigger_source": "[[\"api_upload\",\"email_consume\",\"folder_consume\",\"manual\",\"scheduled\",\"system\",\"web_ui\"]]"
+        },
+        "answers": {
+          "200": "application/json: PaginatedTaskSerializerV10List"
+        }
+      }
+    },
+    "/api/tasks/acknowledge/": {
+      "POST": {
+        "body": [
+          "application/json: AcknowledgeTasksViewRequest",
+          "application/x-www-form-urlencoded: AcknowledgeTasksViewRequest",
+          "multipart/form-data: AcknowledgeTasksViewRequest"
+        ],
+        "answers": {
+          "200": "application/json: AcknowledgeTasks"
+        }
+      }
+    },
+    "/api/tasks/active/": {
+      "GET": {
+        "query": {
+          "acknowledged": "boolean",
+          "date_created_after": "string date-time",
+          "date_created_before": "string date-time",
+          "is_complete": "boolean",
+          "name": "string",
+          "ordering": "string",
+          "owner": "integer",
+          "result": "string",
+          "status": "[[\"failure\",\"pending\",\"revoked\",\"started\",\"success\"]]",
+          "task_type": "[[\"apply_ai_suggestions\",\"build_share_link\",\"bulk_delete\",\"bulk_update\",\"check_workflows\",\"consume_file\",\"empty_trash\",\"index_optimize\",\"llm_index\",\"mail_fetch\",\"reprocess_document\",\"sanity_check\",\"train_classifier\"]]",
+          "trigger_source": "[[\"api_upload\",\"email_consume\",\"folder_consume\",\"manual\",\"scheduled\",\"system\",\"web_ui\"]]"
+        },
+        "answers": {
+          "200": "application/json: [TaskSerializerV10]"
+        }
+      }
+    },
+    "/api/tasks/run/": {
+      "POST": {
+        "body": [
+          "application/json: RunTaskRequest",
+          "application/x-www-form-urlencoded: RunTaskRequest",
+          "multipart/form-data: RunTaskRequest"
+        ],
+        "answers": {
+          "200": "application/json: RunTask",
+          "400": "application/json: RunTaskError"
+        }
+      }
+    },
+    "/api/tasks/status_counts/": {
+      "GET": {
+        "answers": {
+          "200": "application/json: TaskStatusCounts"
+        }
+      }
+    },
+    "/api/tasks/summary/": {
+      "GET": {
+        "query": {
+          "acknowledged": "boolean",
+          "date_created_after": "string date-time",
+          "date_created_before": "string date-time",
+          "days": "integer",
+          "is_complete": "boolean",
+          "name": "string",
+          "ordering": "string",
+          "owner": "integer",
+          "result": "string",
+          "status": "[[\"failure\",\"pending\",\"revoked\",\"started\",\"success\"]]",
+          "task_type": "[[\"apply_ai_suggestions\",\"build_share_link\",\"bulk_delete\",\"bulk_update\",\"check_workflows\",\"consume_file\",\"empty_trash\",\"index_optimize\",\"llm_index\",\"mail_fetch\",\"reprocess_document\",\"sanity_check\",\"train_classifier\"]]",
+          "trigger_source": "[[\"api_upload\",\"email_consume\",\"folder_consume\",\"manual\",\"scheduled\",\"system\",\"web_ui\"]]"
+        },
+        "answers": {
+          "200": "application/json: [TaskSummary]"
+        }
+      }
+    },
+    "/api/tasks/{id}/": {
+      "GET": {
+        "answers": {
+          "200": "application/json: TaskSerializerV10"
+        }
+      }
+    },
+    "/api/token/": {
+      "POST": {
+        "body": [
+          "application/json: PaperlessAuthTokenRequest",
+          "application/x-www-form-urlencoded: PaperlessAuthTokenRequest",
+          "multipart/form-data: PaperlessAuthTokenRequest"
+        ],
+        "answers": {
+          "200": "application/json: PaperlessAuthToken"
+        }
+      }
+    },
+    "/api/trash/": {
+      "GET": {
+        "query": {
+          "page": "integer",
+          "page_size": "integer"
+        },
+        "answers": {
+          "200": "application/json: PaginatedDocumentList"
+        }
+      },
+      "POST": {
+        "body": [
+          "application/json: TrashRequest",
+          "application/x-www-form-urlencoded: TrashRequest",
+          "multipart/form-data: TrashRequest"
+        ],
+        "answers": {
+          "200": "application/json: TrashActionResult"
+        }
+      }
+    },
+    "/api/ui_settings/": {
+      "GET": {
+        "answers": {
+          "200": "application/json: UiSettingsView"
+        }
+      },
+      "POST": {
+        "body": [
+          "application/json: UiSettingsViewRequest",
+          "application/x-www-form-urlencoded: UiSettingsViewRequest",
+          "multipart/form-data: UiSettingsViewRequest"
+        ],
+        "answers": {
+          "200": "application/json: UiSettingsView"
+        }
+      }
+    },
+    "/api/users/": {
+      "GET": {
+        "query": {
+          "ordering": "string",
+          "page": "integer",
+          "page_size": "integer",
+          "username__icontains": "string",
+          "username__iendswith": "string",
+          "username__iexact": "string",
+          "username__istartswith": "string"
+        },
+        "answers": {
+          "200": "application/json: PaginatedUserList"
+        }
+      },
+      "POST": {
+        "body": [
+          "application/json: UserRequest",
+          "application/x-www-form-urlencoded: UserRequest",
+          "multipart/form-data: UserRequest"
+        ],
+        "answers": {
+          "201": "application/json: User"
+        }
+      }
+    },
+    "/api/users/{id}/": {
+      "DELETE": {
+        "answers": {
+          "204": ""
+        }
+      },
+      "GET": {
+        "answers": {
+          "200": "application/json: User"
+        }
+      },
+      "PATCH": {
+        "body": [
+          "application/json: PatchedUserRequest",
+          "application/x-www-form-urlencoded: PatchedUserRequest",
+          "multipart/form-data: PatchedUserRequest"
+        ],
+        "answers": {
+          "200": "application/json: User"
+        }
+      },
+      "PUT": {
+        "body": [
+          "application/json: UserRequest",
+          "application/x-www-form-urlencoded: UserRequest",
+          "multipart/form-data: UserRequest"
+        ],
+        "answers": {
+          "200": "application/json: User"
+        }
+      }
+    },
+    "/api/users/{id}/deactivate_totp/": {
+      "POST": {
+        "answers": {
+          "200": "application/json: boolean",
+          "404": "application/json: string"
+        }
+      }
+    },
+    "/api/workflow_actions/": {
+      "GET": {
+        "query": {
+          "page": "integer",
+          "page_size": "integer"
+        },
+        "answers": {
+          "200": "application/json: PaginatedWorkflowActionList"
+        }
+      },
+      "POST": {
+        "body": [
+          "application/json: WorkflowActionRequest",
+          "application/x-www-form-urlencoded: WorkflowActionRequest",
+          "multipart/form-data: WorkflowActionRequest"
+        ],
+        "answers": {
+          "201": "application/json: WorkflowAction"
+        }
+      }
+    },
+    "/api/workflow_actions/{id}/": {
+      "DELETE": {
+        "answers": {
+          "204": ""
+        }
+      },
+      "GET": {
+        "answers": {
+          "200": "application/json: WorkflowAction"
+        }
+      },
+      "PATCH": {
+        "body": [
+          "application/json: PatchedWorkflowActionRequest",
+          "application/x-www-form-urlencoded: PatchedWorkflowActionRequest",
+          "multipart/form-data: PatchedWorkflowActionRequest"
+        ],
+        "answers": {
+          "200": "application/json: WorkflowAction"
+        }
+      },
+      "PUT": {
+        "body": [
+          "application/json: WorkflowActionRequest",
+          "application/x-www-form-urlencoded: WorkflowActionRequest",
+          "multipart/form-data: WorkflowActionRequest"
+        ],
+        "answers": {
+          "200": "application/json: WorkflowAction"
+        }
+      }
+    },
+    "/api/workflow_triggers/": {
+      "GET": {
+        "query": {
+          "page": "integer",
+          "page_size": "integer"
+        },
+        "answers": {
+          "200": "application/json: PaginatedWorkflowTriggerList"
+        }
+      },
+      "POST": {
+        "body": [
+          "application/json: WorkflowTriggerRequest",
+          "application/x-www-form-urlencoded: WorkflowTriggerRequest",
+          "multipart/form-data: WorkflowTriggerRequest"
+        ],
+        "answers": {
+          "201": "application/json: WorkflowTrigger"
+        }
+      }
+    },
+    "/api/workflow_triggers/{id}/": {
+      "DELETE": {
+        "answers": {
+          "204": ""
+        }
+      },
+      "GET": {
+        "answers": {
+          "200": "application/json: WorkflowTrigger"
+        }
+      },
+      "PATCH": {
+        "body": [
+          "application/json: PatchedWorkflowTriggerRequest",
+          "application/x-www-form-urlencoded: PatchedWorkflowTriggerRequest",
+          "multipart/form-data: PatchedWorkflowTriggerRequest"
+        ],
+        "answers": {
+          "200": "application/json: WorkflowTrigger"
+        }
+      },
+      "PUT": {
+        "body": [
+          "application/json: WorkflowTriggerRequest",
+          "application/x-www-form-urlencoded: WorkflowTriggerRequest",
+          "multipart/form-data: WorkflowTriggerRequest"
+        ],
+        "answers": {
+          "200": "application/json: WorkflowTrigger"
+        }
+      }
+    },
+    "/api/workflows/": {
+      "GET": {
+        "query": {
+          "enabled": "boolean",
+          "id": "integer",
+          "id__in": "[integer]",
+          "page": "integer",
+          "page_size": "integer",
+          "trigger_type": "integer"
+        },
+        "answers": {
+          "200": "application/json: PaginatedWorkflowList"
+        }
+      },
+      "POST": {
+        "body": [
+          "application/json: WorkflowRequest",
+          "application/x-www-form-urlencoded: WorkflowRequest",
+          "multipart/form-data: WorkflowRequest"
+        ],
+        "answers": {
+          "201": "application/json: Workflow"
+        }
+      }
+    },
+    "/api/workflows/{id}/": {
+      "DELETE": {
+        "answers": {
+          "204": ""
+        }
+      },
+      "GET": {
+        "answers": {
+          "200": "application/json: Workflow"
+        }
+      },
+      "PATCH": {
+        "body": [
+          "application/json: PatchedWorkflowRequest",
+          "application/x-www-form-urlencoded: PatchedWorkflowRequest",
+          "multipart/form-data: PatchedWorkflowRequest"
+        ],
+        "answers": {
+          "200": "application/json: Workflow"
+        }
+      },
+      "PUT": {
+        "body": [
+          "application/json: WorkflowRequest",
+          "application/x-www-form-urlencoded: WorkflowRequest",
+          "multipart/form-data: WorkflowRequest"
+        ],
+        "answers": {
+          "200": "application/json: Workflow"
+        }
+      }
+    }
+  },
+  "types": {
+    "AISuggestions": {
+      "correspondents": "[integer] (required)",
+      "dates": "[string] (required)",
+      "document_types": "[integer] (required)",
+      "storage_paths": "[integer] (required)",
+      "suggested_correspondents": "[string] (required)",
+      "suggested_document_types": "[string] (required)",
+      "suggested_storage_paths": "[string] (required)",
+      "suggested_tags": "[string] (required)",
+      "tags": "[integer] (required)",
+      "title": "string or null (required)"
+    },
+    "AccountTypeEnum": [
+      1,
+      2,
+      3
+    ],
+    "AcknowledgeTasks": {
+      "result": "integer (required)"
+    },
+    "AcknowledgeTasksViewRequest": {
+      "all": "boolean",
+      "tasks": "[integer]"
+    },
+    "Actor": {
+      "id": "integer (required)",
+      "username": "string (required)"
+    },
+    "ApplicationConfiguration": {
+      "ai_enabled": "boolean or null",
+      "app_logo": "string uri or null",
+      "app_title": "string or null",
+      "archive_file_generation": "ArchiveFileGenerationEnum or BlankEnum or NullEnum or null",
+      "barcode_asn_prefix": "string or null",
+      "barcode_dpi": "integer int64 or null",
+      "barcode_enable_asn": "boolean or null",
+      "barcode_enable_tag": "boolean or null",
+      "barcode_enable_tiff_support": "boolean or null",
+      "barcode_max_pages": "integer int64 or null",
+      "barcode_retain_split_pages": "boolean or null",
+      "barcode_store_values": "boolean or null",
+      "barcode_string": "string or null",
+      "barcode_tag_mapping": "anything or null (required)",
+      "barcode_tag_split": "boolean or null",
+      "barcode_upscale": "number double or null",
+      "barcodes_enabled": "boolean or null",
+      "color_conversion_strategy": "ColorConversionStrategyEnum or BlankEnum or NullEnum or null",
+      "deskew": "boolean or null",
+      "externally_configured_variables": "[string] (read-only) (required)",
+      "id": "integer (read-only) (required)",
+      "image_dpi": "integer int64 or null",
+      "language": "string or null",
+      "llm_api_key": "string or null",
+      "llm_backend": "LlmBackendEnum or BlankEnum or NullEnum or null",
+      "llm_context_size": "integer int64 or null",
+      "llm_embedding_api_key": "string or null",
+      "llm_embedding_backend": "LlmEmbeddingBackendEnum or BlankEnum or NullEnum or null",
+      "llm_embedding_chunk_size": "integer int64 or null",
+      "llm_embedding_endpoint": "string or null",
+      "llm_embedding_model": "string or null",
+      "llm_endpoint": "string or null",
+      "llm_model": "string or null",
+      "llm_output_language": "string or null",
+      "llm_request_timeout": "integer int64 or null",
+      "max_image_pixels": "number double or null",
+      "mode": "ModeEnum or BlankEnum or NullEnum or null",
+      "output_type": "OutputTypeEnum or BlankEnum or NullEnum or null",
+      "pages": "integer int64 or null",
+      "remote_ocr_api_key": "string or null",
+      "remote_ocr_endpoint": "string or null",
+      "remote_ocr_engine": "RemoteOcrEngineEnum or BlankEnum or NullEnum or null",
+      "remote_ocr_mode": "RemoteOcrModeEnum or BlankEnum or NullEnum or null",
+      "rotate_pages": "boolean or null",
+      "rotate_pages_threshold": "number double or null",
+      "unpaper_clean": "UnpaperCleanEnum or BlankEnum or NullEnum or null",
+      "user_args": "anything or null (required)"
+    },
+    "ApplicationConfigurationRequest": {
+      "ai_enabled": "boolean or null",
+      "app_logo": "string binary or null",
+      "app_title": "string or null",
+      "archive_file_generation": "ArchiveFileGenerationEnum or BlankEnum or NullEnum or null",
+      "barcode_asn_prefix": "string or null",
+      "barcode_dpi": "integer int64 or null",
+      "barcode_enable_asn": "boolean or null",
+      "barcode_enable_tag": "boolean or null",
+      "barcode_enable_tiff_support": "boolean or null",
+      "barcode_max_pages": "integer int64 or null",
+      "barcode_retain_split_pages": "boolean or null",
+      "barcode_store_values": "boolean or null",
+      "barcode_string": "string or null",
+      "barcode_tag_mapping": "anything or null (required)",
+      "barcode_tag_split": "boolean or null",
+      "barcode_upscale": "number double or null",
+      "barcodes_enabled": "boolean or null",
+      "color_conversion_strategy": "ColorConversionStrategyEnum or BlankEnum or NullEnum or null",
+      "deskew": "boolean or null",
+      "image_dpi": "integer int64 or null",
+      "language": "string or null",
+      "llm_api_key": "string or null",
+      "llm_backend": "LlmBackendEnum or BlankEnum or NullEnum or null",
+      "llm_context_size": "integer int64 or null",
+      "llm_embedding_api_key": "string or null",
+      "llm_embedding_backend": "LlmEmbeddingBackendEnum or BlankEnum or NullEnum or null",
+      "llm_embedding_chunk_size": "integer int64 or null",
+      "llm_embedding_endpoint": "string or null",
+      "llm_embedding_model": "string or null",
+      "llm_endpoint": "string or null",
+      "llm_model": "string or null",
+      "llm_output_language": "string or null",
+      "llm_request_timeout": "integer int64 or null",
+      "max_image_pixels": "number double or null",
+      "mode": "ModeEnum or BlankEnum or NullEnum or null",
+      "output_type": "OutputTypeEnum or BlankEnum or NullEnum or null",
+      "pages": "integer int64 or null",
+      "remote_ocr_api_key": "string or null",
+      "remote_ocr_endpoint": "string or null",
+      "remote_ocr_engine": "RemoteOcrEngineEnum or BlankEnum or NullEnum or null",
+      "remote_ocr_mode": "RemoteOcrModeEnum or BlankEnum or NullEnum or null",
+      "rotate_pages": "boolean or null",
+      "rotate_pages_threshold": "number double or null",
+      "unpaper_clean": "UnpaperCleanEnum or BlankEnum or NullEnum or null",
+      "user_args": "anything or null (required)"
+    },
+    "ArchiveFileGenerationEnum": [
+      "auto",
+      "always",
+      "never"
+    ],
+    "ArchiveMetadataEntry": {
+      "key": "string (required)",
+      "namespace": "string (required)",
+      "prefix": "string (required)",
+      "value": "string (required)"
+    },
+    "AssignCorrespondentFromEnum": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "AssignTitleFromEnum": [
+      1,
+      2,
+      3
+    ],
+    "AttachmentTypeEnum": [
+      1,
+      2
+    ],
+    "BarcodeFormatEnum": [
+      "Codabar",
+      "Code39",
+      "Code39Std",
+      "Code39Ext",
+      "Code32",
+      "PZN",
+      "Code93",
+      "Code128",
+      "ITF",
+      "ITF14",
+      "DataBar",
+      "DataBarOmni",
+      "DataBarStk",
+      "DataBarStkOmni",
+      "DataBarLtd",
+      "DataBarExp",
+      "DataBarExpStk",
+      "EANUPC",
+      "EAN13",
+      "EAN8",
+      "EAN5",
+      "EAN2",
+      "ISBN",
+      "UPCA",
+      "UPCE",
+      "Telepen",
+      "TelepenAlpha",
+      "TelepenNumeric",
+      "OtherBarcode",
+      "DXFilmEdge",
+      "PDF417",
+      "CompactPDF417",
+      "MicroPDF417",
+      "Aztec",
+      "AztecCode",
+      "AztecRune",
+      "QRCode",
+      "QRCodeModel1",
+      "QRCodeModel2",
+      "MicroQRCode",
+      "RMQRCode",
+      "DataMatrix",
+      "MaxiCode"
+    ],
+    "BasicUser": {
+      "first_name": "string",
+      "id": "integer (read-only) (required)",
+      "last_name": "string",
+      "username": "string (required)"
+    },
+    "BasicUserRequest": {
+      "first_name": "string",
+      "last_name": "string",
+      "username": "string (required)"
+    },
+    "BlankEnum": [
+      ""
+    ],
+    "BulkDeleteMailRequestRequest": {
+      "mail_ids": "[integer] (required)"
+    },
+    "BulkDeleteMailResponse": {
+      "deleted_mail_ids": "[integer] (required)",
+      "result": "string (required)"
+    },
+    "BulkDownloadRequest": {
+      "all": "boolean",
+      "compression": "CompressionEnum",
+      "content": "ContentEnum",
+      "documents": "[integer]",
+      "excluded_documents": "[integer]",
+      "filters": "object",
+      "follow_formatting": "boolean"
+    },
+    "BulkEditDocumentsResult": {
+      "result": "string (required)",
+      "task_id": "string (required)"
+    },
+    "BulkEditObjectsRequest": {
+      "all": "boolean",
+      "filters": "object",
+      "merge": "boolean",
+      "object_type": "ObjectTypeEnum (required)",
+      "objects": "[integer]",
+      "operation": "OperationEnum (required)",
+      "owner": "integer or null",
+      "permissions": "SetPermissionsRequest"
+    },
+    "BulkEditRequest": {
+      "all": "boolean",
+      "documents": "[integer]",
+      "excluded_documents": "[integer]",
+      "filters": "object",
+      "from_webui": "boolean",
+      "method": "MethodEnum (required)",
+      "parameters": "object"
+    },
+    "BulkEditResult": {
+      "result": "string (required)"
+    },
+    "ChatStreaming": {
+      "document_id": "integer or null",
+      "q": "string (required)"
+    },
+    "ChatStreamingRequest": {
+      "document_id": "integer or null",
+      "q": "string (required)"
+    },
+    "Classifier": {
+      "error": "string (required)",
+      "last_trained": "string date-time (required)",
+      "status": "string (required)"
+    },
+    "ColorConversionStrategyEnum": [
+      "LeaveColorUnchanged",
+      "RGB",
+      "UseDeviceIndependentColor",
+      "Gray",
+      "CMYK"
+    ],
+    "CompressionEnum": [
+      "none",
+      "deflated",
+      "bzip2",
+      "lzma"
+    ],
+    "ConsumptionScopeEnum": [
+      1,
+      2,
+      3
+    ],
+    "ContentEnum": [
+      "archive",
+      "originals",
+      "both"
+    ],
+    "Correspondent": {
+      "document_count": "integer (read-only) (required)",
+      "id": "integer (read-only) (required)",
+      "is_insensitive": "boolean",
+      "last_correspondence": "string date (read-only) (required)",
+      "match": "string",
+      "matching_algorithm": "MatchingAlgorithm",
+      "name": "string (required)",
+      "owner": "integer or null",
+      "permissions": "{change: {groups: [integer], users: [integer]}, view: {groups: [integer], users: [integer]}} (read-only) (required)",
+      "slug": "string (read-only) (required)",
+      "user_can_change": "boolean (read-only) (required)"
+    },
+    "CorrespondentCounts": {
+      "document_count": "integer (required)",
+      "id": "integer (required)"
+    },
+    "CorrespondentRequest": {
+      "is_insensitive": "boolean",
+      "match": "string",
+      "matching_algorithm": "MatchingAlgorithm",
+      "name": "string (required)",
+      "owner": "integer or null",
+      "set_permissions": "SetPermissionsRequest"
+    },
+    "CustomField": {
+      "data_type": "DataTypeEnum (required)",
+      "document_count": "integer (read-only) (required)",
+      "extra_data": "anything or null",
+      "id": "integer (read-only) (required)",
+      "name": "string (required)"
+    },
+    "CustomFieldCounts": {
+      "document_count": "integer (required)",
+      "id": "integer (required)"
+    },
+    "CustomFieldInstance": {
+      "field": "integer (required)",
+      "value": "string or integer or number double or object or null (required)"
+    },
+    "CustomFieldInstanceRequest": {
+      "field": "integer (required)",
+      "value": "string or integer or number double or object or null (required)"
+    },
+    "CustomFieldRequest": {
+      "data_type": "DataTypeEnum (required)",
+      "extra_data": "anything or null",
+      "name": "string (required)"
+    },
+    "DataTypeEnum": [
+      "string",
+      "url",
+      "date",
+      "boolean",
+      "integer",
+      "float",
+      "monetary",
+      "documentlink",
+      "select",
+      "longtext"
+    ],
+    "Database": {
+      "error": "string (required)",
+      "migration_status": "MigrationStatus (required)",
+      "status": "string (required)",
+      "type": "string (required)",
+      "url": "string (required)"
+    },
+    "DeleteDocumentsRequest": {
+      "all": "boolean",
+      "documents": "[integer]",
+      "excluded_documents": "[integer]",
+      "filters": "object",
+      "from_webui": "boolean"
+    },
+    "DeleteDocumentsResult": {
+      "result": "string (required)",
+      "task_id": "string (required)"
+    },
+    "DisplayModeEnum": [
+      "table",
+      "smallCards",
+      "largeCards"
+    ],
+    "Document": {
+      "added": "string date-time (read-only) (required)",
+      "archive_serial_number": "integer int64 or null",
+      "archived_file_name": "string or null (read-only) (required)",
+      "content": "string",
+      "correspondent": "integer or null (required)",
+      "created": "string date",
+      "created_date": "string date",
+      "custom_fields": "[CustomFieldInstance]",
+      "deleted_at": "string date-time or null (read-only) (required)",
+      "document_type": "integer or null (required)",
+      "duplicate_documents": "[DuplicateDocumentSummary] (read-only) (required)",
+      "id": "integer (read-only) (required)",
+      "is_shared_by_requester": "boolean (read-only) (required)",
+      "mime_type": "string (read-only) (required)",
+      "modified": "string date-time (read-only) (required)",
+      "notes": "[Notes] (read-only) (required)",
+      "original_file_name": "string or null (read-only) (required)",
+      "owner": "integer or null",
+      "page_count": "integer or null (read-only) (required)",
+      "permissions": "{change: {groups: [integer], users: [integer]}, view: {groups: [integer], users: [integer]}} (read-only) (required)",
+      "root_document": "integer (read-only) (required)",
+      "storage_path": "integer or null (required)",
+      "tags": "[integer] (required)",
+      "title": "string",
+      "user_can_change": "boolean (read-only) (required)",
+      "versions": "[DocumentVersionInfo] (read-only) (required)"
+    },
+    "DocumentBarcode": {
+      "format": "BarcodeFormatEnum (required)",
+      "page": "integer int64 (required)",
+      "value": "string (required)"
+    },
+    "DocumentRequest": {
+      "archive_serial_number": "integer int64 or null",
+      "content": "string",
+      "correspondent": "integer or null (required)",
+      "created": "string date",
+      "created_date": "string date",
+      "custom_fields": "[CustomFieldInstanceRequest]",
+      "document_type": "integer or null (required)",
+      "owner": "integer or null",
+      "remove_inbox_tags": "boolean or null",
+      "set_permissions": "SetPermissionsRequest",
+      "storage_path": "integer or null (required)",
+      "tags": "[integer] (required)",
+      "title": "string"
+    },
+    "DocumentRootResponse": {
+      "root_id": "integer (required)"
+    },
+    "DocumentSelectionRequest": {
+      "all": "boolean",
+      "documents": "[integer]",
+      "excluded_documents": "[integer]",
+      "filters": "object"
+    },
+    "DocumentType": {
+      "document_count": "integer (read-only) (required)",
+      "id": "integer (read-only) (required)",
+      "is_insensitive": "boolean",
+      "match": "string",
+      "matching_algorithm": "MatchingAlgorithm",
+      "name": "string (required)",
+      "owner": "integer or null",
+      "permissions": "{change: {groups: [integer], users: [integer]}, view: {groups: [integer], users: [integer]}} (read-only) (required)",
+      "slug": "string (read-only) (required)",
+      "user_can_change": "boolean (read-only) (required)"
+    },
+    "DocumentTypeCounts": {
+      "document_count": "integer (required)",
+      "id": "integer (required)"
+    },
+    "DocumentTypeRequest": {
+      "is_insensitive": "boolean",
+      "match": "string",
+      "matching_algorithm": "MatchingAlgorithm",
+      "name": "string (required)",
+      "owner": "integer or null",
+      "set_permissions": "SetPermissionsRequest"
+    },
+    "DocumentVersionInfo": {
+      "added": "string date-time (required)",
+      "checksum": "string or null",
+      "id": "integer (required)",
+      "is_root": "boolean (required)",
+      "version_index": "integer or null (required)",
+      "version_label": "string or null"
+    },
+    "DocumentVersionRequest": {
+      "document": "string binary (required)",
+      "version_label": "string or null"
+    },
+    "DuplicateDocumentSummary": {
+      "deleted_at": "string date-time or null (required)",
+      "id": "integer (required)",
+      "title": "string (required)"
+    },
+    "EditPdfDocumentsRequest": {
+      "delete_original": "boolean",
+      "documents": "[integer] (required)",
+      "from_webui": "boolean",
+      "include_metadata": "boolean",
+      "operations": "[PdfEditOperationRequest] (required)",
+      "source_mode": "string",
+      "update_document": "boolean"
+    },
+    "EditPdfDocumentsResult": {
+      "result": "string (required)",
+      "task_id": "string (required)"
+    },
+    "EmailDocumentRequestRequest": {
+      "addresses": "string (required)",
+      "message": "string (required)",
+      "subject": "string (required)",
+      "use_archive_version": "boolean"
+    },
+    "EmailDocumentResponse": {
+      "message": "string (required)"
+    },
+    "EmailDocumentsResponse": {
+      "message": "string (required)"
+    },
+    "EmailRequest": {
+      "addresses": "string (required)",
+      "documents": "[integer] (required)",
+      "message": "string (required)",
+      "subject": "string (required)",
+      "use_archive_version": "boolean"
+    },
+    "FileVersionEnum": [
+      "archive",
+      "original"
+    ],
+    "Group": {
+      "id": "integer (read-only) (required)",
+      "name": "string (required)",
+      "permissions": "[string] (required)"
+    },
+    "GroupRequest": {
+      "name": "string (required)",
+      "permissions": "[string] (required)"
+    },
+    "IconEnum": [
+      "archive",
+      "bank",
+      "basket",
+      "bell",
+      "bookmark",
+      "boxes",
+      "briefcase",
+      "building",
+      "calculator",
+      "calendar",
+      "camera",
+      "card-checklist",
+      "cash",
+      "chat-left-text",
+      "check-circle",
+      "clipboard",
+      "clock-history",
+      "credit-card",
+      "download",
+      "envelope",
+      "exclamation-triangle",
+      "file-earmark",
+      "file-earmark-check",
+      "file-earmark-lock",
+      "file-earmark-medical",
+      "file-earmark-person",
+      "file-earmark-spreadsheet",
+      "file-text",
+      "files",
+      "folder",
+      "funnel",
+      "gear",
+      "globe2",
+      "hash",
+      "heart",
+      "house",
+      "inbox",
+      "journals",
+      "list-task",
+      "newspaper",
+      "paperclip",
+      "people",
+      "person",
+      "printer",
+      "receipt",
+      "safe",
+      "search",
+      "send",
+      "shop",
+      "stack",
+      "stars",
+      "tag",
+      "tags",
+      "telephone",
+      "truck",
+      "upc-scan",
+      "wallet2"
+    ],
+    "ImapSecurityEnum": [
+      1,
+      2,
+      3
+    ],
+    "Index": {
+      "error": "string (required)",
+      "last_modified": "string date-time (required)",
+      "status": "string (required)"
+    },
+    "LlmBackendEnum": [
+      "openai-like",
+      "ollama"
+    ],
+    "LlmEmbeddingBackendEnum": [
+      "openai-like",
+      "huggingface",
+      "ollama"
+    ],
+    "LogEntry": {
+      "action": "string (required)",
+      "actor": "Actor (required)",
+      "changes": "object (required)",
+      "id": "integer (required)",
+      "timestamp": "string date-time (required)"
+    },
+    "MailAccount": {
+      "account_type": "AccountTypeEnum",
+      "character_set": "string",
+      "expiration": "string date-time or null",
+      "id": "integer (read-only) (required)",
+      "imap_port": "integer (required)",
+      "imap_security": "ImapSecurityEnum",
+      "imap_server": "string (required)",
+      "is_token": "boolean",
+      "name": "string (required)",
+      "owner": "integer or null",
+      "password": "string (required)",
+      "user_can_change": "boolean (read-only) (required)",
+      "username": "string (required)"
+    },
+    "MailAccountProcessResponse": {
+      "result": "string"
+    },
+    "MailAccountRequest": {
+      "account_type": "AccountTypeEnum",
+      "character_set": "string",
+      "expiration": "string date-time or null",
+      "imap_port": "integer (required)",
+      "imap_security": "ImapSecurityEnum",
+      "imap_server": "string (required)",
+      "is_token": "boolean",
+      "name": "string (required)",
+      "owner": "integer or null",
+      "password": "string (required)",
+      "set_permissions": "SetPermissionsRequest",
+      "username": "string (required)"
+    },
+    "MailAccountTestResponse": {
+      "success": "boolean (required)"
+    },
+    "MailRule": {
+      "account": "integer (required)",
+      "action": "MailRuleActionEnum",
+      "action_parameter": "string or null",
+      "assign_correspondent": "integer or null",
+      "assign_correspondent_from": "AssignCorrespondentFromEnum",
+      "assign_document_type": "integer or null",
+      "assign_owner_from_rule": "boolean",
+      "assign_tags": "[integer or null]",
+      "assign_title_from": "AssignTitleFromEnum",
+      "attachment_type": "AttachmentTypeEnum",
+      "consumption_scope": "ConsumptionScopeEnum",
+      "enabled": "boolean",
+      "filter_attachment_filename_exclude": "string or null",
+      "filter_attachment_filename_include": "string or null",
+      "filter_body": "string or null",
+      "filter_from": "string or null",
+      "filter_subject": "string or null",
+      "filter_to": "string or null",
+      "folder": "string",
+      "id": "integer (read-only) (required)",
+      "maximum_age": "integer int64",
+      "name": "string (required)",
+      "order": "integer",
+      "owner": "integer or null",
+      "pdf_layout": "PdfLayoutEnum",
+      "stop_processing": "boolean",
+      "user_can_change": "boolean (read-only) (required)"
+    },
+    "MailRuleActionEnum": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "MailRuleRequest": {
+      "account": "integer (required)",
+      "action": "MailRuleActionEnum",
+      "action_parameter": "string or null",
+      "assign_correspondent": "integer or null",
+      "assign_correspondent_from": "AssignCorrespondentFromEnum",
+      "assign_document_type": "integer or null",
+      "assign_owner_from_rule": "boolean",
+      "assign_tags": "[integer or null]",
+      "assign_title_from": "AssignTitleFromEnum",
+      "attachment_type": "AttachmentTypeEnum",
+      "consumption_scope": "ConsumptionScopeEnum",
+      "enabled": "boolean",
+      "filter_attachment_filename_exclude": "string or null",
+      "filter_attachment_filename_include": "string or null",
+      "filter_body": "string or null",
+      "filter_from": "string or null",
+      "filter_subject": "string or null",
+      "filter_to": "string or null",
+      "folder": "string",
+      "maximum_age": "integer int64",
+      "name": "string (required)",
+      "order": "integer",
+      "owner": "integer or null",
+      "pdf_layout": "PdfLayoutEnum",
+      "set_permissions": "SetPermissionsRequest",
+      "stop_processing": "boolean"
+    },
+    "MatchingAlgorithm": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "MergeDocumentsAsVersionsRequest": {
+      "documents": "[integer] (required)",
+      "from_webui": "boolean",
+      "root_document_id": "integer (required)",
+      "version_label": "string or null"
+    },
+    "MergeDocumentsAsVersionsResult": {
+      "result": "string (required)",
+      "task_id": "string (required)"
+    },
+    "MergeDocumentsRequest": {
+      "archive_fallback": "boolean",
+      "delete_originals": "boolean",
+      "documents": "[integer] (required)",
+      "from_webui": "boolean",
+      "metadata_document_id": "integer or null",
+      "source_mode": "string"
+    },
+    "MergeDocumentsResult": {
+      "result": "string (required)",
+      "task_id": "string (required)"
+    },
+    "Metadata": {
+      "archive_checksum": "string or null",
+      "archive_media_filename": "string or null",
+      "archive_metadata": "[ArchiveMetadataEntry] or null",
+      "archive_size": "integer or null",
+      "barcodes": "[DocumentBarcode] (required)",
+      "has_archive_version": "boolean (required)",
+      "lang": "string (required)",
+      "media_filename": "string (required)",
+      "original_checksum": "string (required)",
+      "original_filename": "string (required)",
+      "original_metadata": "[OriginalMetadataEntry] (required)",
+      "original_mime_type": "string (required)",
+      "original_size": "integer (required)"
+    },
+    "MethodEnum": [
+      "set_correspondent",
+      "set_document_type",
+      "set_storage_path",
+      "add_tag",
+      "remove_tag",
+      "modify_tags",
+      "modify_custom_fields",
+      "set_permissions",
+      "run_workflow",
+      "delete",
+      "reprocess",
+      "rotate",
+      "merge",
+      "edit_pdf",
+      "remove_password",
+      "split",
+      "delete_pages"
+    ],
+    "MigrationStatus": {
+      "latest_migration": "string or null (required)",
+      "unapplied_migrations": "[string] (required)"
+    },
+    "MimeTypeCount": {
+      "mime_type": "string (required)",
+      "mime_type_count": "integer (required)"
+    },
+    "ModeEnum": [
+      "auto",
+      "force",
+      "redo",
+      "off"
+    ],
+    "NoteCreateRequest": {
+      "format": "NoteFormatEnum",
+      "note": "string (required)"
+    },
+    "NoteFormatEnum": [
+      "plain",
+      "markdown"
+    ],
+    "Notes": {
+      "created": "string date-time",
+      "format": "NoteFormatEnum",
+      "id": "integer (read-only) (required)",
+      "note": "string",
+      "user": "BasicUser (read-only) (required)"
+    },
+    "NotesRequest": {
+      "created": "string date-time",
+      "format": "NoteFormatEnum",
+      "note": "string"
+    },
+    "NullEnum": [
+      null
+    ],
+    "ObjectTypeEnum": [
+      "tags",
+      "correspondents",
+      "document_types",
+      "storage_paths"
+    ],
+    "OcrError": {
+      "error": "string (read-only) (required)"
+    },
+    "OcrTemplate": {
+      "combine_formats": "object",
+      "created": "string date-time (read-only) (required)",
+      "enabled": "boolean",
+      "id": "integer (read-only) (required)",
+      "is_insensitive": "boolean",
+      "match": "string",
+      "matching_algorithm": "WorkflowTriggerMatchingAlgorithmEnum",
+      "name": "string (required)",
+      "owner": "integer or null",
+      "sample_document": "integer or null",
+      "source_height": "integer int64 (required)",
+      "source_width": "integer int64 (required)",
+      "updated": "string date-time (read-only) (required)",
+      "user_can_change": "boolean (read-only) (required)",
+      "zones": "[OcrTemplateZone]"
+    },
+    "OcrTemplateRequest": {
+      "combine_formats": "object",
+      "enabled": "boolean",
+      "is_insensitive": "boolean",
+      "match": "string",
+      "matching_algorithm": "WorkflowTriggerMatchingAlgorithmEnum",
+      "name": "string (required)",
+      "owner": "integer or null",
+      "sample_document": "integer or null",
+      "set_permissions": "SetPermissionsRequest",
+      "source_height": "integer int64 (required)",
+      "source_width": "integer int64 (required)",
+      "zones": "[OcrTemplateZoneRequest]"
+    },
+    "OcrTemplateTestRequest": {
+      "document": "integer (required)",
+      "zone": "OcrTemplateZoneTestRequest (required)"
+    },
+    "OcrTemplateTestResult": {
+      "raw_text": "string or null (read-only) (required)",
+      "regex": "string or null (read-only) (required)",
+      "regex_match": "boolean or null (read-only) (required)",
+      "value": "string or null (read-only) (required)"
+    },
+    "OcrTemplateZone": {
+      "custom_field": "integer or null",
+      "date_format": "string",
+      "height": "integer int64 (required)",
+      "id": "integer (read-only) (required)",
+      "name": "string (required)",
+      "ocr_language": "string",
+      "order": "integer int64",
+      "page": "integer int64 or null",
+      "target": "TargetEnum",
+      "transform": "TransformEnum",
+      "validation_regex": "string",
+      "width": "integer int64 (required)",
+      "x": "integer int64 (required)",
+      "y": "integer int64 (required)",
+      "zone_source_height": "integer int64 or null",
+      "zone_source_width": "integer int64 or null"
+    },
+    "OcrTemplateZoneRequest": {
+      "custom_field": "integer or null",
+      "date_format": "string",
+      "height": "integer int64 (required)",
+      "name": "string (required)",
+      "ocr_language": "string",
+      "order": "integer int64",
+      "page": "integer int64 or null",
+      "target": "TargetEnum",
+      "transform": "TransformEnum",
+      "validation_regex": "string",
+      "width": "integer int64 (required)",
+      "x": "integer int64 (required)",
+      "y": "integer int64 (required)",
+      "zone_source_height": "integer int64 or null",
+      "zone_source_width": "integer int64 or null"
+    },
+    "OcrTemplateZoneTestRequest": {
+      "date_format": "string",
+      "height": "integer (required)",
+      "name": "string",
+      "ocr_language": "string",
+      "page": "integer int64 or null",
+      "transform": "TransformEnum",
+      "validation_regex": "string",
+      "width": "integer (required)",
+      "x": "integer",
+      "y": "integer",
+      "zone_source_height": "integer int64 or null",
+      "zone_source_width": "integer int64 or null"
+    },
+    "OperationEnum": [
+      "set_permissions",
+      "delete"
+    ],
+    "OriginalMetadataEntry": {
+      "key": "string (required)",
+      "namespace": "string (required)",
+      "prefix": "string (required)",
+      "value": "string (required)"
+    },
+    "OutputTypeEnum": [
+      "pdf",
+      "pdfa",
+      "pdfa-1",
+      "pdfa-2",
+      "pdfa-3"
+    ],
+    "PaginatedCorrespondentList": {
+      "count": "integer (required)",
+      "next": "string uri or null",
+      "previous": "string uri or null",
+      "results": "[Correspondent] (required)"
+    },
+    "PaginatedCustomFieldList": {
+      "count": "integer (required)",
+      "next": "string uri or null",
+      "previous": "string uri or null",
+      "results": "[CustomField] (required)"
+    },
+    "PaginatedDocumentList": {
+      "count": "integer (required)",
+      "next": "string uri or null",
+      "previous": "string uri or null",
+      "results": "[Document] (required)"
+    },
+    "PaginatedDocumentTypeList": {
+      "count": "integer (required)",
+      "next": "string uri or null",
+      "previous": "string uri or null",
+      "results": "[DocumentType] (required)"
+    },
+    "PaginatedGroupList": {
+      "count": "integer (required)",
+      "next": "string uri or null",
+      "previous": "string uri or null",
+      "results": "[Group] (required)"
+    },
+    "PaginatedLogEntryList": {
+      "count": "integer (required)",
+      "next": "string uri or null",
+      "previous": "string uri or null",
+      "results": "[LogEntry] (required)"
+    },
+    "PaginatedMailAccountList": {
+      "count": "integer (required)",
+      "next": "string uri or null",
+      "previous": "string uri or null",
+      "results": "[MailAccount] (required)"
+    },
+    "PaginatedMailRuleList": {
+      "count": "integer (required)",
+      "next": "string uri or null",
+      "previous": "string uri or null",
+      "results": "[MailRule] (required)"
+    },
+    "PaginatedOcrTemplateList": {
+      "count": "integer (required)",
+      "next": "string uri or null",
+      "previous": "string uri or null",
+      "results": "[OcrTemplate] (required)"
+    },
+    "PaginatedProcessedMailList": {
+      "count": "integer (required)",
+      "next": "string uri or null",
+      "previous": "string uri or null",
+      "results": "[ProcessedMail] (required)"
+    },
+    "PaginatedSavedViewList": {
+      "count": "integer (required)",
+      "next": "string uri or null",
+      "previous": "string uri or null",
+      "results": "[SavedView] (required)"
+    },
+    "PaginatedShareLinkBundleList": {
+      "count": "integer (required)",
+      "next": "string uri or null",
+      "previous": "string uri or null",
+      "results": "[ShareLinkBundle] (required)"
+    },
+    "PaginatedShareLinkList": {
+      "count": "integer (required)",
+      "next": "string uri or null",
+      "previous": "string uri or null",
+      "results": "[ShareLink] (required)"
+    },
+    "PaginatedStoragePathList": {
+      "count": "integer (required)",
+      "next": "string uri or null",
+      "previous": "string uri or null",
+      "results": "[StoragePath] (required)"
+    },
+    "PaginatedTagList": {
+      "count": "integer (required)",
+      "next": "string uri or null",
+      "previous": "string uri or null",
+      "results": "[Tag] (required)"
+    },
+    "PaginatedTaskSerializerV10List": {
+      "count": "integer (required)",
+      "next": "string uri or null",
+      "previous": "string uri or null",
+      "results": "[TaskSerializerV10] (required)"
+    },
+    "PaginatedUserList": {
+      "count": "integer (required)",
+      "next": "string uri or null",
+      "previous": "string uri or null",
+      "results": "[User] (required)"
+    },
+    "PaginatedWorkflowActionList": {
+      "count": "integer (required)",
+      "next": "string uri or null",
+      "previous": "string uri or null",
+      "results": "[WorkflowAction] (required)"
+    },
+    "PaginatedWorkflowList": {
+      "count": "integer (required)",
+      "next": "string uri or null",
+      "previous": "string uri or null",
+      "results": "[Workflow] (required)"
+    },
+    "PaginatedWorkflowTriggerList": {
+      "count": "integer (required)",
+      "next": "string uri or null",
+      "previous": "string uri or null",
+      "results": "[WorkflowTrigger] (required)"
+    },
+    "PaperlessAuthToken": {
+      "token": "string (read-only) (required)"
+    },
+    "PaperlessAuthTokenRequest": {
+      "code": "string",
+      "password": "string (required)",
+      "username": "string (required)"
+    },
+    "PatchedApplicationConfigurationRequest": {
+      "ai_enabled": "boolean or null",
+      "app_logo": "string binary or null",
+      "app_title": "string or null",
+      "archive_file_generation": "ArchiveFileGenerationEnum or BlankEnum or NullEnum or null",
+      "barcode_asn_prefix": "string or null",
+      "barcode_dpi": "integer int64 or null",
+      "barcode_enable_asn": "boolean or null",
+      "barcode_enable_tag": "boolean or null",
+      "barcode_enable_tiff_support": "boolean or null",
+      "barcode_max_pages": "integer int64 or null",
+      "barcode_retain_split_pages": "boolean or null",
+      "barcode_store_values": "boolean or null",
+      "barcode_string": "string or null",
+      "barcode_tag_mapping": "anything or null",
+      "barcode_tag_split": "boolean or null",
+      "barcode_upscale": "number double or null",
+      "barcodes_enabled": "boolean or null",
+      "color_conversion_strategy": "ColorConversionStrategyEnum or BlankEnum or NullEnum or null",
+      "deskew": "boolean or null",
+      "image_dpi": "integer int64 or null",
+      "language": "string or null",
+      "llm_api_key": "string or null",
+      "llm_backend": "LlmBackendEnum or BlankEnum or NullEnum or null",
+      "llm_context_size": "integer int64 or null",
+      "llm_embedding_api_key": "string or null",
+      "llm_embedding_backend": "LlmEmbeddingBackendEnum or BlankEnum or NullEnum or null",
+      "llm_embedding_chunk_size": "integer int64 or null",
+      "llm_embedding_endpoint": "string or null",
+      "llm_embedding_model": "string or null",
+      "llm_endpoint": "string or null",
+      "llm_model": "string or null",
+      "llm_output_language": "string or null",
+      "llm_request_timeout": "integer int64 or null",
+      "max_image_pixels": "number double or null",
+      "mode": "ModeEnum or BlankEnum or NullEnum or null",
+      "output_type": "OutputTypeEnum or BlankEnum or NullEnum or null",
+      "pages": "integer int64 or null",
+      "remote_ocr_api_key": "string or null",
+      "remote_ocr_endpoint": "string or null",
+      "remote_ocr_engine": "RemoteOcrEngineEnum or BlankEnum or NullEnum or null",
+      "remote_ocr_mode": "RemoteOcrModeEnum or BlankEnum or NullEnum or null",
+      "rotate_pages": "boolean or null",
+      "rotate_pages_threshold": "number double or null",
+      "unpaper_clean": "UnpaperCleanEnum or BlankEnum or NullEnum or null",
+      "user_args": "anything or null"
+    },
+    "PatchedCorrespondentRequest": {
+      "is_insensitive": "boolean",
+      "match": "string",
+      "matching_algorithm": "MatchingAlgorithm",
+      "name": "string",
+      "owner": "integer or null",
+      "set_permissions": "SetPermissionsRequest"
+    },
+    "PatchedCustomFieldRequest": {
+      "data_type": "DataTypeEnum",
+      "extra_data": "anything or null",
+      "name": "string"
+    },
+    "PatchedDocumentRequest": {
+      "archive_serial_number": "integer int64 or null",
+      "content": "string",
+      "correspondent": "integer or null",
+      "created": "string date",
+      "created_date": "string date",
+      "custom_fields": "[CustomFieldInstanceRequest]",
+      "document_type": "integer or null",
+      "owner": "integer or null",
+      "remove_inbox_tags": "boolean or null",
+      "set_permissions": "SetPermissionsRequest",
+      "storage_path": "integer or null",
+      "tags": "[integer]",
+      "title": "string"
+    },
+    "PatchedDocumentTypeRequest": {
+      "is_insensitive": "boolean",
+      "match": "string",
+      "matching_algorithm": "MatchingAlgorithm",
+      "name": "string",
+      "owner": "integer or null",
+      "set_permissions": "SetPermissionsRequest"
+    },
+    "PatchedDocumentVersionLabelRequest": {
+      "version_label": "string or null"
+    },
+    "PatchedGroupRequest": {
+      "name": "string",
+      "permissions": "[string]"
+    },
+    "PatchedMailAccountRequest": {
+      "account_type": "AccountTypeEnum",
+      "character_set": "string",
+      "expiration": "string date-time or null",
+      "imap_port": "integer",
+      "imap_security": "ImapSecurityEnum",
+      "imap_server": "string",
+      "is_token": "boolean",
+      "name": "string",
+      "owner": "integer or null",
+      "password": "string",
+      "set_permissions": "SetPermissionsRequest",
+      "username": "string"
+    },
+    "PatchedMailRuleRequest": {
+      "account": "integer",
+      "action": "MailRuleActionEnum",
+      "action_parameter": "string or null",
+      "assign_correspondent": "integer or null",
+      "assign_correspondent_from": "AssignCorrespondentFromEnum",
+      "assign_document_type": "integer or null",
+      "assign_owner_from_rule": "boolean",
+      "assign_tags": "[integer or null]",
+      "assign_title_from": "AssignTitleFromEnum",
+      "attachment_type": "AttachmentTypeEnum",
+      "consumption_scope": "ConsumptionScopeEnum",
+      "enabled": "boolean",
+      "filter_attachment_filename_exclude": "string or null",
+      "filter_attachment_filename_include": "string or null",
+      "filter_body": "string or null",
+      "filter_from": "string or null",
+      "filter_subject": "string or null",
+      "filter_to": "string or null",
+      "folder": "string",
+      "maximum_age": "integer int64",
+      "name": "string",
+      "order": "integer",
+      "owner": "integer or null",
+      "pdf_layout": "PdfLayoutEnum",
+      "set_permissions": "SetPermissionsRequest",
+      "stop_processing": "boolean"
+    },
+    "PatchedOcrTemplateRequest": {
+      "combine_formats": "object",
+      "enabled": "boolean",
+      "is_insensitive": "boolean",
+      "match": "string",
+      "matching_algorithm": "WorkflowTriggerMatchingAlgorithmEnum",
+      "name": "string",
+      "owner": "integer or null",
+      "sample_document": "integer or null",
+      "set_permissions": "SetPermissionsRequest",
+      "source_height": "integer int64",
+      "source_width": "integer int64",
+      "zones": "[OcrTemplateZoneRequest]"
+    },
+    "PatchedProfileRequest": {
+      "email": "string email or string",
+      "first_name": "string",
+      "last_name": "string",
+      "password": "string"
+    },
+    "PatchedSavedViewRequest": {
+      "display_fields": "[string] or null",
+      "display_mode": "DisplayModeEnum or BlankEnum or NullEnum or null",
+      "filter_rules": "[SavedViewFilterRuleRequest]",
+      "icon": "IconEnum",
+      "name": "string",
+      "owner": "integer or null",
+      "page_size": "integer int64 or null",
+      "set_permissions": "SetPermissionsRequest",
+      "sort_field": "string or null",
+      "sort_reverse": "boolean"
+    },
+    "PatchedStoragePathRequest": {
+      "is_insensitive": "boolean",
+      "match": "string",
+      "matching_algorithm": "MatchingAlgorithm",
+      "name": "string",
+      "owner": "integer or null",
+      "path": "string",
+      "set_permissions": "SetPermissionsRequest"
+    },
+    "PatchedTagRequest": {
+      "color": "string",
+      "is_inbox_tag": "boolean",
+      "is_insensitive": "boolean",
+      "match": "string",
+      "matching_algorithm": "MatchingAlgorithm",
+      "name": "string",
+      "owner": "integer or null",
+      "parent": "integer or null",
+      "set_permissions": "SetPermissionsRequest"
+    },
+    "PatchedUserRequest": {
+      "date_joined": "string date-time",
+      "email": "string email or string",
+      "first_name": "string",
+      "groups": "[integer]",
+      "is_active": "boolean",
+      "is_staff": "boolean",
+      "is_superuser": "boolean",
+      "last_name": "string",
+      "password": "string",
+      "user_permissions": "[string]",
+      "username": "string"
+    },
+    "PatchedWorkflowActionRequest": {
+      "ai_create_missing": "boolean",
+      "ai_overwrite_existing": "boolean",
+      "ai_suggestion_fields": "anything or null",
+      "assign_change_groups": "[integer]",
+      "assign_change_users": "[integer]",
+      "assign_correspondent": "integer or null",
+      "assign_custom_fields": "[integer]",
+      "assign_custom_fields_values": "anything or null",
+      "assign_document_type": "integer or null",
+      "assign_owner": "integer or null",
+      "assign_storage_path": "integer or null",
+      "assign_tags": "[integer or null]",
+      "assign_title": "string or null",
+      "assign_view_groups": "[integer]",
+      "assign_view_users": "[integer]",
+      "email": "WorkflowActionEmailRequest or null",
+      "id": "integer or null",
+      "passwords": "anything or null",
+      "remove_all_correspondents": "boolean",
+      "remove_all_custom_fields": "boolean",
+      "remove_all_document_types": "boolean",
+      "remove_all_owners": "boolean",
+      "remove_all_permissions": "boolean",
+      "remove_all_storage_paths": "boolean",
+      "remove_all_tags": "boolean",
+      "remove_change_groups": "[integer]",
+      "remove_change_users": "[integer]",
+      "remove_correspondents": "[integer]",
+      "remove_custom_fields": "[integer]",
+      "remove_document_types": "[integer]",
+      "remove_owners": "[integer]",
+      "remove_storage_paths": "[integer]",
+      "remove_tags": "[integer]",
+      "remove_view_groups": "[integer]",
+      "remove_view_users": "[integer]",
+      "type": "WorkflowActionTypeEnum",
+      "webhook": "WorkflowActionWebhookRequest or null"
+    },
+    "PatchedWorkflowRequest": {
+      "actions": "[WorkflowActionRequest]",
+      "enabled": "boolean",
+      "name": "string",
+      "order": "integer",
+      "triggers": "[WorkflowTriggerRequest]"
+    },
+    "PatchedWorkflowTriggerRequest": {
+      "filter_custom_field_query": "string or null",
+      "filter_filename": "string or null",
+      "filter_has_all_tags": "[integer]",
+      "filter_has_any_correspondents": "[integer]",
+      "filter_has_any_document_types": "[integer]",
+      "filter_has_any_storage_paths": "[integer]",
+      "filter_has_correspondent": "integer or null",
+      "filter_has_document_type": "integer or null",
+      "filter_has_not_correspondents": "[integer]",
+      "filter_has_not_document_types": "[integer]",
+      "filter_has_not_storage_paths": "[integer]",
+      "filter_has_not_tags": "[integer]",
+      "filter_has_storage_path": "integer or null",
+      "filter_has_tags": "[integer]",
+      "filter_mailrule": "integer or null",
+      "filter_path": "string or null",
+      "id": "integer or null",
+      "is_insensitive": "boolean",
+      "match": "string",
+      "matching_algorithm": "WorkflowTriggerMatchingAlgorithmEnum",
+      "schedule_date_custom_field": "integer or null",
+      "schedule_date_field": "ScheduleDateFieldEnum",
+      "schedule_is_recurring": "boolean",
+      "schedule_offset_days": "integer int64",
+      "schedule_recurring_interval_days": "integer int64",
+      "sources": "[SourcesEnum]",
+      "type": "WorkflowTriggerTypeEnum"
+    },
+    "PdfEditOperationRequest": {
+      "doc": "integer",
+      "page": "integer (required)",
+      "rotate": "integer"
+    },
+    "PdfLayoutEnum": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "PermissionSet": {
+      "groups": "[integer] or null",
+      "users": "[integer] or null"
+    },
+    "PermissionSetRequest": {
+      "groups": "[integer] or null",
+      "users": "[integer] or null"
+    },
+    "PostDocumentRequest": {
+      "archive_serial_number": "integer int64",
+      "correspondent": "integer or null",
+      "created": "string date-time or null",
+      "custom_fields": "anything",
+      "document": "string binary (required)",
+      "document_type": "integer or null",
+      "from_webui": "boolean",
+      "storage_path": "integer or null",
+      "tags": "[integer]",
+      "title": "string"
+    },
+    "ProcessedMail": {
+      "error": "string or null (read-only) (required)",
+      "folder": "string (read-only) (required)",
+      "id": "integer (read-only) (required)",
+      "owner": "integer or null",
+      "processed": "string date-time (read-only) (required)",
+      "received": "string date-time (read-only) (required)",
+      "rule": "integer (read-only) (required)",
+      "status": "string (read-only) (required)",
+      "subject": "string (read-only) (required)",
+      "uid": "string (read-only) (required)"
+    },
+    "Profile": {
+      "auth_token": "string (read-only) (required)",
+      "email": "string email or string",
+      "first_name": "string",
+      "has_usable_password": "boolean (read-only) (required)",
+      "is_mfa_enabled": "boolean (read-only) (required)",
+      "last_name": "string",
+      "password": "string",
+      "social_accounts": "[SocialAccount] (read-only) (required)"
+    },
+    "ReasonEnum": [
+      "no_template"
+    ],
+    "RebuildBundleError": {
+      "detail": "string (required)"
+    },
+    "ReleaseNotes": {
+      "releases": "[object] (required)",
+      "stars": "integer or null (required)",
+      "version": "string (required)"
+    },
+    "RemoteOcrEngineEnum": [
+      "azureai"
+    ],
+    "RemoteOcrModeEnum": [
+      "always",
+      "workflow_only"
+    ],
+    "RemoteVersion": {
+      "update_available": "boolean (required)",
+      "version": "string (required)"
+    },
+    "RemovePasswordDocumentsRequest": {
+      "delete_original": "boolean",
+      "documents": "[integer] (required)",
+      "from_webui": "boolean",
+      "include_metadata": "boolean",
+      "password": "string (required)",
+      "source_mode": "string",
+      "update_document": "boolean"
+    },
+    "RemovePasswordDocumentsResult": {
+      "result": "string (required)",
+      "task_id": "string (required)"
+    },
+    "ReprocessDocumentsRequest": {
+      "all": "boolean",
+      "documents": "[integer]",
+      "excluded_documents": "[integer]",
+      "filters": "object",
+      "from_webui": "boolean",
+      "remote_ocr": "boolean"
+    },
+    "ReprocessDocumentsResult": {
+      "result": "string (required)",
+      "task_id": "string (required)"
+    },
+    "ResultEnum": [
+      "OK",
+      "skipped"
+    ],
+    "RotateDocumentsRequest": {
+      "all": "boolean",
+      "degrees": "integer (required)",
+      "documents": "[integer]",
+      "excluded_documents": "[integer]",
+      "filters": "object",
+      "from_webui": "boolean",
+      "source_mode": "string"
+    },
+    "RotateDocumentsResult": {
+      "result": "string (required)",
+      "task_id": "string (required)"
+    },
+    "RuleTypeEnum": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31,
+      32,
+      33,
+      34,
+      35,
+      36,
+      37,
+      38,
+      39,
+      40,
+      41,
+      42,
+      43,
+      44,
+      45,
+      46,
+      47,
+      48,
+      49,
+      50
+    ],
+    "RunTask": {
+      "task_id": "string (required)"
+    },
+    "RunTaskError": {
+      "error": "string (required)"
+    },
+    "RunTaskRequest": {
+      "task_type": "TaskTypeEnum (required)"
+    },
+    "RunZoneOcrDocumentsRequest": {
+      "all": "boolean",
+      "documents": "[integer]",
+      "excluded_documents": "[integer]",
+      "filters": "object",
+      "from_webui": "boolean",
+      "template": "integer or null"
+    },
+    "RunZoneOcrDocumentsResult": {
+      "result": "string (required)",
+      "task_id": "string (required)"
+    },
+    "RunZoneOcrRequest": {
+      "from_webui": "boolean",
+      "template": "integer or null"
+    },
+    "RunZoneOcrResponse": {
+      "reason": "ReasonEnum (read-only) (required)",
+      "result": "ResultEnum (read-only) (required)",
+      "task_id": "string (read-only) (required)"
+    },
+    "SanityCheck": {
+      "error": "string (required)",
+      "last_run": "string date-time (required)",
+      "status": "string (required)"
+    },
+    "SavedView": {
+      "display_fields": "[string] or null",
+      "display_mode": "DisplayModeEnum or BlankEnum or NullEnum or null",
+      "filter_rules": "[SavedViewFilterRule] (required)",
+      "icon": "IconEnum",
+      "id": "integer (read-only) (required)",
+      "name": "string (required)",
+      "owner": "integer or null",
+      "page_size": "integer int64 or null",
+      "permissions": "{change: {groups: [integer], users: [integer]}, view: {groups: [integer], users: [integer]}} (read-only) (required)",
+      "sort_field": "string or null",
+      "sort_reverse": "boolean",
+      "user_can_change": "boolean (read-only) (required)"
+    },
+    "SavedViewFilterRule": {
+      "rule_type": "RuleTypeEnum (required)",
+      "value": "string or null"
+    },
+    "SavedViewFilterRuleRequest": {
+      "rule_type": "RuleTypeEnum (required)",
+      "value": "string or null"
+    },
+    "SavedViewRequest": {
+      "display_fields": "[string] or null",
+      "display_mode": "DisplayModeEnum or BlankEnum or NullEnum or null",
+      "filter_rules": "[SavedViewFilterRuleRequest] (required)",
+      "icon": "IconEnum",
+      "name": "string (required)",
+      "owner": "integer or null",
+      "page_size": "integer int64 or null",
+      "set_permissions": "SetPermissionsRequest",
+      "sort_field": "string or null",
+      "sort_reverse": "boolean"
+    },
+    "ScheduleDateFieldEnum": [
+      "added",
+      "created",
+      "modified",
+      "custom_field"
+    ],
+    "SearchResult": {
+      "correspondents": "[Correspondent] (required)",
+      "custom_fields": "[CustomField] (required)",
+      "document_types": "[DocumentType] (required)",
+      "documents": "[Document] (required)",
+      "groups": "[Group] (required)",
+      "mail_accounts": "[MailAccount] (required)",
+      "mail_rules": "[MailRule] (required)",
+      "saved_views": "[SavedView] (required)",
+      "storage_paths": "[StoragePath] (required)",
+      "tags": "[Tag] (required)",
+      "total": "integer (required)",
+      "users": "[User] (required)",
+      "workflows": "[Workflow] (required)"
+    },
+    "SelectionData": {
+      "selected_correspondents": "[CorrespondentCounts] (required)",
+      "selected_custom_fields": "[CustomFieldCounts] (required)",
+      "selected_document_types": "[DocumentTypeCounts] (required)",
+      "selected_storage_paths": "[StoragePathCounts] (required)",
+      "selected_tags": "[TagCounts] (required)"
+    },
+    "SetPermissions": {
+      "change": "PermissionSet",
+      "view": "PermissionSet"
+    },
+    "SetPermissionsRequest": {
+      "change": "PermissionSetRequest",
+      "view": "PermissionSetRequest"
+    },
+    "ShareLink": {
+      "created": "string date-time (read-only) (required)",
+      "document": "integer",
+      "document_title": "string (read-only) (required)",
+      "expiration": "string date-time or null",
+      "file_version": "FileVersionEnum",
+      "id": "integer (read-only) (required)",
+      "slug": "string (read-only) (required)"
+    },
+    "ShareLinkBundle": {
+      "built_at": "string date-time or null (read-only) (required)",
+      "created": "string date-time (read-only) (required)",
+      "document_count": "integer (read-only) (required)",
+      "documents": "[integer] (read-only) (required)",
+      "expiration": "string date-time or null (read-only) (required)",
+      "file_version": "FileVersionEnum",
+      "id": "integer (read-only) (required)",
+      "last_error": "anything or null (read-only) (required)",
+      "size_bytes": "integer or null (read-only) (required)",
+      "slug": "string (read-only) (required)",
+      "status": "ShareLinkBundleStatusEnum (read-only) (required)"
+    },
+    "ShareLinkBundleRequest": {
+      "document_ids": "[integer] (required)",
+      "expiration_days": "integer or null",
+      "file_version": "FileVersionEnum"
+    },
+    "ShareLinkBundleStatusEnum": [
+      "pending",
+      "processing",
+      "ready",
+      "failed"
+    ],
+    "ShareLinkRequest": {
+      "document": "integer",
+      "expiration": "string date-time or null",
+      "file_version": "FileVersionEnum"
+    },
+    "SocialAccount": {
+      "id": "integer (read-only) (required)",
+      "name": "string (read-only) (required)",
+      "provider": "string (required)"
+    },
+    "SocialAccountProvider": {
+      "login_url": "string (required)",
+      "name": "string (required)"
+    },
+    "SocialAccountRequest": {
+      "provider": "string (required)"
+    },
+    "SourcesEnum": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "Statistics": {
+      "character_count": "integer (required)",
+      "correspondent_count": "integer (required)",
+      "current_asn": "integer (required)",
+      "document_file_type_counts": "[MimeTypeCount] (required)",
+      "document_type_count": "integer (required)",
+      "documents_inbox": "integer or null (required)",
+      "documents_total": "integer (required)",
+      "inbox_tag": "integer or null (required)",
+      "inbox_tags": "[integer] or null (required)",
+      "storage_path_count": "integer (required)",
+      "tag_count": "integer (required)"
+    },
+    "Storage": {
+      "available": "integer (required)",
+      "total": "integer (required)"
+    },
+    "StoragePath": {
+      "document_count": "integer (read-only) (required)",
+      "id": "integer (read-only) (required)",
+      "is_insensitive": "boolean",
+      "match": "string",
+      "matching_algorithm": "MatchingAlgorithm",
+      "name": "string (required)",
+      "owner": "integer or null",
+      "path": "string (required)",
+      "slug": "string (read-only) (required)",
+      "user_can_change": "boolean (read-only) (required)"
+    },
+    "StoragePathCounts": {
+      "document_count": "integer (required)",
+      "id": "integer (required)"
+    },
+    "StoragePathRequest": {
+      "is_insensitive": "boolean",
+      "match": "string",
+      "matching_algorithm": "MatchingAlgorithm",
+      "name": "string (required)",
+      "owner": "integer or null",
+      "path": "string (required)",
+      "set_permissions": "SetPermissionsRequest"
+    },
+    "StoragePathTestRequest": {
+      "document": "integer (required)",
+      "path": "string (required)"
+    },
+    "Suggestions": {
+      "correspondents": "[integer] (required)",
+      "dates": "[string] (required)",
+      "document_types": "[integer] (required)",
+      "storage_paths": "[integer] (required)",
+      "tags": "[integer] (required)"
+    },
+    "SystemStatus": {
+      "classifier": "Classifier (required)",
+      "database": "Database (required)",
+      "index": "Index (required)",
+      "install_type": "string (required)",
+      "pngx_version": "string (required)",
+      "sanity_check": "SanityCheck (required)",
+      "server_os": "string (required)",
+      "storage": "Storage (required)",
+      "tasks": "Tasks (required)"
+    },
+    "Tag": {
+      "children": "[integer] (read-only) (required)",
+      "color": "string",
+      "document_count": "integer (read-only) (required)",
+      "id": "integer (read-only) (required)",
+      "is_inbox_tag": "boolean",
+      "is_insensitive": "boolean",
+      "match": "string",
+      "matching_algorithm": "MatchingAlgorithm",
+      "name": "string (required)",
+      "owner": "integer or null",
+      "parent": "integer or null",
+      "slug": "string (read-only) (required)",
+      "text_color": "string (read-only) (required)",
+      "user_can_change": "boolean (read-only) (required)"
+    },
+    "TagCounts": {
+      "document_count": "integer (required)",
+      "id": "integer (required)"
+    },
+    "TagRequest": {
+      "color": "string",
+      "is_inbox_tag": "boolean",
+      "is_insensitive": "boolean",
+      "match": "string",
+      "matching_algorithm": "MatchingAlgorithm",
+      "name": "string (required)",
+      "owner": "integer or null",
+      "parent": "integer or null",
+      "set_permissions": "SetPermissionsRequest"
+    },
+    "TargetEnum": [
+      "custom_field",
+      "title",
+      "asn",
+      "created"
+    ],
+    "TaskSerializerV10": {
+      "acknowledged": "boolean (read-only) (required)",
+      "date_created": "string date-time (read-only) (required)",
+      "date_done": "string date-time or null (read-only) (required)",
+      "date_started": "string date-time or null (read-only) (required)",
+      "duration_seconds": "number double or null (read-only) (required)",
+      "id": "integer (read-only) (required)",
+      "input_data": "anything (read-only) (required)",
+      "owner": "integer or null (read-only) (required)",
+      "related_document_ids": "[integer] (read-only) (required)",
+      "result_data": "anything or null (read-only) (required)",
+      "status": "TaskSerializerV10StatusEnum (read-only) (required)",
+      "status_display": "string (read-only) (required)",
+      "task_id": "string (read-only) (required)",
+      "task_type": "TaskTypeEnum (read-only) (required)",
+      "task_type_display": "string (read-only) (required)",
+      "trigger_source": "TriggerSourceEnum (read-only) (required)",
+      "trigger_source_display": "string (read-only) (required)",
+      "wait_time_seconds": "number double or null (read-only) (required)"
+    },
+    "TaskSerializerV10StatusEnum": [
+      "pending",
+      "started",
+      "success",
+      "failure",
+      "revoked"
+    ],
+    "TaskStatusCounts": {
+      "all": "integer (required)",
+      "completed": "integer (required)",
+      "in_progress": "integer (required)",
+      "needs_attention": "integer (required)"
+    },
+    "TaskSummary": {
+      "avg_duration_seconds": "number double or null (required)",
+      "avg_wait_time_seconds": "number double or null (required)",
+      "failure_count": "integer (required)",
+      "last_failure": "string date-time or null (required)",
+      "last_run": "string date-time or null (required)",
+      "last_success": "string date-time or null (required)",
+      "pending_count": "integer (required)",
+      "success_count": "integer (required)",
+      "task_type": "string (required)",
+      "total_count": "integer (required)"
+    },
+    "TaskTypeEnum": [
+      "consume_file",
+      "train_classifier",
+      "sanity_check",
+      "index_optimize",
+      "mail_fetch",
+      "llm_index",
+      "empty_trash",
+      "check_workflows",
+      "bulk_update",
+      "reprocess_document",
+      "build_share_link",
+      "bulk_delete",
+      "apply_ai_suggestions"
+    ],
+    "Tasks": {
+      "celery_status": "string (required)",
+      "redis_error": "string (required)",
+      "redis_status": "string (required)",
+      "redis_url": "string (required)",
+      "summary": "TasksSummaryOverview (required)"
+    },
+    "TasksSummaryOverview": {
+      "days": "integer (required)",
+      "failure_count": "integer (required)",
+      "pending_count": "integer (required)",
+      "success_count": "integer (required)",
+      "total_count": "integer (required)"
+    },
+    "TotpActivation": {
+      "recovery_codes": "[string] or null (required)",
+      "success": "boolean (required)"
+    },
+    "TotpSetup": {
+      "qr_svg": "string (required)",
+      "secret": "string (required)",
+      "url": "string (required)"
+    },
+    "TransformEnum": [
+      "none",
+      "strip",
+      "uppercase",
+      "lowercase",
+      "numeric",
+      "strip_punctuation",
+      "date",
+      "qr_code"
+    ],
+    "TrashActionEnum": [
+      "restore",
+      "empty"
+    ],
+    "TrashActionResult": {
+      "doc_ids": "[integer] (required)",
+      "result": "string (required)"
+    },
+    "TrashRequest": {
+      "action": "TrashActionEnum (required)",
+      "documents": "[integer]"
+    },
+    "TriggerSourceEnum": [
+      "scheduled",
+      "web_ui",
+      "api_upload",
+      "folder_consume",
+      "email_consume",
+      "system",
+      "manual"
+    ],
+    "UiSettingsView": {
+      "id": "integer (read-only) (required)",
+      "settings": "object or null"
+    },
+    "UiSettingsViewRequest": {
+      "settings": "object or null"
+    },
+    "UnpaperCleanEnum": [
+      "clean",
+      "clean-final",
+      "none"
+    ],
+    "UpdateDocumentVersionLabelResult": {
+      "added": "string date-time (required)",
+      "checksum": "string or null",
+      "id": "integer (required)",
+      "is_root": "boolean (required)",
+      "version_index": "integer or null (required)",
+      "version_label": "string or null"
+    },
+    "User": {
+      "date_joined": "string date-time",
+      "email": "string email or string",
+      "first_name": "string",
+      "groups": "[integer]",
+      "id": "integer (read-only) (required)",
+      "inherited_permissions": "[string] (read-only) (required)",
+      "is_active": "boolean",
+      "is_mfa_enabled": "boolean (read-only) (required)",
+      "is_staff": "boolean",
+      "is_superuser": "boolean",
+      "last_name": "string",
+      "password": "string",
+      "user_permissions": "[string]",
+      "username": "string (required)"
+    },
+    "UserRequest": {
+      "date_joined": "string date-time",
+      "email": "string email or string",
+      "first_name": "string",
+      "groups": "[integer]",
+      "is_active": "boolean",
+      "is_staff": "boolean",
+      "is_superuser": "boolean",
+      "last_name": "string",
+      "password": "string",
+      "user_permissions": "[string]",
+      "username": "string (required)"
+    },
+    "Workflow": {
+      "actions": "[WorkflowAction] (required)",
+      "enabled": "boolean",
+      "id": "integer (read-only) (required)",
+      "name": "string (required)",
+      "order": "integer",
+      "triggers": "[WorkflowTrigger] (required)"
+    },
+    "WorkflowAction": {
+      "ai_create_missing": "boolean",
+      "ai_overwrite_existing": "boolean",
+      "ai_suggestion_fields": "anything or null",
+      "assign_change_groups": "[integer]",
+      "assign_change_users": "[integer]",
+      "assign_correspondent": "integer or null",
+      "assign_custom_fields": "[integer]",
+      "assign_custom_fields_values": "anything or null",
+      "assign_document_type": "integer or null",
+      "assign_owner": "integer or null",
+      "assign_storage_path": "integer or null",
+      "assign_tags": "[integer or null]",
+      "assign_title": "string or null",
+      "assign_view_groups": "[integer]",
+      "assign_view_users": "[integer]",
+      "email": "WorkflowActionEmail or null",
+      "id": "integer or null",
+      "passwords": "anything or null",
+      "remove_all_correspondents": "boolean",
+      "remove_all_custom_fields": "boolean",
+      "remove_all_document_types": "boolean",
+      "remove_all_owners": "boolean",
+      "remove_all_permissions": "boolean",
+      "remove_all_storage_paths": "boolean",
+      "remove_all_tags": "boolean",
+      "remove_change_groups": "[integer]",
+      "remove_change_users": "[integer]",
+      "remove_correspondents": "[integer]",
+      "remove_custom_fields": "[integer]",
+      "remove_document_types": "[integer]",
+      "remove_owners": "[integer]",
+      "remove_storage_paths": "[integer]",
+      "remove_tags": "[integer]",
+      "remove_view_groups": "[integer]",
+      "remove_view_users": "[integer]",
+      "type": "WorkflowActionTypeEnum",
+      "webhook": "WorkflowActionWebhook or null"
+    },
+    "WorkflowActionEmail": {
+      "body": "string (required)",
+      "id": "integer or null",
+      "include_document": "boolean",
+      "subject": "string (required)",
+      "to": "string (required)"
+    },
+    "WorkflowActionEmailRequest": {
+      "body": "string (required)",
+      "id": "integer or null",
+      "include_document": "boolean",
+      "subject": "string (required)",
+      "to": "string (required)"
+    },
+    "WorkflowActionRequest": {
+      "ai_create_missing": "boolean",
+      "ai_overwrite_existing": "boolean",
+      "ai_suggestion_fields": "anything or null",
+      "assign_change_groups": "[integer]",
+      "assign_change_users": "[integer]",
+      "assign_correspondent": "integer or null",
+      "assign_custom_fields": "[integer]",
+      "assign_custom_fields_values": "anything or null",
+      "assign_document_type": "integer or null",
+      "assign_owner": "integer or null",
+      "assign_storage_path": "integer or null",
+      "assign_tags": "[integer or null]",
+      "assign_title": "string or null",
+      "assign_view_groups": "[integer]",
+      "assign_view_users": "[integer]",
+      "email": "WorkflowActionEmailRequest or null",
+      "id": "integer or null",
+      "passwords": "anything or null",
+      "remove_all_correspondents": "boolean",
+      "remove_all_custom_fields": "boolean",
+      "remove_all_document_types": "boolean",
+      "remove_all_owners": "boolean",
+      "remove_all_permissions": "boolean",
+      "remove_all_storage_paths": "boolean",
+      "remove_all_tags": "boolean",
+      "remove_change_groups": "[integer]",
+      "remove_change_users": "[integer]",
+      "remove_correspondents": "[integer]",
+      "remove_custom_fields": "[integer]",
+      "remove_document_types": "[integer]",
+      "remove_owners": "[integer]",
+      "remove_storage_paths": "[integer]",
+      "remove_tags": "[integer]",
+      "remove_view_groups": "[integer]",
+      "remove_view_users": "[integer]",
+      "type": "WorkflowActionTypeEnum",
+      "webhook": "WorkflowActionWebhookRequest or null"
+    },
+    "WorkflowActionTypeEnum": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "WorkflowActionWebhook": {
+      "as_json": "boolean",
+      "body": "string or null",
+      "headers": "anything or null",
+      "id": "integer or null",
+      "include_document": "boolean",
+      "params": "anything or null",
+      "url": "string (required)",
+      "use_params": "boolean"
+    },
+    "WorkflowActionWebhookRequest": {
+      "as_json": "boolean",
+      "body": "string or null",
+      "headers": "anything or null",
+      "id": "integer or null",
+      "include_document": "boolean",
+      "params": "anything or null",
+      "url": "string (required)",
+      "use_params": "boolean"
+    },
+    "WorkflowRequest": {
+      "actions": "[WorkflowActionRequest] (required)",
+      "enabled": "boolean",
+      "name": "string (required)",
+      "order": "integer",
+      "triggers": "[WorkflowTriggerRequest] (required)"
+    },
+    "WorkflowTrigger": {
+      "filter_custom_field_query": "string or null",
+      "filter_filename": "string or null",
+      "filter_has_all_tags": "[integer]",
+      "filter_has_any_correspondents": "[integer]",
+      "filter_has_any_document_types": "[integer]",
+      "filter_has_any_storage_paths": "[integer]",
+      "filter_has_correspondent": "integer or null",
+      "filter_has_document_type": "integer or null",
+      "filter_has_not_correspondents": "[integer]",
+      "filter_has_not_document_types": "[integer]",
+      "filter_has_not_storage_paths": "[integer]",
+      "filter_has_not_tags": "[integer]",
+      "filter_has_storage_path": "integer or null",
+      "filter_has_tags": "[integer]",
+      "filter_mailrule": "integer or null",
+      "filter_path": "string or null",
+      "id": "integer or null",
+      "is_insensitive": "boolean",
+      "match": "string",
+      "matching_algorithm": "WorkflowTriggerMatchingAlgorithmEnum",
+      "schedule_date_custom_field": "integer or null",
+      "schedule_date_field": "ScheduleDateFieldEnum",
+      "schedule_is_recurring": "boolean",
+      "schedule_offset_days": "integer int64",
+      "schedule_recurring_interval_days": "integer int64",
+      "sources": "[SourcesEnum]",
+      "type": "WorkflowTriggerTypeEnum (required)"
+    },
+    "WorkflowTriggerMatchingAlgorithmEnum": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "WorkflowTriggerRequest": {
+      "filter_custom_field_query": "string or null",
+      "filter_filename": "string or null",
+      "filter_has_all_tags": "[integer]",
+      "filter_has_any_correspondents": "[integer]",
+      "filter_has_any_document_types": "[integer]",
+      "filter_has_any_storage_paths": "[integer]",
+      "filter_has_correspondent": "integer or null",
+      "filter_has_document_type": "integer or null",
+      "filter_has_not_correspondents": "[integer]",
+      "filter_has_not_document_types": "[integer]",
+      "filter_has_not_storage_paths": "[integer]",
+      "filter_has_not_tags": "[integer]",
+      "filter_has_storage_path": "integer or null",
+      "filter_has_tags": "[integer]",
+      "filter_mailrule": "integer or null",
+      "filter_path": "string or null",
+      "id": "integer or null",
+      "is_insensitive": "boolean",
+      "match": "string",
+      "matching_algorithm": "WorkflowTriggerMatchingAlgorithmEnum",
+      "schedule_date_custom_field": "integer or null",
+      "schedule_date_field": "ScheduleDateFieldEnum",
+      "schedule_is_recurring": "boolean",
+      "schedule_offset_days": "integer int64",
+      "schedule_recurring_interval_days": "integer int64",
+      "sources": "[SourcesEnum]",
+      "type": "WorkflowTriggerTypeEnum (required)"
+    },
+    "WorkflowTriggerTypeEnum": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ]
+  },
+  "version_9": {
+    "operations": {
+      "/api/bulk_edit_objects/": {
+        "POST": {
+          "body": [
+            "application/json: BulkEditObjectsRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: BulkEditResult"
+          }
+        }
+      },
+      "/api/config/": {
+        "GET": {
+          "answers": {
+            "200": "application/json; version=9: [ApplicationConfiguration]"
+          }
+        }
+      },
+      "/api/config/{id}/": {
+        "GET": {
+          "answers": {
+            "200": "application/json; version=9: ApplicationConfiguration"
+          }
+        },
+        "PATCH": {
+          "body": [
+            "application/json: PatchedApplicationConfigurationRequest",
+            "application/x-www-form-urlencoded: PatchedApplicationConfigurationRequest",
+            "multipart/form-data: PatchedApplicationConfigurationRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: ApplicationConfiguration"
+          }
+        },
+        "PUT": {
+          "body": [
+            "application/json: ApplicationConfigurationRequest",
+            "application/x-www-form-urlencoded: ApplicationConfigurationRequest",
+            "multipart/form-data: ApplicationConfigurationRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: ApplicationConfiguration"
+          }
+        }
+      },
+      "/api/correspondents/": {
+        "GET": {
+          "query": {
+            "full_perms": "boolean",
+            "id": "integer",
+            "id__in": "[integer]",
+            "name__icontains": "string",
+            "name__iendswith": "string",
+            "name__iexact": "string",
+            "name__istartswith": "string",
+            "ordering": "string",
+            "page": "integer",
+            "page_size": "integer"
+          },
+          "answers": {
+            "200": "application/json; version=9: PaginatedCorrespondentList"
+          }
+        },
+        "POST": {
+          "body": [
+            "application/json: CorrespondentRequest",
+            "application/x-www-form-urlencoded: CorrespondentRequest",
+            "multipart/form-data: CorrespondentRequest"
+          ],
+          "answers": {
+            "201": "application/json; version=9: Correspondent"
+          }
+        }
+      },
+      "/api/correspondents/{id}/": {
+        "GET": {
+          "query": {
+            "full_perms": "boolean"
+          },
+          "answers": {
+            "200": "application/json; version=9: Correspondent"
+          }
+        },
+        "PATCH": {
+          "body": [
+            "application/json: PatchedCorrespondentRequest",
+            "application/x-www-form-urlencoded: PatchedCorrespondentRequest",
+            "multipart/form-data: PatchedCorrespondentRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: Correspondent"
+          }
+        },
+        "PUT": {
+          "body": [
+            "application/json: CorrespondentRequest",
+            "application/x-www-form-urlencoded: CorrespondentRequest",
+            "multipart/form-data: CorrespondentRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: Correspondent"
+          }
+        }
+      },
+      "/api/custom_fields/": {
+        "GET": {
+          "query": {
+            "id": "integer",
+            "id__in": "[integer]",
+            "name__icontains": "string",
+            "name__iendswith": "string",
+            "name__iexact": "string",
+            "name__istartswith": "string",
+            "ordering": "string",
+            "page": "integer",
+            "page_size": "integer"
+          },
+          "answers": {
+            "200": "application/json; version=9: PaginatedCustomFieldList"
+          }
+        },
+        "POST": {
+          "body": [
+            "application/json: CustomFieldRequest",
+            "application/x-www-form-urlencoded: CustomFieldRequest",
+            "multipart/form-data: CustomFieldRequest"
+          ],
+          "answers": {
+            "201": "application/json; version=9: CustomField"
+          }
+        }
+      },
+      "/api/custom_fields/{id}/": {
+        "GET": {
+          "answers": {
+            "200": "application/json; version=9: CustomField"
+          }
+        },
+        "PATCH": {
+          "body": [
+            "application/json: PatchedCustomFieldRequest",
+            "application/x-www-form-urlencoded: PatchedCustomFieldRequest",
+            "multipart/form-data: PatchedCustomFieldRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: CustomField"
+          }
+        },
+        "PUT": {
+          "body": [
+            "application/json: CustomFieldRequest",
+            "application/x-www-form-urlencoded: CustomFieldRequest",
+            "multipart/form-data: CustomFieldRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: CustomField"
+          }
+        }
+      },
+      "/api/document_types/": {
+        "GET": {
+          "query": {
+            "full_perms": "boolean",
+            "id": "integer",
+            "id__in": "[integer]",
+            "name__icontains": "string",
+            "name__iendswith": "string",
+            "name__iexact": "string",
+            "name__istartswith": "string",
+            "ordering": "string",
+            "page": "integer",
+            "page_size": "integer"
+          },
+          "answers": {
+            "200": "application/json; version=9: PaginatedDocumentTypeList"
+          }
+        },
+        "POST": {
+          "body": [
+            "application/json: DocumentTypeRequest",
+            "application/x-www-form-urlencoded: DocumentTypeRequest",
+            "multipart/form-data: DocumentTypeRequest"
+          ],
+          "answers": {
+            "201": "application/json; version=9: DocumentType"
+          }
+        }
+      },
+      "/api/document_types/{id}/": {
+        "GET": {
+          "query": {
+            "full_perms": "boolean"
+          },
+          "answers": {
+            "200": "application/json; version=9: DocumentType"
+          }
+        },
+        "PATCH": {
+          "body": [
+            "application/json: PatchedDocumentTypeRequest",
+            "application/x-www-form-urlencoded: PatchedDocumentTypeRequest",
+            "multipart/form-data: PatchedDocumentTypeRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: DocumentType"
+          }
+        },
+        "PUT": {
+          "body": [
+            "application/json: DocumentTypeRequest",
+            "application/x-www-form-urlencoded: DocumentTypeRequest",
+            "multipart/form-data: DocumentTypeRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: DocumentType"
+          }
+        }
+      },
+      "/api/documents/": {
+        "GET": {
+          "query": {
+            "added__date__gt": "string date",
+            "added__date__gte": "string date",
+            "added__date__lt": "string date",
+            "added__date__lte": "string date",
+            "added__day": "number",
+            "added__gt": "string date-time",
+            "added__gte": "string date-time",
+            "added__lt": "string date-time",
+            "added__lte": "string date-time",
+            "added__month": "number",
+            "added__year": "number",
+            "archive_serial_number": "integer",
+            "archive_serial_number__gt": "integer",
+            "archive_serial_number__gte": "integer",
+            "archive_serial_number__isnull": "boolean",
+            "archive_serial_number__lt": "integer",
+            "archive_serial_number__lte": "integer",
+            "checksum__icontains": "string",
+            "checksum__iendswith": "string",
+            "checksum__iexact": "string",
+            "checksum__istartswith": "string",
+            "content__icontains": "string",
+            "content__iendswith": "string",
+            "content__iexact": "string",
+            "content__istartswith": "string",
+            "correspondent__id": "integer",
+            "correspondent__id__in": "[integer]",
+            "correspondent__id__none": "[integer]",
+            "correspondent__isnull": "boolean",
+            "correspondent__name__icontains": "string",
+            "correspondent__name__iendswith": "string",
+            "correspondent__name__iexact": "string",
+            "correspondent__name__istartswith": "string",
+            "created__date__gt": "string date",
+            "created__date__gte": "string date",
+            "created__date__lt": "string date",
+            "created__date__lte": "string date",
+            "created__day": "number",
+            "created__gt": "string date",
+            "created__gte": "string date",
+            "created__lt": "string date",
+            "created__lte": "string date",
+            "created__month": "number",
+            "created__year": "number",
+            "custom_field_query": "string",
+            "custom_fields__icontains": "string",
+            "custom_fields__id__all": "[integer]",
+            "custom_fields__id__in": "[integer]",
+            "custom_fields__id__none": "[integer]",
+            "document_type__id": "integer",
+            "document_type__id__in": "[integer]",
+            "document_type__id__none": "[integer]",
+            "document_type__isnull": "boolean",
+            "document_type__name__icontains": "string",
+            "document_type__name__iendswith": "string",
+            "document_type__name__iexact": "string",
+            "document_type__name__istartswith": "string",
+            "fields": "[string]",
+            "full_perms": "boolean",
+            "has_custom_fields": "boolean",
+            "has_duplicates": "boolean",
+            "id": "integer",
+            "id__in": "[integer]",
+            "is_in_inbox": "boolean",
+            "is_tagged": "boolean",
+            "mime_type": "string",
+            "modified__date__gt": "string date",
+            "modified__date__gte": "string date",
+            "modified__date__lt": "string date",
+            "modified__date__lte": "string date",
+            "modified__day": "number",
+            "modified__gt": "string date-time",
+            "modified__gte": "string date-time",
+            "modified__lt": "string date-time",
+            "modified__lte": "string date-time",
+            "modified__month": "number",
+            "modified__year": "number",
+            "ordering": "string",
+            "original_filename__icontains": "string",
+            "original_filename__iendswith": "string",
+            "original_filename__iexact": "string",
+            "original_filename__istartswith": "string",
+            "owner__id": "integer",
+            "owner__id__in": "[integer]",
+            "owner__id__none": "[integer]",
+            "owner__isnull": "boolean",
+            "page": "integer",
+            "page_size": "integer",
+            "query": "string",
+            "search": "string",
+            "shared_by__id": "boolean",
+            "storage_path__id": "integer",
+            "storage_path__id__in": "[integer]",
+            "storage_path__id__none": "[integer]",
+            "storage_path__isnull": "boolean",
+            "storage_path__name__icontains": "string",
+            "storage_path__name__iendswith": "string",
+            "storage_path__name__iexact": "string",
+            "storage_path__name__istartswith": "string",
+            "tags__id": "integer",
+            "tags__id__all": "[integer]",
+            "tags__id__in": "[integer]",
+            "tags__id__none": "[integer]",
+            "tags__name__icontains": "string",
+            "tags__name__iendswith": "string",
+            "tags__name__iexact": "string",
+            "tags__name__istartswith": "string",
+            "text": "string",
+            "title__icontains": "string",
+            "title__iendswith": "string",
+            "title__iexact": "string",
+            "title__istartswith": "string",
+            "title_content": "string",
+            "title_search": "string"
+          },
+          "answers": {
+            "200": "application/json; version=9: PaginatedDocumentList"
+          }
+        }
+      },
+      "/api/documents/bulk_download/": {
+        "POST": {
+          "body": [
+            "application/json: BulkDownloadRequest"
+          ],
+          "answers": {
+            "200": "application/zip; version=9: string binary",
+            "403": ""
+          }
+        }
+      },
+      "/api/documents/bulk_edit/": {
+        "POST": {
+          "body": [
+            "application/json: BulkEditRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: BulkEditDocumentsResult"
+          }
+        }
+      },
+      "/api/documents/chat/": {
+        "POST": {
+          "body": [
+            "application/json: ChatStreamingRequest",
+            "application/x-www-form-urlencoded: ChatStreamingRequest",
+            "multipart/form-data: ChatStreamingRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: ChatStreaming"
+          }
+        }
+      },
+      "/api/documents/delete/": {
+        "POST": {
+          "body": [
+            "application/json: DeleteDocumentsRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: DeleteDocumentsResult"
+          }
+        }
+      },
+      "/api/documents/edit_pdf/": {
+        "POST": {
+          "body": [
+            "application/json: EditPdfDocumentsRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: EditPdfDocumentsResult"
+          }
+        }
+      },
+      "/api/documents/email/": {
+        "POST": {
+          "body": [
+            "application/json: EmailRequest",
+            "application/x-www-form-urlencoded: EmailRequest",
+            "multipart/form-data: EmailRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: EmailDocumentsResponse",
+            "400": "",
+            "403": "",
+            "404": "",
+            "500": ""
+          }
+        }
+      },
+      "/api/documents/merge/": {
+        "POST": {
+          "body": [
+            "application/json: MergeDocumentsRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: MergeDocumentsResult"
+          }
+        }
+      },
+      "/api/documents/merge_as_versions/": {
+        "POST": {
+          "body": [
+            "application/json: MergeDocumentsAsVersionsRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: MergeDocumentsAsVersionsResult"
+          }
+        }
+      },
+      "/api/documents/next_asn/": {
+        "GET": {
+          "answers": {
+            "200": "application/json; version=9: integer"
+          }
+        }
+      },
+      "/api/documents/post_document/": {
+        "POST": {
+          "body": [
+            "multipart/form-data: PostDocumentRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: string"
+          }
+        }
+      },
+      "/api/documents/remove_password/": {
+        "POST": {
+          "body": [
+            "application/json: RemovePasswordDocumentsRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: RemovePasswordDocumentsResult"
+          }
+        }
+      },
+      "/api/documents/reprocess/": {
+        "POST": {
+          "body": [
+            "application/json: ReprocessDocumentsRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: ReprocessDocumentsResult"
+          }
+        }
+      },
+      "/api/documents/rotate/": {
+        "POST": {
+          "body": [
+            "application/json: RotateDocumentsRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: RotateDocumentsResult"
+          }
+        }
+      },
+      "/api/documents/run_zone_ocr/": {
+        "POST": {
+          "body": [
+            "application/json: RunZoneOcrDocumentsRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: RunZoneOcrDocumentsResult"
+          }
+        }
+      },
+      "/api/documents/selection_data/": {
+        "POST": {
+          "body": [
+            "application/json: DocumentSelectionRequest",
+            "multipart/form-data: DocumentSelectionRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: SelectionData"
+          }
+        }
+      },
+      "/api/documents/{id}/": {
+        "GET": {
+          "query": {
+            "fields": "[string]",
+            "full_perms": "boolean"
+          },
+          "answers": {
+            "200": "application/json; version=9: Document",
+            "400": ""
+          }
+        },
+        "PATCH": {
+          "body": [
+            "application/json: PatchedDocumentRequest",
+            "application/x-www-form-urlencoded: PatchedDocumentRequest",
+            "multipart/form-data: PatchedDocumentRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: Document"
+          }
+        },
+        "PUT": {
+          "body": [
+            "application/json: DocumentRequest",
+            "application/x-www-form-urlencoded: DocumentRequest",
+            "multipart/form-data: DocumentRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: Document"
+          }
+        }
+      },
+      "/api/documents/{id}/ai_suggestions/": {
+        "GET": {
+          "answers": {
+            "200": "application/json; version=9: AISuggestions",
+            "400": "",
+            "403": "",
+            "404": ""
+          }
+        }
+      },
+      "/api/documents/{id}/download/": {
+        "GET": {
+          "query": {
+            "follow_formatting": "boolean",
+            "original": "boolean"
+          },
+          "answers": {
+            "200": "application/json; version=9: string binary"
+          }
+        }
+      },
+      "/api/documents/{id}/email/": {
+        "POST": {
+          "body": [
+            "application/json: EmailDocumentRequestRequest",
+            "application/x-www-form-urlencoded: EmailDocumentRequestRequest",
+            "multipart/form-data: EmailDocumentRequestRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: EmailDocumentResponse",
+            "400": "",
+            "403": "",
+            "404": "",
+            "500": ""
+          }
+        }
+      },
+      "/api/documents/{id}/history/": {
+        "GET": {
+          "query": {
+            "page": "integer",
+            "page_size": "integer"
+          },
+          "answers": {
+            "200": "application/json; version=9: PaginatedLogEntryList",
+            "400": "",
+            "403": "",
+            "404": ""
+          }
+        }
+      },
+      "/api/documents/{id}/metadata/": {
+        "GET": {
+          "answers": {
+            "200": "application/json; version=9: Metadata",
+            "400": "",
+            "403": "",
+            "404": ""
+          }
+        }
+      },
+      "/api/documents/{id}/notes/": {
+        "DELETE": {
+          "query": {
+            "id": "integer"
+          },
+          "answers": {
+            "200": "application/json; version=9: [Notes]",
+            "400": "",
+            "403": "",
+            "404": ""
+          }
+        },
+        "GET": {
+          "query": {
+            "id": "integer"
+          },
+          "answers": {
+            "200": "application/json; version=9: [Notes]",
+            "400": "",
+            "403": "",
+            "404": ""
+          }
+        },
+        "POST": {
+          "query": {
+            "id": "integer"
+          },
+          "body": [
+            "application/json: NoteCreateRequest",
+            "application/x-www-form-urlencoded: NoteCreateRequest",
+            "multipart/form-data: NoteCreateRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: [Notes]",
+            "400": "",
+            "403": "",
+            "404": ""
+          }
+        }
+      },
+      "/api/documents/{id}/preview/": {
+        "GET": {
+          "answers": {
+            "200": "application/json; version=9: string binary"
+          }
+        }
+      },
+      "/api/documents/{id}/root/": {
+        "GET": {
+          "answers": {
+            "200": "application/json; version=9: DocumentRootResponse"
+          }
+        }
+      },
+      "/api/documents/{id}/run-zone-ocr/": {
+        "POST": {
+          "query": {
+            "version": "integer"
+          },
+          "body": [
+            "application/json: RunZoneOcrRequest",
+            "application/x-www-form-urlencoded: RunZoneOcrRequest",
+            "multipart/form-data: RunZoneOcrRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: RunZoneOcrResponse",
+            "404": "application/json; version=9: OcrError"
+          }
+        }
+      },
+      "/api/documents/{id}/share_links/": {
+        "GET": {
+          "answers": {
+            "200": "application/json; version=9: [{created: string date-time, expiration: string date-time, id: integer, slug: string}]",
+            "400": "",
+            "403": "",
+            "404": ""
+          }
+        }
+      },
+      "/api/documents/{id}/suggestions/": {
+        "GET": {
+          "answers": {
+            "200": "application/json; version=9: Suggestions",
+            "400": "",
+            "403": "",
+            "404": ""
+          }
+        }
+      },
+      "/api/documents/{id}/thumb/": {
+        "GET": {
+          "answers": {
+            "200": "application/json; version=9: string binary"
+          }
+        }
+      },
+      "/api/documents/{id}/update_version/": {
+        "POST": {
+          "body": [
+            "multipart/form-data: DocumentVersionRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: string"
+          }
+        }
+      },
+      "/api/documents/{id}/versions/{version_id}/": {
+        "PATCH": {
+          "body": [
+            "application/json: PatchedDocumentVersionLabelRequest",
+            "application/x-www-form-urlencoded: PatchedDocumentVersionLabelRequest",
+            "multipart/form-data: PatchedDocumentVersionLabelRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: UpdateDocumentVersionLabelResult"
+          }
+        }
+      },
+      "/api/groups/": {
+        "GET": {
+          "query": {
+            "name__icontains": "string",
+            "name__iendswith": "string",
+            "name__iexact": "string",
+            "name__istartswith": "string",
+            "ordering": "string",
+            "page": "integer",
+            "page_size": "integer"
+          },
+          "answers": {
+            "200": "application/json; version=9: PaginatedGroupList"
+          }
+        },
+        "POST": {
+          "body": [
+            "application/json: GroupRequest",
+            "application/x-www-form-urlencoded: GroupRequest",
+            "multipart/form-data: GroupRequest"
+          ],
+          "answers": {
+            "201": "application/json; version=9: Group"
+          }
+        }
+      },
+      "/api/groups/{id}/": {
+        "GET": {
+          "answers": {
+            "200": "application/json; version=9: Group"
+          }
+        },
+        "PATCH": {
+          "body": [
+            "application/json: PatchedGroupRequest",
+            "application/x-www-form-urlencoded: PatchedGroupRequest",
+            "multipart/form-data: PatchedGroupRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: Group"
+          }
+        },
+        "PUT": {
+          "body": [
+            "application/json: GroupRequest",
+            "application/x-www-form-urlencoded: GroupRequest",
+            "multipart/form-data: GroupRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: Group"
+          }
+        }
+      },
+      "/api/logs/": {
+        "GET": {
+          "answers": {
+            "200": "application/json; version=9: [string]"
+          }
+        }
+      },
+      "/api/logs/{id}/": {
+        "GET": {
+          "query": {
+            "limit": "integer"
+          },
+          "answers": {
+            "200": "application/json; version=9: [string]",
+            "404": ""
+          }
+        }
+      },
+      "/api/mail_accounts/": {
+        "GET": {
+          "query": {
+            "page": "integer",
+            "page_size": "integer"
+          },
+          "answers": {
+            "200": "application/json; version=9: PaginatedMailAccountList"
+          }
+        },
+        "POST": {
+          "body": [
+            "application/json: MailAccountRequest",
+            "application/x-www-form-urlencoded: MailAccountRequest",
+            "multipart/form-data: MailAccountRequest"
+          ],
+          "answers": {
+            "201": "application/json; version=9: MailAccount"
+          }
+        }
+      },
+      "/api/mail_accounts/test/": {
+        "POST": {
+          "body": [
+            "application/json: MailAccountRequest",
+            "application/x-www-form-urlencoded: MailAccountRequest",
+            "multipart/form-data: MailAccountRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: MailAccountTestResponse",
+            "400": "application/json; version=9: string"
+          }
+        }
+      },
+      "/api/mail_accounts/{id}/": {
+        "GET": {
+          "answers": {
+            "200": "application/json; version=9: MailAccount"
+          }
+        },
+        "PATCH": {
+          "body": [
+            "application/json: PatchedMailAccountRequest",
+            "application/x-www-form-urlencoded: PatchedMailAccountRequest",
+            "multipart/form-data: PatchedMailAccountRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: MailAccount"
+          }
+        },
+        "PUT": {
+          "body": [
+            "application/json: MailAccountRequest",
+            "application/x-www-form-urlencoded: MailAccountRequest",
+            "multipart/form-data: MailAccountRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: MailAccount"
+          }
+        }
+      },
+      "/api/mail_accounts/{id}/process/": {
+        "POST": {
+          "body": [
+            "application/json: MailAccountRequest",
+            "application/x-www-form-urlencoded: MailAccountRequest",
+            "multipart/form-data: MailAccountRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: MailAccountProcessResponse",
+            "404": ""
+          }
+        }
+      },
+      "/api/mail_rules/": {
+        "GET": {
+          "query": {
+            "page": "integer",
+            "page_size": "integer"
+          },
+          "answers": {
+            "200": "application/json; version=9: PaginatedMailRuleList"
+          }
+        },
+        "POST": {
+          "body": [
+            "application/json: MailRuleRequest",
+            "application/x-www-form-urlencoded: MailRuleRequest",
+            "multipart/form-data: MailRuleRequest"
+          ],
+          "answers": {
+            "201": "application/json; version=9: MailRule"
+          }
+        }
+      },
+      "/api/mail_rules/{id}/": {
+        "GET": {
+          "answers": {
+            "200": "application/json; version=9: MailRule"
+          }
+        },
+        "PATCH": {
+          "body": [
+            "application/json: PatchedMailRuleRequest",
+            "application/x-www-form-urlencoded: PatchedMailRuleRequest",
+            "multipart/form-data: PatchedMailRuleRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: MailRule"
+          }
+        },
+        "PUT": {
+          "body": [
+            "application/json: MailRuleRequest",
+            "application/x-www-form-urlencoded: MailRuleRequest",
+            "multipart/form-data: MailRuleRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: MailRule"
+          }
+        }
+      },
+      "/api/oauth/callback/": {
+        "GET": {
+          "query": {
+            "code": "string (required)",
+            "scope": "string",
+            "state": "string (required)"
+          },
+          "answers": {
+            "302": "",
+            "400": "text/html; version=9: string"
+          }
+        }
+      },
+      "/api/ocr_templates/": {
+        "GET": {
+          "query": {
+            "ordering": "string",
+            "page": "integer",
+            "page_size": "integer"
+          },
+          "answers": {
+            "200": "application/json; version=9: PaginatedOcrTemplateList"
+          }
+        },
+        "POST": {
+          "body": [
+            "application/json: OcrTemplateRequest",
+            "application/x-www-form-urlencoded: OcrTemplateRequest",
+            "multipart/form-data: OcrTemplateRequest"
+          ],
+          "answers": {
+            "201": "application/json; version=9: OcrTemplate"
+          }
+        }
+      },
+      "/api/ocr_templates/document-page-image/{doc_id}/{page}/": {
+        "GET": {
+          "answers": {
+            "200": "image/jpeg; version=9: string binary"
+          }
+        }
+      },
+      "/api/ocr_templates/test-zone/": {
+        "POST": {
+          "body": [
+            "application/json: OcrTemplateTestRequest",
+            "application/x-www-form-urlencoded: OcrTemplateTestRequest",
+            "multipart/form-data: OcrTemplateTestRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: OcrTemplateTestResult",
+            "404": "application/json; version=9: OcrError"
+          }
+        }
+      },
+      "/api/ocr_templates/{id}/": {
+        "GET": {
+          "answers": {
+            "200": "application/json; version=9: OcrTemplate"
+          }
+        },
+        "PATCH": {
+          "body": [
+            "application/json: PatchedOcrTemplateRequest",
+            "application/x-www-form-urlencoded: PatchedOcrTemplateRequest",
+            "multipart/form-data: PatchedOcrTemplateRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: OcrTemplate"
+          }
+        },
+        "PUT": {
+          "body": [
+            "application/json: OcrTemplateRequest",
+            "application/x-www-form-urlencoded: OcrTemplateRequest",
+            "multipart/form-data: OcrTemplateRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: OcrTemplate"
+          }
+        }
+      },
+      "/api/processed_mail/": {
+        "GET": {
+          "query": {
+            "ordering": "string",
+            "page": "integer",
+            "page_size": "integer",
+            "rule": "integer",
+            "status": "string"
+          },
+          "answers": {
+            "200": "application/json; version=9: PaginatedProcessedMailList"
+          }
+        }
+      },
+      "/api/processed_mail/bulk_delete/": {
+        "POST": {
+          "body": [
+            "application/json: BulkDeleteMailRequestRequest",
+            "application/x-www-form-urlencoded: BulkDeleteMailRequestRequest",
+            "multipart/form-data: BulkDeleteMailRequestRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: BulkDeleteMailResponse",
+            "400": "",
+            "403": ""
+          }
+        }
+      },
+      "/api/processed_mail/{id}/": {
+        "GET": {
+          "answers": {
+            "200": "application/json; version=9: ProcessedMail"
+          }
+        }
+      },
+      "/api/profile/": {
+        "GET": {
+          "answers": {
+            "200": "application/json; version=9: Profile"
+          }
+        },
+        "PATCH": {
+          "body": [
+            "application/json: PatchedProfileRequest",
+            "application/x-www-form-urlencoded: PatchedProfileRequest",
+            "multipart/form-data: PatchedProfileRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: Profile"
+          }
+        }
+      },
+      "/api/profile/disconnect_social_account/": {
+        "POST": {
+          "body": [
+            "application/json: {id: integer}"
+          ],
+          "answers": {
+            "200": "application/json; version=9: integer",
+            "400": "application/json; version=9: string"
+          }
+        }
+      },
+      "/api/profile/generate_auth_token/": {
+        "POST": {
+          "answers": {
+            "200": "application/json; version=9: string"
+          }
+        }
+      },
+      "/api/profile/social_account_providers/": {
+        "GET": {
+          "answers": {
+            "200": "application/json; version=9: [SocialAccountProvider]"
+          }
+        }
+      },
+      "/api/profile/totp/": {
+        "DELETE": {
+          "answers": {
+            "200": "application/json; version=9: boolean",
+            "404": "application/json; version=9: string"
+          }
+        },
+        "GET": {
+          "answers": {
+            "200": "application/json; version=9: TotpSetup"
+          }
+        },
+        "POST": {
+          "body": [
+            "application/json: {code: string, secret: string}"
+          ],
+          "answers": {
+            "200": "application/json; version=9: TotpActivation"
+          }
+        }
+      },
+      "/api/release_notes/": {
+        "GET": {
+          "query": {
+            "since": "string",
+            "until": "string"
+          },
+          "answers": {
+            "200": "application/json; version=9: ReleaseNotes"
+          }
+        }
+      },
+      "/api/remote_version/": {
+        "GET": {
+          "answers": {
+            "200": "application/json; version=9: RemoteVersion"
+          }
+        }
+      },
+      "/api/saved_views/": {
+        "GET": {
+          "query": {
+            "full_perms": "boolean",
+            "ordering": "string",
+            "page": "integer",
+            "page_size": "integer"
+          },
+          "answers": {
+            "200": "application/json; version=9: PaginatedSavedViewList"
+          }
+        },
+        "POST": {
+          "body": [
+            "application/json: SavedViewRequest",
+            "application/x-www-form-urlencoded: SavedViewRequest",
+            "multipart/form-data: SavedViewRequest"
+          ],
+          "answers": {
+            "201": "application/json; version=9: SavedView"
+          }
+        }
+      },
+      "/api/saved_views/{id}/": {
+        "GET": {
+          "query": {
+            "full_perms": "boolean"
+          },
+          "answers": {
+            "200": "application/json; version=9: SavedView"
+          }
+        },
+        "PATCH": {
+          "body": [
+            "application/json: PatchedSavedViewRequest",
+            "application/x-www-form-urlencoded: PatchedSavedViewRequest",
+            "multipart/form-data: PatchedSavedViewRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: SavedView"
+          }
+        },
+        "PUT": {
+          "body": [
+            "application/json: SavedViewRequest",
+            "application/x-www-form-urlencoded: SavedViewRequest",
+            "multipart/form-data: SavedViewRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: SavedView"
+          }
+        }
+      },
+      "/api/search/": {
+        "GET": {
+          "query": {
+            "db_only": "boolean",
+            "query": "string (required)"
+          },
+          "answers": {
+            "200": "application/json; version=9: SearchResult"
+          }
+        }
+      },
+      "/api/search/autocomplete/": {
+        "GET": {
+          "query": {
+            "limit": "integer",
+            "term": "string"
+          },
+          "answers": {
+            "200": "application/json; version=9: [string]"
+          }
+        }
+      },
+      "/api/share_link_bundles/": {
+        "GET": {
+          "query": {
+            "created__date__gt": "string date",
+            "created__date__gte": "string date",
+            "created__date__lt": "string date",
+            "created__date__lte": "string date",
+            "created__day": "number",
+            "created__gt": "string date-time",
+            "created__gte": "string date-time",
+            "created__lt": "string date-time",
+            "created__lte": "string date-time",
+            "created__month": "number",
+            "created__year": "number",
+            "documents": "integer",
+            "expiration__date__gt": "string date",
+            "expiration__date__gte": "string date",
+            "expiration__date__lt": "string date",
+            "expiration__date__lte": "string date",
+            "expiration__day": "number",
+            "expiration__gt": "string date-time",
+            "expiration__gte": "string date-time",
+            "expiration__lt": "string date-time",
+            "expiration__lte": "string date-time",
+            "expiration__month": "number",
+            "expiration__year": "number",
+            "ordering": "string",
+            "page": "integer",
+            "page_size": "integer",
+            "status": "[\"failed\",\"pending\",\"processing\",\"ready\"]"
+          },
+          "answers": {
+            "200": "application/json; version=9: PaginatedShareLinkBundleList"
+          }
+        },
+        "POST": {
+          "body": [
+            "application/json: ShareLinkBundleRequest",
+            "application/x-www-form-urlencoded: ShareLinkBundleRequest",
+            "multipart/form-data: ShareLinkBundleRequest"
+          ],
+          "answers": {
+            "201": "application/json; version=9: ShareLinkBundle"
+          }
+        }
+      },
+      "/api/share_link_bundles/{id}/": {
+        "GET": {
+          "answers": {
+            "200": "application/json; version=9: ShareLinkBundle"
+          }
+        }
+      },
+      "/api/share_link_bundles/{id}/rebuild/": {
+        "POST": {
+          "body": [
+            "application/json: ShareLinkBundleRequest",
+            "application/x-www-form-urlencoded: ShareLinkBundleRequest",
+            "multipart/form-data: ShareLinkBundleRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: ShareLinkBundle",
+            "400": "application/json; version=9: RebuildBundleError"
+          }
+        }
+      },
+      "/api/share_links/": {
+        "GET": {
+          "query": {
+            "created__date__gt": "string date",
+            "created__date__gte": "string date",
+            "created__date__lt": "string date",
+            "created__date__lte": "string date",
+            "created__day": "number",
+            "created__gt": "string date-time",
+            "created__gte": "string date-time",
+            "created__lt": "string date-time",
+            "created__lte": "string date-time",
+            "created__month": "number",
+            "created__year": "number",
+            "expiration__date__gt": "string date",
+            "expiration__date__gte": "string date",
+            "expiration__date__lt": "string date",
+            "expiration__date__lte": "string date",
+            "expiration__day": "number",
+            "expiration__gt": "string date-time",
+            "expiration__gte": "string date-time",
+            "expiration__lt": "string date-time",
+            "expiration__lte": "string date-time",
+            "expiration__month": "number",
+            "expiration__year": "number",
+            "ordering": "string",
+            "page": "integer",
+            "page_size": "integer"
+          },
+          "answers": {
+            "200": "application/json; version=9: PaginatedShareLinkList"
+          }
+        },
+        "POST": {
+          "body": [
+            "application/json: ShareLinkRequest",
+            "application/x-www-form-urlencoded: ShareLinkRequest",
+            "multipart/form-data: ShareLinkRequest"
+          ],
+          "answers": {
+            "201": "application/json; version=9: ShareLink"
+          }
+        }
+      },
+      "/api/share_links/{id}/": {
+        "GET": {
+          "answers": {
+            "200": "application/json; version=9: ShareLink"
+          }
+        }
+      },
+      "/api/statistics/": {
+        "GET": {
+          "answers": {
+            "200": "application/json; version=9: Statistics"
+          }
+        }
+      },
+      "/api/status/": {
+        "GET": {
+          "answers": {
+            "200": "application/json; version=9: SystemStatus"
+          }
+        }
+      },
+      "/api/storage_paths/": {
+        "GET": {
+          "query": {
+            "full_perms": "boolean",
+            "id": "integer",
+            "id__in": "[integer]",
+            "name__icontains": "string",
+            "name__iendswith": "string",
+            "name__iexact": "string",
+            "name__istartswith": "string",
+            "ordering": "string",
+            "page": "integer",
+            "page_size": "integer",
+            "path__icontains": "string",
+            "path__iendswith": "string",
+            "path__iexact": "string",
+            "path__istartswith": "string"
+          },
+          "answers": {
+            "200": "application/json; version=9: PaginatedStoragePathList"
+          }
+        },
+        "POST": {
+          "body": [
+            "application/json: StoragePathRequest",
+            "application/x-www-form-urlencoded: StoragePathRequest",
+            "multipart/form-data: StoragePathRequest"
+          ],
+          "answers": {
+            "201": "application/json; version=9: StoragePath"
+          }
+        }
+      },
+      "/api/storage_paths/test/": {
+        "POST": {
+          "body": [
+            "application/json: StoragePathTestRequest",
+            "application/x-www-form-urlencoded: StoragePathTestRequest",
+            "multipart/form-data: StoragePathTestRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: string"
+          }
+        }
+      },
+      "/api/storage_paths/{id}/": {
+        "GET": {
+          "query": {
+            "full_perms": "boolean"
+          },
+          "answers": {
+            "200": "application/json; version=9: StoragePath"
+          }
+        },
+        "PATCH": {
+          "body": [
+            "application/json: PatchedStoragePathRequest",
+            "application/x-www-form-urlencoded: PatchedStoragePathRequest",
+            "multipart/form-data: PatchedStoragePathRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: StoragePath"
+          }
+        },
+        "PUT": {
+          "body": [
+            "application/json: StoragePathRequest",
+            "application/x-www-form-urlencoded: StoragePathRequest",
+            "multipart/form-data: StoragePathRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: StoragePath"
+          }
+        }
+      },
+      "/api/tags/": {
+        "GET": {
+          "query": {
+            "full_perms": "boolean",
+            "id": "integer",
+            "id__in": "[integer]",
+            "is_root": "boolean",
+            "name__icontains": "string",
+            "name__iendswith": "string",
+            "name__iexact": "string",
+            "name__istartswith": "string",
+            "ordering": "string",
+            "page": "integer",
+            "page_size": "integer"
+          },
+          "answers": {
+            "200": "application/json; version=9: PaginatedTagList"
+          }
+        },
+        "POST": {
+          "body": [
+            "application/json: TagRequest",
+            "application/x-www-form-urlencoded: TagRequest",
+            "multipart/form-data: TagRequest"
+          ],
+          "answers": {
+            "201": "application/json; version=9: Tag"
+          }
+        }
+      },
+      "/api/tags/{id}/": {
+        "GET": {
+          "query": {
+            "full_perms": "boolean"
+          },
+          "answers": {
+            "200": "application/json; version=9: Tag"
+          }
+        },
+        "PATCH": {
+          "body": [
+            "application/json: PatchedTagRequest",
+            "application/x-www-form-urlencoded: PatchedTagRequest",
+            "multipart/form-data: PatchedTagRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: Tag"
+          }
+        },
+        "PUT": {
+          "body": [
+            "application/json: TagRequest",
+            "application/x-www-form-urlencoded: TagRequest",
+            "multipart/form-data: TagRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: Tag"
+          }
+        }
+      },
+      "/api/tasks/": {
+        "GET": {
+          "query": {
+            "acknowledged": "boolean",
+            "date_created_after": "string date-time",
+            "date_created_before": "string date-time",
+            "is_complete": "boolean",
+            "name": "string",
+            "ordering": "string",
+            "owner": "integer",
+            "page": "integer",
+            "page_size": "integer",
+            "result": "string",
+            "status": "[[\"failure\",\"pending\",\"revoked\",\"started\",\"success\"]]",
+            "task_id": "string",
+            "task_type": "[[\"apply_ai_suggestions\",\"build_share_link\",\"bulk_delete\",\"bulk_update\",\"check_workflows\",\"consume_file\",\"empty_trash\",\"index_optimize\",\"llm_index\",\"mail_fetch\",\"reprocess_document\",\"sanity_check\",\"train_classifier\"]]",
+            "trigger_source": "[[\"api_upload\",\"email_consume\",\"folder_consume\",\"manual\",\"scheduled\",\"system\",\"web_ui\"]]"
+          },
+          "answers": {
+            "200": "application/json; version=9: PaginatedTaskSerializerV9List"
+          }
+        }
+      },
+      "/api/tasks/acknowledge/": {
+        "POST": {
+          "body": [
+            "application/json: AcknowledgeTasksViewRequest",
+            "application/x-www-form-urlencoded: AcknowledgeTasksViewRequest",
+            "multipart/form-data: AcknowledgeTasksViewRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: AcknowledgeTasks"
+          }
+        }
+      },
+      "/api/tasks/active/": {
+        "GET": {
+          "query": {
+            "acknowledged": "boolean",
+            "date_created_after": "string date-time",
+            "date_created_before": "string date-time",
+            "is_complete": "boolean",
+            "name": "string",
+            "ordering": "string",
+            "owner": "integer",
+            "result": "string",
+            "status": "[[\"failure\",\"pending\",\"revoked\",\"started\",\"success\"]]",
+            "task_type": "[[\"apply_ai_suggestions\",\"build_share_link\",\"bulk_delete\",\"bulk_update\",\"check_workflows\",\"consume_file\",\"empty_trash\",\"index_optimize\",\"llm_index\",\"mail_fetch\",\"reprocess_document\",\"sanity_check\",\"train_classifier\"]]",
+            "trigger_source": "[[\"api_upload\",\"email_consume\",\"folder_consume\",\"manual\",\"scheduled\",\"system\",\"web_ui\"]]"
+          },
+          "answers": {
+            "200": "application/json; version=9: [TaskSerializerV10]"
+          }
+        }
+      },
+      "/api/tasks/run/": {
+        "POST": {
+          "body": [
+            "application/json: RunTaskRequest",
+            "application/x-www-form-urlencoded: RunTaskRequest",
+            "multipart/form-data: RunTaskRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: RunTask",
+            "400": "application/json; version=9: RunTaskError"
+          }
+        }
+      },
+      "/api/tasks/status_counts/": {
+        "GET": {
+          "answers": {
+            "200": "application/json; version=9: TaskStatusCounts"
+          }
+        }
+      },
+      "/api/tasks/summary/": {
+        "GET": {
+          "query": {
+            "acknowledged": "boolean",
+            "date_created_after": "string date-time",
+            "date_created_before": "string date-time",
+            "days": "integer",
+            "is_complete": "boolean",
+            "name": "string",
+            "ordering": "string",
+            "owner": "integer",
+            "result": "string",
+            "status": "[[\"failure\",\"pending\",\"revoked\",\"started\",\"success\"]]",
+            "task_type": "[[\"apply_ai_suggestions\",\"build_share_link\",\"bulk_delete\",\"bulk_update\",\"check_workflows\",\"consume_file\",\"empty_trash\",\"index_optimize\",\"llm_index\",\"mail_fetch\",\"reprocess_document\",\"sanity_check\",\"train_classifier\"]]",
+            "trigger_source": "[[\"api_upload\",\"email_consume\",\"folder_consume\",\"manual\",\"scheduled\",\"system\",\"web_ui\"]]"
+          },
+          "answers": {
+            "200": "application/json; version=9: [TaskSummary]"
+          }
+        }
+      },
+      "/api/tasks/{id}/": {
+        "GET": {
+          "answers": {
+            "200": "application/json; version=9: TaskSerializerV9"
+          }
+        }
+      },
+      "/api/token/": {
+        "POST": {
+          "body": [
+            "application/json: PaperlessAuthTokenRequest",
+            "application/x-www-form-urlencoded: PaperlessAuthTokenRequest",
+            "multipart/form-data: PaperlessAuthTokenRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: PaperlessAuthToken"
+          }
+        }
+      },
+      "/api/trash/": {
+        "GET": {
+          "query": {
+            "page": "integer",
+            "page_size": "integer"
+          },
+          "answers": {
+            "200": "application/json; version=9: PaginatedDocumentList"
+          }
+        },
+        "POST": {
+          "body": [
+            "application/json: TrashRequest",
+            "application/x-www-form-urlencoded: TrashRequest",
+            "multipart/form-data: TrashRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: TrashActionResult"
+          }
+        }
+      },
+      "/api/ui_settings/": {
+        "GET": {
+          "answers": {
+            "200": "application/json; version=9: UiSettingsView"
+          }
+        },
+        "POST": {
+          "body": [
+            "application/json: UiSettingsViewRequest",
+            "application/x-www-form-urlencoded: UiSettingsViewRequest",
+            "multipart/form-data: UiSettingsViewRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: UiSettingsView"
+          }
+        }
+      },
+      "/api/users/": {
+        "GET": {
+          "query": {
+            "ordering": "string",
+            "page": "integer",
+            "page_size": "integer",
+            "username__icontains": "string",
+            "username__iendswith": "string",
+            "username__iexact": "string",
+            "username__istartswith": "string"
+          },
+          "answers": {
+            "200": "application/json; version=9: PaginatedUserList"
+          }
+        },
+        "POST": {
+          "body": [
+            "application/json: UserRequest",
+            "application/x-www-form-urlencoded: UserRequest",
+            "multipart/form-data: UserRequest"
+          ],
+          "answers": {
+            "201": "application/json; version=9: User"
+          }
+        }
+      },
+      "/api/users/{id}/": {
+        "GET": {
+          "answers": {
+            "200": "application/json; version=9: User"
+          }
+        },
+        "PATCH": {
+          "body": [
+            "application/json: PatchedUserRequest",
+            "application/x-www-form-urlencoded: PatchedUserRequest",
+            "multipart/form-data: PatchedUserRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: User"
+          }
+        },
+        "PUT": {
+          "body": [
+            "application/json: UserRequest",
+            "application/x-www-form-urlencoded: UserRequest",
+            "multipart/form-data: UserRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: User"
+          }
+        }
+      },
+      "/api/users/{id}/deactivate_totp/": {
+        "POST": {
+          "answers": {
+            "200": "application/json; version=9: boolean",
+            "404": "application/json; version=9: string"
+          }
+        }
+      },
+      "/api/workflow_actions/": {
+        "GET": {
+          "query": {
+            "page": "integer",
+            "page_size": "integer"
+          },
+          "answers": {
+            "200": "application/json; version=9: PaginatedWorkflowActionList"
+          }
+        },
+        "POST": {
+          "body": [
+            "application/json: WorkflowActionRequest",
+            "application/x-www-form-urlencoded: WorkflowActionRequest",
+            "multipart/form-data: WorkflowActionRequest"
+          ],
+          "answers": {
+            "201": "application/json; version=9: WorkflowAction"
+          }
+        }
+      },
+      "/api/workflow_actions/{id}/": {
+        "GET": {
+          "answers": {
+            "200": "application/json; version=9: WorkflowAction"
+          }
+        },
+        "PATCH": {
+          "body": [
+            "application/json: PatchedWorkflowActionRequest",
+            "application/x-www-form-urlencoded: PatchedWorkflowActionRequest",
+            "multipart/form-data: PatchedWorkflowActionRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: WorkflowAction"
+          }
+        },
+        "PUT": {
+          "body": [
+            "application/json: WorkflowActionRequest",
+            "application/x-www-form-urlencoded: WorkflowActionRequest",
+            "multipart/form-data: WorkflowActionRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: WorkflowAction"
+          }
+        }
+      },
+      "/api/workflow_triggers/": {
+        "GET": {
+          "query": {
+            "page": "integer",
+            "page_size": "integer"
+          },
+          "answers": {
+            "200": "application/json; version=9: PaginatedWorkflowTriggerList"
+          }
+        },
+        "POST": {
+          "body": [
+            "application/json: WorkflowTriggerRequest",
+            "application/x-www-form-urlencoded: WorkflowTriggerRequest",
+            "multipart/form-data: WorkflowTriggerRequest"
+          ],
+          "answers": {
+            "201": "application/json; version=9: WorkflowTrigger"
+          }
+        }
+      },
+      "/api/workflow_triggers/{id}/": {
+        "GET": {
+          "answers": {
+            "200": "application/json; version=9: WorkflowTrigger"
+          }
+        },
+        "PATCH": {
+          "body": [
+            "application/json: PatchedWorkflowTriggerRequest",
+            "application/x-www-form-urlencoded: PatchedWorkflowTriggerRequest",
+            "multipart/form-data: PatchedWorkflowTriggerRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: WorkflowTrigger"
+          }
+        },
+        "PUT": {
+          "body": [
+            "application/json: WorkflowTriggerRequest",
+            "application/x-www-form-urlencoded: WorkflowTriggerRequest",
+            "multipart/form-data: WorkflowTriggerRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: WorkflowTrigger"
+          }
+        }
+      },
+      "/api/workflows/": {
+        "GET": {
+          "query": {
+            "enabled": "boolean",
+            "id": "integer",
+            "id__in": "[integer]",
+            "page": "integer",
+            "page_size": "integer",
+            "trigger_type": "integer"
+          },
+          "answers": {
+            "200": "application/json; version=9: PaginatedWorkflowList"
+          }
+        },
+        "POST": {
+          "body": [
+            "application/json: WorkflowRequest",
+            "application/x-www-form-urlencoded: WorkflowRequest",
+            "multipart/form-data: WorkflowRequest"
+          ],
+          "answers": {
+            "201": "application/json; version=9: Workflow"
+          }
+        }
+      },
+      "/api/workflows/{id}/": {
+        "GET": {
+          "answers": {
+            "200": "application/json; version=9: Workflow"
+          }
+        },
+        "PATCH": {
+          "body": [
+            "application/json: PatchedWorkflowRequest",
+            "application/x-www-form-urlencoded: PatchedWorkflowRequest",
+            "multipart/form-data: PatchedWorkflowRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: Workflow"
+          }
+        },
+        "PUT": {
+          "body": [
+            "application/json: WorkflowRequest",
+            "application/x-www-form-urlencoded: WorkflowRequest",
+            "multipart/form-data: WorkflowRequest"
+          ],
+          "answers": {
+            "200": "application/json; version=9: Workflow"
+          }
+        }
+      }
+    },
+    "types": {
+      "PaginatedTaskSerializerV9List": {
+        "count": "integer (required)",
+        "next": "string uri or null",
+        "previous": "string uri or null",
+        "results": "[TaskSerializerV9] (required)"
+      },
+      "TaskSerializerV9": {
+        "acknowledged": "boolean (read-only) (required)",
+        "date_created": "string date-time (read-only) (required)",
+        "date_done": "string date-time or null (read-only) (required)",
+        "duplicate_documents": "[object] (read-only) (required)",
+        "id": "integer (read-only) (required)",
+        "owner": "integer or null (read-only) (required)",
+        "related_document": "integer or null (read-only) (required)",
+        "result": "string or null (read-only) (required)",
+        "status": "string (read-only) (required)",
+        "task_file_name": "string or null (read-only) (required)",
+        "task_id": "string (read-only) (required)",
+        "task_name": "string (read-only) (required)",
+        "type": "string (read-only) (required)"
+      }
+    }
+  }
+}

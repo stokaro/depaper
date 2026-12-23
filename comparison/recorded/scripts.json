@@ -1,0 +1,96 @@
+{
+  "scripts/variables": {
+    "checksum": "4ebd2b821a3616a2",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": {
+              "DOCUMENT_SOURCE_PATH": "<folder>/upload.txt",
+              "DOCUMENT_WORKING_PATH": "<folder>/upload.txt",
+              "TASK_ID": "<uuid>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": {
+              "DOCUMENT_ADDED": "<time for a script of this case>",
+              "DOCUMENT_ARCHIVE_PATH": "None",
+              "DOCUMENT_CORRESPONDENT": "Hollow Pine Energy",
+              "DOCUMENT_CREATED": "2021-02-03",
+              "DOCUMENT_DOWNLOAD_URL": "/api/documents/<number>/download/",
+              "DOCUMENT_FILE_NAME": "2021-02-03 Hollow Pine Energy Script.txt",
+              "DOCUMENT_ID": "'{document.script}'",
+              "DOCUMENT_MODIFIED": "<time for a script of this case>",
+              "DOCUMENT_ORIGINAL_FILENAME": "upload.txt",
+              "DOCUMENT_OWNER": "admin",
+              "DOCUMENT_SOURCE_PATH": "<media>/documents/originals/<number with seven digits>.txt",
+              "DOCUMENT_TAGS": "Inbox,Invoice,Travel",
+              "DOCUMENT_THUMBNAIL_PATH": "<media>/documents/thumbnails/<number with seven digits>.webp",
+              "DOCUMENT_THUMBNAIL_URL": "/api/documents/<number>/thumb/",
+              "DOCUMENT_TYPE": "None",
+              "TASK_ID": "<uuid>"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.script}"
+              ],
+              "result": "OK"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

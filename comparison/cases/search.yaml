@@ -1,0 +1,28 @@
+# The form of the answers of the search (#49, #137, #151). `search/` compares
+# what the search finds.
+
+- case: documents
+  as: [admin, viewer, stranger]
+  version: 10
+  only: [count, "results[].title"]
+  each:
+    - GET /api/documents/
+    - GET /api/documents/?query=electricity&ordering=title
+    - GET /api/documents/?text=electricity&ordering=title
+    - GET /api/documents/?title_search=electricity&ordering=title
+    - GET /api/documents/?query=payslip
+    - GET /api/documents/?query=nothingofthiskind
+- case: hits
+  version: 10
+  steps: [GET /api/documents/?query=greenhouse]
+- case: broken query
+  version: 10
+  each: ["GET /api/documents/?query=created:[", GET /api/documents/?query=]
+- case: complete a word
+  as: [admin, stranger]
+  version: 10
+  each: [GET /api/search/autocomplete/?term=elec, GET /api/search/autocomplete/?term=e, GET /api/search/autocomplete/?term=e&limit=3, GET /api/search/autocomplete/, GET /api/search/autocomplete/?term=e&limit=x]
+- case: everywhere
+  as: [admin, viewer]
+  version: 10
+  each: [GET /api/search/?query=invoice, GET /api/search/?query=invoice&db_only=true, GET /api/search/?query=flour, GET /api/search/?query=flour&db_only=true, GET /api/search/?query=in, GET /api/search/]

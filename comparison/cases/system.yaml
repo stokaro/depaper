@@ -1,0 +1,43 @@
+# Status, statistics, logs, configuration and new versions (#80, #81, #147,
+# #186).
+
+- case: statistics
+  as: [admin, viewer, stranger]
+  steps: [GET /api/statistics/]
+- case: status
+  version: 10
+  steps:
+    - {request: GET /api/status/, only: [pngx_version, install_type, database.type, database.status, database.error, database.migration_status.unapplied_migrations, tasks.redis_status, tasks.celery_status, tasks.index_status, tasks.index_error, tasks.classifier_status, tasks.sanity_check_status, tasks.llmindex_status]}
+- case: logs
+  as: [admin, viewer]
+  version: 10
+  each:
+    # The other names are there when the server has written these files.
+    - {request: GET /api/logs/, only: ["[0]"]}
+    - GET /api/logs/nonsense/
+    - GET /api/logs/../
+- case: configuration
+  as: [admin, viewer]
+  steps: [GET /api/config/]
+- case: change of the configuration
+  version: 10
+  steps:
+    - {request: GET /api/config/, name: {config.only: "[0].id"}, only: ["[].app_title"]}
+    - {request: "PATCH /api/config/{config.only}/", json: {app_title: Our papers, output_type: pdfa-2, barcodes_enabled: true}, only: [app_title, output_type, barcodes_enabled]}
+    - {request: "GET /api/config/{config.only}/", only: [app_title, output_type, barcodes_enabled]}
+    - {request: GET /api/ui_settings/, only: [settings.app_title]}
+    - {request: "PATCH /api/config/{config.only}/", json: {app_title: null, output_type: null, barcodes_enabled: null}, only: [app_title, output_type, barcodes_enabled]}
+    - {request: "PATCH /api/config/{config.only}/", json: {output_type: docx}}
+    - {request: "PATCH /api/config/{config.only}/", json: {image_dpi: many}}
+    - {request: "PATCH /api/config/{config.only}/", as: viewer, json: {app_title: No}}
+    - {request: "PUT /api/config/{config.only}/", json: {}}
+    - {request: "PUT /api/config/{config.only}/", json: {user_args: null, barcode_tag_mapping: null}, only: [app_title, output_type]}
+    - DELETE /api/config/{config.only}/
+    # The next request for the settings creates it again.
+    - {request: GET /api/ui_settings/, only: [settings.app_title]}
+# The good answers come from the internet and change with each release (#186).
+- case: release notes that are refused
+  version: 10
+  each:
+    - GET /api/release_notes/?since=x
+    - {request: GET /api/release_notes/, as: nobody}
