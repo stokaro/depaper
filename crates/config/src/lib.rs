@@ -14,14 +14,16 @@ mod sources;
 mod value;
 
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::io;
+use std::path::{Path, PathBuf};
 
 pub use depaper_database::Password;
 pub use depaper_search::Language;
 pub use jiff::tz::TimeZone;
 pub use schedule::{Cron, Schedule};
 pub use settings::{
-    Administrator, ContainerUser, Directories, Import, Listen, Ocr, Proxy, Settings, SignIn,
+    Administrator, Container, ContainerFolder, ContainerUser, Directories, Import, Listen, Ocr,
+    Proxy, Settings, SignIn,
 };
 pub use url::Url;
 pub use value::{
@@ -58,14 +60,65 @@ pub struct Problems(pub Vec<String>);
 /// Reads the settings from the environment, the secret files that it names,
 /// and the configuration file.
 pub fn load(environment: impl IntoIterator<Item = (OsString, OsString)>) -> Loaded {
-    let mut values = Values::read(environment, &FILES.map(PathBuf::from));
-    let settings = Settings::read(&mut values);
-    Loaded {
-        settings: match values.problems.is_empty() {
-            true => Ok(settings),
+    Environment::new(environment).load(Files::All)
+}
+
+/// The variables of the environment, for a program that starts as root and
+/// gives up root on the way.
+///
+/// Whoever starts the container writes the environment, and nobody else. The
+/// configuration file can be in a folder that the user of the server, or other
+/// people, can write to. So root must use nothing from it.
+pub struct Environment(Values);
+
+/// Which files `Environment::load` reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Files {
+    /// The configuration file, and the secret files that it and the
+    /// environment name.
+    All,
+    /// The same, after the program has given up root. A file that only root can
+    /// read is a mistake then.
+    AllWithoutRoot,
+    /// None, because the environment has a mistake and root cannot be given up.
+    None,
+}
+
+impl Environment {
+    pub fn new(environment: impl IntoIterator<Item = (OsString, OsString)>) -> Self {
+        Self(Values::new(environment))
+    }
+
+    /// What root does at the start of the container.
+    pub fn container(&self) -> Result<Container, Problems> {
+        let mut values = self.0.clone();
+        let container = Container::read(&mut values);
+        match values.problems.is_empty() {
+            true => Ok(container),
             false => Err(Problems(values.problems)),
-        },
-        warnings: values.warnings,
-        notes: values.notes,
+        }
+    }
+
+    /// Reads the secret files that the environment names. If `read` refuses
+    /// one, `load` tries it again.
+    pub fn read_secret_files(&mut self, read: impl Fn(&Path) -> io::Result<Vec<u8>>) {
+        self.0.read_secret_files(read);
+    }
+
+    pub fn load(self, files: Files) -> Loaded {
+        let Self(mut values) = self;
+        if files != Files::None {
+            values.read_files(&FILES.map(PathBuf::from), files == Files::AllWithoutRoot);
+        }
+        values.check_names();
+        let settings = Settings::read(&mut values);
+        Loaded {
+            settings: match values.problems.is_empty() {
+                true => Ok(settings),
+                false => Err(Problems(values.problems)),
+            },
+            warnings: values.warnings,
+            notes: values.notes,
+        }
     }
 }

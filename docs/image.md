@@ -30,15 +30,44 @@ Keep the secret key: sessions and API tokens for other programs depend on it. Th
 | User | `paperless` with the IDs 1000, or those in `USERMAP_UID` and `USERMAP_GID` |
 | Tools for own scripts | `bash`, `curl`, `gosu`, Tesseract with English, German, French, Italian and Spanish |
 
-`gpg` is not in the image. It is under the GPL, and no function of Depaper needs it yet.
+## What is missing
+
+- Scripts in `/custom-cont-init.d` do not run yet ([#70](https://github.com/stokaro/depaper/issues/70)). The log has a warning if the folder has files.
+- `PAPERLESS_OCR_LANGUAGES` installs no languages yet ([#70](https://github.com/stokaro/depaper/issues/70)). Until then, mount the file of a language, such as `pol.traineddata`, into `/usr/share/tesseract-ocr/5/tessdata`.
+- Many commands and settings have no effect yet, see [commands](#commands) and [settings](settings.md#messages-at-the-start). The log of the start names the settings that you use.
+- `gpg` is not in the image. It is under the GPL, and no function of Depaper needs it yet. The owner of the project can decide otherwise.
 
 ## User and folders
 
-The container starts as root. Before the server starts, it creates the folders that are missing, and changes the owner of each file in the data, media, consumption, export and scratch folders that belongs to somebody else. It only looks at files that have the right owner, so this is quick in a large archive. If the owner cannot change, for example on a network share, the log has a warning, and the start goes on.
+The container starts as root and does these steps:
 
-Then the program reads the settings and gives up root for good. So a secret file can belong to root and have the mode 0400.
+1. It waits up to 60 seconds for the server of the database, because Compose often starts both at the same time.
+2. It looks at the data that it finds, and changes nothing. The start ends here with a message if the old container still runs, if the database or the documents are missing, or if the takeover cannot work.
+3. It creates the folders that are missing, and changes the owner of each file in the data, media, consumption, export and scratch folders that belongs to somebody else. It only looks at files that have the right owner, so this is quick in a large archive. If the owner cannot change, for example on a network share, the log has a warning, and the start goes on.
+4. It gives up root for good and starts the server.
 
-The start waits up to 60 seconds for the server of the database, because Compose often starts both at the same time.
+A command in place of the server also runs if step 2 fails, because it can be the way out. Step 3 is left out then.
+
+Other people may be able to change some of the files that the start needs. So root uses only these:
+
+| What | Who can change it | What the start does |
+| --- | --- | --- |
+| Programs and scripts of the image, `/etc/passwd`, `/etc/group` | root | It runs and writes them as root. |
+| Environment of the container | whoever starts the container | It uses it as root. `USERMAP_UID` and `USERMAP_GID` work only here. |
+| Files in `PAPERLESS_..._FILE` of the environment | their owner | Root reads them, so they can have the mode 0400. It follows a link on the way only if nobody else can have made it. |
+| `paperless.conf` and the files that it names | possibly the server, or somebody with access to the folder | The user of the server reads them. If only root can read one of them, the start ends with a message. |
+| Old data | the old container | The owner of the files reads it in step 2, but never root. |
+| Data, media, consumption, export and scratch folders | the server, and everybody with access to a share | Root changes only owners in them, and never reads or runs a file. |
+| `/usr/src/paperless` and `/usr/src/paperless/src` | root | |
+| Command in place of the server, `docker exec` | whoever starts it | It runs as the user who calls it. The commands of Depaper give up root before they read `paperless.conf`. |
+
+Root corrects the owners only in the folders that the environment names, and in the usual ones. If only `paperless.conf` names a folder, it must belong to the user of the server already, and a warning says so if it does not.
+
+A link in the path of a folder could lead root to a file of somebody else. So root follows a link only if root owns it, and if it lies in a folder that belongs to root and that nobody else can write to. This holds for each part of the path. With another link, the owners stay as they are, and the log names the link. The server itself still follows it. If the link is right, write the folder that it leads to into the setting, or mount that folder instead. The start also refuses folders of the system, such as `/etc`.
+
+The user of the server cannot write to its working directory `/usr/src/paperless/src`. An own script that runs as this user and writes a file there needs another folder, for example `../export`.
+
+`USERMAP_UID=0` is possible, as in paperless-ngx v3.6.3, and the server runs as root then. This is right for a container runtime without root, where root of the container is an ordinary user of the host. In all other cases, whoever finds a mistake in the reading of documents controls the whole container. The log has a warning.
 
 A container with `user:` in the compose file, or with `--user`, starts without root. The folders must belong to this user already. `USERMAP_UID` and `USERMAP_GID` have no effect there. `--cap-drop ALL` and `no-new-privileges` work with it.
 
@@ -50,6 +79,8 @@ services:
     read_only: true
     tmpfs: /tmp
 ```
+
+If the data or the media folder is not mounted, Docker makes a volume without a name for it. A new container does not get this volume, so the log has a warning.
 
 ## Ports and health
 

@@ -45,6 +45,22 @@ impl Places {
     }
 }
 
+/// Fails if `prepare` would stop before its first change. This makes no change
+/// at all, so it can run while nobody knows yet whether the folders are right.
+pub async fn check(places: &Places) -> Result<(), Error> {
+    let places = &places.settled().await?;
+    loop {
+        // Another start of Depaper can take the old data over at this moment.
+        let lock = SetupLock::acquire_existing(&places.database).await?;
+        match find_archives(places).await {
+            // It has begun after the look for its lock.
+            Err(Error::InUse { .. }) if lock.is_none() && SetupLock::exists(&places.database) => {}
+            Ok(Archives::Old(old)) => return old.check(places).await.map(drop),
+            result => return result.map(drop),
+        }
+    }
+}
+
 /// Brings the database to the state that the server needs. On an old
 /// installation, this takes the data over. The server may accept requests and
 /// start jobs only after it.
@@ -58,9 +74,18 @@ pub async fn prepare(places: &Places, ptah: &Ptah, version: &str) -> Result<Data
     }
     let places = &places.settled().await?;
     let mut lock = SetupLock::acquire(&places.database).await?;
-    let old = match old_database_to_take(places).await? {
-        Some(old) => Some(old.check(places).await?),
-        None => None,
+    let old = match find_archives(places).await? {
+        Archives::Old(old) => Some(old.check(places).await?),
+        Archives::Both => {
+            tracing::warn!(
+                "{} has the database of a paperless-ngx installation. Depaper goes on with its \
+                 own data and does not use it. To stop this message, run \"{IGNORE}\". To remove \
+                 the documents of Depaper and take the old data over, run \"{TAKE_OVER}\"",
+                place(places)
+            );
+            None
+        }
+        Archives::Own => None,
     };
     // Nothing has changed before this line.
     let database = migrate(&places.database, ptah).await?;
@@ -88,12 +113,21 @@ pub async fn prepare(places: &Places, ptah: &Ptah, version: &str) -> Result<Data
     Ok(database)
 }
 
+enum Archives {
+    /// The old data has to be taken over.
+    Old(OldDatabase),
+    /// Depaper has its own data, or there is none.
+    Own,
+    /// Depaper has its own data, and nobody has decided about the old data.
+    Both,
+}
+
 /// Looks at the marks of an earlier start and at the old database. The table in
 /// docs/decisions/takeover.md has all cases.
-async fn old_database_to_take(places: &Places) -> Result<Option<OldDatabase>, Error> {
+async fn find_archives(places: &Places) -> Result<Archives, Error> {
     let state = State::read(&places.database).await?;
     match state.mark {
-        Some(Takeover::Finished | Takeover::Declined) => Ok(None),
+        Some(Takeover::Finished | Takeover::Declined) => Ok(Archives::Own),
         None => {
             wait_until_unused(places).await?;
             let old = OldDatabase::find(places).await?;
@@ -103,12 +137,12 @@ async fn old_database_to_take(places: &Places) -> Result<Option<OldDatabase>, Er
                     media: places.media_directory.clone(),
                 });
             }
-            Ok(old)
+            Ok(old.map_or(Archives::Own, Archives::Old))
         }
         Some(Takeover::Started) => {
             wait_until_unused(places).await?;
             match OldDatabase::find(places).await? {
-                Some(old) => Ok(Some(old)),
+                Some(old) => Ok(Archives::Old(old)),
                 None => Err(Error::OldDatabaseGone {
                     place: place(places),
                 }),
@@ -124,18 +158,14 @@ async fn old_database_to_take(places: &Places) -> Result<Option<OldDatabase>, Er
                         media: places.media_directory.clone(),
                     });
                 }
-                return Ok(None);
+                return Ok(Archives::Own);
             }
-            let place = place(places);
             if state.documents == 0 {
-                return Err(Error::TwoArchives { place });
+                return Err(Error::TwoArchives {
+                    place: place(places),
+                });
             }
-            tracing::warn!(
-                "{place} has the database of a paperless-ngx installation. Depaper goes on with \
-                 its own data and does not use it. To stop this message, run \"{IGNORE}\". To \
-                 remove the documents of Depaper and take the old data over, run \"{TAKE_OVER}\""
-            );
-            Ok(None)
+            Ok(Archives::Both)
         }
     }
 }

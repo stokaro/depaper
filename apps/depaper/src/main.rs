@@ -9,6 +9,7 @@ mod processing;
 mod search;
 mod sessions;
 
+use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::io::{self, IsTerminal};
 use std::net::{Ipv4Addr, Ipv6Addr};
@@ -19,7 +20,8 @@ use administrator::NewSuperuser;
 use anyhow::{Context, bail};
 use clap::error::ErrorKind;
 use clap::{CommandFactory, Parser, Subcommand};
-use depaper_config::{Listen, Loaded, Settings};
+use container::Step;
+use depaper_config::{Environment, Files, Listen, Loaded, Problems, Settings};
 use depaper_core::Archive;
 use depaper_database::{Database, Ptah};
 use depaper_http::WebFiles;
@@ -70,6 +72,10 @@ enum Command {
     /// Print the user and the group that run Depaper in the container
     #[command(hide = true)]
     ContainerUser,
+    /// Fail if the server would refuse the data that it finds. This changes
+    /// nothing
+    #[command(hide = true)]
+    CheckStart,
     /// Create the folders, and give the files in them to the user of the
     /// container
     #[command(hide = true)]
@@ -84,7 +90,7 @@ impl Command {
     fn is_part_of_the_image(&self) -> bool {
         matches!(
             self,
-            Self::Health | Self::ContainerUser | Self::PrepareFolders
+            Self::Health | Self::ContainerUser | Self::CheckStart | Self::PrepareFolders
         )
     }
 }
@@ -118,50 +124,89 @@ fn main() -> ExitCode {
     if let Command::Other(words) = &arguments.command {
         return unknown(words);
     }
+    let step = match arguments.command {
+        Command::CheckStart => Step::Check,
+        Command::PrepareFolders => Step::Folders,
+        _ => Step::Work,
+    };
+    if step != Step::Work {
+        start_log(false);
+    }
+    let environment = Environment::new(std::env::vars_os());
+    let container = environment.container();
+    if let (Command::ContainerUser, Ok(container)) = (&arguments.command, &container) {
+        println!("{}", container::Owner::from(container.user));
+        return ExitCode::SUCCESS;
+    }
+    let loaded = match &container {
+        Ok(container) => container::load(environment, container, step),
+        // Nobody knows the user who may read the configuration file.
+        Err(_) => Ok((environment.load(Files::None), false)),
+    };
+    let (loaded, was_root) = match loaded {
+        Ok(loaded) => loaded,
+        Err(error) => {
+            if step == Step::Work {
+                start_log(false);
+            }
+            tracing::error!("{error:#}");
+            return ExitCode::FAILURE;
+        }
+    };
     let Loaded {
         settings,
         warnings,
         notes,
-    } = depaper_config::load(std::env::vars_os());
-    start_log(settings.as_ref().is_ok_and(|settings| settings.debug));
+    } = loaded;
+    if step == Step::Work {
+        start_log(settings.as_ref().is_ok_and(|settings| settings.debug));
+    }
     if !arguments.command.is_part_of_the_image() {
         for note in notes {
             tracing::info!("{note}");
         }
-        for warning in warnings {
-            tracing::warn!("{warning}");
-        }
+        warn(&warnings);
     }
-    let settings = match settings {
-        Ok(settings) => settings,
-        Err(problems) => {
-            for problem in problems.0 {
+    // Both lists can have the same problem.
+    let (settings, container) = match (settings, container) {
+        (Ok(settings), Ok(container)) => (settings, container),
+        (settings, container) => {
+            if step == Step::Check {
+                warn(&warnings);
+            }
+            let problems = [settings.err(), container.err()].into_iter().flatten();
+            let problems: BTreeSet<_> = problems.flat_map(|Problems(texts)| texts).collect();
+            for problem in problems {
                 tracing::error!("{problem}");
             }
             return ExitCode::FAILURE;
         }
     };
     let result = match arguments.command {
-        // These two help the script that starts the container.
-        Command::ContainerUser => {
-            println!("{}", container::Owner::from(settings.container_user));
-            Ok(())
-        }
         Command::PrepareFolders => {
-            container::prepare_folders(&settings);
+            container::prepare_folders(&settings, &container, was_root);
             Ok(())
         }
-        command => container::leave_root(&settings).and_then(|()| match command {
-            Command::Health => health::check(settings.listen),
-            command => block_on(run(&command, &settings)),
-        }),
+        Command::Health => health::check(settings.listen),
+        command => block_on(run(&command, &settings)),
     };
+    if step == Step::Check && result.is_err() {
+        // The server will not start, so it cannot say this. A spelling mistake
+        // can be the reason.
+        warn(&warnings);
+    }
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             tracing::error!("{error:#}");
             ExitCode::FAILURE
         }
+    }
+}
+
+fn warn(warnings: &[String]) {
+    for warning in warnings {
+        tracing::warn!("{warning}");
     }
 }
 
@@ -198,6 +243,11 @@ fn block_on<T>(future: impl Future<Output = anyhow::Result<T>>) -> anyhow::Resul
 async fn run(command: &Command, settings: &Settings) -> anyhow::Result<()> {
     let ready = match command {
         Command::OldDatabase(decision) => return decide(decision, &places(settings)).await,
+        Command::CheckStart => {
+            container::wait_for_database(&settings.database).await;
+            let check = depaper_takeover::check(&places(settings)).await;
+            return check.map_err(container::explain);
+        }
         Command::Serve => {
             settings.secret_key()?;
             Some((imports::check(settings)?, web_files(settings)?))
@@ -291,9 +341,6 @@ fn is_without_ipv6(error: &io::Error) -> bool {
 
 async fn prepare(settings: &Settings) -> anyhow::Result<Database> {
     tracing::info!("the archive is in {}", settings.database);
-    if settings.is_container {
-        container::wait_for_database(&settings.database).await;
-    }
     let ptah = Ptah::find(settings.ptah.clone()).await?;
     Ok(depaper_takeover::prepare(&places(settings), &ptah, VERSION).await?)
 }

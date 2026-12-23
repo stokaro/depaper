@@ -23,7 +23,9 @@ mod snapshot;
 
 pub use calendar::DatePart;
 pub use changes::Changes;
-pub use connection::{Connection, Database, Record, System, Transaction, settle_encryption};
+pub use connection::{
+    Connection, Database, Record, System, Transaction, is_starting, settle_encryption,
+};
 pub use error::Error;
 pub use escaping::{counted, escaped};
 pub use folding::{folded, folded_value, sort_key};

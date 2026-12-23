@@ -1,4 +1,4 @@
-//! What the image calls. image/test.sh has the tests that need root and a
+//! What the image calls. image/test/run.sh has the tests that need root and a
 //! container.
 
 #[allow(dead_code)]
@@ -64,12 +64,77 @@ fn the_user_of_the_container_has_the_ids_of_the_settings() {
     assert!(log.contains("USERMAP_GID is \"users\""), "{log}");
 }
 
+/// Probably a volume is missing, or somebody starts Depaper beside the old
+/// container.
+#[test]
+fn the_check_before_the_start_changes_nothing() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let mut check = Command::new(env!("CARGO_BIN_EXE_depaper"));
+    check
+        .arg("check-start")
+        .env_clear()
+        .env("DEPAPER_CONTAINER", "yes")
+        .env("PAPERLESS_DATA_DIR", root.join("data"))
+        .env("PAPERLESS_MEDIA_ROOT", root.join("media"))
+        .env("PAPERLESS_DATADIR", "x");
+    let entries = || {
+        let entries = fs::read_dir(root).unwrap();
+        let mut names: Vec<_> = entries.map(|entry| entry.unwrap().file_name()).collect();
+        names.sort();
+        names
+    };
+    // The server repeats the warnings when it starts.
+    assert_eq!(run(&mut check), (Some(0), String::new(), String::new()));
+    assert!(entries().is_empty());
+
+    let originals = root.join("media/documents/originals");
+    fs::create_dir_all(&originals).unwrap();
+    fs::write(originals.join("0000001.pdf"), "a").unwrap();
+    let (code, _, log) = run(&mut check);
+    assert_eq!(code, Some(1));
+    assert!(log.contains("Depaper has changed nothing"), "{log}");
+    assert!(log.contains("PAPERLESS_DATADIR"), "{log}");
+    assert_eq!(entries(), ["media"]);
+
+    let (code, _, log) = run(check.env("PAPERLESS_PORT", "web"));
+    assert_eq!(code, Some(1));
+    assert!(log.contains("PAPERLESS_PORT is \"web\""), "{log}");
+    assert_eq!(entries(), ["media"]);
+}
+
+/// The old installation ran with other numbers.
+#[test]
+fn a_database_that_nobody_can_read_has_a_way_out() {
+    use std::os::unix::fs::PermissionsExt;
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("db.sqlite3");
+    fs::write(&file, "a").unwrap();
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o000)).unwrap();
+    if fs::read(&file).is_ok() {
+        // Root can read it all the same.
+        return;
+    }
+    let mut check = Command::new(env!("CARGO_BIN_EXE_depaper"));
+    check
+        .arg("check-start")
+        .env_clear()
+        .env("PAPERLESS_DATA_DIR", directory.path())
+        .env("PAPERLESS_MEDIA_ROOT", directory.path());
+    let (code, _, log) = run(&mut check);
+    assert_eq!(code, Some(1));
+    for part in ["db.sqlite3", "set USERMAP_UID and USERMAP_GID"] {
+        assert!(log.contains(part), "{log}");
+    }
+}
+
 #[test]
 fn missing_folders_are_created() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
     let mut prepare = Command::new(env!("CARGO_BIN_EXE_depaper"));
     prepare.arg("prepare-folders").env_clear();
+    prepare.env("DEPAPER_CONTAINER", "yes");
     let folders = [
         ("PAPERLESS_DATA_DIR", "deep/data"),
         ("PAPERLESS_MEDIA_ROOT", "media"),

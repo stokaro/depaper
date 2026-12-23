@@ -69,6 +69,19 @@ macro_rules! whole_number {
 
 whole_number!(i64 u32 u64);
 
+/// The number of a user or a group.
+pub(crate) struct Id(pub u32);
+
+impl Value for Id {
+    fn parse(text: &str) -> Result<Self, Refusal> {
+        match u32::parse(text)? {
+            // Linux takes this number as "no change", so root would stay root.
+            u32::MAX => Refusal::expected(format!("less than {}", u32::MAX)),
+            id => Ok(Self(id)),
+        }
+    }
+}
+
 impl Value for f64 {
     fn parse(text: &str) -> Result<Self, Refusal> {
         match AnyNumber::parse(text)? {
@@ -161,15 +174,33 @@ impl Value for Vec<String> {
     }
 }
 
-/// An absolute path. Links are followed as far as the path exists.
-impl Value for PathBuf {
+/// An absolute path. It still has the links that somebody wrote.
+pub(crate) struct AbsolutePath(pub PathBuf);
+
+impl AbsolutePath {
+    /// Follows the links as far as the path exists.
+    pub fn resolve(&self) -> PathBuf {
+        resolve(&self.0)
+    }
+}
+
+impl Value for AbsolutePath {
     const EMPTY_IS_UNSET: bool = true;
 
     fn parse(text: &str) -> Result<Self, Refusal> {
         match std::path::absolute(text) {
-            Ok(path) => Ok(resolve(&path)),
+            Ok(path) => Ok(Self(path)),
             Err(_) => Refusal::hidden("must be a path"),
         }
+    }
+}
+
+/// An absolute path without links.
+impl Value for PathBuf {
+    const EMPTY_IS_UNSET: bool = true;
+
+    fn parse(text: &str) -> Result<Self, Refusal> {
+        AbsolutePath::parse(text).map(|path| path.resolve())
     }
 }
 

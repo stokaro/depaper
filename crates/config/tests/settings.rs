@@ -4,6 +4,7 @@
 #[path = "../../database/tests/common/password.rs"]
 mod password;
 
+use std::cell::RefCell;
 use std::ffi::OsString;
 use std::num::NonZeroU32;
 use std::os::unix::ffi::OsStringExt;
@@ -11,8 +12,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use depaper_config::{
-    ArchiveFileGeneration, Cleaning, ColorConversion, HttpsHeader, Language, Loaded, OcrMode,
-    OutputType, Password, Rate, Settings, load,
+    ArchiveFileGeneration, Cleaning, ColorConversion, Environment, Files as SettingsFiles,
+    HttpsHeader, Language, Loaded, OcrMode, OutputType, Password, Rate, Settings, load,
 };
 use depaper_database::{DatabaseSettings, ServerSettings};
 use password::random_password;
@@ -254,6 +255,147 @@ fn the_configuration_file_fills_in_what_is_not_set() {
         loaded.warnings[1].ends_with("PAPERLESS_OCR_LANGUGE"),
         "{:?}",
         loaded.warnings
+    );
+}
+
+fn environment(variables: &[(&str, &str)]) -> Environment {
+    let variables = variables.iter();
+    Environment::new(variables.map(|(name, value)| (name.into(), value.into())))
+}
+
+#[test]
+fn root_uses_nothing_from_the_configuration_file() {
+    let files = Files::new();
+    let [conf, data] = ["conf", "data"].map(|name| files.write(name, ""));
+    let title = files.write("title", "from the environment");
+    let logo = files.write("logo", "from the configuration file");
+    let text = format!(
+        "USERMAP_UID=0\nUSERMAP_GID=0\nDEPAPER_CONTAINER=no\nPAPERLESS_MEDIA_ROOT=/etc\n\
+         PAPERLESS_APP_LOGO_FILE={logo}\n"
+    );
+    std::fs::write(&conf, text).unwrap();
+    let mut environment = environment(&[
+        ("PAPERLESS_CONFIGURATION_PATH", &conf),
+        ("PAPERLESS_APP_TITLE_FILE", &title),
+        ("PAPERLESS_DATA_DIR", &data),
+        ("DEPAPER_CONTAINER", "yes"),
+        ("USERMAP_GID", "100"),
+    ]);
+
+    let container = environment.container().unwrap();
+    assert!(container.is_container);
+    assert_eq!((container.user.uid, container.user.gid), (None, Some(100)));
+    let paths: Vec<_> = container
+        .folders
+        .iter()
+        .map(|folder| &folder.path)
+        .collect();
+    assert_eq!(paths[0], Path::new(&data));
+    assert_eq!(paths[1], Path::new("/usr/src/paperless/media"));
+    let read = RefCell::new(Vec::new());
+    environment.read_secret_files(|path| {
+        read.borrow_mut().push(path.to_owned());
+        std::fs::read(path)
+    });
+    assert_eq!(read.into_inner(), [Path::new(&title)]);
+
+    let loaded = environment.load(SettingsFiles::AllWithoutRoot);
+    let settings = loaded.settings.unwrap();
+    assert_eq!(settings.app_title.as_deref(), Some("from the environment"));
+    assert_eq!(
+        settings.app_logo.as_deref(),
+        Some("from the configuration file")
+    );
+    assert_eq!(settings.directories.media, Path::new("/etc"));
+    let names = ["DEPAPER_CONTAINER", "USERMAP_GID", "USERMAP_UID"];
+    for (warning, name) in loaded.warnings.iter().zip(names) {
+        assert!(warning.starts_with(name), "{warning}");
+    }
+    assert_eq!(loaded.warnings.len(), names.len());
+}
+
+#[test]
+fn what_root_refuses_is_read_without_root() {
+    let files = Files::new();
+    let title = files.write("title", "a");
+    let mut environment = environment(&[
+        ("PAPERLESS_APP_TITLE_FILE", &title),
+        ("PAPERLESS_APP_LOGO_FILE", "/nonexistent"),
+    ]);
+    environment.read_secret_files(|_| Err(std::io::Error::other("a link of somebody")));
+    let loaded = environment.load(SettingsFiles::AllWithoutRoot);
+    assert_eq!(loaded.settings.unwrap().app_title.as_deref(), Some("a"));
+    let [warning] = &loaded.warnings[..] else {
+        panic!("{:?}", loaded.warnings)
+    };
+    assert!(
+        warning.starts_with("PAPERLESS_APP_LOGO_FILE has no effect"),
+        "{warning}"
+    );
+    assert!(warning.ends_with("a link of somebody"), "{warning}");
+}
+
+#[test]
+fn a_mistake_in_the_ids_opens_no_file() {
+    let files = Files::new();
+    let conf = files.write("conf", "PAPERLESS_APP_TITLE=a\n");
+    let environment = environment(&[
+        ("PAPERLESS_CONFIGURATION_PATH", &conf),
+        ("USERMAP_UID", "somebody"),
+        ("PAPERLESS_PORT", "web"),
+    ]);
+    let problem = environment.container().unwrap_err().to_string();
+    assert!(
+        problem.starts_with("USERMAP_UID is \"somebody\""),
+        "{problem}"
+    );
+    let loaded = environment.load(SettingsFiles::None);
+    assert!(
+        loaded
+            .settings
+            .unwrap_err()
+            .to_string()
+            .starts_with("PAPERLESS_PORT")
+    );
+    assert_eq!(loaded.notes, [""; 0]);
+}
+
+/// Tests can run as root, who can read everything.
+#[test]
+fn a_file_for_root_alone_in_the_configuration_file_stops_the_start() {
+    use std::os::unix::fs::PermissionsExt;
+    let files = Files::new();
+    let secret = files.write("secret", "content");
+    let conf = files.write("conf", format!("PAPERLESS_APP_TITLE_FILE={secret}\n"));
+    let close = |path| std::fs::set_permissions(path, PermissionsExt::from_mode(0o0)).unwrap();
+    close(&secret);
+    if std::fs::read(&secret).is_ok() {
+        return;
+    }
+    let problem = |files| {
+        let environment = environment(&[("PAPERLESS_CONFIGURATION_PATH", &conf)]);
+        environment
+            .load(files)
+            .settings
+            .map(drop)
+            .map_err(|problems| problems.to_string())
+    };
+    // Without a container, it is the same as a file that does not exist.
+    assert_eq!(problem(SettingsFiles::All), Ok(()));
+    let text = problem(SettingsFiles::AllWithoutRoot).unwrap_err();
+    for part in [
+        &secret,
+        "PAPERLESS_APP_TITLE_FILE",
+        "USERMAP_UID",
+        "environment",
+    ] {
+        assert!(text.contains(part), "{text}");
+    }
+    close(&conf);
+    let text = problem(SettingsFiles::AllWithoutRoot).unwrap_err();
+    assert!(
+        text.contains(&conf) && text.contains("USERMAP_UID"),
+        "{text}"
     );
 }
 
@@ -522,6 +664,18 @@ fn paths_are_absolute_and_follow_links() {
     assert_eq!(settings.directories.media, root.join("real/new/data"));
     let current: PathBuf = std::env::current_dir().unwrap().canonicalize().unwrap();
     assert_eq!(settings.directories.consumption, current.join("consume"));
+
+    // Root decides itself which links it follows, so it gets the path as it is.
+    let of = |setting| {
+        let mut folders = settings.container_folders.iter();
+        let folder = folders.find(|folder| folder.setting == Some(setting));
+        folder.unwrap().path.clone()
+    };
+    assert_eq!(of("PAPERLESS_MEDIA_ROOT"), link);
+    assert_eq!(
+        of("PAPERLESS_DATA_DIR"),
+        PathBuf::from("/usr/src/paperless/data")
+    );
 }
 
 #[test]
@@ -560,9 +714,19 @@ fn the_variables_of_a_kubernetes_service_have_no_effect() {
 
 #[test]
 fn the_ids_of_the_user_of_the_container_are_numbers() {
-    let user = settings(&[("USERMAP_UID", "1234"), ("USERMAP_GID", "")]).container_user;
+    let container = |variables| environment(variables).container();
+    let user = container(&[("USERMAP_UID", "1234"), ("USERMAP_GID", "")]);
+    let user = user.unwrap().user;
     assert_eq!((user.uid, user.gid), (Some(1234), None));
-    let error = problem(&[("USERMAP_GID", "users")]);
+    // Linux takes the highest number as "no change".
+    let error = container(&[("USERMAP_UID", "4294967295")]).unwrap_err();
+    assert!(
+        error.to_string().contains("less than 4294967295"),
+        "{error}"
+    );
+    let error = container(&[("USERMAP_GID", "users")])
+        .unwrap_err()
+        .to_string();
     assert!(error.starts_with("USERMAP_GID is \"users\""), "{error}");
 }
 

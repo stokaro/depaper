@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 
@@ -13,7 +13,16 @@ use crate::value::{Refusal, Value};
 /// The values of one source, by name.
 type Source = BTreeMap<String, Text>;
 
-#[derive(Debug)]
+/// Root uses these at the start of the container. Others can write to the
+/// configuration file, and must not get the rights of root with it.
+const ONLY_ENVIRONMENT: [&str; 3] = ["DEPAPER_CONTAINER", "USERMAP_UID", "USERMAP_GID"];
+
+/// The end of a message about a file that the user of the server cannot read.
+const FOR_ROOT_ALONE: &str = "; the user of the server reads the configuration file and the files \
+     that it names, and root does not, because others may be able to change them: give this file \
+     to the user in USERMAP_UID, or name it in the environment of the container";
+
+#[derive(Clone, Debug)]
 struct Text {
     value: OsString,
     /// The content of a secret file never appears in a message, even when the
@@ -22,21 +31,19 @@ struct Text {
 }
 
 /// The values from all sources, and what a user has to know about them.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Values {
     values: Source,
+    /// Why root did not read a secret file, by the variable that names it.
+    refused: BTreeMap<String, String>,
     pub problems: Vec<String>,
     pub warnings: Vec<String>,
     pub notes: Vec<String>,
 }
 
 impl Values {
-    /// Reads the environment and the first configuration file that exists.
-    /// `files` are the usual places of that file.
-    pub fn read(
-        environment: impl IntoIterator<Item = (OsString, OsString)>,
-        files: &[PathBuf],
-    ) -> Self {
+    /// The variables of the environment. This opens no file.
+    pub fn new(environment: impl IntoIterator<Item = (OsString, OsString)>) -> Self {
         let mut values = Self::default();
         for (name, value) in environment {
             // No setting has a name that is not valid UTF-8.
@@ -50,16 +57,50 @@ impl Values {
                 );
             }
         }
-        read_secret_files(&mut values.values, &mut values.warnings);
-        if let Some(path) = values.configuration_file(files) {
-            values.read_file(&path);
-        }
-        values.check_names();
         values
     }
 
+    /// Reads the secret files that the environment names. What `read` refuses
+    /// stays for `read_files`.
+    pub fn read_secret_files(&mut self, read: impl Fn(&Path) -> io::Result<Vec<u8>>) {
+        for file in secret_files(&self.values) {
+            match read(Path::new(&self.values[&file.variable].value)) {
+                Ok(content) => file.fill(&mut self.values, content, &mut self.warnings),
+                Err(error) => {
+                    self.refused.insert(file.variable, error.to_string());
+                }
+            }
+        }
+    }
+
+    /// Reads the first configuration file that exists, and all secret files.
+    /// `files` are the usual places of the configuration file. `was_root` says
+    /// that the program has given up root.
+    pub fn read_files(&mut self, files: &[PathBuf], was_root: bool) {
+        for file in secret_files(&self.values) {
+            match std::fs::read(&self.values[&file.variable].value) {
+                Ok(content) => file.fill(&mut self.values, content, &mut self.warnings),
+                Err(error) => {
+                    let SecretFile { variable, .. } = file;
+                    self.values.remove(&variable);
+                    let refusal = self.refused.remove(&variable);
+                    let reason = refusal.unwrap_or_else(|| error.to_string());
+                    // The path is not in the warning: it is the password itself
+                    // when the user has mistaken one variable for the other.
+                    self.warnings.push(format!(
+                        "{variable} has no effect, because the file cannot be read: {reason}"
+                    ));
+                }
+            }
+        }
+        if let Some(path) = self.configuration_file(files) {
+            self.read_file(&path, was_root);
+        }
+    }
+
     fn configuration_file(&mut self, files: &[PathBuf]) -> Option<PathBuf> {
-        let exists = |path: &Path| path.try_exists().unwrap_or(false);
+        // An error means that something is there, and `read_file` reports it.
+        let exists = |path: &Path| path.try_exists().unwrap_or(true);
         let name = "PAPERLESS_CONFIGURATION_PATH";
         if let Some(path) = self.values.get(name).filter(|path| !path.value.is_empty()) {
             let path = PathBuf::from(&path.value);
@@ -73,7 +114,7 @@ impl Values {
         files.iter().find(|path| exists(path)).cloned()
     }
 
-    fn read_file(&mut self, path: &Path) {
+    fn read_file(&mut self, path: &Path, was_root: bool) {
         let shown = path.display();
         let bytes = match std::fs::read(path) {
             Ok(bytes) => bytes,
@@ -86,7 +127,10 @@ impl Values {
                 return;
             }
             Err(error) => {
-                let problem = format!("the configuration file {shown} cannot be read: {error}");
+                let mut problem = format!("the configuration file {shown} cannot be read: {error}");
+                if was_root {
+                    problem.push_str(FOR_ROOT_ALONE);
+                }
                 self.problems.push(problem);
                 return;
             }
@@ -110,15 +154,39 @@ impl Values {
                 },
             );
         }
-        read_secret_files(&mut source, &mut self.warnings);
+        for file in secret_files(&source) {
+            let SecretFile { variable, .. } = &file;
+            let path = source[variable].value.clone();
+            match std::fs::read(&path) {
+                Ok(content) => file.fill(&mut source, content, &mut self.warnings),
+                // Something is there, so the path is no password.
+                Err(error) if was_root && error.kind() == ErrorKind::PermissionDenied => {
+                    self.problems.push(format!(
+                        "the configuration file {shown} names the file {path:?} in {variable}, \
+                         and it cannot be read: {error}{FOR_ROOT_ALONE}"
+                    ));
+                }
+                Err(error) => self.warnings.push(format!(
+                    "{variable} has no effect, because the file cannot be read: {error}"
+                )),
+            }
+            source.remove(&file.variable);
+        }
         for (name, text) in source {
+            if ONLY_ENVIRONMENT.contains(&name.as_str()) {
+                self.warnings.push(format!(
+                    "{name} has no effect in the configuration file {shown}, set it in the \
+                     environment of the container"
+                ));
+                continue;
+            }
             self.values.entry(name).or_insert(text);
         }
     }
 
     /// Checks the values that have no field in `Settings`, and tells the user
     /// about names without an effect.
-    fn check_names(&mut self) {
+    pub fn check_names(&mut self) {
         let (mut unknown, mut planned, mut not_needed) = (vec![], vec![], vec![]);
         for (name, text) in &self.values {
             let Some(setting) = names::find(name) else {
@@ -252,44 +320,46 @@ fn problem(name: &str, text: &Text, refusal: Refusal) -> String {
     }
 }
 
-/// Puts the content of the file that `PAPERLESS_<NAME>_FILE` names into
-/// `PAPERLESS_<NAME>`. Settings that end in `_FILE` themselves stay as they
-/// are, because they are in the list of names.
-fn read_secret_files(source: &mut Source, warnings: &mut Vec<String>) {
-    let variables: Vec<_> = source.keys().cloned().collect();
-    for variable in variables {
-        let name = match variable.strip_suffix("_FILE") {
-            Some(name) if name.starts_with("PAPERLESS_") => name,
-            _ => continue,
+/// A variable `PAPERLESS_<NAME>_FILE`. The content of the file goes into
+/// `PAPERLESS_<NAME>`.
+struct SecretFile {
+    variable: String,
+    name: &'static str,
+}
+
+/// Settings that end in `_FILE` themselves name no secret file. They are in the
+/// list of names.
+fn secret_files(source: &Source) -> Vec<SecretFile> {
+    let files = source.keys().filter_map(|variable| {
+        let name = variable.strip_suffix("_FILE")?;
+        let is_setting = names::find(variable).is_some() || !name.starts_with("PAPERLESS_");
+        let name = names::find(name).filter(|_| !is_setting)?.name;
+        Some(SecretFile {
+            variable: variable.clone(),
+            name,
+        })
+    });
+    files.collect()
+}
+
+impl SecretFile {
+    fn fill(&self, source: &mut Source, content: Vec<u8>, warnings: &mut Vec<String>) {
+        let Self { variable, name } = self;
+        source.remove(variable);
+        let value = without_last_newline(content);
+        if source
+            .get(*name)
+            .is_some_and(|direct| direct.value != value)
+        {
+            warnings.push(format!(
+                "{name} and {variable} are both set, the content of the file counts"
+            ));
+        }
+        let text = Text {
+            value,
+            secret: true,
         };
-        if names::find(&variable).is_some() || names::find(name).is_none() {
-            continue;
-        }
-        let path = source
-            .remove(&variable)
-            .expect("the name is from the source");
-        // The path is not in the warning: it is the password itself when the
-        // user has mistaken one variable for the other.
-        match std::fs::read(path.value) {
-            Ok(content) => {
-                let value = without_last_newline(content);
-                if source.get(name).is_some_and(|direct| direct.value != value) {
-                    warnings.push(format!(
-                        "{name} and {variable} are both set, the content of the file counts"
-                    ));
-                }
-                source.insert(
-                    name.into(),
-                    Text {
-                        value,
-                        secret: true,
-                    },
-                );
-            }
-            Err(error) => warnings.push(format!(
-                "{variable} has no effect, because the file cannot be read: {error}"
-            )),
-        }
+        source.insert((*name).into(), text);
     }
 }
 
@@ -315,7 +385,8 @@ mod tests {
         let files = ["a", "b", "c"].map(|name| directory.path().join(name));
         std::fs::write(&files[1], "PAPERLESS_APP_TITLE=b").unwrap();
         std::fs::write(&files[2], "PAPERLESS_APP_TITLE=c\nPAPERLESS_APP_LOGO=c").unwrap();
-        let mut values = Values::read([], &files);
+        let mut values = Values::new([]);
+        values.read_files(&files, false);
         assert_eq!(values.get("PAPERLESS_APP_TITLE"), Some("b".to_owned()));
         assert!(!values.is_set("PAPERLESS_APP_LOGO"));
     }

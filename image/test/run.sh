@@ -20,6 +20,7 @@ run=depaper-image-test-$$
 home=/usr/src/paperless
 password=$(openssl rand -hex 20)
 secret=$(openssl rand -hex 32)
+folder=$(mktemp -d)
 
 compose() {
     DEPAPER_IMAGE=$image SECRET=$secret PASSWORD=$password \
@@ -27,6 +28,7 @@ compose() {
 }
 
 cleanup() {
+    rm -r "$folder"
     compose down --volumes 2>&1
     docker ps --all --quiet --filter "label=run=$run" | while read -r id; do
         docker rm --force --volumes "$id"
@@ -158,14 +160,20 @@ test_maps_the_user() {
     volume media
     volume export
     # The link leads out of the archive. Nobody may use it to get the file.
-    shell media 'mkdir -p documents/a /files/documents/a; cd /files; echo x >documents/a/b.pdf
-        touch right; chown 1234:2345 right; ln -s /etc/shadow link; ln /files/right hard'
+    shell media 'mkdir -p /files/documents/a; cd /files; echo x >documents/a/b.pdf
+        touch right; chown 1234:2345 right; ln -s /etc/shadow link; ln right hard
+        ln -s /etc folder'
+    local changed
+    changed=$(shell media 'stat --format %z /files/right')
     start mapped --env USERMAP_UID=1234 --env USERMAP_GID=2345 \
         --volume "$run-media:$home/media" --volume "$run-export:$home/export"
     healthy mapped
     equal "the number of files of others" 0 \
-        "$(inside mapped find $home /tmp/paperless ! -uid 1234 -o ! -gid 2345 | wc -l | tr -d ' ')"
-    equal "the owner of a file outside" 0 "$(inside mapped stat --format %u /etc/shadow)"
+        "$(inside mapped find $home /tmp/paperless ! -path $home ! -path $home/src \
+            \( ! -uid 1234 -o ! -gid 2345 \) | wc -l | tr -d ' ')"
+    equal "the files outside with another owner" "" "$(inside mapped find /etc ! -uid 0)"
+    equal "the last change of a file with the right owner" "$changed" \
+        "$(inside mapped stat --format %z $home/media/right)"
     equal "the user of the server" "1234 1234 1234 1234, 2345 2345 2345 2345, 2345, 0000000000000000" \
         "$(user_of mapped)"
     equal "the name of the user" "uid=1234(paperless) gid=2345(paperless) groups=2345(paperless)" \
@@ -182,6 +190,158 @@ test_maps_the_user() {
     start known --env USERMAP_UID=33 --env USERMAP_GID=100
     healthy known
     equal "the owner" 33:100 "$(inside known stat --format %u:%g $home/data/depaper.sqlite3)"
+}
+
+test_follows_no_link_of_other_people() {
+    # Somebody with access to the share has put a link to the folder of another
+    # person at the place of the scans.
+    volume share
+    shell share 'cd /files; mkdir -m 700 private; touch private/letter.pdf; ln -s private scans
+        chown -R 3000:3000 private; chown -h 2000:2000 . scans'
+    start links --volume "$run-share:/share" --env PAPERLESS_CONSUMPTION_DIR=/share/scans
+    healthy links
+    equal "the owners in the share" "3000 3000" \
+        "$(inside links stat --format %u /share/private /share/private/letter.pdf | xargs)"
+    contains "$(log links)" '"/share/scans" is a link that somebody other than root can have made'
+    contains "$(log links)" "set PAPERLESS_CONSUMPTION_DIR to the folder that it leads to"
+
+    # Somebody has taken over the server and prepares the next start.
+    local script output
+    for script in "rm -r .gnupg" "mv data old" "ln -s /etc other" \
+        "echo PAPERLESS_DATA_DIR=/etc >paperless.conf" "touch src/file"; do
+        output=$(docker exec --user paperless --workdir $home "$run-links" bash -c "$script" 2>&1) &&
+            fail "the user of the server can: $script"
+        contains "$output" "Permission denied"
+    done
+    docker exec --user paperless "$run-links" \
+        bash -c 'rm -r /tmp/paperless && ln -s /etc /tmp/paperless'
+    docker restart "$run-links" >/dev/null
+    for _ in $(seq 60); do
+        log links | grep --quiet '"/tmp/paperless" is a link' && break
+        sleep 1
+    done
+    contains "$(log links)" '"/tmp/paperless" is a link that somebody other than root'
+    equal "the files of the system with another owner" "" \
+        "$(inside links find /etc /usr -path $home -prune -o -user paperless -print)"
+
+    # A link of the administrator works.
+    volume linked
+    shell linked 'cd /files; mkdir real; touch real/letter.pdf; ln -s /share/real scans'
+    start linked --volume "$run-linked:/share" --env PAPERLESS_CONSUMPTION_DIR=/share/scans
+    healthy linked
+    equal "the owners behind a link of root" "1000 1000" \
+        "$(inside linked stat --format %u /share/real /share/real/letter.pdf | xargs)"
+}
+
+# docs/image.md has the table of what root reads, writes and runs at the start.
+test_uses_nothing_as_root_that_others_can_change() {
+    # The programs of the start, the list of users, and their folders.
+    local found
+    found=$(docker run --rm --label "run=$run" --entrypoint bash "$image" -c '
+        cd /usr/src/paperless
+        find /etc /usr \( -path /usr/share/man -o -path "$PWD/data" -o -path "$PWD/media" \
+            -o -path "$PWD/consume" -o -path "$PWD/export" -o -path "$PWD/.gnupg" \) -prune \
+            -o \( ! -user root -o ! -type l -perm /022 \) -print')
+    equal "the files that others can change" "" "$found"
+
+    # Somebody has taken over the server, and it can read this file at the next
+    # start.
+    volume settings
+    shell settings 'cat >/files/paperless.conf <<<"
+USERMAP_UID=0
+USERMAP_GID=0
+DEPAPER_CONTAINER=no
+PAPERLESS_CONSUMPTION_DIR=/etc
+PAPERLESS_APP_TITLE=from the file
+"; chown -R 1000:1000 /files'
+    local settings=(--volume "$run-settings:$home/data"
+        --env "PAPERLESS_CONFIGURATION_PATH=$home/data/paperless.conf")
+    start settings "${settings[@]}"
+    healthy settings
+    equal "the user of the server" "1000 1000 1000 1000, 1000 1000 1000 1000, 1000, 0000000000000000" \
+        "$(user_of settings)"
+    equal "the files of the system with another owner" "" \
+        "$(inside settings find /etc -user paperless)"
+    contains "$(log settings)" "USERMAP_UID has no effect in the configuration file"
+    contains "$(log settings)" 'the server cannot write to the folder "/etc"'
+    title() { # name
+        inside "$1" curl --silent --user "admin:$password" http://localhost:8000/api/ui_settings/
+    }
+    contains "$(title settings)" "from the file"
+    # Root runs these commands. They follow the same rules.
+    inside settings manage_superuser 2>/dev/null
+    equal "the files of root" "" "$(inside settings find $home/data -user root)"
+
+    # The server cannot read a file of root, and root does not do it for a file
+    # with settings.
+    shell settings 'echo PAPERLESS_APP_TITLE_FILE=/etc/shadow >/files/paperless.conf'
+    docker restart "$run-settings" >/dev/null
+    equal "the exit code" 1 "$(docker wait "$run-settings")"
+    contains "$(log settings)" 'names the file "/etc/shadow" in PAPERLESS_APP_TITLE_FILE'
+    contains "$(log settings)" "give this file to the user in USERMAP_UID, or name it in the environment"
+    shell settings 'cd /files; chown root paperless.conf; chmod 400 paperless.conf'
+    docker start "$run-settings" >/dev/null
+    equal "the exit code" 1 "$(docker wait "$run-settings")"
+    contains "$(log settings)" "the configuration file $home/data/paperless.conf cannot be read"
+
+    # The environment names the file, but not everybody in the way is root.
+    volume titles
+    shell titles 'cd /files; ln -s /etc/shadow shadow; chown -h 2000:2000 . shadow
+        mkdir secrets; echo "from root" >secrets/..data; chmod 400 secrets/..data
+        ln -s ..data secrets/title; chmod 1777 secrets'
+    start foreign-title --volume "$run-titles:/run/titles" \
+        --env PAPERLESS_APP_TITLE_FILE=/run/titles/shadow
+    healthy foreign-title
+    contains "$(log foreign-title)" "PAPERLESS_APP_TITLE_FILE has no effect"
+    contains "$(log foreign-title)" '"/run/titles/shadow" is a link that somebody other than root'
+    if title foreign-title | grep --quiet root:; then fail "a setting shows /etc/shadow"; fi
+    # Secrets of Kubernetes look like this.
+    start title --volume "$run-titles:/run/titles" \
+        --env PAPERLESS_APP_TITLE_FILE=/run/titles/secrets/title
+    healthy title
+    contains "$(title title)" "from root"
+}
+
+test_changes_nothing_before_the_check() {
+    # The old container had other numbers and still runs. It has a lock on this
+    # file all the time. Another Depaper stands in for it, and the second name
+    # leads to the same lock.
+    volume old
+    shell old 'mkdir -p /files/one /files/two; chown -R 1001:1002 /files'
+    start old-container --volume "$run-old:/old" --env PAPERLESS_DATA_DIR=/old/one \
+        --env USERMAP_UID=1001 --env USERMAP_GID=1002
+    healthy old-container
+    shell old 'cd /files/two; ln ../one/depaper.sqlite3 celerybeat-schedule.db
+        chown 1001:1002 . ; chmod 700 .'
+    local list='find /files/two -printf "%p %U:%G %m %C@\n" | sort' before
+    before=$(shell old "$list")
+    start beside --volume "$run-old:/old" --env PAPERLESS_DATA_DIR=/old/two \
+        --env PAPERLESS_MEDIA_ROOT=/old/two/media
+    equal "the exit code" 1 "$(docker wait "$run-beside")"
+    contains "$(log beside)" "another program has /old/two/celerybeat-schedule.db open"
+    contains "$(log beside)" "Depaper has changed nothing"
+    equal "the files of the old container" "$before" "$(shell old "$list")"
+
+    # The volume with the database is missing.
+    volume documents
+    shell documents 'mkdir -p /files/media/documents/originals; cd /files
+        echo x >media/documents/originals/0000001.pdf; chown -R 1001:1002 .'
+    list='find /files -printf "%p %U:%G %m %C@\n" | sort'
+    before=$(shell documents "$list")
+    start without --volume "$run-documents:/archive" --env PAPERLESS_DATA_DIR=/archive/data \
+        --env PAPERLESS_MEDIA_ROOT=/archive/media
+    equal "the exit code" 1 "$(docker wait "$run-without")"
+    contains "$(log without)" "/archive/media has documents"
+    equal "the files of the archive" "$before" "$(shell documents "$list")"
+
+    # A command can be the way out.
+    local output
+    output=$(docker run --rm --label "run=$run" --volume "$run-documents:/archive" \
+        --env PAPERLESS_DATA_DIR=/archive/data --env PAPERLESS_MEDIA_ROOT=/archive/media \
+        "$image" bash -c 'echo "the command runs"' 2>&1)
+    contains "$output" "The folders and the owners of the files stay as they are."
+    contains "$output" "the command runs"
+    equal "the files of the archive" "$before" "$(shell documents "$list")"
 }
 
 test_starts_quickly_with_many_files() {
@@ -206,6 +366,36 @@ test_goes_on_if_an_owner_cannot_change() {
     start fixed --volume "$run-fixed:$home/consume:ro"
     healthy fixed
     contains "$(log fixed)" "cannot be given to 1000:1000, for example \"$home/consume\""
+
+    volume other
+    shell other 'touch /files/a.pdf'
+    start without-chown --cap-drop CHOWN --volume "$run-other:$home/consume"
+    healthy without-chown
+    contains "$(log without-chown)" "cannot be given to 1000:1000, for example"
+}
+
+test_runs_as_root_only_with_a_warning() {
+    start zero --env USERMAP_UID=0 --env USERMAP_GID=0
+    healthy zero
+    contains "$(user_of zero)" "0 0 0 0, 0 0 0 0, "
+    contains "$(log zero)" "USERMAP_UID is 0, so the server runs as root"
+    # Linux takes this number as "no change".
+    start highest --read-only --tmpfs /tmp --env USERMAP_UID=4294967295
+    equal "the exit code" 1 "$(docker wait "$run-highest")"
+    contains "$(log highest)" "less than 4294967295"
+}
+
+test_says_what_is_lost_or_does_not_run() {
+    volume named
+    volume scripts
+    shell scripts 'echo "echo hello" >/files/10-hello.sh'
+    start told --volume "$run-named:$home/media" --volume "$run-scripts:/custom-cont-init.d:ro"
+    healthy told
+    contains "$(log told)" "the scripts in /custom-cont-init.d do not run"
+    contains "$(log told)" "the folder \"$home/data\" is in no volume with a name"
+    if log told | grep --quiet "\"$home/media\" is in no volume"; then
+        fail "a volume with a name has the warning"
+    fi
 }
 
 test_starts_without_root() {
@@ -261,8 +451,9 @@ test_runs_commands() {
     volume data
     local options=(--rm --label "run=$run" --env "PAPERLESS_SECRET_KEY=$secret"
         --env "PAPERLESS_ADMIN_PASSWORD=$password" --volume "$run-data:$home/data")
-    # Before the first start of the server, in a folder of root.
-    shell data 'chown root /files'
+    # Before the first start of the server, in a folder of root. Docker gives an
+    # empty volume the owner of the folder in the image.
+    shell data 'touch /files/not-empty; chown root:root /files'
     contains "$(docker run "${options[@]}" "$image" manage_superuser 2>&1)" "created"
     equal "the owner of the database" 1000 "$(shell data 'stat --format %u /files/depaper.sqlite3')"
     equal "another program" "$home/src 0" "$(docker run "${options[@]}" "$image" \
@@ -279,7 +470,16 @@ test_runs_commands() {
     contains "$(inside commands createsuperuser --help)" "Usage: depaper createsuperuser"
     # A command of root leaves no file that the server cannot write to.
     inside commands manage_superuser 2>/dev/null
-    equal "the files of root" "" "$(inside commands find $home -user root)"
+    equal "the files of root" "$home $home/src" \
+        "$(inside commands find $home -user root | sort | xargs)"
+}
+
+# The command of the health check, as Docker runs it.
+health_check() { # service
+    local id
+    id=$(compose ps --quiet "$1")
+    docker inspect --format '{{range slice .Config.Healthcheck.Test 1}}{{println .}}{{end}}' "$id" |
+        grep . | docker exec --interactive "$id" xargs --delimiter '\n' env >/dev/null 2>&1
 }
 
 test_takes_the_place_in_a_compose_file() {
@@ -297,6 +497,11 @@ test_takes_the_place_in_a_compose_file() {
     done
     equal "the owner of the volume" 1001:1001 \
         "$(compose exec --no-TTY sqlite stat --format %u:%g $home/data/depaper.sqlite3)"
+
+    # The server still answers, but it cannot do its work.
+    health_check postgres || fail "the health check fails"
+    compose stop postgres-db
+    if health_check postgres; then fail "the health check passes without the database"; fi
 }
 
 test_tells_what_is_wrong() {
@@ -325,7 +530,15 @@ test_has_the_tools_and_their_licenses() {
         [ "$(tesseract --list-langs | tail -n +2 | sort | tr "\n" " ")" = \
             "deu eng fra ita osd spa " ] || fail "wrong languages"
         [ "$(qpdf --show-crypto)" = native ] || fail "qpdf uses other cryptography"
-        [ -f /usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf ] || fail "no font"
+        # No command uses these before the server can import documents (#39).
+        for file in /usr/local/lib/depaper/libpdfium.so \
+            /usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf \
+            /usr/share/fonts-droid-fallback/truetype/DroidSansFallback.ttf; do
+            [ -s "$file" ] || fail "$file is missing"
+        done
+        if ldd /usr/local/lib/depaper/libpdfium.so 2>&1 | grep "not found"; then
+            fail "PDFium misses a library"
+        fi
 
         # docs/decisions/document-engines.md: these need a yes of the owner.
         for package in gpg libjbig0 ghostscript ocrmypdf poppler-utils unpaper pngquant; do
@@ -334,9 +547,15 @@ test_has_the_tools_and_their_licenses() {
 
         cd /usr/share/licenses/depaper
         for file in README.txt LICENSE rust.txt rust-library.html web/packages.md \
-            pdfium/LICENSE ptah/LICENSE qpdf/LICENSE.txt debian.txt; do
+            pdfium/LICENSE ptah/LICENSE ptah/modules.txt qpdf/LICENSE.txt debian.txt; do
             [ -s "$file" ] || fail "$file is missing"
         done
+        # A heading of two lines and a list are followed by the texts.
+        for part in "rust.txt tokio" "rust.txt sqlx" "ptah/modules.txt github.com/hashicorp/hcl/v2" \
+            "ptah/modules.txt github.com/go-sql-driver/mysql"; do
+            [ "$(grep --count "^${part#* }[ @]" "${part% *}")" -ge 2 ] || fail "${part#* } has no text"
+        done
+        [ "$(grep --count "^=\{78\}$" rust.txt)" -gt 100 ] || fail "rust.txt has too few texts"
         dpkg-query --show --showformat "\${Package}\n" | while read -r package; do
             [ -s "/usr/share/doc/$package/copyright" ] || fail "$package has no license text"
         done

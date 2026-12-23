@@ -38,7 +38,7 @@ A schema of its own on PostgreSQL was the alternative to the prefix. It needs th
   5. Take the data over.
   6. Write the mark "takeover finished", release the lock and accept requests.
 
-  A second container waits for the lock and then finds a finished takeover. The function `depaper_takeover::prepare` does these steps. Step 2 comes before the first connection to Depaper's own database, because this connection already creates the file `depaper.sqlite3`.
+  A second container waits for the lock and then finds a finished takeover. In the image, a step of its own does step 2 before the owner of any file changes, with the function `depaper_takeover::check`. The function `depaper_takeover::prepare` does these steps. Step 2 comes before the first connection to Depaper's own database, because this connection already creates the file `depaper.sqlite3`.
 - **Marks.** The marks are in the one row of the table `depaper_installation`. The first start writes this row after the migrations: with the mark "takeover started" if there is an old database, and without a mark if there is none.
 
   | Row of the installation | Old database | What a start does |

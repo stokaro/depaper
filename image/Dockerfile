@@ -110,7 +110,9 @@ RUN set -eu; \
         /var/cache/debconf/*-old
 
 # The home of the user has the folders of the archive in it. `useradd` must not
-# touch them, so it gets no home to create.
+# touch them, so it gets no home to create. The home itself stays with root:
+# otherwise the user could replace a folder in it with a link, or write
+# `paperless.conf`, and the next start as root would follow that.
 RUN set -eu; \
     groupadd --gid 1000 paperless; \
     useradd --uid 1000 --gid 1000 --no-create-home --home-dir /usr/src/paperless \
@@ -118,15 +120,19 @@ RUN set -eu; \
     cd /usr/src; \
     mkdir -p paperless/src paperless/data paperless/media paperless/consume paperless/export; \
     mkdir -m 700 paperless/.gnupg; \
-    chown -R paperless:paperless paperless
+    chown paperless:paperless paperless/data paperless/media paperless/consume \
+        paperless/export paperless/.gnupg
 
+# The files keep the numbers that they have in their archives, if nothing else is
+# said. A user of the container could have the same number.
+#
 # Ubuntu 26.04 has an AppArmor profile for /usr/bin/qpdf, which allows only some
 # folders and names of files. It can reach a privileged container.
-COPY --from=qpdf /out/qpdf /usr/local/bin/
-COPY --from=program /out/program /usr/local/lib/depaper
-COPY --from=web /build/web/dist /usr/local/lib/depaper/web
-COPY --from=program /out/licenses /usr/share/licenses/depaper
-COPY --from=qpdf /out/licenses /usr/share/licenses/depaper
+COPY --chown=root:root --from=qpdf /out/qpdf /usr/local/bin/
+COPY --chown=root:root --from=program /out/program /usr/local/lib/depaper
+COPY --chown=root:root --from=web /build/web/dist /usr/local/lib/depaper/web
+COPY --chown=root:root --from=program /out/licenses /usr/share/licenses/depaper
+COPY --chown=root:root --from=qpdf /out/licenses /usr/share/licenses/depaper
 COPY --from=modules /build/modules.txt /usr/share/licenses/depaper/ptah/modules.txt
 COPY image/licenses.txt /usr/share/licenses/depaper/README.txt
 COPY image/entrypoint.sh /usr/local/lib/depaper/entrypoint

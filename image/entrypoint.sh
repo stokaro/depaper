@@ -13,13 +13,20 @@ if [ "$(id -u)" = 0 ]; then
     if [ -w /etc ] && [ -w /etc/passwd ]; then
         sed -i "s/^paperless:x:[0-9]*:/paperless:x:${user#*:}:/" /etc/group
         sed -i "s/^paperless:x:[0-9]*:[0-9]*:/paperless:x:${user}:/" /etc/passwd
-        # Only the two folders. The program looks at the ones inside.
-        chown "$user" /usr/src/paperless /usr/src/paperless/src
     fi
 fi
-"$program" prepare-folders
-
 if [ $# = 0 ]; then
     set -- depaper serve
+fi
+
+# Nothing changes in the folders before this check: another program can use them
+# at this moment, or a volume is missing. A command can be the way out, so it
+# runs all the same.
+if "$program" check-start; then
+    "$program" prepare-folders
+elif [ "$*" = "depaper serve" ]; then
+    exit 1
+else
+    echo "The folders and the owners of the files stay as they are." >&2
 fi
 exec "$@"

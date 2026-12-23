@@ -8,10 +8,13 @@ mod database;
 #[path = "../../../core/tests/common/log.rs"]
 mod log;
 
+use std::collections::BTreeSet;
+use std::ffi::OsString;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use depaper_database::{Database, DatabaseSettings, Snapshot, System};
-use depaper_takeover::{Error, Places, prepare};
+use depaper_takeover::{Error, Places, check, prepare};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode};
 use sqlx::{AssertSqlSafe, ConnectOptions, Connection, PgConnection, SqliteConnection};
 
@@ -159,14 +162,34 @@ impl Installation {
     }
 
     /// Starts, and expects a message with all of the texts.
+    ///
+    /// The container asks `check` before it changes the owner of a file. So if
+    /// the message says that nothing has changed, `check` must say the same.
     pub async fn start_fails(&self, texts: &[&str]) {
+        let files = self.files_with_data();
+        let check = check(&self.places).await.map_err(|error| error.to_string());
+        assert_eq!(self.files_with_data(), files);
         let Err(error) = self.start().await else {
             panic!("the start did not fail");
         };
         let error = error.to_string();
+        if error.contains("Depaper has changed nothing") {
+            assert_eq!(check, Err(error.clone()));
+        }
         for text in texts {
             assert!(error.contains(text), "\"{text}\" is not in: {error}");
         }
+    }
+
+    /// SQLite adds two files to a database that it reads.
+    fn files_with_data(&self) -> BTreeSet<OsString> {
+        let entries = fs::read_dir(&self.places.data_directory).unwrap();
+        let names = entries.map(|entry| entry.unwrap().file_name());
+        let is_from_sqlite = |name: &OsString| {
+            let name = name.to_string_lossy();
+            name.ends_with("-wal") || name.ends_with("-shm")
+        };
+        names.filter(|name| !is_from_sqlite(name)).collect()
     }
 
     /// Every row of a query in the tables of Depaper, with | between columns.

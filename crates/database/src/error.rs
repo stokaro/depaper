@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use sqlx::mysql::MySqlDatabaseError;
+use sqlx::sqlite::SqliteError;
 
 use crate::System;
 
@@ -98,6 +99,19 @@ pub enum Error {
 }
 
 impl Error {
+    /// Whether SQLite could not open or create one of its files. It does not
+    /// say why, but it is nearly always about the rights.
+    pub fn is_closed_file(&self) -> bool {
+        let (Self::Connect { source, .. } | Self::Query(source)) = self else {
+            return false;
+        };
+        let error = source.as_database_error();
+        let error = error.filter(|error| error.try_downcast_ref::<SqliteError>().is_some());
+        let code = error.and_then(|error| error.code()?.parse::<u32>().ok());
+        // The lowest byte is SQLITE_READONLY or SQLITE_CANTOPEN.
+        code.is_some_and(|code| [8, 14].contains(&(code & 0xff)))
+    }
+
     /// Whether the database refused a row because its value must be unique.
     pub fn is_unique_violation(&self) -> bool {
         matches!(self, Self::Query(sqlx::Error::Database(error)) if error.is_unique_violation())

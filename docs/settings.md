@@ -104,7 +104,7 @@ PAPERLESS_DB_OPTIONS=sslmode=verify-full,sslrootcert=/certs/ca.crt,pool.max_size
 
 ## Container
 
-`USERMAP_UID` and `USERMAP_GID` are the IDs of the user that runs Depaper in the container. [image.md](image.md) describes them, the ports and the health check.
+`USERMAP_UID` and `USERMAP_GID` are the IDs of the user that runs Depaper in the container. [image.md](image.md) describes them, the ports and the health check. They count only in the environment, not in a configuration file.
 
 `PAPERLESS_WEBSERVER_WORKERS` and `GRANIAN_WORKERS` have no effect. One process answers all requests, with a thread for each processor.
 
@@ -187,7 +187,7 @@ environment:
 - The log never shows the content.
 - `PAPERLESS_MODEL_FILE` and `PAPERLESS_OCR_SKIP_ARCHIVE_FILE` are settings of their own and do not name a secret file.
 
-In the [container](image.md), the file can belong to root and have the mode 0400.
+In the [container](image.md), a file that the environment names can belong to root and have the mode 0400. A file that `paperless.conf` names is read with the rights of the server, because the server may be able to change `paperless.conf`. If only root can read such a file, the start stops and says so. The way out is to name the file in the environment, or to give the server the right to read it.
 
 paperless-ngx has this rule only in its container and only for the environment. Depaper has it everywhere, so that a service of systemd can use it too, and so that the program does not have to find out whether it runs in a container. Installations that work with paperless-ngx keep working: a variable that it ignored matters only when its file exists.
 
