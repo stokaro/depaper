@@ -198,7 +198,7 @@ for (const { name, base } of places) {
       await expect(preview).toContainText('<img src=x');
       await expect(page).toHaveTitle(/^Plain/);
 
-      await page.goto(`${base}/documents?title_content=synthetic`);
+      await page.goto(`${base}/documents?text=synthetic`);
       await expect(cards(page)).toHaveCount(1);
       await expect(cards(page).locator('img')).toBeVisible();
       await cards(page).getByRole('link', { name: 'Report' }).first().click();
@@ -206,6 +206,40 @@ for (const { name, base } of places) {
       await expect(page.locator('.textLayer .highlight').first()).toHaveText(/synthetic/i);
       await expect(page.locator('.page')).toHaveCount(3);
       expect(problems).toEqual([]);
+    });
+
+    test('words are found in the text, and a refused query stays in its field', async ({ page, request }) => {
+      const archive = await Archive.open(page, request, base);
+      const text = 'The water meter <i>below</i> the stairs says 4711.\n';
+      await archive.import('meter.txt', text, { title: 'Reading' });
+      await archive.import('rent.txt', 'The rent for the garage.\n', { title: 'Rent' });
+      await page.goto(`${base}/documents`);
+      await expect(cards(page)).toHaveCount(2);
+      await page.getByRole('searchbox', { name: 'Title and content' }).pressSequentially('wat met');
+      await expect(page).toHaveURL(/\/documents\?text=wat(\+|%20)met$/);
+      await expect(cards(page)).toHaveCount(1);
+      await page.getByRole('radio', { name: 'Large cards' }).click();
+      await expect(cards(page).locator('mark').first()).toHaveText(/^wat/i);
+      await expect(cards(page)).toContainText('<i>below</i>');
+
+      const search = async (query: string) => {
+        const field = page.getByRole('searchbox', { name: 'Full text' });
+        await field.fill(query);
+        await field.press('Enter');
+        return field;
+      };
+      await page.getByRole('button', { name: /^Search in:/ }).click();
+      await page.getByRole('menuitemradio', { name: 'Full text' }).click();
+      await search('meters title:reading');
+      await expect(cards(page)).toHaveCount(1);
+      await expect(cards(page).locator('mark').first()).toHaveText('meter');
+      const field = await search('invoice created:[');
+      await expect(page.getByRole('alert')).toContainText('The range "[" has no closing bracket.');
+      await expect(field).toHaveValue('invoice created:[');
+      await expect(cards(page)).toHaveCount(0);
+      await search('garage');
+      await expect(cards(page)).toHaveCount(1);
+      await expect(page.getByRole('alert')).toHaveCount(0);
     });
 
     test('the pages have no violation of the accessibility rules, and fit into 320 pixels', async ({

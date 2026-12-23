@@ -10,6 +10,12 @@ const ids = (value: string) => value.split(',').map(Number);
 const isOn = (value: string) => ['true', '1'].includes(value.toLowerCase());
 const plain = (text: string) => text.toLowerCase();
 
+/** All words are somewhere in the text. The real server knows much more about words (docs/search.md). */
+const hasWords = (text: string, words: string) =>
+  plain(words)
+    .split(/\s+/)
+    .every((word) => plain(text).includes(word));
+
 const oneOf = {
   correspondent: (document: Document) => document.correspondent,
   document_type: (document: Document) => document.document_type,
@@ -33,6 +39,9 @@ function testOf(name: string, value: string, archive: Archive): Test | undefined
   const serial = (document: Document) => document.archive_serial_number;
   const tests: Record<string, Test> = {
     title__icontains: ({ title }) => plain(title).includes(plain(value)),
+    text: ({ title, content }) => hasWords(`${title}\n${content}`, value),
+    title_search: ({ title }) => hasWords(title, value),
+    query: ({ title, content }) => hasWords(`${title}\n${content}`, value),
     title_content: ({ title, content }) => plain(`${title}\n${content}`).includes(plain(value)),
     mime_type: ({ mime_type: type }) => plain(type).includes(plain(value)),
     tags__id__all: ({ tags }) => ids(value).every((id) => tags.includes(id)),
@@ -45,6 +54,8 @@ function testOf(name: string, value: string, archive: Archive): Test | undefined
     archive_serial_number__gt: (document) => (serial(document) ?? 0) > Number(value),
     archive_serial_number__lt: (document) => (serial(document) ?? Number.POSITIVE_INFINITY) < Number(value),
     has_duplicates: ({ duplicate_documents: copies }) => copies.length > 0 === isOn(value),
+    id__in: ({ id }) => ids(value).includes(id),
+    created__month: ({ created }) => Number(created.slice(5, 7)) === Number(value),
     created__date__gte: ({ created }) => created >= value,
     created__date__lte: ({ created }) => created <= value,
   };
@@ -54,6 +65,29 @@ function testOf(name: string, value: string, archive: Archive): Test | undefined
 export function filtered(archive: Archive, query: URLSearchParams): Document[] {
   const tests = [...query].flatMap(([name, value]) => (value && testOf(name, value, archive)) || []);
   return archive.documents.filter((document) => tests.every((test) => test(document)));
+}
+
+const asHtml = (text: string) =>
+  text.replace(
+    /[&<>"]/g,
+    (sign) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[sign] ?? sign,
+  );
+
+/** What the server adds to a document that a search has found: the place with a whole word, as HTML. */
+export function withHit(document: Document, query: URLSearchParams): Document {
+  const [word] = plain(query.get('text') || query.get('query') || '').split(/\s+/);
+  if (!word) return document;
+  const { content } = document;
+  const start = plain(` ${content} `).indexOf(` ${word} `);
+  const end = start + word.length;
+  const highlights =
+    start < 0
+      ? ''
+      : `${asHtml(content.slice(Math.max(0, start - 80), start))}<b>${asHtml(content.slice(start, end))}</b>` +
+        asHtml(content.slice(end, end + 80));
+  return Object.assign({}, document, {
+    __search_hit__: { score: 1, rank: 0, highlights, note_highlights: '' },
+  });
 }
 
 export function sorted(archive: Archive, documents: Document[], ordering: string): Document[] {

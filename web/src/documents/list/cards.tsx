@@ -1,6 +1,7 @@
 import { GridList, GridListItem } from 'react-aria-components';
 import type { Document } from '../../api/client.ts';
 import { useLanguage } from '../../text/language.tsx';
+import { splitAtWords } from '../../viewer/words.ts';
 import styles from './cards.module.css';
 import { useList } from './context.tsx';
 import { Attribute, CardActions, Facts, Tags, Thumbnail, TitleLink, useTitle } from './parts.tsx';
@@ -74,7 +75,7 @@ function Relevance({ score }: { score: number }) {
 
 function LargeCard({ document }: { document: Document }) {
   const { text } = useLanguage();
-  const { visible } = useList();
+  const { visible, words } = useList();
   const hit = hitOf(document);
   const start = document.content.trim().slice(0, textLength);
   return (
@@ -88,7 +89,10 @@ function LargeCard({ document }: { document: Document }) {
         {hit?.note_highlights && <Passage html={hit.note_highlights} label={text('in-note')} />}
         {!hit?.highlights && !hit?.note_highlights && start && (
           <p dir="auto" className={styles.text}>
-            {start}
+            {/* The server marks only whole words, and a search can find a part of one. */}
+            {splitAtWords(start, words).map(({ part, isFound, start: place }) =>
+              isFound ? <mark key={place}>{part}</mark> : <span key={place}>{part}</span>,
+            )}
             {document.content.trim().length > textLength && '…'}
           </p>
         )}

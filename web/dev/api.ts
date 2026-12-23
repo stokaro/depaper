@@ -9,7 +9,7 @@ import type { components } from '../src/api/schema.ts';
 import { type Archive, createArchive } from './archive.ts';
 import { fileAnswer, sampleDocument } from './files.ts';
 import { createImports } from './imports.ts';
-import { filtered, selectionData, sorted } from './list.ts';
+import { filtered, selectionData, sorted, withHit } from './list.ts';
 
 type Document = components['schemas']['Document'];
 
@@ -67,12 +67,13 @@ function change(archive: Archive, document: Document, body: Record<string, unkno
 
 type Label = Archive['tags'][number];
 
-function create(labels: Label[], { name }: { name: string }): Response {
+function create(labels: Label[], { name, color }: { name: string; color?: string }): Response {
   if (labels.some((label) => label.name === name))
     return json({ name: ['You have an object with this name already.'] }, 400);
   const [example] = labels;
   const id = Math.max(...labels.map((label) => label.id)) + 1;
-  const label = { ...example, id, name, document_count: 0, parent: null, children: [] } as Label;
+  const own = { id, name, document_count: 0, parent: null, children: [] };
+  const label = { ...example, ...own, ...(color && { color }) } as Label;
   labels.push(label);
   return json(label, 201);
 }
@@ -162,7 +163,10 @@ export function createApi(archive = createArchive()): (request: Request) => Prom
       const found = sorted(archive, filtered(archive, query), query.get('ordering') || '-created');
       // The start of the text is enough for a card.
       const cut = found.map((document) =>
-        document.content.length > 550 ? { ...document, content: document.content.slice(0, 550) } : document,
+        withHit(
+          document.content.length > 550 ? { ...document, content: document.content.slice(0, 550) } : document,
+          query,
+        ),
       );
       const isWanted = query.get('include_selection_data') === 'true';
       return listAnswer(cut, url, isWanted ? { selection_data: selectionData(archive, found) } : {});
