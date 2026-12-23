@@ -1,5 +1,5 @@
-import type { Page } from '@playwright/test';
-import { allDocuments, asUser, expect, ownDocument, test } from './test.ts';
+import type { Page, Route } from '@playwright/test';
+import { allDocuments, asUser, expect, ownDocument, ownUser, test } from './test.ts';
 
 test.use({
   expectedMessages: [
@@ -96,6 +96,37 @@ test('a server that is away is noticed, and the page goes on when it is back', a
   await expect(title(page)).toHaveValue('Typed while the server is away');
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+});
+
+test('a busy server takes neither a save nor a file, and both can be sent again', async ({
+  page,
+  context,
+}) => {
+  // Other tests must not see the import.
+  await ownUser(context);
+  let isBusy = true;
+  const refuse = (route: Route) => {
+    if (!isBusy || route.request().method() === 'GET') return route.fallback();
+    const json = { detail: 'The database is locked.' };
+    return route.fulfill({ status: 503, headers: { 'Retry-After': '1' }, json });
+  };
+  await page.route('**/api/documents/**', refuse);
+  await page.goto('documents/12/details');
+  await page.getByRole('textbox', { name: 'Title' }).fill('A new title');
+  await page.getByRole('button', { name: 'Save' }).click();
+  const notice = page.getByRole('main').getByRole('alert');
+  await expect(notice).toHaveText(
+    'The server has too much to do. Try again in a moment. The database is locked.',
+  );
+  await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('A new title');
+  const bill = { name: 'bill.pdf', mimeType: 'application/pdf', buffer: Buffer.from('bill') };
+  await page.locator('input[type=file]').first().setInputFiles([bill]);
+  const entry = page.getByRole('region', { name: 'Import status' }).getByRole('listitem');
+  await expect(entry).toContainText('The server has too much to do. Try again in a moment.');
+  isBusy = false;
+  await entry.getByRole('button', { name: 'Send it again' }).click();
+  await expect(entry.getByRole('link', { name: 'bill' })).toBeVisible();
+  await expect(page.getByText('The server does not answer.')).toHaveCount(0);
 });
 
 for (const [name, refusals] of [

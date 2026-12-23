@@ -1,6 +1,6 @@
 import { apiAddress } from '../address.ts';
 import { api, body, changeHeaders, RequestError } from '../api/client.ts';
-import { report } from '../api/server-state.ts';
+import { answerLimit, report } from '../api/server-state.ts';
 import type { UploadServer } from './store.ts';
 
 /**
@@ -32,7 +32,12 @@ const send: UploadServer['send'] = (file, onSent) =>
       } catch {
         // A proxy answers with a page of its own, for example when the file is too large for it.
       }
-      if (request.status !== 200) return fail(new RequestError(request.status, answer));
+      if (request.status !== 200) {
+        const wait = request.getResponseHeader('Retry-After');
+        return fail(
+          new RequestError(request.status, answer, new Headers(wait ? { 'Retry-After': wait } : {})),
+        );
+      }
       report();
       accept(String(answer));
     };
@@ -44,12 +49,12 @@ export const uploadServer = (owner: number): UploadServer => ({
   send,
   readTasks: async (page_size) => {
     const query = { task_type: 'consume_file', owner, ordering: '-date_created', page_size };
-    return body(await api.GET('/api/tasks/', { params: { query } })).results;
+    return body(await api.GET('/api/tasks/', { params: { query }, signal: answerLimit() })).results;
   },
   readTask: async (task_id) =>
-    body(await api.GET('/api/tasks/', { params: { query: { task_id } } })).results[0],
+    body(await api.GET('/api/tasks/', { params: { query: { task_id } }, signal: answerLimit() })).results[0],
   readDocument: async (id) => {
-    const answer = await api.GET('/api/documents/{id}/', { params: { path: { id } } });
+    const answer = await api.GET('/api/documents/{id}/', { params: { path: { id } }, signal: answerLimit() });
     return [403, 404].includes(answer.response.status) ? undefined : body(answer);
   },
 });

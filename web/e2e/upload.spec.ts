@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Locator, Page } from '@playwright/test';
 import { startRelay } from './relay.ts';
 import { asUser, expect, ownUser, test } from './test.ts';
@@ -31,6 +32,14 @@ async function drag(target: Locator, types: string[], names: string[] = []) {
     return transfer;
   }, names);
   for (const type of types) await target.dispatchEvent(type, { dataTransfer: data });
+}
+
+/** The names of the files that the server has got from this user, with each repetition. */
+async function imported(page: Page, baseURL = ''): Promise<string[]> {
+  const { user } = await (await page.request.get(`${baseURL}api/ui_settings/`)).json();
+  const answer = await page.request.get(`${baseURL}api/tasks/?page_size=1000&owner=${user.id}`);
+  const { results } = (await answer.json()) as { results: { input_data: { filename: string } }[] };
+  return results.map(({ input_data }) => input_data.filename);
 }
 
 /** Holds files over the window. A browser repeats `dragover` all the time, and the sign goes away without it. */
@@ -264,6 +273,30 @@ test('the import goes on while the user opens other pages', async ({ page }) => 
   await expect(entry(page, 'open.pdf').getByRole('link')).toBeVisible();
 });
 
+test('the import goes on when a question to the server never gets an answer', async ({ page }) => {
+  // For example after a laptop has changed its network.
+  let isSilent = false;
+  const unanswered: string[] = [];
+  await page.addInitScript(() => {
+    const limit = AbortSignal.timeout.bind(AbortSignal);
+    AbortSignal.timeout = (milliseconds) => limit(milliseconds / 20);
+  });
+  await page.route(/api\/tasks|healthz/, async (route) => {
+    if (!isSilent) return route.continue();
+    unanswered.push(route.request().url());
+  });
+  await page.goto('dashboard');
+  await choose(page, [file('silent.pdf')]);
+  await expect(entry(page, 'silent.pdf')).toContainText('Waits for the server');
+  isSilent = true;
+  // The page gives up, looks whether the server is there, and gives up again.
+  await expect(page.getByText('The server does not answer.')).toBeVisible();
+  await expect.poll(() => unanswered.filter((address) => address.endsWith('healthz')).length).toBe(2);
+  isSilent = false;
+  await expect(entry(page, 'silent.pdf').getByRole('link')).toBeVisible();
+  await expect(page.getByText('The server does not answer.')).toHaveCount(0);
+});
+
 test('a file from another program of the same user appears, and one of another user does not', async ({
   page,
   context,
@@ -346,6 +379,50 @@ test.describe('a transfer', () => {
       relay.close();
     });
 
+    for (const [text, bytes] of [
+      ['small', 20_000],
+      ['large', size],
+    ] as const) {
+      test(`at the last byte of a ${text} file is not sent again`, async ({ page, baseURL }) => {
+        const relay = await startRelay(baseURL ?? '');
+        await page.goto(`${relay.address}dashboard`);
+        relay.breakAtNextEnd();
+        const last = { ...file('last.pdf'), name: `last ${randomUUID()}.pdf` };
+        await choose(page, [{ ...last, buffer: Buffer.alloc(bytes, last.name) }]);
+        await expect(entry(page, last.name)).toContainText(/The connection (is|was) lost/);
+        relay.repair();
+        await expect(entry(page, last.name).getByRole('link')).toBeVisible();
+        await expect(panel(page).getByRole('listitem')).toHaveCount(1);
+        expect(await imported(page, baseURL)).toEqual([last.name]);
+        relay.close();
+      });
+    }
+
+    test('in a folder of small files imports none of them twice', async ({ page, baseURL }) => {
+      const relay = await startRelay(baseURL ?? '');
+      await page.goto(`${relay.address}dashboard`);
+      const files = Array.from({ length: 60 }, (_, index) => {
+        const name = `${index} ${randomUUID()}.pdf`;
+        return { ...file(name), buffer: Buffer.alloc(20_000, name) };
+      });
+      let isLost = relay.loseBrowserAfter(400_000);
+      await choose(page, files);
+      for (const isLast of [false, true]) {
+        await isLost;
+        // As long as a server needs to start again.
+        await page.waitForTimeout(1500);
+        if (!isLast) isLost = relay.loseBrowserAfter(400_000);
+        relay.repair();
+      }
+      await expect(panel(page).getByRole('status')).toHaveText(/^\W*0\W* in progress/, { timeout: 30_000 });
+      const names = await imported(page, baseURL);
+      expect(new Set(names).size).toBe(names.length);
+      // Where nobody can know, the panel says so and lets the user decide.
+      const open = await panel(page).getByRole('listitem').filter({ hasText: 'was lost' }).count();
+      expect(names.length + open).toBeGreaterThanOrEqual(files.length);
+      relay.close();
+    });
+
     test('before the answer is not sent again', async ({ page, baseURL }) => {
       const relay = await startRelay(baseURL ?? '');
       const sent: string[] = [];
@@ -359,7 +436,9 @@ test.describe('a transfer', () => {
       // The server has the file and works on it, but the browser does not know that.
       await page.waitForTimeout(500);
       relay.breakOff();
-      await expect(entry(page, 'late.pdf')).toContainText('The connection was lost at the end.');
+      await expect(entry(page, 'late.pdf')).toContainText(
+        'The connection was lost. The archive may have this file.',
+      );
       relay.repair();
       await expect(entry(page, 'late.pdf').getByRole('link')).toBeVisible();
       await expect(panel(page).getByRole('listitem')).toHaveCount(1);

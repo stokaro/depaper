@@ -8,6 +8,7 @@ const reasons = {
   'too-large': 'upload-too-large',
   forbidden: 'upload-forbidden',
   lost: 'upload-lost',
+  busy: 'failure-busy',
   unreadable: 'upload-unreadable',
   broken: 'upload-broken',
 } as const satisfies Record<Reason, MessageId>;

@@ -1,11 +1,15 @@
 import { type AddressInfo, connect, createServer, type Socket } from 'node:net';
 
+const endOfForm = Buffer.from('--\r\n');
+
 /** Stands between the browser and the server at this address, and breaks the connection at an exact moment. */
 export async function startRelay(base: string) {
   const { hostname, port, pathname } = new URL(base);
   const sockets = new Set<Socket>();
+  const browsers = new Set<Socket>();
   let isBroken = false;
   let isMute = false;
+  let losesNextAnswer = false;
   let received = 0;
   let steps: { after: number; step: () => void }[] = [];
 
@@ -13,9 +17,15 @@ export async function startRelay(base: string) {
     isBroken = true;
     for (const socket of sockets) socket.destroy();
   };
+  const loseBrowser = () => {
+    isBroken = true;
+    for (const socket of browsers) socket.destroy();
+  };
   const server = createServer((browser) => {
     if (isBroken) return browser.destroy();
     const target = connect(Number(port), '127.0.0.1');
+    browsers.add(browser);
+    browser.on('close', () => browsers.delete(browser));
     for (const [socket, other] of [
       [browser, target],
       [target, browser],
@@ -25,7 +35,8 @@ export async function startRelay(base: string) {
       socket.on('error', () => {});
       socket.on('close', () => {
         sockets.delete(socket);
-        other.destroy();
+        // The other side still gets what has arrived here.
+        other.destroySoon();
       });
     }
     browser.on('data', (data) => {
@@ -33,6 +44,10 @@ export async function startRelay(base: string) {
       if (!target.write(data)) {
         browser.pause();
         target.once('drain', () => browser.resume());
+      }
+      if (losesNextAnswer && data.subarray(-4).equals(endOfForm)) {
+        losesNextAnswer = false;
+        loseBrowser();
       }
       for (const { step } of steps.filter(({ after }) => received > after)) step();
       steps = steps.filter(({ after }) => received <= after);
@@ -61,6 +76,20 @@ export async function startRelay(base: string) {
       });
     },
     breakOff,
+    /** Breaks the connection to the browser at the last byte of the next upload. The server has the whole file. */
+    breakAtNextEnd() {
+      losesNextAnswer = true;
+    },
+    /** The browser loses the connection after so many more bytes, at the moment of the result. The server still gets them. */
+    loseBrowserAfter(bytes: number): Promise<void> {
+      return new Promise((resolve) => {
+        const step = () => {
+          loseBrowser();
+          resolve();
+        };
+        steps.push({ after: received + bytes, step });
+      });
+    },
     repair() {
       isBroken = false;
       isMute = false;

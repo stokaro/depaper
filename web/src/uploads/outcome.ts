@@ -10,6 +10,8 @@ export type Reason =
   | 'too-large'
   | 'forbidden'
   | 'lost'
+  /** The server had too much to do. */
+  | 'busy'
   | 'unreadable'
   | 'broken';
 
@@ -54,11 +56,11 @@ export async function outcomeOf(task: Task, readDocument: ReadDocument): Promise
 }
 
 /** Why a file did not get to the server. */
-export function refusalOf(error: unknown, isWhole: boolean): Outcome {
+export function refusalOf(error: unknown): Outcome {
   if (!(error instanceof RequestError)) return { kind: 'refused', reason: 'broken' };
   if (error.status === 413) return { kind: 'refused', reason: 'too-large' };
   if (error.kind === 'forbidden') return { kind: 'refused', reason: 'forbidden' };
-  if (error.kind === 'away' && !isWhole) return { kind: 'refused', reason: 'lost' };
+  if (error.kind === 'busy' && error.status === 503) return { kind: 'refused', reason: 'busy' };
   const words = Object.values(error.reasons).join(' ');
   return words ? { kind: 'refused', reason: 'said', words } : { kind: 'refused', reason: 'broken' };
 }

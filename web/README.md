@@ -106,7 +106,8 @@ The place in the list after the way back from a document, and "previous" and "ne
 
 - `store.ts` has the rules without the browser and without React: three files at a time, one more attempt after a lost connection, and the way from the task of the server to the result.
 - `start.ts` connects it to the server. It asks for the tasks every second while an import is open, and every 20 seconds otherwise, so that files from other programs of the user appear too. The live connection (#113) will replace the questions.
-- When the connection is lost at the end of a transfer, the server may have the file. The store then looks for its task before it offers to send the file again.
+- When the connection breaks during a transfer, the server perhaps has the file, because the progress in the browser is a little late. The store keeps the next files back and asks for the tasks. It sends the file again only after two answers without a task for it. When nobody can know, the entry says so and the user decides: two files with one name, a transfer that was complete, or a user without the right to see tasks.
+- A question that comes again and again has a time limit, `answerLimit()`. Without it, one request that never gets an answer would stop the list.
 
 ## How the server delivers the interface
 

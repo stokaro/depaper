@@ -8,6 +8,13 @@ import type { FailureKind } from './failure.ts';
  */
 export type ServerState = 'ready' | 'away' | 'signed-out';
 
+/**
+ * For a question that is asked again and again. Without an end, one request that
+ * never gets an answer would stop all others, for example after a computer has
+ * changed its network.
+ */
+export const answerLimit = (): AbortSignal => AbortSignal.timeout(20_000);
+
 /** Seconds between two questions whether the server is back. */
 const pauses = [1, 2, 4, 8, 15];
 
@@ -44,7 +51,7 @@ export function signedIn(): void {
 
 function ask(attempt: number, pause = pauses[Math.min(attempt, pauses.length - 1)] ?? 15): void {
   timer = setTimeout(async () => {
-    const isBack = await fetch(pageAddress('healthz')).then(
+    const isBack = await fetch(pageAddress('healthz'), { signal: answerLimit() }).then(
       ({ ok }) => ok,
       () => false,
     );

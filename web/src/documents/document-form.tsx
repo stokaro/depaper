@@ -5,6 +5,7 @@ import { documentQuery } from '../api/queries.ts';
 import { may } from '../pages/table.ts';
 import { ActionButton } from '../parts/button.tsx';
 import { ChoiceField, DateField, TagsField, TextInputField, WholeNumberField } from '../parts/fields.tsx';
+import { useFailureText } from '../parts/message.tsx';
 import { useUnsaved } from '../parts/unsaved.tsx';
 import { useMyself } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
@@ -63,7 +64,10 @@ export function DocumentForm({ document, correspondents, documentTypes, tags }: 
     },
   });
   const reasons = save.error instanceof RequestError ? save.error.reasons : {};
-  const isForbidden = save.error instanceof RequestError && save.error.kind === 'forbidden';
+  const failureText = useFailureText();
+  const words = Object.values(reasons).join(' ');
+  // The words of the server say what is wrong with a value. For the rest, they are only an addition.
+  const needsText = save.error instanceof RequestError && ['forbidden', 'busy'].includes(save.error.kind);
 
   const field = <FieldName extends keyof Fields>(name: FieldName) => ({
     value: values[name],
@@ -111,7 +115,8 @@ export function DocumentForm({ document, correspondents, documentTypes, tags }: 
       )}
       {save.isError && (
         <p role="alert" className={styles.failure}>
-          {Object.values(reasons).join(' ') || text(isForbidden ? 'failure-forbidden' : 'request-failed')}
+          {needsText && `${failureText(save.error)} `}
+          {words || (!needsText && text('request-failed'))}
         </p>
       )}
     </form>
