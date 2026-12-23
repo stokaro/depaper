@@ -4,6 +4,8 @@ The image has everything that one installation needs: the server with its web in
 
 **No image is published yet** ([#63](https://github.com/stokaro/depaper/issues/63)), and Depaper cannot import documents yet. Do not use it for real documents. Make a backup before you try it with a copy of an existing installation, see [the takeover](decisions/takeover.md).
 
+The first start takes over the data of an installation with SQLite or PostgreSQL. With MariaDB, that comes with [#67](https://github.com/stokaro/depaper/issues/67). Until then, Depaper stops with a message when it finds such data, and it changes nothing. A new installation can use all three.
+
 ## Build and start
 
 ```sh
@@ -16,7 +18,7 @@ docker run --detach --name depaper --publish 8000:8000 \
     depaper
 ```
 
-Keep the secret key: sessions and API tokens for other programs depend on it. The build works for `linux/amd64` and `linux/arm64`, each on a machine of its kind. The image has about 600 MB on amd64: 140 MB are Ptah, and 90 MB are the base system.
+Keep the secret key: sessions and API tokens for other programs depend on it. The build works for `linux/amd64` and `linux/arm64`, each on a machine of its kind. The image has 600 MB on amd64: 140 MB are Ptah, and 90 MB are the base system.
 
 ## What stays the same
 
