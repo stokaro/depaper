@@ -84,7 +84,7 @@ pub fn settings(
         pages_at_once: pages_at_once(settings),
         ..Settings::default()
     };
-    Ok((arguments.apply(&settings)?, warnings))
+    Ok((arguments.apply(&settings), warnings))
 }
 
 fn pages_at_once(settings: &depaper_config::Settings) -> usize {
@@ -172,6 +172,29 @@ mod tests {
         );
     }
 
+    /// The reference starts with these values.
+    #[test]
+    fn a_wrong_value_of_an_option_is_a_warning() {
+        for (text, start) in [
+            (
+                r#"{"deskew": "maybe", "title": "A"}"#,
+                "deskew in PAPERLESS_OCR_USER_ARGS has no effect: ",
+            ),
+            (
+                "[1]",
+                "the text in PAPERLESS_OCR_USER_ARGS has no effect: it must be a JSON object",
+            ),
+        ] {
+            let (settings, warnings) = read(&[("PAPERLESS_OCR_USER_ARGS", text)]).unwrap();
+            let [warning] = &warnings[..] else {
+                panic!("{warnings:?}");
+            };
+            assert!(warning.starts_with(start), "{warning}");
+            assert!(settings.deskew);
+            assert_eq!(settings.title.is_some(), text.contains("title"));
+        }
+    }
+
     #[test]
     fn a_language_that_cannot_exist_is_an_error_and_an_empty_one_a_warning() {
         let error = read(&[("PAPERLESS_OCR_LANGUAGE", "../eng")]).unwrap_err();
@@ -179,8 +202,6 @@ mod tests {
             error.to_string().starts_with("PAPERLESS_OCR_LANGUAGE: "),
             "{error}"
         );
-        let error = read(&[("PAPERLESS_OCR_USER_ARGS", r#"{"deskew": "maybe"}"#)]).unwrap_err();
-        assert!(error.to_string().contains("deskew"), "{error}");
         let (settings, warnings) = read(&[("PAPERLESS_OCR_LANGUAGE", "")]).unwrap();
         assert_eq!(settings.languages, Languages::default());
         assert_eq!(warnings.len(), 1, "{warnings:?}");

@@ -203,6 +203,14 @@ impl Pages {
             .then_some(Self(ranges))
     }
 
+    /// These pages. The first one has the number 0.
+    pub(crate) fn with_indexes(pages: impl IntoIterator<Item = u32>) -> Option<Self> {
+        let numbers = pages.into_iter().map(|page| page.checked_add(1));
+        let ranges = numbers.map(|page| page.map(|page| (page, page)));
+        let ranges = ranges.collect::<Option<Vec<_>>>()?;
+        (!ranges.is_empty()).then_some(Self(ranges))
+    }
+
     pub(crate) fn contains(&self, page: usize) -> bool {
         self.0
             .iter()

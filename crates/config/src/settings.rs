@@ -9,7 +9,7 @@ use url::Url;
 
 use crate::database;
 use crate::sources::Values;
-use crate::value::{CookiePrefix, ExistingFile, OptionalJsonObject, Port};
+use crate::value::{AnyNumber, CookiePrefix, ExistingFile, OptionalJson, Port, Value};
 use crate::{
     ArchiveFileGeneration, BasePath, Cleaning, ColorConversion, HttpsHeader, INSTALLATION, OcrMode,
     OutputType, Problems, Rate, Schedule, SecretKey,
@@ -330,9 +330,17 @@ impl Ocr {
                 .get("PAPERLESS_OCR_OUTPUT_TYPE")
                 .unwrap_or(OutputType::PdfA),
             colors: values
-                .get("PAPERLESS_OCR_COLOR_CONVERSION_STRATEGY")
+                .get_usable(
+                    "PAPERLESS_OCR_COLOR_CONVERSION_STRATEGY",
+                    "RGB, LeaveColorUnchanged, UseDeviceIndependentColor, Gray or CMYK",
+                    |text: String| ColorConversion::parse(&text).ok(),
+                )
                 .unwrap_or(ColorConversion::Rgb),
-            image_dpi: values.get("PAPERLESS_OCR_IMAGE_DPI"),
+            image_dpi: values.get_usable(
+                "PAPERLESS_OCR_IMAGE_DPI",
+                "a whole number from 1",
+                |number: i64| NonZeroU32::new(u32::try_from(number).ok()?),
+            ),
             max_image_pixels: values
                 .get("PAPERLESS_OCR_MAX_IMAGE_PIXELS")
                 .filter(|pixels: &f64| *pixels >= 0.0),
@@ -341,11 +349,15 @@ impl Ocr {
             deskew: values.get("PAPERLESS_OCR_DESKEW").unwrap_or(true),
             rotate: values.get("PAPERLESS_OCR_ROTATE_PAGES").unwrap_or(true),
             rotate_threshold: values
-                .get("PAPERLESS_OCR_ROTATE_PAGES_THRESHOLD")
+                .get_usable(
+                    "PAPERLESS_OCR_ROTATE_PAGES_THRESHOLD",
+                    "a number from 0",
+                    |AnyNumber(number)| (number.is_finite() && number >= 0.0).then_some(number),
+                )
                 .unwrap_or(12.0),
             user_arguments: values
                 .get("PAPERLESS_OCR_USER_ARGS")
-                .map_or_else(String::new, |OptionalJsonObject(text)| text),
+                .map_or_else(String::new, |OptionalJson(text)| text),
         }
     }
 }

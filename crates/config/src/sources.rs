@@ -184,6 +184,23 @@ impl Values {
         }
     }
 
+    /// The same for a setting with values that are wrong and still no reason to
+    /// stop, because the reference starts with them. `usable` returns nothing for
+    /// such a value, and the log says that it must be `what`.
+    pub fn get_usable<T: Value, R>(
+        &mut self,
+        name: &'static str,
+        what: &str,
+        usable: impl FnOnce(T) -> Option<R>,
+    ) -> Option<R> {
+        let result = usable(self.get(name)?);
+        if result.is_none() {
+            let warning = format!("{name} has no effect, because it must be {what}");
+            self.warnings.push(warning);
+        }
+        result
+    }
+
     /// The same for a setting where an empty text means that it is not set.
     pub fn get_filled<T: Value>(&mut self, name: &'static str) -> Option<T> {
         if self.is_filled(name) {

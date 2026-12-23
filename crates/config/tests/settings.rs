@@ -322,10 +322,11 @@ fn a_wrong_value_names_the_variable() {
         ("PAPERLESS_OCR_CLEAN", "yes"),
         ("PAPERLESS_OCR_DESKEW", "maybe"),
         ("PAPERLESS_OCR_IMAGE_DPI", ""),
-        ("PAPERLESS_OCR_IMAGE_DPI", "0"),
+        ("PAPERLESS_OCR_IMAGE_DPI", "abc"),
+        ("PAPERLESS_OCR_MAX_IMAGE_PIXELS", "nan"),
+        ("PAPERLESS_OCR_PAGES", "1.5"),
         ("PAPERLESS_OCR_ROTATE_PAGES_THRESHOLD", "high"),
         ("PAPERLESS_OCR_USER_ARGS", "{bad"),
-        ("PAPERLESS_OCR_USER_ARGS", "[1]"),
         ("PAPERLESS_SANITY_TASK_CRON", "nonsense"),
         ("PAPERLESS_SEARCH_LANGUAGE", "German"),
         ("PAPERLESS_TIME_ZONE", "Europe/Atlantis"),
@@ -339,6 +340,42 @@ fn a_wrong_value_names_the_variable() {
             "{error}"
         );
     }
+}
+
+/// The reference starts with these values, so an installation that has them
+/// must start with Depaper too.
+#[test]
+fn a_value_that_cannot_be_used_is_only_a_warning_if_the_reference_starts_with_it() {
+    let defaults = settings(&[]).ocr;
+    for (name, value) in [
+        ("PAPERLESS_OCR_COLOR_CONVERSION_STRATEGY", ""),
+        ("PAPERLESS_OCR_COLOR_CONVERSION_STRATEGY", "gray"),
+        ("PAPERLESS_OCR_IMAGE_DPI", "0"),
+        ("PAPERLESS_OCR_IMAGE_DPI", "-5"),
+        ("PAPERLESS_OCR_IMAGE_DPI", "5000000000"),
+        ("PAPERLESS_OCR_ROTATE_PAGES_THRESHOLD", "-1"),
+        ("PAPERLESS_OCR_ROTATE_PAGES_THRESHOLD", "nan"),
+    ] {
+        let loaded = load_text(&[(name, value)]);
+        let [warning] = &loaded.warnings[..] else {
+            panic!("{name}={value}: {:?}", loaded.warnings);
+        };
+        let start = format!("{name} has no effect, because it must be ");
+        assert!(warning.starts_with(&start), "{warning}");
+        assert_eq!(loaded.settings.unwrap().ocr, defaults, "{name}={value}");
+    }
+}
+
+#[test]
+fn a_number_can_have_underscores_between_its_digits() {
+    let settings = settings(&[
+        ("PAPERLESS_OCR_IMAGE_DPI", "1_50"),
+        ("PAPERLESS_OCR_MAX_IMAGE_PIXELS", "1_000_000"),
+    ]);
+    assert_eq!(settings.ocr.image_dpi, NonZeroU32::new(150));
+    assert_eq!(settings.ocr.max_image_pixels, Some(1e6));
+    problem(&[("PAPERLESS_OCR_IMAGE_DPI", "1__50")]);
+    problem(&[("PAPERLESS_OCR_IMAGE_DPI", "_150")]);
 }
 
 /// Compose files pass on variables that the user did not fill in. The

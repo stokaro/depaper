@@ -6,7 +6,6 @@
 
 use serde_json::{Map, Value};
 
-use crate::error::SettingsError;
 use crate::settings::{Clean, Colors, Languages, Mode, Output, Pages, Settings};
 
 /// The options on the list, in the order in which they take effect.
@@ -56,7 +55,7 @@ const UNPAPER_STEPS: &[&str] = &[
     "--no-wipe",
 ];
 
-/// Options on the list. Their values are checked when they are used.
+/// Options on the list with values that have a meaning.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct UserArguments(Map<String, Value>);
 
@@ -99,7 +98,8 @@ impl UserArguments {
             } else if option == "unpaper_args" {
                 unpaper_refusal(&value)
             } else {
-                None
+                let has_meaning = set(&mut Settings::default(), &option, &value).is_some();
+                (!has_meaning).then(|| "its value has the wrong type or is not allowed".to_owned())
             };
             match reason {
                 None => _ = result.0.insert(option, value),
@@ -114,63 +114,77 @@ impl UserArguments {
 
     /// The settings with these options. An option wins over the setting with
     /// the same meaning, except for the largest number of pixels.
-    pub fn apply(&self, settings: &Settings) -> Result<Settings, SettingsError> {
+    #[must_use]
+    pub fn apply(&self, settings: &Settings) -> Settings {
         let mut result = settings.clone();
         for option in OPTIONS {
             if let Some(value) = self.0.get(*option) {
-                set(&mut result, option, value).ok_or_else(|| SettingsError::Value {
-                    name: format!("the option {option} in PAPERLESS_OCR_USER_ARGS"),
-                    reason: "its value has the wrong type or is not allowed".into(),
-                })?;
+                let has_meaning = set(&mut result, option, value).is_some();
+                debug_assert!(has_meaning, "{option} was checked before");
             }
         }
         if settings.max_image_pixels.is_some() {
             result.max_image_pixels = settings.max_image_pixels;
         }
-        Ok(result)
+        result
     }
 }
 
-/// Returns nothing if the value cannot be used.
+/// Returns nothing if the value has no meaning.
+///
+/// The reference takes a number or a truth value also as a text, and a truth
+/// value as a number. With `null` it does not go back to the setting of the
+/// server, but to the default of OCRmyPDF.
 fn set(settings: &mut Settings, option: &str, value: &Value) -> Option<()> {
-    let positive = || {
-        value
-            .as_u64()
-            .and_then(|number| u32::try_from(number).ok())
-            .filter(|number| *number > 0)
+    let defaults = Settings::default();
+    let is_null = value.is_null();
+    let truth = || {
+        if is_null {
+            return Some(false);
+        }
+        truth(value)
     };
     let text = || value.as_str().map(str::to_owned);
     match option {
+        "output_type" if is_null => settings.output = defaults.output,
         "output_type" => {
             settings.output = match value.as_str()? {
                 "pdf" => Output::Pdf,
-                "pdfa" | "pdfa-2" => Output::PdfA2,
+                "auto" | "pdfa" | "pdfa-2" => Output::PdfA2,
                 "pdfa-1" => Output::PdfA1,
                 "pdfa-3" => Output::PdfA3,
                 _ => return None,
             }
         }
+        "language" if is_null => settings.languages = defaults.languages,
         "language" => {
             let codes = match value {
                 Value::Array(codes) => {
                     let codes = codes.iter().map(Value::as_str);
                     codes.collect::<Option<Vec<_>>>()?.join("+")
                 }
-                _ => text()?,
+                _ => text().filter(|codes| !codes.trim().is_empty())?,
             };
             settings.languages = Languages::parse(&codes).ok()?;
         }
+        "pages" if is_null => settings.pages = defaults.pages,
         "pages" => {
             settings.pages = match value {
-                Value::Number(count) => Pages::first(count.as_i64()?),
+                Value::Number(_) => Pages::first(whole(value)?),
+                // Here the first page has the number 0.
+                Value::Array(pages) => {
+                    let page = |page| whole(page).and_then(|page| u32::try_from(page).ok());
+                    Pages::with_indexes(pages.iter().map(page).collect::<Option<Vec<_>>>()?)?
+                }
                 _ => Pages::parse(value.as_str()?)?,
             }
         }
-        "image_dpi" => settings.image_dpi = Some(positive()?),
-        "max_image_mpixels" => {
-            let millions = value.as_f64().filter(|millions| *millions >= 0.0)?;
-            settings.max_image_pixels = Some(millions * 1e6);
-        }
+        "image_dpi" if is_null => settings.image_dpi = None,
+        "image_dpi" if value.is_boolean() => return None,
+        "image_dpi" => settings.image_dpi = Some(positive(value)?),
+        "max_image_mpixels" if is_null => settings.max_image_pixels = None,
+        "max_image_mpixels" => settings.max_image_pixels = Some(from_zero(value)? * 1e6),
+        "color_conversion_strategy" if is_null => settings.colors = defaults.colors,
         "color_conversion_strategy" => {
             settings.colors = match value.as_str()? {
                 "Gray" => Colors::Gray,
@@ -180,27 +194,28 @@ fn set(settings: &mut Settings, option: &str, value: &Value) -> Option<()> {
                 _ => return None,
             }
         }
-        "deskew" => settings.deskew = value.as_bool()?,
+        "deskew" => settings.deskew = truth()?,
         "clean" => {
-            settings.clean = match (value.as_bool()?, settings.clean) {
+            settings.clean = match (truth()?, settings.clean) {
                 (false, _) => Clean::None,
                 (true, Clean::None) => Clean::Input,
                 (true, clean) => clean,
             }
         }
         "clean_final" => {
-            settings.clean = match (value.as_bool()?, settings.clean) {
+            settings.clean = match (truth()?, settings.clean) {
                 (true, _) => Clean::Final,
                 (false, Clean::Final) => Clean::Input,
                 (false, clean) => clean,
             }
         }
-        "rotate_pages" => settings.rotate = value.as_bool()?,
-        "rotate_pages_threshold" => {
-            settings.rotate_threshold = value.as_f64().filter(|threshold| *threshold >= 0.0)?;
+        "rotate_pages" => settings.rotate = truth()?,
+        "rotate_pages_threshold" if is_null => {
+            settings.rotate_threshold = defaults.rotate_threshold;
         }
+        "rotate_pages_threshold" => settings.rotate_threshold = from_zero(value)?,
         "skip_text" | "redo_ocr" | "force_ocr" => {
-            if value.as_bool()? {
+            if truth()? {
                 settings.mode = match option {
                     "skip_text" => Mode::Auto,
                     "redo_ocr" => Mode::Redo,
@@ -208,22 +223,24 @@ fn set(settings: &mut Settings, option: &str, value: &Value) -> Option<()> {
                 };
             }
         }
+        "jobs" if is_null => {}
         "jobs" => {
-            let jobs = positive().filter(|jobs| *jobs <= MOST_JOBS)?;
+            let jobs = positive(value).filter(|jobs| *jobs <= MOST_JOBS)?;
             settings.pages_at_once = jobs as usize;
         }
+        "title" if is_null => settings.title = None,
         "title" => settings.title = Some(text()?),
+        "author" if is_null => settings.author = None,
         "author" => settings.author = Some(text()?),
-        "invalidate_digital_signatures" => settings.ignore_signatures = value.as_bool()?,
+        "invalidate_digital_signatures" => settings.ignore_signatures = truth()?,
         // A page that cannot be kept becomes a picture, so there are no such
         // errors.
-        "continue_on_soft_render_error" => _ = value.as_bool()?,
-        "optimize" => {
-            settings.optimize = value.as_u64().filter(|level| *level <= 3)? as u8;
-        }
+        "continue_on_soft_render_error" => _ = truth()?,
+        "optimize" if is_null => settings.optimize = defaults.optimize,
+        // There is nothing above 3, and the reference takes such a number too.
+        "optimize" => settings.optimize = u8::try_from(whole(value)?.min(3)).ok()?,
         "unpaper_args" => {
-            let mut steps = value.as_str()?.split_whitespace();
-            if steps.any(|step| step == UNPAPER_STEPS[0]) {
+            if unpaper_arguments(value)?.contains(&UNPAPER_STEPS[0]) {
                 settings.remove_dots = false;
             }
         }
@@ -232,13 +249,66 @@ fn set(settings: &mut Settings, option: &str, value: &Value) -> Option<()> {
     Some(())
 }
 
-fn unpaper_refusal(value: &Value) -> Option<String> {
-    let Some(arguments) = value.as_str() else {
-        return Some("it must be a text".into());
+fn truth(value: &Value) -> Option<bool> {
+    let is_one = |number: f64| match number {
+        0.0 => Some(false),
+        1.0 => Some(true),
+        _ => None,
     };
-    let unknown = arguments
-        .split_whitespace()
-        .find(|argument| !UNPAPER_STEPS.contains(argument))?;
+    match value {
+        Value::Bool(value) => Some(*value),
+        Value::Number(number) => is_one(number.as_f64()?),
+        Value::String(text) => match text.to_lowercase().as_str() {
+            "true" | "t" | "yes" | "y" | "on" | "1" => Some(true),
+            "false" | "f" | "no" | "n" | "off" | "0" => Some(false),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn number(value: &Value) -> Option<f64> {
+    let number = match value {
+        Value::Bool(value) => f64::from(u8::from(*value)),
+        Value::Number(number) => number.as_f64()?,
+        Value::String(text) => text.trim().parse().ok()?,
+        _ => return None,
+    };
+    number.is_finite().then_some(number)
+}
+
+fn from_zero(value: &Value) -> Option<f64> {
+    number(value).filter(|number| *number >= 0.0)
+}
+
+/// A number such as 4.0 is a whole one too.
+fn whole(value: &Value) -> Option<i64> {
+    const EXACT: f64 = (1_i64 << 53) as f64;
+    let number = number(value)?;
+    (number.fract() == 0.0 && number.abs() <= EXACT).then_some(number as i64)
+}
+
+fn positive(value: &Value) -> Option<u32> {
+    let number = whole(value).and_then(|number| u32::try_from(number).ok());
+    number.filter(|number| *number > 0)
+}
+
+/// The arguments as one text or as a list.
+fn unpaper_arguments(value: &Value) -> Option<Vec<&str>> {
+    match value {
+        Value::Null => Some(Vec::new()),
+        Value::String(text) => Some(text.split_whitespace().collect()),
+        Value::Array(arguments) => arguments.iter().map(Value::as_str).collect(),
+        _ => None,
+    }
+}
+
+fn unpaper_refusal(value: &Value) -> Option<String> {
+    let Some(arguments) = unpaper_arguments(value) else {
+        return Some("it must be a text or a list of texts".into());
+    };
+    let is_unknown = |argument: &&str| !UNPAPER_STEPS.contains(argument);
+    let unknown = arguments.into_iter().find(is_unknown)?;
     let unknown = crate::child::plain(unknown);
     Some(format!(
         "Depaper cleans pages itself and does not know the argument {unknown}"
@@ -249,10 +319,14 @@ fn unpaper_refusal(value: &Value) -> Option<String> {
 mod tests {
     use super::*;
 
-    fn applied(text: &str) -> Result<Settings, SettingsError> {
+    fn applied(text: &str) -> Settings {
+        applied_to(&Settings::default(), text)
+    }
+
+    fn applied_to(settings: &Settings, text: &str) -> Settings {
         let (arguments, refusals) = UserArguments::read(text);
-        assert_eq!(refusals, []);
-        arguments.apply(&Settings::default())
+        assert_eq!(refusals, [], "{text}");
+        arguments.apply(settings)
     }
 
     #[test]
@@ -274,31 +348,147 @@ mod tests {
             optimize: 3,
             ..Settings::default()
         };
-        assert_eq!(settings.unwrap(), expected);
+        assert_eq!(settings, expected);
     }
 
     #[test]
     fn the_setting_for_the_pixels_wins_over_the_option() {
         let (arguments, _) = UserArguments::read(r#"{"max_image_mpixels": 0.01}"#);
         let mut settings = Settings::default();
-        let limit = |settings: &Settings| arguments.apply(settings).unwrap().max_image_pixels;
+        let limit = |settings: &Settings| arguments.apply(settings).max_image_pixels;
         assert_eq!(limit(&settings), Some(10_000.0));
         settings.max_image_pixels = Some(1e8);
         assert_eq!(limit(&settings), Some(1e8));
     }
 
+    /// The reference imports a scan with each of these texts.
     #[test]
-    fn a_wrong_value_is_named() {
+    fn numbers_and_truth_values_can_be_texts() {
+        type Change = fn(&mut Settings);
+        let cases: [(&str, Change); 27] = [
+            (r#"{"jobs": "4"}"#, |s| s.pages_at_once = 4),
+            (r#"{"jobs": 4.0}"#, |s| s.pages_at_once = 4),
+            (r#"{"jobs": "4.0"}"#, |s| s.pages_at_once = 4),
+            (r#"{"jobs": true}"#, |s| s.pages_at_once = 1),
+            (r#"{"optimize": "3"}"#, |s| s.optimize = 3),
+            (r#"{"optimize": 4}"#, |s| s.optimize = 3),
+            (r#"{"optimize": 2.0}"#, |s| s.optimize = 2),
+            (r#"{"deskew": "off"}"#, |s| s.deskew = false),
+            (r#"{"deskew": "False"}"#, |s| s.deskew = false),
+            (r#"{"deskew": 0}"#, |s| s.deskew = false),
+            (r#"{"deskew": 1}"#, |_| {}),
+            (r#"{"deskew": "TRUE"}"#, |_| {}),
+            (r#"{"image_dpi": "300"}"#, |s| s.image_dpi = Some(300)),
+            (r#"{"image_dpi": 300.0}"#, |s| s.image_dpi = Some(300)),
+            (r#"{"output_type": "auto"}"#, |_| {}),
+            (r#"{"max_image_mpixels": "1e2"}"#, |s| {
+                s.max_image_pixels = Some(1e8)
+            }),
+            (r#"{"max_image_mpixels": 0}"#, |s| {
+                s.max_image_pixels = Some(0.0)
+            }),
+            (r#"{"rotate_pages_threshold": "5"}"#, |s| {
+                s.rotate_threshold = 5.0
+            }),
+            (r#"{"invalidate_digital_signatures": "true"}"#, |s| {
+                s.ignore_signatures = true
+            }),
+            (r#"{"force_ocr": "true"}"#, |s| s.mode = Mode::Force),
+            (r#"{"skip_text": null, "force_ocr": 1}"#, |s| {
+                s.mode = Mode::Force
+            }),
+            (r#"{"clean": "false"}"#, |s| s.clean = Clean::None),
+            (r#"{"clean_final": "true"}"#, |s| s.clean = Clean::Final),
+            (r#"{"unpaper_args": ["--no-noisefilter"]}"#, |s| {
+                s.remove_dots = false
+            }),
+            (r#"{"continue_on_soft_render_error": "true"}"#, |_| {}),
+            (r#"{"language": ["deu+eng"]}"#, |s| {
+                s.languages = Languages::parse("deu+eng").unwrap();
+            }),
+            // In a list, the first page has the number 0.
+            (r#"{"pages": [1, 2]}"#, |s| {
+                s.pages = Pages::parse("2,3").unwrap()
+            }),
+        ];
+        for (text, change) in cases {
+            let mut expected = Settings::default();
+            change(&mut expected);
+            assert_eq!(applied(text), expected, "{text}");
+        }
+    }
+
+    /// As in the reference, this is not the same as an option that is not there.
+    #[test]
+    fn null_means_the_default_of_ocrmypdf_and_not_the_setting() {
+        let settings = Settings {
+            output: Output::PdfA1,
+            languages: Languages::parse("deu").unwrap(),
+            pages: Pages::first(1),
+            image_dpi: Some(200),
+            rotate_threshold: 50.0,
+            colors: Colors::Gray,
+            clean: Clean::Final,
+            title: Some("A".into()),
+            ..Settings::default()
+        };
+        let expected = Settings {
+            deskew: false,
+            clean: Clean::None,
+            ..Settings::default()
+        };
+        let new = applied_to(
+            &settings,
+            r#"{"output_type": null, "language": [], "pages": null, "image_dpi": null,
+                "rotate_pages_threshold": null, "color_conversion_strategy": null,
+                "deskew": null, "clean": null, "title": null, "author": null, "jobs": null,
+                "optimize": null, "max_image_mpixels": null, "unpaper_args": null,
+                "invalidate_digital_signatures": null}"#,
+        );
+        assert_eq!(new, expected);
+        assert_eq!(
+            applied_to(&settings, r#"{"language": null}"#).languages,
+            Languages::default()
+        );
+    }
+
+    /// With these values, the reference imports nothing. Depaper goes on without
+    /// the option.
+    #[test]
+    fn a_value_without_a_meaning_is_named_and_has_no_effect() {
         for (text, name) in [
             (r#"{"deskew": "maybe"}"#, "deskew"),
-            (r#"{"optimize": 4}"#, "optimize"),
+            (r#"{"deskew": 2}"#, "deskew"),
+            (r#"{"deskew": []}"#, "deskew"),
+            (r#"{"optimize": -1}"#, "optimize"),
+            (r#"{"optimize": "high"}"#, "optimize"),
             (r#"{"image_dpi": 0}"#, "image_dpi"),
+            (r#"{"image_dpi": 200.5}"#, "image_dpi"),
             (r#"{"jobs": 500}"#, "jobs"),
+            (r#"{"jobs": ""}"#, "jobs"),
             (r#"{"language": "../x"}"#, "language"),
+            (r#"{"language": ""}"#, "language"),
             (r#"{"output_type": "none"}"#, "output_type"),
+            (r#"{"title": 5}"#, "title"),
+            (r#"{"pages": "x"}"#, "pages"),
+            (r#"{"pages": [-1]}"#, "pages"),
+            (r#"{"max_image_mpixels": "nan"}"#, "max_image_mpixels"),
+            (
+                r#"{"rotate_pages_threshold": -1}"#,
+                "rotate_pages_threshold",
+            ),
+            (r#"{"unpaper_args": 5}"#, "unpaper_args"),
         ] {
-            let error = applied(text).unwrap_err().to_string();
-            assert!(error.contains(name), "{error}");
+            let (arguments, refusals) = UserArguments::read(text);
+            let [refusal] = &refusals[..] else {
+                panic!("{text}: {refusals:?}");
+            };
+            assert_eq!(refusal.option.as_deref(), Some(name), "{text}");
+            let settings = Settings {
+                title: Some("A".into()),
+                ..Settings::default()
+            };
+            assert_eq!(arguments.apply(&settings), settings, "{text}");
         }
     }
 
@@ -321,7 +511,7 @@ mod tests {
             .iter()
             .find(|r| r.option.as_deref() == Some("unpaper_args"));
         assert!(unpaper.unwrap().reason.contains("--black-threshold"));
-        assert!(!arguments.apply(&Settings::default()).unwrap().deskew);
+        assert!(!arguments.apply(&Settings::default()).deskew);
         for text in ["[1]", "5", "abc"] {
             let (arguments, refusals) = UserArguments::read(text);
             assert_eq!(

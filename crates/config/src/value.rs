@@ -2,7 +2,6 @@
 
 use std::fmt;
 use std::net::IpAddr;
-use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -57,7 +56,7 @@ macro_rules! whole_number {
         impl Value for $type {
             fn parse(text: &str) -> Result<Self, Refusal> {
                 let range = if <$type>::MIN == 0 { " from 0" } else { "" };
-                text.trim().parse().or_else(|_| Refusal::expected(format!("a whole number{range}")))
+                digits(text).parse().or_else(|_| Refusal::expected(format!("a whole number{range}")))
             }
         }
     )*};
@@ -65,20 +64,37 @@ macro_rules! whole_number {
 
 whole_number!(i64 u32 u64);
 
-impl Value for NonZeroU32 {
-    fn parse(text: &str) -> Result<Self, Refusal> {
-        let number = text.trim().parse();
-        number.or_else(|_| Refusal::expected("a whole number from 1"))
-    }
-}
-
 impl Value for f64 {
     fn parse(text: &str) -> Result<Self, Refusal> {
-        match text.trim().parse() {
-            Ok(number) if f64::is_finite(number) => Ok(number),
+        match AnyNumber::parse(text)? {
+            AnyNumber(number) if number.is_finite() => Ok(number),
             _ => Refusal::expected("a number"),
         }
     }
+}
+
+/// A number, or a text such as `nan`.
+pub(crate) struct AnyNumber(pub f64);
+
+impl Value for AnyNumber {
+    fn parse(text: &str) -> Result<Self, Refusal> {
+        let number = digits(text).parse().map(Self);
+        number.or_else(|_| Refusal::expected("a number"))
+    }
+}
+
+/// A number can have single underscores between its digits, as in `1_000_000`.
+fn digits(text: &str) -> String {
+    let text = text.trim();
+    let is_digit = |byte: Option<&u8>| byte.is_some_and(u8::is_ascii_digit);
+    let is_separator = |place: usize| {
+        let bytes = text.as_bytes();
+        let before = place.checked_sub(1).and_then(|before| bytes.get(before));
+        is_digit(before) && is_digit(bytes.get(place + 1))
+    };
+    let letters = text.char_indices();
+    let letters = letters.filter(|(place, letter)| *letter != '_' || !is_separator(*place));
+    letters.map(|(_, letter)| letter).collect()
 }
 
 /// The number of a network port.
@@ -279,14 +295,14 @@ impl Value for JsonObject {
     }
 }
 
-/// The text of a JSON object, or an empty text that means none.
+/// The text of any JSON value, or an empty text that means none.
 #[derive(Debug)]
-pub(crate) struct OptionalJsonObject(pub String);
+pub(crate) struct OptionalJson(pub String);
 
-impl Value for OptionalJsonObject {
+impl Value for OptionalJson {
     fn parse(text: &str) -> Result<Self, Refusal> {
         if !text.is_empty() {
-            JsonObject::parse(text)?;
+            json(text)?;
         }
         Ok(Self(text.into()))
     }
