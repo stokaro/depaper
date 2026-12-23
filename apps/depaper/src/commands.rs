@@ -1,0 +1,184 @@
+//! The maintenance commands: scripts, cron jobs and notes call them by the
+//! names of paperless-ngx.
+//!
+//! To add a command, write a type with [`Maintenance`], and put it into
+//! [`COMMANDS`] in the place of its name. The rest is here: the program finds
+//! the command, prints its help, refuses unknown options, reads the settings,
+//! gives up root, checks the installation, prepares the database and turns an
+//! error into the exit code 1. `image/Dockerfile` has the short names already.
+//!
+//! What a command must do itself:
+//!
+//! - It writes its progress with `tracing`, line by line, and accepts
+//!   `--no-progress-bar` if the old command did. Without a terminal, no control
+//!   character may appear.
+//! - It can run while the server runs.
+//! - It waits for its work with [`Work::unless_stopped`] where a signal may end
+//!   it. Otherwise it goes on to its end.
+
+use std::pin::Pin;
+
+use anyhow::bail;
+use clap::{Arg, ArgMatches, Args};
+use depaper_config::Settings;
+use depaper_core::Archive;
+
+use crate::administrator::{FromSettings, NewPassword, NewSuperuser};
+use crate::search::IndexCommand;
+
+/// All commands with an own name. `check` and `migrate` are in `main.rs`,
+/// because they do not work with the archive.
+const COMMANDS: [Entry; 19] = [
+    here::<NewPassword>(),
+    here::<NewSuperuser>(),
+    here::<FromSettings>(),
+    here::<IndexCommand>(),
+    missing("convert_mariadb_uuid", 67),
+    missing("document_archiver", 118),
+    missing("document_consumer", 106),
+    missing("document_create_classifier", 104),
+    missing("document_exporter", 142),
+    missing("document_fuzzy_match", 214),
+    missing("document_importer", 144),
+    missing("document_llmindex", 211),
+    missing("document_renamer", 140),
+    missing("document_retagger", 192),
+    missing("document_sanity_checker", 146),
+    missing("document_thumbnails", 118),
+    missing("invalidate_cachalot", 222),
+    missing("mail_fetcher", 125),
+    missing("prune_audit_logs", 89),
+];
+
+/// A command with its options. The first line of its documentation is the help.
+pub trait Maintenance: Args + 'static {
+    const NAME: &'static str;
+
+    async fn run(self, work: Work<'_>) -> anyhow::Result<()>;
+}
+
+/// Is ready after a signal to stop.
+pub type StopSignal = Pin<Box<dyn Future<Output = ()> + Send>>;
+
+/// What a command works with. The checks of the installation have passed, and
+/// the database is ready.
+pub struct Work<'a> {
+    pub settings: &'a Settings,
+    pub archive: &'a Archive,
+    pub stop: StopSignal,
+}
+
+impl Work<'_> {
+    /// Runs a part of the command that a signal may end. `left` says what the
+    /// user finds then.
+    pub async fn unless_stopped<T>(
+        &mut self,
+        part: impl Future<Output = anyhow::Result<T>>,
+        left: &str,
+    ) -> anyhow::Result<T> {
+        tokio::select! {
+            result = part => result,
+            () = &mut self.stop => bail!("a signal ended the program, and {left}"),
+        }
+    }
+}
+
+struct Entry {
+    name: &'static str,
+    kind: Kind,
+}
+
+enum Kind {
+    Here {
+        define: fn(clap::Command) -> clap::Command,
+        read: fn(&ArgMatches) -> Result<Box<dyn Run>, clap::Error>,
+    },
+    /// The number is the issue that brings the command.
+    Missing(u16),
+}
+
+const fn here<T: Maintenance>() -> Entry {
+    Entry {
+        name: T::NAME,
+        kind: Kind::Here {
+            define: |command| T::augment_args(command),
+            read: |matches| Ok(Box::new(T::from_arg_matches(matches)?)),
+        },
+    }
+}
+
+const fn missing(name: &'static str, issue: u16) -> Entry {
+    Entry {
+        name,
+        kind: Kind::Missing(issue),
+    }
+}
+
+/// `Maintenance` for a list of different commands.
+pub trait Run {
+    fn run<'a>(
+        self: Box<Self>,
+        work: Work<'a>,
+    ) -> Pin<Box<dyn Future<Output = anyhow::Result<()>> + 'a>>;
+}
+
+impl<T: Maintenance> Run for T {
+    fn run<'a>(
+        self: Box<Self>,
+        work: Work<'a>,
+    ) -> Pin<Box<dyn Future<Output = anyhow::Result<()>> + 'a>> {
+        Box::pin(Maintenance::run(*self, work))
+    }
+}
+
+/// What the user has chosen.
+pub enum Chosen {
+    Here(Box<dyn Run>),
+    /// What the user of a command has to know that Depaper does not have yet.
+    Missing(String),
+}
+
+/// Adds the commands to those that `main.rs` defines.
+pub fn define(program: clap::Command) -> clap::Command {
+    program.subcommands(COMMANDS.iter().map(Entry::define))
+}
+
+/// Finds the command that `define` has added under this name.
+pub fn find(name: &str, matches: &ArgMatches) -> Option<Result<Chosen, clap::Error>> {
+    let entry = COMMANDS.iter().find(|entry| entry.name == name)?;
+    Some(match entry.kind {
+        Kind::Here { read, .. } => read(matches).map(Chosen::Here),
+        Kind::Missing(issue) => Ok(Chosen::Missing(format!(
+            "Depaper has no command {name} yet, and nothing was done; {}",
+            about_issue(issue)
+        ))),
+    })
+}
+
+fn about_issue(number: u16) -> String {
+    format!("https://github.com/stokaro/depaper/issues/{number} is about it")
+}
+
+impl Entry {
+    fn define(&self) -> clap::Command {
+        let command = clap::Command::new(self.name);
+        match self.kind {
+            Kind::Here { define, .. } => define(command),
+            // The options are not known, so the message about the command comes
+            // before one about them.
+            Kind::Missing(issue) => command
+                .about(format!(
+                    "Depaper does not have this command yet; {}",
+                    about_issue(issue)
+                ))
+                .hide(true)
+                .arg(
+                    Arg::new("options")
+                        .num_args(0..)
+                        .trailing_var_arg(true)
+                        .allow_hyphen_values(true)
+                        .hide(true),
+                ),
+        }
+    }
+}

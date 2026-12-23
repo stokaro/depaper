@@ -153,6 +153,26 @@ on_every_system! {
         assert!(!is_open(&other).await);
     }
 
+    async fn somebody_at_the_server_replaces_a_password(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let archive = &test.archive;
+        let (anna, old) = test.user("anna", &["view_tag"]).await;
+        let session = start_session(&test, anna, 60).await;
+        // The name works as in a sign-in.
+        let found = archive.user_named("Anna").await.unwrap().unwrap();
+        assert_eq!((found.id, found.username.as_str()), (anna, "anna"));
+        assert!(archive.user_named("ben").await.unwrap().is_none());
+
+        // The rules do not count: the person has confirmed a weak password.
+        let new = &random_password()[..5];
+        archive.replace_password(anna, new.into()).await.unwrap();
+        assert!(is_right(&test, "anna", new).await);
+        assert!(!is_right(&test, "anna", &old).await);
+        assert!(archive.by_session(&session).await.unwrap().is_none());
+        let user = archive.get::<User>(&Actor::system(), anna, false).await.unwrap();
+        assert_eq!(user.object.permissions, ["view_tag"]);
+    }
+
     async fn another_secret_key_ends_the_sessions(test: TestDatabase) {
         let test = Test::new(test).await;
         let (anna, password) = test.user("anna", &[]).await;

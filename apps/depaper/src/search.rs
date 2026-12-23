@@ -2,10 +2,12 @@
 
 use std::path::PathBuf;
 
-use anyhow::bail;
+use anyhow::Context;
 use clap::{Args, ValueEnum};
 use depaper_config::Settings;
 use depaper_core::{Archive, Rebuild, SMALLEST_MEMORY, SearchIndex, counted};
+
+use crate::commands::{Maintenance, Work};
 
 /// The folder in the data directory. The index of paperless-ngx is in another
 /// one, and Depaper does not touch it.
@@ -13,7 +15,7 @@ const FOLDER: &str = "depaper-search";
 
 const MEGABYTE: usize = 1 << 20;
 
-/// The names and the options are the ones of paperless-ngx.
+/// Build the search index again. The server can run meanwhile
 #[derive(Args)]
 pub struct IndexCommand {
     action: Action,
@@ -24,7 +26,7 @@ pub struct IndexCommand {
     #[arg(long)]
     recreate: bool,
     /// The memory for new entries, in megabytes
-    #[arg(long, value_name = "MEGABYTES", default_value_t = 512)]
+    #[arg(long, value_name = "MEGABYTES", default_value_t = 512, value_parser = memory)]
     heap_size_mb: usize,
     /// Do not show how many documents are left
     #[arg(long)]
@@ -48,21 +50,33 @@ pub fn index(settings: &Settings) -> SearchIndex {
     SearchIndex::new(folder(settings), settings.search_language, time_zone)
 }
 
-impl IndexCommand {
-    /// Whether the command has something to do.
-    pub fn check(&self) -> anyhow::Result<bool> {
+/// Reads a number of megabytes that is enough.
+fn memory(text: &str) -> Result<usize, String> {
+    let smallest = SMALLEST_MEMORY.div_ceil(MEGABYTE);
+    let number = text.parse().ok().filter(|number| *number >= smallest);
+    number.ok_or_else(|| format!("it must be {smallest} or more"))
+}
+
+impl Maintenance for IndexCommand {
+    const NAME: &'static str = "document_index";
+
+    async fn run(self, mut work: Work<'_>) -> anyhow::Result<()> {
         if let Action::Optimize = self.action {
             tracing::info!("there is nothing to do, because the server keeps the index in order");
-            return Ok(false);
+            return Ok(());
         }
-        let smallest = SMALLEST_MEMORY.div_ceil(MEGABYTE);
-        if self.heap_size_mb < smallest {
-            bail!("--heap-size-mb must be {smallest} or more");
-        }
-        Ok(true)
+        let (archive, folder) = (work.archive, folder(work.settings));
+        let build = async {
+            let problem = || format!("cannot write the search index in {}", folder.display());
+            self.build(archive).await.with_context(problem)
+        };
+        let left = "the old search index stays";
+        work.unless_stopped(build, left).await
     }
+}
 
-    pub async fn run(&self, archive: &Archive) -> anyhow::Result<()> {
+impl IndexCommand {
+    async fn build(&self, archive: &Archive) -> anyhow::Result<()> {
         let progress = |left: usize, all: usize| {
             if !self.no_progress_bar {
                 tracing::info!("{left} of {all} documents are left");

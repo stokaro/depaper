@@ -1,10 +1,10 @@
 //! The one program of Depaper: the server and its maintenance commands.
 
 mod administrator;
+mod commands;
 mod container;
 mod health;
 mod imports;
-mod missing;
 mod processing;
 mod search;
 mod sessions;
@@ -13,13 +13,12 @@ use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::io::{self, IsTerminal};
 use std::net::{Ipv4Addr, Ipv6Addr};
-use std::pin::Pin;
 use std::process::ExitCode;
 
-use administrator::NewSuperuser;
 use anyhow::{Context, bail};
 use clap::error::ErrorKind;
-use clap::{CommandFactory, Parser, Subcommand};
+use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
+use commands::{Chosen, StopSignal, Work};
 use container::Step;
 use depaper_config::{Environment, Files, Listen, Loaded, Problems, Settings};
 use depaper_core::Archive;
@@ -28,7 +27,6 @@ use depaper_http::WebFiles;
 use depaper_processing::{CHILD_PROCESS, child_process};
 use depaper_takeover::{Confirmed, Places};
 use rustix::io::Errno;
-use search::IndexCommand;
 use tokio::net::TcpListener;
 use tokio::runtime::Runtime;
 use tokio::signal::unix::{SignalKind, signal};
@@ -50,17 +48,6 @@ enum Command {
     Serve,
     /// Prepare the database and exit
     Migrate,
-    /// Create the administrator that the settings PAPERLESS_ADMIN_USER,
-    /// PAPERLESS_ADMIN_MAIL and PAPERLESS_ADMIN_PASSWORD describe, if there is
-    /// no superuser
-    #[command(name = "manage_superuser")]
-    ManageSuperuser,
-    /// Create an account with all permissions
-    #[command(name = "createsuperuser")]
-    CreateSuperuser(NewSuperuser),
-    /// Build the search index again. The server can run meanwhile
-    #[command(name = "document_index")]
-    DocumentIndex(IndexCommand),
     /// Decide about the database of a paperless-ngx installation that Depaper
     /// found after it had begun with an empty archive
     #[command(subcommand)]
@@ -80,11 +67,27 @@ enum Command {
     /// container
     #[command(hide = true)]
     PrepareFolders,
+    /// One of the list in `commands.rs`.
+    #[command(skip)]
+    Maintenance(Chosen),
     #[command(external_subcommand)]
     Other(Vec<OsString>),
 }
 
 impl Command {
+    /// Reads the arguments of the program. It ends here if they ask for help or
+    /// are wrong.
+    fn parse() -> Self {
+        let mut program = commands::define(Arguments::command());
+        let matches = program.get_matches_mut();
+        let (name, options) = matches.subcommand().expect("a command is required");
+        let command = match commands::find(name, options) {
+            Some(chosen) => chosen.map(Self::Maintenance),
+            None => Arguments::from_arg_matches(&matches).map(|arguments| arguments.command),
+        };
+        command.unwrap_or_else(|error| error.format(&mut program).exit())
+    }
+
     /// The scripts of the image call these. The server reads the same settings,
     /// and its log has the notes about them once.
     fn is_part_of_the_image(&self) -> bool {
@@ -120,11 +123,16 @@ fn main() -> ExitCode {
     if arguments.next_if(|first| first == CHILD_PROCESS).is_some() {
         return child_process(arguments);
     }
-    let arguments = Arguments::parse();
-    if let Command::Other(words) = &arguments.command {
-        return unknown(words);
+    let command = Command::parse();
+    match &command {
+        Command::Other(words) => unknown(words),
+        Command::Maintenance(Chosen::Missing(explanation)) => {
+            eprintln!("error: {explanation}");
+            return ExitCode::FAILURE;
+        }
+        _ => {}
     }
-    let step = match arguments.command {
+    let step = match command {
         Command::CheckStart => Step::Check,
         Command::PrepareFolders => Step::Folders,
         _ => Step::Work,
@@ -134,7 +142,7 @@ fn main() -> ExitCode {
     }
     let environment = Environment::new(std::env::vars_os());
     let container = environment.container();
-    match (&arguments.command, &container) {
+    match (&command, &container) {
         (Command::ContainerUser, Ok(container)) => {
             println!("{}", container::Owner::from(container.user));
             return ExitCode::SUCCESS;
@@ -169,7 +177,7 @@ fn main() -> ExitCode {
     if step == Step::Work {
         start_log(settings.as_ref().is_ok_and(|settings| settings.debug));
     }
-    if !arguments.command.is_part_of_the_image() {
+    if !command.is_part_of_the_image() {
         for note in notes {
             tracing::info!("{note}");
         }
@@ -190,12 +198,12 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let result = match arguments.command {
+    let result = match command {
         Command::PrepareFolders => {
             container::prepare_folders(&settings, &container, was_root);
             Ok(())
         }
-        command => block_on(run(&command, &settings, container.is_container)),
+        command => block_on(run(command, &settings, container.is_container)),
     };
     if step == Step::Check && result.is_err() {
         // The server will not start, so it cannot say this. A spelling mistake
@@ -221,14 +229,9 @@ fn warn(warnings: &[String]) {
     }
 }
 
-fn unknown(words: &[OsString]) -> ExitCode {
+fn unknown(words: &[OsString]) -> ! {
     let name = words.first().map(|name| name.to_string_lossy());
-    let name = name.unwrap_or_default();
-    if let Some(explanation) = missing::explain(&name) {
-        eprintln!("error: {explanation}");
-        return ExitCode::FAILURE;
-    }
-    let message = format!("Depaper has no command {name:?}");
+    let message = format!("Depaper has no command {:?}", name.unwrap_or_default());
     let kind = ErrorKind::InvalidSubcommand;
     Arguments::command().error(kind, message).exit()
 }
@@ -251,8 +254,8 @@ fn block_on<T>(future: impl Future<Output = anyhow::Result<T>>) -> anyhow::Resul
     result
 }
 
-async fn run(command: &Command, settings: &Settings, is_container: bool) -> anyhow::Result<()> {
-    let ready = match command {
+async fn run(command: Command, settings: &Settings, is_container: bool) -> anyhow::Result<()> {
+    let ready = match &command {
         Command::OldDatabase(decision) => return decide(decision, &places(settings)).await,
         Command::CheckStart => {
             container::wait_for_database(&settings.database).await;
@@ -266,7 +269,6 @@ async fn run(command: &Command, settings: &Settings, is_container: bool) -> anyh
                 web_files(settings)?,
             ))
         }
-        Command::DocumentIndex(command) if !command.check()? => return Ok(()),
         _ => None,
     };
     let mut stop = stop_signal().context("cannot receive signals")?;
@@ -311,27 +313,13 @@ async fn run(command: &Command, settings: &Settings, is_container: bool) -> anyh
             // The index can lose its last changes. The next start finds them.
             indexing.abort();
         }
-        Command::ManageSuperuser => {
-            administrator::from_settings(&archive, &settings.administrator).await?;
-            archive.close().await;
-        }
-        Command::CreateSuperuser(new) => {
-            // A command that waits for an answer ends with the signal. After
-            // that, nobody could tell whether the account is there.
-            let new = tokio::select! {
-                new = administrator::answers(new, &settings.administrator) => new?,
-                () = stop => bail!("a signal ended the program, and no account was created"),
+        Command::Maintenance(Chosen::Here(command)) => {
+            let work = Work {
+                settings,
+                archive: &archive,
+                stop,
             };
-            administrator::create(&archive, new).await?;
-            archive.close().await;
-        }
-        Command::DocumentIndex(command) => {
-            let folder = search::folder(settings);
-            tokio::select! {
-                result = command.run(&archive) => result
-                    .with_context(|| format!("cannot write the search index in {}", folder.display()))?,
-                () = stop => bail!("a signal ended the program, and the old search index stays"),
-            }
+            command.run(work).await?;
             archive.close().await;
         }
         _ => archive.close().await,
@@ -414,7 +402,7 @@ async fn decide(decision: &OldDatabase, places: &Places) -> anyhow::Result<()> {
 
 /// Is ready after the signal of a container runtime or of Ctrl+C. The signals
 /// count from the call of this function on, not from the first poll.
-fn stop_signal() -> std::io::Result<Pin<Box<dyn Future<Output = ()> + Send>>> {
+fn stop_signal() -> std::io::Result<StopSignal> {
     let mut terminate = signal(SignalKind::terminate())?;
     let mut interrupt = signal(SignalKind::interrupt())?;
     Ok(Box::pin(async move {
