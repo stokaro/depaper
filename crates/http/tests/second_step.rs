@@ -114,6 +114,26 @@ async fn each_code_opens_one_session() {
     }
 }
 
+on_every_system! {
+    async fn one_password_opens_one_session(database: TestDatabase) {
+        let server = Server::with(database, &[]).await;
+        for round in 0..10 {
+            let name = format!("user{round}");
+            let (user, _app, codes) = user_with_app(&server, &name).await;
+            let browser = Browser::new(&server);
+            let form = browser.first_step(LOGIN, &name, &user.password).await;
+            // Both codes are right, but they belong to the same sign-in.
+            let (first, second) = (codes.code(0), codes.code(1));
+            let (one, other) = tokio::join!(
+                browser.submit_code(&form, &first),
+                browser.submit_code(&form, &second),
+            );
+            let opened = [one, other].map(|answer| answer.cookie("sessionid").is_some());
+            assert_eq!(opened.into_iter().filter(|is_open| *is_open).count(), 1, "round {round}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn nobody_gives_a_code_without_the_password() {
     let server = server().await;
