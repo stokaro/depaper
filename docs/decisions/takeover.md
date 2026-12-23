@@ -91,10 +91,11 @@ A schema of its own on PostgreSQL was the alternative to the prefix. It needs th
 The old tables stay untouched without a time limit. A user goes back by changing the image name to paperless-ngx v3.6.3 again.
 
 - The reference then shows the state of the moment of the takeover.
+- Everybody signs in with the password of that moment. A password that was changed in Depaper is unknown there.
 - Documents, tags and settings that were added in Depaper are missing there. Files of new documents remain in the media directory, and the reference does not know them. It gives their numbers to its own new documents. In a test with v3.6.3 it replaced the thumbnails of these numbers, but no original.
 - Files that Depaper renamed or deleted after the takeover are missing for the reference. This also happens without an action of the user, when the trash is emptied by the schedule.
 
-So the way back is complete only as long as nothing changed in Depaper. The migration guide tells users to make a backup before the switch and to test before they add documents. Whether the reference must also be able to import an export of Depaper is decided in #145. Until then, Depaper makes no promise for this route.
+So the way back is complete only as long as nothing changed in Depaper. The migration guide tells users to make a backup before the switch and to test before they add documents. An export of Depaper is no way back, see [exports.md](exports.md).
 
 ## Versions
 

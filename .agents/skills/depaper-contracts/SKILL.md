@@ -9,7 +9,7 @@ Follow [provenance](../depaper-provenance/SKILL.md). Everything here works witho
 
 ## Decide whether it is a contract
 
-Ask what would break if Depaper did it differently. If an existing client, a user's script or an exported archive would, it is a contract, and Depaper matches it exactly. Otherwise it is Depaper's own design. The database schema, the internal structure and the wording of messages are not contracts.
+Ask what would break if Depaper did it differently. If an existing client, a user's script or the import of a paperless-ngx export would, it is a contract, and Depaper matches it exactly. Otherwise it is Depaper's own design. The database schema, the internal structure and the wording of messages are not contracts.
 
 ## Collect evidence
 
