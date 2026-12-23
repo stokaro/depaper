@@ -1,9 +1,11 @@
 use depaper_database::FromRow;
-use depaper_database::sea_query::{Alias, Expr, ExprTrait};
+use depaper_database::sea_query::{Expr, ExprTrait};
 
-use crate::access::column;
 use crate::label::{Label, LabelInput};
-use crate::{Actor, Column, Filter, Kind, Object, Order, Problems, TextMatch};
+use crate::object::Change;
+use crate::{
+    Actor, Column, Editable, Error, Filter, Kind, Object, Order, Problems, TextMatch, label,
+};
 
 /// What a document is, for example an invoice.
 #[derive(Clone, Debug, PartialEq, Eq, FromRow)]
@@ -27,17 +29,11 @@ impl DocumentType {
 
 impl Object for DocumentType {
     const KIND: Kind = Kind::DocumentType;
-    const TAKEN: (&'static str, &'static str) = Label::TAKEN;
-    type Input = LabelInput;
+    type Details = ();
 
     fn columns(reader: &Actor) -> Vec<Column> {
-        let documents = reader
-            .visible(Kind::Document)
-            .expr(Expr::col(Alias::new("id")).count())
-            .and_where(
-                column("depaper_documents", "document_type_id")
-                    .equals((Alias::new("depaper_document_types"), Alias::new("id"))),
-            )
+        let documents = label::documents_of_row(reader, Self::KIND)
+            .expr(Kind::Document.column("id").count())
             .take();
         let mut columns: Vec<_> = Label::COLUMNS
             .map(|name| Column::stored(Self::KIND, name))
@@ -49,6 +45,11 @@ impl Object for DocumentType {
     fn id(&self) -> i64 {
         self.label.id
     }
+}
+
+impl Editable for DocumentType {
+    const TAKEN: (&'static str, &'static str) = Label::TAKEN;
+    type Input = LabelInput;
 
     fn changed(old: Option<&Self>, input: LabelInput) -> Result<Self, Problems> {
         Ok(Self {
@@ -59,5 +60,19 @@ impl Object for DocumentType {
 
     fn values(&self) -> Vec<(&'static str, Expr)> {
         self.label.values()
+    }
+
+    async fn save_parts(
+        &self,
+        change: &mut Change<'_>,
+        _: i64,
+        old: Option<&Self>,
+    ) -> Result<(), Error> {
+        let old = old.map(|old| &old.label);
+        label::after_change(change, Self::KIND, &self.label, old).await
+    }
+
+    async fn before_deletion(&self, change: &mut Change<'_>) -> Result<(), Error> {
+        label::before_deletion(change, Self::KIND, &[&self.label]).await
     }
 }

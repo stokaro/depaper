@@ -1,0 +1,449 @@
+//! What belongs to a document and is in tables of its own.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Func, Order, Query};
+use depaper_database::{Connection, FromRow};
+
+use super::{Document, Text};
+use crate::access::column;
+use crate::{Access, Action, Actor, Archive, Date, Error, Kind, Reading, Right};
+
+const FILES: &str = "depaper_document_files";
+const NOTES: &str = "depaper_notes";
+const USERS: &str = "depaper_users";
+const VALUES: &str = "depaper_custom_field_values";
+const FIELDS: &str = "depaper_custom_fields";
+
+/// One file of a document: the first one, or a newer version of it.
+#[derive(Clone, Debug, PartialEq, Eq, FromRow)]
+pub struct Version {
+    pub id: i64,
+    document_id: i64,
+    /// 0 for the first file.
+    pub version_number: i32,
+    pub version_label: Option<String>,
+    pub added_at: i64,
+    pub mime_type: String,
+    /// SHA-256 of the original.
+    pub checksum: String,
+    pub page_count: Option<i32>,
+    /// The name of the file at the upload.
+    pub original_name: Option<String>,
+    /// The place of the archive file, if there is one.
+    pub archive_path: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Note {
+    pub id: i64,
+    pub content: String,
+    /// `plain` or `markdown`
+    pub format: String,
+    pub created_at: i64,
+    /// Nothing if the account is gone, or if the reader may not see it.
+    pub author: Option<NoteAuthor>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NoteAuthor {
+    pub id: i64,
+    pub username: String,
+    /// The first and the last name, for readers who may see users.
+    pub names: Option<[String; 2]>,
+}
+
+/// A custom field of a document, perhaps without a value.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FieldValue {
+    pub field_id: i64,
+    pub value: Option<CustomValue>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum CustomValue {
+    /// A text, a link, an amount, or the ID of a choice.
+    Text(String),
+    Date(Date),
+    Boolean(bool),
+    Integer(i64),
+    Number(f64),
+    Documents(Vec<i64>),
+}
+
+/// Another document with the same first file.
+#[derive(Clone, Debug, PartialEq, Eq, FromRow)]
+pub struct Duplicate {
+    pub id: i64,
+    pub title: String,
+    pub deleted_at: Option<i64>,
+}
+
+pub(super) async fn complete(
+    connection: &mut Connection,
+    reading: &Reading<'_, Document>,
+    documents: &mut [Document],
+) -> Result<(), Error> {
+    let ids: Vec<_> = documents.iter().map(|document| document.id).collect();
+    let mut versions = versions(connection, &ids).await?;
+    let mut tags = tags(connection, &ids).await?;
+    let mut notes = notes(connection, reading.actor, &ids).await?;
+    let mut fields = custom_fields(connection, &ids).await?;
+    let names = correspondents(connection, reading.actor, documents).await?;
+    let details = &reading.details;
+    let mut files = Vec::new();
+    for document in &mut *documents {
+        let id = document.id;
+        let correspondent = document.correspondent_id;
+        document.correspondent_name = correspondent.and_then(|id| names.get(&id).cloned());
+        document.versions = versions.remove(&id).unwrap_or_default();
+        document.tags = tags.remove(&id).unwrap_or_default();
+        document.notes = notes.remove(&id).unwrap_or_default();
+        document.custom_fields = fields.remove(&id).unwrap_or_default();
+        let file = details.version.unwrap_or(document.current_file_id);
+        let version = document.version(file);
+        if details.version.is_some() && version.is_none() {
+            return Err(Error::NotFound);
+        }
+        document.page_count = version.and_then(|version| version.page_count);
+        files.push(file);
+        if details.duplicates {
+            document.duplicates = duplicates(connection, reading.actor, id).await?;
+        }
+    }
+    let mut texts = texts(connection, details.text, &files).await?;
+    for (document, file) in documents.iter_mut().zip(files) {
+        document.content = texts.remove(&file).unwrap_or_default();
+    }
+    Ok(())
+}
+
+/// The names of the correspondents that the reader can see, by their ID.
+async fn correspondents(
+    connection: &mut Connection,
+    reader: &Actor,
+    documents: &[Document],
+) -> Result<BTreeMap<i64, String>, Error> {
+    let ids: BTreeSet<_> = documents
+        .iter()
+        .filter_map(|document| document.correspondent_id)
+        .collect();
+    let of_these = connection.system().id_in_set(
+        Kind::Correspondent.column("id"),
+        &ids.into_iter().collect::<Vec<_>>(),
+    );
+    let names = reader
+        .visible(Kind::Correspondent)
+        .exprs(["id", "name"].map(|name| Kind::Correspondent.column(name)))
+        .and_where(of_these)
+        .take();
+    let names: Vec<(i64, String)> = connection.fetch_all(&names).await?;
+    Ok(names.into_iter().collect())
+}
+
+async fn versions(
+    connection: &mut Connection,
+    documents: &[i64],
+) -> Result<BTreeMap<i64, Vec<Version>>, Error> {
+    let of_documents = connection
+        .system()
+        .id_in_set(column(FILES, "document_id"), documents);
+    let files = Query::select()
+        .columns(
+            [
+                "id",
+                "document_id",
+                "version_number",
+                "version_label",
+                "added_at",
+                "mime_type",
+                "checksum",
+                "page_count",
+                "original_name",
+                "archive_path",
+            ]
+            .map(Alias::new),
+        )
+        .from(Alias::new(FILES))
+        .and_where(of_documents)
+        // A version that is in the trash alone. The first file is never there
+        // without its document.
+        .and_where(column(FILES, "deleted_at").is_null())
+        .order_by_expr(column(FILES, "version_number"), Order::Desc)
+        .take();
+    let mut versions: BTreeMap<_, Vec<_>> = BTreeMap::new();
+    for version in connection.fetch_all::<Version>(&files).await? {
+        versions
+            .entry(version.document_id)
+            .or_default()
+            .push(version);
+    }
+    Ok(versions)
+}
+
+/// The tags of several documents, by the ID of the document.
+pub(super) async fn tags(
+    connection: &mut Connection,
+    documents: &[i64],
+) -> Result<BTreeMap<i64, Vec<i64>>, Error> {
+    let of_documents = connection
+        .system()
+        .id_in_set(Expr::col(Alias::new("document_id")), documents);
+    let rows = Query::select()
+        .columns(["document_id", "tag_id"].map(Alias::new))
+        .from(Alias::new("depaper_document_tags"))
+        .and_where(of_documents)
+        .order_by(Alias::new("tag_id"), Order::Asc)
+        .take();
+    let mut tags: BTreeMap<_, Vec<_>> = BTreeMap::new();
+    for (document, tag) in connection.fetch_all::<(i64, i64)>(&rows).await? {
+        tags.entry(document).or_default().push(tag);
+    }
+    Ok(tags)
+}
+
+#[derive(FromRow)]
+struct NoteRow {
+    id: i64,
+    document_id: i64,
+    content: String,
+    format: String,
+    created_at: i64,
+    author_id: Option<i64>,
+    username: Option<String>,
+    first_name: Option<String>,
+    last_name: Option<String>,
+}
+
+async fn notes(
+    connection: &mut Connection,
+    reader: &Actor,
+    documents: &[i64],
+) -> Result<BTreeMap<i64, Vec<Note>>, Error> {
+    let mut notes: BTreeMap<_, Vec<_>> = BTreeMap::new();
+    if !reader.may(Right::To(Action::View, Kind::Note)) {
+        return Ok(notes);
+    }
+    let of_documents = connection
+        .system()
+        .id_in_set(column(NOTES, "document_id"), documents);
+    let rows = Query::select()
+        .exprs(
+            [
+                "id",
+                "document_id",
+                "content",
+                "format",
+                "created_at",
+                "author_id",
+            ]
+            .map(|name| column(NOTES, name)),
+        )
+        .exprs(["username", "first_name", "last_name"].map(|name| column(USERS, name)))
+        .from(Alias::new(NOTES))
+        .left_join(
+            Alias::new(USERS),
+            column(USERS, "id").equals((Alias::new(NOTES), Alias::new("author_id"))),
+        )
+        .and_where(of_documents)
+        // The others belong to one version, and do not appear at the document.
+        .and_where(column(NOTES, "file_id").is_null())
+        .order_by_expr(column(NOTES, "created_at"), Order::Asc)
+        .order_by_expr(column(NOTES, "id"), Order::Asc)
+        .take();
+    let sees_users = reader.may(Right::To(Action::View, Kind::User));
+    for row in connection.fetch_all::<NoteRow>(&rows).await? {
+        let author = row.author_id.zip(row.username);
+        let author = author.filter(|(id, _)| sees_users || reader.user_id() == Some(*id));
+        let author = author.map(|(id, username)| NoteAuthor {
+            id,
+            username,
+            names: sees_users
+                .then(|| [row.first_name, row.last_name].map(Option::unwrap_or_default)),
+        });
+        notes.entry(row.document_id).or_default().push(Note {
+            id: row.id,
+            content: row.content,
+            format: row.format,
+            created_at: row.created_at,
+            author,
+        });
+    }
+    Ok(notes)
+}
+
+#[derive(FromRow)]
+struct ValueRow {
+    document_id: i64,
+    field_id: i64,
+    data_type: String,
+    is_empty: bool,
+    text_value: Option<String>,
+    number_value: Option<f64>,
+    date_value: Option<Date>,
+    boolean_value: Option<bool>,
+}
+
+async fn custom_fields(
+    connection: &mut Connection,
+    documents: &[i64],
+) -> Result<BTreeMap<i64, Vec<FieldValue>>, Error> {
+    let of_documents = connection
+        .system()
+        .id_in_set(column(VALUES, "document_id"), documents);
+    let rows = Query::select()
+        .exprs(
+            [
+                "document_id",
+                "field_id",
+                "is_empty",
+                "text_value",
+                "number_value",
+                "date_value",
+                "boolean_value",
+            ]
+            .map(|name| column(VALUES, name)),
+        )
+        .expr(column(FIELDS, "data_type"))
+        .from(Alias::new(VALUES))
+        .inner_join(
+            Alias::new(FIELDS),
+            column(FIELDS, "id").equals((Alias::new(VALUES), Alias::new("field_id"))),
+        )
+        .and_where(of_documents)
+        .order_by_expr(column(VALUES, "added_at"), Order::Asc)
+        .order_by_expr(column(VALUES, "field_id"), Order::Asc)
+        .take();
+    let rows: Vec<ValueRow> = connection.fetch_all(&rows).await?;
+    let mut links = match rows.iter().any(|row| row.data_type == "documentlink") {
+        true => links(connection, documents).await?,
+        false => BTreeMap::new(),
+    };
+    let mut fields: BTreeMap<_, Vec<_>> = BTreeMap::new();
+    for row in rows {
+        let place = (row.document_id, row.field_id);
+        let value = match &*row.data_type {
+            _ if row.is_empty => None,
+            "date" => row.date_value.map(CustomValue::Date),
+            "boolean" => row.boolean_value.map(CustomValue::Boolean),
+            #[expect(clippy::cast_possible_truncation, reason = "the type has 32 bits")]
+            "integer" => row
+                .number_value
+                .map(|number| CustomValue::Integer(number as i64)),
+            "float" => row.number_value.map(CustomValue::Number),
+            "documentlink" => Some(CustomValue::Documents(
+                links.remove(&place).unwrap_or_default(),
+            )),
+            _ => row.text_value.map(CustomValue::Text),
+        };
+        fields.entry(row.document_id).or_default().push(FieldValue {
+            field_id: row.field_id,
+            value,
+        });
+    }
+    Ok(fields)
+}
+
+/// The linked documents, by the ID of the document and of the field.
+async fn links(
+    connection: &mut Connection,
+    documents: &[i64],
+) -> Result<BTreeMap<(i64, i64), Vec<i64>>, Error> {
+    let of_documents = connection
+        .system()
+        .id_in_set(Expr::col(Alias::new("document_id")), documents);
+    let rows = Query::select()
+        .columns(["document_id", "field_id", "linked_document_id"].map(Alias::new))
+        .from(Alias::new("depaper_document_links"))
+        .and_where(of_documents)
+        .order_by(Alias::new("position"), Order::Asc)
+        .take();
+    let mut links: BTreeMap<_, Vec<_>> = BTreeMap::new();
+    for (document, field, linked) in connection.fetch_all::<(i64, i64, i64)>(&rows).await? {
+        links.entry((document, field)).or_default().push(linked);
+    }
+    Ok(links)
+}
+
+/// The texts of files, by the ID of the file.
+pub(super) async fn texts(
+    connection: &mut Connection,
+    text: Text,
+    files: &[i64],
+) -> Result<BTreeMap<i64, String>, Error> {
+    let content = Expr::col(Alias::new("content"));
+    let content = match text {
+        Text::None => return Ok(BTreeMap::new()),
+        Text::Beginning(length) => {
+            let part = Func::cust(Alias::new("SUBSTR"));
+            part.args([content, 1.into(), i32::from(length).into()])
+                .into()
+        }
+        Text::All => content,
+    };
+    let of_files = connection
+        .system()
+        .id_in_set(Expr::col(Alias::new("file_id")), files);
+    let texts = Query::select()
+        .column(Alias::new("file_id"))
+        .expr_as(content, Alias::new("content"))
+        .from(Alias::new("depaper_document_texts"))
+        .and_where(of_files)
+        .take();
+    let texts: Vec<(i64, String)> = connection.fetch_all(&texts).await?;
+    Ok(texts.into_iter().collect())
+}
+
+impl Archive {
+    /// The ID of the document that a file belongs to. The first file has the ID
+    /// of its document. It also works for files and documents in the trash.
+    pub async fn document_of_file(&self, actor: &Actor, file: i64) -> Result<i64, Error> {
+        actor.require(Right::To(Action::View, Kind::Document))?;
+        let mut connection = self.database().connection().await?;
+        let document = Query::select()
+            .column(Alias::new("document_id"))
+            .from(Alias::new(FILES))
+            .and_where(Expr::col(Alias::new("id")).eq(file))
+            .take();
+        let document: Option<(i64,)> = connection.fetch_optional(&document).await?;
+        let (document,) = document.ok_or(Error::NotFound)?;
+        let seen = Query::select()
+            .expr(Kind::Document.column("id"))
+            .from(Alias::new(Kind::Document.place().table))
+            .and_where(Kind::Document.column("id").eq(document))
+            .cond_where(actor.condition(Access::See, Kind::Document))
+            .take();
+        match connection.fetch_optional::<(i64,)>(&seen).await? {
+            Some((id,)) => Ok(id),
+            None => Err(Error::Forbidden("You cannot see this document.".into())),
+        }
+    }
+}
+
+/// Also documents in the trash, because the import refuses their files too.
+async fn duplicates(
+    connection: &mut Connection,
+    reader: &Actor,
+    document: i64,
+) -> Result<Vec<Duplicate>, Error> {
+    let documents = Kind::Document.place().table;
+    let checksum = Query::select()
+        .column(Alias::new("checksum"))
+        .from(Alias::new(FILES))
+        .and_where(Expr::col(Alias::new("id")).eq(document))
+        .take();
+    let duplicates = Query::select()
+        .exprs(["id", "title", "deleted_at"].map(|name| Kind::Document.column(name)))
+        .from(Alias::new(documents))
+        .inner_join(
+            Alias::new(FILES),
+            column(FILES, "id").equals((Alias::new(documents), Alias::new("id"))),
+        )
+        .and_where(column(FILES, "checksum").in_subquery(checksum))
+        .and_where(Kind::Document.column("id").ne(document))
+        .cond_where(reader.condition(Access::See, Kind::Document))
+        .order_by_expr(Kind::Document.column("added_at"), Order::Desc)
+        .order_by_expr(Kind::Document.column("id"), Order::Desc)
+        .take();
+    Ok(connection.fetch_all(&duplicates).await?)
+}

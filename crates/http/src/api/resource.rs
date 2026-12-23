@@ -7,8 +7,8 @@ use std::marker::PhantomData;
 use axum::Json;
 use axum::http::Method;
 use depaper_core::{
-    Action, Error, Found, Grants, GrantsInput, Holders, HoldersInput, Object, Order, Page, Right,
-    Selection, SharingInput, Written,
+    Action, Editable, Error, Found, Grants, GrantsInput, Holders, HoldersInput, Object, Order,
+    Page, Right, Selection, SharingInput, Written,
 };
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::{Serialize, Serializer};
@@ -23,8 +23,9 @@ use super::{Failure, Query, Version};
 const PAGE_SIZE: u64 = 25;
 const LARGEST_PAGE: u64 = 100_000;
 
-/// How the API shows one kind of objects. The rules and the permissions are in
-/// `Object`, and nothing here can go around them.
+/// How the API shows one kind of objects, and how a client selects them. The
+/// rules and the permissions are in `Object`, and nothing here can go around
+/// them.
 pub(crate) trait Resource: Object {
     /// The paths of the list and of one object. The second one is the first
     /// one with `{id}/`.
@@ -39,35 +40,64 @@ pub(crate) trait Resource: Object {
     const ORDERS: &'static [(&'static str, Order<Self>)];
 
     /// The order without that parameter.
-    const DEFAULT_ORDER: Order<Self>;
+    const DEFAULT_ORDER: &'static [Order<Self>];
 
-    fn json(self, call: &Call) -> Self::Json;
+    /// Whether the parameter `fields` selects the fields of the answer.
+    const SELECTS_FIELDS: bool = false;
 
-    /// Reads what a client can change, without `owner` and `set_permissions`.
-    fn input(fields: &mut Fields<'_>) -> Self::Input;
+    fn json(self, call: &Call) -> Result<Self::Json, Failure>;
 
     fn filters(filters: &mut Filters<'_, Self>);
+
+    /// Which parts of the objects this request needs. The common functions
+    /// apply the parameters that all resources have.
+    fn details(_: &Query, _: Target) -> Result<Self::Details, Failure> {
+        Ok(Self::Details::default())
+    }
+
+    /// The parameters of `GET` that `details` and `json` read.
+    fn parameters(_: Target) -> Vec<Parameter> {
+        Vec::new()
+    }
+}
+
+/// A resource whose objects a client can create, change and delete by the common
+/// rules of `Editable`.
+pub(crate) trait EditableResource: Resource + Editable {
+    /// Reads what a client can change, without `owner` and `set_permissions`.
+    fn input(fields: &mut Fields<'_>) -> Self::Input;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Target {
+    List,
+    One,
 }
 
 /// The paths of a resource with all of their methods.
-pub(super) fn endpoints<T: Resource>() -> [Endpoint<Call>; 2] {
-    let permission = Permission::ByMethod(T::KIND);
-    let list = Endpoint::new(T::PATHS[0], permission)
-        .get("list", list::<T>)
-        .parameters(list_parameters::<T>())
+pub(super) fn endpoints<T: EditableResource>() -> [Endpoint<Call>; 2] {
+    let [list, one] = readable::<T>();
+    let list = list
         .post("create", create::<T>)
         .may_change(Box::new(|call| {
             Box::pin(async move { Ok(call.actor.may(Right::To(Action::Add, T::KIND))) })
         }));
-    let one = Endpoint::new(T::PATHS[1], permission)
-        .get("retrieve", retrieve::<T>)
-        .parameters(match T::KIND.has_owner() {
-            true => vec![full_permissions()],
-            false => Vec::new(),
-        })
+    let one = one
         .put("update", update::<T>)
         .patch("partial_update", update::<T>)
-        .delete("destroy", destroy::<T>)
+        .delete("destroy", destroy::<T>);
+    [list, one]
+}
+
+/// The paths of a resource with `GET` only. The caller adds the other methods.
+pub(crate) fn readable<T: Resource>() -> [Endpoint<Call>; 2] {
+    let permission = Permission::ByMethod(T::KIND);
+    let list = Endpoint::new(T::PATHS[0], permission)
+        .get("list", list::<T>)
+        .parameters(list_parameters::<T>());
+    let one = Endpoint::new(T::PATHS[1], permission)
+        .get("retrieve", retrieve::<T>)
+        .parameters(common_parameters::<T>(Target::One))
         .may_change(Box::new(|call| Box::pin(may_change::<T>(call))));
     [list, one]
 }
@@ -87,6 +117,7 @@ async fn list<T: Resource>(call: Call) -> Result<Json<PageOf<T>>, Failure> {
         },
         with_all_ids: call.request.version < Version::V10,
         with_grants: query.is_on("full_perms"),
+        details: T::details(query, Target::List)?,
     };
     let archive = &call.request.state.archive;
     let list = archive.list(&call.actor, selection).await?;
@@ -99,6 +130,7 @@ async fn list<T: Resource>(call: Call) -> Result<Json<PageOf<T>>, Failure> {
         count: list.count,
         next: link(list.page + 1)?,
         previous: link(list.page - 1)?,
+        display_count: list.count_with_descendants,
         all: list.all_ids,
         results: list
             .objects
@@ -111,12 +143,13 @@ async fn list<T: Resource>(call: Call) -> Result<Json<PageOf<T>>, Failure> {
 async fn retrieve<T: Resource>(call: Call) -> Result<Json<Shown<T>>, Failure> {
     let id = call.request.id()?;
     let with_grants = call.request.query.is_on("full_perms");
+    let details = T::details(&call.request.query, Target::One)?;
     let archive = &call.request.state.archive;
-    let found = archive.get::<T>(&call.actor, id, with_grants).await?;
-    Shown::new(found, &call).map(Json)
+    let found = archive.get_details::<T>(&call.actor, id, with_grants, details);
+    Shown::new(found.await?, &call).map(Json)
 }
 
-async fn create<T: Resource>(
+async fn create<T: EditableResource>(
     call: Call,
     body: Body<ResourceInput<T>>,
 ) -> Result<Created<Changed<T>>, Failure> {
@@ -126,7 +159,7 @@ async fn create<T: Resource>(
     Changed::new(written.await?, &call).map(Created)
 }
 
-async fn update<T: Resource>(
+async fn update<T: EditableResource>(
     call: Call,
     body: Body<ResourceInput<T>>,
 ) -> Result<Json<Changed<T>>, Failure> {
@@ -143,7 +176,7 @@ async fn update<T: Resource>(
     Changed::new(written, &call).map(Json)
 }
 
-async fn destroy<T: Resource>(call: Call) -> Result<Deleted, Failure> {
+async fn destroy<T: EditableResource>(call: Call) -> Result<Deleted, Failure> {
     let id = call.request.id()?;
     call.request
         .state
@@ -193,7 +226,7 @@ fn order<T: Resource>(query: &Query) -> Vec<Order<T>> {
     });
     let orders: Vec<_> = orders.collect();
     match orders.is_empty() {
-        true => vec![T::DEFAULT_ORDER],
+        true => T::DEFAULT_ORDER.to_vec(),
         false => orders,
     }
 }
@@ -221,27 +254,45 @@ fn link(call: &Call, page: u64) -> Result<String, Failure> {
     Ok(format!("{address}?{query}"))
 }
 
-fn full_permissions() -> Parameter {
-    let text = "Shows `permissions` in place of `user_can_change`";
-    Parameter::boolean("full_perms", text)
+/// The parameters that a list and a single object have.
+pub(crate) fn common_parameters<T: Resource>(target: Target) -> Vec<Parameter> {
+    let mut parameters = Vec::new();
+    if T::KIND.has_owner() {
+        let text = "Shows `permissions` in place of `user_can_change`";
+        parameters.push(Parameter::boolean("full_perms", text));
+    }
+    if T::SELECTS_FIELDS {
+        let text = "Names of fields with commas. The answer has only these fields.";
+        parameters.push(Parameter::text("fields", text));
+    }
+    parameters.extend(T::parameters(target));
+    parameters
 }
 
 fn list_parameters<T: Resource>() -> Vec<Parameter> {
-    let orders: Vec<_> = T::ORDERS.iter().map(|(name, _)| *name).collect();
-    let orders = format!(
-        "One or more of {}, with commas. A minus in front reverses the order.",
-        orders.join(", ")
-    );
     let mut parameters = vec![
         Parameter::text("page", "A number from 1, or `last`"),
         Parameter::number("page_size", "Objects on one page, 25 without it"),
-        Parameter::text("ordering", orders),
     ];
-    if T::KIND.has_owner() {
-        parameters.push(full_permissions());
+    if !T::ORDERS.is_empty() {
+        let orders: Vec<_> = T::ORDERS.iter().map(|(name, _)| *name).collect();
+        let orders = format!(
+            "One or more of {}, with commas. A minus in front reverses the order.",
+            orders.join(", ")
+        );
+        parameters.push(Parameter::text("ordering", orders));
     }
+    parameters.extend(common_parameters::<T>(Target::List));
     parameters.extend(Filters::<T>::describe(T::filters));
     parameters
+}
+
+/// Whether the answer has this field, or the parameter `fields` leaves it out.
+pub(crate) fn is_wanted(query: &Query, field: &str) -> bool {
+    match query.get("fields") {
+        None | Some("") => true,
+        Some(fields) => fields.split(',').any(|name| name.trim() == field),
+    }
 }
 
 /// A page of a list.
@@ -251,6 +302,8 @@ struct PageOf<T> {
     count: u64,
     next: Option<String>,
     previous: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    display_count: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     all: Option<Vec<i64>>,
     results: Vec<Shown<T>>,
@@ -264,7 +317,7 @@ impl<T: Resource> JsonSchema for PageOf<T> {
     fn json_schema(schemas: &mut SchemaGenerator) -> Schema {
         let link = json!({ "type": "string", "format": "uri", "nullable": true });
         let result = schemas.subschema_for::<Shown<T>>().to_value();
-        object_schema(json!({
+        let mut schema = json!({
             "type": "object",
             "required": ["count", "next", "previous", "results"],
             "properties": {
@@ -278,19 +331,26 @@ impl<T: Resource> JsonSchema for PageOf<T> {
                 },
                 "results": { "type": "array", "items": result },
             },
-        }))
+        });
+        if T::IS_TREE {
+            schema["properties"]["display_count"] = json!({
+                "type": "integer",
+                "description": "The objects of all pages with everything below them",
+            });
+        }
+        object_schema(schema)
     }
 }
 
 /// An object as the client gets it.
-struct Shown<T> {
+pub(crate) struct Shown<T> {
     json: Value,
     object: PhantomData<fn() -> T>,
 }
 
 impl<T: Resource> Shown<T> {
-    fn new(found: Found<T>, call: &Call) -> Result<Self, Failure> {
-        let mut json = serde_json::to_value(found.object.json(call)).map_err(|error| {
+    pub fn new(found: Found<T>, call: &Call) -> Result<Self, Failure> {
+        let mut json = serde_json::to_value(found.object.json(call)?).map_err(|error| {
             tracing::error!(%error, "an object has no JSON");
             Failure::Refused(
                 axum::http::StatusCode::INTERNAL_SERVER_ERROR,
@@ -303,6 +363,9 @@ impl<T: Resource> Shown<T> {
                 Some(grants) => json["permissions"] = grants_json(grants),
                 None => json["user_can_change"] = sharing.may_change.into(),
             }
+        }
+        if let (true, Some(fields)) = (T::SELECTS_FIELDS, json.as_object_mut()) {
+            fields.retain(|name, _| is_wanted(&call.request.query, name));
         }
         Ok(Self {
             json,
@@ -359,13 +422,13 @@ impl<T: Resource> JsonSchema for Shown<T> {
 /// these objects learns only that it happened.
 #[derive(Serialize)]
 #[serde(untagged, bound = "")]
-enum Changed<T: Resource> {
+pub(crate) enum Changed<T: Resource> {
     Shown(Shown<T>),
     Hidden { id: i64 },
 }
 
 impl<T: Resource> Changed<T> {
-    fn new(written: Written<T>, call: &Call) -> Result<Self, Failure> {
+    pub fn new(written: Written<T>, call: &Call) -> Result<Self, Failure> {
         Ok(match written {
             Written::Shown(found) => Self::Shown(Shown::new(found, call)?),
             Written::Hidden(id) => Self::Hidden { id },
@@ -401,12 +464,12 @@ fn object_schema(schema: Value) -> Schema {
 
 /// The fields of a resource, with the ones that all objects with an owner
 /// have.
-struct ResourceInput<T: Resource> {
+struct ResourceInput<T: EditableResource> {
     input: T::Input,
     sharing: SharingInput,
 }
 
-impl<T: Resource> Input for ResourceInput<T> {
+impl<T: EditableResource> Input for ResourceInput<T> {
     fn name() -> String {
         T::Json::schema_name().into()
     }
@@ -422,7 +485,8 @@ impl<T: Resource> Input for ResourceInput<T> {
     }
 }
 
-fn sharing(fields: &mut Fields<'_>) -> SharingInput {
+/// Reads `owner` and `set_permissions`.
+pub(crate) fn sharing(fields: &mut Fields<'_>) -> SharingInput {
     let owner = fields.field("owner").or_null(|field| field.id());
     let grants = fields.field("set_permissions").object(|fields| {
         let mut holders = |name| {

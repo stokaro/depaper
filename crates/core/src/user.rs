@@ -4,10 +4,11 @@ use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Connection, FromRow, folded, sort_key};
 
 use crate::group::{check_codes, codes, replace, require_added};
+use crate::object::Change;
 use crate::preferences::{self, Holder};
 use crate::{
-    Actor, Archive, Column, Error, Filter, Kind, Object, Order, Problems, TextMatch, now, password,
-    right, session, sharing,
+    Actor, Archive, Column, Editable, Error, Filter, Kind, Object, Order, Problems, Reading,
+    TextMatch, now, password, right, session, sharing, workflow,
 };
 
 /// An account of a person.
@@ -131,8 +132,7 @@ impl Archive {
 
 impl Object for User {
     const KIND: Kind = Kind::User;
-    const TAKEN: (&'static str, &'static str) = ("username", "Another user has this name.");
-    type Input = UserInput;
+    type Details = ();
 
     fn columns(_: &Actor) -> Vec<Column> {
         let has_factor = Query::select()
@@ -165,6 +165,58 @@ impl Object for User {
     fn id(&self) -> i64 {
         self.id
     }
+
+    async fn complete(
+        connection: &mut Connection,
+        _: &Reading<'_, Self>,
+        users: &mut [Self],
+    ) -> Result<(), Error> {
+        let ids: Vec<_> = users.iter().map(|user| user.id).collect();
+        let mut permissions =
+            codes(connection, "depaper_user_permissions", "user_id", &ids).await?;
+        let of_users = connection
+            .system()
+            .id_in_set(Expr::col(Alias::new("user_id")), &ids);
+        let members = Query::select()
+            .columns(["user_id", "group_id"].map(Alias::new))
+            .from(Alias::new("depaper_user_groups"))
+            .and_where(of_users)
+            .order_by(
+                Alias::new("group_id"),
+                depaper_database::sea_query::Order::Asc,
+            )
+            .take();
+        let members: Vec<(i64, i64)> = connection.fetch_all(&members).await?;
+        let mut groups: Vec<_> = members.iter().map(|(_, group)| *group).collect();
+        groups.sort_unstable();
+        groups.dedup();
+        let of_groups = codes(connection, "depaper_group_permissions", "group_id", &groups).await?;
+        let mut groups: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
+        for (user, group) in members {
+            groups.entry(user).or_default().push(group);
+        }
+        for user in users {
+            user.permissions = permissions
+                .remove(&user.id)
+                .map(|codes| right::in_order(&codes))
+                .unwrap_or_default();
+            user.groups = groups.remove(&user.id).unwrap_or_default();
+            user.inherited_permissions = match (user.is_active, user.is_superuser) {
+                (false, _) => Vec::new(),
+                (true, true) => right::all_with_parts(),
+                (true, false) => {
+                    let codes = user.groups.iter().filter_map(|group| of_groups.get(group));
+                    right::with_parts(&codes.flatten().cloned().collect())
+                }
+            };
+        }
+        Ok(())
+    }
+}
+
+impl Editable for User {
+    const TAKEN: (&'static str, &'static str) = ("username", "Another user has this name.");
+    type Input = UserInput;
 
     fn changed(old: Option<&Self>, input: UserInput) -> Result<Self, Problems> {
         let mut problems = Problems::default();
@@ -248,53 +300,6 @@ impl Object for User {
             values.push(("password_hash", hash.as_str().into()));
         }
         values
-    }
-
-    async fn complete(
-        connection: &mut Connection,
-        _: &Actor,
-        users: &mut [Self],
-    ) -> Result<(), Error> {
-        let ids: Vec<_> = users.iter().map(|user| user.id).collect();
-        let mut permissions =
-            codes(connection, "depaper_user_permissions", "user_id", &ids).await?;
-        let of_users = connection
-            .system()
-            .id_in_set(Expr::col(Alias::new("user_id")), &ids);
-        let members = Query::select()
-            .columns(["user_id", "group_id"].map(Alias::new))
-            .from(Alias::new("depaper_user_groups"))
-            .and_where(of_users)
-            .order_by(
-                Alias::new("group_id"),
-                depaper_database::sea_query::Order::Asc,
-            )
-            .take();
-        let members: Vec<(i64, i64)> = connection.fetch_all(&members).await?;
-        let mut groups: Vec<_> = members.iter().map(|(_, group)| *group).collect();
-        groups.sort_unstable();
-        groups.dedup();
-        let of_groups = codes(connection, "depaper_group_permissions", "group_id", &groups).await?;
-        let mut groups: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
-        for (user, group) in members {
-            groups.entry(user).or_default().push(group);
-        }
-        for user in users {
-            user.permissions = permissions
-                .remove(&user.id)
-                .map(|codes| right::in_order(&codes))
-                .unwrap_or_default();
-            user.groups = groups.remove(&user.id).unwrap_or_default();
-            user.inherited_permissions = match (user.is_active, user.is_superuser) {
-                (false, _) => Vec::new(),
-                (true, true) => right::all_with_parts(),
-                (true, false) => {
-                    let codes = user.groups.iter().filter_map(|group| of_groups.get(group));
-                    right::with_parts(&codes.flatten().cloned().collect())
-                }
-            };
-        }
-        Ok(())
     }
 
     async fn prepare(
@@ -387,7 +392,7 @@ impl Object for User {
 
     async fn save_parts(
         &self,
-        connection: &mut Connection,
+        Change { connection, .. }: &mut Change<'_>,
         id: i64,
         old: Option<&Self>,
     ) -> Result<(), Error> {
@@ -401,8 +406,9 @@ impl Object for User {
         Ok(())
     }
 
-    async fn before_deletion(&self, connection: &mut Connection) -> Result<(), Error> {
-        sharing::before_deletion_of_user(connection, self.id).await?;
-        preferences::forget(connection, Holder::User, self.id).await
+    async fn before_deletion(&self, change: &mut Change<'_>) -> Result<(), Error> {
+        workflow::before_deletion(change, Self::KIND, vec![self.id]).await?;
+        sharing::before_deletion_of_user(change.connection, self.id).await?;
+        preferences::forget(change.connection, Holder::User, self.id).await
     }
 }

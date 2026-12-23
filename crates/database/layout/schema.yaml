@@ -477,6 +477,15 @@ tables:
       depaper_history_entries_object: { fields: [object_kind, object_id] }
       depaper_history_entries_actor: { fields: [actor_id] }
 
+  # Documents that the search index has to read again. Each change adds a row
+  # in its transaction, and the index removes the rows that it has read.
+  depaper_search_updates:
+    platform: *table
+    columns:
+      id: { type: BIGSERIAL, primary: true, auto_increment: true }
+      # Not a foreign key, because the index also has to forget documents.
+      document_id: { type: BIGINT, not_null: true }
+
   # Public links to one document.
   depaper_share_links:
     platform: *table

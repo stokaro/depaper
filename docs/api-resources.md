@@ -1,6 +1,6 @@
 # Add a resource to the REST API
 
-A resource is a kind of objects with two paths, for example `/api/document_types/` and `/api/document_types/{id}/`. This guide shows what you write for a new one, and what you get without writing it. `document_types` is the complete example.
+A resource is a kind of objects with two paths, for example `/api/document_types/` and `/api/document_types/{id}/`. This guide shows what you write for a new one, and what you get without writing it. `document_types` is the complete example. Documents have rules of their own, see [documents.md](documents.md).
 
 The rules are in `crates/core`, and it knows nothing about HTTP. `crates/http` translates between requests and rules. It has no access to the database, so it cannot go around a rule.
 
@@ -50,17 +50,25 @@ Look at `document_type.rs` for a label with a name and a matching rule, and at `
 
 1. Write a type with the values of the object and derive `FromRow`. It holds what the database has, not what the API shows.
 2. Write the type for the input. Each field is an `Option`, and `None` means that the field keeps its value. A new object gets the default.
-3. Implement `Object`:
+3. Implement `Object` to read the objects:
 
    | Item | Content |
    | --- | --- |
    | `KIND` | names the table, the permissions and the rule from step 1 |
-   | `TAKEN` | the field and the text when a unique value is taken |
+   | `IS_TREE` | whether an object can be below another one. The base then locks the table for a change and counts the objects below. |
+   | `Details` | what a reader can ask for beyond the simple values, or `()` |
    | `columns` | the columns to read. A computed one gets the reader. A count of other objects must use `reader.visible(kind)`. |
+   | `complete` | reads parts from other tables. It gets the reader and the details. The default does nothing. |
+
+   Implement `Editable` if the common rules for changes fit:
+
+   | Item | Content |
+   | --- | --- |
+   | `TAKEN` | the field and the text when a unique value is taken |
    | `changed` | puts the input on the old object and checks all values |
    | `values` | the columns to write |
 
-   The other functions have an empty default. `complete` and `save_parts` read and write other tables, `prepare` does slow work before the transaction, `check` holds rules for who may do what, and `before_deletion` does what a foreign key cannot do.
+   The other functions have an empty default. `save_parts` writes other tables, `prepare` does slow work before the transaction, `check` holds rules for who may do what, and `before_deletion` does what a foreign key cannot do. A change of an object that documents show needs an entry in the history and a mark for the search index. `label::after_change` and `label::before_deletion` do this for labels.
 4. Give the type its orders (`Order::by`) and filters (`Filter::text`, `Filter::new`) as constants and functions.
 5. Export the types in `lib.rs`.
 
@@ -76,7 +84,9 @@ Some objects are connected with others. The base cannot know these cases, so tak
 ### 3. The JSON, in `crates/http/src/resources`
 
 1. Write a type with the fields of the contract, and derive `Serialize` and `JsonSchema`. Its name in the schema comes from `#[schemars(rename = "...")]`. Leave out `owner`, `user_can_change` and `permissions`.
-2. Implement `Resource` for the type from `crates/core`: the two paths, the names of the orders, the translation to the JSON, the fields of the input, and the filters.
+2. Implement `Resource` for the type from `crates/core`: the two paths, the names of the orders, the default order, the translation to the JSON, and the filters. Implement `EditableResource` for the fields of the input. A kind without `Editable` uses `readable` for its `GET` and adds its own functions for the other methods, as documents do.
+
+   If the kind has `Details`, `details` makes them from the parameters of the request, and `parameters` describes these parameters.
 3. Add one line to `router` in `resources/mod.rs`.
 
 The code that reads fields and filters also describes them:
@@ -90,7 +100,7 @@ fn input(fields: &mut Fields<'_>) -> GroupInput {
 }
 ```
 
-`Field` has `text`, `text_or_empty`, `secret`, `email_or_empty`, `boolean`, `choice`, `id`, `ids`, `texts`, `time` and `object`. `or_null` accepts `null` as a value of its own. If a type is missing, add it there and not in your resource, so that its errors and its description are the same everywhere.
+`Field` has `text`, `text_or_empty`, `long_text`, `secret`, `email_or_empty`, `boolean`, `choice`, `date`, `number_or_null`, `id`, `ids`, `texts`, `time`, `object`, `objects` and `any`. `or_null` accepts `null` as a value of its own. If a type is missing, add it there and not in your resource, so that its errors and its description are the same everywhere.
 
 A field that only one version has is an `Option` with `skip_serializing_if`. Compare with `call.request.version`.
 

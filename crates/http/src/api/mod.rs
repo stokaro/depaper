@@ -27,17 +27,19 @@ use axum::routing::any;
 use serde_json::Value;
 
 pub(crate) use accept::Version;
-pub(crate) use endpoint::{Caller, Endpoint, Other, Permission};
+pub(crate) use endpoint::{Caller, Deleted, Endpoint, Other, Permission};
 pub(crate) use failure::Failure;
 pub(crate) use fields::Fields;
-pub(crate) use filters::Filters;
-pub(crate) use request::{ApiRequest, Body, Call, Input, Query};
-pub(crate) use resource::Resource;
+pub(crate) use filters::{Filters, Parameter};
+pub(crate) use request::{ApiRequest, Body, Call, Input, Query, digits};
+pub(crate) use resource::{
+    Changed, EditableResource, Resource, Shown, Target, common_parameters, is_wanted, readable,
+    sharing,
+};
 pub(crate) use values::Values;
 
 use crate::{State, redirect};
 use endpoint::EndpointDescription;
-use filters::Parameter;
 
 /// The version of the reference whose contract the API follows.
 /// `docs/decisions/reported-version.md` says when it changes.
@@ -79,7 +81,7 @@ impl Api {
         }
     }
 
-    pub fn resource<T: Resource>(self) -> Self {
+    pub fn resource<T: EditableResource>(self) -> Self {
         let [list, one] = resource::endpoints::<T>();
         self.endpoint(list).endpoint(one)
     }

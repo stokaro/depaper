@@ -1,12 +1,15 @@
 //! What tags, correspondents, document types and storage paths have in common:
 //! a name, and a text that finds the documents they belong to.
 
-use depaper_database::sea_query::Expr;
-use depaper_database::{folded, sort_key};
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query, SelectStatement};
+use depaper_database::{System, folded, sort_key};
 use fancy_regex::Regex;
+use serde_json::json;
 use unicode_normalization::UnicodeNormalization;
 
-use crate::Problems;
+use crate::access::column;
+use crate::object::Change;
+use crate::{Actor, Error, Kind, Problems, history, search, workflow};
 
 /// How the text of a label finds documents. The numbers are the ones of the
 /// API.
@@ -112,6 +115,87 @@ impl Label {
             ("match_ignores_case", self.match_ignores_case.into()),
         ]
     }
+}
+
+/// The column of a document that names its label. Tags have a table of their
+/// own.
+fn field(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Correspondent => "correspondent_id",
+        Kind::DocumentType => "document_type_id",
+        _ => unreachable!("{kind:?} has no column in the table of documents"),
+    }
+}
+
+/// The documents that the reader can see and that have the label of the row
+/// around this query.
+pub(crate) fn documents_of_row(reader: &Actor, kind: Kind) -> SelectStatement {
+    let label = (Alias::new(kind.place().table), Alias::new("id"));
+    let mut documents = reader.visible(Kind::Document);
+    if kind == Kind::Tag {
+        documents
+            .inner_join(
+                Alias::new("depaper_document_tags"),
+                column("depaper_document_tags", "document_id")
+                    .equals((Alias::new("depaper_documents"), Alias::new("id"))),
+            )
+            .and_where(column("depaper_document_tags", "tag_id").equals(label));
+    } else {
+        documents.and_where(Kind::Document.column(field(kind)).equals(label));
+    }
+    documents
+}
+
+/// All documents with one of these labels, also the ones in the trash.
+pub(crate) fn documents_with(system: System, kind: Kind, ids: &[i64]) -> SelectStatement {
+    let (table, document, label) = match kind {
+        Kind::Tag => ("depaper_document_tags", "document_id", "tag_id"),
+        _ => ("depaper_documents", "id", field(kind)),
+    };
+    Query::select()
+        .distinct()
+        .expr_as(Expr::col(Alias::new(document)), Alias::new("id"))
+        .from(Alias::new(table))
+        .and_where(system.id_in_set(Expr::col(Alias::new(label)), ids))
+        .take()
+}
+
+/// The search finds documents by the names of their labels.
+pub(crate) async fn after_change(
+    change: &mut Change<'_>,
+    kind: Kind,
+    new: &Label,
+    old: Option<&Label>,
+) -> Result<(), Error> {
+    match old {
+        Some(old) if old.name != new.name => {
+            let documents = documents_with(change.connection.system(), kind, &[old.id]);
+            search::update_later(change.connection, documents).await
+        }
+        _ => Ok(()),
+    }
+}
+
+/// The documents lose the labels. The database does that by itself, but not
+/// the rest.
+pub(crate) async fn before_deletion(
+    change: &mut Change<'_>,
+    kind: Kind,
+    labels: &[&Label],
+) -> Result<(), Error> {
+    let ids: Vec<_> = labels.iter().map(|label| label.id).collect();
+    let system = change.connection.system();
+    for label in labels {
+        let changes = match kind {
+            Kind::Tag => history::tags(false, &[&label.name]),
+            _ => json!({ kind.in_words().replace(' ', "_"): [label.id.to_string(), "None"] }),
+        };
+        let documents = documents_with(system, kind, &[label.id]);
+        history::record_for_all(change, documents, &changes).await?;
+    }
+    let documents = documents_with(system, kind, &ids);
+    search::update_later(change.connection, documents).await?;
+    workflow::before_deletion(change, kind, ids).await
 }
 
 /// Lowercase ASCII letters, digits, `_` and single hyphens. Accents are

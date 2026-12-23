@@ -28,7 +28,7 @@ struct Exception {
     is: fn(&Request) -> bool,
 }
 
-const EXCEPTIONS: [Exception; 2] = [
+const EXCEPTIONS: [Exception; 4] = [
     Exception {
         tells: "another user has an object with this name",
         because: "Somebody can create an object for another user, or give one away. One owner \
@@ -44,6 +44,23 @@ const EXCEPTIONS: [Exception; 2] = [
         because: "Without an owner, everybody could see the objects. So the server refuses the \
                   deletion (#78), and somebody has to know which objects need another owner.",
         is: |request| request.method == "DELETE" && request.path.starts_with("/api/users/"),
+    },
+    Exception {
+        tells: "another document has this archive serial number",
+        because: "The number is on the paper, so two documents cannot have the same one (#34). \
+                  v3.6.3 does the same. The answer tells nothing else about the other document.",
+        is: |request| {
+            let json = request.json.as_ref();
+            json.is_some_and(|json| {
+                HIDDEN.contains(&json["archive_serial_number"].as_i64().unwrap_or(0))
+            })
+        },
+    },
+    Exception {
+        tells: "a document or a version with this ID exists",
+        because: "The task asks for 403 in place of 404 for the main document of a hidden file \
+                  (#32), like v3.6.3. The answer does not have the ID of the document.",
+        is: |request| request.path.contains("/root/"),
     },
 ];
 
@@ -96,7 +113,7 @@ async fn nobody_learns_anything_about_hidden_objects() {
         };
         let difference = request.difference(&accounts.reader, &same_accounts.reader);
         match difference.await {
-            Some((400, _)) => told.push(exception.tells),
+            Some((400 | 403, _)) => told.push(exception.tells),
             Some((_, text)) => differences.push(text),
             None => {}
         }

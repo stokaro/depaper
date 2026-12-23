@@ -1,0 +1,454 @@
+use std::collections::BTreeSet;
+
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, LockType, Order, Query};
+use depaper_database::{Connection, folded, sort_key};
+use serde_json::{Map, Value};
+
+use super::tags::Tags;
+use super::{Document, DocumentDetails, Text, parts};
+use crate::object::{Change, existing, lock, new_owner, repeated, to_change, written};
+use crate::tree::Tree;
+use crate::{
+    Access, Action, Actor, Archive, Date, Error, Found, Kind, Opened, Problems, Reading, Right,
+    SharingInput, Tag, Written, history, now, search, sharing, tag,
+};
+
+/// A change of a document. A field with `None` keeps its value.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DocumentInput {
+    pub title: Option<String>,
+    /// The text of the version that the caller names, or of the newest one.
+    pub content: Option<String>,
+    pub created: Option<Date>,
+    pub correspondent_id: Option<Option<i64>>,
+    pub document_type_id: Option<Option<i64>>,
+    pub storage_path_id: Option<Option<i64>>,
+    pub archive_serial_number: Option<Option<i64>>,
+    /// The complete new list. The result can differ, see `docs/documents.md`.
+    pub tags: Option<Vec<i64>>,
+    /// Whether the document loses all inbox tags that this change does not add.
+    pub remove_inbox_tags: bool,
+}
+
+impl Opened<'_, Document> {
+    /// Changes the document, and returns it as the details ask for it. They
+    /// also name the version whose text changes.
+    pub async fn change(
+        self,
+        input: &DocumentInput,
+        sharing: &SharingInput,
+        details: DocumentDetails,
+    ) -> Result<Written<Document>, Error> {
+        let id = self.current().object.id;
+        repeated(|| self.try_to_change(id, input, sharing, &details)).await
+    }
+
+    async fn try_to_change(
+        &self,
+        id: i64,
+        input: &DocumentInput,
+        sharing: &SharingInput,
+        details: &DocumentDetails,
+    ) -> Result<Written<Document>, Error> {
+        let mut transaction = self.archive.database().begin().await?;
+        let mut change = self.archive.change(&mut transaction, self.actor);
+        change_document(&mut change, id, details.version, input, sharing).await?;
+        let reading = Reading {
+            actor: self.actor,
+            order: &[],
+            with_grants: true,
+            details: details.clone(),
+        };
+        let written = written(&mut transaction, &reading, id).await?;
+        transaction.commit().await?;
+        Ok(written)
+    }
+}
+
+/// Changes a document in the transaction of the caller, with all rules. Whoever
+/// changes several documents in one transaction must lock all of them before,
+/// in the order of their IDs.
+pub(crate) async fn change_document(
+    change: &mut Change<'_>,
+    id: i64,
+    version: Option<i64>,
+    input: &DocumentInput,
+    sharing: &SharingInput,
+) -> Result<(), Error> {
+    let actor = change.actor;
+    lock::<Document>(change.connection, id).await?;
+    let Found {
+        object: old,
+        sharing: old_sharing,
+    } = to_change::<Document>(change.connection, actor, id).await?;
+    let old_sharing = old_sharing.unwrap_or_default();
+    let file = version.unwrap_or(old.current_file_id);
+    if version.is_some() && old.version(file).is_none() {
+        return Err(Error::NotFound);
+    }
+    problems(change.connection, actor, &old, input, sharing)
+        .await?
+        .into_result(())?;
+    let owner = new_owner::<Document>(change.connection, actor, id, &old_sharing, sharing).await?;
+
+    let mut values = Values::default();
+    if let Some(title) = input.title.as_ref().filter(|title| **title != old.title) {
+        values.set("title", &old.title, title);
+        values.columns.extend([
+            ("title", title.as_str().into()),
+            ("title_fold", folded(title).into()),
+            ("title_sort", sort_key(title).into()),
+        ]);
+    }
+    if let Some(created) = input.created.filter(|created| *created != old.created) {
+        values.set("created", &old.created, &created);
+        values.columns.push(("created", created.into()));
+    }
+    let numbers = [
+        (
+            "correspondent",
+            "correspondent_id",
+            old.correspondent_id,
+            input.correspondent_id,
+        ),
+        (
+            "document_type",
+            "document_type_id",
+            old.document_type_id,
+            input.document_type_id,
+        ),
+        (
+            "storage_path",
+            "storage_path_id",
+            old.storage_path_id,
+            input.storage_path_id,
+        ),
+        (
+            "archive_serial_number",
+            "archive_serial_number",
+            old.archive_serial_number,
+            input.archive_serial_number,
+        ),
+        ("owner", "owner_id", old_sharing.owner, owner),
+    ];
+    for (name, column, old, new) in numbers {
+        if let Some(new) = new.filter(|new| *new != old) {
+            let text = |id: Option<i64>| id.map_or_else(|| "None".into(), |id| id.to_string());
+            values.set(name, &text(old), &text(new));
+            values.columns.push((column, new.into()));
+        }
+    }
+    // Everybody can see that somebody saved the document, also without a
+    // difference.
+    values.columns.push(("modified_at", now().into()));
+    let update = Query::update()
+        .table(Alias::new("depaper_documents"))
+        .values(
+            values
+                .columns
+                .into_iter()
+                .map(|(name, value)| (Alias::new(name), value)),
+        )
+        .and_where(Expr::col(Alias::new("id")).eq(id))
+        .take();
+    match change.connection.execute(&update).await {
+        Err(error) if error.is_unique_violation() => {
+            return Err(Problems::one("archive_serial_number", NUMBER_IS_TAKEN).into());
+        }
+        result => result?,
+    };
+
+    let mut text_changes = Map::new();
+    if let Some(content) = &input.content {
+        let mut texts = parts::texts(change.connection, Text::All, &[file]).await?;
+        let old = texts.remove(&file);
+        if old.as_ref() != Some(content) {
+            write_text(change.connection, file, old.is_some(), content).await?;
+            let change = [old.unwrap_or_default().into(), content.as_str().into()];
+            text_changes.insert("content".into(), Value::Array(change.into()));
+        }
+    }
+    if file == id {
+        values.changes.append(&mut text_changes);
+    }
+    for (file, changes) in [(id, values.changes), (file, text_changes)] {
+        if !changes.is_empty() {
+            history::record(change, id, file, &changes.into()).await?;
+        }
+    }
+    change_tags(change, &old, input).await?;
+    if let Some(grants) = &sharing.grants {
+        sharing::write(change.connection, "document", id, grants).await?;
+    }
+    let this = Query::select().expr(Expr::val(id)).take();
+    search::update_later(change.connection, this).await
+}
+
+/// The new values of columns, and the entry of the history about them.
+#[derive(Default)]
+struct Values {
+    columns: Vec<(&'static str, Expr)>,
+    changes: Map<String, Value>,
+}
+
+impl Values {
+    fn set(&mut self, name: &str, old: &impl ToString, new: &impl ToString) {
+        let change = [old.to_string().into(), new.to_string().into()];
+        self.changes
+            .insert(name.into(), Value::Array(change.into()));
+    }
+}
+
+const NUMBER_IS_TAKEN: &str = "Another document has this archive serial number.";
+
+/// All problems of an input at once.
+async fn problems(
+    connection: &mut Connection,
+    actor: &Actor,
+    old: &Document,
+    input: &DocumentInput,
+    sharing: &SharingInput,
+) -> Result<Problems, Error> {
+    let mut problems = sharing::check(connection, sharing).await?;
+    let title = input.title.as_deref().unwrap_or_default();
+    if title.chars().count() > Document::LONGEST_TITLE {
+        let message = format!(
+            "A title has at most {} characters.",
+            Document::LONGEST_TITLE
+        );
+        problems.add("title", message);
+    }
+    let references = [
+        (
+            "correspondent",
+            Kind::Correspondent,
+            old.correspondent_id,
+            input.correspondent_id,
+        ),
+        (
+            "document_type",
+            Kind::DocumentType,
+            old.document_type_id,
+            input.document_type_id,
+        ),
+        (
+            "storage_path",
+            Kind::StoragePath,
+            old.storage_path_id,
+            input.storage_path_id,
+        ),
+    ];
+    for (field, kind, old, new) in references {
+        let new = new.flatten();
+        let found = actor.check_references(connection, field, kind, old.as_slice(), new.as_slice());
+        problems.extend(found.await?);
+    }
+    let tags = input.tags.as_deref().unwrap_or_default();
+    let found = actor.check_references(connection, "tags", Kind::Tag, &old.tags, tags);
+    problems.extend(found.await?);
+    let number = input.archive_serial_number.flatten();
+    if let Some(number) = number.filter(|number| Some(*number) != old.archive_serial_number)
+        && let Some(problem) = problem_of_number(connection, actor, number).await?
+    {
+        problems.add("archive_serial_number", problem);
+    }
+    Ok(problems)
+}
+
+/// Why no other document can get this archive serial number. It tells where the
+/// document with the number is only if the actor can see that one.
+async fn problem_of_number(
+    connection: &mut Connection,
+    actor: &Actor,
+    number: i64,
+) -> Result<Option<String>, Error> {
+    let largest = Document::LARGEST_SERIAL_NUMBER;
+    if !(0..=largest).contains(&number) {
+        let message = format!("An archive serial number is a number from 0 to {largest}.");
+        return Ok(Some(message));
+    }
+    let mut holder = Query::select()
+        .column(Alias::new("deleted_at"))
+        .from(Alias::new("depaper_documents"))
+        .and_where(Expr::col(Alias::new("archive_serial_number")).eq(number))
+        .take();
+    let found: Option<(Option<i64>,)> = connection.fetch_optional(&holder).await?;
+    let Some((deleted_at,)) = found else {
+        return Ok(None);
+    };
+    holder.cond_where(actor.condition(Access::See, Kind::Document));
+    let is_known = actor.may(Right::To(Action::View, Kind::Document))
+        && connection
+            .fetch_optional::<(Option<i64>,)>(&holder)
+            .await?
+            .is_some();
+    Ok(Some(match deleted_at.is_some() && is_known {
+        false => NUMBER_IS_TAKEN.into(),
+        true => "A document in the trash has this archive serial number. Restore that document \
+                    or remove it for good."
+            .into(),
+    }))
+}
+
+async fn write_text(
+    connection: &mut Connection,
+    file: i64,
+    exists: bool,
+    content: &str,
+) -> Result<(), Error> {
+    let table = Alias::new("depaper_document_texts");
+    let columns = ["content", "content_fold"].map(Alias::new);
+    let values: [Expr; 2] = [content.into(), folded(content).into()];
+    if exists {
+        let update = Query::update()
+            .table(table)
+            .values(columns.into_iter().zip(values))
+            .and_where(Expr::col(Alias::new("file_id")).eq(file))
+            .take();
+        connection.execute(&update).await?;
+        return Ok(());
+    }
+    let [content, folded] = values;
+    let insert = Query::insert()
+        .into_table(table)
+        .columns(["file_id", "content", "content_fold"].map(Alias::new))
+        .values_panic([file.into(), content, folded])
+        .take();
+    connection.execute(&insert).await?;
+    Ok(())
+}
+
+async fn change_tags(
+    change: &mut Change<'_>,
+    old: &Document,
+    input: &DocumentInput,
+) -> Result<(), Error> {
+    if input.tags.is_none() && !input.remove_inbox_tags {
+        return Ok(());
+    }
+    let connection = &mut *change.connection;
+    let of_document = connection
+        .system()
+        .id_in_set(Kind::Tag.column("id"), &old.tags);
+    let seen = change
+        .actor
+        .visible(Kind::Tag)
+        .expr(Kind::Tag.column("id"))
+        .and_where(of_document)
+        .take();
+    let seen: Vec<(i64,)> = connection.fetch_all(&seen).await?;
+    let seen: BTreeSet<_> = seen.into_iter().map(|(id,)| id).collect();
+    let current: BTreeSet<_> = old.tags.iter().copied().collect();
+    let hidden = current.difference(&seen).copied().collect();
+    let unwanted = match input.remove_inbox_tags {
+        true => inbox_tags(connection).await?,
+        false => Vec::new(),
+    };
+    let mut tags = Tags {
+        tree: Tree::default(),
+        current,
+        hidden,
+    };
+    let (added, removed): (Vec<_>, Vec<_>) = loop {
+        tags.tree = Tree::read(connection, existing::<Tag>(), Kind::Tag).await?;
+        let new = tags.after(input.tags.as_deref(), &unwanted);
+        let added: Vec<_> = new.difference(&tags.current).copied().collect();
+        if hold_places(connection, &tags.tree, &added).await? {
+            let removed = tags.current.difference(&new).copied();
+            break (added, removed.collect());
+        }
+    };
+
+    if !removed.is_empty() {
+        let these = connection
+            .system()
+            .id_in_set(Expr::col(Alias::new("tag_id")), &removed);
+        let delete = Query::delete()
+            .from_table(Alias::new("depaper_document_tags"))
+            .and_where(Expr::col(Alias::new("document_id")).eq(old.id))
+            .and_where(these)
+            .take();
+        connection.execute(&delete).await?;
+    }
+    if !added.is_empty() {
+        let mut insert = Query::insert()
+            .into_table(Alias::new("depaper_document_tags"))
+            .columns(["document_id", "tag_id"].map(Alias::new))
+            .take();
+        for tag in &added {
+            insert.values_panic([old.id.into(), (*tag).into()]);
+        }
+        connection.execute(&insert).await?;
+    }
+    for (are_new, tags) in [(true, added), (false, removed)] {
+        if tags.is_empty() {
+            continue;
+        }
+        let tags = tag::labels(change.connection, &tags).await?;
+        let names: Vec<_> = tags.iter().map(|tag| &*tag.name).collect();
+        let changes = history::tags(are_new, &names);
+        history::record(change, old.id, old.id, &changes).await?;
+    }
+    Ok(())
+}
+
+async fn inbox_tags(connection: &mut Connection) -> Result<Vec<i64>, Error> {
+    let tags = existing::<Tag>()
+        .expr(Kind::Tag.column("id"))
+        .and_where(Kind::Tag.column("is_inbox_tag").eq(true))
+        .take();
+    let tags: Vec<(i64,)> = connection.fetch_all(&tags).await?;
+    Ok(tags.into_iter().map(|(id,)| id).collect())
+}
+
+/// Keeps everybody from moving or deleting these tags until the end of the
+/// transaction. The result is whether they still are where the tree has them.
+/// A tag that is gone is an error later, when the document gets it.
+async fn hold_places(
+    connection: &mut Connection,
+    tree: &Tree,
+    tags: &[i64],
+) -> Result<bool, Error> {
+    if tags.is_empty() {
+        return Ok(true);
+    }
+    let these = connection
+        .system()
+        .id_in_set(Expr::col(Alias::new("id")), tags);
+    let lock = Query::select()
+        .columns(["id", "parent_id"].map(Alias::new))
+        .from(Alias::new("depaper_tags"))
+        .and_where(these)
+        .order_by(Alias::new("id"), Order::Asc)
+        .lock(LockType::Update)
+        .take();
+    let held: Vec<(i64, Option<i64>)> = connection.fetch_all(&lock).await?;
+    Ok(held
+        .iter()
+        .all(|(tag, parent)| tree.parent(*tag) == *parent))
+}
+
+impl Archive {
+    /// Moves a document with all its versions to the trash. Nothing else of it
+    /// changes.
+    pub async fn move_to_trash(&self, actor: &Actor, id: i64) -> Result<(), Error> {
+        repeated(|| async {
+            let mut transaction = self.database().begin().await?;
+            lock::<Document>(&mut transaction, id).await?;
+            let access = Access::Delete;
+            actor
+                .require_all(&mut transaction, access, Kind::Document, &[id])
+                .await?;
+            let update = Query::update()
+                .table(Alias::new("depaper_documents"))
+                .value(Alias::new("deleted_at"), now())
+                .and_where(Expr::col(Alias::new("id")).eq(id))
+                .take();
+            transaction.execute(&update).await?;
+            let this = Query::select().expr(Expr::val(id)).take();
+            search::update_later(&mut transaction, this).await?;
+            Ok(transaction.commit().await?)
+        })
+        .await
+    }
+}

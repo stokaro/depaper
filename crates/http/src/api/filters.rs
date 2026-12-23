@@ -17,7 +17,7 @@ pub struct Filters<'a, T> {
 
 /// A parameter in the schema.
 #[derive(Clone, Debug)]
-pub(super) struct Parameter {
+pub(crate) struct Parameter {
     pub name: &'static str,
     pub description: String,
     pub schema: Value,
@@ -110,6 +110,23 @@ impl<'a, T: Object> Filters<'a, T> {
         if let Some(value) = self.value(name) {
             self.found.push(filter(value.to_owned()));
         }
+    }
+
+    /// `true` or `1`, `false` or `0`. Any other value does not count.
+    pub fn boolean(
+        &mut self,
+        name: &'static str,
+        description: &'static str,
+        filter: impl FnOnce(bool) -> Filter<T>,
+    ) {
+        self.described.push(Parameter::boolean(name, description));
+        let value = self.value(name).map(str::to_lowercase);
+        let value = match value.as_deref() {
+            Some("true" | "1") => true,
+            Some("false" | "0") => false,
+            _ => return,
+        };
+        self.found.push(filter(value));
     }
 
     pub fn number(

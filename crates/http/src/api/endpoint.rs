@@ -74,6 +74,7 @@ impl Caller for Call {
         let actor = authentication::actor(&state, &request.parts, &request.visit).await?;
         let missing = || authentication::missing(&state, &request.parts.headers);
         let actor = actor.ok_or_else(missing)?;
+        let actor = actor.at(request.visit.client.address);
         request.is_signed_in = true;
         Ok(Self { actor, request })
     }
@@ -312,7 +313,7 @@ impl<C: Caller> Endpoint<C> {
     }
 
     /// Describes the parameters of the last method.
-    pub(super) fn parameters(mut self, parameters: Vec<Parameter>) -> Self {
+    pub(crate) fn parameters(mut self, parameters: Vec<Parameter>) -> Self {
         if let Some(operation) = self.operations.last_mut() {
             operation.description.parameters = parameters;
         }

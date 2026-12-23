@@ -1,7 +1,8 @@
 //! What all kinds of objects have in common: lists, single objects, new ones,
-//! changes and deletions. `Object` describes one kind, and the functions of
-//! `Archive` in this file apply the rules to it.
+//! changes and deletions. `Object` and `Editable` describe one kind, and the
+//! functions of `Archive` in this file apply the rules to it.
 
+use std::collections::BTreeSet;
 use std::marker::PhantomData;
 
 use depaper_database::sea_query::{
@@ -12,7 +13,8 @@ use depaper_database::{Connection, FromRow, Record, System, folded};
 
 use crate::access::not_allowed;
 use crate::sharing::{self, Sharing, SharingInput};
-use crate::{Access, Action, Actor, Archive, Error, Kind, Problems, Right};
+use crate::tree::Tree;
+use crate::{Access, Action, Actor, Archive, Error, Kind, Problems, Right, workflow};
 
 /// The longest text of a filter that can match a name.
 const LONGEST_FILTER: usize = 1000;
@@ -20,17 +22,19 @@ const LONGEST_FILTER: usize = 1000;
 /// How often a change runs again after a conflict with another one.
 const REPETITIONS: usize = 5;
 
-/// One kind of objects. `docs/api-resources.md` explains how to add one.
+/// One kind of objects, and how to read them. `docs/api-resources.md` explains
+/// how to add one.
 pub trait Object: Record + Sync + 'static {
     /// It names the table, the global permissions and the grants.
     const KIND: Kind;
 
-    /// The field and the message when a name or another unique value is taken.
-    const TAKEN: (&'static str, &'static str);
+    /// Whether an object can be below another one of the same kind. The column
+    /// `parent_id` has the upper one.
+    const IS_TREE: bool = false;
 
-    /// What an actor can set. A field with `None` keeps its value, and in a new
-    /// object it gets the default.
-    type Input: Clone + Send + Sync;
+    /// Which parts of an object a reader wants. It is `()` for a kind that is
+    /// always read as a whole.
+    type Details: Clone + Default + Send + Sync;
 
     /// The columns of `Self`. The reader matters for computed ones: a count of
     /// documents contains only documents that the reader can see.
@@ -38,23 +42,33 @@ pub trait Object: Record + Sync + 'static {
 
     fn id(&self) -> i64;
 
+    /// Fills in what is in other tables, for all objects of a page at once. The
+    /// reader matters for other objects inside of this one.
+    fn complete(
+        connection: &mut Connection,
+        reading: &Reading<'_, Self>,
+        objects: &mut [Self],
+    ) -> impl Future<Output = Result<(), Error>> + Send {
+        let _ = (connection, reading, objects);
+        async { Ok(()) }
+    }
+}
+
+/// A kind of objects with the usual ways to create, change and delete them.
+pub trait Editable: Object {
+    /// The field and the message when a name or another unique value is taken.
+    const TAKEN: (&'static str, &'static str);
+
+    /// What an actor can set. A field with `None` keeps its value, and in a new
+    /// object it gets the default.
+    type Input: Clone + Send + Sync;
+
     /// Applies the input to the old object, or makes a new one. The result has
     /// all rules for the values of one object behind it.
     fn changed(old: Option<&Self>, input: Self::Input) -> Result<Self, Problems>;
 
     /// What the row in the table contains, without the ID and the owner.
     fn values(&self) -> Vec<(&'static str, Expr)>;
-
-    /// Fills in what is in other tables, for all objects of a page at once. The
-    /// reader matters for other objects inside of this one.
-    fn complete(
-        connection: &mut Connection,
-        reader: &Actor,
-        objects: &mut [Self],
-    ) -> impl Future<Output = Result<(), Error>> + Send {
-        let _ = (connection, reader, objects);
-        async { Ok(()) }
-    }
 
     /// Slow work on the input before the transaction of a change begins, for
     /// example the hash of a password.
@@ -82,22 +96,37 @@ pub trait Object: Record + Sync + 'static {
     /// Writes what is in other tables, in the transaction of the change.
     fn save_parts(
         &self,
-        connection: &mut Connection,
+        change: &mut Change<'_>,
         id: i64,
         old: Option<&Self>,
     ) -> impl Future<Output = Result<(), Error>> + Send {
-        let _ = (connection, id, old);
+        let _ = (change, id, old);
         async { Ok(()) }
     }
 
     /// Prepares the deletion, where a foreign key does not do it.
     fn before_deletion(
         &self,
-        connection: &mut Connection,
+        change: &mut Change<'_>,
     ) -> impl Future<Output = Result<(), Error>> + Send {
-        let _ = connection;
-        async { Ok(()) }
+        workflow::before_deletion(change, Self::KIND, vec![self.id()])
     }
+}
+
+/// Who reads objects, and what the result contains.
+pub struct Reading<'a, T: Object> {
+    pub actor: &'a Actor,
+    /// The order of the list. Objects inside of others follow it too.
+    pub order: &'a [Order<T>],
+    pub with_grants: bool,
+    pub details: T::Details,
+}
+
+/// A change of the archive: its transaction, and who makes it.
+pub struct Change<'a> {
+    pub(crate) connection: &'a mut Connection,
+    pub(crate) actor: &'a Actor,
+    pub(crate) keeps_history: bool,
 }
 
 /// A value that a query reads, with the name of the field in `Object`.
@@ -119,7 +148,7 @@ impl Column {
 
 /// An object with the rights for it. Objects of a kind without an owner have no
 /// `sharing`.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Found<T> {
     pub object: T,
     pub sharing: Option<Sharing>,
@@ -238,7 +267,7 @@ impl<T: Object> Order<T> {
 }
 
 /// Which part of a list an actor wants.
-pub struct Selection<T> {
+pub struct Selection<T: Object> {
     pub filters: Vec<Filter<T>>,
     pub order: Vec<Order<T>>,
     pub page: Page,
@@ -248,6 +277,7 @@ pub struct Selection<T> {
     pub with_all_ids: bool,
     /// Whether the result has the grants of each object.
     pub with_grants: bool,
+    pub details: T::Details,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -263,7 +293,11 @@ pub struct List<T> {
     pub count: u64,
     pub page: u64,
     pub last_page: u64,
+    /// In a tree, these are also the objects below the found ones.
     pub all_ids: Option<Vec<i64>>,
+    /// Only for a tree: the number of found objects and of all visible ones
+    /// below them, each counted once.
+    pub count_with_descendants: Option<u64>,
     pub objects: Vec<Found<T>>,
 }
 
@@ -305,44 +339,41 @@ impl Archive {
             Page::Number(_) => return Err(Error::NotFound),
         };
 
-        let columns = T::columns(actor);
-        let mut sorted: Vec<&str> = Vec::new();
-        for order in &selection.order {
-            // The first one decides. Each one more costs time for nothing.
-            if sorted.contains(&order.column) {
-                continue;
+        sort::<T>(&mut all, actor, &selection.order);
+        let mut all_ids = None;
+        let mut count_with_descendants = None;
+        if selection.with_all_ids || T::IS_TREE {
+            let mut ids = ids::<T>(&mut connection, all.clone()).await?;
+            if T::IS_TREE {
+                let tree = Tree::read(&mut connection, visible::<T>(actor), T::KIND).await?;
+                tree.add_descendants(&mut ids);
+                count_with_descendants = Some(ids.len() as u64);
+                if selection.with_all_ids {
+                    let found: BTreeSet<_> = ids.into_iter().collect();
+                    let mut sorted = visible::<T>(actor);
+                    sort::<T>(&mut sorted, actor, &selection.order);
+                    ids = self::ids::<T>(&mut connection, sorted).await?;
+                    ids.retain(|id| found.contains(id));
+                }
             }
-            sorted.push(order.column);
-            let computed = columns.iter().find(|column| column.name == order.column);
-            let value = match computed {
-                Some(column) => column.value.clone(),
-                None => T::KIND.column(order.column),
-            };
-            let direction = match order.is_descending {
-                true => Direction::Desc,
-                false => Direction::Asc,
-            };
-            all.order_by_expr(value, direction);
+            all_ids = selection.with_all_ids.then_some(ids);
         }
-        all.order_by_expr(T::KIND.column("id"), Direction::Asc);
-
-        let all_ids = match selection.with_all_ids {
-            true => {
-                let ids = all.clone().expr(T::KIND.column("id")).take();
-                let ids: Vec<(i64,)> = connection.fetch_all(&ids).await?;
-                Some(ids.into_iter().map(|(id,)| id).collect())
-            }
-            false => None,
-        };
         let mut rows = all;
         rows.limit(selection.page_size)
             .offset((page - 1) * selection.page_size);
-        let objects = read(&mut connection, actor, rows, columns, selection.with_grants).await?;
+        let reading = Reading {
+            actor,
+            order: &selection.order,
+            with_grants: selection.with_grants,
+            details: selection.details.clone(),
+        };
+        let objects = read(&mut connection, &reading, rows).await?;
         Ok(List {
             count,
             page,
             last_page,
             all_ids,
+            count_with_descendants,
             objects,
         })
     }
@@ -353,12 +384,30 @@ impl Archive {
         id: i64,
         with_grants: bool,
     ) -> Result<Found<T>, Error> {
-        actor.require(Right::To(Action::View, T::KIND))?;
-        let mut connection = self.database().connection().await?;
-        one(&mut connection, actor, id, visible::<T>(actor), with_grants).await
+        self.get_details(actor, id, with_grants, Default::default())
+            .await
     }
 
-    pub async fn create<T: Object>(
+    /// Like `get`, with the parts of the object that the actor wants.
+    pub async fn get_details<T: Object>(
+        &self,
+        actor: &Actor,
+        id: i64,
+        with_grants: bool,
+        details: T::Details,
+    ) -> Result<Found<T>, Error> {
+        actor.require(Right::To(Action::View, T::KIND))?;
+        let mut connection = self.database().connection().await?;
+        let reading = Reading {
+            actor,
+            order: &[],
+            with_grants,
+            details,
+        };
+        one(&mut connection, &reading, id, visible::<T>(actor)).await
+    }
+
+    pub async fn create<T: Editable>(
         &self,
         actor: &Actor,
         mut input: T::Input,
@@ -369,13 +418,16 @@ impl Archive {
         repeated(|| self.try_to_create(actor, input.clone(), &sharing)).await
     }
 
-    async fn try_to_create<T: Object>(
+    async fn try_to_create<T: Editable>(
         &self,
         actor: &Actor,
         input: T::Input,
         sharing: &SharingInput,
     ) -> Result<Written<T>, Error> {
         let mut transaction = self.database().begin().await?;
+        if T::IS_TREE {
+            lock_all::<T>(&mut transaction).await?;
+        }
         let new = checked::<T>(&mut transaction, None, input, sharing).await?;
         T::check(&mut transaction, actor, None, Some(&new)).await?;
         let mut values = new.values();
@@ -390,11 +442,12 @@ impl Archive {
             .values_panic(values)
             .take();
         let id = transaction.insert(&insert).await.map_err(taken::<T>)?;
-        new.save_parts(&mut transaction, id, None).await?;
+        let mut change = self.change(&mut transaction, actor);
+        new.save_parts(&mut change, id, None).await?;
         if let (Some(kind), Some(grants)) = (T::KIND.place().grants(), &sharing.grants) {
             sharing::write(&mut transaction, kind, id, grants).await?;
         }
-        let written = written(&mut transaction, actor, id, false).await?;
+        let written = written(&mut transaction, &plain(actor), id).await?;
         transaction.commit().await?;
         Ok(written)
     }
@@ -415,20 +468,20 @@ impl Archive {
         })
     }
 
-    pub async fn delete<T: Object>(&self, actor: &Actor, id: i64) -> Result<(), Error> {
+    pub async fn delete<T: Editable>(&self, actor: &Actor, id: i64) -> Result<(), Error> {
         actor.require(Right::To(Action::Delete, T::KIND))?;
         repeated(|| self.try_to_delete::<T>(actor, id)).await
     }
 
-    async fn try_to_delete<T: Object>(&self, actor: &Actor, id: i64) -> Result<(), Error> {
+    async fn try_to_delete<T: Editable>(&self, actor: &Actor, id: i64) -> Result<(), Error> {
         let mut transaction = self.database().begin().await?;
         lock::<T>(&mut transaction, id).await?;
-        let found: Found<T> = one(&mut transaction, actor, id, visible::<T>(actor), false).await?;
-        let mut deletable = existing::<T>();
-        deletable.cond_where(actor.condition(Access::Delete, T::KIND));
-        require_one::<T>(&mut transaction, deletable, id).await?;
+        let rows = visible::<T>(actor);
+        let found: Found<T> = one(&mut transaction, &plain(actor), id, rows).await?;
+        require_access::<T>(&mut transaction, actor, Access::Delete, id).await?;
         T::check(&mut transaction, actor, Some(&found.object), None).await?;
-        found.object.before_deletion(&mut transaction).await?;
+        let mut change = self.change(&mut transaction, actor);
+        found.object.before_deletion(&mut change).await?;
         let place = T::KIND.place();
         if let Some(kind) = place.grants() {
             sharing::remove(&mut transaction, kind, id).await?;
@@ -444,8 +497,8 @@ impl Archive {
 
 /// An object that the actor may change.
 pub struct Opened<'a, T> {
-    archive: &'a Archive,
-    actor: &'a Actor,
+    pub(crate) archive: &'a Archive,
+    pub(crate) actor: &'a Actor,
     old: Found<T>,
 }
 
@@ -453,7 +506,9 @@ impl<T: Object> Opened<'_, T> {
     pub fn current(&self) -> &Found<T> {
         &self.old
     }
+}
 
+impl<T: Editable> Opened<'_, T> {
     /// Writes the change. The object can be different from `current` now, so
     /// all checks happen again.
     pub async fn save(
@@ -480,12 +535,7 @@ impl<T: Object> Opened<'_, T> {
 
         let mut values = new.values();
         if let Some(old) = &old.sharing {
-            let owner = sharing.owner.filter(|owner| *owner != old.owner);
-            if owner.is_some() || sharing.grants.is_some() {
-                let mut own = existing::<T>();
-                own.cond_where(actor.condition(Access::Share, T::KIND));
-                require_one::<T>(&mut transaction, own, id).await?;
-            }
+            let owner = new_owner::<T>(&mut transaction, actor, id, old, sharing).await?;
             if let Some(owner) = owner {
                 values.push(("owner_id", owner.into()));
             }
@@ -501,12 +551,16 @@ impl<T: Object> Opened<'_, T> {
             .and_where(Expr::col(Alias::new("id")).eq(id))
             .take();
         transaction.execute(&update).await.map_err(taken::<T>)?;
-        new.save_parts(&mut transaction, id, Some(&old.object))
-            .await?;
+        let mut change = self.archive.change(&mut transaction, actor);
+        new.save_parts(&mut change, id, Some(&old.object)).await?;
         if let (Some(kind), Some(grants)) = (T::KIND.place().grants(), &sharing.grants) {
             sharing::write(&mut transaction, kind, id, grants).await?;
         }
-        let written = written(&mut transaction, actor, id, with_grants).await?;
+        let reading = Reading {
+            with_grants,
+            ..plain(actor)
+        };
+        let written = written(&mut transaction, &reading, id).await?;
         transaction.commit().await?;
         Ok(written)
     }
@@ -514,7 +568,7 @@ impl<T: Object> Opened<'_, T> {
 
 /// Does a change again when another one at the same time stopped it. The second
 /// time, the change sees the result of the other one.
-async fn repeated<T, F>(change: impl Fn() -> F) -> Result<T, Error>
+pub(crate) async fn repeated<T, F>(change: impl Fn() -> F) -> Result<T, Error>
 where
     F: Future<Output = Result<T, Error>>,
 {
@@ -530,7 +584,7 @@ where
 }
 
 /// The rows that exist, without any columns yet.
-fn existing<T: Object>() -> SelectStatement {
+pub(crate) fn existing<T: Object>() -> SelectStatement {
     const {
         let has_rule = T::KIND.has_rule();
         assert!(has_rule, "write the rule of this kind in access.rs first");
@@ -542,20 +596,96 @@ fn existing<T: Object>() -> SelectStatement {
 }
 
 /// The rows that the actor can see.
-fn visible<T: Object>(actor: &Actor) -> SelectStatement {
+pub(crate) fn visible<T: Object>(actor: &Actor) -> SelectStatement {
     existing::<T>()
         .cond_where(actor.condition(Access::See, T::KIND))
         .take()
 }
 
+/// An object without the parts that a reader has to ask for.
+pub(crate) fn plain<T: Object>(actor: &Actor) -> Reading<'_, T> {
+    Reading {
+        actor,
+        order: &[],
+        with_grants: false,
+        details: Default::default(),
+    }
+}
+
+/// The object after a creation or a change. An actor who gave it to somebody
+/// else sees it for the last time here.
+pub(crate) async fn written<T: Object>(
+    connection: &mut Connection,
+    reading: &Reading<'_, T>,
+    id: i64,
+) -> Result<Written<T>, Error> {
+    if !reading.actor.may(Right::To(Action::View, T::KIND)) {
+        return Ok(Written::Hidden(id));
+    }
+    let found = one(connection, reading, id, existing::<T>()).await?;
+    Ok(Written::Shown(found))
+}
+
+/// Sorts the rows. Objects with the same values follow their ID.
+pub(crate) fn sort<T: Object>(rows: &mut SelectStatement, actor: &Actor, order: &[Order<T>]) {
+    let columns = T::columns(actor);
+    let mut sorted: Vec<&str> = Vec::new();
+    for order in order {
+        // The first one decides. Each one more costs time for nothing.
+        if sorted.contains(&order.column) {
+            continue;
+        }
+        sorted.push(order.column);
+        let computed = columns.iter().find(|column| column.name == order.column);
+        let value = match computed {
+            Some(column) => column.value.clone(),
+            None => T::KIND.column(order.column),
+        };
+        let direction = match order.is_descending {
+            true => Direction::Desc,
+            false => Direction::Asc,
+        };
+        rows.order_by_expr(value, direction);
+    }
+    if !sorted.contains(&"id") {
+        rows.order_by_expr(T::KIND.column("id"), Direction::Asc);
+    }
+}
+
+async fn ids<T: Object>(
+    connection: &mut Connection,
+    mut rows: SelectStatement,
+) -> Result<Vec<i64>, Error> {
+    let ids: Vec<(i64,)> = connection
+        .fetch_all(rows.expr(T::KIND.column("id")))
+        .await?;
+    Ok(ids.into_iter().map(|(id,)| id).collect())
+}
+
 async fn read<T: Object>(
     connection: &mut Connection,
-    actor: &Actor,
-    mut rows: SelectStatement,
-    columns: Vec<Column>,
-    with_grants: bool,
+    reading: &Reading<'_, T>,
+    rows: SelectStatement,
 ) -> Result<Vec<Found<T>>, Error> {
-    for Column { name, value } in columns {
+    let found = read_rows(connection, reading, rows).await?;
+    let (mut objects, sharing): (Vec<T>, Vec<_>) = found
+        .into_iter()
+        .map(|found| (found.object, found.sharing))
+        .unzip();
+    T::complete(connection, reading, &mut objects).await?;
+    let found = objects.into_iter().zip(sharing);
+    let found = found.map(|(object, sharing)| Found { object, sharing });
+    Ok(found.collect())
+}
+
+/// The objects without the parts that `Object::complete` adds.
+pub(crate) async fn read_rows<T: Object>(
+    connection: &mut Connection,
+    reading: &Reading<'_, T>,
+    mut rows: SelectStatement,
+) -> Result<Vec<Found<T>>, Error> {
+    let actor = reading.actor;
+    for Column { name, value } in T::columns(actor) {
         rows.expr_as(value, Alias::new(name));
     }
     let grants = T::KIND.place().grants();
@@ -567,83 +697,56 @@ async fn read<T: Object>(
     rows.expr_as(owner, Alias::new("sharing_owner"))
         .expr_as(may_change, Alias::new("sharing_may_change"));
     let rows: Vec<Row<T>> = connection.fetch_all(&rows).await?;
-    let (mut objects, sharing): (Vec<T>, Vec<_>) = rows
-        .into_iter()
-        .map(|row| (row.object, (row.sharing_owner, row.sharing_may_change)))
-        .unzip();
-    T::complete(connection, actor, &mut objects).await?;
-    let Some(kind) = grants else {
-        let found = objects.into_iter().map(|object| Found {
-            object,
-            sharing: None,
-        });
-        return Ok(found.collect());
-    };
-    let mut grants = match with_grants {
-        true => {
-            let ids: Vec<_> = objects.iter().map(T::id).collect();
+    let mut all_grants = match grants {
+        Some(kind) if reading.with_grants => {
+            let ids: Vec<_> = rows.iter().map(|row| row.object.id()).collect();
             sharing::read(connection, kind, &ids).await?
         }
-        false => Default::default(),
+        _ => Default::default(),
     };
-    let found = objects.into_iter().zip(sharing).map(|(object, rights)| {
-        let (owner, may_change) = rights;
-        Found {
-            sharing: Some(Sharing {
-                owner,
-                may_change,
-                grants: grants.remove(&object.id()),
-            }),
-            object,
-        }
+    let found = rows.into_iter().map(|row| Found {
+        sharing: grants.map(|_| Sharing {
+            owner: row.sharing_owner,
+            may_change: row.sharing_may_change,
+            grants: all_grants.remove(&row.object.id()),
+        }),
+        object: row.object,
     });
     Ok(found.collect())
 }
 
 /// One object of the rows, or the error for a missing one.
-async fn one<T: Object>(
+pub(crate) async fn one<T: Object>(
     connection: &mut Connection,
-    actor: &Actor,
+    reading: &Reading<'_, T>,
     id: i64,
     mut rows: SelectStatement,
-    with_grants: bool,
 ) -> Result<Found<T>, Error> {
     rows.and_where(T::KIND.column("id").eq(id));
-    let found = read(connection, actor, rows, T::columns(actor), with_grants).await?;
+    let found = read(connection, reading, rows).await?;
     found.into_iter().next().ok_or(Error::NotFound)
 }
 
-/// The object after a creation or a change. An actor who gave it to somebody
-/// else sees it for the last time here.
-async fn written<T: Object>(
-    connection: &mut Connection,
-    actor: &Actor,
-    id: i64,
-    with_grants: bool,
-) -> Result<Written<T>, Error> {
-    if !actor.may(Right::To(Action::View, T::KIND)) {
-        return Ok(Written::Hidden(id));
-    }
-    let found = one(connection, actor, id, existing::<T>(), with_grants).await?;
-    Ok(Written::Shown(found))
-}
-
-async fn to_change<T: Object>(
+pub(crate) async fn to_change<T: Object>(
     connection: &mut Connection,
     actor: &Actor,
     id: i64,
 ) -> Result<Found<T>, Error> {
     actor.require(Right::To(Action::Change, T::KIND))?;
-    let found: Found<T> = one(connection, actor, id, visible::<T>(actor), false).await?;
+    let found: Found<T> = one(connection, &plain(actor), id, visible::<T>(actor)).await?;
     match &found.sharing {
         Some(sharing) if !sharing.may_change => Err(not_allowed()),
         _ => Ok(found),
     }
 }
 
-/// Makes two changes of one object wait for each other. SQLite has one writer
-/// at a time already.
-async fn lock<T: Object>(connection: &mut Connection, id: i64) -> Result<(), Error> {
+/// Makes two changes of one object wait for each other. A change of a tree
+/// waits for every other one, because it depends on the objects above and
+/// below. SQLite has one writer at a time already.
+pub(crate) async fn lock<T: Object>(connection: &mut Connection, id: i64) -> Result<(), Error> {
+    if T::IS_TREE {
+        return lock_all::<T>(connection).await;
+    }
     let lock = Query::select()
         .column(Alias::new("id"))
         .from(Alias::new(T::KIND.place().table))
@@ -654,12 +757,29 @@ async fn lock<T: Object>(connection: &mut Connection, id: i64) -> Result<(), Err
     Ok(())
 }
 
-async fn require_one<T: Object>(
+/// All locks follow the order of the IDs, so two changes never wait for each
+/// other at the same time.
+async fn lock_all<T: Object>(connection: &mut Connection) -> Result<(), Error> {
+    let lock = Query::select()
+        .column(Alias::new("id"))
+        .from(Alias::new(T::KIND.place().table))
+        .order_by(Alias::new("id"), Direction::Asc)
+        .lock(LockType::Update)
+        .take();
+    connection.fetch_all::<(i64,)>(&lock).await?;
+    Ok(())
+}
+
+/// Checks a right for one object that the actor can see.
+pub(crate) async fn require_access<T: Object>(
     connection: &mut Connection,
-    mut rows: SelectStatement,
+    actor: &Actor,
+    access: Access,
     id: i64,
 ) -> Result<(), Error> {
-    rows.expr(T::KIND.column("id"))
+    let mut rows = existing::<T>();
+    rows.cond_where(actor.condition(access, T::KIND))
+        .expr(T::KIND.column("id"))
         .and_where(T::KIND.column("id").eq(id));
     match connection.fetch_optional::<(i64,)>(&rows).await? {
         Some(_) => Ok(()),
@@ -667,8 +787,24 @@ async fn require_one<T: Object>(
     }
 }
 
+/// The owner that an object gets, if it is another one. It is an error if the
+/// actor may not give the object away or share it, and wants to.
+pub(crate) async fn new_owner<T: Object>(
+    connection: &mut Connection,
+    actor: &Actor,
+    id: i64,
+    old: &Sharing,
+    input: &SharingInput,
+) -> Result<Option<Option<i64>>, Error> {
+    let owner = input.owner.filter(|owner| *owner != old.owner);
+    if owner.is_some() || input.grants.is_some() {
+        require_access::<T>(connection, actor, Access::Share, id).await?;
+    }
+    Ok(owner)
+}
+
 /// All problems of an input at once.
-async fn checked<T: Object>(
+async fn checked<T: Editable>(
     connection: &mut Connection,
     old: Option<&T>,
     input: T::Input,
@@ -687,7 +823,7 @@ async fn checked<T: Object>(
     }
 }
 
-fn taken<T: Object>(error: depaper_database::Error) -> Error {
+fn taken<T: Editable>(error: depaper_database::Error) -> Error {
     match error.is_unique_violation() {
         true => Problems::one(T::TAKEN.0, T::TAKEN.1).into(),
         false => error.into(),

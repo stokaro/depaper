@@ -3,8 +3,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Connection, FromRow, folded, sort_key};
 
+use crate::object::Change;
 use crate::preferences::{self, Holder};
-use crate::{Actor, Column, Error, Filter, Kind, Object, Order, Problems, TextMatch, right};
+use crate::{
+    Actor, Column, Editable, Error, Filter, Kind, Object, Order, Problems, Reading, TextMatch,
+    right, workflow,
+};
 
 /// Users that have the same permissions, or that see the same objects.
 #[derive(Clone, Debug, PartialEq, Eq, FromRow)]
@@ -32,8 +36,7 @@ impl Group {
 
 impl Object for Group {
     const KIND: Kind = Kind::Group;
-    const TAKEN: (&'static str, &'static str) = ("name", "Another group has this name.");
-    type Input = GroupInput;
+    type Details = ();
 
     fn columns(_: &Actor) -> Vec<Column> {
         ["id", "name"]
@@ -44,6 +47,27 @@ impl Object for Group {
     fn id(&self) -> i64 {
         self.id
     }
+
+    async fn complete(
+        connection: &mut Connection,
+        _: &Reading<'_, Self>,
+        groups: &mut [Self],
+    ) -> Result<(), Error> {
+        let ids: Vec<_> = groups.iter().map(|group| group.id).collect();
+        let codes = codes(connection, "depaper_group_permissions", "group_id", &ids).await?;
+        for group in groups {
+            group.permissions = codes
+                .get(&group.id)
+                .map(right::in_order)
+                .unwrap_or_default();
+        }
+        Ok(())
+    }
+}
+
+impl Editable for Group {
+    const TAKEN: (&'static str, &'static str) = ("name", "Another group has this name.");
+    type Input = GroupInput;
 
     fn changed(old: Option<&Self>, input: GroupInput) -> Result<Self, Problems> {
         let mut problems = Problems::default();
@@ -71,22 +95,6 @@ impl Object for Group {
         ]
     }
 
-    async fn complete(
-        connection: &mut Connection,
-        _: &Actor,
-        groups: &mut [Self],
-    ) -> Result<(), Error> {
-        let ids: Vec<_> = groups.iter().map(|group| group.id).collect();
-        let codes = codes(connection, "depaper_group_permissions", "group_id", &ids).await?;
-        for group in groups {
-            group.permissions = codes
-                .get(&group.id)
-                .map(right::in_order)
-                .unwrap_or_default();
-        }
-        Ok(())
-    }
-
     /// Without this rule, a user who may change groups could give all
     /// permissions to a group of their own.
     async fn check(
@@ -102,7 +110,7 @@ impl Object for Group {
 
     async fn save_parts(
         &self,
-        connection: &mut Connection,
+        Change { connection, .. }: &mut Change<'_>,
         id: i64,
         _: Option<&Self>,
     ) -> Result<(), Error> {
@@ -110,8 +118,9 @@ impl Object for Group {
         replace(connection, table, id, "code", &self.permissions).await
     }
 
-    async fn before_deletion(&self, connection: &mut Connection) -> Result<(), Error> {
-        preferences::forget(connection, Holder::Group, self.id).await
+    async fn before_deletion(&self, change: &mut Change<'_>) -> Result<(), Error> {
+        workflow::before_deletion(change, Self::KIND, vec![self.id]).await?;
+        preferences::forget(change.connection, Holder::Group, self.id).await
     }
 }
 

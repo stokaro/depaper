@@ -74,6 +74,8 @@ fn kind(kind: &Kind) -> Value {
         Kind::Number => json!({ "type": "integer" }),
         Kind::Boolean => json!({ "type": "boolean" }),
         Kind::Time => json!({ "type": "datetime" }),
+        Kind::Date => json!({ "type": "date" }),
+        Kind::Any => json!({ "type": "field" }),
         Kind::Choice(choices) => {
             let choices = choices.iter();
             let choices =
