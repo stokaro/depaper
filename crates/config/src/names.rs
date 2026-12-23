@@ -17,6 +17,8 @@ pub(crate) struct Setting {
     pub name: &'static str,
     pub state: State,
     pub check: Check,
+    /// Whether an empty value means that the setting is not set.
+    pub accepts_empty: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,11 +48,13 @@ impl Setting {
             name,
             state,
             check: Check::None,
+            accepts_empty: false,
         }
     }
 
     const fn checked<T: Value>(mut self) -> Self {
         self.check = Check::Type(|text| T::parse(text).map(drop));
+        self.accepts_empty = T::EMPTY_IS_UNSET;
         self
     }
 
@@ -59,8 +63,15 @@ impl Setting {
         self
     }
 
+    /// For a number that can be empty, because the reference starts with it.
+    const fn or_empty(mut self) -> Self {
+        self.accepts_empty = true;
+        self
+    }
+
     pub fn check(&self, text: &str) -> Result<(), Refusal> {
         match self.check {
+            _ if self.accepts_empty && text.is_empty() => Ok(()),
             Check::None => Ok(()),
             Check::Type(check) => check(text),
             Check::OneOf(values) if values.contains(&text) => Ok(()),
@@ -103,10 +114,12 @@ pub(crate) static SETTINGS: &[Setting] = &[
     used("GRANIAN_HOST"),
     used("PAPERLESS_PORT"),
     used("GRANIAN_PORT"),
-    planned("PAPERLESS_WEBSERVER_WORKERS", 23).checked::<i64>(),
-    planned("GRANIAN_WORKERS", 23).checked::<i64>(),
-    planned("USERMAP_UID", 23).checked::<u32>(),
-    planned("USERMAP_GID", 23).checked::<u32>(),
+    planned("PAPERLESS_WEBSERVER_WORKERS", 23)
+        .checked::<i64>()
+        .or_empty(),
+    planned("GRANIAN_WORKERS", 23).checked::<i64>().or_empty(),
+    planned("USERMAP_UID", 23).checked::<u32>().or_empty(),
+    planned("USERMAP_GID", 23).checked::<u32>().or_empty(),
     planned("PAPERLESS_ENABLE_COMPRESSION", 182).checked::<bool>(),
     not_needed("PAPERLESS_SRC_DIR"),
     not_needed("PAPERLESS_START_TIME_S"),
@@ -363,5 +376,139 @@ mod tests {
                 setting.name
             );
         }
+    }
+
+    /// A compose file can have a variable without a value. paperless-ngx v3.6.3
+    /// was started once with each name of the list above and an empty value.
+    /// With these names it ends at the start.
+    const STOPS_THE_REFERENCE: &[&str] = &[
+        "PAPERLESS_DEBUG",
+        "PAPERLESS_SECRET_KEY",
+        "PAPERLESS_TIME_ZONE",
+        "PAPERLESS_ENABLE_COMPRESSION",
+        "PAPERLESS_DBENGINE",
+        "PAPERLESS_DBHOST",
+        "PAPERLESS_DB_TIMEOUT",
+        "PAPERLESS_DB_READ_CACHE_ENABLED",
+        "PAPERLESS_READ_CACHE_TTL",
+        "PAPERLESS_FILENAME_FORMAT_REMOVE_NONE",
+        "PAPERLESS_LOGROTATE_MAX_SIZE",
+        "PAPERLESS_LOGROTATE_MAX_BACKUPS",
+        "PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT",
+        "PAPERLESS_USE_X_FORWARD_HOST",
+        "PAPERLESS_USE_X_FORWARD_PORT",
+        "PAPERLESS_PROXY_SSL_HEADER",
+        "PAPERLESS_COOKIE_SECURE",
+        "PAPERLESS_ACCOUNT_SESSION_REMEMBER",
+        "PAPERLESS_SESSION_COOKIE_AGE",
+        "PAPERLESS_SESSION_CLEANUP_TASK_CRON",
+        "PAPERLESS_DISABLE_REGULAR_LOGIN",
+        "PAPERLESS_REDIRECT_LOGIN_TO_SSO",
+        "PAPERLESS_ENABLE_HTTP_REMOTE_USER",
+        "PAPERLESS_ENABLE_HTTP_REMOTE_USER_API",
+        "PAPERLESS_ACCOUNT_ALLOW_SIGNUPS",
+        "PAPERLESS_ACCOUNT_EMAIL_UNKNOWN_ACCOUNTS",
+        "PAPERLESS_SOCIALACCOUNT_PROVIDERS",
+        "PAPERLESS_SOCIALACCOUNT_ALLOW_SIGNUPS",
+        "PAPERLESS_SOCIAL_AUTO_SIGNUP",
+        "PAPERLESS_SOCIAL_ACCOUNT_SYNC_GROUPS",
+        "PAPERLESS_ENABLE_UPDATE_CHECK",
+        "PAPERLESS_TASK_WORKERS",
+        "PAPERLESS_THREADS_PER_WORKER",
+        "PAPERLESS_WORKER_TIMEOUT",
+        "PAPERLESS_EMAIL_TASK_CRON",
+        "PAPERLESS_TRAIN_TASK_CRON",
+        "PAPERLESS_WORKFLOW_SCHEDULED_TASK_CRON",
+        "PAPERLESS_SANITY_TASK_CRON",
+        "PAPERLESS_EMPTY_TRASH_TASK_CRON",
+        "PAPERLESS_SHARE_LINK_BUNDLE_CLEANUP_CRON",
+        "PAPERLESS_LLM_INDEX_TASK_CRON",
+        "PAPERLESS_OCR_MODE",
+        "PAPERLESS_ARCHIVE_FILE_GENERATION",
+        "PAPERLESS_OCR_OUTPUT_TYPE",
+        "PAPERLESS_OCR_IMAGE_DPI",
+        "PAPERLESS_OCR_MAX_IMAGE_PIXELS",
+        "PAPERLESS_MAX_IMAGE_PIXELS",
+        "PAPERLESS_OCR_PAGES",
+        "PAPERLESS_OCR_CLEAN",
+        "PAPERLESS_OCR_DESKEW",
+        "PAPERLESS_OCR_ROTATE_PAGES",
+        "PAPERLESS_OCR_ROTATE_PAGES_THRESHOLD",
+        "PAPERLESS_REMOTE_OCR_MODE",
+        "PAPERLESS_REMOTE_OCR_ALLOW_INTERNAL_ENDPOINTS",
+        "PAPERLESS_TIKA_ENABLED",
+        "PAPERLESS_CONSUMER_POLLING_INTERVAL",
+        "PAPERLESS_CONSUMER_STABILITY_DELAY",
+        "PAPERLESS_CONSUMER_RECURSIVE",
+        "PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS",
+        "PAPERLESS_CONSUMER_IGNORE_PATTERNS",
+        "PAPERLESS_CONSUMER_IGNORE_DIRS",
+        "PAPERLESS_CONSUMER_DELETE_DUPLICATES",
+        "PAPERLESS_CONSUMER_ENABLE_BARCODES",
+        "PAPERLESS_CONSUMER_BARCODE_TIFF_SUPPORT",
+        "PAPERLESS_CONSUMER_BARCODE_RETAIN_SPLIT_PAGES",
+        "PAPERLESS_CONSUMER_BARCODE_DPI",
+        "PAPERLESS_CONSUMER_BARCODE_UPSCALE",
+        "PAPERLESS_CONSUMER_BARCODE_MAX_PAGES",
+        "PAPERLESS_CONSUMER_ENABLE_ASN_BARCODE",
+        "PAPERLESS_CONSUMER_ENABLE_TAG_BARCODE",
+        "PAPERLESS_CONSUMER_TAG_BARCODE_MAPPING",
+        "PAPERLESS_CONSUMER_TAG_BARCODE_SPLIT",
+        "PAPERLESS_CONSUMER_STORE_BARCODE_VALUES",
+        "PAPERLESS_CONSUMER_ENABLE_COLLATE_DOUBLE_SIDED",
+        "PAPERLESS_CONSUMER_COLLATE_DOUBLE_SIDED_TIFF_SUPPORT",
+        "PAPERLESS_NUMBER_OF_SUGGESTED_DATES",
+        "PAPERLESS_MATCH_REGEX_TIMEOUT_SECONDS",
+        "PAPERLESS_CLASSIFIER_MATCH_THRESHOLD",
+        "PAPERLESS_SEARCH_LANGUAGE",
+        "PAPERLESS_ADVANCED_FUZZY_SEARCH_THRESHOLD",
+        "PAPERLESS_EMPTY_TRASH_DELAY",
+        "PAPERLESS_AUDIT_LOG_ENABLED",
+        "PAPERLESS_EMAIL_PORT",
+        "PAPERLESS_EMAIL_USE_TLS",
+        "PAPERLESS_EMAIL_USE_SSL",
+        "PAPERLESS_EMAIL_CERTIFICATE_LOCATION",
+        "PAPERLESS_EMAIL_ALLOW_INTERNAL_HOSTS",
+        "PAPERLESS_EMAIL_PARSE_DEFAULT_LAYOUT",
+        "PAPERLESS_ENABLE_GPG_DECRYPTOR",
+        "PAPERLESS_WEBHOOKS_ALLOW_INTERNAL_REQUESTS",
+        "PAPERLESS_AI_ENABLED",
+        "PAPERLESS_AI_LLM_BACKEND",
+        "PAPERLESS_AI_LLM_CONTEXT_SIZE",
+        "PAPERLESS_AI_LLM_REQUEST_TIMEOUT",
+        "PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS",
+        "PAPERLESS_AI_LLM_EXTRA_PARAMS",
+        "PAPERLESS_AI_LLM_EMBEDDING_BACKEND",
+        "PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE",
+    ];
+
+    #[test]
+    fn an_empty_value_stops_the_start_only_where_it_stops_the_reference() {
+        let mut stops = Vec::new();
+        for Setting { name, .. } in SETTINGS {
+            let loaded = crate::load([((*name).into(), "".into())]);
+            if let Err(problems) = loaded.settings {
+                let problems = problems.to_string();
+                assert!(problems.contains(name), "{name}: {problems}");
+                stops.push(*name);
+            }
+        }
+        let others = stops.iter();
+        let others: Vec<_> = others
+            .filter(|name| !STOPS_THE_REFERENCE.contains(name))
+            .collect();
+        assert!(others.is_empty(), "{others:?}");
+        // Here the reference stops, and the value has a clear meaning.
+        let starts = STOPS_THE_REFERENCE.iter();
+        let starts: Vec<_> = starts.filter(|name| !stops.contains(name)).collect();
+        assert_eq!(
+            starts,
+            [
+                &"PAPERLESS_DB_TIMEOUT",
+                &"PAPERLESS_SEARCH_LANGUAGE",
+                &"PAPERLESS_EMAIL_PORT",
+                &"PAPERLESS_EMAIL_CERTIFICATE_LOCATION",
+            ]
+        );
     }
 }

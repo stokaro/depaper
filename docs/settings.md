@@ -56,7 +56,14 @@ A line that Depaper cannot read has no effect. The log has its number.
 
 A wrong value stops the start, also for a setting without an effect yet. The log names each variable with a wrong value. For JSON it gives the line and the column. It never shows a value that can be a secret.
 
-An empty value is a wrong truth value, number, choice or JSON text, except for `PAPERLESS_OCR_USER_ARGS`. For addresses, ports, paths and texts it means that the setting is not set.
+An empty value is a wrong truth value, number, choice or JSON text. For addresses, ports, paths and texts it means that the setting is not set. There are some exceptions:
+
+- An empty `PAPERLESS_DBHOST` or `PAPERLESS_SECRET_KEY` stops the start. With an empty host, SQLite would be another archive, and an empty one.
+- An empty `PAPERLESS_DBPASS` is an empty password.
+- An empty `PAPERLESS_ALLOWED_HOSTS` is an empty list: the server answers only under the name of `PAPERLESS_URL` and under `localhost`, `127.0.0.1` and `[::1]`.
+- These numbers and choices can be empty, and then they are not set: `PAPERLESS_DB_TIMEOUT`, `PAPERLESS_DB_POOLSIZE`, `PAPERLESS_DBSSLMODE`, `PAPERLESS_TOKEN_THROTTLE_RATE`, `PAPERLESS_SEARCH_LANGUAGE`, `DEPAPER_MAX_UPLOAD_SIZE`, `PAPERLESS_WEBSERVER_WORKERS`, `GRANIAN_WORKERS`, `USERMAP_UID`, `USERMAP_GID`, and the JSON text of `PAPERLESS_OCR_USER_ARGS`.
+
+The log says at the start which database Depaper uses.
 
 Some wrong values for the text recognition give only a warning, because paperless-ngx starts with them too. Then the default counts:
 
@@ -81,7 +88,7 @@ PAPERLESS_DB_OPTIONS=sslmode=verify-full,sslrootcert=/certs/ca.crt,pool.max_size
 | `sslrootcert`, `sslcert`, `sslkey` | PostgreSQL | `PAPERLESS_DBSSLROOTCERT`, `PAPERLESS_DBSSLCERT`, `PAPERLESS_DBSSLKEY` | Files: certificate authority, client certificate and its key. `sslrootcert=system` takes the authorities of the operating system. |
 | `ssl_mode` | MariaDB | `PAPERLESS_DBSSLMODE` | `DISABLED`, `PREFERRED` (default), `REQUIRED`, `VERIFY_CA` or `VERIFY_IDENTITY` |
 | `ssl.ca` | MariaDB | `PAPERLESS_DBSSLROOTCERT` | File: certificate authority |
-| `pool.max_size`, `pool.min_size` | PostgreSQL, MariaDB | `PAPERLESS_DB_POOLSIZE` for the maximum | Connections of the server, at most 10 by default. The server has one more, which shows other servers that it runs. |
+| `pool.max_size`, `pool.min_size` | PostgreSQL, MariaDB | `PAPERLESS_DB_POOLSIZE` for the maximum | Connections of the server while it answers requests, at most 10 by default. One of them only shows other servers that this one runs, so the server needs two, also when the setting says 1. |
 | `connect_timeout` | PostgreSQL, MariaDB | `PAPERLESS_DB_TIMEOUT` | Seconds until an attempt to connect ends, 10 by default |
 | `timeout` | SQLite | `PAPERLESS_DB_TIMEOUT` | Seconds that a change waits for another one, 30 by default |
 

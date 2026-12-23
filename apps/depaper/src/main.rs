@@ -219,6 +219,7 @@ async fn run(command: &Command, settings: &Settings) -> anyhow::Result<()> {
 }
 
 async fn prepare(settings: &Settings) -> anyhow::Result<Database> {
+    tracing::info!("the archive is in {}", settings.database);
     let ptah = Ptah::find(settings.ptah.clone()).await?;
     Ok(depaper_takeover::prepare(&places(settings), &ptah, VERSION).await?)
 }
