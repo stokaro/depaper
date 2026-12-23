@@ -361,3 +361,16 @@ async fn the_log_says_when_the_number_of_the_proxies_is_necessary() {
     let rest = server.rest_of_log();
     assert!(!rest.contains("127.0.0.9"), "{rest}");
 }
+
+#[test]
+fn a_child_process_reads_no_settings() {
+    let ended = Command::new(env!("CARGO_BIN_EXE_depaper"))
+        .arg(depaper_processing::CHILD_PROCESS)
+        .env_clear()
+        .env("PAPERLESS_PORT", "not a port")
+        .output()
+        .unwrap();
+    // The part for child processes answered, not the one for commands.
+    let answer = String::from_utf8(ended.stderr).unwrap();
+    assert_eq!(answer, "this command is only for Depaper itself\n");
+}

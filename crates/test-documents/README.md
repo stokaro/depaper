@@ -6,7 +6,7 @@ Synthetic documents for the tests of Depaper: digital PDFs, scans, pictures, thr
 cargo run -p depaper-test-documents -- <folder>
 ```
 
-This writes all documents into the folder, and `facts.json` with the expected facts: the kind and the size of each page, and each word with its place. Tests in Rust call `depaper_test_documents::create(<name>)` and get the same facts as values. `src/lib.rs` has the list, with one sentence about each document.
+This writes all documents into the folder, and `facts.json` with the expected facts: the kind and the size of each page, and each word with its place. A page with the wrong text of an earlier recognition also has the list `wrong_words`. Tests in Rust call `depaper_test_documents::create(<name>)` and get the same facts as values. `src/lib.rs` has the list, with one sentence about each document.
 
 ## Rules
 
@@ -16,28 +16,46 @@ This writes all documents into the folder, and `facts.json` with the expected fa
 - A new document needs a reason: a case that no other document covers.
 - Large files are made when they are needed and are not committed.
 
-The names tell the group: `text-`, `scan-`, `page` and `photo-` are usual documents. `odd-` has PDFs that are allowed but rare, where a converter easily changes a page without saying so. `producer-` has files of real programs.
+The names tell the group: `text-`, `scan-`, `page`, `photo-` and `picture-` are usual documents. `odd-` has PDFs that are allowed but rare, where a converter easily changes a page without saying so. `producer-` has files of real programs.
 
 ## Files that are not made by code
 
 `fonts/` has two fonts of the [Liberation Fonts](https://github.com/liberationfonts/liberation-fonts) 2.1.5 under the SIL Open Font License 1.1, see `fonts/LICENSE`. They are only used here and are not a part of the program.
 
-`files/producers/` has PDFs of the usual programs, because each of them writes fonts and text in its own way. The source of each file is beside it. `<name>.words` has the size of each page and each word with its place. The places in the two files of Chrome come from the page that Chrome printed, the other ones from `pdftotext -bbox` of poppler.
+`files/producers/` has PDFs of the usual programs, because each of them writes fonts and text in its own way. The source of each file is beside it. `<name>.words` has the size of each page and each word with its place. The places in the three files of Chrome and Chromium come from the page that the browser printed, the other ones from `pdftotext -bbox` of poppler. The words are written as a reader sees them, in the order of reading. A program can find other characters for them: in `xelatex.pdf`, the letters "ffi" are the ligature U+FB00 and an "i".
 
 | File | Made with | Fonts in the PDF |
 | --- | --- | --- |
 | `chrome.pdf` | Chrome 159 on macOS, `--headless=new --no-pdf-header-footer --allow-file-access-from-files --print-to-pdf` | TrueType with Identity-H, Type 3 for the signs |
 | `chrome-arabic.pdf` | the same | TrueType with Identity-H, with `ActualText` around single letters |
+| `chrome-hebrew.pdf` | Chromium 156 on Debian 13, the same options | TrueType with Identity-H |
 | `macos.pdf` | macOS 27.3, `swift macos.swift <folder with the fonts>` | TrueType with MacRomanEncoding |
 | `libreoffice.pdf` | LibreOffice 26.8, `soffice --convert-to odt`, then `--convert-to pdf` | TrueType as symbols, without an encoding, Type 1 |
 | `latex.pdf` | pdfTeX 1.40.26, `pdflatex` | Type 1 with own encodings |
+| `xelatex.pdf` | XeTeX 0.999996 and xdvipdfmx 20240305 of TeX Live 2025, `SOURCE_DATE_EPOCH=1735689600 xelatex` | OpenType with CFF outlines and Identity-H (`CIDFontType0`) |
 | `cairo.pdf` | cairo 1.18.4 and Pango 1.56.3, `python3 cairo-pages.py cairo.pdf` | TrueType with WinAnsiEncoding, Type 1C |
 
-A file from Microsoft Word is missing, and so is a file with an OpenType font with CFF outlines and Identity-H (`CIDFontType0`). The PDFs contain parts of these fonts: Liberation, Noto Naskh Arabic and Noto Color Emoji under the SIL Open Font License 1.1, and Latin Modern 2.005 under the GUST Font License 1.0.
+A file from Microsoft Word is missing, because the program was not available. `text-tagged.pdf` only imitates the constructs that Word usually writes: a simple TrueType font beside a Type 0 font, marked content, a structure tree, graphics states and a transparency group. The code of this crate makes it, so it cannot show what a real file has besides that.
+
+The PDFs contain parts of these fonts: Liberation, Noto Naskh Arabic and Noto Color Emoji under the SIL Open Font License 1.1, and Latin Modern 2.005 under the GUST Font License 1.0.
 
 `files/page.heic` shows the same page as `page.png`. No library with a permissive license writes this format, so it was converted once on macOS 27.3, with `page.png` from this crate:
 
 ```sh
 sips -s format tiff -m "/System/Library/ColorSync/Profiles/sRGB Profile.icc" page.png --out page.tiff
 sips -s format heic -s formatOptions 50 page.tiff --out page.heic
+```
+
+`files/recognition/` has a page in Arabic, Hebrew, simplified Chinese and Japanese for text recognition, with 200 dpi. The `.words` files have the same form as those of the producers, with boxes around the ink. In Chinese and Japanese each line is one word, because these scripts have no spaces. All four were drawn with cairo 1.18.4, Pango 1.56.3 and Pillow 11.1.0 on Debian 13:
+
+```sh
+python3 pages.py <folder>
+```
+
+The pictures show letters of Noto Naskh Arabic and Noto Serif Hebrew (Debian package `fonts-noto-core` 20201225) and of Noto Serif CJK (`fonts-noto-cjk` 20240730), all under the SIL Open Font License 1.1.
+
+`files/picture-cmyk.jpg` shows the same page as `page.png`, and a red box. The library that writes the other JPEG files has no CMYK. Pillow 11.1.0 with libjpeg-turbo 2.1.5 made this file from `page.png` of this crate:
+
+```sh
+python3 picture-cmyk.py page.png picture-cmyk.jpg
 ```

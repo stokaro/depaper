@@ -1,0 +1,32 @@
+//! Reads documents: text, archive files and pictures of pages.
+//!
+//! [`Processing`] is the entrance. Behind it, child processes with limits read
+//! the files, because a file can come from anybody. The rest of Depaper does
+//! not know which programs and libraries do the work. The record of the
+//! engines (`docs/decisions/document-engines.md`) has the reasons.
+//!
+//! The program that uses this crate must call [`child_process`] when its first
+//! argument is [`CHILD_PROCESS`].
+
+mod child;
+mod error;
+mod job;
+mod media_type;
+mod pdf;
+mod plain_text;
+mod processing;
+mod programs;
+mod report;
+mod rules;
+mod settings;
+mod user_arguments;
+
+pub use child::{CHILD_PROCESS, Stop, child_process};
+pub use error::{Error, FileError, InstallationError, Result, SettingsError};
+pub use media_type::{Identified, Processor, Source, extensions, is_accepted, processor};
+pub use processing::{Limits, PagePicture, Preview, Processed, Processing};
+pub use programs::Programs;
+pub use report::{PageReport, Report};
+pub use rules::{Facts, Protection};
+pub use settings::{ArchiveFiles, Clean, Colors, Languages, Mode, Output, Pages, Settings};
+pub use user_arguments::{Refusal, UserArguments};

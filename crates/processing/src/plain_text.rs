@@ -1,0 +1,78 @@
+//! Plain text and CSV files. Their content is stored as it is.
+
+use std::fs::File;
+use std::io::Read;
+use std::path::Path;
+
+use crate::error::{Error, FileError, Result};
+use crate::processing::MOST_TEXT;
+
+pub fn read(file: &Path) -> Result<String> {
+    let cannot_read = |error: std::io::Error| Error::damaged(format!("cannot read it: {error}"));
+    let mut data = Vec::new();
+    File::open(file)
+        .and_then(|file| file.take(MOST_TEXT + 1).read_to_end(&mut data))
+        .map_err(cannot_read)?;
+    if data.len() as u64 > MOST_TEXT {
+        return Err(FileError::TextTooLong { limit: MOST_TEXT }.into());
+    }
+    if data.is_empty() {
+        return Err(FileError::Empty.into());
+    }
+    Ok(decode(&data))
+}
+
+/// UTF-16 with its mark, else UTF-8. What is not valid becomes U+FFFD. The mark
+/// and NUL are not a part of the text.
+fn decode(data: &[u8]) -> String {
+    let utf_16 = |data: &[u8], unit: fn([u8; 2]) -> u16| {
+        let (pairs, rest) = data.as_chunks::<2>();
+        let units = pairs.iter().map(|pair| unit(*pair));
+        let letters = char::decode_utf16(units);
+        let mut text: String = letters
+            .map(|letter| letter.unwrap_or(char::REPLACEMENT_CHARACTER))
+            .collect();
+        if !rest.is_empty() {
+            text.push(char::REPLACEMENT_CHARACTER);
+        }
+        text
+    };
+    let mut text = match data {
+        [0xff, 0xfe, rest @ ..] => utf_16(rest, u16::from_le_bytes),
+        [0xfe, 0xff, rest @ ..] => utf_16(rest, u16::from_be_bytes),
+        [0xef, 0xbb, 0xbf, rest @ ..] => String::from_utf8_lossy(rest).into_owned(),
+        _ => String::from_utf8_lossy(data).into_owned(),
+    };
+    text.retain(|letter| letter != '\0');
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn utf_16_and_utf_8_with_a_mark_have_the_right_letters() {
+        let text = "Müller, 5 €\r\n";
+        let little: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let big: Vec<u8> = text.encode_utf16().flat_map(u16::to_be_bytes).collect();
+        assert_eq!(decode(&[b"\xff\xfe".as_slice(), &little].concat()), text);
+        assert_eq!(decode(&[b"\xfe\xff".as_slice(), &big].concat()), text);
+        assert_eq!(
+            decode(&["\u{feff}".as_bytes(), text.as_bytes()].concat()),
+            text
+        );
+    }
+
+    #[test]
+    fn spaces_tabs_and_line_ends_stay() {
+        assert_eq!(decode(b" a  b\tc\r\nd \n\n"), " a  b\tc\r\nd \n\n");
+    }
+
+    #[test]
+    fn invalid_bytes_are_replaced_and_nul_is_removed() {
+        assert_eq!(decode(b"M\xfcller\0;1"), "M\u{fffd}ller;1");
+        // Half of a pair, and a byte that is left over.
+        assert_eq!(decode(b"\xff\xfe\x00\xd8a\0b"), "\u{fffd}a\u{fffd}");
+    }
+}

@@ -20,6 +20,8 @@ Usage: cargo xtask <command>
   compare                Compare Depaper with the recorded answers of
                          paperless-ngx. docs/comparison.md has the other
                          commands, `compare --help` lists them.
+  check --engines        Run Clippy and all tests for the processing of documents
+  corpus <part>          Convert the test files of veraPDF to PDF/A-1, 2 or 3
   migration <name>       Write a migration for each database system from the
                          changes in crates/database/layout/schema.yaml
   migration <name> <dir> The same for another layout directory
@@ -27,7 +29,9 @@ Usage: cargo xtask <command>
   skills-sync            Write the generated entry points from the canonical skills
 
 `check --databases` and `migration` need the servers of dev/compose.yaml.
-`check --databases` also needs the disks of `tools/test-disks.sh mount`.";
+`check --databases` also needs the disks of `tools/test-disks.sh mount`.
+`check --engines` and `corpus` need the programs that
+tools/install-engine-packages.sh installs.";
 
 fn main() -> ExitCode {
     let arguments: Vec<_> = std::env::args().skip(1).collect();
@@ -47,6 +51,8 @@ fn main() -> ExitCode {
         }
         ["compare"] => compare(root(), &["check"]),
         ["compare", arguments @ ..] => compare(root(), arguments),
+        ["check", "--engines"] => check_engines(root()),
+        ["corpus", part @ ("1" | "2" | "3")] => convert_corpus(root(), part),
         ["migration", name] => {
             migration::write(root(), name, &root().join("crates/database/layout"))
         }
@@ -105,17 +111,49 @@ fn compare(root: &Path, arguments: &[&str]) -> Result<()> {
     cargo(root, &run)
 }
 
-/// Returns the path of the pinned Ptah program. The tests look for it at the
-/// same place.
-fn install_ptah(root: &Path) -> Result<PathBuf> {
-    let directory = root.join("target/ptah");
-    let status = Command::new(root.join("tools/install-ptah.sh"))
-        .arg(&directory)
-        .status()?;
-    if !status.success() {
-        return Err("tools/install-ptah.sh failed".into());
+fn check_engines(root: &Path) -> Result<()> {
+    let clippy = "clippy --package depaper-processing --all-targets --all-features --locked \
+                  -- -D warnings";
+    cargo(root, &clippy.split(' ').collect::<Vec<_>>())?;
+    engine_tests(root, &[], &[])
+}
+
+/// Most of these files have one deliberate error, so they show what must not
+/// get into an archive file.
+fn convert_corpus(root: &Path, part: &str) -> Result<()> {
+    let folder = install(root, "verapdf-corpus")?;
+    let folder = folder.to_str().ok_or("the path is not UTF-8")?;
+    let environment = [("DEPAPER_CORPUS", folder), ("DEPAPER_CORPUS_PART", part)];
+    engine_tests(root, &["--", "--ignored", "--nocapture"], &environment)
+}
+
+fn engine_tests(root: &Path, arguments: &[&str], environment: &[(&str, &str)]) -> Result<()> {
+    install(root, "pdfium")?;
+    install(root, "verapdf")?;
+    let test = "test --package depaper-processing --all-features --locked";
+    let mut test: Vec<_> = test.split(' ').collect();
+    if !arguments.is_empty() {
+        test.extend(["--test", "engines"]);
+        test.extend(arguments);
     }
-    Ok(directory.join("ptah"))
+    run_cargo(root, &test, environment)
+}
+
+/// Returns the path of the pinned Ptah program.
+fn install_ptah(root: &Path) -> Result<PathBuf> {
+    Ok(install(root, "ptah")?.join("ptah"))
+}
+
+/// Runs the script that installs a tool, and returns its folder. The tests look
+/// for the tools at the same places.
+fn install(root: &Path, tool: &str) -> Result<PathBuf> {
+    let directory = root.join("target").join(tool);
+    let script = format!("tools/install-{tool}.sh");
+    let status = Command::new(root.join(&script)).arg(&directory).status()?;
+    if !status.success() {
+        return Err(format!("{script} failed").into());
+    }
+    Ok(directory)
 }
 
 fn postgres_server() -> String {
@@ -127,9 +165,14 @@ fn mariadb_server() -> String {
 }
 
 fn cargo(root: &Path, arguments: &[&str]) -> Result<()> {
+    run_cargo(root, arguments, &[])
+}
+
+fn run_cargo(root: &Path, arguments: &[&str], environment: &[(&str, &str)]) -> Result<()> {
     let program = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let status = Command::new(program)
         .args(arguments)
+        .envs(environment.iter().copied())
         .current_dir(root)
         .status()?;
     if status.success() {

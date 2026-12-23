@@ -19,3 +19,7 @@ opt-level = 3
 # A check of a password takes several seconds without this.
 [profile.dev.package.ring]
 opt-level = 3
+
+# Reading pictures and fonts is slow without optimization.
+[profile.dev.package.depaper-processing]
+opt-level = 2

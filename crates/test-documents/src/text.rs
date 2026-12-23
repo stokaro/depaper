@@ -7,10 +7,14 @@ use serde::Serialize;
 #[serde(rename_all = "lowercase")]
 pub enum Language {
     Ara,
+    #[serde(rename = "chi_sim")]
+    ChiSim,
     Eng,
     Deu,
     Fra,
+    Heb,
     Ita,
+    Jpn,
     Spa,
     Rus,
 }
@@ -23,7 +27,9 @@ pub(crate) struct Letter {
 
 pub(crate) fn letter(language: Language) -> &'static Letter {
     match language {
-        Language::Ara => panic!("only a file of another program has Arabic text"),
+        Language::Ara | Language::ChiSim | Language::Heb | Language::Jpn => {
+            panic!("only a file of another program has text in this language")
+        }
         Language::Eng => &ENGLISH,
         Language::Deu => &GERMAN,
         Language::Fra => &FRENCH,

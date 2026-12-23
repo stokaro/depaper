@@ -14,6 +14,7 @@ use depaper_config::{Listen, Loaded, Settings};
 use depaper_core::Archive;
 use depaper_database::{Database, Ptah};
 use depaper_http::WebFiles;
+use depaper_processing::{CHILD_PROCESS, child_process};
 use depaper_storage::{LOCK_LIMIT, MediaStore};
 use depaper_takeover::{Confirmed, Places};
 use tokio::net::TcpListener;
@@ -70,6 +71,12 @@ enum OldDatabase {
 }
 
 fn main() -> ExitCode {
+    // Depaper starts itself to process documents. These processes have no
+    // settings, and nobody else needs the command.
+    let mut arguments = std::env::args_os().skip(1).peekable();
+    if arguments.next_if(|first| first == CHILD_PROCESS).is_some() {
+        return child_process(arguments);
+    }
     let arguments = Arguments::parse();
     let Loaded {
         settings,

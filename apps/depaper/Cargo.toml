@@ -15,6 +15,7 @@ depaper-config = { path = "../../crates/config" }
 depaper-core = { path = "../../crates/core" }
 depaper-database = { path = "../../crates/database" }
 depaper-http = { path = "../../crates/http" }
+depaper-processing = { path = "../../crates/processing" }
 depaper-storage = { path = "../../crates/storage" }
 depaper-takeover = { path = "../../crates/takeover" }
 jiff = { version = "1.0.3", default-features = false, features = ["std"] }

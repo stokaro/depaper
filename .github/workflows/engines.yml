@@ -1,0 +1,55 @@
+# The tests of crates/processing with the real programs. They take longer than
+# the other checks, so they run only when something that they test changed.
+name: Engines
+
+on:
+  pull_request:
+    paths: &paths
+      - .github/workflows/engines.yml
+      - Cargo.lock
+      - crates/processing/**
+      - crates/test-documents/**
+      - tools/install-engine-packages.sh
+      - tools/install-pdfium.sh
+      - tools/install-verapdf*.sh
+      - xtask/**
+  push:
+    branches: [main]
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: engines-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    # Debian 13 has the versions that docs/decisions/document-engines.md names.
+    container: rust:1.100.1-trixie
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "engines (amd64)", runner: ubuntu-latest, command: "check --engines" }
+          - { name: "engines (arm64)", runner: ubuntu-24.04-arm, command: "check --engines" }
+          - { name: "files of veraPDF to PDF/A-1", runner: ubuntu-latest, command: "corpus 1" }
+          - { name: "files of veraPDF to PDF/A-2", runner: ubuntu-latest, command: "corpus 2" }
+          - { name: "files of veraPDF to PDF/A-3", runner: ubuntu-latest, command: "corpus 3" }
+    env:
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: engines-${{ runner.arch }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: tools/install-engine-packages.sh
+      - run: cargo xtask ${{ matrix.command }}

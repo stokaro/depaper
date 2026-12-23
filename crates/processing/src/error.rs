@@ -1,0 +1,105 @@
+use std::io;
+
+use serde::{Deserialize, Serialize};
+
+/// Why a file was not processed. The kind says who can do something about it.
+#[derive(Clone, Debug, PartialEq, thiserror::Error, Serialize, Deserialize)]
+pub enum Error {
+    /// The file is the reason. Another attempt gives the same result.
+    #[error(transparent)]
+    File(#[from] FileError),
+    /// A setting has a value that cannot be used.
+    #[error(transparent)]
+    Settings(#[from] SettingsError),
+    /// The installation is the reason. It says nothing about the file, and the
+    /// same file can work after the repair of the installation.
+    #[error(transparent)]
+    Installation(#[from] InstallationError),
+    #[error("the processing was canceled")]
+    Canceled,
+}
+
+#[derive(Clone, Debug, PartialEq, thiserror::Error, Serialize, Deserialize)]
+pub enum FileError {
+    #[error("Depaper cannot process files of the type {media_type}")]
+    Unsupported { media_type: String },
+    #[error("the file is empty")]
+    Empty,
+    #[error("the file is damaged and cannot be repaired: {reason}")]
+    Damaged { reason: String },
+    #[error("the PDF needs a password")]
+    NeedsPassword,
+    #[error(
+        "PDF/A does not allow the size of page {page}, which is {width} x {height} points; \
+         set PAPERLESS_OCR_OUTPUT_TYPE=pdf or PAPERLESS_ARCHIVE_FILE_GENERATION=never \
+         to import the file"
+    )]
+    PageSize {
+        page: usize,
+        width: f32,
+        height: f32,
+    },
+    #[error("the file has no page {page}")]
+    NoSuchPage { page: usize },
+    #[error(
+        "a picture has {pixels} pixels, which is more than twice the limit of {limit}; \
+         PAPERLESS_OCR_MAX_IMAGE_PIXELS sets the limit, and PAPERLESS_MAX_IMAGE_PIXELS for \
+         previews"
+    )]
+    PictureTooLarge { pixels: u64, limit: u64 },
+    #[error("a picture has CMYK colors without a color profile, so its colors are not known")]
+    ColorsNotKnown,
+    #[error("the text has more than {limit} bytes")]
+    TextTooLong { limit: u64 },
+    /// A mistake in Depaper or in one of its libraries.
+    #[error("Depaper itself has an error that this file shows, please report it")]
+    Defect,
+}
+
+#[derive(Clone, Debug, PartialEq, thiserror::Error, Serialize, Deserialize)]
+pub enum SettingsError {
+    #[error("the data for the OCR language {language} is not installed")]
+    MissingLanguage { language: String },
+    #[error("{name}: {reason}")]
+    Value { name: String, reason: String },
+}
+
+#[derive(Clone, Debug, PartialEq, thiserror::Error, Serialize, Deserialize)]
+pub enum InstallationError {
+    #[error("{program} did not run: {reason}")]
+    NotStarted { program: String, reason: String },
+    #[error("{program} was stopped by the system ({reason})")]
+    Stopped { program: String, reason: String },
+    #[error("{program} took too long and was stopped after {seconds} seconds")]
+    TookTooLong { program: String, seconds: u64 },
+    #[error("{program} gave an answer that Depaper cannot read: {reason}")]
+    Answer { program: String, reason: String },
+    #[error("cannot use the folder for temporary files: {reason}")]
+    Folder { reason: String },
+}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+impl Error {
+    pub(crate) fn damaged(reason: impl Into<String>) -> Self {
+        let reason = reason.into();
+        FileError::Damaged { reason }.into()
+    }
+
+    pub(crate) fn answer(program: &str, reason: impl ToString) -> Self {
+        let error = InstallationError::Answer {
+            program: program.into(),
+            reason: reason.to_string(),
+        };
+        error.into()
+    }
+}
+
+/// Input and output of this crate happen in the folder for temporary files.
+/// The caller of a function that reads the document itself handles its error.
+impl From<io::Error> for Error {
+    fn from(error: io::Error) -> Self {
+        let reason = error.to_string();
+        InstallationError::Folder { reason }.into()
+    }
+}

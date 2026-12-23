@@ -1,0 +1,234 @@
+//! The work of the child process that reads documents.
+//!
+//! It lives for one document. It loads PDFium, starts qpdf and Tesseract, and
+//! writes its answer into its private folder.
+
+mod archive;
+mod check;
+mod content;
+mod context;
+mod convert;
+mod document;
+mod edit;
+mod encode;
+mod fonts;
+#[cfg(test)]
+mod fuzz;
+mod geometry;
+mod glyph_names;
+mod keep;
+mod known;
+mod layer;
+mod links;
+mod losses;
+mod metadata;
+mod order;
+mod pages;
+mod picture;
+mod picture_file;
+mod profile;
+mod qpdf;
+mod scan;
+mod source;
+mod tesseract;
+mod viewer;
+
+use std::fs::File;
+use std::io::{BufReader, Read};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::time::{Duration, Instant};
+
+use serde::{Deserialize, Serialize};
+
+use self::context::{Context, Wishes};
+pub use self::convert::Converted;
+use self::viewer::Viewer;
+use crate::child::Bounds;
+use crate::error::{Error, FileError, InstallationError, Result};
+use crate::media_type::Source;
+use crate::programs::Programs;
+use crate::rules::{Facts, Reading};
+use crate::settings::Settings;
+
+/// The names of the files in the private folder.
+const REQUEST: &str = "request.json";
+const ANSWER: &str = "answer.json";
+pub const ARCHIVE: &str = "archive.pdf";
+pub const PICTURE: &str = "picture.webp";
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Request {
+    pub programs: Programs,
+    pub bounds: Bounds,
+    /// How long the work may take.
+    pub seconds: f64,
+    /// Only read.
+    pub input: PathBuf,
+    pub task: Task,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub enum Task {
+    /// Only for a PDF.
+    Facts,
+    Convert {
+        source: Source,
+        reading: Reading,
+        archive: bool,
+        settings: Box<Settings>,
+    },
+    Picture {
+        source: Source,
+        /// Counted from 0.
+        page: usize,
+        /// The largest size in pixels.
+        size: (u32, u32),
+        pixels: Option<u64>,
+    },
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub enum Answer {
+    Facts(Facts),
+    Converted(Converted),
+    /// The picture is in the folder. This is its size.
+    Picture(u32, u32),
+}
+
+impl Request {
+    pub fn write(&self, folder: &Path) -> Result<()> {
+        write(&folder.join(REQUEST), self)
+    }
+}
+
+pub fn read_answer(folder: &Path) -> Result<Answer> {
+    /// The texts of all pages, with room for the signs that JSON writes in a
+    /// longer way.
+    const LARGEST: u64 = 6 * crate::processing::MOST_TEXT;
+    let file = File::open(folder.join(ANSWER))?;
+    let answer: std::result::Result<Result<Answer>, _> =
+        serde_json::from_reader(BufReader::new(file.take(LARGEST)));
+    answer.map_err(|error| Error::answer("Depaper", error))?
+}
+
+fn write(path: &Path, value: &impl Serialize) -> Result<()> {
+    let mut file = std::io::BufWriter::new(File::create(path)?);
+    let unusable = |error: serde_json::Error| Error::answer("Depaper", error);
+    serde_json::to_writer(&mut file, value).map_err(unusable)?;
+    std::io::Write::flush(&mut file)?;
+    Ok(())
+}
+
+/// Reads the request in the current folder and writes the answer beside it.
+pub fn run() -> ExitCode {
+    let answer = catch_unwind(AssertUnwindSafe(work));
+    // The same file would lead to the same error again.
+    let answer = answer.unwrap_or_else(|_| Err(FileError::Defect.into()));
+    let answer = answer.map_err(not_the_file_if_memory_was_short);
+    match write(Path::new(ANSWER), &answer) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn request() -> Result<Request> {
+    let request = serde_json::from_reader(BufReader::new(File::open(REQUEST)?));
+    request.map_err(|error| Error::answer("Depaper", error))
+}
+
+/// PDFium says only that it cannot read a page, also when it got no memory for
+/// it. Then the same file can work with a higher limit.
+fn not_the_file_if_memory_was_short(error: Error) -> Error {
+    let (Error::File(FileError::Damaged { .. }), Ok(request)) = (&error, request()) else {
+        return error;
+    };
+    let limit = request.bounds.memory;
+    let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+    let highest = status.lines().find_map(|line| line.strip_prefix("VmHWM:"));
+    let highest = highest.and_then(|line| line.split_whitespace().next()?.parse::<u64>().ok());
+    let was_nearly_full = highest.is_some_and(|kilobytes| kilobytes << 10 > limit / 2);
+    let quarter = usize::try_from(limit / 4).unwrap_or(usize::MAX);
+    if was_nearly_full || check_memory(quarter).is_err() {
+        too_little_memory()
+    } else {
+        error
+    }
+}
+
+fn too_little_memory() -> Error {
+    let error = InstallationError::Stopped {
+        program: "Depaper".into(),
+        reason: "its limit for the memory was too small for the file".into(),
+    };
+    error.into()
+}
+
+/// PDFium does not say why it draws nothing, so this is asked before.
+fn check_memory(bytes: usize) -> Result<()> {
+    let is_there = Vec::<u8>::new().try_reserve_exact(bytes).is_ok();
+    is_there.then_some(()).ok_or_else(too_little_memory)
+}
+
+fn work() -> Result<Answer> {
+    let request = request()?;
+    let folder = std::env::current_dir()?;
+    let context = Context {
+        programs: &request.programs,
+        folder: &folder,
+        bounds: request.bounds,
+        end: Instant::now() + Duration::from_secs_f64(request.seconds),
+    };
+    let input = request.input.as_path();
+    let viewer = || Viewer::load(&request.programs.pdfium);
+    match request.task {
+        Task::Facts => document::facts(&viewer()?, &context, input).map(Answer::Facts),
+        Task::Convert {
+            source,
+            reading,
+            archive,
+            settings,
+        } => {
+            let wishes = Wishes {
+                settings: &settings,
+                reading,
+                archive,
+            };
+            let output = context.file(ARCHIVE);
+            let converted = match source {
+                Source::Pdf => convert::pdf(&viewer()?, &context, input, &output, &wishes),
+                Source::Picture => convert::pictures(&context, input, &output, &wishes),
+                Source::Text => Err(unsupported("text/plain")),
+            };
+            converted.map(Answer::Converted)
+        }
+        Task::Picture {
+            source,
+            page,
+            size,
+            pixels,
+        } => {
+            let picture = match source {
+                Source::Pdf => convert::page_picture(&viewer()?, &context, input, page, size)?,
+                Source::Picture => picture_file::preview(input, page, size, pixels)?,
+                Source::Text => return Err(unsupported("text/plain")),
+            };
+            let (width, height) = (picture.width(), picture.height());
+            let file = std::io::BufWriter::new(File::create(PICTURE)?);
+            let encoder = image::codecs::webp::WebPEncoder::new_lossless(file);
+            let pixels = picture.rgb();
+            let written = pixels.write_with_encoder(encoder);
+            written.map_err(|error| Error::answer("the WebP writer", error))?;
+            Ok(Answer::Picture(width, height))
+        }
+    }
+}
+
+fn unsupported(media_type: &str) -> Error {
+    let media_type = media_type.into();
+    FileError::Unsupported { media_type }.into()
+}

@@ -1,0 +1,242 @@
+//! A PDF that is open in the engines.
+
+use std::path::Path;
+
+use super::context::Context;
+use super::geometry::Frame;
+use super::qpdf;
+use super::source;
+use super::viewer::{NotOpened, OpenFile, Viewer};
+use crate::error::{Error, FileError, Result};
+use crate::pdf::{Object, PdfFile};
+use crate::rules::{Facts, Protection};
+
+pub struct Document<'a> {
+    /// The file as it came in, or the repaired one if PDFium cannot read it.
+    pub shown: OpenFile<'a>,
+    /// The same with the notes and form values drawn into the pages, if there
+    /// are any.
+    flat: Option<OpenFile<'a>>,
+    /// The objects, if they were asked for.
+    structure: Option<Structure>,
+    /// What qpdf had to guess or to leave out.
+    pub repairs: Vec<String>,
+    /// PDFium could not read the file as it came in.
+    was_damaged: bool,
+    pub warnings: Vec<String>,
+}
+
+struct Structure {
+    /// The file after the repair, with its links and form fields.
+    whole: PdfFile,
+    pages: Vec<u32>,
+    /// The same file with the notes drawn into the pages.
+    flat: Option<(PdfFile, Vec<u32>)>,
+}
+
+fn open_objects(path: &Path) -> Result<(PdfFile, Vec<u32>)> {
+    let file = PdfFile::open(path).map_err(Error::damaged)?;
+    let pages = source::pages(&file)?;
+    Ok((file, pages))
+}
+
+/// How a document is opened.
+#[derive(Clone, Copy)]
+pub struct Way {
+    /// The caller needs the objects of the file.
+    pub needs_structure: bool,
+    /// PDFium gets only the repaired file.
+    pub is_repaired: bool,
+}
+
+/// Reads a document. PDFium can open some damaged files and then fails at a
+/// page. In this case, the work starts again with a repaired file.
+pub fn read<T>(needs_structure: bool, work: impl Fn(Way) -> Result<T>) -> Result<T> {
+    let way = |is_repaired| Way {
+        needs_structure,
+        is_repaired,
+    };
+    match work(way(false)) {
+        Err(Error::File(FileError::Damaged { .. })) => work(way(true)),
+        other => other,
+    }
+}
+
+impl<'a> Document<'a> {
+    /// # Errors
+    ///
+    /// The file needs a password, or neither PDFium nor qpdf can read it.
+    pub fn open(viewer: &'a Viewer, context: &Context<'_>, input: &Path, way: Way) -> Result<Self> {
+        let needs_structure = way.needs_structure;
+        let repaired = context.file("repaired.pdf");
+        let mut repairs = Vec::new();
+        let opened = match viewer.open(input) {
+            _ if way.is_repaired => None,
+            Err(NotOpened::NeedsPassword) => return Err(FileError::NeedsPassword.into()),
+            Ok(file) => Some(file),
+            Err(NotOpened::Damaged) => None,
+        };
+        let was_damaged = opened.is_none();
+        let is_repaired = needs_structure || was_damaged;
+        if is_repaired {
+            repairs = qpdf::repair(context, input, &repaired)?;
+        }
+        let open = |path: &Path| match viewer.open(path) {
+            Ok(file) => Ok(file),
+            Err(NotOpened::NeedsPassword) => Err(Error::from(FileError::NeedsPassword)),
+            Err(NotOpened::Damaged) => Err(Error::damaged("PDFium cannot read it")),
+        };
+        let mut warnings = Vec::new();
+        let mut shown = match opened {
+            Some(file) => file,
+            None => open(&repaired)?,
+        };
+        let structure = if needs_structure {
+            Some(open_objects(&repaired)?)
+        } else {
+            None
+        };
+        if let Some((_, pages)) = &structure {
+            let whole = open(&repaired)?;
+            if whole.page_count() != pages.len() {
+                return Err(Error::damaged(
+                    "the programs do not agree on the number of pages",
+                ));
+            }
+            if shown.page_count() != pages.len() {
+                let (before, after) = (shown.page_count(), pages.len());
+                warnings.push(format!(
+                    "PDFium shows {before} pages, and the repaired file has {after}"
+                ));
+                shown = whole;
+            }
+        }
+        let best = if is_repaired { &repaired } else { input };
+        let path = context.file("flat.pdf");
+        let mut flat = None;
+        if shown.has_drawn_annotations() {
+            match qpdf::flatten(context, best, &path) {
+                Ok(()) => {
+                    let file = open(&path)?;
+                    if file.page_count() != shown.page_count() {
+                        let reason = "the programs do not agree on the number of pages";
+                        return Err(Error::damaged(reason));
+                    }
+                    flat = Some(file);
+                }
+                // The text of the pages is there without the text of the notes.
+                Err(Error::File(error)) if !needs_structure => {
+                    warnings.push(format!(
+                        "the text of notes and form fields is missing: {error}"
+                    ));
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        let structure = match structure {
+            Some((whole, pages)) => {
+                let flat = flat.as_ref().map(|_| open_objects(&path)).transpose()?;
+                if flat
+                    .as_ref()
+                    .is_some_and(|(_, flat)| flat.len() != pages.len())
+                {
+                    let reason = "the programs do not agree on the number of pages";
+                    return Err(Error::damaged(reason));
+                }
+                Some(Structure { whole, pages, flat })
+            }
+            None => None,
+        };
+        Ok(Self {
+            shown,
+            flat,
+            structure,
+            repairs,
+            was_damaged,
+            warnings,
+        })
+    }
+
+    /// The file whose pages contain all text.
+    pub fn texts(&self) -> &OpenFile<'a> {
+        self.flat.as_ref().unwrap_or(&self.shown)
+    }
+
+    /// The objects of the pages with all notes drawn into them.
+    pub fn structure(&self) -> Option<(&PdfFile, &[u32])> {
+        let structure = self.structure.as_ref()?;
+        let (file, pages) = match &structure.flat {
+            Some((file, pages)) => (file, pages),
+            None => (&structure.whole, &structure.pages),
+        };
+        Some((file, pages))
+    }
+
+    /// The objects with their notes and links.
+    pub fn whole(&self) -> Option<(&PdfFile, &[u32])> {
+        let structure = self.structure.as_ref()?;
+        Some((&structure.whole, &structure.pages))
+    }
+
+    /// The visible area of a page, and the size of its unit in points.
+    pub fn frame(&self, page: usize) -> Result<(Frame, f32)> {
+        let Some((file, pages)) = self.structure() else {
+            return Ok((self.shown.frame(page)?, 1.0));
+        };
+        let id = pages[page];
+        let (_, frame) = source::frame(file, id)?;
+        let entries = file.object(id).as_dictionary();
+        let unit = entries.and_then(|page| file.entry(page, "UserUnit"));
+        let unit = unit.and_then(Object::as_number).unwrap_or(1.0) as f32;
+        if (1.0..=75_000.0).contains(&unit) {
+            Ok((frame, unit))
+        } else {
+            Err(Error::damaged("a page has a size that no viewer can show"))
+        }
+    }
+
+    pub fn media(&self, page: usize) -> Result<[f32; 4]> {
+        let Some((file, pages)) = self.structure() else {
+            return Ok(self.shown.frame(page)?.area());
+        };
+        Ok(source::frame(file, pages[page])?.0)
+    }
+
+    /// Tells whether nothing is on the page, for example because the repair
+    /// did not find it.
+    pub fn is_empty(&self, page: usize) -> bool {
+        let Some((file, pages)) = self.structure() else {
+            return false;
+        };
+        let entries = file.object(pages[page]).as_dictionary();
+        let content = entries.map(|entries| super::keep::page_content(file, entries));
+        matches!(content, Some(Ok(content)) if content.iter().all(u8::is_ascii_whitespace))
+    }
+}
+
+/// The facts of a PDF. A file that needs a password has facts too.
+pub fn facts(viewer: &Viewer, context: &Context<'_>, input: &Path) -> Result<Facts> {
+    read(false, |way| read_facts(viewer, context, input, way))
+}
+
+fn read_facts(viewer: &Viewer, context: &Context<'_>, input: &Path, way: Way) -> Result<Facts> {
+    let document = match Document::open(viewer, context, input, way) {
+        Ok(document) => document,
+        Err(Error::File(FileError::NeedsPassword)) => {
+            return Ok(Facts {
+                protection: Protection::Password,
+                ..Facts::default()
+            });
+        }
+        Err(error) => return Err(error),
+    };
+    let texts = document.texts();
+    let text = |page| texts.text(page, texts.frame(page)?, super::viewer::Layer::All);
+    let mut facts = document.shown.facts();
+    // The repair also removes the protection.
+    if document.was_damaged && qpdf::is_encrypted(context, input)? {
+        facts.protection = Protection::Restricted;
+    }
+    facts.pages = (0..texts.page_count()).map(text).collect::<Result<_>>()?;
+    Ok(facts)
+}
