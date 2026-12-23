@@ -36,8 +36,12 @@ test('after the end of the session, the user signs in again and loses nothing', 
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText(/You are signed in again. Your last change was not saved/)).toBeVisible();
   await expect(title(page)).toHaveValue('Typed before the session ended');
-  await page.getByRole('button', { name: 'Save' }).click();
+  // The focus is where it was before the dialog came.
+  const save = page.getByRole('button', { name: 'Save' });
+  await expect(save).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+  await expect(save).toBeFocused();
 });
 
 test('when another user signs in, nothing of the first one stays', async ({ page }) => {

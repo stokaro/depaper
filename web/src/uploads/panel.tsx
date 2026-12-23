@@ -1,7 +1,8 @@
-import { useSyncExternalStore } from 'react';
+import { memo, useSyncExternalStore } from 'react';
 import { ProgressBar } from 'react-aria-components';
 import { Link } from 'react-router';
 import { ActionButton, IconButton } from '../parts/button.tsx';
+import { useFocusStays } from '../parts/focus.ts';
 import { AlarmIcon, CheckIcon, CrossIcon, DownIcon } from '../parts/icons.tsx';
 import { UserText } from '../parts/user-text.tsx';
 import { useApp } from '../start/app.tsx';
@@ -26,7 +27,8 @@ const stepTexts = {
 /** The transfer is the first fifth of the way, and the work of the server is the rest. */
 const progressOf = ({ step, sent }: Upload) => (step === 'done' ? 100 : sent * 20);
 
-function Entry({ upload }: { upload: Upload }) {
+/** One of a thousand files changes at a time. Without `memo`, the page would draw all of them again. */
+const Entry = memo(function Entry({ upload }: { upload: Upload }) {
   const language = useLanguage();
   const { text } = language;
   const { uploads } = useApp();
@@ -83,13 +85,14 @@ function Entry({ upload }: { upload: Upload }) {
       </div>
     </li>
   );
-}
+});
 
 /** The files that were added, in the corner of every page. The button in the bar at the top opens it again. */
 export function UploadPanel({ onClose }: { onClose: () => void }) {
   const { text } = useLanguage();
   const { uploads } = useApp();
   const list = useSyncExternalStore(uploads.subscribe, uploads.current);
+  const focus = useFocusStays();
   const count = (test: (upload: Upload) => boolean) => list.filter(test).length;
   const failed = count(({ step }) => step === 'failed' || step === 'unknown');
   const summary = text('uploads-summary', {
@@ -98,7 +101,7 @@ export function UploadPanel({ onClose }: { onClose: () => void }) {
     done: count(isFinished) - failed,
   });
   return (
-    <section className={styles.panel} aria-label={text('uploads')}>
+    <section {...focus} className={styles.panel} aria-label={text('uploads')}>
       <header className={styles.header}>
         <h2>{text('uploads')}</h2>
         <IconButton label={text('uploads-fold')} icon={<DownIcon />} onPress={onClose} />

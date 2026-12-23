@@ -26,7 +26,7 @@
   background: var(--press-strong);
 }
 
-.button[data-disabled] {
+.button[aria-disabled="true"] {
   border-color: var(--line);
   background: none;
   color: var(--ink-soft);
@@ -51,6 +51,6 @@
   background: var(--well);
 }
 
-.icon[data-disabled] {
+.icon[aria-disabled="true"] {
   color: var(--ink-soft);
 }

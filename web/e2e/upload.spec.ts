@@ -67,6 +67,24 @@ test('of three files goes on when one is refused, and leads to the documents', a
   await expect(panel(page)).toHaveCount(0);
 });
 
+test('gives the focus to the neighbor of a removed file', async ({ page }) => {
+  await page.goto('dashboard');
+  await choose(page, [file('a.pdf'), file('b.pdf'), file('c.pdf')]);
+  await expect(panel(page).getByRole('link')).toHaveCount(3);
+  const remove = (name: string) => entry(page, name).getByRole('button', { name: /^Remove/ });
+  await remove('b.pdf').focus();
+  await page.keyboard.press('Enter');
+  // The newest file is at the top, so the next one is the oldest.
+  await expect(remove('a.pdf')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(remove('c.pdf')).toHaveCount(1);
+  await expect(panel(page).locator(':focus')).toHaveCount(1);
+  await remove('c.pdf').focus();
+  await page.keyboard.press('Enter');
+  await expect(panel(page)).toHaveCount(0);
+  await expect(page.getByRole('main')).toBeFocused();
+});
+
 for (const address of ['documents', 'documents/12/details', 'settings']) {
   test(`takes a file that is dropped on /${address}`, async ({ page }) => {
     await page.goto(address);

@@ -3,9 +3,17 @@ import { Button, type ButtonProps } from 'react-aria-components';
 import styles from './button.module.css';
 import { Hint } from './hint.tsx';
 
+/**
+ * A button that does nothing at the moment keeps the focus. Browsers take it away from a disabled one, for
+ * example when somebody saves with the keyboard, and the keyboard would start again at the top of the page.
+ */
+function reachable({ isDisabled, ...props }: ButtonProps): ButtonProps {
+  return isDisabled ? { ...props, 'aria-disabled': true, type: 'button', onPress: () => {} } : props;
+}
+
 /** The main action of a page is filled, all others have an outline. */
 export function ActionButton({ main, ...props }: ButtonProps & { main?: boolean }) {
-  return <Button {...props} className={`${styles.button} ${main ? styles.main : ''}`} />;
+  return <Button {...reachable(props)} className={`${styles.button} ${main ? styles.main : ''}`} />;
 }
 
 /** A button with only a sign. Its label appears next to it when the pointer or the focus is there. */
@@ -16,7 +24,7 @@ export function IconButton({
 }: Omit<ButtonProps, 'children'> & { label: string; icon: ReactNode }) {
   return (
     <Hint text={label}>
-      <Button {...props} aria-label={label} className={styles.icon}>
+      <Button {...reachable(props)} aria-label={label} className={styles.icon}>
         {icon}
       </Button>
     </Hint>

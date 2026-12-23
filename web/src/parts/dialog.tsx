@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect } from 'react';
 import { Dialog as AriaDialog, Heading, Modal, ModalOverlay } from 'react-aria-components';
 import styles from './dialog.module.css';
+import { focusContent } from './focus.ts';
 
 interface DialogProps {
   title: string;
@@ -19,6 +20,12 @@ interface DialogProps {
  * gives the focus back to the control that has opened it.
  */
 export function Dialog({ title, children, actions, isOpen, onClose, isAlert }: DialogProps) {
+  useEffect(() => {
+    if (!isOpen) return;
+    // The control can be gone by now. React Aria gives the focus back in the next frame.
+    const check = () => document.activeElement === document.body && focusContent();
+    return () => void setTimeout(check, 100);
+  }, [isOpen]);
   return (
     <ModalOverlay
       className={styles.overlay}
