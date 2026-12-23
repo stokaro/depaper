@@ -36,7 +36,7 @@ For the same numbers of the reference, start a paperless-ngx container with an o
 | `src/pdf.rs` | the way of a PDF through the engines |
 | `src/qpdf.rs` | qpdf: repair, decryption, annotations as page content |
 | `src/viewer.rs` | PDFium: page pictures, text, places of words, limit for pixels |
-| `src/order.rs` | order of the letters in lines with Arabic or Hebrew |
+| `src/order.rs` | order of the letters in lines with Arabic or Hebrew, for reading and for writing |
 | `src/ocr.rs` | Tesseract: words, orientation |
 | `src/picture.rs` | reading pictures, leveling, removal of dots |
 | `src/keep.rs`, `src/fonts.rs` | which pages may stay as they are |
@@ -56,3 +56,4 @@ For the same numbers of the reference, start a paperless-ngx container with an o
 - A picture has 300 dpi, or fewer if the page would have more than 36 million pixels.
 - The modes `redo` and `force` are not covered. A signed file is converted, and the report says that the signature is lost. A file that needs a password is refused.
 - A number between Hebrew and Latin text can get the wrong place in a line that is read from left to right.
+- When the trial reads its own invisible text back, two Arabic words with a very small space can become one. Other viewers read them right.
