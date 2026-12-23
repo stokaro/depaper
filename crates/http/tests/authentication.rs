@@ -82,7 +82,7 @@ async fn three_credentials_open_the_api() {
     };
     for wrong in [
         "Token",
-        "Token 0",
+        &format!("Token {}", random_password()),
         &format!("Token {}", user.token.to_uppercase()),
     ] {
         challenged(&with(wrong).await, "Token");
@@ -213,10 +213,12 @@ async fn an_open_path_refuses_a_wrong_credential() {
             assert_eq!(answer.header("x-version"), "3.6.3", "{path}");
             assert_eq!(answer.header("x-api-version"), "10", "{path}");
         }
-        let wrong = request().header("authorization", "Token 0").send().await;
-        challenged(&wrong, "Token");
-        let wrong = request().basic("anna", "x").send().await;
-        challenged(&wrong, "Basic realm=\"api\"");
+        let wrong = random_password();
+        let token = format!("Token {wrong}");
+        let answer = request().header("authorization", &token).send().await;
+        challenged(&answer, "Token");
+        let answer = request().basic("anna", &wrong).send().await;
+        challenged(&answer, "Basic realm=\"api\"");
 
         // An old cookie or another scheme is no credential.
         for (name, value) in [("cookie", "sessionid=x"), ("authorization", "Bearer x")] {
@@ -279,7 +281,8 @@ async fn a_second_factor_closes_basic_authentication() {
     let second_factor = answer.json["detail"].as_str().unwrap();
     assert!(second_factor.contains("second factor"), "{second_factor}");
     // A wrong password does not tell that there is a second factor.
-    let answer = server.get(TYPES).basic("anna", "x").send().await;
+    let wrong = random_password();
+    let answer = server.get(TYPES).basic("anna", &wrong).send().await;
     assert!(!answer.text.contains("second factor"));
     user.get(TYPES).await.ok();
     let session = session(&server, &user).await;
@@ -465,8 +468,9 @@ async fn many_wrong_passwords_of_one_client_do_not_stop_the_others() {
     let answers = RefCell::new(Vec::new());
     // More than the queue holds.
     let processors = std::thread::available_parallelism().unwrap().get();
+    let password = random_password();
     let wrong = (0..100 * processors).map(async |_| {
-        let request = server.get(TYPES).basic("admin", "x");
+        let request = server.get(TYPES).basic("admin", &password);
         let answer = request.from("192.0.2.1").send().await;
         answers.borrow_mut().push(answer);
     });

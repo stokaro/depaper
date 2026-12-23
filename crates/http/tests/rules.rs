@@ -3,7 +3,7 @@
 mod common;
 
 use axum::http::StatusCode;
-use common::{Server, TestDatabase, owned_by};
+use common::{Server, TestDatabase, owned_by, random_password};
 use depaper_database::System;
 use serde_json::{Value, json};
 
@@ -53,10 +53,12 @@ async fn a_client_chooses_the_version() {
 async fn a_stranger_does_not_learn_the_version() {
     let server = server().await;
     let user = server.user("anna", &[]).await;
+    let wrong = random_password();
+    let token = format!("Token {wrong}");
     let answers = [
         (401, server.get(TYPES)),
-        (401, server.get(TYPES).header("authorization", "Token 0")),
-        (401, server.get(TYPES).basic("anna", "wrong")),
+        (401, server.get(TYPES).header("authorization", &token)),
+        (401, server.get(TYPES).basic("anna", &wrong)),
         (
             406,
             server

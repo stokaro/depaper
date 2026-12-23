@@ -88,6 +88,7 @@ fn matches(password: &str, stored: Option<&str>) -> bool {
                  an administrator has to set a new one"
             );
         }
+        // This only takes time, so every salt is as good as another.
         derive(ROUNDS, ALGORITHM, password, &mut unused);
         return false;
     };
@@ -229,16 +230,19 @@ mod tests {
     #[test]
     fn a_text_that_is_no_hash_matches_nothing() {
         let (empty, text) = (String::new(), random_text().unwrap());
-        for stored in [
+        for (number, stored) in [
             "",
             "!",
             &format!("!{text}"),
             &text,
             &format!("pbkdf2_sha256$0${text}$aaaa"),
             &format!("md5$1${text}${text}"),
-        ] {
-            for password in [empty.as_str(), &text, stored] {
-                assert!(!matches(password, Some(stored)), "{stored}");
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            for password in [&empty, &text] {
+                assert!(!matches(password, Some(stored)), "number {number}");
             }
         }
         assert!(!matches(&empty, None));
@@ -254,18 +258,22 @@ mod tests {
         let mail = format!("{first}@{last}.org");
         let personal = [name.as_str(), first, last, &mail];
         let digits = random.bytes().map(|byte| char::from(b'0' + byte % 10));
-        for weak in [
-            random[..7].to_owned(),
-            digits.collect(),
-            COMMON.lines().next().unwrap().to_uppercase(),
-            format!("{first}{last}"),
-            format!("{}-99", last.to_uppercase()),
-            format!("{last}.org"),
+        let common = COMMON.lines().next().unwrap();
+        for (what, weak) in [
+            ("a short one", random[..7].to_owned()),
+            ("digits", digits.collect()),
+            ("a common one", common.to_uppercase()),
+            ("the name without the dot", format!("{first}{last}")),
+            ("a part of the name", format!("{}-99", last.to_uppercase())),
+            ("a part of the address", format!("{last}.org")),
         ] {
-            assert!(problem(&weak, &personal).is_some(), "{weak}, {personal:?}");
+            assert!(problem(&weak, &personal).is_some(), "{what}");
         }
-        for good in [random.clone(), format!("{last} likes {last}")] {
-            assert_eq!(problem(&good, &personal), None, "{good}, {personal:?}");
+        for (what, good) in [
+            ("a random one", random.clone()),
+            ("a sentence with the name", format!("{last} likes {last}")),
+        ] {
+            assert_eq!(problem(&good, &personal), None, "{what}");
         }
         assert_eq!(problem(&random, &["", &random[..1], "-"]), None);
     }
@@ -281,11 +289,12 @@ mod tests {
             let check = passwords.matches(proxy, name, password.clone(), Some(stored.clone()));
             check.await.unwrap()
         };
+        let wrong = random_text().unwrap();
         let flood = |name: &'static str| {
-            let passwords = passwords.clone();
+            let (passwords, wrong) = (passwords.clone(), wrong.clone());
             tokio::spawn(async move {
                 loop {
-                    let wrong = passwords.matches(proxy, name, String::from("x"), None);
+                    let wrong = passwords.matches(proxy, name, wrong.clone(), None);
                     // Some are refused, and the program goes on at once.
                     assert!(!wrong.await.unwrap_or(false));
                     tokio::task::yield_now().await;

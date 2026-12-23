@@ -106,7 +106,7 @@ async fn nobody_learns_anything_about_hidden_objects() {
     differences.truncate(SHOWN);
     assert!(
         count == 0,
-        "{count} answers depend on hidden objects:\n{}",
+        "{count} answers depend on hidden objects, or are errors of the server:\n{}",
         differences.join("\n")
     );
     for Exception { tells, because, .. } in &EXCEPTIONS {
@@ -240,15 +240,16 @@ impl Request {
     }
 
     /// The status in the first world and a message, if the answers in the
-    /// worlds are different.
+    /// worlds are different or the server fails.
     async fn difference(&self, reader: &User<'_>, same_reader: &User<'_>) -> Option<(u16, String)> {
         let one = self.send(reader).await;
         let status = one.status.as_u16();
-        let name = &reader.name;
-        assert!(status < 500, "{name}: {self}\n  {}", one.text);
         let other = self.send(same_reader).await;
-        let difference = difference(&shown(&one), &shown(&other))?;
-        Some((status, format!("{name}: {self}\n  {difference}")))
+        let problem = match status {
+            500.. => format!("the server fails: {}", one.text),
+            _ => difference(&shown(&one), &shown(&other))?,
+        };
+        Some((status, format!("{}: {self}\n  {problem}", reader.name)))
     }
 
     async fn send(&self, reader: &User<'_>) -> Answer {
