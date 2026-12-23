@@ -100,6 +100,20 @@ impl Web {
         }
     }
 
+    /// The start page with a new nonce.
+    fn page(&self) -> Response {
+        let Some(files) = &self.files else {
+            let text = "This server has no files of the web interface. The API is at /api/.";
+            return (StatusCode::NOT_FOUND, text).into_response();
+        };
+        let Some(nonce) = random_text() else {
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        };
+        let with_nonce = format!(r#"<meta property="csp-nonce" content="{nonce}">"#);
+        let page = files.index.replace(NONCE, &with_nonce);
+        pages::html(StatusCode::OK, &content_policy(&nonce), page)
+    }
+
     /// The name of the file that the path means, if it can only be a file.
     fn file_name<'a>(&self, path: &'a str) -> Option<&'a str> {
         let is_known = |name: &str| {
@@ -146,37 +160,31 @@ fn content_policy(nonce: &str) -> String {
 
 /// Answers every path that belongs to nothing else.
 pub(crate) async fn answer(state: &State, request: Request) -> Response {
-    let methods = [(ALLOW, "GET, HEAD, OPTIONS")];
-    match *request.method() {
-        Method::GET | Method::HEAD => {}
-        Method::OPTIONS => return methods.into_response(),
-        _ => return (StatusCode::METHOD_NOT_ALLOWED, methods).into_response(),
-    }
-    let uri = request.uri();
-    if let Some(name) = state.web.file_name(uri.path()) {
+    let (method, headers) = (request.method(), request.headers());
+    let is_reading = [Method::GET, Method::HEAD].contains(method);
+    if let Some(name) = state.web.file_name(request.uri().path())
+        && is_reading
+    {
         return file(&state.web, name).await;
     }
-    match authentication::session(state, request.headers()).await {
+    match authentication::session(state, headers).await {
         Ok(Some(_)) => {}
-        Ok(None) => {
-            let path = uri.path_and_query().map_or("/", PathAndQuery::as_str);
-            let next = format!("{}{path}", state.base());
-            return redirect(&sign_in::address(state, &next));
-        }
-        Err(error) => return server_problem(error),
+        Ok(None) => return to_sign_in(state, &request),
+        Err(failure) => return server_problem(failure),
     }
-    let Some(files) = &state.web.files else {
-        let text = "This server has no files of the web interface. The API is at /api/.";
-        return (StatusCode::NOT_FOUND, text).into_response();
-    };
-    let token = state.cookies.csrf_token(request.headers());
-    let (Some(nonce), Some(token)) = (random_text(), token.map(str::to_owned).or_else(random_text))
-    else {
+    let token = state.cookies.csrf_token(headers).map(str::to_owned);
+    let Some(token) = token.or_else(random_text) else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
-    let with_nonce = format!(r#"<meta property="csp-nonce" content="{nonce}">"#);
-    let page = files.index.replace(NONCE, &with_nonce);
-    let mut answer = pages::html(StatusCode::OK, &content_policy(&nonce), page);
+    let methods = [(ALLOW, "GET, HEAD, OPTIONS")];
+    let mut answer = match *method {
+        _ if is_reading => state.web.page(),
+        Method::OPTIONS => methods.into_response(),
+        _ => {
+            let page = [(CONTENT_TYPE, "text/html; charset=utf-8")];
+            (StatusCode::METHOD_NOT_ALLOWED, methods, page).into_response()
+        }
+    };
     let headers = answer.headers_mut();
     api::add_versions(headers);
     // The page keeps private data on the screen. A browser that stores it would
@@ -184,6 +192,18 @@ pub(crate) async fn answer(state: &State, request: Request) -> Response {
     let nowhere = HeaderValue::from_static("private, no-store");
     headers.insert(CACHE_CONTROL, nowhere);
     headers.append(SET_COOKIE, state.cookies.new_csrf_token(&token));
+    answer
+}
+
+fn to_sign_in(state: &State, request: &Request) -> Response {
+    let path = request.uri().path_and_query();
+    let next = format!("{}{}", state.base(), path.map_or("/", PathAndQuery::as_str));
+    let mut answer = redirect(&sign_in::address(state, &next));
+    if state.cookies.session(request.headers()).is_some() {
+        // The browser can forget a session that is over.
+        let headers = answer.headers_mut();
+        headers.append(SET_COOKIE, state.cookies.no_session());
+    }
     answer
 }
 
