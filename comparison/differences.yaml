@@ -659,6 +659,24 @@
     0485 0498 0511 0524 0531 0532 0547 0576 0581 0584 0594 0599
   issue: 133
   reason: A set of characters such as `[kl]ettle` is a pattern in the documentation of the query language. The reference finds nothing with it.
+- case: "corpus/same documents: query=*imals"
+  field: documents
+  reference: ""
+  depaper: zebra-text
+  issue: 133
+  reason: A pattern is also compared with the words as they are in the text. The reference compares it only with their base forms, so it does not find `Animals` here.
+- case: 'corpus/same documents: query="swims narwhal"~3'
+  field: documents
+  reference: twin-1 twin-2
+  depaper: ""
+  issue: 133
+  reason: The words of a phrase must be in the order of the query, as the issue says. With 3 or more behind the phrase, the reference also finds them in the other order.
+- case: "corpus/same documents: query=書"
+  field: documents
+  reference: ""
+  depaper: tokyo
+  issue: 136
+  reason: One letter of a text without spaces is found inside of a longer word. The reference finds it only where it stands alone.
 - case: "corpus/same order of a field: query=garden&ordering=-title"
   field: "order[0]"
   reference: "Übersee organization"
@@ -677,15 +695,3 @@
   depaper: "Alder Bank"
   issue: 33
   reason: A document without a value comes last in both directions of an order.
-- case: search/hits
-  field: "body.results[0].custom_fields[0].value[0]"
-  reference: "3"
-  depaper: "{document.contract}"
-  issue: 100
-  reason: A link to a document is always a number. The reference keeps a text if the upload had one.
-- case: search/hits
-  field: "body.results[0].custom_fields[0].value[1]"
-  reference: "6"
-  depaper: "{document.manual}"
-  issue: 100
-  reason: A link to a document is always a number. The reference keeps a text if the upload had one.

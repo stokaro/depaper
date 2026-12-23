@@ -18,7 +18,7 @@ Approval: the owner asked on 2026-12-22 to resolve the P0 backlog, and the recor
 | Search of the database | rejected | SQLite, PostgreSQL and MariaDB differ in word forms, ranking and tolerance for mistakes. The result would depend on the database. Parts of words, and text in Chinese, Japanese and Korean, need extra work for each system. |
 | Own index | rejected | It costs much and gives the user nothing. |
 
-**License.** Tantivy is under the MIT License. It needs 68 libraries that Depaper does not have yet. All of them have licenses from the list in `deny.toml`. Using a library with a free license copies nothing from paperless-ngx. The fields of the index and all code around it come from the issues and from the documentation of Tantivy.
+**License.** Tantivy is under the MIT License. With `frostem`, it brings 57 packages into `Cargo.lock` that Depaper did not have before. All of them have licenses from the list in `deny.toml`. Using a library with a free license copies nothing from paperless-ngx. The fields of the index and all code around it come from the issues and from the documentation of Tantivy.
 
 **Size.** The library makes the program 4.8 MB larger, and a compressed image about 2 MB. We measured it with a small program that writes an index and uses each kind of query that Depaper needs: words, phrases, patterns, similar spellings, similar documents and marked matches. It was a release build without symbols on macOS with an ARM processor. There is no image yet, so #23 can give the final number.
 
