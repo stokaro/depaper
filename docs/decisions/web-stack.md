@@ -103,6 +103,8 @@ With #53 the server cuts the list into pages, and these times became smaller. We
 | Firefox | 1237 ms | 880 ms | 797 ms |
 | WebKit | 1031 ms | 915 ms | 801 ms |
 
+On 2026-12-23 we measured the finished interface of #53 again on the same computer. These changes took 0.6 to 1.4 seconds at a load of 6 to 8, and up to 2.3 seconds at a load of about 20. We do not know how much of the difference to the table comes from the load.
+
 The menu with 5,000 tags opened in 0.6 seconds at most.
 
 The finished files are 6.4 MB, and about half of them are fonts, character tables and decoders that PDF.js loads only for documents that need them. The start and the list need about 0.3 MB of compressed scripts, the preview about 0.3 MB more. The build stops when a part becomes larger than its limit in `web/vite.config.ts`.
