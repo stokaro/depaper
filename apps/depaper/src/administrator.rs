@@ -63,31 +63,34 @@ pub struct NewSuperuser {
     no_input: bool,
 }
 
-/// Creates another superuser. It is the way back when no administrator can sign
-/// in.
-pub async fn create(
-    archive: &Archive,
+/// The account that the command asks for, or that its options name.
+pub async fn answers(
     new: &NewSuperuser,
     settings: &Administrator,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<NewAdministrator> {
     let (username, email) = (new.username.clone(), new.email.clone());
-    let new = if new.no_input {
+    if new.no_input {
         let Some(username) = username else {
             bail!("--noinput needs --username");
         };
         let password = settings.password_for_command.as_ref();
         let password = password.or(settings.password.as_ref());
-        NewAdministrator {
+        Ok(NewAdministrator {
             username,
             email: email.unwrap_or_default(),
             password: password.map(|password| password.expose().into()),
-        }
+        })
     } else {
         if !std::io::stdin().is_terminal() {
             bail!("there is no terminal to ask for the password; use --noinput");
         }
-        spawn_blocking(move || ask(&mut Terminal, username, email)).await??
-    };
+        spawn_blocking(move || ask(&mut Terminal, username, email)).await?
+    }
+}
+
+/// Creates another superuser. It is the way back when no administrator can sign
+/// in.
+pub async fn create(archive: &Archive, new: NewAdministrator) -> anyhow::Result<()> {
     let name = new.username.clone();
     let has_password = new.password.is_some();
     archive

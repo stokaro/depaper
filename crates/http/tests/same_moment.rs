@@ -3,9 +3,18 @@
 
 mod common;
 
+use std::io::Write;
+use std::net::TcpStream;
+use std::time::Duration;
+
 use common::{NewDocument, Server, TestDatabase, User};
+use depaper_database::sea_query::{Alias, Order, Query};
+use depaper_database::{Database, System};
 use futures_util::future::join_all;
 use serde_json::{Value, json};
+use tokio::net::TcpListener;
+use tokio::sync::oneshot;
+use tokio::time::sleep;
 
 async fn document_with(server: &Server, tags: &[i64]) -> i64 {
     let tags = tags.into();
@@ -71,4 +80,59 @@ on_every_system! {
             }
         }
     }
+}
+
+/// The other systems need no test of their own, because the server does not
+/// know which one it waits for.
+#[tokio::test]
+#[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
+async fn a_stop_waits_for_changes_whose_client_is_gone_on_postgres() {
+    let test = TestDatabase::create(System::Postgres).await;
+    let settings = test.settings.clone();
+    let server = Server::new(test).await;
+    let admin = server.superuser("admin").await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let names = ["a", "b", "c"];
+    // Everybody can read the table then, but a change waits in the middle.
+    let lock = "LOCK TABLE depaper_correspondents IN SHARE MODE; SELECT pg_sleep(8)";
+    let (stop, stopped) = oneshot::channel();
+    let clients = async {
+        let of_table = "relation = 'depaper_correspondents'::regclass AND mode = 'ShareLock'";
+        let locks = format!("pg_locks WHERE {of_table} AND granted");
+        server.wait_for(1, &locks).await;
+        let clients = names.map(|name| {
+            let content = json!({ "name": name }).to_string();
+            let mut stream = TcpStream::connect(address).unwrap();
+            let head = format!(
+                "POST /api/correspondents/ HTTP/1.1\r\nHost: {address}\r\n\
+                 Authorization: Token {}\r\nContent-Type: application/json\r\n\
+                 Content-Length: {}\r\n\r\n",
+                admin.token,
+                content.len(),
+            );
+            stream.write_all((head + &content).as_bytes()).unwrap();
+            stream
+        });
+        let these = "wait_event_type = 'Lock' AND datname = current_database()";
+        let waiting = format!("pg_stat_activity WHERE {these}");
+        server.wait_for(3, &waiting).await;
+        drop(clients);
+        sleep(Duration::from_millis(500)).await;
+        stop.send(()).unwrap();
+    };
+    tokio::join!(
+        server.test.sql(lock),
+        server.listen(listener, stopped),
+        clients
+    );
+    let database = Database::connect(&settings).await.unwrap();
+    let mut connection = database.connection().await.unwrap();
+    let stored = Query::select()
+        .column(Alias::new("name"))
+        .from(Alias::new("depaper_correspondents"))
+        .order_by(Alias::new("name"), Order::Asc)
+        .take();
+    let stored: Vec<(String,)> = connection.fetch_all(&stored).await.unwrap();
+    assert_eq!(stored, names.map(|name| (name.to_owned(),)));
 }

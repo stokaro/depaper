@@ -1,5 +1,6 @@
-# The tests of crates/processing with the real programs. They take longer than
-# the other checks, so they run only when something that they test changed.
+# The tests with the real programs, of crates/processing and of whole imports.
+# They take longer than the other checks, so they run only when something that
+# they test changed.
 name: Engines
 
 on:
@@ -8,7 +9,10 @@ on:
       - .github/workflows/engines.yml
       - Cargo.lock
       - Cargo.toml
+      - apps/depaper/**
+      - crates/core/src/import/**
       - crates/processing/**
+      - crates/tasks/**
       - crates/test-documents/**
       - tools/install-engine-packages.sh
       - tools/install-pdfium.sh

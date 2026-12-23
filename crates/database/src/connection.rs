@@ -13,15 +13,19 @@ use sqlx::postgres::{PgConnectOptions, PgRow, PgSslMode};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqliteRow, SqliteSynchronous};
 use sqlx::{
     AssertSqlSafe, Connection as _, FromRow, MySql, MySqlConnection, MySqlPool, PgConnection,
-    PgPool, Postgres, Sqlite, SqliteConnection, SqlitePool,
+    PgPool, Postgres, Row as _, Sqlite, SqliteConnection, SqlitePool,
 };
 
+use crate::changes::Changes;
 use crate::file_identity::FileIdentity;
 use crate::{ClientCertificate, Connections, DatabaseSettings, Encryption, Error, ServerSettings};
 
 /// How long a query waits for a free connection, at least. The time for a new
 /// connection is a part of it.
 const ACQUIRE_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// How long MariaDB may take for the check of a connection that comes back.
+const RETURN_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// How long to wait before a second try with encryption.
 const PAUSE_AFTER_DROP: Duration = Duration::from_secs(1);
@@ -33,13 +37,21 @@ const SQLITE_STEPS: i32 = 1000;
 /// Depaper never holds a read lock on rows that it only looked at, so
 /// MariaDB gets the isolation level that PostgreSQL uses by default. Strict
 /// mode refuses a value that does not fit instead of cutting it.
-const MARIADB_SESSION: &str = "SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED; \
+///
+/// The server ends a transaction that says nothing for a minute, on both
+/// systems. A computer that loses its power or its network in the middle of a
+/// transaction does not close the connection. Its locks would stay for hours,
+/// and the others would wait for them. Depaper does nothing else during a
+/// transaction, so a living one is never silent for so long.
+const MARIADB_SESSION: &str = "SET SESSION idle_transaction_timeout = 60; \
+     SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED; \
      SET SESSION sql_mode = 'STRICT_ALL_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION'";
 
 /// PostgreSQL compiles a query when it expects much work (JIT). Its estimate is
 /// far too high for the counts and the rights in a list, and compiling them
 /// takes longer than running them.
-const POSTGRES_SESSION: &str = "SET SESSION jit = off";
+const POSTGRES_SESSION: &str = "SET SESSION idle_in_transaction_session_timeout = '60s'; \
+     SET SESSION jit = off";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum System {
@@ -79,10 +91,10 @@ impl<T> Record for T where
 
 /// A pool of connections to the database.
 #[derive(Clone, Debug)]
-pub struct Database(Pool);
+pub struct Database(pub(crate) Pool);
 
 #[derive(Clone, Debug)]
-enum Pool {
+pub(crate) enum Pool {
     Sqlite(SqlitePool, SqliteFile),
     Postgres(PgPool),
     MariaDb(MySqlPool),
@@ -90,13 +102,20 @@ enum Pool {
 
 /// The file that the connections have open.
 #[derive(Clone, Debug)]
-struct SqliteFile {
-    path: PathBuf,
+pub(crate) struct SqliteFile {
+    pub(crate) path: PathBuf,
     identity: FileIdentity,
 }
 
 /// One connection from the pool. Functions that query the database take
 /// `&mut Connection`, so that a caller can run them inside a transaction.
+/// `execute` and `insert` are for statements that change something, and the
+/// others are not: [`Changes`] depends on that.
+///
+/// A caller may drop the future of a statement, for example with a time limit
+/// around it. A transaction is undone then. But nobody knows the end of a
+/// `commit` that was dropped, and MariaDB can need a new connection. So let a
+/// statement come to its end where you can.
 pub struct Connection(pub(crate) Link);
 
 pub(crate) enum Link {
@@ -242,6 +261,9 @@ impl Database {
                             .map(|_| ())
                     })
                 });
+                let pool = pool.after_release(|connection, _| {
+                    Box::pin(async move { Ok(is_in_order(connection).await) })
+                });
                 let options = mariadb_options(server);
                 Ok(Self(Pool::MariaDb(pool.connect_lazy_with(options))))
             }
@@ -324,6 +346,17 @@ impl Database {
         Ok(())
     }
 
+    /// The most bytes of one statement, if the database has such a limit in its
+    /// settings.
+    pub async fn largest_statement(&self) -> Result<Option<u64>, Error> {
+        let mut connection = self.connection().await?;
+        let Link::MariaDb(held) = &mut connection.0 else {
+            return Ok(None);
+        };
+        let bytes = sqlx::query_scalar("SELECT CAST(@@max_allowed_packet AS UNSIGNED)");
+        Ok(Some(bytes.fetch_one(held.raw()).await?))
+    }
+
     /// Waits until all connections are back in the pool, and closes them.
     pub async fn close(&self) {
         match &self.0 {
@@ -332,6 +365,28 @@ impl Database {
             Pool::MariaDb(pool) => pool.close().await,
         }
     }
+}
+
+/// Whether a connection that comes back can serve the next caller. The pool
+/// closes the others.
+///
+/// `sqlx` 0.9.1 loses count of the answers of MariaDB when somebody drops the
+/// future of a statement. It expects one answer to a new statement, but there
+/// are two, to `PREPARE` and to `EXECUTE`. If a transaction ends between them,
+/// `sqlx` waits for an answer to `ROLLBACK` that it has read already. It has no
+/// limit for this, so the pool would lose the place of the connection for good.
+/// A dropped `ping` leaves an answer too many, and the next statement would get
+/// that one.
+async fn is_in_order(connection: &mut MySqlConnection) -> bool {
+    let check = sqlx::raw_sql("SELECT 1").fetch_one(connection);
+    let answer = match tokio::time::timeout(RETURN_TIMEOUT, check).await {
+        Ok(Ok(row)) => row.try_get::<i64, _>(0).ok(),
+        _ => None,
+    };
+    if answer.is_none() {
+        tracing::debug!("a connection to MariaDB is out of step, so the pool closes it");
+    }
+    answer == Some(1)
 }
 
 fn sqlite_file_gone(path: &Path, source: Option<io::Error>) -> Error {
@@ -582,6 +637,7 @@ impl Connection {
     /// Returns the number of rows that the statement selected for a change,
     /// also when a row had the new value before.
     pub async fn execute(&mut self, statement: &impl SqlxBinder) -> Result<u64, Error> {
+        Changes::begin();
         Ok(run!(
             self,
             statement,
@@ -600,6 +656,7 @@ impl Connection {
     /// row by its unique value. The count of `execute` is no help there, because
     /// MariaDB counts a changed row twice.
     pub async fn insert(&mut self, statement: &InsertStatement) -> Result<i64, Error> {
+        Changes::begin();
         if let Link::MariaDb(held) = &mut self.0 {
             let (sql, values) = statement.build_sqlx(MysqlQueryBuilder);
             let result = sqlx::query_with(AssertSqlSafe(sql), values)

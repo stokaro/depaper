@@ -15,6 +15,7 @@ mod options;
 mod request;
 mod resource;
 mod schema;
+mod upload;
 mod values;
 
 use std::collections::HashMap;
@@ -38,7 +39,7 @@ pub(crate) use filters::{Filters, Parameter, names, read_strictly};
 pub(crate) use request::{ApiRequest, Body, Call, Input, Query, digits};
 pub(crate) use resource::{
     Changed, EditableResource, PageOf, Resource, Shown, Target, common_parameters, is_wanted,
-    list_parameters, page_of, readable, sharing,
+    list_parameters, page_of, readable, sharing, whole_list,
 };
 pub(crate) use values::Values;
 

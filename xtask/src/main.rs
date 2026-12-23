@@ -104,6 +104,7 @@ fn test(root: &Path, selection: &[&str]) -> Result<()> {
 fn compare(root: &Path, arguments: &[&str]) -> Result<()> {
     if arguments.contains(&"check") || arguments.contains(&"check-takeover") {
         install_ptah(root)?;
+        install(root, "pdfium")?;
         cargo(root, &["build", "--locked", "--package", "depaper"])?;
     }
     let run = "run --quiet --locked --package depaper-comparison --";
@@ -112,15 +113,17 @@ fn compare(root: &Path, arguments: &[&str]) -> Result<()> {
 }
 
 fn check_engines(root: &Path) -> Result<()> {
-    let clippy = "clippy --package depaper-processing --all-targets --all-features --locked \
-                  -- -D warnings";
+    let clippy = "clippy --package depaper-processing --package depaper --all-targets \
+                  --all-features --locked -- -D warnings";
     cargo(root, &clippy.split(' ').collect::<Vec<_>>())?;
     engine_tests(root, &[], &[])?;
+    import_tests(root, &[])?;
     if std::env::var_os("DEPAPER_SMALL_DISK").is_none() {
         println!("not tested: a full disk, because DEPAPER_SMALL_DISK is not set");
         return Ok(());
     }
-    engine_tests(root, &["full_disk", "--", "--ignored"], &[])
+    engine_tests(root, &["full_disk", "--", "--ignored"], &[])?;
+    import_tests(root, &["full_disk", "--", "--ignored"])
 }
 
 /// Most of these files have one deliberate error, so they show what must not
@@ -131,6 +134,15 @@ fn convert_corpus(root: &Path, part: &str) -> Result<()> {
     let environment = [("DEPAPER_CORPUS", folder), ("DEPAPER_CORPUS_PART", part)];
     let arguments = ["all_files_of_verapdf", "--", "--ignored", "--nocapture"];
     engine_tests(root, &arguments, &environment)
+}
+
+/// The imports of the server with the same programs. The database is SQLite,
+/// because the tests without engines use the other ones.
+fn import_tests(root: &Path, arguments: &[&str]) -> Result<()> {
+    install_ptah(root)?;
+    let test = "test --package depaper --features engine-tests --test engines --locked";
+    let test: Vec<_> = test.split(' ').chain(arguments.iter().copied()).collect();
+    cargo(root, &test)
 }
 
 fn engine_tests(root: &Path, arguments: &[&str], environment: &[(&str, &str)]) -> Result<()> {

@@ -91,6 +91,7 @@ pub(crate) fn find(name: &str) -> Option<&'static Setting> {
 
 pub(crate) static SETTINGS: &[Setting] = &[
     // Start
+    used("DEPAPER_MAX_UPLOAD_SIZE"),
     used("DEPAPER_PTAH"),
     used("DEPAPER_WEB_DIR"),
     used("PAPERLESS_CONFIGURATION_PATH"),
@@ -203,7 +204,7 @@ pub(crate) static SETTINGS: &[Setting] = &[
     // Background work
     planned("PAPERLESS_TASK_WORKERS", 182).checked::<i64>(),
     used("PAPERLESS_THREADS_PER_WORKER"),
-    planned("PAPERLESS_WORKER_TIMEOUT", 182).checked::<i64>(),
+    used("PAPERLESS_WORKER_TIMEOUT"),
     planned("PAPERLESS_EMAIL_TASK_CRON", 112).checked::<Schedule>(),
     planned("PAPERLESS_TRAIN_TASK_CRON", 112).checked::<Schedule>(),
     planned("PAPERLESS_WORKFLOW_SCHEDULED_TASK_CRON", 112).checked::<Schedule>(),
@@ -222,7 +223,7 @@ pub(crate) static SETTINGS: &[Setting] = &[
     used("PAPERLESS_OCR_COLOR_CONVERSION_STRATEGY"),
     used("PAPERLESS_OCR_IMAGE_DPI"),
     used("PAPERLESS_OCR_MAX_IMAGE_PIXELS"),
-    planned("PAPERLESS_MAX_IMAGE_PIXELS", 46),
+    used("PAPERLESS_MAX_IMAGE_PIXELS"),
     used("PAPERLESS_OCR_PAGES"),
     used("PAPERLESS_OCR_CLEAN"),
     used("PAPERLESS_OCR_DESKEW"),
@@ -233,7 +234,7 @@ pub(crate) static SETTINGS: &[Setting] = &[
         "PAPERLESS_OCR_SKIP_ARCHIVE_FILE",
         "PAPERLESS_ARCHIVE_FILE_GENERATION replaces it",
     ),
-    planned("PAPERLESS_THUMBNAIL_FONT_NAME", 46),
+    used("PAPERLESS_THUMBNAIL_FONT_NAME"),
     planned("PAPERLESS_REMOTE_OCR_ENGINE", 200),
     planned("PAPERLESS_REMOTE_OCR_API_KEY", 200),
     planned("PAPERLESS_REMOTE_OCR_ENDPOINT", 200),
@@ -254,7 +255,7 @@ pub(crate) static SETTINGS: &[Setting] = &[
     planned("PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS", 107).checked::<bool>(),
     planned("PAPERLESS_CONSUMER_IGNORE_PATTERNS", 107).checked::<JsonTexts>(),
     planned("PAPERLESS_CONSUMER_IGNORE_DIRS", 107).checked::<JsonTexts>(),
-    planned("PAPERLESS_CONSUMER_DELETE_DUPLICATES", 108).checked::<bool>(),
+    used("PAPERLESS_CONSUMER_DELETE_DUPLICATES"),
     planned("PAPERLESS_CONSUMER_ENABLE_BARCODES", 193).checked::<bool>(),
     planned("PAPERLESS_CONSUMER_BARCODE_TIFF_SUPPORT", 193).checked::<bool>(),
     planned("PAPERLESS_CONSUMER_BARCODE_STRING", 193),

@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use depaper_database::sea_query::Value;
-use depaper_database::{folded, sort_key};
+use depaper_database::{folded, folded_value, sort_key};
 use time::Date;
 use time::macros::format_description;
 
@@ -354,7 +354,7 @@ fn arrange(known: &mut Known, rows: Vec<Version>) -> (HashMap<i64, Versions>, Ha
 #[derive(Default)]
 struct Values {
     text: Option<String>,
-    is_searched: bool,
+    folded: Option<(String, String)>,
     number: Option<f64>,
     day: Option<Date>,
     boolean: Option<bool>,
@@ -362,14 +362,14 @@ struct Values {
 }
 
 fn values(document: i64, field: i64, added_at: i64, values: Values) -> [(&'static str, Value); 10] {
-    let searched = values.text.as_deref().filter(|_| values.is_searched);
+    let (fold, sort) = values.folded.unzip();
     row! {
         document_id: document,
         field_id: field,
         added_at: added_at,
         is_empty: values.is_empty,
-        text_fold: searched.map(folded),
-        text_sort: searched.map(sort_key),
+        text_fold: fold,
+        text_sort: sort,
         text_value: values.text,
         number_value: values.number,
         date_value: values.day,
@@ -425,9 +425,9 @@ fn add_value(known: &mut Known, portion: &mut Portion, old: FieldValue) -> Resul
     // column of the type counts.
     let mut new = Values::default();
     match data_type.as_str() {
-        "string" => (new.text, new.is_searched) = (old.value_text, true),
-        "longtext" => (new.text, new.is_searched) = (old.value_long_text, true),
-        "url" => (new.text, new.is_searched) = (old.value_url, true),
+        "string" => new.text = old.value_text,
+        "longtext" => new.text = old.value_long_text,
+        "url" => new.text = old.value_url,
         "select" => new.text = old.value_select,
         "monetary" => {
             new.text = old.value_monetary;
@@ -451,6 +451,8 @@ fn add_value(known: &mut Known, portion: &mut Portion, old: FieldValue) -> Resul
             return Ok(());
         }
     }
+    let text = new.text.as_deref();
+    new.folded = text.and_then(|text| folded_value(&data_type, text));
     new.is_empty =
         new.text.is_none() && new.number.is_none() && new.day.is_none() && new.boolean.is_none();
     let row = values(document, field, old.created, new);

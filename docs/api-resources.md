@@ -37,6 +37,7 @@ The global permission says who may view tags at all. The rule says which tags. `
 | --- | --- |
 | `Owner` | the owner, everybody with a grant, and all users if it has no owner |
 | `Document` | whoever may see its document, and to change or delete it, whoever may change the document |
+| `OwnerAndStaff` | the owner, staff and superusers, and all users if it has no owner. Nobody can share it. Tasks have this rule. |
 | `Everybody` | all users with the global permission |
 | `Unwritten` | nobody |
 
@@ -100,7 +101,9 @@ fn input(fields: &mut Fields<'_>) -> GroupInput {
 }
 ```
 
-`Field` has `text`, `text_or_empty`, `long_text`, `secret`, `email_or_empty`, `boolean`, `choice`, `date`, `number_or_null`, `id`, `ids`, `texts`, `time`, `object`, `objects` and `any`. `or_null` accepts `null` as a value of its own. If a type is missing, add it there and not in your resource, so that its errors and its description are the same everywhere.
+`Field` has `text`, `text_or_empty`, `long_text`, `secret`, `email_or_empty`, `boolean`, `choice`, `date`, `number_or_null`, `id`, `ids`, `texts`, `time`, `object`, `objects`, `json`, `file` and `any`. `or_null` accepts `null` as a value of its own. If a type is missing, add it there and not in your resource, so that its errors and its description are the same everywhere.
+
+A filter with a fixed list of words is `Filters::choices`. One word can stand for several values.
 
 A field that only one version has is an `Option` with `skip_serializing_if`. Compare with `call.request.version`.
 
@@ -134,7 +137,25 @@ Endpoint::new("statistics/", Permission::Always(Right::ViewGlobalStatistics)).ge
 
 `ui_settings` is the example for data that belongs to the acting user. Its functions in `crates/core/src/preferences.rs` take the user from the actor and never an ID, so nobody can ask for the data of another user.
 
-A handler gets a `Call` with the actor. For `POST`, `PUT` and `PATCH` it also gets a `Body`, which is not read yet: check the rights for the object first, and then read it. The handler returns `Json`, `Created`, `Deleted`, or `Other` for a file. The types of the content and of the answer are the description in the schema.
+A handler gets a `Call` with the actor. For `POST`, `PUT` and `PATCH` it also gets a `Body`, which is not read yet: check the rights for the object first, and then read it. The handler returns `Json`, `Created`, `Deleted`, or `Other` for a file. `Body::read_with_file` writes the file of a form to the disk while it arrives, so a large upload needs no memory. `upload.rs` shows it. The types of the content and of the answer are the description in the schema.
+
+## A client that leaves
+
+A client can close its connection at any moment. `crates/http/src/requests.rs` gives each request its own task, and decides what happens then:
+
+- **A request that has changed nothing** ends. It can be a read, or a change that still waits, for example for the check of a password, a lock or a place for an upload. Nobody needs its result.
+- **A request that has begun to change something** comes to its end. So a handler needs no protection between two steps.
+
+`Connection::execute` and `Connection::insert` mark the beginning of a change (`depaper_database::Changes`). Four rules follow:
+
+- Use `execute` and `insert` for every statement that changes something, and the other functions only for reading.
+- Before a change of something else than the database, call `Changes::begin()`. An upload does not need it, because its file disappears with the request.
+- Before the first change, a request can end at each `await`. What it has noted in memory needs a guard that takes it back. The count of attempts to sign in has one (`Attempt` in `crates/http/src/limit.rs`).
+- Do not put a time limit or a `tokio::select!` around a statement of the database, and do not abort a task that uses the database. All of them drop the statement in the middle. A transaction is undone then, but nobody knows the end of a commit. The pool finds out which MariaDB connections it cannot use anymore, and opens new ones.
+
+A slow list goes through `Archive::read`, and its statement in the database runs on until its limit of time.
+
+When 100 changes go on without a client, a new change waits. Reads, the health check and the sign-in never wait for that.
 
 ## The address of the server
 

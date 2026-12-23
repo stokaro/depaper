@@ -41,7 +41,7 @@
     - GET /api/tasks/
     - GET /api/tasks/?status=success
     - GET /api/tasks/?status=failure
-    - GET /api/tasks/?status=SUCCESS
+    - GET /api/tasks/?status=SUCCESS&task_id={task.contract}
     - GET /api/tasks/?acknowledged=false
     - GET /api/tasks/?acknowledged=true
     - GET /api/tasks/?task_name=consume_file

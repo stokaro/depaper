@@ -10,10 +10,9 @@
       name: {document.upload: "results[0].related_document_ids[0]"}
     - {request: "GET /api/documents/{document.upload}/", only: [title, content, tags, owner, correspondent, original_file_name, archived_file_name, mime_type, page_count]}
     - DELETE /api/documents/{document.upload}/
-    - {request: POST /api/trash/, json: {documents: ["{document.upload}"], action: empty}}
+    - {request: POST /api/trash/, json: {documents: ["{document.upload}"], action: empty}, clean_up: true}
 - case: with metadata
   version: 10
-  as: editor
   steps:
     - request: POST /api/documents/post_document/
       multipart:
@@ -33,7 +32,7 @@
       name: {document.upload: "results[0].related_document_ids[0]"}
     - GET /api/documents/{document.upload}/
     - DELETE /api/documents/{document.upload}/
-    - {request: POST /api/trash/, json: {documents: ["{document.upload}"], action: empty}}
+    - {request: POST /api/trash/, json: {documents: ["{document.upload}"], action: empty}, clean_up: true}
 - case: same file twice
   version: 10
   steps:
@@ -43,7 +42,56 @@
       name: {document.upload: "results[0].related_document_ids[0]"}
     - {request: "GET /api/documents/{document.upload}/", only: [duplicate_documents]}
     - DELETE /api/documents/{document.upload}/
-    - {request: POST /api/trash/, json: {documents: ["{document.upload}"], action: empty}}
+    - {request: POST /api/trash/, json: {documents: ["{document.upload}"], action: empty}, clean_up: true}
+- case: one of two copies in the trash
+  version: 10
+  steps:
+    - request: POST /api/documents/post_document/
+      multipart: {document: {file: twice.txt, pages: ["A file that comes twice"]}}
+      name: {task.first: $}
+    - request: GET /api/tasks/?task_id={task.first}
+      until: {"results[0].status": [success, failure]}
+      name: {document.first: "results[0].related_document_ids[0]"}
+    - request: POST /api/documents/post_document/
+      multipart: {document: {file: again.txt, pages: ["A file that comes twice"]}}
+      name: {task.second: $}
+    - request: GET /api/tasks/?task_id={task.second}
+      until: {"results[0].status": [success, failure]}
+      name: {document.second: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.first}/", only: [duplicate_documents]}
+    - {request: "GET /api/tasks/?task_id={task.second}", headers: {Accept: "application/json; version=9"}}
+    - DELETE /api/documents/{document.second}/
+    - {request: "GET /api/documents/{document.first}/", only: [duplicate_documents]}
+    - DELETE /api/documents/{document.first}/
+    - {request: POST /api/trash/, json: {documents: ["{document.first}", "{document.second}"], action: empty}, clean_up: true}
+# The text and the archive file depend on the program for text recognition.
+- case: scan
+  version: 10
+  steps:
+    - request: POST /api/documents/post_document/
+      multipart: {document: {file: scan.pdf, from: scan-gray.pdf}, created: "2025-03-14"}
+      name: {task.scan: $}
+    - request: GET /api/tasks/?task_id={task.scan}
+      until: {"results[0].status": [success, failure]}
+      name: {document.scan: "results[0].related_document_ids[0]"}
+    - request: GET /api/documents/{document.scan}/
+      only: [title, mime_type, original_file_name, archived_file_name, page_count, tags]
+    - GET /api/documents/{document.scan}/thumb/
+    - DELETE /api/documents/{document.scan}/
+    - {request: POST /api/trash/, json: {documents: ["{document.scan}"], action: empty}, clean_up: true}
+- case: picture
+  version: 10
+  steps:
+    - request: POST /api/documents/post_document/
+      multipart: {document: {file: photo.jpeg, from: photo-turned.jpg}, created: "2025-03-14"}
+      name: {task.picture: $}
+    - request: GET /api/tasks/?task_id={task.picture}
+      until: {"results[0].status": [success, failure]}
+      name: {document.picture: "results[0].related_document_ids[0]"}
+    - request: GET /api/documents/{document.picture}/
+      only: [title, mime_type, original_file_name, archived_file_name, page_count, tags]
+    - DELETE /api/documents/{document.picture}/
+    - {request: POST /api/trash/, json: {documents: ["{document.picture}"], action: empty}, clean_up: true}
 - case: values that are refused
   version: 10
   each:
@@ -82,4 +130,4 @@
     - DELETE /api/documents/{document.upload}/versions/{document.upload}/
     - DELETE /api/documents/{document.upload}/versions/{document.version}/
     - DELETE /api/documents/{document.upload}/
-    - {request: POST /api/trash/, json: {documents: ["{document.upload}"], action: empty}}
+    - {request: POST /api/trash/, json: {documents: ["{document.upload}"], action: empty}, clean_up: true}

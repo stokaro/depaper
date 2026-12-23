@@ -45,8 +45,9 @@ pub struct Settings {
     /// Whether the archive keeps the history of documents.
     pub audit_log: bool,
     pub ocr: Ocr,
+    pub import: Import,
     /// The font of the thumbnail of a text file.
-    pub thumbnail_font: PathBuf,
+    pub thumbnail_font: Option<PathBuf>,
     /// The most pixels of a picture that the server opens. 0 is no limit.
     pub max_image_pixels: Option<i64>,
     /// How many pages of one document are read at the same time. Without it,
@@ -120,6 +121,18 @@ pub struct Administrator {
     pub password_for_command: Option<Password>,
 }
 
+/// How new documents get into the archive.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Import {
+    /// Whether a file that the archive has already is refused.
+    pub deletes_duplicates: bool,
+    /// How long the import of one document may take. Without it, there is no
+    /// limit.
+    pub time: Option<Duration>,
+    /// The most bytes of one upload.
+    pub largest_upload: Option<u64>,
+}
+
 /// How the text of a document is read and how archive files are made.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ocr {
@@ -170,11 +183,8 @@ impl Settings {
                 .map_or(30, |days: i64| days.max(1)),
             audit_log: values.get("PAPERLESS_AUDIT_LOG_ENABLED").unwrap_or(true),
             ocr: Ocr::read(values),
-            thumbnail_font: values
-                .get_filled("PAPERLESS_THUMBNAIL_FONT_NAME")
-                .unwrap_or_else(|| {
-                    "/usr/share/fonts/liberation/LiberationSerif-Regular.ttf".into()
-                }),
+            import: Import::read(values),
+            thumbnail_font: values.get_filled("PAPERLESS_THUMBNAIL_FONT_NAME"),
             max_image_pixels: values.get("PAPERLESS_MAX_IMAGE_PIXELS"),
             threads_per_worker: values.get("PAPERLESS_THREADS_PER_WORKER"),
             email_certificates: values
@@ -302,6 +312,26 @@ impl Administrator {
             mail_address: values
                 .get_filled("PAPERLESS_ADMIN_MAIL")
                 .unwrap_or_else(|| "root@localhost".into()),
+        }
+    }
+}
+
+impl Import {
+    fn read(values: &mut Values) -> Self {
+        const MEBIBYTE: u64 = 1024 * 1024;
+        let time = values.get("PAPERLESS_WORKER_TIMEOUT").unwrap_or(1800i64);
+        let largest = values.get_filled::<u32>("DEPAPER_MAX_UPLOAD_SIZE");
+        Self {
+            deletes_duplicates: values
+                .get("PAPERLESS_CONSUMER_DELETE_DUPLICATES")
+                .unwrap_or(false),
+            time: u64::try_from(time)
+                .ok()
+                .filter(|seconds| *seconds > 0)
+                .map(Duration::from_secs),
+            largest_upload: largest
+                .filter(|size| *size > 0)
+                .map(|size| u64::from(size) * MEBIBYTE),
         }
     }
 }

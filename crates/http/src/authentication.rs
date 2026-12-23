@@ -81,8 +81,10 @@ pub(crate) async fn check_password(
 ) -> Result<PasswordCheck, Failure> {
     let name = name.trim();
     let client_network = client.to_count.map(limit::network);
-    let check = state.archive.check_password(name, password, client_network);
-    let result = check.await?;
+    let archive = &state.archive;
+    let result = archive
+        .check_password(name, password, client_network)
+        .await?;
     if let PasswordCheck::Wrong | PasswordCheck::Inactive = result {
         log_failure(name, client);
     }

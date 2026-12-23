@@ -37,6 +37,7 @@ mod qpdf;
 mod scan;
 mod source;
 mod tesseract;
+mod text_picture;
 mod viewer;
 
 use std::fs::File;
@@ -51,6 +52,7 @@ use serde::{Deserialize, Serialize};
 use self::context::{Context, Wishes};
 pub use self::convert::Converted;
 pub use self::named_fonts::UNKNOWN;
+pub use self::text_picture::read_font;
 use self::viewer::Viewer;
 use crate::child::Bounds;
 use crate::error::{Error, FileError, InstallationError, Result};
@@ -96,6 +98,8 @@ pub enum Task {
         /// The largest size in pixels.
         size: (u32, u32),
         pixels: Option<u64>,
+        /// For a text.
+        font: Option<PathBuf>,
     },
 }
 
@@ -269,11 +273,12 @@ fn work() -> Result<Answer> {
             page,
             size,
             pixels,
+            font,
         } => {
             let picture = match source {
                 Source::Pdf => convert::page_picture(&viewer()?, &context, input, page, size)?,
                 Source::Picture => picture_file::preview(input, page, size, pixels)?,
-                Source::Text => return Err(unsupported("text/plain")),
+                Source::Text => text_picture::draw(input, font.as_deref())?,
             };
             let (width, height) = (picture.width(), picture.height());
             let file = std::io::BufWriter::new(File::create(PICTURE)?);

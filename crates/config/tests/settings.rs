@@ -367,6 +367,27 @@ fn a_value_that_cannot_be_used_is_only_a_warning_if_the_reference_starts_with_it
 }
 
 #[test]
+fn the_limits_of_an_import_can_be_turned_off() {
+    let import = settings(&[]).import;
+    assert_eq!(import.time, Some(Duration::from_secs(1800)));
+    assert_eq!(import.largest_upload, None);
+
+    let limit = |value| {
+        let variables = [
+            ("PAPERLESS_WORKER_TIMEOUT", value),
+            ("DEPAPER_MAX_UPLOAD_SIZE", value),
+        ];
+        let import = settings(&variables).import;
+        (import.time, import.largest_upload)
+    };
+    assert_eq!(limit("0"), (None, None));
+    assert_eq!(
+        limit("60"),
+        (Some(Duration::from_secs(60)), Some(60 * 1024 * 1024))
+    );
+}
+
+#[test]
 fn a_number_can_have_underscores_between_its_digits() {
     let settings = settings(&[
         ("PAPERLESS_OCR_IMAGE_DPI", "1_50"),

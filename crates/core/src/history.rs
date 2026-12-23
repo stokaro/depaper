@@ -17,11 +17,15 @@ const COLUMNS: [&str; 8] = [
     "changes",
 ];
 
+pub(crate) const CREATE: &str = "create";
+pub(crate) const UPDATE: &str = "update";
+
 /// Records a change of a file of a document. The first file has the ID of the
 /// document, and stands for the document itself. `changes` has the form of the
 /// API.
 pub(crate) async fn record(
     change: &mut Change<'_>,
+    action: &'static str,
     document: i64,
     file: i64,
     changes: &Value,
@@ -30,7 +34,7 @@ pub(crate) async fn record(
         return Ok(());
     }
     let mut values = vec!["document".into(), document.into(), file.into()];
-    values.extend(circumstances(change, changes));
+    values.extend(circumstances(change, action, changes));
     let insert = Query::insert()
         .into_table(Alias::new("depaper_history_entries"))
         .columns(COLUMNS.map(Alias::new))
@@ -55,7 +59,7 @@ pub(crate) async fn record_for_all(
     let entries = Query::select()
         .expr(Expr::val("document"))
         .exprs([id(), id()])
-        .exprs(circumstances(change, changes))
+        .exprs(circumstances(change, UPDATE, changes))
         .from_subquery(documents, named)
         .take();
     let insert = Query::insert()
@@ -68,10 +72,10 @@ pub(crate) async fn record_for_all(
     Ok(())
 }
 
-fn circumstances(change: &Change<'_>, changes: &Value) -> [Expr; 5] {
+fn circumstances(change: &Change<'_>, action: &'static str, changes: &Value) -> [Expr; 5] {
     let address = change.actor.address().map(|address| address.to_string());
     [
-        "update".into(),
+        action.into(),
         now().into(),
         change.actor.user_id().into(),
         address.into(),

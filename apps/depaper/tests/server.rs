@@ -100,6 +100,18 @@ on_every_system! {
 }
 
 #[tokio::test]
+async fn the_reason_names_a_folder_for_imports_that_does_not_work() {
+    let test = TestDatabase::create(System::Sqlite).await;
+    let folder = test.directory.path().join("depaper-imports");
+    fs::write(&folder, "a file in place of the folder").unwrap();
+    let log = failure(&mut program("serve", &test.settings));
+    let line = log.lines().last().unwrap();
+    assert!(line.contains(folder.to_str().unwrap()), "{line}");
+    assert!(line.contains("PAPERLESS_DATA_DIR"), "{line}");
+    assert_eq!(line.matches("os error").count(), 1, "{line}");
+}
+
+#[tokio::test]
 async fn a_missing_media_folder_stops_the_server() {
     let test = TestDatabase::create(System::Sqlite).await;
     let media = test.directory.path().join("not-mounted");

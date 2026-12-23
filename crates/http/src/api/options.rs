@@ -76,6 +76,7 @@ fn kind(kind: &Kind) -> Value {
         Kind::Time => json!({ "type": "datetime" }),
         Kind::Date => json!({ "type": "date" }),
         Kind::Any => json!({ "type": "field" }),
+        Kind::File => json!({ "type": "file upload" }),
         Kind::Choice(choices) => {
             let choices = choices.iter();
             let choices =

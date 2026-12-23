@@ -1,0 +1,525 @@
+use std::collections::{HashMap, HashSet};
+use std::pin::pin;
+use std::sync::Arc;
+use std::time::Duration;
+
+use depaper_database::sea_query::Alias;
+use depaper_database::{Connection, Database, Presence, escaped};
+use tokio::sync::{Notify, watch};
+use tokio::task::{JoinError, JoinSet};
+use tokio::time::{Instant, sleep, sleep_until};
+use uuid::Uuid;
+
+use crate::claim::{self, Started};
+use crate::error::chain;
+use crate::keeper::{Held, Keeper};
+use crate::{Cause, Error, Failure, Kind, Outcome, Status, Task};
+
+/// How often a process looks for tasks that another one has added.
+const LOOK: Duration = Duration::from_secs(2);
+
+/// How often a process looks for tasks of processes that are gone.
+const CARE: Duration = Duration::from_secs(5);
+
+/// How long the queue waits after a failure of the database.
+const PAUSE: Duration = Duration::from_secs(2);
+
+/// Does the work of the tasks.
+pub trait Work: Send + Sync + 'static {
+    /// The kinds of tasks that this work can do. Others stay in the queue.
+    fn kinds(&self) -> &[Kind];
+
+    /// Does the work of one task. It ends early when [`Running::stopped`] is
+    /// ready. Its files and child processes are its own business, also then.
+    fn run(&self, task: Running) -> impl Future<Output = Result<Outcome, Failure>> + Send;
+
+    /// The words for the record when the queue ends a task.
+    fn explain(&self, task: &Task, cause: Cause) -> Failure {
+        Failure::new(cause.error_type(), cause.message(task))
+    }
+
+    /// Starts to remove what ended tasks left behind, and does not wait for it.
+    /// The queue calls it when it starts, and after each end that it wrote.
+    fn clean_up(&self) {}
+}
+
+/// Tells the queue of this process about a new task.
+#[derive(Clone, Debug, Default)]
+pub struct Bell(Arc<Notify>);
+
+impl Bell {
+    /// Call it after the commit. Nothing is lost without it, the task only
+    /// waits a little longer.
+    pub fn ring(&self) {
+        self.0.notify_one();
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+    /// How many tasks this process runs at the same time.
+    pub at_once: usize,
+    /// How long one task may run.
+    pub time: Duration,
+    pub patience: Patience,
+}
+
+/// How long the queue waits for others.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Patience {
+    /// A process that does not know for this time whether its lock is there
+    /// stops its work.
+    pub own_lock: Duration,
+    /// When a lock is gone for this time, the work of its process starts
+    /// again. It is longer than `own_lock`, so that the process has stopped
+    /// before. The difference is the time for the end of its programs.
+    ///
+    /// This is only for database servers, where a restart takes all locks. With
+    /// SQLite the lock is gone when the process is.
+    pub other_lock: Duration,
+    /// How long the running tasks may go on when the server stops.
+    pub stop: Duration,
+}
+
+impl Default for Patience {
+    fn default() -> Self {
+        Self {
+            own_lock: Duration::from_secs(20),
+            other_lock: Duration::from_secs(30),
+            stop: Duration::from_secs(4),
+        }
+    }
+}
+
+/// A task in the hands of this process.
+#[derive(Clone, Debug)]
+pub struct Running {
+    task: Task,
+    process: Uuid,
+    stop: watch::Receiver<bool>,
+}
+
+impl std::ops::Deref for Running {
+    type Target = Task;
+
+    fn deref(&self) -> &Task {
+        &self.task
+    }
+}
+
+impl Running {
+    /// Is ready when the work must end: its time is over, the server stops, or
+    /// another server could take the work.
+    pub async fn stopped(&self) {
+        let mut stop = self.stop.clone();
+        // The queue keeps the sender until the work has ended.
+        if stop.wait_for(|stop| *stop).await.is_err() {
+            std::future::pending().await
+        }
+    }
+
+    /// Writes the success in the transaction with the result of the work. When
+    /// it fails with [`Error::Lost`], the caller must not commit: the work
+    /// belongs to somebody else, or its time is over.
+    pub async fn succeed(
+        &self,
+        connection: &mut Connection,
+        outcome: &Outcome,
+    ) -> Result<(), Error> {
+        let is_written = self.end(connection, Status::Success, outcome).await?;
+        if is_written { Ok(()) } else { Err(Error::Lost) }
+    }
+
+    /// Writes the failure in the transaction with what follows from it. It
+    /// fails with [`Error::Lost`] like [`Running::succeed`]. A failure without
+    /// consequences needs no call, because the queue writes the one that
+    /// [`Work::run`] returns.
+    pub async fn fail(&self, connection: &mut Connection, failure: &Failure) -> Result<(), Error> {
+        let is_written = self.end(connection, Status::Failure, &failure.0).await?;
+        if is_written { Ok(()) } else { Err(Error::Lost) }
+    }
+
+    /// Whether the record has the success. The answer to a commit can be lost
+    /// with the connection, and then nobody knows whether it happened.
+    pub async fn has_succeeded(
+        &self,
+        connection: &mut Connection,
+    ) -> Result<bool, depaper_database::Error> {
+        claim::has_status(connection, self.task.id, Status::Success).await
+    }
+
+    async fn end(
+        &self,
+        connection: &mut Connection,
+        status: Status,
+        outcome: &Outcome,
+    ) -> Result<bool, depaper_database::Error> {
+        let process = self.process.to_string();
+        // Only a task that starts again, or that the server interrupted too
+        // often, still needs its private input.
+        let end = claim::end(&self.task, Some(&process), status, outcome)
+            .value(Alias::new("private_input"), None::<String>)
+            .take();
+        Ok(connection.execute(&end).await? > 0)
+    }
+}
+
+/// Runs tasks, and looks after the tasks of processes that are gone.
+pub struct Queue<W> {
+    database: Database,
+    keeper: Keeper,
+    work: Arc<W>,
+    limits: Limits,
+    bell: Bell,
+    running: JoinSet<Ended>,
+    /// The numbers of the tasks in `running`.
+    ids: HashSet<i64>,
+    /// Tasks that this process stopped, and whose record is still open.
+    interrupted: HashMap<i64, Cause>,
+    /// Processes without a lock, and since when.
+    gone: HashMap<Uuid, Instant>,
+    next_care: Instant,
+    end: watch::Sender<bool>,
+}
+
+/// What is left when a task of this process has ended.
+struct Ended {
+    id: i64,
+    /// Nothing when the record has its end.
+    interrupted: Option<Cause>,
+}
+
+impl<W: Work> Queue<W> {
+    /// Closes the records of processes that are gone. No task starts yet.
+    pub async fn open(
+        database: Database,
+        work: W,
+        limits: Limits,
+        bell: Bell,
+    ) -> Result<Self, depaper_database::Error> {
+        let mut queue = Self {
+            keeper: Keeper::start(&database).await?,
+            database,
+            work: Arc::new(work),
+            limits,
+            bell,
+            running: JoinSet::new(),
+            ids: HashSet::new(),
+            interrupted: HashMap::new(),
+            gone: HashMap::new(),
+            next_care: Instant::now(),
+            end: watch::channel(false).0,
+        };
+        queue.care().await?;
+        queue.work.clean_up();
+        Ok(queue)
+    }
+
+    /// Runs tasks until `stop` is ready. Then the running ones have a short
+    /// time to end, and the others are closed as interrupted. The caller limits
+    /// the time of the whole, because the database can be slow. The next start
+    /// closes what is left.
+    pub async fn run(mut self, stop: impl Future<Output = ()>) {
+        let mut stop = pin!(stop);
+        let mut is_failing = false;
+        loop {
+            let pause = match self.start_tasks().await {
+                Ok(()) => {
+                    if std::mem::take(&mut is_failing) {
+                        tracing::info!("the queue works again");
+                    }
+                    LOOK
+                }
+                Err(error) => {
+                    // The other processes could not take their locks either.
+                    self.gone.clear();
+                    if !std::mem::replace(&mut is_failing, true) {
+                        let reason = chain(&error);
+                        tracing::error!("the queue does not work, no task starts: {reason}");
+                    }
+                    PAUSE
+                }
+            };
+            tokio::select! {
+                () = &mut stop => break,
+                () = self.bell.0.notified(), if !is_failing => {}
+                Some(ended) = self.running.join_next() => self.forget(ended),
+                () = sleep(pause) => {}
+            }
+        }
+        self.wind_up().await;
+    }
+
+    async fn wind_up(mut self) {
+        let end = sleep(self.limits.patience.stop);
+        let mut end = pin!(end);
+        while !self.running.is_empty() {
+            tokio::select! {
+                Some(ended) = self.running.join_next() => self.forget(ended),
+                () = &mut end => break,
+            }
+        }
+        self.end.send_replace(true);
+        while let Some(ended) = self.running.join_next().await {
+            self.forget(ended);
+        }
+        if let Err(error) = self.care().await {
+            tracing::warn!("cannot close the interrupted tasks: {}", chain(&error));
+        }
+    }
+
+    /// `supervise` catches everything, so there is always a number.
+    fn forget(&mut self, ended: Result<Ended, JoinError>) {
+        match ended {
+            Ok(Ended { id, interrupted }) => {
+                self.ids.remove(&id);
+                self.interrupted
+                    .extend(interrupted.map(|cause| (id, cause)));
+            }
+            Err(error) => tracing::error!("a task ended without a word: {error}"),
+        }
+    }
+
+    async fn start_tasks(&mut self) -> Result<(), depaper_database::Error> {
+        if self.next_care <= Instant::now() || !self.interrupted.is_empty() {
+            self.care().await?;
+            self.next_care = Instant::now() + CARE;
+        }
+        while self.running.len() < self.limits.at_once && !self.is_lock_lost() {
+            let kinds = self.work.kinds();
+            let next = claim::next(&self.database, self.keeper.process, kinds).await?;
+            let Some(task) = next else { break };
+            self.start(task);
+        }
+        Ok(())
+    }
+
+    /// Another process could close a new task at once.
+    fn is_lock_lost(&self) -> bool {
+        self.keeper.watch().is_lost(self.limits.patience.own_lock)
+    }
+
+    /// Looks at all running tasks. No record stays in the status `started` when
+    /// nobody works on it.
+    async fn care(&mut self) -> Result<(), depaper_database::Error> {
+        let started = claim::started(&self.database).await?;
+        let own = self.keeper.process;
+        let mut living = HashSet::from([own]);
+        for process in started.iter().filter_map(Started::process) {
+            if !living.contains(&process) && !self.is_gone(process).await? {
+                living.insert(process);
+            }
+        }
+        for started in &started {
+            if started.process() == Some(own) {
+                self.care_for_own(started).await?;
+            } else if started
+                .process()
+                .is_none_or(|process| !living.contains(&process))
+            {
+                self.close(started, Cause::ServerEnded).await?;
+            }
+        }
+        self.interrupted.clear();
+        Ok(())
+    }
+
+    async fn is_gone(&mut self, process: Uuid) -> Result<bool, depaper_database::Error> {
+        if !Presence::is_gone(&self.database, process).await? {
+            self.gone.remove(&process);
+            return Ok(false);
+        }
+        if !Presence::can_break(&self.database) {
+            return Ok(true);
+        }
+        let since = *self.gone.entry(process).or_insert_with(Instant::now);
+        Ok(since.elapsed() >= self.limits.patience.other_lock)
+    }
+
+    async fn care_for_own(&mut self, started: &Started) -> Result<(), depaper_database::Error> {
+        if self.ids.contains(&started.id) {
+            return Ok(());
+        }
+        if let Some(cause) = self.interrupted.get(&started.id) {
+            return self.close(started, *cause).await;
+        }
+        // The answer to the claim of a task can be lost with the connection.
+        // Then the record says that this process works on it, and nobody does.
+        let mut connection = self.database.connection().await?;
+        let process = started.claimed_by.as_deref();
+        if let Some(task) = claim::read(&mut connection, started.id, process).await? {
+            drop(connection);
+            self.start(task);
+        }
+        Ok(())
+    }
+
+    async fn close(&self, started: &Started, cause: Cause) -> Result<(), depaper_database::Error> {
+        let closed = claim::close(&self.database, started, cause, &*self.work).await?;
+        if let Some((task, starts_again)) = closed {
+            self.work.clean_up();
+            tracing::warn!(
+                task = task.task_id,
+                kind = task.kind.name(),
+                attempt = task.attempt,
+                starts_again,
+                "a task was interrupted: {}",
+                escaped(cause.message(&task))
+            );
+        }
+        Ok(())
+    }
+
+    fn start(&mut self, task: Task) {
+        self.ids.insert(task.id);
+        let (stop, stopped) = watch::channel(false);
+        let running = Running {
+            task,
+            process: self.keeper.process,
+            stop: stopped,
+        };
+        let supervisor = Supervisor {
+            database: self.database.clone(),
+            work: self.work.clone(),
+            running,
+            stop,
+            limits: self.limits,
+            held: self.keeper.watch(),
+            end: self.end.subscribe(),
+        };
+        self.running.spawn(supervisor.run());
+    }
+}
+
+/// Runs one task, and writes its end into the record.
+struct Supervisor<W> {
+    database: Database,
+    work: Arc<W>,
+    running: Running,
+    stop: watch::Sender<bool>,
+    limits: Limits,
+    held: Held,
+    /// Whether the server ends.
+    end: watch::Receiver<bool>,
+}
+
+impl<W: Work> Supervisor<W> {
+    async fn run(self) -> Ended {
+        let start = Instant::now();
+        let mut server_end = self.end.clone();
+        let task = &self.running;
+        let id = task.id;
+        tracing::info!(
+            task = task.task_id,
+            kind = task.kind.name(),
+            attempt = task.attempt,
+            "a task starts"
+        );
+        // A panic ends only this inner task.
+        let mut run = tokio::spawn({
+            let (work, running) = (self.work.clone(), self.running.clone());
+            async move { work.run(running).await }
+        });
+        let time_limit = Cause::TimeLimit(self.limits.time);
+        let cause = tokio::select! {
+            end = &mut run => Err(end),
+            () = sleep_until(start + self.limits.time) => Ok(time_limit),
+            () = self.held.clone().lost(self.limits.patience.own_lock) => Ok(Cause::DatabaseLost),
+            () = async { _ = server_end.wait_for(|end| *end).await } => Ok(Cause::ServerEnded),
+        };
+        let end = match cause {
+            Err(end) => end,
+            Ok(cause) => {
+                self.stop.send_replace(true);
+                if cause == time_limit {
+                    // The record comes first, so that the work cannot succeed
+                    // anymore.
+                    let end = Err(self.work.explain(&self.running, cause));
+                    let _ = tokio::join!(self.write(&end), run);
+                    self.work.clean_up();
+                    log_end(&self.running, start, &end);
+                    return Ended {
+                        id,
+                        interrupted: None,
+                    };
+                }
+                // The place of the task is free when the work has really ended.
+                let end = run.await;
+                if !matches!(end, Ok(Ok(_))) {
+                    return Ended {
+                        id,
+                        interrupted: Some(cause),
+                    };
+                }
+                end
+            }
+        };
+        self.finish(start, end).await;
+        Ended {
+            id,
+            interrupted: None,
+        }
+    }
+
+    async fn finish(&self, start: Instant, end: Result<Result<Outcome, Failure>, JoinError>) {
+        let (end, has_defect) = match end {
+            Ok(end) => (end, false),
+            Err(error) => {
+                tracing::error!(
+                    task = self.running.task_id,
+                    "a task ended with a defect: {}",
+                    escaped(error)
+                );
+                (Err(self.work.explain(&self.running, Cause::Defect)), true)
+            }
+        };
+        self.write(&end).await;
+        if has_defect {
+            self.work.clean_up();
+        }
+        log_end(&self.running, start, &end);
+    }
+
+    /// Changes nothing when the record has its end already. Without a database
+    /// it waits, because a record must not stay in the status `started`.
+    async fn write(&self, end: &Result<Outcome, Failure>) {
+        let (status, outcome) = match end {
+            Ok(outcome) => (Status::Success, outcome),
+            Err(Failure(outcome)) => (Status::Failure, outcome),
+        };
+        let mut is_failing = false;
+        loop {
+            let written = async {
+                let mut transaction = self.database.begin().await?;
+                let end = self.running.end(&mut transaction, status, outcome);
+                end.await?;
+                transaction.commit().await
+            };
+            let Err(error) = written.await else { return };
+            if !std::mem::replace(&mut is_failing, true) {
+                tracing::error!(
+                    task = self.running.task_id,
+                    "cannot write the end of a task, the next attempt follows: {}",
+                    chain(&error)
+                );
+            }
+            sleep(PAUSE).await;
+        }
+    }
+}
+
+fn log_end(task: &Task, start: Instant, end: &Result<Outcome, Failure>) {
+    let seconds = start.elapsed().as_secs_f32();
+    match end {
+        Ok(_) => tracing::info!(task = task.task_id, seconds, "a task succeeded"),
+        Err(failure) => {
+            let reason = failure.message();
+            tracing::warn!(
+                task = task.task_id,
+                seconds,
+                "a task failed: {}",
+                escaped(reason)
+            );
+        }
+    }
+}

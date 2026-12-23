@@ -1,0 +1,325 @@
+use std::collections::BTreeSet;
+
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query, SelectStatement};
+use depaper_database::{Connection, folded, sort_key};
+use serde_json::{Map, Value, json};
+use time::OffsetDateTime;
+
+use super::change::{DocumentInput, change_document, problem_of_number, write_text};
+use super::custom_field::{CustomField, add_values, read_fields};
+use super::{CustomValue, Document};
+use crate::history::{CREATE, UPDATE};
+use crate::object::{Change, lock};
+use crate::{Actor, Date, Error, Kind, Problems, SharingInput, history, now, search};
+
+/// A document with its first file. The caller has stored the files already.
+#[derive(Clone, Debug)]
+pub(crate) struct NewDocument {
+    /// From `last_document_id`, and no document or version had it before.
+    pub id: i64,
+    pub title: String,
+    pub created: Date,
+    pub correspondent_id: Option<i64>,
+    pub document_type_id: Option<i64>,
+    pub storage_path_id: Option<i64>,
+    pub archive_serial_number: Option<i64>,
+    pub tags: Vec<i64>,
+    /// Values in the form of the API, by the ID of the field.
+    pub custom_fields: Vec<(i64, Value)>,
+    pub file: NewFile,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct NewFile {
+    pub mime_type: String,
+    pub checksum: String,
+    pub original_name: String,
+    pub page_count: Option<i32>,
+    pub archive: Option<ArchiveCopy>,
+    pub text: String,
+}
+
+/// The archive file, which has a name of its own in the database.
+#[derive(Clone, Debug)]
+pub(crate) struct ArchiveCopy {
+    pub path: String,
+    pub checksum: String,
+}
+
+/// Creates a document in the transaction of the caller, with all rules. An
+/// object that the values name can be gone since the check of the values. The
+/// document is more important than this value, so the value is left out, and
+/// the log has a warning.
+///
+/// The history gets several entries, as in an installation of the reference:
+/// one for the creation, and more for what the document got beyond its file.
+///
+/// # Errors
+///
+/// The archive serial number is taken. Only this check needs `reader`, who gets
+/// to know the reason.
+pub(crate) async fn create_document(
+    change: &mut Change<'_>,
+    new: &NewDocument,
+    owner: Option<i64>,
+    reader: &Actor,
+) -> Result<(), Error> {
+    if let Some(number) = new.archive_serial_number
+        && let Some(problem) = problem_of_number(change.connection, reader, number).await?
+    {
+        return Err(Problems::one("archive_serial_number", problem).into());
+    }
+    let mut references = [
+        ("correspondent", Kind::Correspondent, new.correspondent_id),
+        ("document_type", Kind::DocumentType, new.document_type_id),
+        ("storage_path", Kind::StoragePath, new.storage_path_id),
+    ];
+    for (_, kind, id) in &mut references {
+        let found = existing_of(change.connection, *kind, id.as_slice()).await?;
+        *id = found.first().copied();
+    }
+    let added_at = now();
+    insert_rows(
+        change.connection,
+        new,
+        owner,
+        &references.map(|(.., id)| id),
+        added_at,
+    )
+    .await?;
+
+    let file = &new.file;
+    let creation = [
+        ("id", new.id.to_string()),
+        ("title", new.title.clone()),
+        ("content", file.text.clone()),
+        ("created", new.created.to_string()),
+        ("added", time_in_words(added_at)),
+        ("checksum", file.checksum.clone()),
+        ("mime_type", file.mime_type.clone()),
+        ("original_filename", file.original_name.clone()),
+        ("page_count", in_words(file.page_count.map(Into::into))),
+    ];
+    history::record(change, CREATE, new.id, new.id, &from_nothing(creation)).await?;
+
+    add_tags(change, new.id, &new.tags).await?;
+    let fields = custom_fields(change.connection, new).await?;
+    add_values(change, new.id, &fields).await?;
+    let mut values = references.map(|(name, _, id)| (name, id)).to_vec();
+    values.push(("archive_serial_number", new.archive_serial_number));
+    values.push(("owner", owner));
+    let values = values.into_iter().filter(|(_, value)| value.is_some());
+    let values = from_nothing(values.map(|(name, value)| (name, in_words(value))));
+    if values.as_object().is_some_and(|values| !values.is_empty()) {
+        history::record(change, UPDATE, new.id, new.id, &values).await?;
+    }
+    let inbox = inbox_tags_for(change.connection, owner).await?;
+    add_tags(change, new.id, &inbox).await?;
+
+    let this = Query::select().expr(Expr::val(new.id)).take();
+    search::update_later(change.connection, this).await
+}
+
+async fn insert_rows(
+    connection: &mut Connection,
+    new: &NewDocument,
+    owner: Option<i64>,
+    [correspondent, document_type, storage_path]: &[Option<i64>; 3],
+    added_at: i64,
+) -> Result<(), Error> {
+    let file = &new.file;
+    let document: [(&str, Expr); 14] = [
+        ("id", new.id.into()),
+        ("title", new.title.as_str().into()),
+        ("title_fold", folded(&new.title).into()),
+        ("title_sort", sort_key(&new.title).into()),
+        ("created", new.created.into()),
+        ("added_at", added_at.into()),
+        ("modified_at", added_at.into()),
+        ("correspondent_id", (*correspondent).into()),
+        ("document_type_id", (*document_type).into()),
+        ("storage_path_id", (*storage_path).into()),
+        ("owner_id", owner.into()),
+        ("archive_serial_number", new.archive_serial_number.into()),
+        ("current_file_id", new.id.into()),
+        ("last_version_number", 0.into()),
+    ];
+    insert(connection, "depaper_documents", document).await?;
+    // Without a path, the original has the usual name for its number.
+    let archive = file.archive.as_ref();
+    let row: [(&str, Expr); 11] = [
+        ("id", new.id.into()),
+        ("document_id", new.id.into()),
+        ("version_number", 0.into()),
+        ("added_at", added_at.into()),
+        ("mime_type", file.mime_type.as_str().into()),
+        ("checksum", file.checksum.as_str().into()),
+        ("page_count", file.page_count.into()),
+        ("original_name", file.original_name.as_str().into()),
+        ("original_name_fold", folded(&file.original_name).into()),
+        (
+            "archive_path",
+            archive.map(|copy| copy.path.as_str()).into(),
+        ),
+        (
+            "archive_checksum",
+            archive.map(|copy| copy.checksum.as_str()).into(),
+        ),
+    ];
+    insert(connection, "depaper_document_files", row).await?;
+    write_text(connection, new.id, false, &file.text).await
+}
+
+async fn insert(
+    connection: &mut Connection,
+    table: &'static str,
+    values: impl IntoIterator<Item = (&'static str, Expr)>,
+) -> Result<(), Error> {
+    let (columns, values): (Vec<_>, Vec<_>) = values.into_iter().unzip();
+    let insert = Query::insert()
+        .into_table(Alias::new(table))
+        .columns(columns.into_iter().map(Alias::new))
+        .values_panic(values)
+        .take();
+    connection.execute(&insert).await?;
+    Ok(())
+}
+
+/// The values that a document has at once, as a change from no value.
+fn from_nothing<'a>(values: impl IntoIterator<Item = (&'a str, String)>) -> Value {
+    let values = values.into_iter();
+    let values = values.map(|(name, value)| (name.to_owned(), json!(["None", value])));
+    Value::Object(values.collect::<Map<_, _>>())
+}
+
+fn in_words(number: Option<i64>) -> String {
+    number.map_or_else(|| "None".into(), |number| number.to_string())
+}
+
+/// A time as the entries of an old installation have it.
+fn time_in_words(time: i64) -> String {
+    let nanoseconds = i128::from(time) * 1000;
+    let Ok(time) = OffsetDateTime::from_unix_timestamp_nanos(nanoseconds) else {
+        return "None".into();
+    };
+    let (hour, minute, second, micro) = time.time().as_hms_micro();
+    let date = time.date();
+    format!("{date} {hour:02}:{minute:02}:{second:02}.{micro:06}+00:00")
+}
+
+/// The objects of these that are still there, in the order of the list.
+async fn existing_of(
+    connection: &mut Connection,
+    kind: Kind,
+    ids: &[i64],
+) -> Result<Vec<i64>, Error> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let these = connection.system().id_in_set(kind.column("id"), ids);
+    let found = Actor::system()
+        .visible(kind)
+        .expr(kind.column("id"))
+        .and_where(these)
+        .take();
+    let found = id_set(connection, &found).await?;
+    for id in ids.iter().filter(|id| !found.contains(id)) {
+        let kind = kind.in_words();
+        tracing::warn!("the {kind} {id} is gone, so the new document does not get it");
+    }
+    let found = ids.iter().copied().filter(|id| found.contains(id));
+    Ok(found.collect())
+}
+
+async fn id_set(
+    connection: &mut Connection,
+    query: &SelectStatement,
+) -> Result<BTreeSet<i64>, Error> {
+    let ids: Vec<(i64,)> = connection.fetch_all(query).await?;
+    Ok(ids.into_iter().map(|(id,)| id).collect())
+}
+
+/// The inbox tags that the owner of the document can see. A document without an
+/// owner gets all of them.
+async fn inbox_tags_for(
+    connection: &mut Connection,
+    owner: Option<i64>,
+) -> Result<Vec<i64>, Error> {
+    let actor = match owner {
+        None => Actor::system(),
+        Some(owner) => match Actor::of_user(connection, owner).await? {
+            Some(actor) => actor,
+            // The account is turned off.
+            None => return Ok(Vec::new()),
+        },
+    };
+    let tags = actor
+        .visible(Kind::Tag)
+        .expr(Kind::Tag.column("id"))
+        .and_where(Kind::Tag.column("is_inbox_tag").eq(true))
+        .take();
+    Ok(id_set(connection, &tags).await?.into_iter().collect())
+}
+
+/// Adds tags with the ones above them, by the rules for a change.
+async fn add_tags(change: &mut Change<'_>, document: i64, wanted: &[i64]) -> Result<(), Error> {
+    let current = Query::select()
+        .column(Alias::new("tag_id"))
+        .from(Alias::new("depaper_document_tags"))
+        .and_where(Expr::col(Alias::new("document_id")).eq(document))
+        .take();
+    let current = id_set(change.connection, &current).await?;
+    loop {
+        let wanted = existing_of(change.connection, Kind::Tag, wanted).await?;
+        if wanted.iter().all(|tag| current.contains(tag)) {
+            return Ok(());
+        }
+        let input = DocumentInput {
+            tags: Some(current.iter().copied().chain(wanted).collect()),
+            ..Default::default()
+        };
+        match change_document(change, document, None, &input, &SharingInput::default()).await {
+            // A tag is gone since the last line. Nothing is written yet.
+            Err(Error::Invalid(_)) => {}
+            result => return result,
+        }
+    }
+}
+
+/// The fields of the new document. What is gone since the upload is left out.
+async fn custom_fields(
+    connection: &mut Connection,
+    new: &NewDocument,
+) -> Result<Vec<(CustomField, Option<CustomValue>)>, Error> {
+    let ids: Vec<_> = new.custom_fields.iter().map(|(id, _)| *id).collect();
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut known = read_fields(connection, &ids).await?;
+    let mut fields = Vec::new();
+    for (id, value) in &new.custom_fields {
+        let Some(field) = known.remove(id) else {
+            tracing::warn!("the custom field {id} is gone, so the new document does not get it");
+            continue;
+        };
+        let value = field.read(value).unwrap_or_else(|problem| {
+            tracing::warn!("a new document gets a custom field without its value: {problem}");
+            None
+        });
+        let value = match value {
+            Some(CustomValue::Documents(linked)) => {
+                // Two changes of a document wait for each other, in the order
+                // of the IDs.
+                let in_order: BTreeSet<_> = linked.iter().copied().collect();
+                for document in in_order {
+                    lock::<Document>(connection, document).await?;
+                }
+                let linked = existing_of(connection, Kind::Document, &linked).await?;
+                Some(CustomValue::Documents(linked))
+            }
+            value => value,
+        };
+        fields.push((field, value));
+    }
+    Ok(fields)
+}

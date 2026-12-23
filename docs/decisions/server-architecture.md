@@ -48,11 +48,11 @@ What exists now: the workspace, the start and the stop of the server, `GET /heal
 | `depaper` (in `apps/depaper`) | The program: commands, logging, signals, and the connection of the other crates | started |
 | `depaper-database` | Connections to the three systems, statements, transactions, schema and migrations | started |
 | `depaper-http` | Router, authentication of requests, API versions, translation between JSON and the rules | started, delivers the web interface |
-| `depaper-core` | Documents, tags, users and the other objects, with their rules and permissions. It has no HTTP and no JSON of the API. [api-resources.md](../api-resources.md) shows how to add a kind of objects | started, with users, groups and document types |
+| `depaper-core` | Documents, tags, users and the other objects, with their rules and permissions, and the [import](../imports.md) of new documents. It has no HTTP and no JSON of the API. [api-resources.md](../api-resources.md) shows how to add a kind of objects | started, with users, groups and document types |
 | `depaper-config` | All settings with their names, defaults and files | started, most settings have no effect yet |
-| `depaper-tasks` | Queue, claims, schedules and progress | with #40, #112 and #113 |
+| `depaper-tasks` | Queue, claims, schedules and progress | started, without schedules (#112) and progress (#113) |
 | `depaper-storage` | Files of documents: names, checksums, moves, trash | started, without filename formats and trash |
-| `depaper-processing` | Child processes with limits, OCR, conversion, previews | started, see [document-engines.md](document-engines.md) |
+| `depaper-processing` | Child processes with limits, OCR, conversion, thumbnails | started, see [document-engines.md](document-engines.md) |
 | `depaper-search` | Full-text index | with #47 |
 | `depaper-takeover` | Reads an existing database of the reference, see [takeover.md](takeover.md) | started, without MariaDB (#67) |
 | `depaper-archive` | Export, import, bulk download and share link bundles | with #95, #142, #144 and #188 |
@@ -86,7 +86,7 @@ The module is in `depaper-processing`. A program that is about to start cannot s
 
 **Archives.** Everything that writes or reads an archive uses the crate `arcforge-sdk`, by a decision of the owner. The places are export and import (#142, #144), bulk download (#95) and share link bundles (#188). ArcForge calls block and accept limits and cancellation, so they run as blocking work. A file is written to the temporary area and sent from there. The dependency is added with the first of these issues, as a Git dependency on a fixed revision. The library stores inputs under their own names, so the caller first builds a directory of links with the wanted names. This was read in its documentation, and not tried yet.
 
-**Interrupted work.** A record in the status `started` whose process is gone gets the status `failure`, with the reason that the server stopped. No record stays in `started`.
+**Interrupted work.** A record in the status `started` whose process is gone gets the status `failure`, with the reason that the server stopped. No record stays in `started`. A server shows with a lock in the database that it runs. When the lock is gone, another server waits 30 seconds before it takes the work over, because the first one may have lost only its connection. A server whose computer lost its power does not close its connections. So the database ends a transaction that is silent for one minute, and its locks with it. [imports.md](../imports.md#a-stop-at-any-moment) has the details.
 
 - If the work was an import, it starts again under a new record. This holds for uploads, mails and the consumption folder. Closing the old record and adding the new one is one transaction. The file stays in the storage area for imports until the new import has ended.
 - One import has at most three attempts. A file can end the whole server, for example when the container runs out of memory, and without a limit it would do so at every start. The record has the number of the attempt, and every end of the server during the import counts, also a normal stop. When the third attempt is interrupted, its record is closed as `failure` and no new one follows.
@@ -96,7 +96,7 @@ The module is in `depaper-processing`. A program that is about to start cannot s
 - Other kinds of work are not repeated by themselves. Scheduled work runs again at its next time, and a user starts a bulk change again.
 - Work in the status `pending` did not begin. It keeps its record and waits for a worker.
 
-**Stop.** After SIGTERM or SIGINT the server accepts no new connections. Running requests and the end of the database connections get eight seconds together, and then the program ends without waiting for them. Docker allows ten seconds. The exit code of `depaper serve` is 0. `depaper migrate` ends with an error when a signal comes before the database is ready. The end can cut off a function on another thread at any point, so no function may leave files or rows that the next start cannot handle. A signal during a migration is safe, see [database.md](database.md).
+**Stop.** After SIGTERM or SIGINT the server accepts no new connections. Running requests, background work and the end of the database connections get eight seconds together, and then the program ends without waiting for them. Background work gets four of them. An import that needs longer counts as interrupted. Docker allows ten seconds. The exit code of `depaper serve` is 0. `depaper migrate` ends with an error when a signal comes before the database is ready. The end can cut off a function on another thread at any point, so no function may leave files or rows that the next start cannot handle. A signal during a migration is safe, see [database.md](database.md).
 
 ## What this makes harder
 

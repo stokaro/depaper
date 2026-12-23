@@ -65,6 +65,7 @@ The last column has the main issues that build on the table.
 | `depaper_workflow_runs` | Runs of workflows, so that a schedule acts once | #206 |
 | **Server** | | |
 | `depaper_tasks` | Records of work in the background | #40, #110, #111 |
+| `depaper_unfinished_imports` | What is left to do with the files of an import, see [imports.md](imports.md#a-stop-at-any-moment) | #39 |
 | `depaper_configuration` | Settings that an administrator saved in the web interface | #80 |
 
 ## Main choices
@@ -115,7 +116,7 @@ The price is space: the column is as large as the text itself.
 - `name_copy` of a new saved view is 0. Other values exist only for old views with the same name and owner. After a rename, the server sets it to 0.
 - A session is stored under the SHA-256 hash of the value in the cookie, so a copy of the database does not sign anybody in. A new password and a deactivated account end all sessions of the user.
 - `result` of a task has a reason that a user can read, never a trace of the program. `input` and `result` go to clients.
-- `private_input`, `claimed_by` and `attempt` of a task are for the queue (#40) and never go to a client. `private_input` has what the work needs, for example the place of an uploaded file. `claimed_by` is a random number that a process chooses at its start, so that the next start finds work whose process is gone. `attempt` counts the attempts of one import, up to three.
+- `private_input`, `claimed_by` and `attempt` of a task are for the queue (#40) and never go to a client. `private_input` has what the work needs, for example the place of an uploaded file. After a failure, `result` names this place too, but only within the data folder. The full path is only in the log. `claimed_by` is a random number that a process chooses at its start, so that the next start finds work whose process is gone. `attempt` counts the attempts of one import, up to three.
 - The server does not delete a user who owns objects, also not with a document in the trash. It answers 400 with the number of objects of each kind. The administrator gives them to somebody else first, or sets the account inactive. paperless-ngx v3.6.3 deletes the user, and everybody can see the objects then (#78). What the server recorded for the user cannot be given away by hand: tasks go to the first active superuser, as in the takeover, and the record of a mail goes to the owner of its rule.
 
 ## Columns with secrets

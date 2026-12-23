@@ -6,7 +6,7 @@ Approval: the owner asked on 2026-12-22 to resolve the P0 backlog, and the recor
 
 The issue recommends option 4: Tesseract, qpdf and PDFium from the start, OCRmyPDF and Ghostscript as separate programs until Depaper's own PDF/A output passes an independent validator. This record leaves out the step with OCRmyPDF and Ghostscript, for two reasons. Both programs are copyleft, and shipping such programs needs a separate yes of the owner. The question is asked and not answered. And the own output passed the validator in the measurements below. If the yes comes, only the section [Other engines behind the same boundary](#other-engines-behind-the-same-boundary) changes.
 
-The decision came with a trial. The crate [`depaper-processing`](../../crates/processing) replaced it with #42 to #45, and this record has the numbers of the crate. No import calls it yet, that is #39. Thumbnails for all types are #46.
+The decision came with a trial. The crate [`depaper-processing`](../../crates/processing) replaced it with #42 to #45, and this record has the numbers of the crate. The [import](../imports.md) calls it. The thumbnails came with #46.
 
 ## Decision
 
@@ -196,7 +196,7 @@ Text recognition has the same step. Tesseract adds signs for the direction (U+20
 | HEIC pictures | pillow-heif with libheif | **replaced** by the crate `heif-oxide`, linked. It is written in Rust and contains no libheif. |
 | Barcodes in a zone | ZXing-C++ | **started**, as its program `ZXingReader`. Not tried here, it belongs to #193. |
 | File type | libmagic | **started**, as the program `file` |
-| Font for text thumbnails | Liberation fonts | **shipped** (#46), also for PDFs without their fonts |
+| Font for text thumbnails | Liberation fonts | **built in** (#46): the letters of Liberation Serif, drawn by the crate `ab_glyph`. The files of the font are also there for PDFs without their fonts. |
 | Office text and metadata | Apache Tika | own container of the administrator, called over HTTP, not shipped (#116) |
 | Office and mail to PDF | Gotenberg | own container of the administrator, called over HTTP, not shipped (#116) |
 
@@ -442,7 +442,8 @@ This is a technical summary and not legal advice.
 | `fax`, `tiff` | 0.3.0, 0.11.3 | MIT | linked |
 | `image`, `heif-oxide`, `read-fonts` | 0.25.10, 0.4.0, 0.47.0 | MIT or Apache-2.0 | linked |
 | Color profiles from [Compact-ICC-Profiles](https://github.com/saucecontrol/Compact-ICC-Profiles) | v2 micro | CC0-1.0 | built in |
-| Liberation fonts | 2.1.5 | OFL-1.1 | files from the Debian package `fonts-liberation`, 4 MB, for PDFs without their fonts and for thumbnails (#46) |
+| Liberation fonts | 2.1.5 | OFL-1.1 | files from the Debian package `fonts-liberation`, 4 MB, for PDFs without their fonts. Liberation Serif is also built into the program for the thumbnails of texts, with its license in `crates/processing/fonts`. |
+| `ab_glyph` | 0.2.33 | Apache-2.0 | linked, draws the thumbnails of texts |
 | Droid Sans Fallback | 8.1.0r7 | Apache-2.0 | file from the Debian package `fonts-droid-fallback`, 7 MB, for PDFs without their fonts |
 | `file` | 5.46 | BSD-2-Clause style | program from Debian |
 | ZXing-C++ | not chosen yet | Apache-2.0 | later, with #193 |

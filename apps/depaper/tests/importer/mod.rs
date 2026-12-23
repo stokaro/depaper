@@ -1,0 +1,362 @@
+//! An archive that imports files, without the web server. The tests are here
+//! and not beside the import, because reading a document needs a program that
+//! is its own child process.
+
+#![allow(dead_code, reason = "not every test file needs everything")]
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use depaper_core::{
+    Actor, Archive, Document, DocumentDetails, Error, Import, ImportFile, ImportSettings,
+    ImportValues, Imports,
+};
+use depaper_processing::{Processing, Programs, ThumbnailSettings};
+use depaper_storage::MediaStore;
+use depaper_tasks::{Limits, Patience, Status, Trigger};
+use serde_json::Value;
+use tempfile::TempDir;
+use tokio::sync::oneshot;
+use tokio::task::JoinHandle;
+
+use crate::common::{Test, TestDatabase};
+
+pub struct Importer {
+    pub test: Test,
+    pub settings: ImportSettings,
+    pub programs: Programs,
+    pub at_once: usize,
+    /// The time limit of a task.
+    pub time: Duration,
+    /// With the folders of a server.
+    pub folder: TempDir,
+}
+
+/// A queue at work. It ends with [`Working::stop`].
+pub struct Working {
+    pub imports: Imports,
+    stop: oneshot::Sender<()>,
+    queue: JoinHandle<()>,
+}
+
+/// What a client sees of a task.
+#[derive(Clone, Debug)]
+pub struct Record {
+    pub status: String,
+    pub trigger: String,
+    pub owner: Option<i64>,
+    pub result: Value,
+    /// The text that a filter for results looks at.
+    pub searched: Option<String>,
+    pub private_input: Option<String>,
+    pub attempt: i32,
+}
+
+/// Much shorter than for a real server, and longer than the time between two
+/// signs of life.
+pub const PATIENCE: Patience = Patience {
+    own_lock: Duration::from_secs(5),
+    other_lock: Duration::from_secs(7),
+    stop: Duration::from_millis(500),
+};
+
+pub fn settings() -> ImportSettings {
+    ImportSettings {
+        processing: depaper_processing::Settings::default(),
+        time_zone: depaper_config::TimeZone::UTC,
+        deletes_duplicates: false,
+        largest_upload: None,
+        thumbnails: ThumbnailSettings::default(),
+    }
+}
+
+pub fn programs() -> Programs {
+    Programs {
+        own: env!("CARGO_BIN_EXE_depaper").into(),
+        ..Programs::find()
+    }
+}
+
+pub fn open(
+    archive: Archive,
+    folder: &Path,
+    programs: &Programs,
+    settings: &ImportSettings,
+) -> Imports {
+    let limits = depaper_processing::Limits {
+        folder: folder.join("scratch"),
+        ..Default::default()
+    };
+    Imports::new(
+        archive,
+        MediaStore::open(&folder.join("media")).unwrap(),
+        &folder.join("data"),
+        Processing::new(programs.clone(), limits),
+        settings.clone(),
+    )
+    .unwrap()
+}
+
+impl Importer {
+    pub async fn new(raw: TestDatabase) -> Self {
+        let folder = tempfile::tempdir().unwrap();
+        for name in ["data", "media", "scratch", "consume"] {
+            fs::create_dir(folder.path().join(name)).unwrap();
+        }
+        Self {
+            test: Test::new(raw).await,
+            settings: settings(),
+            programs: programs(),
+            at_once: 1,
+            time: Duration::from_secs(60),
+            folder,
+        }
+    }
+
+    pub fn path(&self, name: &str) -> PathBuf {
+        self.folder.path().join(name)
+    }
+
+    /// The upload that a failed import has left. The record says where it is,
+    /// and does not show the folders of the server.
+    pub fn kept_file(&self, record: &Record) -> PathBuf {
+        let message = record.message();
+        let place = message.split_once("Depaper keeps the file as ");
+        let place = place.and_then(|(_, rest)| rest.split_once(" in the data folder."));
+        let (place, _) = place.unwrap_or_else(|| panic!("no place in {message:?}"));
+        assert!(place.starts_with("depaper-imports/"), "{message}");
+        self.path("data").join(place)
+    }
+
+    /// The files below a folder, without the ones for locks.
+    pub fn files(&self, name: &str) -> Vec<String> {
+        let mut found = Vec::new();
+        collect(&self.path(name), "", &mut found);
+        found.retain(|name| !name.ends_with(".lock"));
+        found.sort();
+        found
+    }
+
+    /// A file in the consumption folder.
+    pub fn file(&self, name: &str, content: &[u8]) -> PathBuf {
+        let path = self.path("consume").join(name);
+        fs::write(&path, content).unwrap();
+        path
+    }
+
+    /// A shell script that takes the place of a program.
+    pub fn program(&self, name: &str, script: &str) -> PathBuf {
+        let path = self.path(name);
+        fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    }
+
+    pub fn imports(&self) -> Imports {
+        let archive = self.test.archive.clone();
+        open(archive, self.folder.path(), &self.programs, &self.settings)
+    }
+
+    pub async fn start(&self) -> Working {
+        let imports = self.imports();
+        let limits = Limits {
+            at_once: self.at_once,
+            time: self.time,
+            patience: PATIENCE,
+        };
+        let queue = imports.queue(limits).await.unwrap();
+        let (stop, stopped) = oneshot::channel();
+        let queue = tokio::spawn(queue.run(async {
+            let _ = stopped.await;
+        }));
+        Working {
+            imports,
+            stop,
+            queue,
+        }
+    }
+
+    pub async fn record(&self, task: &str) -> Record {
+        self.records()
+            .await
+            .into_iter()
+            .find(|(id, _)| id == task)
+            .unwrap()
+            .1
+    }
+
+    pub async fn records(&self) -> Vec<(String, Record)> {
+        use depaper_database::sea_query::{Alias, Order, Query};
+        type Row = (
+            String,
+            String,
+            String,
+            Option<i64>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            i32,
+        );
+        let columns = [
+            "task_id",
+            "status",
+            "trigger_source",
+            "owner_id",
+            "result",
+            "message_fold",
+            "private_input",
+            "attempt",
+        ];
+        let read = Query::select()
+            .columns(columns.map(Alias::new))
+            .from(Alias::new("depaper_tasks"))
+            .order_by(Alias::new("id"), Order::Asc)
+            .take();
+        let mut connection = self.test.database.connection().await.unwrap();
+        let rows: Vec<Row> = connection.fetch_all(&read).await.unwrap();
+        let rows = rows.into_iter();
+        rows.map(
+            |(id, status, trigger, owner, result, searched, private_input, attempt)| {
+                let result =
+                    result.map_or(Value::Null, |text| serde_json::from_str(&text).unwrap());
+                let record = Record {
+                    status,
+                    trigger,
+                    owner,
+                    result,
+                    searched,
+                    private_input,
+                    attempt,
+                };
+                (id, record)
+            },
+        )
+        .collect()
+    }
+
+    /// Waits for the end of a task, and returns its record.
+    pub async fn end_of(&self, task: &str) -> Record {
+        for _ in 0..600 {
+            let record = self.record(task).await;
+            if ![Status::Pending.name(), Status::Started.name()].contains(&&*record.status) {
+                return record;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        panic!("the task {task} has no end");
+    }
+
+    /// Waits until the notes about files are done.
+    pub async fn is_tidy(&self) -> bool {
+        use depaper_database::sea_query::{Alias, Query};
+        let read = Query::select()
+            .column(Alias::new("note"))
+            .from(Alias::new("depaper_unfinished_imports"))
+            .take();
+        for _ in 0..100 {
+            let mut connection = self.test.database.connection().await.unwrap();
+            let notes: Vec<(String,)> = connection.fetch_all(&read).await.unwrap();
+            if notes.is_empty() {
+                return true;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        false
+    }
+
+    pub async fn document(&self, actor: &Actor, id: i64) -> Document {
+        let details = DocumentDetails::all();
+        let found = self
+            .test
+            .archive
+            .get_details(actor, id, false, details)
+            .await;
+        found.unwrap().object
+    }
+
+    pub async fn document_ids(&self) -> Vec<i64> {
+        let system = Actor::system();
+        let list = self
+            .test
+            .archive
+            .list(&system, crate::common::everything::<Document>());
+        list.await.unwrap().all_ids.unwrap()
+    }
+}
+
+fn collect(folder: &Path, prefix: &str, found: &mut Vec<String>) {
+    for entry in fs::read_dir(folder).unwrap() {
+        let entry = entry.unwrap();
+        let name = format!("{prefix}{}", entry.file_name().to_str().unwrap());
+        if entry.file_type().unwrap().is_dir() {
+            collect(&entry.path(), &format!("{name}/"), found);
+        } else {
+            found.push(name);
+        }
+    }
+}
+
+pub async fn upload(
+    imports: &Imports,
+    actor: &Actor,
+    name: &str,
+    content: &[u8],
+    values: ImportValues,
+) -> Result<String, Error> {
+    let mut received = imports.receive(actor).await?;
+    for part in content.chunks(1000) {
+        received.write(part).await?;
+    }
+    let import = Import {
+        file: ImportFile::Received(received),
+        name: name.into(),
+        trigger: Trigger::ApiUpload,
+        values,
+    };
+    imports.add(actor, import).await
+}
+
+/// As the consumption folder does it.
+pub async fn consume(imports: &Imports, path: &Path) -> String {
+    let import = Import {
+        file: ImportFile::InPlace(path.into()),
+        name: path.file_name().unwrap().to_str().unwrap().into(),
+        trigger: Trigger::FolderConsume,
+        values: ImportValues::default(),
+    };
+    imports.add(&Actor::system(), import).await.unwrap()
+}
+
+impl Record {
+    pub fn message(&self) -> &str {
+        self.result["error_message"].as_str().unwrap()
+    }
+
+    /// The failed import of a file in the consumption folder has left it there.
+    pub fn stays_in_its_folder(&self) -> bool {
+        self.message().ends_with("The file stays in its folder.")
+    }
+}
+
+impl Working {
+    pub async fn upload(
+        &self,
+        actor: &Actor,
+        name: &str,
+        content: &[u8],
+        values: ImportValues,
+    ) -> Result<String, Error> {
+        upload(&self.imports, actor, name, content, values).await
+    }
+
+    pub async fn consume(&self, path: &Path) -> String {
+        consume(&self.imports, path).await
+    }
+
+    pub async fn stop(self) {
+        let _ = self.stop.send(());
+        self.queue.await.unwrap();
+    }
+}

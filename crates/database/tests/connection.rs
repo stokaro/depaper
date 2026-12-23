@@ -2,13 +2,17 @@
 
 mod common;
 
+use std::future::poll_fn;
+use std::pin::pin;
+use std::task::Poll;
 use std::time::{Duration, Instant};
 
 use common::{TestDatabase, random_password, reveals};
 use depaper_database::sea_query::{
-    Alias, Expr, ExprTrait, Iden, InsertStatement, OnConflict, Order, Query, SelectStatement,
+    Alias, Expr, ExprTrait, Iden, InsertStatement, LockType, OnConflict, Order, Query,
+    SelectStatement,
 };
-use depaper_database::{Database, Error, FromRow, System};
+use depaper_database::{Changes, Connections, Database, DatabaseSettings, Error, FromRow, System};
 use time::{Date, Month};
 
 #[derive(Clone, Copy, Iden)]
@@ -536,4 +540,149 @@ async fn a_server_that_does_not_answer_is_given_up_in_time() {
         assert!(result.is_err());
     }
     assert!(start.elapsed() >= Duration::from_secs(1));
+}
+
+/// Polls a future a few times and drops it, like a caller that goes away. The
+/// answers of the database arrive between two polls.
+async fn abandon(work: impl Future, polls: usize) {
+    let mut work = pin!(work);
+    for _ in 0..polls {
+        let poll = poll_fn(|context| Poll::Ready(work.as_mut().poll(context)));
+        if poll.await.is_ready() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+}
+
+on_every_system! {
+    /// Until then, the caller can drop the work.
+    async fn a_change_is_noticed_when_it_begins(test: TestDatabase) {
+        let database = test.with_model().await;
+        let changes = Changes::default();
+        let work = async {
+            let mut transaction = database.begin().await.unwrap();
+            let ids = Query::select()
+                .column(ModelDocuments::Id)
+                .from(ModelDocuments::Table)
+                .lock(LockType::Update)
+                .take();
+            assert_eq!(transaction.fetch_all::<(i64,)>(&ids).await.unwrap(), []);
+            assert!(!changes.have_begun());
+            transaction.insert(&new_document("a")).await.unwrap();
+            assert!(changes.have_begun());
+            transaction.commit().await.unwrap();
+        };
+        changes.watch(work).await;
+        let changes = Changes::default();
+        let update = Query::update()
+            .table(ModelDocuments::Table)
+            .value(ModelDocuments::Title, "b")
+            .take();
+        let work = async { database.connection().await.unwrap().execute(&update).await };
+        assert_eq!(changes.watch(work).await.unwrap(), 1);
+        assert!(changes.have_begun());
+    }
+
+    /// A statement can be dropped at every moment of its way: when a request
+    /// loses its client, or when a time limit is around it.
+    async fn dropped_statements_cost_no_connection(test: TestDatabase) {
+        test.with_model().await.close().await;
+        let mut settings = test.settings.clone();
+        if let DatabaseSettings::Postgres(server) | DatabaseSettings::MariaDb(server) = &mut settings {
+            server.connections = Connections { min: 0, max: 1 };
+        }
+        let database = Database::connect(&settings).await.unwrap();
+        for polls in 1..=12 {
+            let title = format!("document {polls}");
+            let mut connection = database.connection().await.unwrap();
+            let id = connection.insert(&new_document(&title)).await.unwrap();
+            drop(connection);
+            // A new name makes it a statement that the connection has not
+            // prepared yet.
+            let find = |what: &str| {
+                Query::select()
+                    .expr_as(
+                        Expr::col(ModelDocuments::Id),
+                        Alias::new(format!("{what}_{polls}")),
+                    )
+                    .from(ModelDocuments::Table)
+                    .and_where(Expr::col(ModelDocuments::Title).eq(title.as_str()))
+                    .and_where(Expr::col(ModelDocuments::MimeType).eq("application/pdf"))
+                    .take()
+            };
+            let next_caller = async |after: &str| {
+                let mut connection = database.connection().await.unwrap();
+                let found = connection.fetch_all::<(i64,)>(&find(after)).await;
+                assert_eq!(found.unwrap(), [(id,)], "{after}, dropped after {polls} polls");
+            };
+            let in_transaction = async {
+                let mut transaction = database.begin().await.unwrap();
+                transaction.fetch_all::<(i64,)>(&find("first")).await.unwrap();
+                transaction.fetch_all::<(i64,)>(&find("second")).await.unwrap();
+                transaction.commit().await.unwrap();
+            };
+            abandon(in_transaction, polls).await;
+            next_caller("transaction").await;
+            let alone = async {
+                let mut connection = database.connection().await.unwrap();
+                connection.fetch_all::<(i64,)>(&find("alone")).await.unwrap();
+            };
+            abandon(alone, polls).await;
+            next_caller("statement").await;
+            abandon(database.ping(), polls).await;
+            next_caller("ping").await;
+        }
+    }
+}
+
+/// A computer without power does not close its connection.
+async fn a_silent_transaction_ends(system: System) {
+    let test = TestDatabase::create(system).await;
+    test.with_model().await.close().await;
+    let database = Database::connect(&test.settings).await.unwrap();
+    let mut connection = database.connection().await.unwrap();
+    let id = connection.insert(&new_document("a")).await.unwrap();
+    drop(connection);
+    let rename = |title: &str| {
+        Query::update()
+            .table(ModelDocuments::Table)
+            .value(ModelDocuments::Title, title)
+            .and_where(Expr::col(ModelDocuments::Id).eq(id))
+            .take()
+    };
+    let mut silent = database.begin().await.unwrap();
+    silent.execute(&rename("silent")).await.unwrap();
+    let start = Instant::now();
+    // MariaDB ends the wait for a lock after 50 seconds, and not the
+    // transaction that has it.
+    let next = async {
+        let mut connection = database.connection().await.unwrap();
+        while let Err(error) = connection.execute(&rename("next")).await {
+            let error = format!("{error:?}");
+            assert!(error.contains("Lock wait timeout"), "{error}");
+        }
+    };
+    let next = tokio::time::timeout(Duration::from_secs(120), next);
+    next.await.expect("the lock stays");
+    assert!(
+        start.elapsed() > Duration::from_secs(50),
+        "{:?}",
+        start.elapsed()
+    );
+    silent.execute(&rename("late")).await.unwrap_err();
+    silent.commit().await.unwrap_err();
+    database.ping().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
+async fn a_silent_transaction_ends_on_postgres() {
+    a_silent_transaction_ends(System::Postgres).await;
+}
+
+#[tokio::test]
+#[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+async fn a_silent_transaction_ends_on_mariadb() {
+    a_silent_transaction_ends(System::MariaDb).await;
 }

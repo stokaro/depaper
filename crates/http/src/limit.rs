@@ -39,12 +39,28 @@ impl<K: Eq + Hash> Limit<K> {
         self.count_at(key, Instant::now())
     }
 
-    /// Takes the last request out of the count, because the server did not
-    /// answer it.
-    pub fn take_back(&self, key: &K) {
+    /// Counts an attempt at once, but only an attempt that comes to its end
+    /// stays in the count.
+    pub fn start(&self, key: K) -> Result<Attempt<'_, K>, Duration>
+    where
+        K: Clone,
+    {
+        let time = Instant::now();
+        self.count_at(key.clone(), time)?;
+        Ok(Attempt {
+            limit: self,
+            key,
+            time,
+            has_ended: false,
+        })
+    }
+
+    fn take_back(&self, key: &K, time: Instant) {
         let mut log = self.log.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(times) = log.requests.get_mut(key) {
-            times.pop_back();
+            if let Some(place) = times.iter().rposition(|other| *other == time) {
+                times.remove(place);
+            }
             if times.is_empty() {
                 log.requests.remove(key);
             }
@@ -75,6 +91,32 @@ impl<K: Eq + Hash> Limit<K> {
         }
         times.push_back(now);
         Ok(())
+    }
+}
+
+/// An attempt that has not ended yet. It leaves the count when it is dropped,
+/// for example because of an error or because the client is gone.
+#[derive(Debug)]
+#[must_use]
+pub(crate) struct Attempt<'a, K: Eq + Hash> {
+    limit: &'a Limit<K>,
+    key: K,
+    time: Instant,
+    has_ended: bool,
+}
+
+impl<K: Eq + Hash> Attempt<'_, K> {
+    /// From now on it counts.
+    pub fn end(mut self) {
+        self.has_ended = true;
+    }
+}
+
+impl<K: Eq + Hash> Drop for Attempt<'_, K> {
+    fn drop(&mut self) {
+        if !self.has_ended {
+            self.limit.take_back(&self.key, self.time);
+        }
     }
 }
 
@@ -123,17 +165,30 @@ mod tests {
     }
 
     #[test]
-    fn a_request_without_an_answer_does_not_count() {
+    fn only_an_attempt_that_has_ended_stays_in_the_count() {
         let limit = Limit::new(Rate {
-            count: 1,
-            period: SECOND,
+            count: 2,
+            period: 3600 * SECOND,
         });
-        limit.count(1).unwrap();
-        assert!(limit.count(1).is_err());
-        limit.take_back(&1);
+        let times = || {
+            let log = limit.log.lock().unwrap();
+            log.requests.get(&1).cloned().unwrap_or_default()
+        };
+        let first = limit.start(1).unwrap();
+        std::thread::sleep(Duration::from_millis(1));
+        let second = limit.start(1).unwrap();
+        // They count from the beginning.
+        assert!(limit.start(1).is_err());
+        let time = second.time;
+        second.end();
+        drop(first);
+        assert_eq!(times(), [time]);
+
+        let third = limit.start(1).unwrap();
+        limit.forget(&1);
+        drop(third);
+        drop(limit.start(1).unwrap());
         assert!(limit.log.lock().unwrap().requests.is_empty());
-        limit.count(1).unwrap();
-        limit.take_back(&2);
     }
 
     #[test]

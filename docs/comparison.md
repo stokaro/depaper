@@ -35,7 +35,7 @@ The command also compares the number of objects. It asks both servers for every 
 
 This proves that the takeover loses no object of these kinds and that the fields in the cases are the same. It does not prove anything about kinds without a list in Depaper, for example storage paths and custom fields today. It also says nothing about fields that no case reads, and nothing about an installation with other data than the synthetic one.
 
-A case that only reads and is in `passing.txt` must also pass here. `comparison/passing-takeover.txt` has the cases that pass only after a takeover, for example because Depaper cannot import a document yet. Run the command with `--accept` before the review of each change of the API or of the takeover, and look for lost cases in its output. The weekly run fails for a lost case, but not for one that is missing in the list.
+A case that only reads and is in `passing.txt` must also pass here. `comparison/passing-takeover.txt` has the cases that pass only after a takeover, for example because Depaper has no endpoint for custom fields yet. Run the command with `--accept` before the review of each change of the API or of the takeover, and look for lost cases in its output. The weekly run fails for a lost case, but not for one that is missing in the list.
 
 ## Add a case
 
@@ -85,6 +85,7 @@ Quote a request in `{ }` if its address has a name in it.
 | `files` | Compares the names, sizes and checksums of the files below a folder of `media` or `export`. |
 | `run` | Runs a maintenance command such as `document_exporter ../export`, and compares its exit code. Nobody sees what it prints. |
 | `settings` | Settings such as `PAPERLESS_FILENAME_FORMAT` that only the command in `run` has. The server keeps its own. |
+| `clean_up` | `true` for a step that only removes what the case made. It is not compared as long as Depaper does not have the endpoint, see [below](#endpoints-that-do-not-exist-yet). |
 | `variables` | Compares the variables that the scripts before and after an import got: `after-import/{task.new}`. |
 
 Rules for cases:
@@ -159,11 +160,11 @@ Passwords are new for each run. `{code.<name>}` is the code of an authenticator 
 
 ### Endpoints that do not exist yet
 
-Many cases need the synthetic documents, and Depaper has no import yet (#35, #39). So `comparison/src/stand_in.rs` writes the rows of these objects into the database of Depaper when their endpoint is missing: documents, storage paths (#98), custom fields (#99) and notes (#88). The case in `data/objects.yaml` still fails, but the later cases find the objects.
+Many cases need synthetic objects whose endpoint Depaper does not have yet. So `comparison/src/stand_in.rs` writes the rows of these objects into the database of Depaper: storage paths (#98), custom fields (#99) and notes (#88). The case in `data/objects.yaml` still fails, but the later cases find the objects.
 
 When the endpoint exists, the suite uses it and never calls the function for it. The pull request that adds the endpoint removes this function. The last one removes the file.
 
-A stand-in has the rows of the import and not its files. So it cannot help cases about downloads, previews or names on the disk.
+A case that uploads a file removes the document at its end, also from the trash. Depaper cannot empty the trash yet (#86). A step with `clean_up: true` only removes what the case made, so the stand-in removes the rows, and the step is not compared. Everything before it is. Do not mark a step that proves something about the trash.
 
 ## Recorded answers
 
@@ -200,7 +201,7 @@ The suite keeps lines of the source of the reference away from everybody who wor
 
 Two search engines cannot give the same scores. `data/corpus.yaml` describes 614 documents and more than 200 queries, and the names of these cases begin with `corpus/`. This part has its own server, because the documents would change the other cases. [search-engine.md](decisions/search-engine.md) has the rules for an equal result. Add a query to the group that fits, and run `cargo xtask compare record corpus/`.
 
-This part imports all documents each time, and its CI job ends after 15 minutes. The suite gives the import eight minutes and then fails with a message. That is less than a second for each of these short texts. Until Depaper has an import and a search, the job ends at once. If Depaper cannot keep this time one day, move the job from `ci.yml` to `comparison.yml`, which runs every week.
+This part imports all documents each time, and its CI job ends after 15 minutes. The suite gives the import eight minutes and then fails with a message. That is less than a second for each of these short texts. Until Depaper has storage paths (#98), custom fields (#99) and a search, the job ends at once. The imports of the other cases took between 0.06 and 3.1 seconds in a debug build, with a median of 0.08 seconds. Most of them are short texts, and the slow ones are scans. If Depaper cannot keep this time one day, move the job from `ci.yml` to `comparison.yml`, which runs every week.
 
 ## Docker on another computer
 

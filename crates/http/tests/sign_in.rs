@@ -2,12 +2,15 @@
 
 mod common;
 
+use std::time::Duration;
+
 use axum::http::StatusCode;
 use common::browser::{Browser, LOGIN};
 use common::{Server, TestDatabase, random_password};
 use depaper_core::{NewPassword, UserInput};
 use depaper_database::System;
 use serde_json::json;
+use tokio::time::sleep;
 
 const TYPES: &str = "/api/document_types/";
 const LOGOUT: &str = "/accounts/logout/";
@@ -232,6 +235,63 @@ async fn an_attempt_without_a_check_does_not_count() {
     rename("away", "depaper_users").await;
     let answer = browser.submit(&form, "anna", &user.password).await;
     assert_eq!(answer.leads_to(), "/dashboard");
+}
+
+/// Sends this password five times and leaves while the server waits for a
+/// table. Then the right password follows.
+async fn sign_in_after_cuts(table: &str, password: Option<&str>) -> String {
+    let database = TestDatabase::create(System::Postgres).await;
+    let server = Server::new(database).await;
+    let user = server.user("anna", &[]).await;
+    let password = password.unwrap_or(&user.password);
+    let browser = Browser::new(&server);
+    let form = browser.get(LOGIN).await;
+
+    let lock = format!("LOCK TABLE {table} IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(60)");
+    let of_table = format!("pg_locks WHERE relation = '{table}'::regclass AND");
+    let owner = format!("{of_table} granted AND mode = 'AccessExclusiveLock'");
+    let waiting = format!("{of_table} NOT granted");
+    let cuts = async {
+        server.wait_for(1, &owner).await;
+        for number in 1..=5 {
+            tokio::select! {
+                answer = browser.submit(&form, "anna", password) => {
+                    panic!("nothing waits: {}", answer.content())
+                }
+                () = server.wait_for(number, &waiting) => {}
+            }
+        }
+    };
+    tokio::select! {
+        () = server.test.sql(&lock) => panic!("the lock ended too early"),
+        () = cuts => {}
+    }
+    // The server notices now that the last client is gone.
+    sleep(Duration::from_millis(100)).await;
+    let release = format!("SELECT pg_terminate_backend(pid) FROM {owner}");
+    server.test.sql(&release).await;
+    let answer = browser.submit(&form, "anna", &user.password).await;
+    match answer.status {
+        StatusCode::FOUND => answer.leads_to().to_owned(),
+        _ => answer.content().to_owned(),
+    }
+}
+
+/// The user has clicked several times, or has lost the connection.
+#[tokio::test]
+#[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
+async fn an_attempt_that_ends_before_the_check_does_not_count_on_postgres() {
+    let answer = sign_in_after_cuts("depaper_users", None).await;
+    assert_eq!(answer, "/dashboard");
+}
+
+/// Otherwise somebody could try passwords without a limit.
+#[tokio::test]
+#[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
+async fn an_attempt_that_ends_after_the_check_counts_on_postgres() {
+    // The page with the answer needs this table for its title.
+    let answer = sign_in_after_cuts("depaper_configuration", Some(&random_password())).await;
+    assert!(answer.contains("too many attempts"), "{answer}");
 }
 
 #[tokio::test]

@@ -86,6 +86,9 @@ struct Programs {
     program: Option<PathBuf>,
     #[arg(long, default_value = "target/ptah/ptah")]
     ptah: PathBuf,
+    /// The folder with the library PDFium
+    #[arg(long, default_value = "target/pdfium")]
+    pdfium: PathBuf,
 }
 
 impl Programs {
@@ -94,7 +97,12 @@ impl Programs {
             Some(program) => program,
             None => &std::env::current_exe()?.with_file_name("depaper"),
         };
-        Depaper::start(suite, program, &self.ptah, log, old)
+        let pdfium = format!("libpdfium{}", std::env::consts::DLL_SUFFIX);
+        let programs = [
+            ("DEPAPER_PTAH", self.ptah.clone()),
+            ("DEPAPER_PDFIUM", self.pdfium.join(pdfium)),
+        ];
+        Depaper::start(suite, program, programs, log, old)
     }
 }
 

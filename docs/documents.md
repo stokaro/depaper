@@ -106,7 +106,7 @@ These rules also hold when a tag and its documents change at the same moment. Tw
 - Whoever adds a tag to a document locks the tag and looks at its place again, with `hold_places` in `change.rs`. So the tag cannot move or disappear before the document has it.
 - Whoever moves or deletes a tag locks all documents that have it. So a tag that a document has already needs no lock.
 
-The import (#35) gets both for free if it creates a document without tags and then calls `change_document` in the same transaction.
+The [import](imports.md) creates a document without tags and then calls `change_document` in the same transaction, so these rules hold for new documents too.
 
 ### A related object is deleted
 
@@ -145,4 +145,4 @@ The order for a change is then: the database, the files, the workflows, the inde
 
 ## Tests
 
-`crates/core/tests/common/documents.rs` writes documents into the database without an import: `NewDocument` for a document with its first file, `NewFile` for one more version. The files do not exist on the disk. The tests of `depaper-core` and `depaper-http` use it. When the import exists, use the import in tests that need files.
+`crates/core/tests/common/documents.rs` writes documents into the database without an import: `NewDocument` for a document with its first file, `NewFile` for one more version. The files do not exist on the disk. The tests of `depaper-core` and `depaper-http` use it. A test that needs files imports them, with the helper in `apps/depaper/tests/importer`.

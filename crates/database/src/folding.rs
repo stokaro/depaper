@@ -39,6 +39,13 @@ pub fn sort_key(text: &str) -> String {
         .collect()
 }
 
+/// The two forms for the value of a custom field, in the columns `text_fold` and
+/// `text_sort`. Only fields with free text have them. An amount is found and
+/// sorted by its number, and a choice by its ID.
+pub fn folded_value(data_type: &str, text: &str) -> Option<(String, String)> {
+    matches!(data_type, "string" | "longtext" | "url").then(|| (folded(text), sort_key(text)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::{folded, sort_key};

@@ -34,8 +34,8 @@ pub const REFERRED: i64 = 601;
 const OF_CLERKS: i64 = 511;
 
 /// Tables without objects that somebody can hide. The accounts come from the
-/// server itself.
-const SKIPPED: [&str; 17] = [
+/// server itself, and the notes of unfinished imports are only for the server.
+const SKIPPED: [&str; 18] = [
     "depaper_api_tokens",
     "depaper_configuration",
     "depaper_group_permissions",
@@ -46,6 +46,7 @@ const SKIPPED: [&str; 17] = [
     "depaper_second_factors",
     "depaper_sessions",
     "depaper_social_accounts",
+    "depaper_unfinished_imports",
     "depaper_user_email_addresses",
     "depaper_user_groups",
     "depaper_user_permissions",
@@ -67,8 +68,8 @@ const FOR_EVERYBODY: [&str; 6] = [
 ];
 
 /// Columns that need a certain form. Add yours if the server cannot read the
-/// row otherwise.
-const VALUES: [(&str, &str); 7] = [
+/// row otherwise. The name can have the table in front.
+const VALUES: [(&str, &str); 10] = [
     ("changes", "'{}'"),
     ("data_type", "'string'"),
     ("file_version", "'original'"),
@@ -76,6 +77,9 @@ const VALUES: [(&str, &str); 7] = [
     ("input", "'{}'"),
     ("object_kind", "'document'"),
     ("sources", "'[]'"),
+    ("depaper_tasks.kind", "'consume_file'"),
+    ("depaper_tasks.status", "'failure'"),
+    ("depaper_tasks.trigger_source", "'api_upload'"),
 ];
 
 pub struct World {
@@ -355,7 +359,24 @@ impl Table {
     fn value(&self, column: &Column, id: i64, word: &str) -> String {
         let is_visible = VISIBLE.contains(&id) || id == VIEWED;
         let name = column.name.as_str();
-        if let Some((_, value)) = VALUES.iter().find(|(known, _)| *known == name) {
+        let text = match is_visible {
+            true => format!("middle {id}"),
+            false => format!("{word} {id}"),
+        };
+        if self.name == "depaper_tasks" {
+            match name {
+                "input" => return format!("'{{\"filename\": \"{text}\"}}'"),
+                "result" => return format!("'{{\"error_message\": \"{text}\"}}'"),
+                "file_name_fold" | "message_fold" => return format!("'{text}'"),
+                // Nobody can share a task. This one belongs to nobody, so the
+                // clerk for tasks sees it too.
+                "owner_id" if id == VISIBLE[0] => return "NULL".into(),
+                _ => {}
+            }
+        }
+        let full = format!("{}.{name}", self.name);
+        let mut values = VALUES.iter();
+        if let Some((_, value)) = values.find(|(known, _)| *known == name || *known == full) {
             return (*value).into();
         }
         match (name, column.target.as_deref()) {
@@ -378,8 +399,7 @@ impl Table {
             return "NULL".into();
         }
         match column.kind.as_str() {
-            "TEXT" if is_visible => format!("'middle {id}'"),
-            "TEXT" => format!("'{word} {id}'"),
+            "TEXT" => format!("'{text}'"),
             "DATE" => "'2024-01-02'".into(),
             _ if name.starts_with("is_") => "0".into(),
             _ => "1".into(),

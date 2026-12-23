@@ -4,8 +4,6 @@ Depaper reads the settings of paperless-ngx v3.6.3 under their existing names, w
 
 **Most settings have no effect yet, because Depaper is in early development.** The log of each start lists the ones that you have set and that this version does not use, see [messages at the start](#messages-at-the-start).
 
-The settings for OCR and archive files are not on this list. The code that reads documents uses them, and the start checks them. But no function imports a document yet ([#39](https://github.com/stokaro/depaper/issues/39)), so you see no effect.
-
 One setting is required: `PAPERLESS_SECRET_KEY`. The server signs data with it that leaves the server. Use a long random text, for example the output of `openssl rand -hex 32`. `depaper migrate` only prepares the database and works without the key.
 
 ## Sources
@@ -83,7 +81,7 @@ PAPERLESS_DB_OPTIONS=sslmode=verify-full,sslrootcert=/certs/ca.crt,pool.max_size
 | `sslrootcert`, `sslcert`, `sslkey` | PostgreSQL | `PAPERLESS_DBSSLROOTCERT`, `PAPERLESS_DBSSLCERT`, `PAPERLESS_DBSSLKEY` | Files: certificate authority, client certificate and its key. `sslrootcert=system` takes the authorities of the operating system. |
 | `ssl_mode` | MariaDB | `PAPERLESS_DBSSLMODE` | `DISABLED`, `PREFERRED` (default), `REQUIRED`, `VERIFY_CA` or `VERIFY_IDENTITY` |
 | `ssl.ca` | MariaDB | `PAPERLESS_DBSSLROOTCERT` | File: certificate authority |
-| `pool.max_size`, `pool.min_size` | PostgreSQL, MariaDB | `PAPERLESS_DB_POOLSIZE` for the maximum | Connections of the server, at most 10 by default. During the start there is one more. |
+| `pool.max_size`, `pool.min_size` | PostgreSQL, MariaDB | `PAPERLESS_DB_POOLSIZE` for the maximum | Connections of the server, at most 10 by default. The server has one more, which shows other servers that it runs. |
 | `connect_timeout` | PostgreSQL, MariaDB | `PAPERLESS_DB_TIMEOUT` | Seconds until an attempt to connect ends, 10 by default |
 | `timeout` | SQLite | `PAPERLESS_DB_TIMEOUT` | Seconds that a change waits for another one, 30 by default |
 
@@ -138,6 +136,18 @@ Depaper writes the address of each failed attempt to the log. The line for a fai
 2026-12-23T08:15:30.123456Z  INFO paperless.auth: Login failed for user `anna` from IP `203.0.113.7`.
 2026-12-23T08:15:42.654321Z  INFO paperless.auth: Login failed for user `anna` from private IP `192.168.1.20`.
 ```
+
+## Imports
+
+[imports.md](imports.md) explains what an import does and how it ends. The settings for text recognition and archive files (`PAPERLESS_OCR_*`, `PAPERLESS_ARCHIVE_FILE_GENERATION`) work too. A language without data stops the start. If Tesseract is missing, the server starts with a warning, and the import of a scan fails with the reason.
+
+| Setting | Meaning |
+| --- | --- |
+| `PAPERLESS_CONSUMER_DELETE_DUPLICATES` | `true` refuses a file that the archive has already, and deletes it. By default it becomes a second document. |
+| `PAPERLESS_WORKER_TIMEOUT` | Seconds until an import ends with a failure, 1800 by default. 0 is no limit. |
+| `PAPERLESS_MAX_IMAGE_PIXELS` | The largest picture of a page for a thumbnail, 100 million pixels by default. 0 is no limit. |
+| `PAPERLESS_THUMBNAIL_FONT_NAME` | The font file for the thumbnails of texts. Depaper has a font of its own, and uses it with a warning if this file does not work. |
+| `DEPAPER_MAX_UPLOAD_SIZE` | The largest upload in MiB, for example `200`. By default, and with 0, there is no limit. Only Depaper has this setting. |
 
 ## Secret files
 

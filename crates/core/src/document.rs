@@ -2,6 +2,8 @@
 //! read and change them.
 
 mod change;
+pub(crate) mod creation;
+pub(crate) mod custom_field;
 mod filter;
 mod parts;
 mod selection;
@@ -12,6 +14,7 @@ use depaper_database::sea_query::{Expr, ExprTrait};
 use depaper_database::{Connection, FromRow};
 
 pub use change::DocumentInput;
+pub(crate) use change::problem_of_number;
 pub use filter::{Offsets, Related, TimeOf};
 pub use parts::{CustomValue, Duplicate, FieldValue, Note, NoteAuthor, Version};
 pub use selection::{DocumentCounts, DocumentSelection};

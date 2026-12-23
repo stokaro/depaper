@@ -487,13 +487,13 @@ on_every_system! {
     async fn nobody_can_use_a_kind_without_a_rule(test: TestDatabase) {
         let test = Test::new(test).await;
         test.sql(
-            "INSERT INTO depaper_tasks (id, task_id, kind, trigger_source, status, created_at, \
-             input, attempt, is_acknowledged) VALUES (1, 'a', 'a', 'a', 'a', 1, '{}', 1, FALSE)",
+            "INSERT INTO depaper_history_entries (id, object_kind, object_id, action, \
+             recorded_at, changes) VALUES (1, 'document', 1, 'create', 1, '{}')",
         )
         .await;
         let mut connection = test.database.connection().await.unwrap();
         let system = Actor::system();
-        let found = system.require_all(&mut connection, Access::See, Kind::Task, &[1]).await;
+        let found = system.require_all(&mut connection, Access::See, Kind::HistoryEntry, &[1]).await;
         assert!(is_missing(&found));
     }
 

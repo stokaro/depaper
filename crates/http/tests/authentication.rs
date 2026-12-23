@@ -505,6 +505,33 @@ async fn many_wrong_passwords_of_one_client_do_not_stop_the_others() {
     assert_ne!(refused, 0);
 }
 
+/// It costs nothing to send a password and to close the connection.
+#[tokio::test]
+async fn wrong_passwords_of_clients_that_leave_do_not_stop_the_others() {
+    let server = server().await;
+    let user = server.user("anna", &RIGHTS).await;
+    let password = random_password();
+    let json = json!({ "username": "anna", "password": password });
+    let wrong = (0..300).map(async |index| {
+        let request = match index % 2 {
+            0 => server.get(TYPES).basic("admin", &password),
+            _ => server.post(TOKEN, &json),
+        };
+        request.from("192.0.2.1").send().await;
+    });
+    let leave = tokio::time::sleep(Duration::from_millis(100));
+    tokio::select! {
+        _ = join_all(wrong) => panic!("the flood ends before the clients leave"),
+        () = leave => {}
+    }
+    let start = std::time::Instant::now();
+    user.get(TYPES).await.ok();
+    let request = server.get(TYPES).basic("anna", &user.password);
+    request.from("192.0.2.1").send().await.ok();
+    let time = start.elapsed();
+    assert!(time < Duration::from_secs(2), "{time:?}");
+}
+
 #[tokio::test]
 async fn a_strange_header_is_a_wrong_credential() {
     let server = server().await;

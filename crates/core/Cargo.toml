@@ -11,15 +11,20 @@ repository.workspace = true
 [dependencies]
 base64 = "0.22.1"
 depaper-database = { path = "../database" }
+depaper-processing = { path = "../processing" }
+depaper-storage = { path = "../storage" }
+depaper-tasks = { path = "../tasks" }
 fancy-regex = "0.18"
+jiff = { version = "1.0.3", default-features = false, features = ["std"] }
 ring = "0.17.14"
 serde_json = { version = "1.0.145", features = ["float_roundtrip"] }
 sqlx = { version = "0.9.1", default-features = false, features = ["derive"] }
 thiserror = "2.0.21"
 time = "0.3.55"
-tokio = { version = "1.55.0", features = ["rt", "sync", "time"] }
+tokio = { version = "1.55.0", features = ["macros", "rt", "sync", "time"] }
 tracing = "0.1.45"
 unicode-normalization = "0.1.26"
+uuid = { version = "1.29.3", features = ["v4"] }
 
 [dev-dependencies]
 sqlx = { version = "0.9.1", default-features = false, features = ["mysql", "postgres", "runtime-tokio", "sqlite-bundled"] }

@@ -5,13 +5,16 @@
 //! `docs/decisions/database.md` has the reasons and the rules.
 
 mod calendar;
+mod changes;
 mod connection;
 mod error;
+mod escaping;
 mod file_identity;
 mod folding;
 mod id_set;
 mod installation;
 mod migration;
+mod presence;
 mod ptah;
 mod refill;
 mod settings;
@@ -19,11 +22,14 @@ mod setup_lock;
 mod snapshot;
 
 pub use calendar::DatePart;
+pub use changes::Changes;
 pub use connection::{Connection, Database, Record, System, Transaction, settle_encryption};
 pub use error::Error;
-pub use folding::{folded, sort_key};
+pub use escaping::escaped;
+pub use folding::{folded, folded_value, sort_key};
 pub use installation::{Attempt, Installation, Takeover, installation, register};
 pub use migration::migrate;
+pub use presence::Presence;
 pub use ptah::{Outcome, Ptah};
 pub use sea_query;
 pub use settings::{

@@ -15,7 +15,9 @@ mod document_type;
 mod error;
 mod group;
 mod history;
+mod import;
 mod label;
+mod media;
 mod object;
 mod password;
 mod preferences;
@@ -28,6 +30,7 @@ mod session;
 mod sharing;
 mod sign_in;
 mod tag;
+mod task;
 mod tree;
 mod user;
 mod workflow;
@@ -38,6 +41,7 @@ pub use administrator::{FirstAdministrator, NewAdministrator};
 pub use archive::Archive;
 pub use correspondent::Correspondent;
 pub use depaper_database::DatePart;
+pub use depaper_tasks::{Kind as TaskKind, Status as TaskStatus, Trigger};
 pub use document::{
     CustomValue, Document, DocumentCounts, DocumentDetails, DocumentInput, DocumentSelection,
     Duplicate, FieldValue, Note, NoteAuthor, Offsets, Related, StoredVersion, Text, TimeOf,
@@ -46,6 +50,9 @@ pub use document::{
 pub use document_type::DocumentType;
 pub use error::{Error, Problem, Problems};
 pub use group::{Group, GroupInput};
+pub use import::{
+    Import, ImportFile, ImportSettings, ImportValues, Imports, MOST_WAITING, Received,
+};
 pub use label::{Label, LabelInput, MatchAlgorithm};
 pub use object::{
     Change, Column, Editable, Filter, Found, List, Object, Opened, Order, Page, Reading, Selection,
@@ -57,16 +64,13 @@ pub use right::{Action, Kind, Right};
 pub use sharing::{Grants, GrantsInput, Holders, HoldersInput, Sharing, SharingInput};
 pub use sign_in::{PasswordCheck, PasswordOnly, same_account};
 pub use tag::{Tag, TagInput};
+pub use task::{DuplicateOfTask, TaskDetails, TaskRecord, words};
 pub use time::{Date, Month};
 pub use user::{NewPassword, User, UserInput, is_username};
 
-/// Makes a text from a request or from the database safe for a line of the log.
-/// It escapes line breaks and everything else that a terminal does not show as it
-/// is. The backtick becomes `_`, because a filter such as fail2ban finds a
-/// failed sign-in by its backticks, and blocks the address between them.
-pub fn escaped(text: &str) -> String {
-    format!("{:?}", text.replace('`', "_"))
-}
+/// Makes a text safe for a line of the log. The queue for background work needs
+/// it too, so it is in the crate below both.
+pub use depaper_database::{Changes, escaped};
 
 /// The current time in microseconds since 1970.
 pub(crate) fn now() -> i64 {

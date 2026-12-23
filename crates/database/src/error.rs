@@ -40,7 +40,10 @@ pub enum Error {
         source: Option<std::io::Error>,
     },
 
-    #[error("cannot lock {} for the start of the server", path.display())]
+    #[error(
+        "cannot lock {}; SQLite needs a file system that supports locks, such as a local disk",
+        path.display()
+    )]
     LockFile {
         path: PathBuf,
         #[source]
@@ -111,6 +114,39 @@ impl Error {
         }
         // PostgreSQL has a text as its code, and SQLite a number.
         matches!(error.code().as_deref(), Some("57014" | "9"))
+    }
+
+    /// Whether the server gave an answer about the statement. Otherwise there is
+    /// no connection, or the server starts, stops or has no place for one more
+    /// connection, and the same statement can work later.
+    pub fn is_answer(&self) -> bool {
+        let Self::Query(sqlx::Error::Database(error)) = self else {
+            return false;
+        };
+        let code = error.code().unwrap_or_default();
+        // SQLite has numbers. The last eight bits of 5 mean that another
+        // process kept the file locked for too long.
+        let is_busy = code
+            .parse::<u32>()
+            .is_ok_and(|code| code < 10_000 && code & 0xff == 5);
+        let has_no_connection = ["08", "57P", "53300"]
+            .iter()
+            .any(|class| code.starts_with(class));
+        !is_busy && !has_no_connection
+    }
+
+    /// Whether the connection ended during the statement. A database that
+    /// starts again is the usual reason. MariaDB also does this when a
+    /// statement is larger than its `max_allowed_packet`.
+    pub fn is_connection_lost(&self) -> bool {
+        match self {
+            Self::Query(sqlx::Error::Io(_) | sqlx::Error::Protocol(_)) => true,
+            Self::Query(sqlx::Error::Database(error)) => {
+                let mariadb = error.try_downcast_ref::<MySqlDatabaseError>();
+                mariadb.is_some_and(|error| error.number() == 1153)
+            }
+            _ => false,
+        }
     }
 
     /// Whether another transaction at the same time is the likely reason: the

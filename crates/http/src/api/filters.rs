@@ -1,6 +1,7 @@
 //! Reads the filters of a list from the parameters. The same code describes
 //! them for the schema.
 
+use std::collections::BTreeSet;
 use std::ops::Bound;
 
 use depaper_core::{Date, Filter, Object, TextMatch};
@@ -9,7 +10,7 @@ use serde_json::{Map, Value, json};
 
 use super::days::Limits;
 use super::fields::{NO_DATE, NO_TIME, time};
-use super::{ApiRequest, Failure, Query};
+use super::{ApiRequest, Failure, Query, Version};
 
 /// Makes the names of parameters: `names!("title": "gt", "lt")` has
 /// `title__gt` and `title__lt`.
@@ -40,6 +41,8 @@ pub struct Filters<'a, T> {
     query: &'a Query,
     zone: &'a TimeZone,
     is_strict: bool,
+    /// Nothing for the description of all versions.
+    version: Option<Version>,
     found: Vec<Filter<T>>,
     problems: Map<String, Value>,
     described: Vec<Parameter>,
@@ -96,23 +99,31 @@ impl<'a, T: Object> Filters<'a, T> {
         request: &'a ApiRequest,
         read: impl FnOnce(&mut Self),
     ) -> Result<Vec<Filter<T>>, Failure> {
-        let mut filters = Self::new(&request.query, &request.state.settings.time_zone);
+        let zone = &request.state.settings.time_zone;
+        let mut filters = Self::new(&request.query, zone, Some(request.version));
         read(&mut filters);
         filters.finish()
     }
 
     pub(super) fn describe(read: impl FnOnce(&mut Filters<'_, T>)) -> Vec<Parameter> {
         let (query, zone) = (Query::default(), TimeZone::UTC);
-        let mut filters = Filters::new(&query, &zone);
+        let mut filters = Filters::new(&query, &zone, None);
         read(&mut filters);
-        filters.described
+        let mut parameters: Vec<Parameter> = Vec::new();
+        for parameter in filters.described {
+            if parameters.iter().all(|known| known.name != parameter.name) {
+                parameters.push(parameter);
+            }
+        }
+        parameters
     }
 
-    fn new(query: &'a Query, zone: &'a TimeZone) -> Self {
+    fn new(query: &'a Query, zone: &'a TimeZone, version: Option<Version>) -> Self {
         Self {
             query,
             zone,
             is_strict: false,
+            version,
             found: Vec::new(),
             problems: Map::new(),
             described: Vec::new(),
@@ -129,6 +140,12 @@ impl<'a, T: Object> Filters<'a, T> {
     /// The time zone of the server.
     pub fn zone(&self) -> &'a TimeZone {
         self.zone
+    }
+
+    /// Whether the next filters exist in this version. The description has the
+    /// filters of all versions.
+    pub fn are_for(&self, version: Version) -> bool {
+        self.version.is_none_or(|asked| asked == version)
     }
 
     /// `id` for one object, and `id__in` for several ones with commas.
@@ -388,6 +405,55 @@ impl<'a, T: Object> Filters<'a, T> {
         }
     }
 
+    /// One of these words, or several if the parameter is there more than once.
+    /// A word can stand for several values. Any other word is an error, or with
+    /// `ignores_others` as good as nothing.
+    pub fn choices<V: Copy>(
+        &mut self,
+        name: &'static str,
+        description: &'static str,
+        choices: &[(&'static str, V)],
+        ignores_others: bool,
+        filter: impl FnOnce(Vec<V>) -> Filter<T>,
+    ) {
+        let words: BTreeSet<_> = choices.iter().map(|(word, _)| *word).collect();
+        self.described.push(Parameter {
+            schema: json!({
+                "type": "array",
+                "items": { "type": "string", "enum": words },
+            }),
+            ..Parameter::text(name, description)
+        });
+        let query: &'a Query = self.query;
+        let mut found = Vec::new();
+        for word in query.all(name).filter(|word| !word.is_empty()) {
+            let before = found.len();
+            let of_word = choices.iter().filter(|(known, _)| *known == word);
+            found.extend(of_word.map(|(_, value)| *value));
+            if found.len() == before && !ignores_others {
+                self.refuse(name, "This is not one of the possible values.");
+            }
+        }
+        if !found.is_empty() {
+            self.found.push(filter(found));
+        }
+    }
+
+    /// A point in time, in microseconds since 1970.
+    pub fn time(
+        &mut self,
+        name: &'static str,
+        description: &'static str,
+        filter: impl FnOnce(i64) -> Filter<T>,
+    ) {
+        self.described.push(Parameter::time(name, description));
+        match self.value(name).map(|value| time(value.trim(), self.zone)) {
+            Some(Some(time)) => self.found.push(filter(time)),
+            Some(None) => self.refuse(name, NO_TIME),
+            None => {}
+        }
+    }
+
     fn value(&self, name: &str) -> Option<&'a str> {
         let query: &'a Query = self.query;
         query.get(name).filter(|value| !value.is_empty())
@@ -419,7 +485,7 @@ pub(crate) fn read_strictly<T: Object>(
     let mut filters = Filters {
         is_strict: true,
         problems,
-        ..Filters::new(&query, zone)
+        ..Filters::new(&query, zone, None)
     };
     read(&mut filters);
     for (name, value) in &query.0 {

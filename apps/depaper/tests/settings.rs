@@ -119,6 +119,7 @@ async fn names_without_an_effect_are_in_the_log() {
         .env("PAPERLESS_OCR_LANGUAGE", "deu")
         .env("PAPERLESS_THUMBNAIL_FONT_NAME", "/does/not/exist")
         .env("PAPERLESS_CONSUMER_RECURSIVE", "true")
+        .env("PAPERLESS_TASK_WORKERS", "2")
         .env("PAPERLESS_NLTK_DIR", "/does/not/exist")
         .env("PAPERLESS_REDIS", "redis://broker:6379");
     let server = Server::run(&mut serve);
@@ -133,8 +134,11 @@ async fn names_without_an_effect_are_in_the_log() {
         server.wait_for("WARN depaper: this version of Depaper does not use these settings yet: ");
     assert_eq!(
         planned,
-        "PAPERLESS_CONSUMER_RECURSIVE, PAPERLESS_THUMBNAIL_FONT_NAME"
+        "PAPERLESS_CONSUMER_RECURSIVE, PAPERLESS_TASK_WORKERS"
     );
+    let font = server.wait_for("WARN depaper::imports: ");
+    assert!(font.contains("/does/not/exist"), "{font}");
+    assert!(font.contains("the font that Depaper has itself"), "{font}");
     server.wait_for("listening on ");
 }
 

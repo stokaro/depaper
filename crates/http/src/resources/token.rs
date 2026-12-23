@@ -47,6 +47,8 @@ async fn create(request: ApiRequest, body: Body<Credentials>) -> Result<Json<Tok
     let state = &request.state;
     let client = request.visit.client.to_count.map(limit::network);
     // The limit comes first, because the check of a password needs much time.
+    // It is for all requests of an address, with a right password too, so a
+    // client that leaves does not take its request back.
     if let Err(wait) = state.token_limit.count(client) {
         return Err(Failure::TooMany {
             wait: wait.as_secs() + 1,

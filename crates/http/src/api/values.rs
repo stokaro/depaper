@@ -23,6 +23,8 @@ pub(crate) struct Values {
     fields: Map<String, Value>,
     /// A form repeats a field to send a list.
     repeated: Option<BTreeMap<String, Vec<Value>>>,
+    /// The field with the file. The file itself is on the disk.
+    file: Option<&'static str>,
 }
 
 impl Values {
@@ -107,7 +109,16 @@ impl Values {
         Self {
             fields: repeated.iter().map(last).collect(),
             repeated: Some(repeated),
+            file: None,
         }
+    }
+
+    pub fn add_file(&mut self, name: &'static str) {
+        self.file = Some(name);
+    }
+
+    pub fn has_file(&self, name: &str) -> bool {
+        self.file == Some(name)
     }
 
     pub fn is_form(&self) -> bool {
@@ -136,6 +147,7 @@ impl From<Map<String, Value>> for Values {
         Self {
             fields,
             repeated: None,
+            file: None,
         }
     }
 }

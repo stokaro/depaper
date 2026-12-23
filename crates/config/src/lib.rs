@@ -19,7 +19,7 @@ use std::path::PathBuf;
 pub use depaper_database::Password;
 pub use jiff::tz::TimeZone;
 pub use schedule::{Cron, Schedule};
-pub use settings::{Administrator, Directories, Listen, Ocr, Proxy, Settings, SignIn};
+pub use settings::{Administrator, Directories, Import, Listen, Ocr, Proxy, Settings, SignIn};
 pub use url::Url;
 pub use value::{
     ArchiveFileGeneration, BasePath, Cleaning, ColorConversion, HttpsHeader, OcrMode, OutputType,

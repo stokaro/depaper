@@ -451,6 +451,9 @@ impl<C: Caller> Endpoint<C> {
                 detail.into(),
             ));
         };
+        if C::IS_USER && !method.is_safe() {
+            caller.request().state.requests.place_for_change().await;
+        }
         (operation.handler)(caller, content).await
     }
 
