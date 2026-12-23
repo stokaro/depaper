@@ -87,6 +87,12 @@
   min-width: 0;
 }
 
+/* A title from right to left has its own direction, but it stays at the side where all others begin. */
+.heading > a {
+  justify-self: start;
+  max-width: 100%;
+}
+
 .small .heading > a {
   display: -webkit-box;
   overflow: hidden;
@@ -162,5 +168,12 @@
 
   .large {
     grid-template-columns: 6rem minmax(0, 1fr);
+  }
+
+  .text {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 6;
   }
 }

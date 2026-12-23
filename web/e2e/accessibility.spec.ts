@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { allDocuments, asUser, documentCount, expect, ownUser, test } from './test.ts';
+import { allDocuments, asUser, documentCount, expect, ownUser, showAs, test } from './test.ts';
 import { violations } from './violations.ts';
 
 /**
@@ -7,7 +7,14 @@ import { violations } from './violations.ts';
  * from screen readers. The checker reports the fields behind it, because it
  * cannot know that Tab closes the list first. The last test shows that it does.
  */
-const behindOpenChoices = ['aria_hidden_nontabbable'];
+const behindOpenChoices = ['^aria_hidden_nontabbable:'];
+
+/**
+ * React Aria makes the title the header of its row, so that a screen reader says it in
+ * every column. HTML wants a `th` for that, and React Aria has a `td`. Browsers and
+ * screen readers go by the role.
+ */
+const rowHeaders = ['^table_aria_descendants: .*<td [^>]*role="rowheader"'];
 
 interface View {
   name: string;
@@ -118,6 +125,32 @@ const documentViews: View[] = [
     prepare: async (page) => {
       await page.goto('documents');
       await expect(documentCount(page)).toHaveText(allDocuments);
+    },
+  },
+  {
+    name: 'the document list as a table',
+    accepted: rowHeaders,
+    prepare: async (page) => {
+      await showAs(page, 'table');
+      await page.goto('documents');
+      await expect(page.getByRole('columnheader', { name: 'Title' })).toBeVisible();
+    },
+  },
+  {
+    name: 'the document list with large cards',
+    prepare: async (page) => {
+      await showAs(page, 'largeCards');
+      await page.goto('documents?tags__id__all=3');
+      await expect(page.locator('[data-document]').first()).toBeVisible();
+    },
+  },
+  {
+    name: 'the open filter by tags',
+    accepted: behindOpenChoices,
+    prepare: async (page) => {
+      await page.goto('documents');
+      await page.getByRole('button', { name: /^Tags/ }).click();
+      await expect(page.getByRole('option').first()).toBeVisible();
     },
   },
   {

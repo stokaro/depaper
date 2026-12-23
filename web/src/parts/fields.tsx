@@ -29,6 +29,7 @@ import {
   Virtualizer,
 } from 'react-aria-components';
 import type { Tag as DocumentTag, Name } from '../api/client.ts';
+import { tagColors } from '../preferences/theme.ts';
 import { useLanguage } from '../text/language.tsx';
 import styles from './fields.module.css';
 import { BackIcon, CalendarIcon, CrossIcon, DownIcon, ForwardIcon } from './icons.tsx';
@@ -286,11 +287,7 @@ export function TagsField({
               renderEmptyState={() => <span className={styles.hint}>{text('no-tags')}</span>}
             >
               {(tag) => (
-                <Tag
-                  className={styles.tag}
-                  textValue={tag.name}
-                  style={{ backgroundColor: tag.color, color: tag.text_color }}
-                >
+                <Tag className={styles.tag} textValue={tag.name} style={tagColors(tag.color)}>
                   {tag.name}
                   {!isReadOnly && (
                     <Button slot="remove" aria-label={text('remove')}>
