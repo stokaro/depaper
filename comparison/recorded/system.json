@@ -1,6 +1,6 @@
 {
   "system/change of the configuration": {
-    "checksum": "2c1cf5f4f0fc4c1d",
+    "checksum": "70b7642dad72e34e",
     "results": [
       {
         "for": [
@@ -142,6 +142,20 @@
             },
             "body": {
               "app_title": null,
+              "output_type": null
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "app_title": null,
+              "barcodes_enabled": null,
               "output_type": null
             }
           },

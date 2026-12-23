@@ -1,6 +1,6 @@
 {
   "document_types/create, change and delete": {
-    "checksum": "67239d8a49d5464c",
+    "checksum": "5c81bca924e44fdf",
     "results": [
       {
         "for": [
@@ -64,6 +64,26 @@
               "name": "Another name",
               "owner": "{user.admin}",
               "slug": "another-name",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document_count": 0,
+              "id": "{document_type.new}",
+              "is_insensitive": false,
+              "match": "one two",
+              "matching_algorithm": 2,
+              "name": "Only a name",
+              "owner": null,
+              "slug": "only-a-name",
               "user_can_change": true
             }
           },

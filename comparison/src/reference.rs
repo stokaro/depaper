@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, bail, ensure};
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
+use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use time::{OffsetDateTime, UtcOffset};
@@ -16,10 +17,11 @@ use uuid::Uuid;
 use crate::case::Case;
 use crate::client::Client;
 use crate::clock::{self, Clock};
+use crate::depaper::Old;
 use crate::names::Names;
 use crate::operations::Description;
 use crate::rules::plain;
-use crate::run::{Host, Server, Variant};
+use crate::run::{Host, Patience, SCRIPTS, Server, Variant};
 use crate::{Suite, write_json};
 
 /// The first start creates the database.
@@ -48,8 +50,9 @@ struct State {
     is_changed: bool,
 }
 
+#[derive(Clone)]
 struct Project {
-    file: PathBuf,
+    files: Vec<PathBuf>,
     variables: Vec<(&'static str, String)>,
 }
 
@@ -58,8 +61,7 @@ impl Project {
         let mut command = Command::new("docker");
         command
             .arg("compose")
-            .arg("-f")
-            .arg(&self.file)
+            .args(self.files.iter().flat_map(|file| [Path::new("-f"), file]))
             .args(arguments)
             .envs(self.variables.iter().cloned());
         command
@@ -80,22 +82,39 @@ impl Project {
     }
 }
 
+/// Reads names of files, and prints one line with the name and one with the
+/// content for each.
+const PRINT_FILES: &str = "sort | while read -r file; do \
+     echo \"${file#./}\"; base64 \"$file\" | tr -d '\\n'; echo; done";
+
+fn read_files(output: Vec<u8>) -> Result<BTreeMap<String, Vec<u8>>> {
+    let text = String::from_utf8(output)?;
+    let lines: Vec<_> = text.lines().collect();
+    let file =
+        |[name, content]: &[&str; 2]| Ok(((*name).to_owned(), BASE64_STANDARD.decode(content)?));
+    lines.as_chunks().0.iter().map(file).collect()
+}
+
 impl Host for Project {
     fn files(&self, folder: &str) -> Result<BTreeMap<String, Vec<u8>>> {
-        // One line with the name and one with the content for each file.
-        let script = "cd \"/$1\" 2>/dev/null || exit 0; find . -type f | sort | while read -r file; do \
-                      echo \"${file#./}\"; base64 \"$file\" | tr -d '\\n'; echo; done";
-        let output = self.compose(&["exec", "-T", "files", "sh", "-c", script, "sh", folder])?;
-        let text = String::from_utf8(output)?;
-        let lines: Vec<_> = text.lines().collect();
-        let file = |[name, content]: &[&str; 2]| {
-            Ok(((*name).to_owned(), BASE64_STANDARD.decode(content)?))
-        };
-        lines.as_chunks().0.iter().map(file).collect()
+        let script = format!("cd \"/$1\" 2>/dev/null || exit 0; find . -type f | {PRINT_FILES}");
+        read_files(self.compose(&["exec", "-T", "files", "sh", "-c", &script, "sh", folder])?)
     }
 
-    fn run(&self, command: &str) -> Result<i32> {
-        let mut arguments = vec!["exec", "-T", "reference"];
+    fn run(&self, command: &str, settings: &BTreeMap<String, String>) -> Result<i32> {
+        let mut arguments = vec!["exec", "-T"];
+        let settings = settings.iter();
+        let settings: Vec<_> = settings
+            .map(|(name, value)| format!("--env={name}={value}"))
+            .collect();
+        if settings.is_empty() {
+            arguments.push("reference");
+        } else {
+            // The short form takes only the settings of the container.
+            arguments.push("--user=paperless");
+            arguments.extend(settings.iter().map(String::as_str));
+            arguments.extend(["reference", "python3", "manage.py"]);
+        }
         arguments.extend(command.split_whitespace());
         let status = self
             .command(&arguments)
@@ -158,7 +177,7 @@ impl Reference {
             .names
             .get("password", "admin")
             .context("admin has no password")?;
-        let variables = vec![
+        let mut variables = vec![
             ("REFERENCE_PROJECT", part.project()),
             ("REFERENCE_PORT", part.port()?.to_string()),
             ("REFERENCE_WORKERS", part.workers().into()),
@@ -166,10 +185,14 @@ impl Reference {
             ("REFERENCE_SECRET_KEY", Uuid::new_v4().simple().to_string()),
             ("REFERENCE_SCRIPT", suite.script.clone()),
         ];
-        let project = Project {
-            file: suite.directory.join("compose.yaml"),
-            variables,
-        };
+        let mut files = vec![suite.directory.join("compose.yaml")];
+        if let Part::Takeover(System::Postgres) = part {
+            files.push(suite.directory.join("compose.postgres.yaml"));
+            variables.push(("REFERENCE_DB_PORT", (part.port()? + 1).to_string()));
+            let password = Uuid::new_v4().simple().to_string();
+            variables.push(("REFERENCE_DB_PASSWORD", password));
+        }
+        let project = Project { files, variables };
         let reference = Self {
             project,
             state,
@@ -208,17 +231,14 @@ impl Reference {
         }
     }
 
-    pub fn server(&self, suite: &Suite) -> Result<Server> {
-        let project = Project {
-            file: suite.directory.join("compose.yaml"),
-            variables: self.project.variables.clone(),
-        };
+    pub fn server(&self) -> Result<Server> {
         Ok(Server {
             client: Client::new(&self.state.url),
             names: self.state.names.clone(),
             clock: self.clock()?,
-            host: Some(Box::new(project)),
+            host: Some(Box::new(self.project.clone())),
             leftovers: Some(Vec::new()),
+            patience: Patience::default(),
         })
     }
 
@@ -270,6 +290,45 @@ impl Reference {
         }
     }
 
+    /// Ends the reference and returns what it leaves for Depaper. A PostgreSQL
+    /// server goes on until this value ends.
+    pub fn leave(&self, server: &Server, part: Part) -> Result<Old> {
+        self.project
+            .compose(&["stop", "--timeout", "60", "reference"])?;
+        let mut files = BTreeMap::new();
+        for folder in ["media", "export", SCRIPTS] {
+            let found = self.project.files(folder)?.into_iter();
+            files.extend(found.map(|(name, content)| (format!("{folder}/{name}"), content)));
+        }
+        let variable = |name: &str| {
+            let mut variables = self.project.variables.iter();
+            let found = variables.find(|(other, _)| *other == name);
+            found.map(|(_, value)| value.clone()).context("no variable")
+        };
+        let mut settings = vec![("PAPERLESS_SECRET_KEY", variable("REFERENCE_SECRET_KEY")?)];
+        if let Part::Takeover(System::Postgres) = part {
+            settings.extend([
+                ("PAPERLESS_DBENGINE", "postgresql".into()),
+                ("PAPERLESS_DBHOST", "127.0.0.1".into()),
+                ("PAPERLESS_DBPORT", variable("REFERENCE_DB_PORT")?),
+                ("PAPERLESS_DBNAME", "paperless".into()),
+                ("PAPERLESS_DBUSER", "paperless".into()),
+                ("PAPERLESS_DBPASS", variable("REFERENCE_DB_PASSWORD")?),
+            ]);
+        } else {
+            let script = format!("cd /data && ls db.sqlite3* | {PRINT_FILES}");
+            let run = ["run", "--rm", "-T", "database-files", "sh", "-c", &script];
+            let found = read_files(self.project.compose(&run)?)?.into_iter();
+            files.extend(found.map(|(name, content)| (format!("data/{name}"), content)));
+        }
+        Ok(Old {
+            files,
+            settings,
+            names: server.names.clone(),
+            clock: server.clock,
+        })
+    }
+
     /// Leaves the containers for the next run.
     pub fn keep(mut self, data: String, server: &Server) -> Result<()> {
         self.state.names = server.names.clone();
@@ -304,11 +363,20 @@ impl Drop for Reference {
 }
 
 /// The two parts of the suite have different synthetic data, so each has its own
-/// reference.
+/// reference. The one for a takeover has the data of the cases, and ends before
+/// Depaper starts.
 #[derive(Clone, Copy)]
 pub enum Part {
     Cases,
     Corpus,
+    Takeover(System),
+}
+
+/// The database of an installation that Depaper takes over.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum System {
+    Sqlite,
+    Postgres,
 }
 
 impl Part {
@@ -316,6 +384,7 @@ impl Part {
         match self {
             Self::Cases => "reference.json",
             Self::Corpus => "reference-corpus.json",
+            Self::Takeover(_) => "reference-takeover.json",
         }
     }
 
@@ -327,16 +396,19 @@ impl Part {
         match self {
             Self::Cases => name,
             Self::Corpus => name + "-corpus",
+            Self::Takeover(_) => name + "-takeover",
         }
     }
 
-    /// REFERENCE_PORT and the port after it.
+    /// REFERENCE_PORT and the ports after it. The one for a takeover is followed
+    /// by the port of its database.
     fn port(self) -> Result<u16> {
         let port = std::env::var("REFERENCE_PORT").unwrap_or_else(|_| "18017".into());
         let port: u16 = port.parse().context("REFERENCE_PORT")?;
         Ok(match self {
             Self::Cases => port,
             Self::Corpus => port + 1,
+            Self::Takeover(_) => port + 2,
         })
     }
 
@@ -344,7 +416,7 @@ impl Part {
         match self {
             // One import after the other gives documents the same numbers each
             // time.
-            Self::Cases => "1",
+            Self::Cases | Self::Takeover(_) => "1",
             Self::Corpus => "4",
         }
     }

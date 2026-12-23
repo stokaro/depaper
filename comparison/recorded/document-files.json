@@ -1,4 +1,133 @@
 {
+  "document-files/deleted document": {
+    "checksum": "01e0642348435fb7",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "body": {
+              "archive/2018/Rental contract.pdf": "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3",
+              "private/Payslip January 2021 by Employer.pdf": "PDF 683 bytes, 1011d1d43c00263c238bf52d86b7b61ec46023df8181fbf98d0201bd01e4f052",
+              "{document.copy}.txt": "text 732 bytes, 77e3534cbb6269052c76cba53cf3b3e16515219b457651d0daaf02fc962cc35c",
+              "{document.deleted}.pdf": "PDF 631 bytes, 412b94db3eb3257cea4a88a613d3d954b57c502ac85a94276045aabbf673366e",
+              "{document.invoice-april}.pdf": "PDF 789 bytes, 698bd2bc4679fd664aca29c875720141bccd4647efe8e954a8f1193055985cd5",
+              "{document.invoice-march}.pdf": "PDF 789 bytes, d93435779cfa27d34820276857260c550cabd0926a31633ec603424a8ebf9ffc",
+              "{document.letter}.pdf": "PDF 715 bytes, 777b9dd77179b2ced6b98dadc8bee99eae6c0d58ffb25a3788c19f17d15356b3",
+              "{document.manual}.txt": "text 119 bytes, 42a05f8083c0b21f29df05e2e60c9685083bcd91ca9997597c3b1ca14919cf64",
+              "{document.old-offer}.txt": "text 54 bytes, 3835d45251f7cb652b07ccfd3abc1feba38db827c79d9bfb8070394e35a509ea",
+              "{document.recipe}.txt": "text 732 bytes, 77e3534cbb6269052c76cba53cf3b3e16515219b457651d0daaf02fc962cc35c",
+              "{document.report}.pdf": "PDF 1321 bytes, 0e69bf33dc9ba90193e63065a28cf0c2ce9b636b54e6672de977290d212500fa",
+              "{document.tax}.pdf": "PDF 722 bytes, e2b052b3ceabbd75f2848d0dd945c45b80d0a9d17bc40b78381fc78de9030fc5",
+              "{document.ticket}.csv": "text 57 bytes, bf491c0579d8b567baf5e2dfeb758c289e5dd349c8cfb8fc900321da44377198"
+            }
+          },
+          {
+            "status": 200,
+            "body": {
+              "{document.contract}.webp": "<WebP picture>",
+              "{document.copy}.webp": "<WebP picture>",
+              "{document.deleted}.webp": "<WebP picture>",
+              "{document.invoice-april}.webp": "<WebP picture>",
+              "{document.invoice-march}.webp": "<WebP picture>",
+              "{document.letter}.webp": "<WebP picture>",
+              "{document.manual}.webp": "<WebP picture>",
+              "{document.old-offer}.webp": "<WebP picture>",
+              "{document.payslip}.webp": "<WebP picture>",
+              "{document.recipe}.webp": "<WebP picture>",
+              "{document.report}.webp": "<WebP picture>",
+              "{document.tax}.webp": "<WebP picture>",
+              "{document.ticket}.webp": "<WebP picture>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.deleted}"
+              ],
+              "result": "OK"
+            }
+          },
+          {
+            "status": 200,
+            "body": {
+              "archive/2018/Rental contract.pdf": "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3",
+              "private/Payslip January 2021 by Employer.pdf": "PDF 683 bytes, 1011d1d43c00263c238bf52d86b7b61ec46023df8181fbf98d0201bd01e4f052",
+              "{document.copy}.txt": "text 732 bytes, 77e3534cbb6269052c76cba53cf3b3e16515219b457651d0daaf02fc962cc35c",
+              "{document.invoice-april}.pdf": "PDF 789 bytes, 698bd2bc4679fd664aca29c875720141bccd4647efe8e954a8f1193055985cd5",
+              "{document.invoice-march}.pdf": "PDF 789 bytes, d93435779cfa27d34820276857260c550cabd0926a31633ec603424a8ebf9ffc",
+              "{document.letter}.pdf": "PDF 715 bytes, 777b9dd77179b2ced6b98dadc8bee99eae6c0d58ffb25a3788c19f17d15356b3",
+              "{document.manual}.txt": "text 119 bytes, 42a05f8083c0b21f29df05e2e60c9685083bcd91ca9997597c3b1ca14919cf64",
+              "{document.old-offer}.txt": "text 54 bytes, 3835d45251f7cb652b07ccfd3abc1feba38db827c79d9bfb8070394e35a509ea",
+              "{document.recipe}.txt": "text 732 bytes, 77e3534cbb6269052c76cba53cf3b3e16515219b457651d0daaf02fc962cc35c",
+              "{document.report}.pdf": "PDF 1321 bytes, 0e69bf33dc9ba90193e63065a28cf0c2ce9b636b54e6672de977290d212500fa",
+              "{document.tax}.pdf": "PDF 722 bytes, e2b052b3ceabbd75f2848d0dd945c45b80d0a9d17bc40b78381fc78de9030fc5",
+              "{document.ticket}.csv": "text 57 bytes, bf491c0579d8b567baf5e2dfeb758c289e5dd349c8cfb8fc900321da44377198"
+            }
+          },
+          {
+            "status": 200,
+            "body": {
+              "{document.contract}.webp": "<WebP picture>",
+              "{document.copy}.webp": "<WebP picture>",
+              "{document.invoice-april}.webp": "<WebP picture>",
+              "{document.invoice-march}.webp": "<WebP picture>",
+              "{document.letter}.webp": "<WebP picture>",
+              "{document.manual}.webp": "<WebP picture>",
+              "{document.old-offer}.webp": "<WebP picture>",
+              "{document.payslip}.webp": "<WebP picture>",
+              "{document.recipe}.webp": "<WebP picture>",
+              "{document.report}.webp": "<WebP picture>",
+              "{document.tax}.webp": "<WebP picture>",
+              "{document.ticket}.webp": "<WebP picture>"
+            }
+          }
+        ]
+      }
+    ]
+  },
   "document-files/description: GET /api/documents/4711/metadata/": {
     "checksum": "c7ceb8c060ae9cd4",
     "results": [
@@ -225,6 +354,81 @@
             },
             "body": {
               "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-files/file name format": {
+    "checksum": "c9e268938efb5df1",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "body": {
+              "exit code": 0
+            }
+          },
+          {
+            "status": 200,
+            "body": {
+              "2015/none/Apple cake.txt": "text 732 bytes, 77e3534cbb6269052c76cba53cf3b3e16515219b457651d0daaf02fc962cc35c",
+              "2016/none/washing machine.txt": "text 119 bytes, 42a05f8083c0b21f29df05e2e60c9685083bcd91ca9997597c3b1ca14919cf64",
+              "2017/none/Cake for the party.txt": "text 732 bytes, 77e3534cbb6269052c76cba53cf3b3e16515219b457651d0daaf02fc962cc35c",
+              "2018/garden club/Annual report 2017.pdf": "PDF 1321 bytes, 0e69bf33dc9ba90193e63065a28cf0c2ce9b636b54e6672de977290d212500fa",
+              "2019/Hollow Pine Energy/Electricity April 2019.pdf": "PDF 789 bytes, 698bd2bc4679fd664aca29c875720141bccd4647efe8e954a8f1193055985cd5",
+              "2019/Hollow Pine Energy/Electricity March 2019.pdf": "PDF 789 bytes, d93435779cfa27d34820276857260c550cabd0926a31633ec603424a8ebf9ffc",
+              "2020/Stadtwerke Übersee/Zählerstand.pdf": "PDF 715 bytes, 777b9dd77179b2ced6b98dadc8bee99eae6c0d58ffb25a3788c19f17d15356b3",
+              "2020/none/Tax notice 2019.pdf": "PDF 722 bytes, e2b052b3ceabbd75f2848d0dd945c45b80d0a9d17bc40b78381fc78de9030fc5",
+              "2022/none/Train to Lake Harrow.csv": "text 57 bytes, bf491c0579d8b567baf5e2dfeb758c289e5dd349c8cfb8fc900321da44377198",
+              "archive/2018/Rental contract.pdf": "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3",
+              "private/Payslip January 2021 by Employer.pdf": "PDF 683 bytes, 1011d1d43c00263c238bf52d86b7b61ec46023df8181fbf98d0201bd01e4f052",
+              "{document.old-offer}.txt": "text 54 bytes, 3835d45251f7cb652b07ccfd3abc1feba38db827c79d9bfb8070394e35a509ea"
+            }
+          },
+          {
+            "status": 200,
+            "body": {
+              "{document.contract}.webp": "<WebP picture>",
+              "{document.copy}.webp": "<WebP picture>",
+              "{document.invoice-april}.webp": "<WebP picture>",
+              "{document.invoice-march}.webp": "<WebP picture>",
+              "{document.letter}.webp": "<WebP picture>",
+              "{document.manual}.webp": "<WebP picture>",
+              "{document.old-offer}.webp": "<WebP picture>",
+              "{document.payslip}.webp": "<WebP picture>",
+              "{document.recipe}.webp": "<WebP picture>",
+              "{document.report}.webp": "<WebP picture>",
+              "{document.tax}.webp": "<WebP picture>",
+              "{document.ticket}.webp": "<WebP picture>"
+            }
+          },
+          {
+            "status": 200,
+            "body": {
+              "exit code": 0
+            }
+          },
+          {
+            "status": 200,
+            "body": {
+              "archive/2018/Rental contract.pdf": "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3",
+              "private/Payslip January 2021 by Employer.pdf": "PDF 683 bytes, 1011d1d43c00263c238bf52d86b7b61ec46023df8181fbf98d0201bd01e4f052",
+              "{document.copy}.txt": "text 732 bytes, 77e3534cbb6269052c76cba53cf3b3e16515219b457651d0daaf02fc962cc35c",
+              "{document.invoice-april}.pdf": "PDF 789 bytes, 698bd2bc4679fd664aca29c875720141bccd4647efe8e954a8f1193055985cd5",
+              "{document.invoice-march}.pdf": "PDF 789 bytes, d93435779cfa27d34820276857260c550cabd0926a31633ec603424a8ebf9ffc",
+              "{document.letter}.pdf": "PDF 715 bytes, 777b9dd77179b2ced6b98dadc8bee99eae6c0d58ffb25a3788c19f17d15356b3",
+              "{document.manual}.txt": "text 119 bytes, 42a05f8083c0b21f29df05e2e60c9685083bcd91ca9997597c3b1ca14919cf64",
+              "{document.old-offer}.txt": "text 54 bytes, 3835d45251f7cb652b07ccfd3abc1feba38db827c79d9bfb8070394e35a509ea",
+              "{document.recipe}.txt": "text 732 bytes, 77e3534cbb6269052c76cba53cf3b3e16515219b457651d0daaf02fc962cc35c",
+              "{document.report}.pdf": "PDF 1321 bytes, 0e69bf33dc9ba90193e63065a28cf0c2ce9b636b54e6672de977290d212500fa",
+              "{document.tax}.pdf": "PDF 722 bytes, e2b052b3ceabbd75f2848d0dd945c45b80d0a9d17bc40b78381fc78de9030fc5",
+              "{document.ticket}.csv": "text 57 bytes, bf491c0579d8b567baf5e2dfeb758c289e5dd349c8cfb8fc900321da44377198"
             }
           }
         ]
@@ -912,6 +1116,204 @@
             },
             "body": {
               "file": "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-files/storage path and changed title": {
+    "checksum": "afa25c8ffb338f3e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": "{storage_path.moves}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Moves",
+              "owner": "{user.admin}",
+              "path": "moves/{{ created_year }}/{{ title }}",
+              "slug": "moves",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "body": {
+              "archive/2018/Rental contract.pdf": "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3",
+              "private/Payslip January 2021 by Employer.pdf": "PDF 683 bytes, 1011d1d43c00263c238bf52d86b7b61ec46023df8181fbf98d0201bd01e4f052",
+              "{document.copy}.txt": "text 732 bytes, 77e3534cbb6269052c76cba53cf3b3e16515219b457651d0daaf02fc962cc35c",
+              "{document.invoice-april}.pdf": "PDF 789 bytes, 698bd2bc4679fd664aca29c875720141bccd4647efe8e954a8f1193055985cd5",
+              "{document.invoice-march}.pdf": "PDF 789 bytes, d93435779cfa27d34820276857260c550cabd0926a31633ec603424a8ebf9ffc",
+              "{document.letter}.pdf": "PDF 715 bytes, 777b9dd77179b2ced6b98dadc8bee99eae6c0d58ffb25a3788c19f17d15356b3",
+              "{document.manual}.txt": "text 119 bytes, 42a05f8083c0b21f29df05e2e60c9685083bcd91ca9997597c3b1ca14919cf64",
+              "{document.moved}.txt": "text 15 bytes, a3bda7211d9c8c78ef9b44e03e812e97a04deea8cae74dade890a79536557342",
+              "{document.old-offer}.txt": "text 54 bytes, 3835d45251f7cb652b07ccfd3abc1feba38db827c79d9bfb8070394e35a509ea",
+              "{document.recipe}.txt": "text 732 bytes, 77e3534cbb6269052c76cba53cf3b3e16515219b457651d0daaf02fc962cc35c",
+              "{document.report}.pdf": "PDF 1321 bytes, 0e69bf33dc9ba90193e63065a28cf0c2ce9b636b54e6672de977290d212500fa",
+              "{document.tax}.pdf": "PDF 722 bytes, e2b052b3ceabbd75f2848d0dd945c45b80d0a9d17bc40b78381fc78de9030fc5",
+              "{document.ticket}.csv": "text 57 bytes, bf491c0579d8b567baf5e2dfeb758c289e5dd349c8cfb8fc900321da44377198"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "storage_path": "{storage_path.moves}",
+              "title": "Before"
+            }
+          },
+          {
+            "status": 200,
+            "body": {
+              "archive/2018/Rental contract.pdf": "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3",
+              "moves/2011/Before.txt": "text 15 bytes, a3bda7211d9c8c78ef9b44e03e812e97a04deea8cae74dade890a79536557342",
+              "private/Payslip January 2021 by Employer.pdf": "PDF 683 bytes, 1011d1d43c00263c238bf52d86b7b61ec46023df8181fbf98d0201bd01e4f052",
+              "{document.copy}.txt": "text 732 bytes, 77e3534cbb6269052c76cba53cf3b3e16515219b457651d0daaf02fc962cc35c",
+              "{document.invoice-april}.pdf": "PDF 789 bytes, 698bd2bc4679fd664aca29c875720141bccd4647efe8e954a8f1193055985cd5",
+              "{document.invoice-march}.pdf": "PDF 789 bytes, d93435779cfa27d34820276857260c550cabd0926a31633ec603424a8ebf9ffc",
+              "{document.letter}.pdf": "PDF 715 bytes, 777b9dd77179b2ced6b98dadc8bee99eae6c0d58ffb25a3788c19f17d15356b3",
+              "{document.manual}.txt": "text 119 bytes, 42a05f8083c0b21f29df05e2e60c9685083bcd91ca9997597c3b1ca14919cf64",
+              "{document.old-offer}.txt": "text 54 bytes, 3835d45251f7cb652b07ccfd3abc1feba38db827c79d9bfb8070394e35a509ea",
+              "{document.recipe}.txt": "text 732 bytes, 77e3534cbb6269052c76cba53cf3b3e16515219b457651d0daaf02fc962cc35c",
+              "{document.report}.pdf": "PDF 1321 bytes, 0e69bf33dc9ba90193e63065a28cf0c2ce9b636b54e6672de977290d212500fa",
+              "{document.tax}.pdf": "PDF 722 bytes, e2b052b3ceabbd75f2848d0dd945c45b80d0a9d17bc40b78381fc78de9030fc5",
+              "{document.ticket}.csv": "text 57 bytes, bf491c0579d8b567baf5e2dfeb758c289e5dd349c8cfb8fc900321da44377198"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "storage_path": "{storage_path.moves}",
+              "title": "After"
+            }
+          },
+          {
+            "status": 200,
+            "body": {
+              "archive/2018/Rental contract.pdf": "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3",
+              "moves/2011/After.txt": "text 15 bytes, a3bda7211d9c8c78ef9b44e03e812e97a04deea8cae74dade890a79536557342",
+              "private/Payslip January 2021 by Employer.pdf": "PDF 683 bytes, 1011d1d43c00263c238bf52d86b7b61ec46023df8181fbf98d0201bd01e4f052",
+              "{document.copy}.txt": "text 732 bytes, 77e3534cbb6269052c76cba53cf3b3e16515219b457651d0daaf02fc962cc35c",
+              "{document.invoice-april}.pdf": "PDF 789 bytes, 698bd2bc4679fd664aca29c875720141bccd4647efe8e954a8f1193055985cd5",
+              "{document.invoice-march}.pdf": "PDF 789 bytes, d93435779cfa27d34820276857260c550cabd0926a31633ec603424a8ebf9ffc",
+              "{document.letter}.pdf": "PDF 715 bytes, 777b9dd77179b2ced6b98dadc8bee99eae6c0d58ffb25a3788c19f17d15356b3",
+              "{document.manual}.txt": "text 119 bytes, 42a05f8083c0b21f29df05e2e60c9685083bcd91ca9997597c3b1ca14919cf64",
+              "{document.old-offer}.txt": "text 54 bytes, 3835d45251f7cb652b07ccfd3abc1feba38db827c79d9bfb8070394e35a509ea",
+              "{document.recipe}.txt": "text 732 bytes, 77e3534cbb6269052c76cba53cf3b3e16515219b457651d0daaf02fc962cc35c",
+              "{document.report}.pdf": "PDF 1321 bytes, 0e69bf33dc9ba90193e63065a28cf0c2ce9b636b54e6672de977290d212500fa",
+              "{document.tax}.pdf": "PDF 722 bytes, e2b052b3ceabbd75f2848d0dd945c45b80d0a9d17bc40b78381fc78de9030fc5",
+              "{document.ticket}.csv": "text 57 bytes, bf491c0579d8b567baf5e2dfeb758c289e5dd349c8cfb8fc900321da44377198"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "storage_path": null,
+              "title": "After"
+            }
+          },
+          {
+            "status": 200,
+            "body": {
+              "archive/2018/Rental contract.pdf": "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3",
+              "private/Payslip January 2021 by Employer.pdf": "PDF 683 bytes, 1011d1d43c00263c238bf52d86b7b61ec46023df8181fbf98d0201bd01e4f052",
+              "{document.copy}.txt": "text 732 bytes, 77e3534cbb6269052c76cba53cf3b3e16515219b457651d0daaf02fc962cc35c",
+              "{document.invoice-april}.pdf": "PDF 789 bytes, 698bd2bc4679fd664aca29c875720141bccd4647efe8e954a8f1193055985cd5",
+              "{document.invoice-march}.pdf": "PDF 789 bytes, d93435779cfa27d34820276857260c550cabd0926a31633ec603424a8ebf9ffc",
+              "{document.letter}.pdf": "PDF 715 bytes, 777b9dd77179b2ced6b98dadc8bee99eae6c0d58ffb25a3788c19f17d15356b3",
+              "{document.manual}.txt": "text 119 bytes, 42a05f8083c0b21f29df05e2e60c9685083bcd91ca9997597c3b1ca14919cf64",
+              "{document.moved}.txt": "text 15 bytes, a3bda7211d9c8c78ef9b44e03e812e97a04deea8cae74dade890a79536557342",
+              "{document.old-offer}.txt": "text 54 bytes, 3835d45251f7cb652b07ccfd3abc1feba38db827c79d9bfb8070394e35a509ea",
+              "{document.recipe}.txt": "text 732 bytes, 77e3534cbb6269052c76cba53cf3b3e16515219b457651d0daaf02fc962cc35c",
+              "{document.report}.pdf": "PDF 1321 bytes, 0e69bf33dc9ba90193e63065a28cf0c2ce9b636b54e6672de977290d212500fa",
+              "{document.tax}.pdf": "PDF 722 bytes, e2b052b3ceabbd75f2848d0dd945c45b80d0a9d17bc40b78381fc78de9030fc5",
+              "{document.ticket}.csv": "text 57 bytes, bf491c0579d8b567baf5e2dfeb758c289e5dd349c8cfb8fc900321da44377198"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.moved}"
+              ],
+              "result": "OK"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
             }
           }
         ]

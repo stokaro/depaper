@@ -1,6 +1,6 @@
 {
   "ocr_templates/create, change and delete": {
-    "checksum": "9bab4d428363cd95",
+    "checksum": "4629698e56e79123",
     "results": [
       {
         "for": [
@@ -73,6 +73,36 @@
             },
             "body": {
               "name": "Renamed"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "enabled": false,
+              "name": "Renamed",
+              "source_height": 100,
+              "source_width": 100
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "enabled": false,
+              "name": "Replaced",
+              "source_height": 60,
+              "source_width": 50
             }
           },
           {

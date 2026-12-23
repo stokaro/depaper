@@ -14,7 +14,9 @@
       json: {name: New box, imap_server: mail.invalid, imap_port: 143, imap_security: 1, username: tom, password: "{password.mail}", character_set: UTF-8}
       name: mail_account.new
     - {request: "PATCH /api/mail_accounts/{mail_account.new}/", json: {name: Renamed, password: "**********"}}
+    - GET /api/mail_accounts/{mail_account.new}/
     - {request: "PUT /api/mail_accounts/{mail_account.new}/", json: {name: Replaced, imap_server: mail.invalid, imap_port: 993, username: tom, password: "{password.mail}"}}
+    - GET /api/mail_accounts/{mail_account.new}/
     - {request: "PATCH /api/mail_accounts/{mail_account.new}/", as: viewer, json: {name: No}}
     - DELETE /api/mail_accounts/{mail_account.new}/
     - {request: POST /api/mail_accounts/, json: {}}
@@ -31,7 +33,9 @@
       json: {name: New rule, account: "{mail_account.box}", enabled: false, folder: INBOX, action: 2, action_parameter: Done, assign_title_from: 2, assign_tags: ["{tag.paid}", "{tag.travel}"], assign_correspondent_from: 4, assign_correspondent: "{correspondent.finch}", assign_document_type: "{document_type.contract}", order: 5, attachment_type: 2, consumption_scope: 3, maximum_age: 10, pdf_layout: 2, stop_processing: true, filter_attachment_filename_include: "*.pdf"}
       name: mail_rule.new
     - {request: "PATCH /api/mail_rules/{mail_rule.new}/", json: {name: Renamed, order: 2}}
+    - GET /api/mail_rules/{mail_rule.new}/
     - {request: "PUT /api/mail_rules/{mail_rule.new}/", json: {name: Replaced, account: "{mail_account.box}", folder: INBOX, enabled: false}}
+    - GET /api/mail_rules/{mail_rule.new}/
     - DELETE /api/mail_rules/{mail_rule.new}/
     - {request: POST /api/mail_rules/, json: {}}
     - {request: POST /api/mail_rules/, json: {name: x, account: 4711}}

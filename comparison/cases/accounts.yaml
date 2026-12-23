@@ -46,10 +46,12 @@
     - {request: GET /api/tags/, as: newer, only: [count]}
     - {request: GET /api/documents/, as: newer}
     - {request: "PATCH /api/users/{user.new}/", json: {first_name: New, user_permissions: [view_document]}}
+    - GET /api/users/{user.new}/
     - {request: GET /api/tags/, as: newer}
     - {request: "PATCH /api/users/{user.new}/", json: {is_active: false}, only: [is_active]}
     - {request: GET /api/documents/, as: newer}
     - {request: "PUT /api/users/{user.new}/", json: {username: new-user}}
+    - GET /api/users/{user.new}/
     - {request: "PATCH /api/users/{user.new}/", as: editor, json: {first_name: No}}
     - DELETE /api/users/{user.new}/
     - GET /api/users/{user.new}/
@@ -67,7 +69,9 @@
   steps:
     - {request: POST /api/groups/, json: {name: new group, permissions: [view_tag, add_token]}, name: group.new}
     - {request: "PATCH /api/groups/{group.new}/", json: {name: renamed}}
+    - GET /api/groups/{group.new}/
     - {request: "PUT /api/groups/{group.new}/", json: {name: replaced, permissions: []}}
+    - GET /api/groups/{group.new}/
     - {request: "PATCH /api/groups/{group.new}/", json: {permissions: [fly]}}
     - {request: POST /api/groups/, json: {name: garden, permissions: []}}
     - {request: POST /api/groups/, json: {name: no list}}
@@ -89,6 +93,7 @@
   as: stranger
   steps:
     - {request: PATCH /api/profile/, json: {first_name: Inès, email: other@example.org}}
+    - GET /api/profile/
     - {request: PATCH /api/profile/, json: {email: no address}}
     - {request: PATCH /api/profile/, json: {first_name: Ines, email: stranger@example.org}}
     - {request: POST /api/profile/disconnect_social_account/, json: {id: 4711}}

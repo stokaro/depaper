@@ -265,7 +265,7 @@
     ]
   },
   "tags/create, change and delete": {
-    "checksum": "70014ffa5d55ed60",
+    "checksum": "3856922809d07b86",
     "results": [
       {
         "for": [
@@ -343,6 +343,31 @@
               "owner": "{user.admin}",
               "parent": null,
               "slug": "another-name",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "document_count": 0,
+              "id": "{tag.new}",
+              "is_inbox_tag": false,
+              "is_insensitive": false,
+              "match": "one two",
+              "matching_algorithm": 2,
+              "name": "Only a name",
+              "owner": null,
+              "parent": null,
+              "slug": "only-a-name",
               "text_color": "#000000",
               "user_can_change": true
             }

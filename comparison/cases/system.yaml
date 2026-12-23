@@ -32,6 +32,7 @@
     - {request: "PATCH /api/config/{config.only}/", as: viewer, json: {app_title: No}}
     - {request: "PUT /api/config/{config.only}/", json: {}}
     - {request: "PUT /api/config/{config.only}/", json: {user_args: null, barcode_tag_mapping: null}, only: [app_title, output_type]}
+    - {request: "GET /api/config/{config.only}/", only: [app_title, output_type, barcodes_enabled]}
     - DELETE /api/config/{config.only}/
     # The next request for the settings creates it again.
     - {request: GET /api/ui_settings/, only: [settings.app_title]}

@@ -78,7 +78,7 @@ fn check(root: &Path, databases: bool) -> Result<()> {
 }
 
 fn compare(root: &Path, arguments: &[&str]) -> Result<()> {
-    if arguments.contains(&"check") {
+    if arguments.contains(&"check") || arguments.contains(&"check-takeover") {
         install_ptah(root)?;
         cargo(root, &["build", "--locked", "--package", "depaper"])?;
     }

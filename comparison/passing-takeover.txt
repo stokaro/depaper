@@ -1,0 +1,4 @@
+# The cases that Depaper passes after a takeover, without those in passing.txt
+# that only read: they must pass too. A case that fails is an error.
+# `cargo xtask compare check-takeover --accept` adds the ones that pass now.
+document-files/folders (admin, v10)

@@ -1,6 +1,6 @@
 {
   "saved_views/create, change and delete": {
-    "checksum": "9335f8bd83db7f45",
+    "checksum": "ec91b752666b67a6",
     "results": [
       {
         "for": [
@@ -72,6 +72,69 @@
               "show_on_dashboard": false,
               "sort_field": "added",
               "sort_reverse": true,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": [
+                "title",
+                "tag"
+              ],
+              "display_mode": "smallCards",
+              "filter_rules": [
+                {
+                  "rule_type": 0,
+                  "value": "x"
+                },
+                {
+                  "rule_type": 1,
+                  "value": null
+                }
+              ],
+              "icon": "funnel",
+              "id": "{saved_view.new}",
+              "name": "Renamed",
+              "owner": "{user.admin}",
+              "page_size": 50,
+              "show_in_sidebar": false,
+              "show_on_dashboard": false,
+              "sort_field": "added",
+              "sort_reverse": true,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": [
+                "title",
+                "tag"
+              ],
+              "display_mode": "smallCards",
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.new}",
+              "name": "Replaced",
+              "owner": "{user.admin}",
+              "page_size": 50,
+              "show_in_sidebar": false,
+              "show_on_dashboard": false,
+              "sort_field": "title",
+              "sort_reverse": false,
               "user_can_change": true
             }
           },
@@ -190,6 +253,65 @@
               "page_size": 50,
               "sort_field": "added",
               "sort_reverse": true,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": [
+                "title",
+                "tag"
+              ],
+              "display_mode": "smallCards",
+              "filter_rules": [
+                {
+                  "rule_type": 0,
+                  "value": "x"
+                },
+                {
+                  "rule_type": 1,
+                  "value": null
+                }
+              ],
+              "icon": "funnel",
+              "id": "{saved_view.new}",
+              "name": "Renamed",
+              "owner": "{user.admin}",
+              "page_size": 50,
+              "sort_field": "added",
+              "sort_reverse": true,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": [
+                "title",
+                "tag"
+              ],
+              "display_mode": "smallCards",
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.new}",
+              "name": "Replaced",
+              "owner": "{user.admin}",
+              "page_size": 50,
+              "sort_field": "title",
+              "sort_reverse": false,
               "user_can_change": true
             }
           },

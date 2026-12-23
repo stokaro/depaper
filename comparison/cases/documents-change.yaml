@@ -3,6 +3,7 @@
 - case: change and restore
   steps:
     - {request: "PATCH /api/documents/{document.recipe}/", json: {title: Apple pie}}
+    - {request: "GET /api/documents/{document.recipe}/", only: [title, created]}
     - {request: "PATCH /api/documents/{document.recipe}/", json: {title: Apple cake, created: "2015-10-04T10:00:00Z"}}
     - {request: "PATCH /api/documents/{document.recipe}/", json: {created: "2015-10-03"}}
 - case: metadata
@@ -25,8 +26,10 @@
       only: ["results[].status"]
       name: {document.replace: "results[0].related_document_ids[0]"}
     - {request: "PUT /api/documents/{document.replace}/", json: {title: New title}}
+    - {request: "GET /api/documents/{document.replace}/", only: [title, content, correspondent]}
     - request: PUT /api/documents/{document.replace}/
       json: {title: New title, correspondent: null, document_type: null, storage_path: null, tags: [], owner: null, content: The new text}
+    - {request: "GET /api/documents/{document.replace}/", only: [title, content, correspondent, owner]}
     - DELETE /api/documents/{document.replace}/
     - {request: POST /api/trash/, json: {documents: ["{document.replace}"], action: empty}}
 - case: custom fields

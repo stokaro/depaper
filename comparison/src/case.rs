@@ -71,6 +71,8 @@ pub struct Step {
     pub files: Option<String>,
     /// Runs a maintenance command in the container.
     pub run: Option<String>,
+    /// Settings that only this command has.
+    pub settings: BTreeMap<String, String>,
     /// The variables that a script of the administrator got:
     /// `before-import/{task.new}` or `after-import/{task.new}`.
     pub variables: Option<String>,
@@ -127,6 +129,10 @@ impl Step {
                 "\"{request}\" is not a method and an address"
             );
         }
+        ensure!(
+            step.settings.is_empty() || step.run.is_some(),
+            "only a command can have settings"
+        );
         if let Some(folder) = &step.files {
             let start = folder.split('/').next().unwrap_or_default();
             ensure!(

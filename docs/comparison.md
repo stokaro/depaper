@@ -8,10 +8,11 @@ cargo xtask compare check tags/           # only the cases whose names begin lik
 cargo xtask compare check --accept        # add the cases that pass now to comparison/passing.txt
 cargo xtask compare record --changed      # ask the reference for the answers that are missing
 cargo xtask compare check-reference       # compare a new reference with the stored answers
+cargo xtask compare check-takeover        # Depaper on what a filled reference leaves
 cargo xtask compare stop                  # remove a reference that --keep left
 ```
 
-A pull request runs only the first command, because it needs no reference. CI splits it into two jobs, `check --skip-corpus` and `check corpus/`, because the [search part](#search) has to import many documents. The workflow `comparison.yml` runs `check-reference` and the first command every week. Start it by hand before a release.
+A pull request runs only the first command, because it needs no reference. CI splits it into two jobs, `check --skip-corpus` and `check corpus/`, because the [search part](#search) has to import many documents. The workflow `comparison.yml` runs `check-reference`, the first command and `check-takeover` every week. Start it by hand before a release.
 
 The report is in `target/comparison/report.md` and in the summary of the CI run. It counts all operations of the API description, also those without a case. `target/comparison/failures.txt` names each difference with the case, the request and the field.
 
@@ -25,6 +26,12 @@ The report is in `target/comparison/report.md` and in the summary of the CI run.
 `--accept` only adds cases. If a case must leave the list, name it with `check --remove "tags/list"`, or only one line of it with `check --remove "tags/list (viewer, v9)"`, and say in the pull request why Depaper does less than before.
 
 All other failing cases are work that is still to do. They are in the report, and they do not fail the run.
+
+## After a takeover
+
+`cargo xtask compare check-takeover` shows whether an old installation gives the same answers after the change to Depaper ([#19](https://github.com/stokaro/depaper/issues/19), [#20](https://github.com/stokaro/depaper/issues/20)). It fills a new reference with the synthetic data and stops it. Then it starts Depaper on a copy of the files, with the same secret key, and runs all cases that only read. With SQLite, the copy has the database too. With PostgreSQL, Depaper uses the database of the reference. The command tries both, and `--system sqlite` or `--system postgres` selects one. It needs Docker and about five minutes. The reports are in `target/comparison/takeover-sqlite` and `target/comparison/takeover-postgres`.
+
+A case that only reads and is in `passing.txt` must also pass here. `comparison/passing-takeover.txt` has the cases that pass only after a takeover, for example because Depaper cannot import a document yet. Run the command with `--accept` before the review of each change of the API or of the takeover, and look for lost cases in its output. The weekly run fails for a lost case, but not for one that is missing in the list.
 
 ## Add a case
 
@@ -73,6 +80,7 @@ Quote a request in `{ }` if its address has a name in it.
 | `listen`, `heard` | Opens the live connection of a user who signed in, and compares the messages since then. `until` names the last one. |
 | `files` | Compares the names, sizes and checksums of the files below a folder of `media` or `export`. |
 | `run` | Runs a maintenance command such as `document_exporter ../export`, and compares its exit code. Nobody sees what it prints. |
+| `settings` | Settings such as `PAPERLESS_FILENAME_FORMAT` that only the command in `run` has. The server keeps its own. |
 | `variables` | Compares the variables that the scripts before and after an import got: `after-import/{task.new}`. |
 
 Rules for cases:
@@ -88,11 +96,13 @@ Rules for cases:
 A case is only worth something if a wrong answer fails it. `comparison/tests/mistakes.rs` plays the recorded answers back with mistakes, and fails when no case finds one of them:
 
 - The server ignores a parameter. So each filter needs the same request without it, and a value that only a part of the objects has. `/api/tags/?is_root=true` proves nothing if all tags are roots.
+- The server ignores an order. So each value of `ordering` must give another list than the request without it. If it is the usual order of the list, add the opposite one.
+- The server answers a change with the new values, but does not keep them. So read the object again after a `PATCH` and a `PUT`.
 - A filter finds nothing. So one value must find something.
 - `gt` includes the limit, or `gte` does not. So take the value of an object as the limit. For the times of a run, `data/objects.yaml` gives names to some of them, such as `{added.contract}`.
 - `istartswith`, `iendswith` or `iexact` work like `icontains`. So use the same letters for all of them, and letters that one object has at the begin and another one in the middle.
 - A time does not belong to the run, or the server does not renew it.
-- A task fails, or the files in a ZIP file are different.
+- A task fails or never ends, or the files in a ZIP file are different.
 
 If a parameter cannot be shown, add it to `EXEMPT` in this file with the reason.
 
@@ -167,6 +177,7 @@ The suite keeps lines of the source of the reference away from everybody who wor
 - The answer for a failed task has a field `traceback`. It is replaced when the answer arrives, before anything is written or shown. A trace in any other text cannot be recorded.
 - The body of an answer with a status of 500 or more is dropped, and an HTML page becomes `<page>`.
 - A command that runs in the container prints to nowhere.
+- `check-takeover` copies the database file and nothing else from the data folder.
 - Never read the logs of the reference or its database, and do not open a shell in its container.
 
 ## Deliberate differences
@@ -185,8 +196,9 @@ The suite uses the current Docker context. The port of the reference is bound to
 
 ```sh
 export DOCKER_CONTEXT=my-server
-ssh -N -L 18017:127.0.0.1:18017 -L 18018:127.0.0.1:18018 my-server &
+ssh -N -L 18017:127.0.0.1:18017 -L 18018:127.0.0.1:18018 \
+  -L 18019:127.0.0.1:18019 -L 18020:127.0.0.1:18020 my-server &
 cargo xtask compare record tags/ --keep
 ```
 
-`REFERENCE_PORT` changes the first port, and the search part uses the next one. `REFERENCE_PROJECT` changes the name of the Docker Compose project. Two people who share a computer need both.
+`REFERENCE_PORT` changes the first port. The search part uses the next one, and `check-takeover` the two after it, for the reference and for PostgreSQL. `REFERENCE_PROJECT` changes the name of the Docker Compose project. Two people who share a computer need both.

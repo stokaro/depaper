@@ -14,11 +14,19 @@
     - GET /api/storage_paths/
     - GET /api/storage_paths/?ordering=name
     - GET /api/storage_paths/?ordering=-name
-    - GET /api/storage_paths/?ordering=document_count
-    - GET /api/storage_paths/?ordering=-document_count
-    - GET /api/storage_paths/?ordering=matching_algorithm
-    - GET /api/storage_paths/?ordering=-match
     - GET /api/storage_paths/?ordering=nonsense
+# The paths of the synthetic data have no rule and one document each. The new
+# one is between them by its name, and at an end in each of these orders.
+- case: order by rule and by number of documents
+  version: 10
+  steps:
+    - {request: POST /api/storage_paths/, json: {name: Middle, path: "middle/{{ title }}", matching_algorithm: 0, match: zebra}, name: storage_path.middle}
+    - {request: GET /api/storage_paths/, only: ["results[1].name"]}
+    - {request: GET /api/storage_paths/?ordering=document_count, only: ["results[0].name"]}
+    - {request: GET /api/storage_paths/?ordering=-document_count, only: ["results[2].name"]}
+    - {request: GET /api/storage_paths/?ordering=matching_algorithm, only: ["results[0].name"]}
+    - {request: GET /api/storage_paths/?ordering=-match, only: ["results[0].name"]}
+    - DELETE /api/storage_paths/{storage_path.middle}/
 - case: filter
   version: 10
   only: [count, "results[].name"]
@@ -52,6 +60,7 @@
     - GET /api/storage_paths/{storage_path.new}/
     - {request: "PATCH /api/storage_paths/{storage_path.new}/", json: {name: Another name}}
     - {request: "PUT /api/storage_paths/{storage_path.new}/", json: {name: Only a name, path: "x/{{ title }}"}}
+    - GET /api/storage_paths/{storage_path.new}/
     - {request: "PUT /api/storage_paths/{storage_path.new}/", json: {match: no name}}
     - DELETE /api/storage_paths/{storage_path.new}/
     - GET /api/storage_paths/{storage_path.new}/

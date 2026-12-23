@@ -14,7 +14,9 @@
     - {request: GET /api/ocr_templates/?ordering=name, only: ["results[].name"]}
     - {request: GET /api/ocr_templates/?ordering=-name, only: ["results[].name"]}
     - {request: "PATCH /api/ocr_templates/{ocr_template.new}/", json: {name: Renamed}, only: [name]}
+    - {request: "GET /api/ocr_templates/{ocr_template.new}/", only: [name, source_width, source_height, enabled]}
     - {request: "PUT /api/ocr_templates/{ocr_template.new}/", json: {name: Replaced, source_width: 50, source_height: 60}, only: [name, source_width, source_height, enabled]}
+    - {request: "GET /api/ocr_templates/{ocr_template.new}/", only: [name, source_width, source_height, enabled]}
     - DELETE /api/ocr_templates/{ocr_template.new}/
     - {request: POST /api/ocr_templates/, json: {}}
     - {request: POST /api/ocr_templates/, json: {name: x, source_width: 1, source_height: 1, zones: [{name: z, x: 1, y: 1, width: 0, height: 0, target: nonsense}]}}

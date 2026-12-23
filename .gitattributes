@@ -9,3 +9,4 @@
 /comparison/operations.json linguist-generated
 # Two branches can both add lines. `cargo xtask compare` checks the result.
 /comparison/passing.txt merge=union
+/comparison/passing-takeover.txt merge=union

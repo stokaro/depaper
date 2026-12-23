@@ -1,6 +1,6 @@
 {
   "correspondents/create, change and delete": {
-    "checksum": "a0a5d78751eebd4c",
+    "checksum": "f67aeb40b8a07de2",
     "results": [
       {
         "for": [
@@ -80,6 +80,27 @@
               "document_count": 0,
               "id": "{correspondent.new}",
               "is_insensitive": false,
+              "match": "one two",
+              "matching_algorithm": 2,
+              "name": "Only a name",
+              "owner": null,
+              "slug": "only-a-name",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document_count": 0,
+              "id": "{correspondent.new}",
+              "is_insensitive": false,
+              "last_correspondence": null,
               "match": "one two",
               "matching_algorithm": 2,
               "name": "Only a name",
@@ -1299,7 +1320,7 @@
     ]
   },
   "correspondents/last correspondence: GET /api/correspondents/?last_correspondence=true&ordering=-last_correspondence": {
-    "checksum": "71b8ee19a9887c2d",
+    "checksum": "07c32c025a2bf544",
     "results": [
       {
         "for": [
@@ -1315,12 +1336,70 @@
               "x-version": "3.6.3"
             },
             "body": {
-              "results[].name": [
-                "Employer",
-                "Stadtwerke Übersee",
-                "Hollow Pine Energy",
-                "Marlow & Finch",
-                "garden club"
+              "count": 5,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "document_count": 1,
+                  "id": "{correspondent.employer}",
+                  "is_insensitive": true,
+                  "last_correspondence": "2021-01-31",
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Employer",
+                  "owner": "{user.admin}",
+                  "slug": "employer",
+                  "user_can_change": true
+                },
+                {
+                  "document_count": 1,
+                  "id": "{correspondent.uebersee}",
+                  "is_insensitive": true,
+                  "last_correspondence": "2020-05-05",
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Stadtwerke Übersee",
+                  "owner": "{user.admin}",
+                  "slug": "stadtwerke-ubersee",
+                  "user_can_change": true
+                },
+                {
+                  "document_count": 2,
+                  "id": "{correspondent.energy}",
+                  "is_insensitive": true,
+                  "last_correspondence": "2019-04-18",
+                  "match": "Hollow Pine Energy",
+                  "matching_algorithm": 3,
+                  "name": "Hollow Pine Energy",
+                  "owner": "{user.admin}",
+                  "slug": "hollow-pine-energy",
+                  "user_can_change": true
+                },
+                {
+                  "document_count": 1,
+                  "id": "{correspondent.finch}",
+                  "is_insensitive": true,
+                  "last_correspondence": "2018-06-01",
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Marlow & Finch",
+                  "owner": "{user.admin}",
+                  "slug": "marlow-finch",
+                  "user_can_change": true
+                },
+                {
+                  "document_count": 1,
+                  "id": "{correspondent.garden}",
+                  "is_insensitive": true,
+                  "last_correspondence": "2018-01-20",
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "garden club",
+                  "owner": "{user.editor}",
+                  "slug": "garden-club",
+                  "user_can_change": true
+                }
               ]
             }
           }
@@ -1340,7 +1419,120 @@
               "x-version": "3.6.3"
             },
             "body": {
-              "results[].name": []
+              "count": 0,
+              "next": null,
+              "previous": null,
+              "results": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "correspondents/last correspondence: GET /api/correspondents/?last_correspondence=true&ordering=last_correspondence": {
+    "checksum": "89bffe4f018daacd",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 5,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "document_count": 1,
+                  "id": "{correspondent.garden}",
+                  "is_insensitive": true,
+                  "last_correspondence": "2018-01-20",
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "garden club",
+                  "owner": "{user.editor}",
+                  "slug": "garden-club",
+                  "user_can_change": true
+                },
+                {
+                  "document_count": 1,
+                  "id": "{correspondent.finch}",
+                  "is_insensitive": true,
+                  "last_correspondence": "2018-06-01",
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Marlow & Finch",
+                  "owner": "{user.admin}",
+                  "slug": "marlow-finch",
+                  "user_can_change": true
+                },
+                {
+                  "document_count": 2,
+                  "id": "{correspondent.energy}",
+                  "is_insensitive": true,
+                  "last_correspondence": "2019-04-18",
+                  "match": "Hollow Pine Energy",
+                  "matching_algorithm": 3,
+                  "name": "Hollow Pine Energy",
+                  "owner": "{user.admin}",
+                  "slug": "hollow-pine-energy",
+                  "user_can_change": true
+                },
+                {
+                  "document_count": 1,
+                  "id": "{correspondent.uebersee}",
+                  "is_insensitive": true,
+                  "last_correspondence": "2020-05-05",
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Stadtwerke Übersee",
+                  "owner": "{user.admin}",
+                  "slug": "stadtwerke-ubersee",
+                  "user_can_change": true
+                },
+                {
+                  "document_count": 1,
+                  "id": "{correspondent.employer}",
+                  "is_insensitive": true,
+                  "last_correspondence": "2021-01-31",
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "Employer",
+                  "owner": "{user.admin}",
+                  "slug": "employer",
+                  "user_can_change": true
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "next": null,
+              "previous": null,
+              "results": []
             }
           }
         ]

@@ -1,6 +1,6 @@
 {
   "documents-change/change and restore": {
-    "checksum": "ca9f6bc9a6629825",
+    "checksum": "d89e9e06da479a91",
     "results": [
       {
         "for": [
@@ -62,6 +62,19 @@
                   "version_label": null
                 }
               ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "created": "2015-10-03",
+              "title": "Apple pie"
             }
           },
           {
@@ -1471,7 +1484,7 @@
     ]
   },
   "documents-change/replace": {
-    "checksum": "930d7b3b2167e0d1",
+    "checksum": "b4503005bae54277",
     "results": [
       {
         "for": [
@@ -1534,6 +1547,20 @@
               "x-version": "3.6.3"
             },
             "body": {
+              "content": "The old text",
+              "correspondent": "{correspondent.finch}",
+              "title": "Old title"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
               "added": "<local time of this case>",
               "archive_serial_number": null,
               "archived_file_name": null,
@@ -1576,6 +1603,21 @@
                   "version_label": null
                 }
               ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "content": "The new text",
+              "correspondent": null,
+              "owner": null,
+              "title": "New title"
             }
           },
           {

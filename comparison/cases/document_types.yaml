@@ -52,6 +52,7 @@
     - GET /api/document_types/{document_type.new}/
     - {request: "PATCH /api/document_types/{document_type.new}/", json: {name: Another name}}
     - {request: "PUT /api/document_types/{document_type.new}/", json: {name: Only a name}}
+    - GET /api/document_types/{document_type.new}/
     - {request: "PUT /api/document_types/{document_type.new}/", json: {match: no name}}
     - DELETE /api/document_types/{document_type.new}/
     - GET /api/document_types/{document_type.new}/

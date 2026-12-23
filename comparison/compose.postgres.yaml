@@ -1,0 +1,16 @@
+# The reference on PostgreSQL. `check-takeover` adds this file to compose.yaml.
+services:
+  reference:
+    depends_on: [database]
+    environment:
+      PAPERLESS_DBENGINE: postgresql
+      PAPERLESS_DBHOST: database
+      PAPERLESS_DBPASS: ${REFERENCE_DB_PASSWORD:?}
+
+  database:
+    image: postgres:18
+    ports: ["127.0.0.1:${REFERENCE_DB_PORT:?}:5432"]
+    environment:
+      POSTGRES_USER: paperless
+      POSTGRES_DB: paperless
+      POSTGRES_PASSWORD: ${REFERENCE_DB_PASSWORD:?}

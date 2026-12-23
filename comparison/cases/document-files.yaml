@@ -61,3 +61,52 @@
     - files: media/documents/originals
     - files: media/documents/archive
     - files: media/documents/thumbnails
+# The first command moves the files of the documents that have no storage path
+# and are not in the trash. The second one moves them back.
+- case: file name format
+  version: 10
+  steps:
+    - run: document_renamer
+      settings: {PAPERLESS_FILENAME_FORMAT: "{{ created_year }}/{{ correspondent }}/{{ title }}"}
+    - files: media/documents/originals
+    - files: media/documents/thumbnails
+    - run: document_renamer
+    - files: media/documents/originals
+- case: storage path and changed title
+  version: 10
+  steps:
+    - {request: POST /api/storage_paths/, json: {name: Moves, path: "moves/{{ created_year }}/{{ title }}"}, name: storage_path.moves}
+    - request: POST /api/documents/post_document/
+      multipart: {document: {file: moved.txt, pages: [This file moves]}, title: Before, created: "2011-02-03"}
+      name: {task.moved: $}
+    - request: GET /api/tasks/?task_id={task.moved}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.moved: "results[0].related_document_ids[0]"}
+    - files: media/documents/originals
+    - {request: "PATCH /api/documents/{document.moved}/", json: {storage_path: "{storage_path.moves}"}, only: [title, storage_path]}
+    - files: media/documents/originals
+    - {request: "PATCH /api/documents/{document.moved}/", json: {title: After}, only: [title, storage_path]}
+    - files: media/documents/originals
+    - {request: "PATCH /api/documents/{document.moved}/", json: {storage_path: null}, only: [title, storage_path]}
+    - files: media/documents/originals
+    - DELETE /api/documents/{document.moved}/
+    - {request: POST /api/trash/, json: {documents: ["{document.moved}"], action: empty}}
+    - DELETE /api/storage_paths/{storage_path.moves}/
+- case: deleted document
+  version: 10
+  steps:
+    - request: POST /api/documents/post_document/
+      multipart: {document: {file: deleted.pdf, pages: [This file goes away]}, title: Deleted}
+      name: {task.deleted: $}
+    - request: GET /api/tasks/?task_id={task.deleted}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.deleted: "results[0].related_document_ids[0]"}
+    - DELETE /api/documents/{document.deleted}/
+    # The files stay as long as the document is in the trash.
+    - files: media/documents/originals
+    - files: media/documents/thumbnails
+    - {request: POST /api/trash/, json: {documents: ["{document.deleted}"], action: empty}}
+    - files: media/documents/originals
+    - files: media/documents/thumbnails

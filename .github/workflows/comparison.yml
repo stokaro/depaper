@@ -29,3 +29,5 @@ jobs:
         if: ${{ !cancelled() }}
       - run: cat target/comparison/report.md >> "$GITHUB_STEP_SUMMARY"
         if: ${{ !cancelled() }}
+      - run: cargo xtask compare check-takeover --allow-unlisted
+        if: ${{ !cancelled() }}

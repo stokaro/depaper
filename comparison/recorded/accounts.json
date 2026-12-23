@@ -1,12 +1,31 @@
 {
   "accounts/change the profile": {
-    "checksum": "c8876e97cbb6cc0c",
+    "checksum": "53e6e91a972902fc",
     "results": [
       {
         "for": [
           "stranger v10"
         ],
         "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PATCH, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "auth_token": "<token>",
+              "email": "other@example.org",
+              "first_name": "Inès",
+              "has_usable_password": true,
+              "is_mfa_enabled": false,
+              "last_name": "Falk",
+              "password": "**********",
+              "social_accounts": []
+            }
+          },
           {
             "status": 200,
             "headers": {
@@ -109,7 +128,7 @@
     ]
   },
   "accounts/create, change and delete a group": {
-    "checksum": "be339fccb0d1df14",
+    "checksum": "583c62c0ac2e671b",
     "results": [
       {
         "for": [
@@ -148,6 +167,37 @@
                 "add_token",
                 "view_tag"
               ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": "{group.new}",
+              "name": "renamed",
+              "permissions": [
+                "add_token",
+                "view_tag"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": "{group.new}",
+              "name": "replaced",
+              "permissions": []
             }
           },
           {
@@ -231,7 +281,7 @@
     ]
   },
   "accounts/create, change and delete a user": {
-    "checksum": "4efd3eec361bf7aa",
+    "checksum": "f416814291d2975f",
     "results": [
       {
         "for": [
@@ -353,6 +403,35 @@
             }
           },
           {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "date_joined": "<local time of this case>",
+              "email": "",
+              "first_name": "New",
+              "groups": [
+                "{group.garden}"
+              ],
+              "id": "{user.new}",
+              "inherited_permissions": [],
+              "is_active": true,
+              "is_mfa_enabled": false,
+              "is_staff": false,
+              "is_superuser": false,
+              "last_name": "",
+              "password": "**********",
+              "user_permissions": [
+                "view_document"
+              ],
+              "username": "new-user"
+            }
+          },
+          {
             "status": 403,
             "headers": {
               "allow": "GET, POST, HEAD, OPTIONS",
@@ -385,6 +464,35 @@
             },
             "body": {
               "detail": "<text>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "date_joined": "<local time of this case>",
+              "email": "",
+              "first_name": "New",
+              "groups": [
+                "{group.garden}"
+              ],
+              "id": "{user.new}",
+              "inherited_permissions": [],
+              "is_active": false,
+              "is_mfa_enabled": false,
+              "is_staff": false,
+              "is_superuser": false,
+              "last_name": "",
+              "password": "**********",
+              "user_permissions": [
+                "view_document"
+              ],
+              "username": "new-user"
             }
           },
           {

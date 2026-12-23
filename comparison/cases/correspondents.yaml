@@ -53,6 +53,7 @@
     - GET /api/correspondents/{correspondent.new}/
     - {request: "PATCH /api/correspondents/{correspondent.new}/", json: {name: Another name}}
     - {request: "PUT /api/correspondents/{correspondent.new}/", json: {name: Only a name}}
+    - GET /api/correspondents/{correspondent.new}/
     - {request: "PUT /api/correspondents/{correspondent.new}/", json: {match: no name}}
     - DELETE /api/correspondents/{correspondent.new}/
     - GET /api/correspondents/{correspondent.new}/
@@ -110,4 +111,5 @@
   each:
     - GET /api/correspondents/
     - GET /api/correspondents/?last_correspondence=true
-    - {request: "GET /api/correspondents/?last_correspondence=true&ordering=-last_correspondence", only: ["results[].name"]}
+    - GET /api/correspondents/?last_correspondence=true&ordering=last_correspondence
+    - GET /api/correspondents/?last_correspondence=true&ordering=-last_correspondence
