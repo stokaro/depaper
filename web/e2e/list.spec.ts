@@ -241,6 +241,12 @@ test.describe('the preview of a file', () => {
       await expect(first).toContainText('Piano tuning');
       const control = first.getByRole('link', { name: /^Open the file of .*Piano tuning.* in a new tab$/ });
       await expect(control).toHaveAttribute('href', /\/preview\/#search=%22piano%22$/);
+      const [sign, row] = [await control.boundingBox(), await first.boundingBox()];
+      expect(Math.min(sign?.width ?? 0, sign?.height ?? 0)).toBeGreaterThanOrEqual(24);
+      if (form === 'table') {
+        const middle = (box: typeof sign) => (box?.y ?? 0) + (box?.height ?? 0) / 2;
+        expect(Math.abs(middle(sign) - middle(row))).toBeLessThan(2);
+      }
       await control.hover();
       const preview = page.getByRole('region', { name: /^Preview of .*Piano tuning/ });
       await expect(preview.locator('.textLayer .highlight').first()).toHaveText(/piano/i);

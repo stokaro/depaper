@@ -110,7 +110,7 @@
   outline-offset: -2px;
 }
 
-.cell > a {
+.cell:not(.preview) > a {
   display: block;
   width: fit-content;
   max-width: 100%;

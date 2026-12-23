@@ -27,7 +27,7 @@
 }
 
 .line > :only-child,
-.line > :first-child:not(:has(+ .controls)) {
+.line > :first-child:not(:has(+ .controls:not(:empty))) {
   grid-column: 1 / -1;
 }
 

@@ -68,9 +68,11 @@
   border-inline-end: 1px solid var(--line);
 }
 
+/* The page has its whole width, because a text without its left side says nothing. */
 .large .picture > * {
   position: absolute;
   inset: 0;
+  height: auto;
 }
 
 .body {
