@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { type LoaderFunctionArgs, replace } from 'react-router';
 import { api, body, RequestError } from '../api/client.ts';
+import type { FailureKind } from '../api/failure.ts';
 import { documentQuery } from '../api/queries.ts';
 import type { MessageId } from '../text/catalog.ts';
 
@@ -22,7 +23,8 @@ const isSection = (name = ''): name is SectionName => Object.hasOwn(sections, na
 
 const missing = () => replace('/404');
 
-const isMissing = (error: unknown) => error instanceof RequestError && error.kind === 'missing';
+const isOneOf = (error: unknown, ...kinds: FailureKind[]) =>
+  error instanceof RequestError && kinds.includes(error.kind);
 
 function wholeNumber(text: string | undefined): number | undefined {
   return /^\d{1,15}$/.test(text ?? '') ? Number(text) : undefined;
@@ -44,14 +46,15 @@ export async function findDocument(queries: QueryClient, { params, request }: Lo
     return null;
   } catch (error) {
     // The page itself tells about every other failure, and offers to try again.
-    if (!isMissing(error)) return null;
+    if (!isOneOf(error, 'missing')) return null;
   }
   try {
     const answer = await api.GET('/api/documents/{id}/root/', { params: { path: { id } } });
     const { root_id: root } = body(answer);
     return root === id ? missing() : replace(`/documents/${root}/${section}${search}`);
   } catch (error) {
-    if (isMissing(error)) return missing();
+    // The server answers 403 here for a document that exists and is hidden.
+    if (isOneOf(error, 'missing', 'forbidden')) return missing();
     throw error;
   }
 }

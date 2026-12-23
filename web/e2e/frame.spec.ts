@@ -126,6 +126,18 @@ test.describe('documents', () => {
     }
   });
 
+  test.describe('a document that is hidden from the user', () => {
+    test.use({ expectedMessages: [/status of 40[34]/] });
+
+    test('looks like one that does not exist', async ({ page }) => {
+      await page.route('**/api/documents/900002/', (route) => route.fulfill({ status: 404, json: {} }));
+      // The server answers 404 here only when there is no such document.
+      await page.route('**/api/documents/900002/root/', (route) => route.fulfill({ status: 403, json: {} }));
+      await page.goto('documents/900002/details');
+      await endsAt(page, '404');
+    });
+  });
+
   test('an unknown section leads to the details', async ({ page }) => {
     await page.goto('documents/12');
     await endsAt(page, 'documents/12/details');
@@ -281,7 +293,7 @@ test.describe('a user with fewer rights', () => {
       '/paperless/accounts/logout/',
     );
   });
-  test.use({ expectedMessages: [/403/] });
+  test.use({ expectedMessages: [/status of 40[34]/] });
 });
 
 test.describe('the bar at the top', () => {
