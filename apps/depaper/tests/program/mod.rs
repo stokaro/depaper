@@ -17,15 +17,14 @@ use crate::common::{ptah_program, random_password};
 
 pub const MEDIA: &str = "PAPERLESS_MEDIA_ROOT";
 
+/// The folders that each run gets if the test names none.
+const FOLDERS: [&str; 2] = [MEDIA, "PAPERLESS_DATA_DIR"];
+
 /// A command with everything that it needs to start. The server listens on a
-/// free port. `Server::run` adds a media folder if the test names none.
-///
-/// A server without a folder for its data would use the one of the container
-/// image, and only root could create it here.
+/// free port. `Server::run` adds the folders that the test does not name.
 pub fn program(command: &str, settings: &DatabaseSettings) -> Command {
-    // No test leaves a document here, so all of them can use the same folders.
-    let folder = Path::new(env!("CARGO_TARGET_TMPDIR"));
-    let (data, media) = (folder.join("data"), folder.join("media"));
+    // No test leaves a document here, so all of them can use the same folder.
+    let media = Path::new(env!("CARGO_TARGET_TMPDIR")).join("media");
     std::fs::create_dir_all(&media).unwrap();
     let mut program = Command::new(env!("CARGO_BIN_EXE_depaper"));
     program
@@ -33,7 +32,6 @@ pub fn program(command: &str, settings: &DatabaseSettings) -> Command {
         .env_clear()
         .env("DEPAPER_PTAH", ptah_program())
         .env("PAPERLESS_SECRET_KEY", random_password())
-        .env("PAPERLESS_DATA_DIR", data)
         .env("PAPERLESS_MEDIA_ROOT", media)
         .env("PAPERLESS_BIND_ADDR", "127.0.0.1")
         .env("PAPERLESS_PORT", "0");
@@ -61,8 +59,10 @@ pub fn program(command: &str, settings: &DatabaseSettings) -> Command {
 pub struct Server {
     pub process: Child,
     log: Receiver<String>,
-    /// The folder disappears with the program.
-    media: Option<TempDir>,
+    /// The variables that `run` added. Their folders disappear with the
+    /// program.
+    added: Vec<&'static str>,
+    _folder: TempDir,
 }
 
 impl Server {
@@ -71,12 +71,16 @@ impl Server {
     }
 
     pub fn run(program: &mut Command) -> Self {
-        let mut media = None;
-        let mut variables = program.get_envs();
-        if !variables.any(|(name, value)| name == MEDIA && value.is_some()) {
-            let directory = tempfile::tempdir().unwrap();
-            program.env(MEDIA, directory.path());
-            media = Some(directory);
+        let folder = tempfile::tempdir().unwrap();
+        let mut added = Vec::new();
+        for name in FOLDERS {
+            let mut variables = program.get_envs();
+            if !variables.any(|(known, value)| known == name && value.is_some()) {
+                let path = folder.path().join(name);
+                std::fs::create_dir(&path).unwrap();
+                program.env(name, path);
+                added.push(name);
+            }
         }
         let mut process = program.stderr(Stdio::piped()).spawn().unwrap();
         let lines = BufReader::new(process.stderr.take().unwrap()).lines();
@@ -90,12 +94,14 @@ impl Server {
         Self {
             process,
             log,
-            media,
+            added,
+            _folder: folder,
         }
     }
 
     /// Waits for a line of the log that contains the text, and returns the lines
-    /// before and the rest of this line.
+    /// before and the rest of this line. The first start of an archive builds the
+    /// search index at the same time, so the lines about it are not among them.
     pub fn read_until(&self, text: &str) -> (String, String) {
         let mut before = String::new();
         loop {
@@ -105,8 +111,10 @@ impl Server {
             if let Some((_, rest)) = line.split_once(text) {
                 return (before, rest.trim().to_owned());
             }
-            before += &line;
-            before.push('\n');
+            if !line.contains(" INFO depaper_core::search") {
+                before += &line;
+                before.push('\n');
+            }
         }
     }
 
@@ -154,9 +162,9 @@ pub fn failure(program: &mut Command) -> String {
     let mut server = Server::run(program);
     let status = server.wait_for_end();
     let log = server.rest_of_log();
-    // The folder of this run is gone, so the next run needs another one.
-    if server.media.is_some() {
-        program.env_remove(MEDIA);
+    // The folders of this run are gone, so the next run needs others.
+    for name in &server.added {
+        program.env_remove(name);
     }
     assert_eq!(status.code(), Some(1), "{log}");
     log

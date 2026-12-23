@@ -1,0 +1,215 @@
+//! The search index of the program: the checks of #50.
+
+#[allow(dead_code)]
+#[path = "../../../crates/database/tests/common/mod.rs"]
+mod common;
+#[allow(dead_code)]
+mod program;
+
+use std::fs;
+use std::path::PathBuf;
+use std::process::{Command, Output};
+use std::time::{Duration, Instant};
+
+use common::{TestDatabase, random_password};
+use depaper_database::System;
+use program::{MEDIA, Server, basic, failure, get_with, program};
+use serde_json::Value;
+
+/// A prepared archive, and what its administrator needs to sign in.
+struct Archive {
+    test: TestDatabase,
+    credential: String,
+}
+
+impl Archive {
+    async fn with_documents(count: usize) -> Self {
+        let test = TestDatabase::create(System::Sqlite).await;
+        let password = random_password();
+        let mut create = program("manage_superuser", &test.settings);
+        create
+            .env("PAPERLESS_ADMIN_USER", "admin")
+            .env("PAPERLESS_ADMIN_PASSWORD", &password);
+        assert!(Server::run(&mut create).wait_for_end().success());
+        let numbers = format!(
+            "WITH RECURSIVE n (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM n WHERE n < {count})"
+        );
+        test.run_sql(&format!(
+            "PRAGMA foreign_keys = OFF;
+             BEGIN;
+             {numbers} INSERT INTO depaper_documents (id, title, title_fold, title_sort, created, \
+             added_at, modified_at, current_file_id, last_version_number) \
+             SELECT n, 'Letter', 'letter', 'letter', '2024-03-31', 5, 5, n, 0 FROM n;
+             {numbers} INSERT INTO depaper_document_files (id, document_id, version_number, \
+             added_at, mime_type, checksum) SELECT n, n, 0, 5, 'text/plain', 'a' || n FROM n;
+             {numbers} INSERT INTO depaper_document_texts (file_id, content, content_fold) \
+             SELECT n, 'pelican number' || n, 'pelican number' || n FROM n;
+             UPDATE depaper_installation SET last_document_id = {count};
+             COMMIT;"
+        ))
+        .await;
+        // The server does not start without any original of its documents.
+        let originals = test.directory.path().join("media/documents/originals");
+        fs::create_dir_all(&originals).unwrap();
+        fs::write(originals.join(format!("{count:07}.txt")), "").unwrap();
+        Self {
+            test,
+            credential: basic("admin", &password),
+        }
+    }
+
+    fn program(&self, arguments: &[&str]) -> Command {
+        let mut command = program(arguments[0], &self.test.settings);
+        command
+            .args(&arguments[1..])
+            .env(MEDIA, self.test.directory.path().join("media"));
+        command
+    }
+
+    fn run(&self, arguments: &[&str]) -> (Option<i32>, String) {
+        let Output { status, stderr, .. } = self.program(arguments).output().unwrap();
+        (status.code(), String::from_utf8(stderr).unwrap())
+    }
+
+    fn get(&self, address: &str, path: &str) -> Value {
+        let answer = get_with(address, path, &self.credential);
+        assert!(answer.starts_with("HTTP/1.1 200 "), "{answer}");
+        serde_json::from_str(answer.split_once("\r\n\r\n").unwrap().1).unwrap()
+    }
+
+    /// The number of the found documents, after the index is complete.
+    fn count(&self, address: &str, query: &str) -> i64 {
+        let start = Instant::now();
+        loop {
+            let list = self.get(address, &format!("/api/documents/?page_size=1&{query}"));
+            if list.get("search_warning").is_none() {
+                return list["count"].as_i64().unwrap();
+            }
+            assert!(start.elapsed() < Duration::from_secs(120), "{list}");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    fn folder(&self) -> PathBuf {
+        self.test.directory.path().join("depaper-search")
+    }
+
+    fn indexes(&self) -> Vec<PathBuf> {
+        let files = fs::read_dir(self.folder()).unwrap();
+        let files = files.map(|file| file.unwrap().path());
+        files.filter(|path| path.is_dir()).collect()
+    }
+}
+
+#[tokio::test]
+async fn the_first_start_builds_the_index_and_the_next_ones_use_it() {
+    let archive = Archive::with_documents(100).await;
+    // What v3.6.3 left behind.
+    let old = archive.test.directory.path().join("index");
+    fs::create_dir(&old).unwrap();
+    fs::write(old.join("meta.json"), "{}").unwrap();
+    let documents = "/api/documents/?page_size=1000";
+    let mut modified = None;
+    let mut index = None;
+    for _ in 0..2 {
+        let mut server = Server::run(&mut archive.program(&["serve"]));
+        let (before, address) = server.read_until("listening on ");
+        assert_eq!(archive.count(&address, "query=*"), 100);
+        assert_eq!(archive.count(&address, "text=number100"), 1);
+        let list = archive.get(&address, documents)["results"].clone();
+        assert_eq!(*modified.get_or_insert(list.clone()), list);
+        assert_eq!(*index.get_or_insert(archive.indexes()), archive.indexes());
+        server.signal("-TERM");
+        assert!(server.wait_for_end().success(), "{before}");
+    }
+    assert_eq!(fs::read_dir(&old).unwrap().count(), 1);
+
+    let (code, log) = archive.run(&["document_index", "reindex", "--if-needed"]);
+    let line = "the search index is current, with 100 documents";
+    assert!(code == Some(0) && log.contains(line), "{log}");
+    assert_eq!(index.unwrap(), archive.indexes());
+
+    let mut server = archive.program(&["serve"]);
+    let server = Server::run(server.env("PAPERLESS_SEARCH_LANGUAGE", "de"));
+    server.wait_for("is for english and not for german, so Depaper builds a new one");
+}
+
+#[tokio::test]
+async fn a_kill_during_the_build_loses_nothing() {
+    let archive = Archive::with_documents(3000).await;
+    for _ in 0..2 {
+        let server = Server::run(&mut archive.program(&["serve"]));
+        server.wait_for("of 3000 documents need a new entry");
+        server.signal("-KILL");
+    }
+    let server = Server::run(&mut archive.program(&["serve"]));
+    let address = server.wait_for("listening on ");
+    // Everything else works meanwhile.
+    assert_eq!(
+        archive.get(&address, "/api/documents/?page_size=1")["count"],
+        3000
+    );
+    assert_eq!(archive.count(&address, "query=pelican"), 3000);
+    server.wait_for("the search index is complete, with 3000 documents");
+}
+
+#[tokio::test]
+async fn the_command_builds_the_index_while_the_server_runs() {
+    let archive = Archive::with_documents(50).await;
+    let server = Server::run(&mut archive.program(&["serve"]));
+    let address = server.wait_for("listening on ");
+    assert_eq!(archive.count(&address, "query=pelican"), 50);
+    let old = archive.indexes();
+    // The option of the old program can be before the command and behind it.
+    for arguments in [
+        &["document_index", "reindex"][..],
+        &[
+            "document_index",
+            "--no-progress-bar",
+            "reindex",
+            "--recreate",
+        ],
+        &["document_index", "reindex", "--heap-size-mb", "16"],
+    ] {
+        let (code, log) = archive.run(arguments);
+        let line = "the new search index is complete, with 50 documents";
+        assert!(code == Some(0) && log.contains(line), "{log}");
+        let has_progress = log.contains("0 of 50 documents are left");
+        assert_eq!(
+            has_progress,
+            !arguments.contains(&"--no-progress-bar"),
+            "{log}"
+        );
+        assert_eq!(archive.count(&address, "query=pelican"), 50);
+    }
+    assert_ne!(old, archive.indexes());
+
+    // The folder disappears while the server runs, and no server is there to
+    // build it again.
+    drop(server);
+    fs::remove_dir_all(archive.folder()).unwrap();
+    let (code, log) = archive.run(&["document_index", "reindex", "--if-needed", "--recreate"]);
+    let line = "with 50 new entries for 50 documents";
+    assert!(code == Some(0) && log.contains(line), "{log}");
+}
+
+#[tokio::test]
+async fn the_command_has_the_exit_codes_of_the_old_one() {
+    let archive = Archive::with_documents(1).await;
+    for (arguments, expected) in [
+        (&["document_index"][..], 2),
+        (&["document_index", "bogus"], 2),
+        (&["document_index", "reindex", "--bogus"], 2),
+        (&["document_index", "optimize"], 0),
+        (&["document_index", "optimize", "--no-progress-bar"], 0),
+    ] {
+        let (code, log) = archive.run(arguments);
+        assert_eq!(code, Some(expected), "{arguments:?} {log}");
+    }
+    let mut small = archive.program(&["document_index", "reindex", "--heap-size-mb", "1"]);
+    let log = failure(&mut small);
+    assert!(log.contains("--heap-size-mb must be 16 or more"), "{log}");
+    fs::write(archive.folder(), "in the way").unwrap();
+    let log = failure(&mut archive.program(&["document_index", "reindex"]));
+    assert!(log.contains("depaper-search"), "{log}");
+}

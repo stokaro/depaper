@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use depaper_config::{
-    ArchiveFileGeneration, Cleaning, ColorConversion, HttpsHeader, Loaded, OcrMode, OutputType,
-    Password, Rate, Settings, load,
+    ArchiveFileGeneration, Cleaning, ColorConversion, HttpsHeader, Language, Loaded, OcrMode,
+    OutputType, Password, Rate, Settings, load,
 };
 use depaper_database::{DatabaseSettings, ServerSettings};
 use password::random_password;
@@ -300,6 +300,24 @@ fn numbers_lists_and_json_have_their_types() {
         period: Duration::from_secs(24 * 60 * 60),
     };
     assert_eq!(settings.sign_in.token_rate, rate);
+}
+
+#[test]
+fn the_search_uses_the_language_of_the_texts_without_its_own() {
+    let language = |variables: &[(&str, &str)]| settings(variables).search_language;
+    let (ocr, search) = ("PAPERLESS_OCR_LANGUAGE", "PAPERLESS_SEARCH_LANGUAGE");
+    assert_eq!(language(&[]), Some(Language::English));
+    assert_eq!(language(&[(ocr, "deu+eng")]), Some(Language::German));
+    // There are no rules for the forms of Czech words.
+    assert_eq!(language(&[(ocr, "ces+eng")]), None);
+    assert_eq!(
+        language(&[(ocr, "deu"), (search, "nl")]),
+        Some(Language::Dutch)
+    );
+    assert_eq!(
+        language(&[(ocr, "deu"), (search, "")]),
+        Some(Language::German)
+    );
 }
 
 #[test]

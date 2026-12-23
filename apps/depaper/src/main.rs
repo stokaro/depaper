@@ -3,6 +3,7 @@
 mod administrator;
 mod imports;
 mod processing;
+mod search;
 mod sessions;
 
 use std::io::IsTerminal;
@@ -18,6 +19,7 @@ use depaper_database::{Database, Ptah};
 use depaper_http::WebFiles;
 use depaper_processing::{CHILD_PROCESS, child_process};
 use depaper_takeover::{Confirmed, Places};
+use search::IndexCommand;
 use tokio::net::TcpListener;
 use tokio::runtime::Runtime;
 use tokio::signal::unix::{SignalKind, signal};
@@ -47,6 +49,9 @@ enum Command {
     /// Create an account with all permissions
     #[command(name = "createsuperuser")]
     CreateSuperuser(NewSuperuser),
+    /// Build the search index again. The server can run meanwhile
+    #[command(name = "document_index")]
+    DocumentIndex(IndexCommand),
     /// Decide about the database of a paperless-ngx installation that Depaper
     /// found after it had begun with an empty archive
     #[command(subcommand)]
@@ -134,7 +139,11 @@ async fn run(command: &Command, settings: &Settings) -> anyhow::Result<()> {
             settings.secret_key()?;
             Some((imports::check(settings)?, web_files(settings)?))
         }
-        Command::Migrate | Command::ManageSuperuser | Command::CreateSuperuser(_) => None,
+        Command::DocumentIndex(command) if !command.check()? => return Ok(()),
+        Command::Migrate
+        | Command::ManageSuperuser
+        | Command::CreateSuperuser(_)
+        | Command::DocumentIndex(_) => None,
     };
     let mut stop = stop_signal().context("cannot receive signals")?;
     // A stop is safe at every moment of the preparation: the next start
@@ -147,7 +156,9 @@ async fn run(command: &Command, settings: &Settings) -> anyhow::Result<()> {
             _ => bail!("a signal ended the program before the database was ready"),
         },
     };
-    let archive = Archive::new(database).with_history(settings.keeps_history);
+    let archive = Archive::new(database)
+        .with_history(settings.keeps_history)
+        .with_search(search::index(settings));
     match command {
         Command::Serve => {
             if settings.administrator.name.is_some() {
@@ -164,7 +175,8 @@ async fn run(command: &Command, settings: &Settings) -> anyhow::Result<()> {
             let schedule = settings.sign_in.session_cleanup;
             let zone = settings.time_zone.clone();
             let archive = imports.archive().clone();
-            let cleaning = tokio::spawn(sessions::clean_up(archive, schedule, zone));
+            let cleaning = tokio::spawn(sessions::clean_up(archive.clone(), schedule, zone));
+            let indexing = tokio::spawn(async move { archive.keep_search_index().await });
             let mut settings = depaper_http::Settings::new(settings)?;
             settings.web = web;
             let work = |stop: oneshot::Receiver<()>| {
@@ -175,6 +187,8 @@ async fn run(command: &Command, settings: &Settings) -> anyhow::Result<()> {
             };
             depaper_http::serve(listener, imports, settings, work, stop).await?;
             cleaning.abort();
+            // The index can lose its last changes. The next start finds them.
+            indexing.abort();
         }
         Command::ManageSuperuser => {
             administrator::from_settings(&archive, &settings.administrator).await?;
@@ -188,6 +202,15 @@ async fn run(command: &Command, settings: &Settings) -> anyhow::Result<()> {
                 () = stop => bail!("a signal ended the program, and no account was created"),
             };
             administrator::create(&archive, new).await?;
+            archive.close().await;
+        }
+        Command::DocumentIndex(command) => {
+            let folder = search::folder(settings);
+            tokio::select! {
+                result = command.run(&archive) => result
+                    .with_context(|| format!("cannot write the search index in {}", folder.display()))?,
+                () = stop => bail!("a signal ended the program, and the old search index stays"),
+            }
             archive.close().await;
         }
         Command::Migrate | Command::OldDatabase(_) => archive.close().await,

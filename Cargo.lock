@@ -1279,6 +1279,7 @@ name = "depaper-config"
 version = "0.0.0"
 dependencies = [
  "depaper-database",
+ "depaper-search",
  "jiff",
  "serde_json",
  "tempfile",
