@@ -100,26 +100,30 @@ With `PAPERLESS_ADMIN_USER`, a start creates this administrator if there is no u
 
 `depaper createsuperuser` creates another superuser at any time, also while the server runs. This is the way back when no administrator can sign in. It asks for the name, the mail address and the password. For scripts, use `--noinput --username <name>` and put the password into `DJANGO_SUPERUSER_PASSWORD`. Without this variable, the command uses `PAPERLESS_ADMIN_PASSWORD`.
 
-## Sign-in behind a proxy
+## Address and proxy
 
-Depaper limits the requests for a token for each address. The addresses take turns when many passwords wait for a check, and the log has the address of each failed attempt. Behind a proxy, Depaper sees only the address of the proxy until you name it. Then all users count as one:
+Set `PAPERLESS_URL` to the public address, for example `https://docs.example.com`. Without it and without `PAPERLESS_ALLOWED_HOSTS`, Depaper answers under every host name, and the log has a warning.
 
-- Everybody together has 5 requests for a token in a minute. Somebody who sends wrong ones all the time takes them from the others.
-- A filter such as fail2ban blocks the proxy, and by that everybody.
-- With many wrong passwords, a sign-in takes some seconds, because only the names of the accounts take turns. The queue has 64 places for each check that runs at the same time. A program that keeps more requests than that open can use them all, and then others get the answer 503. This stops everybody if each request has another name, and only one user if all requests have the name of this user.
+[reverse-proxy.md](reverse-proxy.md) has the settings for a proxy, for HTTPS and for a path such as `/paperless`, with tested configurations for nginx, Traefik and Caddy.
 
-An API token that an app has already works in all these cases. These settings name the proxy:
+## Sign-in
 
-| Setting | Meaning |
-| --- | --- |
-| `PAPERLESS_TRUSTED_PROXIES` | The IP addresses of your proxies. Depaper believes `X-Forwarded-For` only from them. A host name or a network such as `172.16.0.0/12` has no effect. |
-| `PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT` | How many proxies add an address to `X-Forwarded-For`. The default is the number of trusted proxies. |
-| `PAPERLESS_ALLAUTH_TRUSTED_CLIENT_IP_HEADER` | A header in which your proxy writes the address of the client. Your proxy must replace a header that the client sends. |
-| `PAPERLESS_TOKEN_THROTTLE_RATE` | How many requests for a token one address may send, for example `5/min`, which is the default |
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `PAPERLESS_SESSION_COOKIE_AGE` | `1814400` | How long a session lasts, in seconds from the sign-in |
+| `PAPERLESS_ACCOUNT_SESSION_REMEMBER` | `true` | With `false`, the session ends with the browser |
+| `PAPERLESS_SESSION_CLEANUP_TASK_CRON` | `0 3 * * *` | When Depaper removes old sessions from the database. It also does so at each start. `disable` turns both off. An old session never works, with or without this job. |
+| `PAPERLESS_LOGOUT_REDIRECT_URL` | empty | Where the browser goes after the sign-out |
+| `PAPERLESS_DISABLE_REGULAR_LOGIN` | `false` | With `true`, nobody can sign in with a password on the page. The API keeps passwords and tokens. |
+| `PAPERLESS_TOKEN_THROTTLE_RATE` | `5/min` | How many requests for a token one address may send |
 
-The count has no effect without `PAPERLESS_TRUSTED_PROXIES`. The header has one, and then every client that reaches Depaper directly can choose the address in the log. The limits use the address of the connection in that case. With the list, they use the address from the header too.
+After five wrong passwords for one account within five minutes, the page refuses more attempts for this account, also with the right password. The API is not affected.
 
-The line for a failed attempt is the same as in paperless-ngx, so a filter for the texts works with both. The time and the level before it have another form:
+**Identity providers do not work yet** ([#77](https://github.com/stokaro/depaper/issues/77)). With `PAPERLESS_DISABLE_REGULAR_LOGIN=true` nobody can sign in with a browser until then. The same happens later when your provider does not work. Set it to `false` and start Depaper again.
+
+A new `PAPERLESS_SECRET_KEY` ends all sessions. Passwords and API tokens stay valid.
+
+Depaper writes the address of each failed attempt to the log. The line for a failed attempt is the same as in paperless-ngx, so a filter for the texts works with both. The time and the level before it have another form:
 
 ```
 2026-12-23T08:15:30.123456Z  INFO paperless.auth: Login failed for user `anna` from IP `203.0.113.7`.

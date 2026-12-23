@@ -2,7 +2,7 @@
 
 The interface is TypeScript with React. It is one application that is loaded once and talks to the HTTP API. [The decision record](../docs/decisions/web-stack.md) explains the choice of the libraries.
 
-It is a start, not a product. It shows the document list, one document with its fields, and the PDF preview. The Depaper server has no functions for documents yet and does not deliver these files, so everything here runs against synthetic documents from `dev/`.
+It is a start, not a product. It shows the document list, one document with its fields, and the PDF preview. The Depaper server delivers the interface and signs users in, but it has no functions for documents yet. So the pages for documents run only against synthetic documents from `dev/`. With the server you see the first page with your name.
 
 ## Work on it
 
@@ -26,6 +26,7 @@ pnpm e2e                       # browser and accessibility tests
 | `api/openapi.yaml` | the part of the API that the interface uses                         |
 | `dev/`             | the synthetic archive, a synthetic API and a small server for tests |
 | `e2e/`             | browser and accessibility tests                                     |
+| `proxies/`         | browser tests of the sign-in with the real server                   |
 | `scripts/`         | generated files and checks                                          |
 
 ## Rules
@@ -40,14 +41,24 @@ pnpm e2e                       # browser and accessibility tests
 
 Copy `locales/en.ftl` to `locales/<code>.ftl` and translate the texts. `pnpm check` names texts that are unknown or have a wrong placeholder. A text that is missing appears in English. A language is loaded only when a user needs it.
 
-## What the server has to do
+## How the server delivers the interface
 
-`pnpm build` writes the interface to `dist/`. All addresses in it are relative, so that one build works under each path prefix. The server that delivers the files has these duties, see #23, #31 and #52. `dev/server.ts` does the same for the tests, except for the caching.
+`pnpm build` writes the interface to `dist/`. All addresses in it are relative, so that one build works under each path prefix. The server reads the folder `web` next to the program, or the folder in `DEPAPER_WEB_DIR`. The code is in `crates/http/src/web.rs`:
 
-- Answer each address of the interface that is no file and does not belong to the API with `index.html`. A missing file below `assets/` gets the status 404, so that somebody notices it.
-- Replace `<base href="/">` in `index.html` with the path prefix, for example `<base href="/paperless/">`.
-- Put a new random nonce into `<meta property="csp-nonce" content="">` for each answer, and the same nonce into the content security policy. React Aria needs it for one style element. The policy is in `dev/server.ts`. It blocks all frames, which #57 changes for the viewer of the browser.
-- Let browsers keep the files below `assets/` for a long time, because their names change with their content. `index.html` must be checked each time.
+- Each address that is no file and does not belong to the API gets `index.html`, if the user has a session. Otherwise it leads to the sign-in page. That page is no part of `dist/`: the server writes it in plain HTML, so it works without scripts.
+- A missing file below `assets/` gets the status 404.
+- `<base href="/">` becomes the path prefix, for example `<base href="/paperless/">`.
+- `<meta property="csp-nonce" content="">` gets a new random nonce for each answer, and the content security policy gets the same one. React Aria needs it for one style element. The policy blocks all frames, which #57 changes for the viewer of the browser.
+- `<meta name="cookie-prefix" content="">` gets the value of `PAPERLESS_COOKIE_PREFIX`. `src/api/client.ts` needs it to find the CSRF token.
+- Browsers keep the files below `assets/` for a year, because their names change with their content. They never store `index.html`.
+
+A change of one of these places in `index.html` needs the same change in `web.rs`. `dev/server.ts` does the same for the tests, except for the session and the caching.
+
+At the start, `src/session.ts` asks the server who the user is. Without a session the browser goes to the sign-in page and comes back afterwards. A session that ends while the interface is open is the work of #52.
+
+### Tests with the real server
+
+`../dev/proxies/test.sh` starts Depaper behind nginx, Traefik and Caddy and runs `proxies/sign-in.spec.ts` in three browsers. [docs/reverse-proxy.md](../docs/reverse-proxy.md) has the configurations.
 
 `dist/licenses/` has the license texts of everything that is part of the build. It must stay in each package of Depaper.
 

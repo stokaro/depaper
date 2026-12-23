@@ -10,6 +10,7 @@ const root = join(import.meta.dirname, '..');
 const folder = join(root, '../screenshots/web-interface');
 
 const pages = [
+  { name: 'dashboard', address: 'dashboard', ready: 'main h1' },
   { name: 'list', address: 'documents', ready: '[aria-rowindex="3"]' },
   { name: 'document', address: 'documents/12/details', ready: 'form' },
   { name: 'preview', address: 'documents/12/preview', ready: '.textLayer span' },

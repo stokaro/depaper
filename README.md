@@ -4,7 +4,7 @@ A self-hosted document archive, written in Rust. Depaper takes in scans, PDFs, o
 
 The functional target is [paperless-ngx](https://docs.paperless-ngx.com): the same features, a familiar interface and a compatible REST API, in an independent code base under the MIT License.
 
-**Status: early development.** The server starts, prepares its database, and has an API for users, groups and document types. It has no functions for documents yet, so there is nothing to install. The web interface in [web](web/README.md) has a first document list and document page, and runs only with synthetic documents.
+**Status: early development.** The server starts, prepares its database, and has an API for users, groups and document types. You can sign in with a browser, also behind a [reverse proxy](docs/reverse-proxy.md), and see a first page of the [web interface](web/README.md). There are no functions for documents yet, so there is nothing to install.
 
 [docs/decisions](docs/decisions) explains how it is built.
 
