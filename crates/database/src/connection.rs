@@ -16,6 +16,7 @@ use sqlx::{
     PgPool, Postgres, Row as _, Sqlite, SqliteConnection, SqlitePool,
 };
 
+use crate::changes::Changes;
 use crate::file_identity::FileIdentity;
 use crate::{ClientCertificate, Connections, DatabaseSettings, Encryption, Error, ServerSettings};
 
@@ -108,6 +109,8 @@ pub(crate) struct SqliteFile {
 
 /// One connection from the pool. Functions that query the database take
 /// `&mut Connection`, so that a caller can run them inside a transaction.
+/// `execute` and `insert` are for statements that change something, and the
+/// others are not: [`Changes`] depends on that.
 ///
 /// A caller may drop the future of a statement, for example with a time limit
 /// around it. A transaction is undone then. But nobody knows the end of a
@@ -634,6 +637,7 @@ impl Connection {
     /// Returns the number of rows that the statement selected for a change,
     /// also when a row had the new value before.
     pub async fn execute(&mut self, statement: &impl SqlxBinder) -> Result<u64, Error> {
+        Changes::begin();
         Ok(run!(
             self,
             statement,
@@ -652,6 +656,7 @@ impl Connection {
     /// row by its unique value. The count of `execute` is no help there, because
     /// MariaDB counts a changed row twice.
     pub async fn insert(&mut self, statement: &InsertStatement) -> Result<i64, Error> {
+        Changes::begin();
         if let Link::MariaDb(held) = &mut self.0 {
             let (sql, values) = statement.build_sqlx(MysqlQueryBuilder);
             let result = sqlx::query_with(AssertSqlSafe(sql), values)

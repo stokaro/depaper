@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 use common::{TestDatabase, random_password};
 use depaper_database::{DatabaseSettings, System};
-use program::{Server, exchange, failure, program, send_and_leave};
+use program::{Server, exchange, failure, open, program, send_and_leave};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -69,16 +69,15 @@ impl Installation {
 
     fn client(&self, server: &Server) -> Client {
         let address = server.wait_for("listening on ");
-        let sign_in = json!({ "username": "ada", "password": self.password }).to_string();
-        let headers = [("Content-Type", "application/json")];
-        let answer = exchange(&address, "POST /api/token/", &headers, sign_in.as_bytes());
-        let (status, answer) = answer.unwrap();
-        assert_eq!(status, 200);
-        let answer: Value = serde_json::from_slice(&answer).unwrap();
-        Client {
-            address,
-            token: format!("Token {}", answer["token"].as_str().unwrap()),
-        }
+        Client::sign_in(&address, "ada", &self.password)
+    }
+
+    /// How many uploads have a file in the data folder.
+    fn uploads(&self) -> usize {
+        let mut variables = self.command.get_envs();
+        let data = variables.find(|(name, _)| *name == "PAPERLESS_DATA_DIR");
+        let area = Path::new(data.unwrap().1.unwrap()).join("depaper-imports");
+        fs::read_dir(area).unwrap().count()
     }
 
     /// The files of the media folder, without the ones for locks.
@@ -101,6 +100,35 @@ fn collect(folder: &Path, found: &mut Vec<PathBuf>) {
 }
 
 impl Client {
+    fn sign_in(address: &str, name: &str, password: &str) -> Self {
+        let sign_in = json!({ "username": name, "password": password }).to_string();
+        let headers = [("Content-Type", "application/json")];
+        let answer = exchange(address, "POST /api/token/", &headers, sign_in.as_bytes());
+        let (status, answer) = answer.unwrap();
+        assert_eq!(status, 200);
+        let answer: Value = serde_json::from_slice(&answer).unwrap();
+        Self {
+            address: address.into(),
+            token: format!("Token {}", answer["token"].as_str().unwrap()),
+        }
+    }
+
+    fn create(&self, path: &str, object: &Value) {
+        let headers = [
+            ("Authorization", &*self.token),
+            ("Content-Type", "application/json"),
+        ];
+        let object = object.to_string();
+        let answer = exchange(
+            &self.address,
+            &format!("POST {path}"),
+            &headers,
+            object.as_bytes(),
+        );
+        let (status, answer) = answer.unwrap();
+        assert_eq!(status, 201, "{}", String::from_utf8_lossy(&answer));
+    }
+
     fn get(&self, path: &str, headers: &[(&str, &str)]) -> (u16, Vec<u8>) {
         let mut headers = headers.to_vec();
         headers.push(("Authorization", &self.token));
@@ -365,6 +393,60 @@ on_every_system! {
             }
         });
         assert_eq!(ada.get("/healthz", &[]).0, 200);
+    }
+
+    /// Somebody who may only add documents fills their own places with slow
+    /// uploads, sends many more and leaves.
+    async fn uploads_without_a_client_hold_nobody_up(database: TestDatabase) {
+        let mut installation = Installation::new(&database.settings);
+        let server = installation.start();
+        let ada = installation.client(&server);
+        let password = random_password();
+        let bert = json!({
+            "username": "bert", "password": password, "user_permissions": ["add_document"],
+        });
+        ada.create("/api/users/", &bert);
+        let bert = Client::sign_in(&ada.address, "bert", &password);
+        let headers = [
+            ("Authorization", &*bert.token),
+            ("Content-Type", "multipart/form-data; boundary=part"),
+        ];
+        let start = "--part\r\nContent-Disposition: form-data; name=\"document\"; \
+                     filename=\"a.txt\"\r\n\r\ntext";
+        let limit = Instant::now() + SOON;
+        let before = installation.uploads();
+        let slow = [(); 20].map(|()| open(&ada.address, UPLOAD, &headers, start.as_bytes(), 9999));
+        while installation.uploads() < before + slow.len() {
+            assert!(Instant::now() < limit, "the slow uploads did not begin");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let complete = format!("{start}\r\n--part--\r\n");
+        let complete = complete.as_bytes();
+        let waiting = [(); 105].map(|()| {
+            open(&ada.address, UPLOAD, &headers, complete, complete.len())
+        });
+        std::thread::sleep(Duration::from_secs(2));
+        drop(waiting);
+        std::thread::sleep(Duration::from_millis(500));
+
+        let start = Instant::now();
+        assert_eq!(ada.get("/healthz", &[]).0, 200);
+        ada.json("/api/tags/", &[]);
+        Client::sign_in(&ada.address, "bert", &password);
+        ada.create("/api/tags/", &json!({ "name": "a" }));
+        // The slow uploads end after a minute without a word.
+        assert!(start.elapsed() < Duration::from_secs(30), "{:?}", start.elapsed());
+
+        drop(slow);
+        let task = bert.upload("b.txt", b"another text").unwrap();
+        assert_eq!(ada.end_of(&task, SOON)["status"], "SUCCESS");
+        // The others have left nothing.
+        assert_eq!(ada.tasks().len(), 1);
+        let limit = Instant::now() + SOON;
+        while installation.uploads() > before {
+            assert!(Instant::now() < limit, "some files stay");
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
 }
 

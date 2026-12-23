@@ -5,6 +5,7 @@
 //! `docs/decisions/database.md` has the reasons and the rules.
 
 mod calendar;
+mod changes;
 mod connection;
 mod error;
 mod escaping;
@@ -21,6 +22,7 @@ mod setup_lock;
 mod snapshot;
 
 pub use calendar::DatePart;
+pub use changes::Changes;
 pub use connection::{Connection, Database, Record, System, Transaction, settle_encryption};
 pub use error::Error;
 pub use escaping::escaped;

@@ -93,6 +93,7 @@ pub(crate) struct State {
     imports: Imports,
     media: MediaStore,
     settings: Settings,
+    requests: Requests,
     addresses: Addresses,
     cookies: Cookies,
     web: Web,
@@ -190,6 +191,7 @@ fn router_for(imports: Imports, mut settings: Settings, requests: &Requests) -> 
         sign_in_limit: Limit::new(sign_in::ATTEMPTS),
         archive: archive.clone(),
         media: imports.media().clone(),
+        requests: requests.clone(),
         imports,
         settings,
     });

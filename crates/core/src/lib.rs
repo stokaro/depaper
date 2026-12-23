@@ -70,7 +70,7 @@ pub use user::{NewPassword, User, UserInput, is_username};
 
 /// Makes a text safe for a line of the log. The queue for background work needs
 /// it too, so it is in the crate below both.
-pub use depaper_database::escaped;
+pub use depaper_database::{Changes, escaped};
 
 /// The current time in microseconds since 1970.
 pub(crate) fn now() -> i64 {

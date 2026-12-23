@@ -239,16 +239,29 @@ pub fn send_and_leave(
     content: &[u8],
     after: Duration,
 ) {
+    let _stream = open(address, line, headers, content, content.len());
+    std::thread::sleep(after);
+}
+
+/// Sends a request whose content has this length, and gives the connection
+/// back. The content can be only a part of it.
+pub fn open(
+    address: &str,
+    line: &str,
+    headers: &[(&str, &str)],
+    content: &[u8],
+    length: usize,
+) -> TcpStream {
     let mut stream = TcpStream::connect(address).unwrap();
     let mut head = format!("{line} HTTP/1.1\r\nHost: {address}\r\n");
     for (name, value) in headers {
         head += &format!("{name}: {value}\r\n");
     }
-    head += &format!("Content-Length: {}\r\n\r\n", content.len());
+    head += &format!("Content-Length: {length}\r\n\r\n");
     stream
         .write_all(&[head.as_bytes(), content].concat())
         .unwrap();
-    std::thread::sleep(after);
+    stream
 }
 
 fn send(address: &str, line: &str, headers: &str, content: &str) -> String {

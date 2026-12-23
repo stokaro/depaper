@@ -9,9 +9,10 @@ use std::time::{Duration, Instant};
 
 use common::{TestDatabase, random_password, reveals};
 use depaper_database::sea_query::{
-    Alias, Expr, ExprTrait, Iden, InsertStatement, OnConflict, Order, Query, SelectStatement,
+    Alias, Expr, ExprTrait, Iden, InsertStatement, LockType, OnConflict, Order, Query,
+    SelectStatement,
 };
-use depaper_database::{Connections, Database, DatabaseSettings, Error, FromRow, System};
+use depaper_database::{Changes, Connections, Database, DatabaseSettings, Error, FromRow, System};
 use time::{Date, Month};
 
 #[derive(Clone, Copy, Iden)]
@@ -555,6 +556,34 @@ async fn abandon(work: impl Future, polls: usize) {
 }
 
 on_every_system! {
+    /// Until then, the caller can drop the work.
+    async fn a_change_is_noticed_when_it_begins(test: TestDatabase) {
+        let database = test.with_model().await;
+        let changes = Changes::default();
+        let work = async {
+            let mut transaction = database.begin().await.unwrap();
+            let ids = Query::select()
+                .column(ModelDocuments::Id)
+                .from(ModelDocuments::Table)
+                .lock(LockType::Update)
+                .take();
+            assert_eq!(transaction.fetch_all::<(i64,)>(&ids).await.unwrap(), []);
+            assert!(!changes.have_begun());
+            transaction.insert(&new_document("a")).await.unwrap();
+            assert!(changes.have_begun());
+            transaction.commit().await.unwrap();
+        };
+        changes.watch(work).await;
+        let changes = Changes::default();
+        let update = Query::update()
+            .table(ModelDocuments::Table)
+            .value(ModelDocuments::Title, "b")
+            .take();
+        let work = async { database.connection().await.unwrap().execute(&update).await };
+        assert_eq!(changes.watch(work).await.unwrap(), 1);
+        assert!(changes.have_begun());
+    }
+
     /// A statement can be dropped at every moment of its way: when a request
     /// loses its client, or when a time limit is around it.
     async fn dropped_statements_cost_no_connection(test: TestDatabase) {
