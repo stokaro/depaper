@@ -182,7 +182,11 @@ TIFF is a frame for many kinds of data. Depaper reads those that v3.6.3 reads. T
 | Each color stored alone | the crate `tiff` reads each color as a gray picture, and Depaper puts them together |
 | BigTIFF, the first pixel in the lowest bit, palettes, gray values with a sign | the new file does not have these properties |
 
-89 invented pages of these kinds went through v3.6.3 and Depaper (2026-12-23). Where v3.6.3 shows the right page, Depaper shows it too: the same size on paper, upright, black on white, and with the same words. Depaper also reads colors with 16 bits and faxes with the normal resolution, which v3.6.3 refuses or shows with half the height. Signed values other than gray with 8 bits stay unsupported, as in v3.6.3.
+89 invented pages of these kinds went through v3.6.3 and Depaper (2026-12-23):
+
+- v3.6.3 shows 66 of them upright, black on white and with all words, and so does Depaper. 29 have the same size on paper. The other 37 have 204 x 196 dpi, as faxes do. v3.6.3 takes 204 dpi for both directions, so its page is 4% too flat. Depaper keeps the right height, and its picture has 1728 x 2290 pixels in place of 1728 x 2200.
+- 10 are right only in Depaper: colors with 16 bits, a BigTIFF file with the high byte first, compression 32771, and a fax with the normal resolution, which v3.6.3 shows with half the height.
+- 13 are not right in v3.6.3. Depaper refuses two of them that v3.6.3 imports. Both are faxes whose file describes its compression wrongly, and v3.6.3 finds no word in them. Signed values other than gray with 8 bits are not supported in both.
 
 A fax can lose lines on the telephone network. A line that cannot be read looks like the line above it, missing lines are white, and the report has their number.
 
