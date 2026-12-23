@@ -1,0 +1,85 @@
+# The container image
+
+The image has everything that one installation needs: the server with its web interface, Ptah for the database, and the engines that read documents. It is made to take the place of the image of paperless-ngx v3.6.3 in an existing compose file: change the name of the image, and leave the volumes, the ports, the user and the settings as they are.
+
+**No image is published yet** ([#63](https://github.com/stokaro/depaper/issues/63)), and Depaper cannot import documents yet. Do not use it for real documents. Make a backup before you try it with a copy of an existing installation, see [the takeover](decisions/takeover.md).
+
+## Build and start
+
+```sh
+docker build --file image/Dockerfile --tag depaper .
+docker run --detach --name depaper --publish 8000:8000 \
+    --env PAPERLESS_SECRET_KEY="$(openssl rand -hex 32)" \
+    --env PAPERLESS_ADMIN_USER=admin --env PAPERLESS_ADMIN_PASSWORD="$PASSWORD" \
+    --volume depaper-data:/usr/src/paperless/data \
+    --volume depaper-media:/usr/src/paperless/media \
+    depaper
+```
+
+Keep the secret key: sessions and API tokens for other programs depend on it. The build works for `linux/amd64` and `linux/arm64`, each on a machine of its kind.
+
+## What stays the same
+
+| | |
+| --- | --- |
+| Volumes | `/usr/src/paperless/data`, `/usr/src/paperless/media`, `/usr/src/paperless/consume`, `/usr/src/paperless/export` |
+| Working directory | `/usr/src/paperless/src` |
+| Port | 8000, or the one in `PAPERLESS_PORT` or `GRANIAN_PORT` |
+| User | `paperless` with the IDs 1000, or those in `USERMAP_UID` and `USERMAP_GID` |
+| Tools for own scripts | `bash`, `curl`, `gosu`, Tesseract with English, German, French, Italian and Spanish |
+
+`gpg` is not in the image. It is under the GPL, and no function of Depaper needs it yet.
+
+## User and folders
+
+The container starts as root. Before the server starts, it creates the folders that are missing, and changes the owner of each file in the data, media, consumption, export and scratch folders that belongs to somebody else. It only looks at files that have the right owner, so this is quick in a large archive. If the owner cannot change, for example on a network share, the log has a warning, and the start goes on.
+
+Then the program reads the settings and gives up root for good. So a secret file can belong to root and have the mode 0400.
+
+A container with `user:` in the compose file, or with `--user`, starts without root. The folders must belong to this user already. `USERMAP_UID` and `USERMAP_GID` have no effect there. `--cap-drop ALL` and `no-new-privileges` work with it.
+
+A read-only root file system works with and without root. It needs a writable `/tmp`:
+
+```yaml
+services:
+  webserver:
+    read_only: true
+    tmpfs: /tmp
+```
+
+## Ports and health
+
+The server listens on all addresses, for IPv4 and IPv6. `PAPERLESS_BIND_ADDR` or `GRANIAN_HOST` names one address. On a system without IPv6, it listens on IPv4 only.
+
+Kubernetes writes an address such as `tcp://10.0.0.5:8000` into `PAPERLESS_PORT` if a service has the name `paperless`. Depaper ignores it. `GRANIAN_PORT` sets another port there.
+
+The health check asks the server on the configured port, and the server asks its database. In paperless-ngx v3.6.3 the check always uses port 8000. A start that changes a large database can take longer than five checks, so failures count only after ten minutes or after the first success.
+
+A stop takes at most ten seconds.
+
+## Commands
+
+The commands have their known names, and any user can call them:
+
+```sh
+docker compose exec webserver createsuperuser
+docker compose run --rm webserver manage_superuser
+```
+
+They run as the user of the container, in `/usr/src/paperless/src`, with the settings of the server. `depaper --help` lists the commands that exist. For the others, such as `document_exporter`, Depaper prints the issue that brings them, and the exit code is not zero. So a backup script notices it. [#71](https://github.com/stokaro/depaper/issues/71) has the whole list and the form `python3 manage.py`.
+
+A command that is not from Depaper, such as `bash`, runs as the user of the container runtime, which is root by default.
+
+## Parts and licenses
+
+`/usr/share/licenses/depaper` in the image has the license texts of all parts, and `README.txt` there says which file is for which part. The base is Debian 13. Three parts are not what Debian offers:
+
+- **libtiff** comes from the source of Debian, without the support for JBIG. That needs JBIG-KIT, which is under the GPL. A TIFF file with JBIG compression, a rare format of fax machines, cannot be read. All other TIFF files work.
+- **qpdf** is built from its own source with its own cryptography, because the packages contain GnuTLS.
+- **PDFium** is a build of [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) with a fixed checksum.
+
+[The record about the engines](decisions/document-engines.md) has the reasons.
+
+## Tests
+
+`image/test/run.sh` tests a built image, also on another Docker host. CI builds and tests the image on amd64 and arm64 for each pull request. It publishes nothing.

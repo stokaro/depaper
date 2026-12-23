@@ -10,7 +10,7 @@ use url::Url;
 
 use crate::database;
 use crate::sources::Values;
-use crate::value::{AnyNumber, CookiePrefix, ExistingFile, OptionalJson, Port, Value};
+use crate::value::{AnyNumber, CookiePrefix, ExistingFile, OptionalJson, OwnPort, Port, Value};
 use crate::{
     ArchiveFileGeneration, BasePath, Cleaning, ColorConversion, HttpsHeader, INSTALLATION, OcrMode,
     OutputType, Problems, Rate, Schedule, SecretKey,
@@ -30,6 +30,10 @@ pub struct Settings {
     pub web: Option<PathBuf>,
     pub time_zone: TimeZone,
     pub listen: Listen,
+    /// The image sets this. Then a process of root becomes this user, after it
+    /// has read the settings.
+    pub is_container: bool,
+    pub container_user: ContainerUser,
     pub database: DatabaseSettings,
     pub directories: Directories,
     pub proxy: Proxy,
@@ -68,6 +72,13 @@ pub struct Listen {
     pub port: u16,
 }
 
+/// The IDs of the user `paperless` in the container, if they are not 1000.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ContainerUser {
+    pub uid: Option<u32>,
+    pub gid: Option<u32>,
+}
+
 /// The folders of an installation. The paths are absolute.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Directories {
@@ -75,6 +86,10 @@ pub struct Directories {
     pub media: PathBuf,
     pub consumption: PathBuf,
     pub scratch: PathBuf,
+    /// The place for exports in the container. No setting changes it.
+    pub export: PathBuf,
+    /// The keys for encrypted mail in the container.
+    pub gnupg: PathBuf,
 }
 
 /// How the server is reached, and which hosts and pages it trusts.
@@ -173,6 +188,11 @@ impl Settings {
             web: values.get_filled("DEPAPER_WEB_DIR"),
             time_zone: values.get("PAPERLESS_TIME_ZONE").unwrap_or(TimeZone::UTC),
             listen: Listen::read(values),
+            is_container: values.get("DEPAPER_CONTAINER").unwrap_or(false),
+            container_user: ContainerUser {
+                uid: values.get_filled("USERMAP_UID"),
+                gid: values.get_filled("USERMAP_GID"),
+            },
             database: database::read(values, &directories.data),
             directories,
             proxy: Proxy::read(values),
@@ -219,12 +239,22 @@ impl Listen {
         let address = values
             .get("GRANIAN_HOST")
             .or(values.get_filled("PAPERLESS_BIND_ADDR"));
-        let port = values
-            .get_filled("GRANIAN_PORT")
-            .or(values.get_filled("PAPERLESS_PORT"));
+        let port = values.get_filled("GRANIAN_PORT").map(|Port(port)| port);
+        let own = match values.get_filled("PAPERLESS_PORT") {
+            Some(OwnPort::Port(port)) => Some(port),
+            Some(OwnPort::OfKubernetes) => {
+                values.warnings.push(
+                    "PAPERLESS_PORT has the address of a service of Kubernetes, which has no \
+                     effect; set GRANIAN_PORT for another port than 8000"
+                        .into(),
+                );
+                None
+            }
+            None => None,
+        };
         Self {
             address: address.unwrap_or(Ipv6Addr::UNSPECIFIED.into()),
-            port: port.map_or(8000, |Port(port)| port),
+            port: port.or(own).unwrap_or(8000),
         }
     }
 }
@@ -236,6 +266,8 @@ impl Directories {
             path.unwrap_or_else(|| Path::new(INSTALLATION).join(default))
         };
         Self {
+            export: Path::new(INSTALLATION).join("export"),
+            gnupg: Path::new(INSTALLATION).join(".gnupg"),
             data: directory("PAPERLESS_DATA_DIR", "data"),
             media: directory("PAPERLESS_MEDIA_ROOT", "media"),
             consumption: directory("PAPERLESS_CONSUMPTION_DIR", "consume"),

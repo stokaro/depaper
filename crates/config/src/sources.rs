@@ -122,7 +122,7 @@ impl Values {
         let (mut unknown, mut planned, mut not_needed) = (vec![], vec![], vec![]);
         for (name, text) in &self.values {
             let Some(setting) = names::find(name) else {
-                if name.starts_with("PAPERLESS_") {
+                if name.starts_with("PAPERLESS_") && !names::is_from_kubernetes(name) {
                     unknown.push(name.as_str());
                 }
                 continue;

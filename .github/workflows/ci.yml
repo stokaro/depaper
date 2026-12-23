@@ -119,6 +119,7 @@ jobs:
         with:
           persist-credentials: false
       - run: docker build --file image/Dockerfile --tag depaper:test .
+      - run: image/test/run.sh depaper:test
 
   dependencies:
     runs-on: ubuntu-latest

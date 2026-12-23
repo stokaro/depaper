@@ -1,3 +1,19 @@
 # Only what the image needs. A new folder has to be added here.
 *
+!/Cargo.lock
+!/Cargo.toml
+!/LICENSE
+!/apps
+!/comparison/Cargo.toml
+!/comparison/src
+!/crates
 !/image
+!/rust-toolchain.toml
+!/tools
+!/web
+!/xtask
+**/node_modules
+web/dist
+web/e2e
+web/playwright-report
+web/test-results

@@ -1,0 +1,16 @@
+The licenses of everything in this image
+
+LICENSE       Depaper itself, under the MIT License
+rust.txt      the Rust packages in the program depaper
+web/          the packages, the font and other parts of the web interface
+pdfium/       the library PDFium and the parts in it
+ptah/         the program ptah
+qpdf/         the program qpdf
+debian.txt    the packages of Debian, with the versions of their sources
+
+The text for a package of Debian is /usr/share/doc/<package>/copyright. The
+sources are on https://snapshot.debian.org.
+
+The package libtiff6 is not the one of Debian. It comes from the same source,
+without the support for JBIG. The file image/Dockerfile of Depaper has all
+changes: https://github.com/stokaro/depaper

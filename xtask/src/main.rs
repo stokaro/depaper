@@ -1,5 +1,6 @@
 //! Repository checks. Run them with `cargo xtask <command>`.
 
+mod licenses;
 mod migration;
 mod skills;
 
@@ -33,6 +34,8 @@ Usage: cargo xtask <command>
   migration <name>       Write a migration for each database system from the
                          changes in crates/database/layout/schema.yaml
   migration <name> <dir> The same for another layout directory
+  licenses <file>        Write the license texts of all packages in the program
+                         `depaper`, for the image
   skills                 Check the agent skills and their generated entry points
   skills-sync            Write the generated entry points from the canonical skills
 
@@ -60,6 +63,7 @@ fn main() -> ExitCode {
             migration::write(root(), name, &root().join("crates/database/layout"))
         }
         ["migration", name, directory] => migration::write(root(), name, Path::new(directory)),
+        ["licenses", file] => licenses::write(root(), Path::new(file)),
         ["skills"] => skills::check(root()),
         ["skills-sync"] => skills::sync(root()),
         ["help" | "--help" | "-h"] => {

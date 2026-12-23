@@ -124,6 +124,23 @@ impl Value for Port {
     }
 }
 
+/// The value of `PAPERLESS_PORT`. For a service with the name `paperless`,
+/// Kubernetes writes an address such as `tcp://10.0.0.5:8000` into it.
+pub(crate) enum OwnPort {
+    Port(u16),
+    OfKubernetes,
+}
+
+impl Value for OwnPort {
+    fn parse(text: &str) -> Result<Self, Refusal> {
+        let schemes = ["tcp://", "udp://", "sctp://"];
+        if schemes.iter().any(|scheme| text.starts_with(scheme)) {
+            return Ok(Self::OfKubernetes);
+        }
+        Port::parse(text).map(|Port(port)| Self::Port(port))
+    }
+}
+
 impl Value for IpAddr {
     const EMPTY_IS_UNSET: bool = true;
 

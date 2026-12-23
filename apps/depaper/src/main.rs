@@ -1,24 +1,31 @@
 //! The one program of Depaper: the server and its maintenance commands.
 
 mod administrator;
+mod container;
+mod health;
 mod imports;
+mod missing;
 mod processing;
 mod search;
 mod sessions;
 
-use std::io::IsTerminal;
+use std::ffi::OsString;
+use std::io::{self, IsTerminal};
+use std::net::{Ipv4Addr, Ipv6Addr};
 use std::pin::Pin;
 use std::process::ExitCode;
 
 use administrator::NewSuperuser;
 use anyhow::{Context, bail};
-use clap::{Parser, Subcommand};
+use clap::error::ErrorKind;
+use clap::{CommandFactory, Parser, Subcommand};
 use depaper_config::{Listen, Loaded, Settings};
 use depaper_core::Archive;
 use depaper_database::{Database, Ptah};
 use depaper_http::WebFiles;
 use depaper_processing::{CHILD_PROCESS, child_process};
 use depaper_takeover::{Confirmed, Places};
+use rustix::io::Errno;
 use search::IndexCommand;
 use tokio::net::TcpListener;
 use tokio::runtime::Runtime;
@@ -56,6 +63,30 @@ enum Command {
     /// found after it had begun with an empty archive
     #[command(subcommand)]
     OldDatabase(OldDatabase),
+    /// Fail if the running server does not work, for the health check of the
+    /// image
+    #[command(hide = true)]
+    Health,
+    /// Print the user and the group that run Depaper in the container
+    #[command(hide = true)]
+    ContainerUser,
+    /// Create the folders, and give the files in them to the user of the
+    /// container
+    #[command(hide = true)]
+    PrepareFolders,
+    #[command(external_subcommand)]
+    Other(Vec<OsString>),
+}
+
+impl Command {
+    /// The scripts of the image call these. The server reads the same settings,
+    /// and its log has the notes about them once.
+    fn is_part_of_the_image(&self) -> bool {
+        matches!(
+            self,
+            Self::Health | Self::ContainerUser | Self::PrepareFolders
+        )
+    }
 }
 
 /// Each one writes the decision, and the next start of the server follows it.
@@ -84,17 +115,22 @@ fn main() -> ExitCode {
         return child_process(arguments);
     }
     let arguments = Arguments::parse();
+    if let Command::Other(words) = &arguments.command {
+        return unknown(words);
+    }
     let Loaded {
         settings,
         warnings,
         notes,
     } = depaper_config::load(std::env::vars_os());
     start_log(settings.as_ref().is_ok_and(|settings| settings.debug));
-    for note in notes {
-        tracing::info!("{note}");
-    }
-    for warning in warnings {
-        tracing::warn!("{warning}");
+    if !arguments.command.is_part_of_the_image() {
+        for note in notes {
+            tracing::info!("{note}");
+        }
+        for warning in warnings {
+            tracing::warn!("{warning}");
+        }
     }
     let settings = match settings {
         Ok(settings) => settings,
@@ -105,13 +141,40 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    match block_on(run(&arguments.command, &settings)) {
+    let result = match arguments.command {
+        // These two help the script that starts the container.
+        Command::ContainerUser => {
+            println!("{}", container::Owner::from(settings.container_user));
+            Ok(())
+        }
+        Command::PrepareFolders => {
+            container::prepare_folders(&settings);
+            Ok(())
+        }
+        command => container::leave_root(&settings).and_then(|()| match command {
+            Command::Health => health::check(settings.listen),
+            command => block_on(run(&command, &settings)),
+        }),
+    };
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             tracing::error!("{error:#}");
             ExitCode::FAILURE
         }
     }
+}
+
+fn unknown(words: &[OsString]) -> ExitCode {
+    let name = words.first().map(|name| name.to_string_lossy());
+    let name = name.unwrap_or_default();
+    if let Some(explanation) = missing::explain(&name) {
+        eprintln!("error: {explanation}");
+        return ExitCode::FAILURE;
+    }
+    let message = format!("Depaper has no command {name:?}");
+    let kind = ErrorKind::InvalidSubcommand;
+    Arguments::command().error(kind, message).exit()
 }
 
 fn start_log(debug: bool) {
@@ -140,10 +203,7 @@ async fn run(command: &Command, settings: &Settings) -> anyhow::Result<()> {
             Some((imports::check(settings)?, web_files(settings)?))
         }
         Command::DocumentIndex(command) if !command.check()? => return Ok(()),
-        Command::Migrate
-        | Command::ManageSuperuser
-        | Command::CreateSuperuser(_)
-        | Command::DocumentIndex(_) => None,
+        _ => None,
     };
     let mut stop = stop_signal().context("cannot receive signals")?;
     // A stop is safe at every moment of the preparation: the next start
@@ -167,10 +227,7 @@ async fn run(command: &Command, settings: &Settings) -> anyhow::Result<()> {
             let (engines, web) = ready.expect("the server has checked them");
             let imports = engines.imports(archive, settings).await?;
             let queue = imports.queue(imports::limits(settings)).await?;
-            let Listen { address, port } = settings.listen;
-            let listener = TcpListener::bind((address, port))
-                .await
-                .with_context(|| format!("cannot listen on {address} port {port}"))?;
+            let listener = listen(settings.listen).await?;
             tracing::info!("listening on {}", listener.local_addr()?);
             let schedule = settings.sign_in.session_cleanup;
             let zone = settings.time_zone.clone();
@@ -213,9 +270,23 @@ async fn run(command: &Command, settings: &Settings) -> anyhow::Result<()> {
             }
             archive.close().await;
         }
-        Command::Migrate | Command::OldDatabase(_) => archive.close().await,
+        _ => archive.close().await,
     }
     Ok(())
+}
+
+async fn listen(Listen { address, port }: Listen) -> anyhow::Result<TcpListener> {
+    let mut listener = TcpListener::bind((address, port)).await;
+    // All addresses means IPv4 and IPv6, and some systems have only IPv4.
+    if address == Ipv6Addr::UNSPECIFIED && listener.as_ref().is_err_and(is_without_ipv6) {
+        listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)).await;
+    }
+    listener.with_context(|| format!("cannot listen on {address} port {port}"))
+}
+
+fn is_without_ipv6(error: &io::Error) -> bool {
+    let errno = Errno::from_io_error(error);
+    errno.is_some_and(|errno| [Errno::AFNOSUPPORT, Errno::ADDRNOTAVAIL].contains(&errno))
 }
 
 async fn prepare(settings: &Settings) -> anyhow::Result<Database> {

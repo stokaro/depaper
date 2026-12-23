@@ -536,6 +536,36 @@ fn the_names_of_the_web_server_win() {
     assert_eq!(settings.listen.port, 2);
 }
 
+/// A service with the name `paperless` fills these variables in each container
+/// of its namespace.
+#[test]
+fn the_variables_of_a_kubernetes_service_have_no_effect() {
+    let service = [
+        ("PAPERLESS_PORT", "tcp://10.0.0.5:8000"),
+        ("PAPERLESS_SERVICE_HOST", "10.0.0.5"),
+        ("PAPERLESS_SERVICE_PORT", "8000"),
+        ("PAPERLESS_SERVICE_PORT_HTTP", "8000"),
+        ("PAPERLESS_PORT_8000_TCP", "tcp://10.0.0.5:8000"),
+        ("PAPERLESS_PORT_8000_TCP_ADDR", "10.0.0.5"),
+    ];
+    let loaded = load_text(&service);
+    assert_eq!(loaded.settings.unwrap().listen.port, 8000);
+    let [warning] = loaded.warnings.as_slice() else {
+        panic!("{:?}", loaded.warnings);
+    };
+    assert!(warning.contains("GRANIAN_PORT"), "{warning}");
+    let settings = settings(&[service[0], ("GRANIAN_PORT", "9000")]);
+    assert_eq!(settings.listen.port, 9000);
+}
+
+#[test]
+fn the_ids_of_the_user_of_the_container_are_numbers() {
+    let user = settings(&[("USERMAP_UID", "1234"), ("USERMAP_GID", "")]).container_user;
+    assert_eq!((user.uid, user.gid), (Some(1234), None));
+    let error = problem(&[("USERMAP_GID", "users")]);
+    assert!(error.starts_with("USERMAP_GID is \"users\""), "{error}");
+}
+
 #[test]
 fn a_host_without_an_engine_selects_postgresql() {
     let password = random_password();
