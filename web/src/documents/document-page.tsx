@@ -1,11 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { Link, NavLink, useLocation, useNavigate, useParams } from 'react-router';
+import { lazy, type ReactNode, Suspense, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  Link,
+  Navigate,
+  NavLink,
+  useLoaderData,
+  useLocation,
+  useNavigate,
+  useNavigationType,
+  useParams,
+} from 'react-router';
 import { issueAddress } from '../address.ts';
 import { api, body, type Document, RequestError } from '../api/client.ts';
 import { documentQuery } from '../api/queries.ts';
 import { notify } from '../notices/store.ts';
-import { type SectionName, sections } from '../pages/documents.ts';
+import { type Gone, type SectionName, sections } from '../pages/documents.ts';
 import { may } from '../pages/table.ts';
 import { Boundary } from '../parts/boundary.tsx';
 import { ActionButton, IconButton } from '../parts/button.tsx';
@@ -36,7 +46,7 @@ import styles from './document-page.module.css';
 import { wordsToMark } from './filters/choices.ts';
 import { filtersFrom } from './list-address.ts';
 import { useNames } from './names.ts';
-import { type Neighbor, type Neighbors, useNeighbors } from './neighbors.ts';
+import { type Neighbor, useNeighbors } from './neighbors.ts';
 import { noteOpened } from './place.ts';
 import { useDocumentForm } from './use-document-form.ts';
 
@@ -45,41 +55,167 @@ const FilePreview = lazy(() =>
   import('../viewer/file-preview.tsx').then((part) => ({ default: part.FilePreview })),
 );
 
+/** How the user goes from one document to another. A save at the end of the list leads back to the list. */
+const steps = ['next', 'previous', 'save'] as const;
+type Step = (typeof steps)[number];
+
+/** What the address keeps about the way to a document. */
+interface Way {
+  /** The query of the list that the user came from. It is missing for an address from somewhere else. */
+  list?: string | undefined;
+  step?: Step | undefined;
+  /** The document before this step. */
+  before?: number | undefined;
+}
+
+/** The parts of the page above the fields. They stay when another document opens, and the view fills them. */
+interface Places {
+  tools: HTMLElement | null;
+  buttons: HTMLElement | null;
+  messages: HTMLElement | null;
+}
+
+/**
+ * The page has the buttons for the next and the previous document itself. They must stay when another document
+ * opens: a click does not count when its button goes away in the middle of it.
+ */
 export function DocumentPage() {
   const { text } = useLanguage();
   const id = Number(useParams().id);
-  const list = useListAddress();
-  const document = useQuery({ ...documentQuery(id), refetchInterval: 30_000 });
-  useEffect(() => noteOpened(id), [id]);
-  const from = listOf(useLocation().state);
-  const neighbors = useNeighbors(id, from);
+  const { section } = useParams();
+  const navigate = useNavigate();
+  const lastList = useListAddress();
+  const loaded = useLoaderData() as Gone | null;
+  const { data, error, isLoadingError, refetch } = useQuery({
+    ...documentQuery(id),
+    refetchInterval: 30_000,
+    enabled: !loaded?.isGone,
+  });
+  const isMissing = error instanceof RequestError && error.kind === 'missing';
+  // Two steps right after each other can cancel the question of the first one. Then only the page itself asks.
+  const isGone = loaded?.isGone || (isLoadingError && isMissing);
+  useEffect(() => {
+    if (!isGone) noteOpened(id);
+  }, [id, isGone]);
+  const { list: from, step, before } = wayOf(useLocation().state);
+  const neighbors = useNeighbors(
+    id,
+    from,
+    before === undefined ? undefined : { id: before, isBefore: step !== 'previous' },
+  );
+  const { previous, next, isLoading = false, position, count, list = from } = neighbors;
+  const isSearching = !next && isLoading;
+  const [tools, setTools] = useState<HTMLElement | null>(null);
+  const [buttons, setButtons] = useState<HTMLElement | null>(null);
+  const [messages, setMessages] = useState<HTMLElement | null>(null);
+  // Somebody who comes back with the browser stays here. Another step would make this a trap.
+  const isOnTheWay = useNavigationType() !== 'POP' && step !== undefined;
+  const target = step === 'previous' ? previous : next;
+  // The user reads now that nothing comes next. A new document in the list must not take the page away.
+  const [end, setEnd] = useState<number>();
+  if (isGone && isOnTheWay && !isLoading && !target && end !== id) setEnd(id);
+
+  const listAddress = list === undefined ? lastList : `/documents${list}`;
+  const close = () => navigate(listAddress);
+  const addressOf = (other: Neighbor) => `/documents/${other.id}/${section}`;
+  const wayTo = (other: Neighbor, way: Step): Way => ({ list: other.list, step: way, before: id });
+  const goTo = (other: Neighbor, way: Step) => navigate(addressOf(other), { state: wayTo(other, way) });
 
   // A page that is already there stays when loading it again fails. It can have entries that are not saved.
-  if (document.isLoadingError) {
+  if (isLoadingError && !isGone) {
     return (
       <Page title={text('title-documents')}>
-        <Failure error={document.error} onRetry={() => document.refetch()} />
-        <Link to={list}>{text('back-to-documents')}</Link>
+        <Failure error={error} onRetry={() => refetch()} />
+        <Link to={lastList}>{text('back-to-documents')}</Link>
       </Page>
     );
   }
-  if (!document.data) return <Loading />;
-  const isGone = document.error instanceof RequestError && document.error.kind === 'missing';
-  return <DocumentView key={id} document={document.data} isGone={isGone} from={from} neighbors={neighbors} />;
+  if (isGone && from === undefined) return <Navigate to="/404" replace />;
+  if (!isGone && !data) return <Loading />;
+
+  const title = isGone ? text('title-documents') : data?.title || text('untitled', { id: String(id) });
+  const missing = () => {
+    if (isOnTheWay && end === id && step === 'save') return <Navigate to={listAddress} replace />;
+    if (!isOnTheWay || end === id) return <Missing list={listAddress} />;
+    return target ? <Navigate to={addressOf(target)} state={wayTo(target, step)} replace /> : <Loading />;
+  };
+  return (
+    <div className={styles.page}>
+      <PageTitle page={title} />
+      <div className={styles.top}>
+        <header className={styles.heading}>
+          {/* The focus stays on "next", so a screen reader would not say which document is open now. */}
+          <h1 aria-live="polite">
+            <bdi>{title}</bdi>
+          </h1>
+          {!isGone && <CopyId key={id} id={id} />}
+          <div className={styles.tools} ref={setTools} />
+        </header>
+        <div className={styles.moves}>
+          <IconButton label={text('close-document')} icon={<CrossIcon />} onPress={close} />
+          <IconButton
+            label={text('previous-document')}
+            icon={<BackIcon />}
+            isDisabled={!previous}
+            onPress={() => previous && goTo(previous, 'previous')}
+          />
+          {position !== undefined && count !== undefined && (
+            <span>{text('document-of', { position, count })}</span>
+          )}
+          <IconButton
+            label={text('next-document')}
+            icon={<ForwardIcon />}
+            isDisabled={!next}
+            onPress={() => next && goTo(next, 'next')}
+          />
+          <div ref={setButtons} />
+        </div>
+        <div className={styles.messages} ref={setMessages}>
+          {isGone && missing()}
+        </div>
+      </div>
+      {data && !isGone && (
+        <DocumentView
+          key={id}
+          document={data}
+          title={title}
+          isGone={isMissing}
+          from={from}
+          places={{ tools, buttons, messages }}
+          hasNext={!!next || isSearching}
+          isSearching={isSearching}
+          onNext={() => (next ? goTo(next, 'save') : close())}
+          onClose={close}
+        />
+      )}
+    </div>
+  );
 }
 
 /** One document with its fields and its file. Another document gets another view. */
 function DocumentView({
   document,
+  title,
   isGone,
   from,
-  neighbors,
+  places,
+  hasNext,
+  isSearching,
+  onNext,
+  onClose,
 }: {
   document: Document;
+  title: string;
+  /** Somebody has deleted it while it was open. */
   isGone: boolean;
   /** The query of the list that the user came from. */
   from: string | undefined;
-  neighbors: Neighbors;
+  places: Places;
+  hasNext: boolean;
+  /** Whether it is still unknown what comes next. */
+  isSearching: boolean;
+  onNext: () => void;
+  onClose: () => void;
 }) {
   const { text } = useLanguage();
   const { id } = document;
@@ -89,33 +225,21 @@ function DocumentView({
   const isNarrow = useNarrow('laptop');
   const isPhone = useNarrow('phone');
   const state: unknown = useLocation().state;
-  const lastList = useListAddress();
   const words = useMemo(() => wordsToMark(filtersFrom(new URLSearchParams(from))), [from]);
   const { names, failed } = useNames([document]);
-  const { previous, next, isSearching = false, position, count, list = from } = neighbors;
-
-  const close = () => navigate(list === undefined ? lastList : `/documents${list}`);
   const isLeaving = useIsLeaving(`/documents/${id}`, true);
   const form = useDocumentForm(document, {
-    onNoAccess: close,
+    onNoAccess: onClose,
     // Also when the section seems to be right: the user can have changed it a moment ago.
     onSeek: (field) => navigate(`/documents/${id}/${sectionOf(field)}`, { state, replace: true }),
   });
-  const goTo = (other: Neighbor) =>
-    navigate(`/documents/${other.id}/${section}`, { state: { list: other.list } });
 
   // What the server says about this user counts. The right alone is not enough.
   const mayChange = !isGone && may(myself, 'change_document') && document.user_can_change !== false;
-  const title = document.title || text('untitled', { id: String(id) });
   const { name, planned }: { name: MessageId; planned?: number } = sections[section as SectionName];
   const isPreview = section === 'preview';
   const buttons = mayChange && (
-    <SaveButtons
-      form={form}
-      hasNext={!!next || isSearching}
-      isReady={!isSearching}
-      onNext={() => (next ? goTo(next) : close())}
-    />
+    <SaveButtons form={form} hasNext={hasNext} isReady={!isSearching} onNext={onNext} />
   );
   const tab = (to: SectionName) => (
     <NavLink to={`/documents/${id}/${to}`} state={state} replace>
@@ -124,73 +248,43 @@ function DocumentView({
   );
 
   return (
-    <div className={styles.page}>
-      <PageTitle page={title} />
-      <div className={styles.top}>
-        <header className={styles.heading}>
-          <h1>
-            <bdi>{title}</bdi>
-          </h1>
-          <CopyId id={id} />
-          <div className={styles.tools}>
-            {!isGone && <PrintButton document={document} />}
-            <DownloadMenu document={document} />
-            {!isGone && (
-              <DeleteButton
-                document={document}
-                title={title}
-                onDeleted={() => {
-                  if (!form.isHere()) return;
-                  form.forget();
-                  close();
-                }}
-              />
-            )}
-          </div>
-        </header>
-        <div className={styles.moves}>
-          <IconButton label={text('close-document')} icon={<CrossIcon />} onPress={close} />
-          <IconButton
-            label={text('previous-document')}
-            icon={<BackIcon />}
-            isDisabled={!previous}
-            onPress={() => previous && goTo(previous)}
+    <>
+      <In place={places.tools}>
+        {!isGone && <PrintButton document={document} />}
+        <DownloadMenu document={document} />
+        {!isGone && (
+          <DeleteButton
+            document={document}
+            title={title}
+            onDeleted={() => {
+              if (!form.isHere()) return;
+              form.forget();
+              onClose();
+            }}
           />
-          {position !== undefined && count !== undefined && (
-            <span>{text('document-of', { position, count })}</span>
-          )}
-          <IconButton
-            label={text('next-document')}
-            icon={<ForwardIcon />}
-            isDisabled={!next}
-            onPress={() => next && goTo(next)}
-          />
-          {!isPhone && buttons}
-        </div>
-        <div className={styles.messages}>
-          {isGone && <Message kind="alarm">{text('document-gone')}</Message>}
-          {!isGone && !mayChange && <Message kind="info">{text('read-only')}</Message>}
-          {failed.length > 0 && (
-            <Failure
-              error={failed[0]?.error}
-              onRetry={() => failed.forEach((query) => void query.refetch())}
-            />
-          )}
-          {!isPhone && <SaveFailure form={form} section={section} />}
-          {planned && (
-            <Message
-              kind="info"
-              actions={
-                <a href={issueAddress(planned)} target="_blank" rel="noreferrer">
-                  {text('planned-page-task', { number: String(planned) })}
-                </a>
-              }
-            >
-              <p>{text('section-planned', { section: text(name as 'section-notes') })}</p>
-            </Message>
-          )}
-        </div>
-      </div>
+        )}
+      </In>
+      <In place={places.buttons}>{!isPhone && buttons}</In>
+      <In place={places.messages}>
+        {isGone && <Message kind="alarm">{text('document-gone')}</Message>}
+        {!isGone && !mayChange && <Message kind="info">{text('read-only')}</Message>}
+        {failed.length > 0 && (
+          <Failure error={failed[0]?.error} onRetry={() => failed.forEach((query) => void query.refetch())} />
+        )}
+        {!isPhone && <SaveFailure form={form} section={section} />}
+        {planned && (
+          <Message
+            kind="info"
+            actions={
+              <a href={issueAddress(planned)} target="_blank" rel="noreferrer">
+                {text('planned-page-task', { number: String(planned) })}
+              </a>
+            }
+          >
+            <p>{text('section-planned', { section: text(name as 'section-notes') })}</p>
+          </Message>
+        )}
+      </In>
       {/* The form stays in the page while the preview is open, so that no entry is lost. */}
       <div className={styles.side}>
         <nav className={styles.sections} aria-label={text('document-sections')}>
@@ -229,14 +323,32 @@ function DocumentView({
           </Suspense>
         </Boundary>
       )}
-    </div>
+    </>
   );
 }
 
-/** The query of the list that the user came from. It is missing for an address from somewhere else. */
-function listOf(state: unknown): string | undefined {
-  const list = state && typeof state === 'object' && 'list' in state ? state.list : undefined;
-  return typeof list === 'string' ? list : undefined;
+/** Takes the place of a document that was deleted or hidden since the list was loaded. */
+function Missing({ list }: { list: string }) {
+  const { text } = useLanguage();
+  return (
+    <Message kind="alarm" actions={<Link to={list}>{text('back-to-documents')}</Link>}>
+      {text('document-missing')}
+    </Message>
+  );
+}
+
+/** Shows something in a part of the page that is there before this one and after it. */
+const In = ({ place, children }: { place: HTMLElement | null; children: ReactNode }) =>
+  place && createPortal(children, place);
+
+function wayOf(state: unknown): Way {
+  const { list, step, before }: Partial<Record<keyof Way, unknown>> =
+    state && typeof state === 'object' ? state : {};
+  return {
+    list: typeof list === 'string' ? list : undefined,
+    step: steps.find((known) => known === step),
+    before: typeof before === 'number' ? before : undefined,
+  };
 }
 
 function DownloadMenu({ document }: { document: Document }) {

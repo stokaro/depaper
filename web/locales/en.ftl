@@ -469,6 +469,7 @@ conflict-value = Somebody else has saved: { $value }
 conflict-take = Use this
 conflict-keep = Keep my entry
 document-gone = This document was deleted, or you may not see it anymore. Your entries are still on this page.
+document-missing = This document was deleted, or you may not see it anymore.
 read-only = You can read this document, but not change it.
 close-document = Back to the list
 previous-document = Previous document

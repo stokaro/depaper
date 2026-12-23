@@ -340,6 +340,7 @@ export interface Messages {
   'conflict-take': undefined;
   'conflict-keep': undefined;
   'document-gone': undefined;
+  'document-missing': undefined;
   'read-only': undefined;
   'close-document': undefined;
   'previous-document': undefined;

@@ -6,14 +6,14 @@ import { notify } from '../notices/store.ts';
 import { Loading } from '../parts/loading.tsx';
 import type { App } from '../start/app.tsx';
 import { DashboardPage } from './dashboard-page.tsx';
-import { findDocument, findSerialNumber } from './documents.ts';
+import { findDocument, findSerialNumber, type Gone } from './documents.ts';
 import { FailurePage } from './failure-page.tsx';
 import { MissingPage } from './missing-page.tsx';
 import { PlannedPage } from './planned-page.tsx';
 import { SignedInPage } from './signed-in-page.tsx';
 import { isOpen, olderAddresses, type Page, pages } from './table.ts';
 
-type Loader = (args: LoaderFunctionArgs) => Promise<Response | null> | Response | null;
+type Loader = (args: LoaderFunctionArgs) => Promise<Response | Gone | null> | Response | null;
 
 /** The pages that exist, by their whole address, for example `attributes/tags`. All others are planned. */
 const ready: Record<string, RouteObject> = {

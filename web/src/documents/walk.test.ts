@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { beside, follow, isNearEdge, type Part, pageAround } from './walk.ts';
+import { beside, follow, isNearEdge, type Part, pageAround, withOpen } from './walk.ts';
 
 const whole = (...ids: number[]): Part => ({ ids, start: 0, count: ids.length });
 
@@ -59,6 +59,20 @@ test('when nothing known is in sight, the old order counts, but not when the lis
   expect(beside(order, 2, undefined)).toEqual({ previous: 1, next: 3 });
   expect(beside(order, 2, whole())).toEqual({});
   expect(beside(order, 2, whole(2))).toEqual({});
+});
+
+test('an open document that has left the list gets its place next to the one before', () => {
+  const next = { id: 2, isBefore: true };
+  expect(withOpen([1, 2, 4], 3, next)).toEqual([1, 2, 3, 4]);
+  expect(withOpen([1, 2, 4], 3, { id: 4, isBefore: false })).toEqual([1, 2, 3, 4]);
+  expect(beside(withOpen([1, 2, 4], 3, next), 3, whole(1, 2, 4))).toEqual({ previous: 2, next: 4 });
+  // The same order stays the same object, or the page would draw itself again and again.
+  for (const [order, origin] of [
+    [[1, 2, 3], next],
+    [[1, 4], next],
+    [[1, 2, 4], undefined],
+  ] as const)
+    expect(withOpen(order, 3, origin)).toBe(order);
 });
 
 test('a place near the edge of a part needs another part, unless the list ends there', () => {

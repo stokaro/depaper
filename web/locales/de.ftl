@@ -402,6 +402,7 @@ conflict-value = Jemand anderes hat gespeichert: { $value }
 conflict-take = Übernehmen
 conflict-keep = Meine Eingabe behalten
 document-gone = Dieses Dokument wurde gelöscht, oder Sie dürfen es nicht mehr sehen. Ihre Eingaben sind noch auf dieser Seite.
+document-missing = Dieses Dokument wurde gelöscht, oder Sie dürfen es nicht mehr sehen.
 read-only = Sie können dieses Dokument lesen, aber nicht ändern.
 close-document = Zurück zur Liste
 previous-document = Voriges Dokument

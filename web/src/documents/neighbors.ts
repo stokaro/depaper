@@ -4,7 +4,7 @@ import { documentsQuery, listPartQuery } from '../api/queries.ts';
 import { usePreference } from '../start/app.tsx';
 import { useFreshList } from './fresh-list.ts';
 import { filtersFrom, orderFrom, orderText, pageFrom, searchText, withPage } from './list-address.ts';
-import { beside, follow, isNearEdge, pageAround } from './walk.ts';
+import { beside, follow, isNearEdge, type Origin, pageAround, withOpen } from './walk.ts';
 
 /** A document next to this one, and the query of the list page that has it. */
 export interface Neighbor {
@@ -15,8 +15,8 @@ export interface Neighbor {
 export interface Neighbors {
   previous?: Neighbor | undefined;
   next?: Neighbor | undefined;
-  /** The next one can still turn up. */
-  isSearching?: boolean;
+  /** The list is not here yet, so the documents before and behind this one can still turn up. */
+  isLoading?: boolean;
   /** The place in the list, from 1. It is missing when the document is no longer at its place. */
   position?: number | undefined;
   count?: number | undefined;
@@ -30,7 +30,7 @@ export interface Neighbors {
  * documents, not only the place of one. It belongs into a part of the page that stays when another document
  * opens.
  */
-export function useNeighbors(id: number, list: string | undefined): Neighbors {
+export function useNeighbors(id: number, list: string | undefined, origin?: Origin): Neighbors {
   const pageSize = usePreference('documentListSize');
   const queries = useQueryClient();
   const address = useMemo(() => new URLSearchParams(list), [list]);
@@ -64,7 +64,8 @@ export function useNeighbors(id: number, list: string | undefined): Neighbors {
   const [walk, setWalk] = useState<{ id: number; key: string; order: readonly number[] }>();
   const before = walk?.key === key ? walk.order : [];
   const isNew = walk?.key !== key || walk.id !== id;
-  const order = isNew && part?.ids.includes(id) ? part.ids : follow(before, id, part);
+  const known = isNew && part?.ids.includes(id) ? part.ids : follow(before, id, part);
+  const order = known.length > 0 ? withOpen(known, id, origin) : withOpen(part?.ids ?? known, id, origin);
   if (isOn && (isNew || order !== walk.order)) setWalk({ id, key, order });
 
   if (!isOn) return {};
@@ -85,7 +86,7 @@ export function useNeighbors(id: number, list: string | undefined): Neighbors {
   return {
     previous: neighbor(found.previous),
     next: neighbor(found.next),
-    isSearching: found.next === undefined && !real && !isError,
+    isLoading: !real && !isError,
     ...(isInPlace && {
       position: part.start + part.ids.indexOf(id) + 1,
       count: part.count,

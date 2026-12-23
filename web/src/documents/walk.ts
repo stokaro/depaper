@@ -42,6 +42,26 @@ export function follow(order: readonly number[], id: number, part: Part | undefi
   return isMoved ? order : part.ids;
 }
 
+/** The document from which the user has come to this one, and on which side of it this one stood. */
+export interface Origin {
+  id: number;
+  isBefore: boolean;
+}
+
+/**
+ * The order with the open document in it. It can have left the list right before it was opened. Then it gets
+ * its place back, next to the one that the user came from, and the user can go on from there.
+ */
+export function withOpen(
+  order: readonly number[],
+  id: number,
+  origin: Origin | undefined,
+): readonly number[] {
+  if (!origin || order.includes(id)) return order;
+  const at = order.indexOf(origin.id);
+  return at < 0 ? order : order.toSpliced(origin.isBefore ? at + 1 : at, 0, id);
+}
+
 /** The documents before and behind this one, without those that have left the list since then. */
 export function beside(
   order: readonly number[],

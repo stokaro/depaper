@@ -429,6 +429,168 @@ test.describe('one document after the other', () => {
   });
 });
 
+test.describe('a document of the list that is gone', () => {
+  test.use({ expectedMessages: [/status of 40[34]/] });
+
+  /** The address changes a moment before the page, and the old page takes no entry then. */
+  const opened = async (page: Page, id: number | undefined) => {
+    await expect(page).toHaveURL(new RegExp(`/documents/${id}/details$`));
+    await expect(page.getByRole('button', { name: new RegExp(`^Copy the ID \\W*${id}`) })).toBeVisible();
+  };
+  const next = (page: Page) => page.getByRole('button', { name: 'Next document' });
+  const previous = (page: Page) => page.getByRole('button', { name: 'Previous document' });
+  const gone = (page: Page) => page.getByText('This document was deleted, or you may not see it anymore.');
+
+  /** The list of these documents, with one of them open. Gives all in their order. */
+  const openAt = async (page: Page, request: APIRequestContext, documents: number[], place: number) => {
+    await page.goto(`documents?tags__id__all=${await ownTag(request, documents)}`);
+    await expect.poll(() => shownDocuments(page)).toHaveLength(documents.length);
+    const ids = await shownDocuments(page);
+    await page
+      .locator(`[data-document="${ids[place - 1]}"]`)
+      .getByRole('link')
+      .first()
+      .click();
+    await expect(page.getByText(new RegExp(`^\\W*${place}\\W* of \\W*${ids.length}\\W*$`))).toBeVisible();
+    // The page has its own answer now, and asks for the list again only from time to time.
+    await page.waitForLoadState('networkidle');
+    return ids;
+  };
+  const remove = async (request: APIRequestContext, ...documents: (number | undefined)[]) => {
+    for (const id of documents) expect((await request.delete(`api/documents/${id}/`)).ok()).toBe(true);
+  };
+
+  test('is left out by "next" and "previous", and the way back stays', async ({ page, request }) => {
+    const ids = await openAt(page, request, [45, 46, 47, 48, 49].map(ownDocument), 1);
+    await remove(request, ids[1], ids[2]);
+    await next(page).click();
+    await opened(page, ids[3]);
+    await expect(page.getByText(/^\W*2\W* of \W*3\W*$/)).toBeVisible();
+    await page.goBack();
+    await opened(page, ids[0]);
+    await page.goForward();
+    await opened(page, ids[3]);
+  });
+
+  test('is left out on the way back too', async ({ page, request }) => {
+    const ids = await openAt(page, request, [59, 77, 78, 79].map(ownDocument), 4);
+    await remove(request, ids[2], ids[1]);
+    await previous(page).click();
+    await opened(page, ids[0]);
+    await expect(previous(page)).toBeDisabled();
+    await page.goBack();
+    await opened(page, ids[3]);
+  });
+
+  test('is left out by a save, and after the last one comes the list', async ({ page, request }) => {
+    const ids = await openAt(page, request, [50, 51, 52, 53].map(ownDocument), 1);
+    await remove(request, ids[1]);
+    await title(page).fill('Filed before the gap');
+    await page.getByRole('button', { name: 'Save and open next' }).click();
+    await opened(page, ids[2]);
+    await remove(request, ids[3]);
+    await title(page).fill('Filed at the end');
+    // The page can know it already, because it asks for the list after each save.
+    await page.getByRole('button', { name: /^Save and (open next|go to list)$/ }).click();
+    await expect(page).toHaveURL(/\/documents\?tags__id__all=\d+$/);
+    await expect.poll(() => shownDocuments(page)).toEqual([ids[0], ids[2]]);
+  });
+
+  test('says so when nothing comes after it, and leads on', async ({ page, request }) => {
+    const ids = await openAt(page, request, [54, 55, 56].map(ownDocument), 2);
+    await remove(request, ids[2]);
+    await next(page).click();
+    await expect(gone(page)).toBeVisible();
+    await expect(next(page)).toBeDisabled();
+    expect(await violations(page)).toEqual([]);
+    await page.goBack();
+    // The user does not wait for the page.
+    await expect(page).toHaveURL(new RegExp(`/documents/${ids[1]}/details$`));
+    await page.goForward();
+    await expect(gone(page)).toBeVisible();
+    await previous(page).click();
+    await opened(page, ids[1]);
+    await remove(request, ids[0]);
+    await page.getByRole('button', { name: 'Back to the list' }).click();
+    await expect(page).toHaveURL(/\/documents\?tags__id__all=\d+$/);
+  });
+
+  test('says so when it was chosen in the list, and leads back there', async ({ page, request }) => {
+    const documents = [57, 58].map(ownDocument);
+    await page.goto(`documents?tags__id__all=${await ownTag(request, documents)}`);
+    await expect.poll(() => shownDocuments(page)).toHaveLength(2);
+    const [first, second] = await shownDocuments(page);
+    await remove(request, first);
+    await page.locator(`[data-document="${first}"]`).getByRole('link').first().click();
+    await expect(gone(page)).toBeVisible();
+    await page.goBack();
+    await expect.poll(() => shownDocuments(page)).toEqual([second]);
+    await page.goForward();
+    await expect(gone(page)).toBeVisible();
+    await page.getByRole('link', { name: 'Back to the documents' }).click();
+    await expect.poll(() => shownDocuments(page)).toEqual([second]);
+  });
+
+  test('is also one that the user may not see anymore', async ({ page, request }) => {
+    const ids = await openAt(page, request, [16, 17, 18].map(ownDocument), 1);
+    const hidden = ids[1];
+    await page.route(`**/api/documents/${hidden}/`, (route) => route.fulfill({ status: 404, json: {} }));
+    // The server answers 403 here for a document that exists.
+    await page.route(`**/api/documents/${hidden}/root/`, (route) => route.fulfill({ status: 403, json: {} }));
+    await page.route(/api\/documents\/\?/, async (route) => {
+      const answer = await route.fetch();
+      const list = await answer.json();
+      const results = list.results.filter(({ id }: Document) => id !== hidden);
+      await route.fulfill({ response: answer, json: { ...list, count: list.count - 1, results } });
+    });
+    await next(page).click();
+    await opened(page, ids[2]);
+  });
+});
+
+test('the keyboard goes from one document to the next with one button', async ({ page, request }) => {
+  await page.goto(`documents?tags__id__all=${await ownTag(request, [96, 97, 98].map(ownDocument))}`);
+  await expect.poll(() => shownDocuments(page)).toHaveLength(3);
+  const ids = await shownDocuments(page);
+  await page.locator(`[data-document="${ids[0]}"]`).getByRole('link').first().click();
+  const next = page.getByRole('button', { name: 'Next document' });
+  await next.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`/documents/${ids[1]}/details$`));
+  await expect(page.getByText(/^\W*2\W* of \W*3\W*$/)).toBeVisible();
+  await expect(next).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`/documents/${ids[2]}/details$`));
+  // The button is off at the last one, and the focus does not get lost with it.
+  await expect(next).toBeDisabled();
+  await expect(next).toBeFocused();
+});
+
+test('a click on "next" counts when the page changes in the middle of it', async ({ page, request }) => {
+  await page.goto(`documents?tags__id__all=${await ownTag(request, [93, 94, 95].map(ownDocument))}`);
+  await expect.poll(() => shownDocuments(page)).toHaveLength(3);
+  const ids = await shownDocuments(page);
+  await page.locator(`[data-document="${ids[0]}"]`).getByRole('link').first().click();
+  const next = page.getByRole('button', { name: 'Next document' });
+  let answer = () => {};
+  const waiting = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route(`**/api/documents/${ids[1]}/`, async (route) => {
+    await waiting;
+    await route.continue();
+  });
+  await next.click();
+  // The button is down while the page of the next document comes, and goes up after it.
+  await next.hover();
+  await page.mouse.down();
+  answer();
+  await expect(page).toHaveURL(new RegExp(`/documents/${ids[1]}/details$`));
+  await expect(page.getByText(/^\W*2\W* of \W*3\W*$/)).toBeVisible();
+  await page.mouse.up();
+  await expect(page).toHaveURL(new RegExp(`/documents/${ids[2]}/details$`));
+});
+
 test.describe('a change of somebody else', () => {
   const content = (page: Page) => page.getByRole('textbox', { name: 'Content' });
   const section = (page: Page, name: string) => page.getByRole('link', { name, exact: true });
