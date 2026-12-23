@@ -3,6 +3,7 @@
 use std::path::Path;
 #[cfg(target_os = "linux")]
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use depaper_processing::{Error, InstallationError, Source, Stop};
@@ -20,6 +21,98 @@ fn processes(place: &Path) -> usize {
 #[cfg(not(target_os = "linux"))]
 fn processes(_: &Path) -> usize {
     0
+}
+
+/// How many of them are this program.
+#[cfg(target_os = "linux")]
+fn running(place: &Path, program: &str) -> usize {
+    let all = std::fs::read_dir("/proc").unwrap().flatten();
+    let processes = all.filter(|process| {
+        let folder = std::fs::read_link(process.path().join("cwd"));
+        folder.is_ok_and(|folder| folder.starts_with(place))
+    });
+    let names =
+        processes.filter_map(|process| std::fs::read_to_string(process.path().join("comm")).ok());
+    names.filter(|name| name.trim() == program).count()
+}
+
+/// Two pages at the same time are the limit here, whatever the settings say.
+#[cfg(target_os = "linux")]
+#[test]
+fn no_more_programs_run_than_the_limit_allows() {
+    let place = folder("programs");
+    let processing = processing(|_, limits| {
+        limits.folder.clone_from(&place);
+        limits.at_once = 2;
+    });
+    for name in ["scan-long.pdf", "pages.tif"] {
+        let settings = settings(|settings| {
+            settings.mode = depaper_processing::Mode::Force;
+            settings.pages_at_once = 200;
+        });
+        let (file, is_done) = (&sample(name).file, AtomicBool::new(false));
+        let most = std::thread::scope(|scope| {
+            let counting = scope.spawn(|| {
+                let mut most = 0;
+                while !is_done.load(Ordering::SeqCst) {
+                    most = most.max(running(&place, "tesseract"));
+                }
+                most
+            });
+            let processed = processing.process(file, source(name), &settings, &Stop::default());
+            is_done.store(true, Ordering::SeqCst);
+            assert!(processed.is_ok(), "{name}");
+            counting.join().unwrap()
+        });
+        assert_eq!(most, 2, "{name}");
+    }
+}
+
+/// An upload needs the type of its file, and a list needs previews, while the
+/// text recognition of another document runs.
+#[test]
+fn short_calls_do_not_wait_for_a_long_one() {
+    let place = folder("short-calls");
+    let processing = processing(|_, limits| {
+        limits.folder.clone_from(&place);
+        limits.at_once = 1;
+    });
+    let file = &sample("scan-long.pdf").file;
+    let (stop, is_done) = (Stop::default(), AtomicBool::new(false));
+    std::thread::scope(|scope| {
+        let long = scope.spawn(|| {
+            let processed = processing.process(file, Source::Pdf, &settings(always), &stop);
+            is_done.store(true, Ordering::SeqCst);
+            processed
+        });
+        while std::fs::read_dir(&place).unwrap().count() == 0 && !is_done.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let stop = Stop::default();
+        let small = &sample("text-51-letters.pdf").file;
+        assert_eq!(
+            processing.media_type(small, &stop).unwrap(),
+            "application/pdf"
+        );
+        assert_eq!(processing.facts(small, &stop).unwrap().pages.len(), 1);
+        assert!(!processing.languages(&stop).unwrap().is_empty());
+        let preview = depaper_processing::Preview {
+            page: 0,
+            width: 200,
+            height: 200,
+            pixels: None,
+        };
+        assert!(
+            processing
+                .picture(small, Source::Pdf, preview, &stop)
+                .is_ok()
+        );
+        assert!(
+            !is_done.load(Ordering::SeqCst),
+            "the long call was too short"
+        );
+        assert!(long.join().unwrap().is_ok());
+    });
 }
 
 fn assert_nothing_remains(place: &Path) {
@@ -66,10 +159,15 @@ fn a_call_ends_when_its_time_is_over() {
     let file = &sample("scan-long.pdf").file;
     let error = processing.process(file, Source::Pdf, &settings(always), &Stop::default());
     let error = error.unwrap_err();
-    let Error::Installation(InstallationError::TookTooLong { worked, .. }) = &error else {
+    let Error::Installation(InstallationError::TookTooLong {
+        seconds, worked, ..
+    }) = &error
+    else {
         panic!("{error}");
     };
-    assert_eq!(worked.is_some(), cfg!(target_os = "linux"), "{error}");
+    // The next program does not start when the time is over.
+    let is_told = worked.is_some() || *seconds == 0;
+    assert!(is_told || cfg!(not(target_os = "linux")), "{error}");
     std::thread::sleep(Duration::from_millis(300));
     assert_nothing_remains(&place);
 }

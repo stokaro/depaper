@@ -34,6 +34,9 @@ const OPTIONS: &[&str] = &[
     "unpaper_args",
 ];
 
+/// The entrance also cuts the number to what the server allows.
+const MOST_JOBS: u32 = 256;
+
 /// The server chooses the files.
 const RESERVED: &[&str] = &["input_file_or_options", "output_file", "sidecar"];
 
@@ -205,7 +208,10 @@ fn set(settings: &mut Settings, option: &str, value: &Value) -> Option<()> {
                 };
             }
         }
-        "jobs" => settings.pages_at_once = positive()? as usize,
+        "jobs" => {
+            let jobs = positive().filter(|jobs| *jobs <= MOST_JOBS)?;
+            settings.pages_at_once = jobs as usize;
+        }
         "title" => settings.title = Some(text()?),
         "author" => settings.author = Some(text()?),
         "invalidate_digital_signatures" => settings.ignore_signatures = value.as_bool()?,
@@ -287,6 +293,7 @@ mod tests {
             (r#"{"deskew": "maybe"}"#, "deskew"),
             (r#"{"optimize": 4}"#, "optimize"),
             (r#"{"image_dpi": 0}"#, "image_dpi"),
+            (r#"{"jobs": 500}"#, "jobs"),
             (r#"{"language": "../x"}"#, "language"),
             (r#"{"output_type": "none"}"#, "output_type"),
         ] {

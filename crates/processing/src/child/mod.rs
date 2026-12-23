@@ -16,7 +16,7 @@ mod stop;
 use std::ffi::OsString;
 use std::process::ExitCode;
 
-pub(crate) use gate::Gate;
+pub(crate) use gate::{Gate, Places};
 pub(crate) use run::{Bounds, Call, Ended, plain, run};
 pub use stop::Stop;
 

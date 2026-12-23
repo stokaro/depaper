@@ -364,6 +364,8 @@ fn check(folder: &str, files: Vec<(&'static str, Vec<u8>)>, source: Source) {
     let processing = processing(|_, limits| {
         limits.folder.clone_from(&place);
         limits.time = Duration::from_secs(20);
+        limits.short_time = Duration::from_secs(20);
+        limits.short_at_once = 4;
     });
     let mut archives: Vec<PathBuf> = Vec::new();
     let mut wrong = Vec::new();

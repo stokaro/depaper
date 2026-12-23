@@ -36,6 +36,13 @@ pub struct Places<'a> {
     count: usize,
 }
 
+impl Places<'_> {
+    /// How many places the call got. It can be fewer than it asked for.
+    pub fn count(&self) -> usize {
+        self.count
+    }
+}
+
 impl Gate {
     pub fn new(limit: usize) -> Self {
         Self {

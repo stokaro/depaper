@@ -5,14 +5,14 @@ use std::time::{Duration, Instant};
 
 use tempfile::{TempDir, TempPath};
 
-use crate::child::{self, Bounds, Call, DOCUMENT, Ended, Gate, Stop, plain};
+use crate::child::{self, Bounds, Call, DOCUMENT, Ended, Gate, Places, Stop, plain};
 use crate::error::{Error, FileError, InstallationError, Result, SettingsError};
 use crate::job::{self, Answer, Converted, Request, Task};
 use crate::media_type::{self, Identified, PDF, Source};
 use crate::plain_text;
 use crate::programs::Programs;
 use crate::report::Report;
-use crate::rules::{self, Facts, Protection};
+use crate::rules::{self, Facts, Protection, Reading};
 use crate::settings::{Languages, Settings};
 
 /// The largest text of one document, in bytes. The database and the search
@@ -28,8 +28,14 @@ pub struct Limits {
     /// How many documents are in work at the same time. A document whose pages
     /// are recognized in parallel counts once for each of these pages.
     pub at_once: usize,
-    /// For one call. The time in the queue does not count.
+    /// How many short calls run beside these documents: types, facts,
+    /// languages and pictures of pages. An upload does not wait for the text
+    /// recognition of another document.
+    pub short_at_once: usize,
+    /// For one document. The time in the queue does not count.
     pub time: Duration,
+    /// For one short call.
+    pub short_time: Duration,
     /// For one process, in bytes. Below 1 GB, large pages fail.
     pub memory: u64,
     /// For one written file, in bytes.
@@ -43,7 +49,9 @@ impl Default for Limits {
     fn default() -> Self {
         Self {
             at_once: 1,
+            short_at_once: 2,
             time: Duration::from_secs(1800),
+            short_time: Duration::from_secs(300),
             memory: 1 << 30,
             file: 4 << 30,
             folder: std::env::temp_dir(),
@@ -62,6 +70,7 @@ pub struct Processing {
     programs: Programs,
     limits: Limits,
     gate: Gate,
+    short_gate: Gate,
 }
 
 /// The result for a document.
@@ -106,19 +115,19 @@ pub struct Preview {
 
 impl Processing {
     pub fn new(programs: Programs, limits: Limits) -> Self {
-        let gate = Gate::new(limits.at_once);
         Self {
             programs,
+            gate: Gate::new(limits.at_once),
+            short_gate: Gate::new(limits.short_at_once),
             limits,
-            gate,
         }
     }
 
     /// The media type of the content. The name of the file does not matter.
     pub fn media_type(&self, file: &Path, stop: &Stop) -> Result<String> {
-        let _place = self.gate.enter(1, stop).map_err(|_| Error::Canceled)?;
+        let _place = enter(&self.short_gate, 1, stop)?;
         let folder = self.folder()?;
-        self.detect(file, folder.path(), self.end(), stop)
+        self.detect(file, folder.path(), self.short_end(), stop)
     }
 
     /// Says who processes the file, and with which type it is stored.
@@ -157,9 +166,13 @@ impl Processing {
 
     /// What a PDF says about itself. No text recognition runs.
     pub fn facts(&self, file: &Path, stop: &Stop) -> Result<Facts> {
-        let _place = self.gate.enter(1, stop).map_err(|_| Error::Canceled)?;
+        let _place = enter(&self.short_gate, 1, stop)?;
+        self.facts_until(file, self.short_end(), stop)
+    }
+
+    fn facts_until(&self, file: &Path, end: Instant, stop: &Stop) -> Result<Facts> {
         let folder = self.folder()?;
-        match self.work(file, folder.path(), Task::Facts, 1, stop)? {
+        match self.work(file, folder.path(), Task::Facts, 1, end, stop)? {
             Answer::Facts(facts) => Ok(facts),
             _ => Err(unexpected()),
         }
@@ -198,17 +211,14 @@ impl Processing {
     }
 
     fn pdf(&self, file: &Path, settings: &Settings, stop: &Stop) -> Result<Processed> {
-        let facts = self.facts(file, stop)?;
+        let facts = {
+            let _place = enter(&self.gate, 1, stop)?;
+            self.facts_until(file, self.end(), stop)?
+        };
         let plan = rules::plan_pdf(&facts, settings);
         let mut processed = match plan.conversion {
             Some(reading) => {
-                let task = Task::Convert {
-                    source: Source::Pdf,
-                    reading,
-                    archive: plan.archive,
-                    settings: Box::new(settings.clone()),
-                };
-                self.converted(file, task, settings, stop)?
+                self.converted(file, Source::Pdf, reading, plan.archive, settings, stop)?
             }
             None => Processed {
                 // A few letters are not a text, but they are better than none.
@@ -244,29 +254,33 @@ impl Processing {
                 report: Report::default(),
             });
         };
-        let task = Task::Convert {
-            source: Source::Picture,
-            reading,
-            archive: plan.archive,
-            settings: Box::new(settings.clone()),
-        };
-        self.converted(file, task, settings, stop)
+        self.converted(file, Source::Picture, reading, plan.archive, settings, stop)
     }
 
     fn converted(
         &self,
         file: &Path,
-        task: Task,
+        source: Source,
+        reading: Reading,
+        archive: bool,
         settings: &Settings,
         stop: &Stop,
     ) -> Result<Processed> {
-        let at_once = settings.pages_at_once.max(1);
-        let _places = self
-            .gate
-            .enter(at_once, stop)
-            .map_err(|_| Error::Canceled)?;
+        let places = enter(&self.gate, settings.pages_at_once, stop)?;
+        let at_once = places.count();
+        let task = Task::Convert {
+            source,
+            reading,
+            archive,
+            // More pages at the same time would be more processes than allowed.
+            settings: Box::new(Settings {
+                pages_at_once: at_once,
+                ..settings.clone()
+            }),
+        };
         let folder = self.folder()?;
-        let answer = self.work(file, folder.path(), task, at_once as u64, stop)?;
+        let end = self.end();
+        let answer = self.work(file, folder.path(), task, at_once as u64, end, stop)?;
         let Answer::Converted(Converted {
             pages,
             report,
@@ -307,7 +321,7 @@ impl Processing {
         preview: Preview,
         stop: &Stop,
     ) -> Result<PagePicture> {
-        let _place = self.gate.enter(1, stop).map_err(|_| Error::Canceled)?;
+        let _place = enter(&self.short_gate, 1, stop)?;
         let folder = self.folder()?;
         let task = Task::Picture {
             source,
@@ -315,7 +329,9 @@ impl Processing {
             size: (preview.width.max(1), preview.height.max(1)),
             pixels: preview.pixels,
         };
-        let Answer::Picture(width, height) = self.work(file, folder.path(), task, 1, stop)? else {
+        let end = self.short_end();
+        let answer = self.work(file, folder.path(), task, 1, end, stop)?;
+        let Answer::Picture(width, height) = answer else {
             return Err(unexpected());
         };
         Ok(PagePicture {
@@ -327,7 +343,7 @@ impl Processing {
 
     /// The languages with data for the text recognition.
     pub fn languages(&self, stop: &Stop) -> Result<Vec<String>> {
-        let _place = self.gate.enter(1, stop).map_err(|_| Error::Canceled)?;
+        let _place = enter(&self.short_gate, 1, stop)?;
         let folder = self.folder()?;
         let program = &self.programs.tesseract;
         let ended = self.run(
@@ -335,7 +351,7 @@ impl Processing {
             program,
             vec!["--list-langs".into()],
             folder.path(),
-            self.end(),
+            self.short_end(),
             1,
             stop,
         )?;
@@ -372,6 +388,10 @@ impl Processing {
 
     fn end(&self) -> Instant {
         Instant::now() + self.limits.time
+    }
+
+    fn short_end(&self) -> Instant {
+        Instant::now() + self.limits.short_time
     }
 
     fn folder(&self) -> Result<TempDir> {
@@ -416,16 +436,16 @@ impl Processing {
         folder: &Path,
         task: Task,
         threads: u64,
+        end: Instant,
         stop: &Stop,
     ) -> Result<Answer> {
         let input = std::path::absolute(file)?;
         std::fs::File::open(&input).map_err(|error| cannot_read(&error))?;
-        let end = self.end();
         let is_pdf = task.is_for_a_pdf();
         let mut request = Request {
             programs: self.programs.clone(),
             bounds: self.bounds(),
-            seconds: self.limits.time.as_secs_f64(),
+            seconds: seconds_until(end),
             input,
             is_second_try: false,
             task,
@@ -447,8 +467,7 @@ impl Processing {
             Err(first) if is_pdf && is_end_of_depaper(&first) => {
                 empty(folder)?;
                 request.is_second_try = true;
-                let left = end.saturating_duration_since(Instant::now());
-                request.seconds = left.as_secs_f64();
+                request.seconds = seconds_until(end);
                 match attempt(&request) {
                     Err(second) if is_end_of_depaper(&second) => Err(first),
                     other => other,
@@ -494,6 +513,14 @@ impl Processing {
             file: self.limits.file,
         }
     }
+}
+
+fn enter<'a>(gate: &'a Gate, count: usize, stop: &Stop) -> Result<Places<'a>> {
+    gate.enter(count, stop).map_err(|_| Error::Canceled)
+}
+
+fn seconds_until(end: Instant) -> f64 {
+    end.saturating_duration_since(Instant::now()).as_secs_f64()
 }
 
 /// Tells whether the child process of Depaper did not come to its end, and not
