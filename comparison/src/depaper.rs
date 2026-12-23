@@ -79,7 +79,14 @@ impl Installation {
 
 impl Depaper {
     /// The first start creates the user `admin` if there are no users.
-    pub fn start(suite: &Suite, program: &Path, ptah: &Path, log: &Path, old: Old) -> Result<Self> {
+    /// `tools` are settings with the paths of other programs.
+    pub fn start(
+        suite: &Suite,
+        program: &Path,
+        tools: [(&'static str, PathBuf); 2],
+        log: &Path,
+        old: Old,
+    ) -> Result<Self> {
         let directory = tempfile::tempdir()?;
         for folder in FOLDERS {
             std::fs::create_dir(directory.path().join(folder))?;
@@ -102,7 +109,6 @@ impl Depaper {
         // The settings are the ones of the reference in compose.yaml.
         let mut settings = vec![
             ("PATH", std::env::var("PATH").unwrap_or_default()),
-            ("DEPAPER_PTAH", absolute(ptah)?),
             ("DEPAPER_WEB_DIR", path(WEB)),
             ("PAPERLESS_ADMIN_USER", "admin".into()),
             (
@@ -121,6 +127,9 @@ impl Depaper {
             ("PAPERLESS_POST_CONSUME_SCRIPT", path("after-import")),
             ("COMPARISON_SCRIPTS", path(SCRIPTS)),
         ];
+        for (name, tool) in tools {
+            settings.push((name, absolute(&tool)?));
+        }
         settings.extend(old.settings);
         let database = directory.path().join("data/depaper.sqlite3");
         let installation = Installation {

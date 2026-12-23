@@ -7,6 +7,7 @@ use serde_json::{Map, Value};
 use super::parts::{self, TAGS};
 use super::tags::Tags;
 use super::{Document, DocumentDetails, Text};
+use crate::history::UPDATE;
 use crate::object::{Change, existing, lock, new_owner, repeated, to_change, written};
 use crate::tree::Tree;
 use crate::{
@@ -174,7 +175,7 @@ pub(crate) async fn change_document(
     }
     for (file, changes) in [(id, values.changes), (file, text_changes)] {
         if !changes.is_empty() {
-            history::record(change, id, file, &changes.into()).await?;
+            history::record(change, UPDATE, id, file, &changes.into()).await?;
         }
     }
     change_tags(change, &old, input).await?;
@@ -258,7 +259,7 @@ async fn problems(
 
 /// Why no other document can get this archive serial number. It tells where the
 /// document with the number is only if the actor can see that one.
-async fn problem_of_number(
+pub(crate) async fn problem_of_number(
     connection: &mut Connection,
     actor: &Actor,
     number: i64,
@@ -291,7 +292,7 @@ async fn problem_of_number(
     }))
 }
 
-async fn write_text(
+pub(super) async fn write_text(
     connection: &mut Connection,
     file: i64,
     exists: bool,
@@ -390,7 +391,7 @@ async fn change_tags(
         let tags = tag::labels(change.connection, &tags).await?;
         let names: Vec<_> = tags.iter().map(|tag| &*tag.name).collect();
         let changes = history::tags(are_new, &names);
-        history::record(change, old.id, old.id, &changes).await?;
+        history::record(change, UPDATE, old.id, old.id, &changes).await?;
     }
     Ok(())
 }

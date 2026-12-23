@@ -1,0 +1,698 @@
+//! Tasks run once, in their order, and none of them is forgotten.
+
+#[path = "../../database/tests/common/mod.rs"]
+mod common;
+
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use common::{TestDatabase, prepare, ptah};
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, Query};
+use depaper_database::{Connection, Database, DatabaseSettings};
+use depaper_tasks::{
+    Added, Bell, Cause, Failure, Kind, Limits, NewTask, Outcome, Patience, Queue, Running, Task,
+    Trigger, Work, add,
+};
+use serde_json::{Value, json};
+use tokio::io::copy_bidirectional;
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::{oneshot, watch};
+use tokio::task::JoinHandle;
+
+/// Does what the input of the task says, and writes down what it does.
+#[derive(Clone, Default)]
+struct Script {
+    journal: Arc<Mutex<Vec<String>>>,
+    /// The ends that the queue wrote, and how often it asked for a cleanup.
+    ends: Arc<Mutex<(Vec<String>, usize)>>,
+    database: Option<Database>,
+}
+
+impl Script {
+    fn note(&self, text: String) {
+        self.journal.lock().unwrap().push(text);
+    }
+
+    fn journal(&self) -> Vec<String> {
+        self.journal.lock().unwrap().clone()
+    }
+
+    /// A record says `started` a moment before the work writes its first line.
+    async fn journal_with(&self, lines: usize) -> Vec<String> {
+        while self.journal().len() < lines {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        self.journal()
+    }
+}
+
+impl Work for Script {
+    fn kinds(&self) -> &[Kind] {
+        &[Kind::ConsumeFile, Kind::BulkUpdate]
+    }
+
+    async fn run(&self, task: Running) -> Result<Outcome, Failure> {
+        let input: Value = serde_json::from_str(&task.input).unwrap();
+        let name = input["filename"].as_str().unwrap().to_owned();
+        self.note(format!("start {name} {}", task.attempt));
+        match input["do"].as_str() {
+            Some("sleep") => {
+                let time = input["ms"].as_u64().unwrap();
+                tokio::time::sleep(Duration::from_millis(time)).await;
+            }
+            Some("obey") => {
+                task.stopped().await;
+                self.note(format!("stopped {name}"));
+                return Err(Failure::new("Test", "stopped"));
+            }
+            Some("fail") => return Err(Failure::new("ConsumerError", format!("{name}: broken"))),
+            Some("panic") => panic!("a defect"),
+            // Writes its failure in a transaction of its own.
+            Some("record") => {
+                let mut transaction = self.database.as_ref().unwrap().begin().await.unwrap();
+                let failure = Failure::new("Test", "recorded");
+                task.fail(&mut transaction, &failure).await.unwrap();
+                assert!(task.fail(&mut transaction, &failure).await.is_err());
+                transaction.commit().await.unwrap();
+                return Err(Failure::new("Test", "too late"));
+            }
+            // Writes its success in a transaction of its own.
+            Some("commit") => {
+                let time = input["ms"].as_u64().unwrap();
+                tokio::time::sleep(Duration::from_millis(time)).await;
+                let mut transaction = self.database.as_ref().unwrap().begin().await.unwrap();
+                let outcome = Outcome::default().with("document_id", 5);
+                let written = task.succeed(&mut transaction, &outcome).await;
+                self.note(format!("succeed {name} {}", written.is_ok()));
+                if written.is_err() {
+                    return Err(Failure::new("Test", "lost"));
+                }
+                transaction.commit().await.unwrap();
+                return Ok(outcome);
+            }
+            _ => {}
+        }
+        self.note(format!("end {name}"));
+        Ok(Outcome::default().with("document_id", 12))
+    }
+
+    fn explain(&self, task: &Task, cause: Cause) -> Failure {
+        let name = task.input_value("filename").unwrap();
+        let name = name.as_str().unwrap();
+        Failure::new(
+            cause.error_type(),
+            format!("{name}: {}", cause.message(task)),
+        )
+    }
+
+    async fn record_end(
+        &self,
+        connection: &mut Connection,
+        task: &Task,
+        cause: Cause,
+    ) -> Result<(), depaper_database::Error> {
+        let mark = Query::update()
+            .table(Alias::new("depaper_tasks"))
+            .value(Alias::new("is_acknowledged"), true)
+            .and_where(Expr::col(Alias::new("id")).eq(task.id))
+            .take();
+        connection.execute(&mark).await?;
+        let name = task.input_value("filename").unwrap();
+        let end = format!("{} {}", name.as_str().unwrap(), cause.error_type());
+        self.ends.lock().unwrap().0.push(end);
+        Ok(())
+    }
+
+    fn clean_up(&self) {
+        self.ends.lock().unwrap().1 += 1;
+    }
+}
+
+struct Test {
+    database: Database,
+    raw: TestDatabase,
+}
+
+#[derive(Clone, Debug, sqlx::FromRow)]
+struct Record {
+    id: i64,
+    task_id: String,
+    kind: String,
+    trigger_source: String,
+    status: String,
+    started_at: Option<i64>,
+    finished_at: Option<i64>,
+    duration_seconds: Option<f64>,
+    wait_seconds: Option<f64>,
+    input: String,
+    result: Option<String>,
+    is_acknowledged: bool,
+    private_input: Option<String>,
+    attempt: i32,
+    file_name_fold: Option<String>,
+    message_fold: Option<String>,
+    document_id: Option<i64>,
+    owner_id: Option<i64>,
+}
+
+impl Record {
+    fn result(&self) -> Value {
+        serde_json::from_str(self.result.as_deref().unwrap()).unwrap()
+    }
+
+    fn message(&self) -> String {
+        self.result()["error_message"].as_str().unwrap().to_owned()
+    }
+}
+
+struct Server {
+    stop: Option<oneshot::Sender<()>>,
+    end: JoinHandle<()>,
+    bell: Bell,
+}
+
+impl Server {
+    /// Waits for the running tasks.
+    async fn stop(mut self) {
+        self.stop.take().unwrap().send(()).unwrap();
+        self.end.await.unwrap();
+    }
+
+    /// Ends as if the process had died, but the work of its tasks goes on. A
+    /// process without its connection is in the same state.
+    async fn vanish(self) {
+        self.end.abort();
+        let _ = self.end.await;
+    }
+}
+
+impl Test {
+    async fn new(raw: TestDatabase) -> Self {
+        let database = prepare(&raw.settings, &ptah().await, "0").await.unwrap();
+        Self { database, raw }
+    }
+
+    async fn serve(&self, script: &Script, limits: Limits) -> Server {
+        let database = self.database.clone();
+        self.serve_with(database, script, limits).await
+    }
+
+    async fn serve_with(&self, database: Database, script: &Script, limits: Limits) -> Server {
+        let script = Script {
+            database: Some(database.clone()),
+            ..script.clone()
+        };
+        let bell = Bell::default();
+        let queue = Queue::open(database, script, limits, bell.clone());
+        let queue = queue.await.unwrap();
+        let (stop, stopped) = oneshot::channel();
+        let run = async {
+            queue
+                .run(async {
+                    let _ = stopped.await;
+                })
+                .await;
+        };
+        Server {
+            stop: Some(stop),
+            end: tokio::spawn(run),
+            bell,
+        }
+    }
+
+    async fn add_kind(&self, kind: Kind, name: &str, mut input: Value) -> Added {
+        input["filename"] = name.into();
+        let Value::Object(input) = input else {
+            unreachable!()
+        };
+        let task = NewTask {
+            kind,
+            trigger: Trigger::ApiUpload,
+            owner: None,
+            input,
+            private_input: Some(format!("/secret/{name}")),
+        };
+        let mut transaction = self.database.begin().await.unwrap();
+        let added = add(&mut transaction, &task).await.unwrap();
+        transaction.commit().await.unwrap();
+        added
+    }
+
+    async fn add(&self, name: &str, input: Value) -> Added {
+        self.add_kind(Kind::ConsumeFile, name, input).await
+    }
+
+    async fn records(&self) -> Vec<Record> {
+        let columns = [
+            "id",
+            "task_id",
+            "kind",
+            "trigger_source",
+            "status",
+            "started_at",
+            "finished_at",
+            "duration_seconds",
+            "wait_seconds",
+            "input",
+            "result",
+            "is_acknowledged",
+            "private_input",
+            "attempt",
+            "file_name_fold",
+            "message_fold",
+            "document_id",
+            "owner_id",
+        ];
+        let records = Query::select()
+            .columns(columns.map(Alias::new))
+            .from(Alias::new("depaper_tasks"))
+            .order_by(Alias::new("id"), Order::Asc)
+            .take();
+        let mut connection = self.database.connection().await.unwrap();
+        connection.fetch_all(&records).await.unwrap()
+    }
+
+    async fn states(&self) -> Vec<String> {
+        let records = self.records().await;
+        records.into_iter().map(|record| record.status).collect()
+    }
+
+    /// Waits until the statuses of all records are these.
+    async fn wait_for(&self, expected: &[&str]) {
+        let start = std::time::Instant::now();
+        loop {
+            let states = self.states().await;
+            if states == expected {
+                return;
+            }
+            assert!(
+                start.elapsed() < Duration::from_secs(60),
+                "{states:?} instead of {expected:?}"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+}
+
+const ONE: Limits = Limits {
+    at_once: 1,
+    time: Duration::from_mins(5),
+    patience: Patience {
+        own_lock: Duration::from_secs(5),
+        other_lock: Duration::from_secs(7),
+        stop: Duration::from_secs(3),
+    },
+};
+
+const FOUR: Limits = Limits { at_once: 4, ..ONE };
+
+const FOREVER: u64 = 600_000;
+
+on_every_system! {
+    async fn a_task_has_a_record_from_its_start_to_its_end(raw: TestDatabase) {
+        let test = Test::new(raw).await;
+        test.raw.run_sql("INSERT INTO depaper_users \
+            (id, username, username_fold, username_sort, password_hash, first_name, last_name, \
+             email, is_active, is_staff, is_superuser, is_internal, joined_at) VALUES \
+            (7, 'a', 'a', 'a', '', '', '', '', TRUE, FALSE, FALSE, FALSE, 0)").await;
+        let mut transaction = test.database.begin().await.unwrap();
+        let task = NewTask {
+            kind: Kind::ConsumeFile,
+            trigger: Trigger::WebUi,
+            owner: Some(7),
+            input: json!({"filename": "Ärger.PDF", "do": "sleep", "ms": 1500}).as_object().unwrap().clone(),
+            private_input: Some("/secret/place".into()),
+        };
+        let added = add(&mut transaction, &task).await.unwrap();
+        transaction.commit().await.unwrap();
+        let [record] = &test.records().await[..] else { panic!() };
+        assert_eq!((record.id, &record.task_id), (added.id, &added.task_id));
+        assert_eq!((record.kind.as_str(), record.trigger_source.as_str()), ("consume_file", "web_ui"));
+        assert_eq!(record.status, "pending");
+        assert_eq!(record.file_name_fold.as_deref(), Some("ärger.pdf"));
+        assert_eq!(record.private_input.as_deref(), Some("/secret/place"));
+        assert_eq!((record.attempt, record.owner_id), (1, Some(7)));
+        assert!(record.input.starts_with('{') && !record.input.contains("secret"));
+        assert!(record.started_at.is_none() && record.result.is_none());
+
+        let server = test.serve(&Script::default(), ONE).await;
+        test.wait_for(&["started"]).await;
+        assert!(test.records().await[0].wait_seconds.unwrap() >= 0.0);
+        test.wait_for(&["success"]).await;
+        let record = &test.records().await[0];
+        assert_eq!(record.result(), json!({"document_id": 12}));
+        assert_eq!(record.document_id, Some(12));
+        assert!(record.duration_seconds.unwrap() >= 1.5, "{record:?}");
+        assert!(record.finished_at.unwrap() > record.started_at.unwrap());
+        server.stop().await;
+    }
+
+    async fn a_failed_task_does_not_stop_the_others(raw: TestDatabase) {
+        let test = Test::new(raw).await;
+        let script = Script::default();
+        let server = test.serve(&script, ONE).await;
+        test.add("a", json!({"do": "fail"})).await;
+        test.add("b", json!({"do": "panic"})).await;
+        test.add("c", json!({})).await;
+        server.bell.ring();
+        test.wait_for(&["failure", "failure", "success"]).await;
+        let records = test.records().await;
+        assert_eq!(records[0].result(), json!({"error_type": "ConsumerError", "error_message": "a: broken"}));
+        assert_eq!(records[0].message_fold.as_deref(), Some("a: broken"));
+        assert!(records[1].message().starts_with("b: The task ended because of a defect"));
+        // Nothing is repeated.
+        assert_eq!(script.journal(), ["start a 1", "start b 1", "start c 1", "end c"]);
+        server.stop().await;
+    }
+
+    async fn the_work_can_add_something_to_each_end(raw: TestDatabase) {
+        let test = Test::new(raw).await;
+        let script = Script::default();
+        let limits = Limits { time: Duration::from_secs(2), ..ONE };
+        let server = test.serve(&script, limits).await;
+        test.add("a", json!({"do": "fail"})).await;
+        test.add("b", json!({"do": "record"})).await;
+        test.add("c", json!({"do": "panic"})).await;
+        test.add("d", json!({"do": "obey"})).await;
+        test.wait_for(&["failure"; 4]).await;
+        server.stop().await;
+        // What the work writes itself is its own business.
+        assert_eq!(*script.ends.lock().unwrap(), (
+            vec!["c InternalError".into(), "d TimeLimitExceeded".into()],
+            3,
+        ));
+        let records = test.records().await;
+        assert!(records.iter().map(|record| record.is_acknowledged).eq([false, false, true, true]));
+        assert_eq!(records[1].message(), "recorded");
+    }
+
+    async fn tasks_run_in_their_order_and_the_limit_holds(raw: TestDatabase) {
+        let test = Test::new(raw).await;
+        let script = Script::default();
+        for name in ["a", "b", "c"] {
+            test.add(name, json!({"do": "sleep", "ms": 50})).await;
+        }
+        let server = test.serve(&script, ONE).await;
+        test.wait_for(&["success"; 3]).await;
+        assert_eq!(script.journal(), ["start a 1", "end a", "start b 1", "end b", "start c 1", "end c"]);
+        server.stop().await;
+
+        let script = Script::default();
+        for _ in 0..5 {
+            test.add("d", json!({"do": "sleep", "ms": 3000})).await;
+        }
+        let server = test.serve(&script, FOUR).await;
+        let mut expected = vec!["success"; 3];
+        expected.extend(["started", "started", "started", "started", "pending"]);
+        test.wait_for(&expected).await;
+        test.wait_for(&["success"; 8]).await;
+        server.stop().await;
+    }
+
+    async fn two_servers_never_do_the_same_work(raw: TestDatabase) {
+        let test = Test::new(raw).await;
+        let script = Script::default();
+        for number in 0..40 {
+            test.add(&number.to_string(), json!({"do": "commit", "ms": 5})).await;
+        }
+        let servers = [test.serve(&script, FOUR).await, test.serve(&script, FOUR).await];
+        test.wait_for(&["success"; 40]).await;
+        let mut starts = script.journal();
+        starts.retain(|line| line.starts_with("start"));
+        starts.sort();
+        let mut expected: Vec<_> = (0..40).map(|number| format!("start {number} 1")).collect();
+        expected.sort();
+        assert_eq!(starts, expected);
+        for server in servers {
+            server.stop().await;
+        }
+    }
+
+    async fn a_task_ends_at_the_time_limit(raw: TestDatabase) {
+        let test = Test::new(raw).await;
+        let script = Script::default();
+        let limits = Limits { time: Duration::from_secs(1), ..ONE };
+        let server = test.serve(&script, limits).await;
+        test.add("a", json!({"do": "obey"})).await;
+        // It does not listen, and it must not succeed later.
+        test.add("b", json!({"do": "commit", "ms": 3000})).await;
+        test.add("c", json!({})).await;
+        test.wait_for(&["failure", "failure", "pending"]).await;
+        test.wait_for(&["failure", "failure", "success"]).await;
+        for record in &test.records().await[..2] {
+            let message = record.message();
+            assert!(message.contains("exceeded the time limit of 1 seconds"), "{message}");
+        }
+        assert_eq!(script.journal(), [
+            "start a 1", "stopped a", "start b 1", "succeed b false", "start c 1", "end c",
+        ]);
+        server.stop().await;
+    }
+
+    async fn an_interrupted_import_starts_again_but_only_three_times(raw: TestDatabase) {
+        let test = Test::new(raw).await;
+        test.add("a", json!({"do": "sleep", "ms": FOREVER})).await;
+        test.add_kind(Kind::BulkUpdate, "bulk", json!({"do": "sleep", "ms": FOREVER})).await;
+        let script = Script::default();
+        let two = Limits { at_once: 2, ..ONE };
+        test.serve(&script, two).await.vanish_after(&test, &["started", "started"]).await;
+        let first = test.records().await;
+
+        test.serve(&script, two).await.vanish_after(&test, &["failure", "failure", "started"]).await;
+        let records = test.records().await;
+        assert_eq!(records[1].message(), "bulk: The server ended during this task.");
+        assert_eq!(records[0].message(), "a: The server ended during this task. The work starts again as a new task.");
+        assert!(records[0].finished_at.is_some());
+        let (old, new) = (&first[0], &records[2]);
+        assert_ne!(old.task_id, new.task_id);
+        assert_eq!((&old.input, &old.private_input, old.owner_id), (&new.input, &new.private_input, new.owner_id));
+        assert_eq!((&old.file_name_fold, &old.trigger_source), (&new.file_name_fold, &new.trigger_source));
+        assert_eq!(new.attempt, 2);
+
+        test.serve(&script, two).await.vanish_after(&test, &["failure", "failure", "failure", "started"]).await;
+        let server = test.serve(&script, two).await;
+        test.wait_for(&["failure"; 4]).await;
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        test.wait_for(&["failure"; 4]).await;
+        assert_eq!(test.records().await[3].message(), "a: The server ended during this task.");
+        server.stop().await;
+    }
+
+    async fn a_repeated_import_runs_alone(raw: TestDatabase) {
+        let test = Test::new(raw).await;
+        test.add("a", json!({"do": "sleep", "ms": 1500})).await;
+        test.add("b", json!({"do": "sleep", "ms": 1500})).await;
+        let script = Script::default();
+        test.serve(&script, FOUR).await.vanish_after(&test, &["started", "started"]).await;
+        script.journal.lock().unwrap().clear();
+        for name in ["c", "d", "e"] {
+            test.add(name, json!({"do": "sleep", "ms": 100})).await;
+        }
+        test.add_kind(Kind::BulkUpdate, "bulk", json!({})).await;
+        let servers = [test.serve(&script, FOUR).await, test.serve(&script, FOUR).await];
+        test.wait_for(&["failure", "failure", "success", "success", "success", "success", "success", "success"]).await;
+        let journal = script.journal();
+        // The interrupted ones of the first server go on, because it only
+        // looks dead. Their end is not in the records.
+        for name in ["a", "b"] {
+            let start = journal.iter().position(|line| *line == format!("start {name} 2")).unwrap();
+            let next = &journal[start + 1..];
+            let end = next.iter().position(|line| *line == format!("end {name}")).unwrap();
+            let others: Vec<_> = next[..end].iter().filter(|line| line.starts_with("start") && !line.contains("bulk")).collect();
+            assert!(others.is_empty(), "{journal:?}");
+        }
+        for server in servers {
+            server.stop().await;
+        }
+    }
+
+    async fn a_server_that_only_looks_dead_cannot_succeed(raw: TestDatabase) {
+        let test = Test::new(raw).await;
+        test.add("a", json!({"do": "commit", "ms": 15000})).await;
+        let script = Script::default();
+        test.serve(&script, ONE).await.vanish_after(&test, &["started"]).await;
+        let server = test.serve(&script, ONE).await;
+        test.wait_for(&["failure", "started"]).await;
+        test.wait_for(&["failure", "success"]).await;
+        assert_eq!(script.journal(), [
+            "start a 1", "start a 2", "succeed a false", "succeed a true",
+        ]);
+        server.stop().await;
+    }
+
+    async fn the_tasks_of_a_living_server_stay(raw: TestDatabase) {
+        let test = Test::new(raw).await;
+        test.add("a", json!({"do": "sleep", "ms": 9000})).await;
+        let script = Script::default();
+        let one = test.serve(&script, ONE).await;
+        test.wait_for(&["started"]).await;
+        let two = test.serve(&script, ONE).await;
+        test.wait_for(&["success"]).await;
+        assert_eq!(script.journal(), ["start a 1", "end a"]);
+        one.stop().await;
+        two.stop().await;
+    }
+
+    async fn a_task_survives_a_short_loss_of_all_connections(raw: TestDatabase) {
+        let test = Test::new(raw).await;
+        test.add("a", json!({"do": "sleep", "ms": 9000})).await;
+        let script = Script::default();
+        let servers = [test.serve(&script, ONE).await, test.serve(&script, ONE).await];
+        test.wait_for(&["started"]).await;
+        break_connections(&test.raw).await;
+        test.wait_for(&["success"]).await;
+        assert_eq!(script.journal(), ["start a 1", "end a"]);
+        for server in servers {
+            server.stop().await;
+        }
+    }
+
+    async fn a_server_without_the_database_stops_before_another_one_starts(raw: TestDatabase) {
+        let test = Test::new(raw).await;
+        let Some(relay) = Relay::start(&test.raw.settings).await else {
+            // Nothing can come between a process and its SQLite file.
+            return;
+        };
+        test.add("a", json!({"do": "obey"})).await;
+        test.add_kind(Kind::BulkUpdate, "bulk", json!({"do": "obey"})).await;
+        let script = Script::default();
+        let two = Limits { at_once: 2, ..ONE };
+        let database = Database::connect(&relay.settings).await.unwrap();
+        let cut_off = test.serve_with(database, &script, two).await;
+        test.wait_for(&["started", "started"]).await;
+        let other = test.serve(&script, two).await;
+        relay.cut();
+        test.wait_for(&["failure", "failure", "started"]).await;
+        let mut journal = script.journal_with(5).await;
+        journal[..2].sort();
+        journal[2..4].sort();
+        assert_eq!(journal, ["start a 1", "start bulk 1", "stopped a", "stopped bulk", "start a 2"]);
+        assert!(test.records().await[0].message().starts_with("a: The server ended"));
+        cut_off.vanish().await;
+        other.vanish().await;
+    }
+
+    async fn a_server_that_loses_the_database_starts_its_imports_again(raw: TestDatabase) {
+        let test = Test::new(raw).await;
+        let Some(relay) = Relay::start(&test.raw.settings).await else { return };
+        test.add("a", json!({"do": "obey"})).await;
+        let script = Script::default();
+        let database = Database::connect(&relay.settings).await.unwrap();
+        let server = test.serve_with(database, &script, ONE).await;
+        test.wait_for(&["started"]).await;
+        relay.cut();
+        script.journal_with(2).await;
+        relay.open();
+        test.wait_for(&["failure", "started"]).await;
+        assert_eq!(script.journal_with(3).await, ["start a 1", "stopped a", "start a 2"]);
+        let records = test.records().await;
+        assert_eq!(records[0].message(), "a: The server lost its connection to the database during this \
+            task. The work starts again as a new task.");
+        assert_eq!(records[1].attempt, 2);
+        server.stop().await;
+    }
+
+    async fn a_claim_without_an_answer_is_not_forgotten(raw: TestDatabase) {
+        let test = Test::new(raw).await;
+        test.add("a", json!({"do": "sleep", "ms": 8000})).await;
+        test.add("b", json!({})).await;
+        let script = Script::default();
+        let server = test.serve(&script, ONE).await;
+        test.wait_for(&["started", "pending"]).await;
+        // The state after a claim whose commit lost its connection.
+        test.raw.run_sql("UPDATE depaper_tasks SET status = 'started', started_at = created_at, \
+            claimed_by = (SELECT claimed_by FROM (SELECT claimed_by FROM depaper_tasks) AS tasks \
+            WHERE claimed_by IS NOT NULL) WHERE status = 'pending'").await;
+        test.wait_for(&["started", "success"]).await;
+        test.wait_for(&["success", "success"]).await;
+        assert_eq!(script.journal(), ["start a 1", "start b 1", "end b", "end a"]);
+        server.stop().await;
+    }
+
+    async fn the_end_of_the_server_waits_a_little(raw: TestDatabase) {
+        let test = Test::new(raw).await;
+        test.add("a", json!({"do": "sleep", "ms": 1000})).await;
+        test.add("b", json!({})).await;
+        let server = test.serve(&Script::default(), ONE).await;
+        test.wait_for(&["started", "pending"]).await;
+        server.stop().await;
+        test.wait_for(&["success", "pending"]).await;
+    }
+
+    async fn the_end_of_the_server_closes_what_does_not_end(raw: TestDatabase) {
+        let test = Test::new(raw).await;
+        test.add("a", json!({"do": "obey"})).await;
+        test.add_kind(Kind::BulkUpdate, "bulk", json!({"do": "obey"})).await;
+        let script = Script::default();
+        let server = test.serve(&script, Limits { at_once: 2, ..ONE }).await;
+        test.wait_for(&["started", "started"]).await;
+        server.stop().await;
+        test.wait_for(&["failure", "failure", "pending"]).await;
+        assert_eq!(test.records().await[2].attempt, 2);
+    }
+}
+
+/// Stands between a server and its database, and can cut the connections.
+struct Relay {
+    settings: DatabaseSettings,
+    is_open: watch::Sender<bool>,
+}
+
+impl Relay {
+    async fn start(settings: &DatabaseSettings) -> Option<Self> {
+        let mut settings = settings.clone();
+        let (DatabaseSettings::Postgres(server) | DatabaseSettings::MariaDb(server)) =
+            &mut settings
+        else {
+            return None;
+        };
+        let target = (server.host.clone(), server.port);
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        server.host = "127.0.0.1".into();
+        server.port = listener.local_addr().unwrap().port();
+        let (is_open, open) = watch::channel(true);
+        tokio::spawn(async move {
+            loop {
+                let (mut near, _) = listener.accept().await.unwrap();
+                let (target, mut open) = (target.clone(), open.clone());
+                if *open.borrow() {
+                    tokio::spawn(async move {
+                        let mut far = TcpStream::connect(target).await.unwrap();
+                        tokio::select! {
+                            _ = copy_bidirectional(&mut near, &mut far) => {}
+                            _ = open.wait_for(|open| !open) => {}
+                        }
+                    });
+                }
+            }
+        });
+        Some(Self { settings, is_open })
+    }
+
+    fn cut(&self) {
+        self.is_open.send_replace(false);
+    }
+
+    fn open(&self) {
+        self.is_open.send_replace(true);
+    }
+}
+
+impl Server {
+    async fn vanish_after(self, test: &Test, states: &[&str]) {
+        test.wait_for(states).await;
+        self.vanish().await;
+    }
+}
+
+async fn break_connections(database: &TestDatabase) {
+    let statement = match &database.settings {
+        DatabaseSettings::Sqlite { .. } => return,
+        DatabaseSettings::Postgres(_) => {
+            "SELECT pg_terminate_backend(pid) FROM pg_stat_activity \
+             WHERE datname = current_database() AND pid <> pg_backend_pid()"
+        }
+        DatabaseSettings::MariaDb(server) => &format!("KILL CONNECTION USER {}", server.name),
+    };
+    database.run_sql(statement).await;
+}

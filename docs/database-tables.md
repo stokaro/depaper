@@ -65,6 +65,7 @@ The last column has the main issues that build on the table.
 | `depaper_workflow_runs` | Runs of workflows, so that a schedule acts once | #206 |
 | **Server** | | |
 | `depaper_tasks` | Records of work in the background | #40, #110, #111 |
+| `depaper_unfinished_imports` | What is left to do with the files of an import, see [imports.md](imports.md#a-stop-at-any-moment) | #39 |
 | `depaper_configuration` | Settings that an administrator saved in the web interface | #80 |
 
 ## Main choices

@@ -125,9 +125,12 @@ pub fn plan_picture(settings: &Settings) -> Plan {
     }
 }
 
-/// The text of a document from the texts of its pages, as it is stored.
+/// The text of a document from the texts of its pages, as it is stored. Each
+/// page with a text begins on a new line.
 pub fn join(pages: &[String]) -> String {
-    clean(&pages.join("\n\n"))
+    let pages = pages.iter().map(|page| clean(page));
+    let pages: Vec<_> = pages.filter(|page| !page.is_empty()).collect();
+    pages.join("\n")
 }
 
 /// Makes one space of several spaces and tabs, and removes spaces at the start
@@ -176,6 +179,12 @@ mod tests {
     fn spaces_are_reduced_and_line_breaks_stay() {
         assert_eq!(clean("  a \t b\n\n   c \n\0d  "), "a b\n\nc \nd");
         assert_eq!(clean(" \n\t "), "");
+    }
+
+    #[test]
+    fn a_page_without_text_leaves_no_empty_line() {
+        let pages = ["", " a\n\nb \n", " \n", "c", ""].map(String::from);
+        assert_eq!(join(&pages), "a\n\nb\nc");
     }
 
     #[test]

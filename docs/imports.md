@@ -1,0 +1,131 @@
+# Imports
+
+Every new document comes into the archive in the same way, whatever brings its file. The upload endpoint uses it today. The consumption folder ([#106](https://github.com/stokaro/depaper/issues/106)), mail ([#123](https://github.com/stokaro/depaper/issues/123)) and workflows will use it too. This page has the rules for users and administrators first, and then what a developer needs for a new source.
+
+## What an import does
+
+1. The source gives the file and what it knows about the document. The server checks both, writes a task and answers.
+2. The queue takes the oldest task and starts the import, one after the other.
+3. The import calculates the checksum of the file, and looks for documents with the same one.
+4. It finds the type from the content. The name of the file does not matter, except for a PDF whose first bytes are damaged.
+5. It reads the text, and makes the archive file and the thumbnail. [document-engines.md](decisions/document-engines.md) has the details.
+6. It stores the files in the media folder under the number of the new document.
+7. One transaction creates the document with its text, tags, fields, permissions and history, leaves the mark for the search index, and gives the task the status `success`.
+8. The import deletes the file at the source: the copy of an upload, or the file in the consumption folder.
+
+A number of a document is never used twice, also when an import fails or when the document is deleted later. So there can be gaps.
+
+If the first page cannot be drawn, for example because the PDF needs a password, the document gets a neutral picture as its thumbnail, and the import succeeds.
+
+### Values
+
+A value from the source wins over a value that the import finds itself.
+
+| Value | Without one |
+| --- | --- |
+| Title | the name of the file without its extension. A title has at most 127 characters, and a longer one is cut. |
+| Date | the time of the last change of the file, in the time zone of the server. For an upload it is the time of the upload. The date in the text comes with [#109](https://github.com/stokaro/depaper/issues/109). |
+| Owner | nobody, and then everybody with the permission to view documents sees it. An upload belongs to the user who sent it. |
+| Tags | all inbox tags that the owner can see. They come in any case, together with the tags of the source and with the tags above them. |
+| Correspondent, type, storage path, number, custom fields | empty |
+
+The server checks the values when the source gives them, and refuses a wrong one at once. A tag or another object can be deleted while the file waits. The document is more important, so it comes without this value, and the log has a warning. If another document got the archive serial number in the meantime, the import fails and names the number. If the user is deleted, a superuser gets the task and the document.
+
+### The same file again
+
+Depaper compares the SHA-256 checksum with the originals and archive files of all documents and versions, also of those in the trash.
+
+- By default, the file becomes a second document. Both list each other in `duplicate_documents`, and the log has a warning.
+- With `PAPERLESS_CONSUMER_DELETE_DUPLICATES=true`, the import fails, the file is deleted, and the task names the document that has the file already. This is also right for uploads at the same moment: one of them becomes the document. The task does not show the number and the title of a document that its reader cannot see.
+
+## Where the result is
+
+The task has the result. `GET /api/tasks/?task_id=<answer of the upload>` finds it. The status goes from `pending` to `started` and then to `success` or `failure`. A failure has a reason that begins with the name of the file.
+
+A user with the permission to view tasks sees their own tasks and those without an owner. Staff and superusers see all. A task about a document that the reader cannot see tells neither its number nor its title nor the name of its file. There is one exception: the owner of a task always sees the name and the values that they sent.
+
+A failure of the installation is not a failure of the file. When Tesseract is missing, a disk is full or the media folder is read-only, the reason says so and asks for another attempt after the repair. A file in the consumption folder stays there after every failure except for a refused duplicate. An upload is deleted after a failure, because the sender still has it.
+
+While the database does not answer, an import waits and goes on later. It does not lose its work.
+
+### Ubuntu without a container
+
+Ubuntu 26.04 has an AppArmor profile that lets qpdf open only files with certain names in certain folders. An upload that waits has a name without an ending, so the import of a scan fails with `Permission denied`. The file `/etc/apparmor.d/local/qpdf` can allow the folders of Depaper. This example is for the data folder `/srv/depaper/data` and the scratch folder `/tmp/paperless`:
+
+```
+owner /srv/depaper/data/depaper-imports/* r,
+owner /tmp/paperless/** rw,
+```
+
+Then load the profile again with `apparmor_parser --replace /etc/apparmor.d/qpdf`.
+
+## Limits
+
+One user cannot fill the disk or the queue for all others, and a large file does not need memory.
+
+| What | Limit | Answer |
+| --- | --- | --- |
+| Size of one upload | none. `DEPAPER_MAX_UPLOAD_SIZE` sets one, in MiB. A proxy in front of Depaper often has its own. | 413 |
+| Free space in the data folder during an upload | 512 MiB stay free, because the database is often on the same disk | 507 |
+| Uploads of one user at the same time | 20. More of them wait for a place | |
+| Imports of one user that wait | 10,000 | 429 |
+| All values of an upload beside the file | 1 MiB | 413 |
+| Silence of the sender | 60 seconds | 408 |
+| Time of one import | 30 minutes. `PAPERLESS_WORKER_TIMEOUT` sets another number of seconds, and 0 is no limit | the task fails |
+| Imports at the same time | 1, until `PAPERLESS_TASK_WORKERS` works ([#182](https://github.com/stokaro/depaper/issues/182)) | |
+
+An upload is written to the disk while it arrives. The answer comes after the file and the task are safe on the disk. The recognition of text never delays an answer of the API.
+
+## A stop at any moment
+
+The server can end at any moment: a restart, a power failure, a full memory. After the next start, each file is one complete document, or it is still there and its import starts again. A user never gets a document without its files, and never two documents from one file.
+
+- **A file that waits** stays in the folder `depaper-imports` in the data folder (`PAPERLESS_DATA_DIR`). Depaper needs this folder with every database, also with PostgreSQL and MariaDB, and does not start if it cannot create it. The folder belongs in every backup of the data folder. Do not delete files there while tasks wait.
+- **An upload that did not end** has no answer and no task. The next start removes what arrived.
+- **An import that ran** gets the status `failure` with the reason that the server ended. A new task starts from the beginning, so the list shows both. This happens at once with SQLite. With PostgreSQL and MariaDB it takes up to 30 seconds, because a server that lost only its connection must stop first.
+- **After three attempts**, no fourth one follows. Perhaps the file itself ends the server. The reason of the last task has the place of the file, and Depaper keeps it there. Until then, no other import runs beside a second or third attempt, so one file does not use up the attempts of others.
+
+How this works: the media folder and the database are two systems, and no transaction covers both. So an import writes a note into `depaper_unfinished_imports` before it stores a file. The note has the names of the files. The transaction that creates the document changes the note: from then on, the files belong to the document, and the source can go. Whoever finds a note without a running import does what the note says. The files get their names only when they are complete and on the disk.
+
+Several servers can use one database. They need the same data folder and the same media folder, because any of them can import a file that another one received. Each has a lock in the database, and a task belongs to the server that took it. When a server loses the connection, it stops its imports after 20 seconds, and another one starts them after 30 seconds. The document is created in the same transaction that ends the task. This transaction fails if the task belongs to somebody else now, so even a computer that slept for an hour cannot create a second document.
+
+With SQLite, the lock is a file beside the database. The file system of the data folder must support file locks, or the server does not start. Some network file systems answer without a real lock. Do not start two servers there.
+
+## Add a source
+
+A source calls `Imports::add` in [`crates/core/src/import`](../crates/core/src/import/mod.rs). It does nothing else with the archive.
+
+```rust
+let import = Import {
+    file: ImportFile::InPlace(path),
+    name: "scan.pdf".into(),
+    trigger: Trigger::FolderConsume,
+    values: ImportValues {
+        tags: vec![tag],
+        ..Default::default()
+    },
+};
+let task_id = imports.add(&Actor::system(), import).await?;
+```
+
+- **`ImportFile::InPlace`** is for a file that belongs to a user, for example in the consumption folder. The import reads it once into a private copy, so a program that writes at this moment cannot change the document. It deletes the file only after a success, or after a refused duplicate, and only if it is still the same file.
+- **`ImportFile::Received`** is for content that the source has in its hands, for example an attachment. `Imports::receive` gives a place, and `Received::write` takes the content in parts. Nothing remains if the source stops before `add`.
+- **The actor** is who acts. `add` needs the permission to add documents, and the actor must see each object in the values. A watcher or the mail fetcher is `Actor::system()`.
+- **`owner_id` in the values** is who gets the document and the task. It is not the actor: a mail rule can give its documents to a user.
+- **An error of `add`** means that there is no task, and the file is where it was. Only the upload checks the type of the file at this moment, so that the sender gets an answer. For other sources, the task fails later and has the reason.
+
+A step that changes values during the import, such as matching ([#103](https://github.com/stokaro/depaper/issues/103)) or a workflow ([#129](https://github.com/stokaro/depaper/issues/129)), belongs into `import` in [`work.rs`](../crates/core/src/import/work.rs), before the files are stored. Keep slow work out of the last transaction, because all imports wait for each other there.
+
+## Another kind of background work
+
+`depaper-tasks` runs every kind of task. Its [`Work`](../crates/tasks/src/lib.rs) says what a kind does. An import starts again after an interruption. All other kinds only get the status `failure`, and the next scheduled time or a user starts them again.
+
+## Tests
+
+| File in `apps/depaper/tests` | What it checks |
+| --- | --- |
+| `imports.rs` | results, failures, duplicates, and changes at the same moment, on all three systems |
+| `uploads.rs` | what the endpoint accepts and refuses |
+| `served_imports.rs` | the way through the real server, and uploads while somebody kills it |
+| `killed_imports.rs` | a process with the import that is killed at random moments. `DEPAPER_TEST_ROUNDS` sets the number of rounds |
+| `engines.rs` | PDF files, pictures, broken engines and a full disk. `cargo xtask check --engines` runs it |

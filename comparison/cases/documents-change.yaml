@@ -41,7 +41,7 @@
       json: {title: New title, correspondent: null, document_type: null, storage_path: null, tags: [], owner: null, content: The new text}
     - {request: "GET /api/documents/{document.replace}/", only: [title, content, correspondent, owner]}
     - DELETE /api/documents/{document.replace}/
-    - {request: POST /api/trash/, json: {documents: ["{document.replace}"], action: empty}}
+    - {request: POST /api/trash/, json: {documents: ["{document.replace}"], action: empty}, clean_up: true}
 - case: custom fields
   version: 10
   steps:

@@ -1,0 +1,491 @@
+//! Imports of PDF files and pictures with the real engines. They need the
+//! programs that `tools/install-engine-packages.sh` installs, so `cargo test`
+//! leaves them out. Run them with `cargo xtask check --engines`.
+
+#[path = "../../../crates/core/tests/common/mod.rs"]
+mod common;
+mod importer;
+#[allow(dead_code)]
+mod program;
+
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::{Arc, LazyLock, Mutex};
+
+use common::{TestDatabase, random_password};
+use depaper_core::{Actor, Document, ImportValues};
+use depaper_database::System;
+use depaper_processing::{ArchiveFiles, Languages};
+use depaper_test_documents::create;
+use image::GrayImage;
+use importer::{Importer, Record, Working};
+
+async fn importer() -> Importer {
+    let mut importer = Importer::new(TestDatabase::create(System::Sqlite).await).await;
+    importer.programs.pdfium = std::env::var_os("DEPAPER_PDFIUM").map_or_else(
+        || {
+            let name = format!("libpdfium{}", std::env::consts::DLL_SUFFIX);
+            let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+            workspace.join("target/pdfium").join(name)
+        },
+        PathBuf::from,
+    );
+    importer
+}
+
+fn sample(name: &str) -> Vec<u8> {
+    create(name).expect(name).content
+}
+
+/// Uploads a file as the system, and waits for the end.
+async fn import(importer: &Importer, working: &Working, name: &str, content: &[u8]) -> Record {
+    let system = Actor::system();
+    let task = working.upload(&system, name, content, ImportValues::default());
+    importer.end_of(&task.await.unwrap()).await
+}
+
+async fn import_document(
+    importer: &Importer,
+    working: &Working,
+    name: &str,
+    content: &[u8],
+) -> Document {
+    let record = import(importer, working, name, content).await;
+    assert_eq!(record.status, "success", "{name}: {record:?}");
+    let id = record.result["document_id"].as_i64().unwrap();
+    importer.document(&Actor::system(), id).await
+}
+
+fn has_archive_file(document: &Document) -> bool {
+    document.first_file().unwrap().archive_path.is_some()
+}
+
+fn failure(record: &Record) -> &str {
+    assert_eq!(record.status, "failure", "{record:?}");
+    record.result["error_message"].as_str().unwrap()
+}
+
+fn stored(importer: &Importer, folder: &str, id: i64, extension: &str) -> Option<Vec<u8>> {
+    let path = format!("media/documents/{folder}/{id:07}.{extension}");
+    fs::read(importer.path(&path)).ok()
+}
+
+fn thumbnail(importer: &Importer, id: i64) -> GrayImage {
+    let picture = stored(importer, "thumbnails", id, "webp").unwrap();
+    image::load_from_memory(&picture).unwrap().to_luma8()
+}
+
+/// Runs qpdf, which can change a sample.
+fn qpdf(importer: &Importer, content: &[u8], arguments: &[&str]) -> Vec<u8> {
+    let (input, output) = (importer.path("in.pdf"), importer.path("out.pdf"));
+    fs::write(&input, content).unwrap();
+    let mut command = Command::new("qpdf");
+    let status = command.arg(&input).args(arguments).arg(&output).status();
+    assert!(status.unwrap().success());
+    fs::read(output).unwrap()
+}
+
+/// The log of this test program.
+#[derive(Clone)]
+struct Log(Arc<Mutex<Vec<u8>>>);
+
+impl Write for Log {
+    fn write(&mut self, text: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().write(text)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+static LOG: LazyLock<Log> = LazyLock::new(|| {
+    let log = Log(Arc::default());
+    let writer = log.clone();
+    let subscriber = tracing_subscriber::fmt().with_ansi(false);
+    subscriber.with_writer(move || writer.clone()).init();
+    log
+});
+
+/// The lines about one file.
+fn log_of(name: &str) -> String {
+    let log = String::from_utf8(LOG.0.lock().unwrap().clone()).unwrap();
+    let lines = log.lines().filter(|line| line.contains(name));
+    lines.map(|line| format!("{line}\n")).collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn each_kind_of_file_gets_its_text_and_its_files() {
+    let importer = importer().await;
+    let working = importer.start().await;
+    // Whether there is an archive file, with the default settings.
+    for (name, given_as, extension, has_archive) in [
+        ("text.pdf", "text.pdf", "pdf", false),
+        ("text.pdf", "x.txt", "pdf", false),
+        ("scan-gray.pdf", "scan-gray.pdf", "pdf", true),
+        ("page.png", "page.png", "png", true),
+        ("photo-turned.jpg", "photo.jpeg", "jpg", true),
+        ("damaged-start.pdf", "odd.pdf", "pdf", false),
+    ] {
+        let facts = create(name).unwrap();
+        let document = import_document(&importer, &working, given_as, &facts.content).await;
+        let id = document.id;
+        let file = document.first_file().unwrap();
+        // After a repair, the one with the damaged start is a PDF too.
+        let media_type = match facts.media_type {
+            "application/octet-stream" => "application/pdf",
+            media_type => media_type,
+        };
+        assert_eq!(file.mime_type, media_type, "{name}");
+        assert_eq!(file.original_name.as_deref(), Some(given_as));
+        let is_picture = facts.media_type.starts_with("image/");
+        let page_count = (!is_picture).then_some(facts.pages.len() as i32);
+        assert_eq!(document.page_count, page_count, "{name}");
+        assert_eq!(
+            stored(&importer, "originals", id, extension).as_ref(),
+            Some(&facts.content)
+        );
+        let archive = stored(&importer, "archive", id, "pdf");
+        assert_eq!(archive.is_some(), has_archive, "{name}");
+        assert_eq!(has_archive_file(&document), has_archive, "{name}");
+        assert!(archive.is_none_or(|archive| archive.starts_with(b"%PDF")));
+        let words = facts.pages.iter().flat_map(|page| &page.words);
+        let words: Vec<_> = words.map(|word| word.text.as_str()).collect();
+        let found = words
+            .iter()
+            .filter(|word| document.content.contains(**word));
+        let share = found.count() as f64 / words.len() as f64;
+        assert!(share > 0.9, "{name}: {share}\n{}", document.content);
+        thumbnail(&importer, id);
+    }
+    assert!(importer.is_tidy().await);
+    assert_eq!(importer.files("data"), [""; 0]);
+    assert_eq!(importer.files("scratch"), [""; 0]);
+    working.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pdf_with_something_before_its_header_is_a_pdf() {
+    let importer = importer().await;
+    let working = importer.start().await;
+    let pdf = sample("text.pdf");
+    let noise: Vec<u8> = (1..21u32).map(|n| (n * 37 % 251) as u8 ^ 0x80).collect();
+    let page = b"<html>\nThe mail server put these lines\nbefore the document\n";
+    for before in [&noise[..], page] {
+        let content = [before, &pdf].concat();
+        let document = import_document(&importer, &working, "x.pdf", &content).await;
+        assert!(document.content.contains("Blythe"), "{}", document.content);
+        let original = stored(&importer, "originals", document.id, "pdf");
+        assert_eq!(original, Some(content));
+        assert_eq!(thumbnail(&importer, document.id).width(), 500);
+    }
+    working.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thumbnail_shows_the_first_page() {
+    let importer = importer().await;
+    let working = importer.start().await;
+    // A page of the size A4, and one of the size A5 across.
+    for (name, heights) in [("text.pdf", 707..=708), ("text-page-sizes.pdf", 352..=356)] {
+        let document = import_document(&importer, &working, name, &sample(name)).await;
+        let picture = thumbnail(&importer, document.id);
+        assert_eq!(picture.width(), 500, "{name}");
+        assert!(
+            heights.contains(&picture.height()),
+            "{name}: {}",
+            picture.height()
+        );
+    }
+
+    let table: String = (0..200)
+        .map(|line| format!("{line};an item;{}\n", line * 7))
+        .collect();
+    let document = import_document(&importer, &working, "table.csv", table.as_bytes()).await;
+    let picture = thumbnail(&importer, document.id);
+    assert_eq!(picture.dimensions(), (500, 700));
+    let is_dark = |row: u32| (0..500).any(|column| picture.get_pixel(column, row)[0] < 128);
+    assert!((0..40).any(is_dark) && (660..700).any(is_dark));
+
+    // A scan of a full page that lies on its head looks like the upright one.
+    let scans = sample("scan-turned.pdf");
+    let mut pictures = Vec::new();
+    for page in ["1", "3"] {
+        let scan = qpdf(&importer, &scans, &["--pages", ".", page, "--"]);
+        let name = format!("scan-{page}.pdf");
+        let document = import_document(&importer, &working, &name, &scan).await;
+        pictures.push(thumbnail(&importer, document.id));
+    }
+    let [upright, turned] = &pictures[..] else {
+        unreachable!()
+    };
+    assert_eq!(upright.dimensions(), turned.dimensions());
+    let on_its_head = image::imageops::rotate180(turned);
+    let difference = |other: &GrayImage| -> u64 {
+        let pixels = upright.pixels().zip(other.pixels());
+        pixels
+            .map(|(one, other)| u64::from(one[0].abs_diff(other[0])))
+            .sum()
+    };
+    assert!(difference(turned) * 2 < difference(&on_its_head));
+    working.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pdf_with_a_password_is_a_document_with_a_neutral_picture() {
+    let importer = importer().await;
+    let working = importer.start().await;
+    let password = random_password();
+    let encrypt = ["--encrypt", &password, &password, "256", "--"];
+    let locked = qpdf(&importer, &sample("text.pdf"), &encrypt);
+    let document = import_document(&importer, &working, "locked.pdf", &locked).await;
+    assert_eq!(document.content, "");
+    assert!(!has_archive_file(&document));
+    assert_eq!(
+        stored(&importer, "originals", document.id, "pdf"),
+        Some(locked)
+    );
+    let neutral = depaper_processing::neutral_thumbnail().webp;
+    assert_eq!(
+        stored(&importer, "thumbnails", document.id, "webp"),
+        Some(neutral)
+    );
+    working.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_log_and_the_reason_explain_a_missing_archive_file() {
+    LazyLock::force(&LOG);
+    let mut importer = importer().await;
+    importer.settings.processing.archive_files = ArchiveFiles::Always;
+    let working = importer.start().await;
+    let name = "named-georgian.pdf";
+    let document = import_document(&importer, &working, name, &sample(name)).await;
+    assert!(!has_archive_file(&document));
+    let log = log_of(name);
+    assert!(log.contains("page 1") && log.contains("Sylfaen"), "{log}");
+
+    let name = "odd-annotations.pdf";
+    let document = import_document(&importer, &working, name, &sample(name)).await;
+    assert!(has_archive_file(&document));
+    let log = log_of(name);
+    let losses = log.matches("not in the archive file, page 1: ").count();
+    assert!(losses >= 3, "{log}");
+
+    let name = "odd-huge-page.pdf";
+    let record = import(&importer, &working, name, &sample(name)).await;
+    let reason = failure(&record);
+    for word in [
+        "odd-huge-page.pdf: ",
+        "page 1",
+        "PAPERLESS_OCR_OUTPUT_TYPE",
+        "PAPERLESS_ARCHIVE_FILE_GENERATION",
+    ] {
+        assert!(reason.contains(word), "{reason}");
+    }
+    assert_eq!(importer.document_ids().await.len(), 2);
+
+    // A text never gets one.
+    let text = b"Two  spaces, a\ttab\r\n";
+    let document = import_document(&importer, &working, "a.txt", text).await;
+    assert!(!has_archive_file(&document));
+    assert_eq!(
+        (document.content.as_bytes(), document.page_count),
+        (&text[..], None)
+    );
+    working.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_program_that_does_not_work_is_not_the_fault_of_the_file() {
+    let mut importer = importer().await;
+    let user = importer.test.user("ada", &["add_document"]).await.0;
+    let ada = importer.test.actor(user).await;
+    let real = importer.programs.clone();
+    let scan = sample("scan-gray.pdf");
+    let not_executable = importer.program("no-qpdf", "exit 0");
+    let mode = std::os::unix::fs::PermissionsExt::from_mode(0o644);
+    fs::set_permissions(&not_executable, mode).unwrap();
+    // It dies in its work, as after a defect or without memory.
+    let dying = importer.program("dying", "kill -9 $$");
+    for (name, content, change, words) in [
+        ("a.pdf", &scan, ("qpdf", &not_executable), "qpdf"),
+        ("b.pdf", &scan, ("tesseract", &dying), "esseract"),
+        ("c.pdf", &scan, ("pdfium", &dying), "PDFium"),
+    ] {
+        importer.programs = real.clone();
+        match change {
+            ("qpdf", path) => importer.programs.qpdf.clone_from(path),
+            ("tesseract", path) => importer.programs.tesseract.clone_from(path),
+            (_, path) => importer.programs.pdfium.clone_from(path),
+        }
+        let working = importer.start().await;
+        let path = importer.file(name, content);
+        for task in [
+            working
+                .upload(&ada, name, content, ImportValues::default())
+                .await
+                .unwrap(),
+            working.consume(&path).await,
+        ] {
+            let record = importer.end_of(&task).await;
+            let reason = failure(&record);
+            assert!(
+                reason.contains(words) && !reason.contains("is damaged"),
+                "{reason}"
+            );
+        }
+        assert!(importer.is_tidy().await);
+        assert!(path.exists());
+        assert_eq!(importer.files("media"), [""; 0]);
+        assert_eq!(importer.files("scratch"), [""; 0]);
+        working.stop().await;
+        // After the repair, the same file works.
+        importer.programs = real.clone();
+        let working = importer.start().await;
+        let record = importer.end_of(&working.consume(&path).await).await;
+        assert_eq!(record.status, "success", "{record:?}");
+        assert!(importer.is_tidy().await);
+        assert!(!path.exists());
+        let id = record.result["document_id"].as_i64().unwrap();
+        let archive = &importer.test.archive;
+        archive.move_to_trash(&Actor::system(), id).await.unwrap();
+        for name in importer.files("media") {
+            fs::remove_file(importer.path("media").join(name)).unwrap();
+        }
+        working.stop().await;
+    }
+}
+
+/// Without this, the first scan of a new installation would fail, and nobody
+/// would know why.
+#[tokio::test]
+async fn a_language_without_data_stops_the_start() {
+    let database = TestDatabase::create(System::Sqlite).await;
+    let mut serve = program::program("serve", &database.settings);
+    serve.env("PAPERLESS_OCR_LANGUAGE", "eng+epo");
+    let log = program::failure(&mut serve);
+    assert!(log.contains("epo"), "{log}");
+    assert!(!log.contains("listening on"), "{log}");
+    serve.env("PAPERLESS_OCR_LANGUAGE", "eng+deu");
+    program::Server::run(&mut serve).wait_for("listening on ");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_scan_in_a_language_without_data_fails_with_its_name() {
+    let mut importer = importer().await;
+    importer.settings.processing.languages = Languages::parse("pol").unwrap();
+    let working = importer.start().await;
+    let record = import(&importer, &working, "scan.pdf", &sample("scan-gray.pdf")).await;
+    let reason = failure(&record);
+    assert!(reason.contains("pol"), "{reason}");
+    assert_eq!(importer.document_ids().await, [0; 0]);
+    working.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picture_that_is_too_large_leaves_nothing() {
+    let mut importer = importer().await;
+    importer.settings.processing.max_image_pixels = Some(100_000.0);
+    let working = importer.start().await;
+    let record = import(&importer, &working, "page.png", &sample("page.png")).await;
+    let reason = failure(&record);
+    assert!(
+        reason.contains("100000") || reason.contains("100,000"),
+        "{reason}"
+    );
+    assert!(
+        reason.contains("PAPERLESS_OCR_MAX_IMAGE_PIXELS"),
+        "{reason}"
+    );
+    assert!(importer.is_tidy().await);
+    assert_eq!(importer.document_ids().await, [0; 0]);
+    for folder in ["media", "data", "scratch"] {
+        assert_eq!(importer.files(folder), [""; 0]);
+    }
+    working.stop().await;
+}
+
+/// Also when the scratch folder is not there at the start.
+#[tokio::test(flavor = "multi_thread")]
+async fn after_many_imports_no_temporary_file_is_left() {
+    let mut importer = importer().await;
+    importer.at_once = 3;
+    fs::remove_dir(importer.path("scratch")).unwrap();
+    let working = importer.start().await;
+    let mut tasks = Vec::new();
+    let noise: Vec<u8> = (0..5000u32)
+        .map(|n| (n.wrapping_mul(2_654_435_761) >> 13) as u8)
+        .collect();
+    for index in 0..20 {
+        let name = format!("{index}.pdf");
+        let content = match index % 4 {
+            0 => sample("text-51-letters.pdf"),
+            1 => sample("page-palette.png"),
+            2 => noise.clone(),
+            _ => sample("text.pdf")[..700].to_vec(),
+        };
+        if index < 10 {
+            let system = Actor::system();
+            let task = working.upload(&system, &name, &content, ImportValues::default());
+            tasks.push((task.await.unwrap(), None));
+        } else {
+            let path = importer.file(&name, &content);
+            tasks.push((working.consume(&path).await, Some(path)));
+        }
+    }
+    let mut failures = 0;
+    let mut of_folder = Vec::new();
+    for (task, path) in tasks {
+        let record = importer.end_of(&task).await;
+        let is_failure = record.status == "failure";
+        failures += usize::from(is_failure);
+        of_folder.extend(path.map(|path| (path, is_failure)));
+    }
+    assert_eq!(failures, 10);
+    assert!(importer.is_tidy().await);
+    // A file from a folder stays there without a document.
+    for (path, is_failure) in of_folder {
+        assert_eq!(path.exists(), is_failure, "{}", path.display());
+    }
+    assert_eq!(importer.files("scratch"), [""; 0]);
+    assert_eq!(importer.files("data"), [""; 0]);
+    working.stop().await;
+}
+
+/// Each folder of an installation can be on a disk of its own.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a small disk, set DEPAPER_SMALL_DISK"]
+async fn a_full_disk_leaves_the_file_and_no_document() {
+    let disk = std::env::var_os("DEPAPER_SMALL_DISK").expect("DEPAPER_SMALL_DISK is a folder");
+    for folder in ["scratch", "media"] {
+        let importer = importer().await;
+        let small = tempfile::tempdir_in(&disk).unwrap();
+        fs::remove_dir(importer.path(folder)).unwrap();
+        std::os::unix::fs::symlink(small.path(), importer.path(folder)).unwrap();
+        let working = importer.start().await;
+        let filler = small.path().join("filler");
+        let mut file = fs::File::create(&filler).unwrap();
+        while file.write_all(&[0; 1024]).is_ok() {}
+        let path = importer.file("scan.pdf", &sample("scan-gray.pdf"));
+        let record = importer.end_of(&working.consume(&path).await).await;
+        let reason = failure(&record);
+        assert!(
+            reason.contains("space") || reason.contains("full"),
+            "{folder}: {reason}"
+        );
+        assert!(!reason.contains("is damaged"), "{reason}");
+        assert!(path.exists());
+        assert_eq!(importer.document_ids().await, [0; 0]);
+        // An open file keeps its place on the disk.
+        drop(file);
+        fs::remove_file(&filler).unwrap();
+        assert!(importer.is_tidy().await);
+        assert_eq!(importer.files(folder), [""; 0]);
+        let record = importer.end_of(&working.consume(&path).await).await;
+        assert_eq!(record.status, "success", "{record:?}");
+        working.stop().await;
+    }
+}

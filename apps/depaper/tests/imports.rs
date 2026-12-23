@@ -1,0 +1,485 @@
+//! Imports: what a file becomes, and what is left of it after a failure.
+//!
+//! These tests use text files, because they need no engine. `engines.rs` has
+//! the ones for PDF files and pictures.
+
+#[path = "../../../crates/core/tests/common/mod.rs"]
+mod common;
+mod importer;
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::time::Duration;
+
+use common::{TestDatabase, named, owned_by};
+use depaper_core::{
+    Actor, Correspondent, Date, Error, ImportValues, Month, SharingInput, Tag, TagInput, User,
+    UserInput,
+};
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, LockType, Query};
+use importer::{Importer, upload};
+use serde_json::{Value, json};
+
+const UPLOADER: [&str; 5] = [
+    "add_document",
+    "view_document",
+    "change_document",
+    "view_tag",
+    "view_correspondent",
+];
+
+fn day(year: i32, month: Month, day: u8) -> Date {
+    Date::from_calendar_date(year, month, day).unwrap()
+}
+
+on_every_system! {
+    async fn a_file_becomes_a_complete_document(database: TestDatabase) {
+        let importer = Importer::new(database).await;
+        let test = &importer.test;
+        let (user, _) = test.user("ada", &UPLOADER).await;
+        let actor = test.actor(user).await;
+        let inbox = TagInput {
+            label: named("inbox"),
+            is_inbox_tag: Some(true),
+            ..Default::default()
+        };
+        let inbox = test.create::<Tag>(inbox).await.object.label.id;
+        let parent = test.tag("invoices", None).await;
+        let child = test.tag("2024", Some(parent)).await;
+        let other = test.create::<Correspondent>(named("Bank")).await.object.label.id;
+        let working = importer.start().await;
+
+        let content = "Two  spaces, a\ttab\r\nand a line.\r\n";
+        let values = ImportValues {
+            title: Some("A letter".into()),
+            created: Some(day(2019, Month::May, 6)),
+            correspondent_id: Some(other),
+            tags: vec![child],
+            archive_serial_number: Some(12),
+            owner_id: Some(user),
+            ..Default::default()
+        };
+        let task = working.upload(&actor, "../../a/b.txt", content.as_bytes(), values).await.unwrap();
+        let record = importer.end_of(&task).await;
+        assert_eq!(record.status, "success", "{record:?}");
+        assert_eq!(record.owner, Some(user));
+        assert_eq!(record.trigger, "api_upload");
+        assert_eq!(record.private_input, None);
+        let id = record.result["document_id"].as_i64().unwrap();
+        assert_eq!(record.result, json!({ "document_id": id }));
+
+        let document = importer.document(&actor, id).await;
+        assert_eq!(document.title, "A letter");
+        assert_eq!(document.created, day(2019, Month::May, 6));
+        assert_eq!(document.correspondent_id, Some(other));
+        assert_eq!(document.archive_serial_number, Some(12));
+        assert_eq!(document.content, content);
+        assert_eq!(document.page_count, None);
+        let mut tags = document.tags.clone();
+        tags.sort_unstable();
+        assert_eq!(tags, [inbox, parent, child]);
+        let file = document.first_file().unwrap();
+        assert_eq!(file.id, id);
+        assert_eq!(file.mime_type, "text/plain");
+        assert_eq!(file.original_name.as_deref(), Some("b.txt"));
+        assert_eq!(test.owners("depaper_documents").await, [Some(user)]);
+        assert_eq!(test.search_updates().await, [id]);
+
+        let name = format!("documents/originals/{id:07}.txt");
+        let thumbnail = format!("documents/thumbnails/{id:07}.webp");
+        assert_eq!(importer.files("media"), [name.clone(), thumbnail.clone()]);
+        assert_eq!(fs::read(importer.path("media").join(name)).unwrap(), content.as_bytes());
+        let picture = fs::read(importer.path("media").join(thumbnail)).unwrap();
+        assert_eq!((&picture[..4], &picture[8..12]), (&b"RIFF"[..], &b"WEBP"[..]));
+        assert!(importer.is_tidy().await);
+        assert_eq!(importer.files("data"), [""; 0]);
+        assert_eq!(importer.files("scratch"), [""; 0]);
+
+        let history = test.history(id).await;
+        assert_eq!(history[0].action, "create");
+        assert!(history.iter().all(|entry| entry.actor_id.is_none()), "{history:?}");
+        assert!(history[1..].iter().all(|entry| entry.action == "update"), "{history:?}");
+        working.stop().await;
+    }
+
+    async fn an_import_without_values_takes_them_from_the_file(database: TestDatabase) {
+        let mut importer = Importer::new(database).await;
+        importer.settings.time_zone = depaper_config::TimeZone::fixed(jiff::tz::offset(10));
+        let working = importer.start().await;
+        let path = importer.file("2020 Letter.of.May.md", b"text");
+        let companion = importer.file("._2020 Letter.of.May.md", b"");
+        // 2020-05-31 20:00 in UTC is the next day in the zone of the server.
+        let changed = std::time::UNIX_EPOCH + Duration::from_secs(1_590_955_200);
+        fs::File::options().write(true).open(&path).unwrap().set_modified(changed).unwrap();
+
+        let record = importer.end_of(&working.consume(&path).await).await;
+        assert_eq!(record.status, "success", "{record:?}");
+        assert_eq!((record.owner, &*record.trigger), (None, "folder_consume"));
+        let id = record.result["document_id"].as_i64().unwrap();
+        let document = importer.document(&Actor::system(), id).await;
+        assert_eq!(document.title, "2020 Letter.of.May");
+        assert_eq!(document.created, day(2020, Month::June, 1));
+        assert_eq!(importer.test.owners("depaper_documents").await, [None]);
+        assert!(importer.is_tidy().await);
+        assert!(!path.exists() && !companion.exists());
+        assert_eq!(importer.files("data"), [""; 0]);
+        // The number of the next document is a new one.
+        let path = importer.file("b.txt", b"another text");
+        let record = importer.end_of(&working.consume(&path).await).await;
+        assert_eq!(record.result["document_id"], id + 1);
+        working.stop().await;
+    }
+
+    async fn a_failed_import_leaves_no_document(database: TestDatabase) {
+        let importer = Importer::new(database).await;
+        let test = &importer.test;
+        let (user, _) = test.user("ada", &UPLOADER).await;
+        let actor = test.actor(user).await;
+        let working = importer.start().await;
+        let owned = || ImportValues { owner_id: Some(user), ..Default::default() };
+
+        // Random bytes, which can be a damaged PDF by their name.
+        let bytes = [0x81, 0x9e, 0x03, 0xf5, 0x00, 0xc4].repeat(50);
+        let folder = importer.file("x.bin", &bytes);
+        let failed = working.consume(&folder).await;
+        let good = working.upload(&actor, "good.txt", b"good", owned()).await.unwrap();
+        let record = importer.end_of(&failed).await;
+        assert_eq!(record.status, "failure");
+        let message = record.result["error_message"].as_str().unwrap();
+        assert!(message.starts_with("x.bin: "), "{message}");
+        assert!(message.contains("application/octet-stream"), "{message}");
+        assert_eq!(record.result["error_type"], "ConsumerError");
+        assert_eq!(record.private_input, None);
+        assert_eq!(importer.end_of(&good).await.status, "success");
+        assert!(folder.exists());
+
+        // The number is taken by the good document of this moment.
+        let id = importer.document_ids().await[0];
+        test.sql(&format!("UPDATE depaper_documents SET archive_serial_number = 7 WHERE id = {id}")).await;
+        let values = ImportValues { archive_serial_number: Some(7), ..owned() };
+        let failed = working.upload(&actor, "seven.txt", b"seven", values).await.unwrap();
+        let record = importer.end_of(&failed).await;
+        assert_eq!(record.status, "failure");
+        let message = record.result["error_message"].as_str().unwrap();
+        assert!(message.starts_with("seven.txt: ") && message.contains('7'), "{message}");
+
+        assert!(importer.is_tidy().await);
+        assert_eq!(importer.document_ids().await, [id]);
+        assert_eq!(importer.files("data"), [""; 0]);
+        assert_eq!(importer.files("scratch"), [""; 0]);
+        assert_eq!(importer.files("media").len(), 2);
+        working.stop().await;
+    }
+
+    async fn what_cannot_be_imported_is_refused_at_once(database: TestDatabase) {
+        let importer = Importer::new(database).await;
+        let test = &importer.test;
+        let (user, _) = test.user("ada", &UPLOADER).await;
+        let (reader, _) = test.user("bob", &["view_document"]).await;
+        let (actor, reader) = (test.actor(user).await, test.actor(reader).await);
+        let hidden = SharingInput { owner: Some(Some(1)), ..owned_by(None) };
+        let hidden = test.archive.create::<Tag>(&test.system, TagInput { label: named("secret"), ..Default::default() }, hidden);
+        let _ = hidden.await;
+        let working = importer.start().await;
+
+        let bytes = [0x81, 0x9e, 0x03, 0xf5, 0x00, 0xc4].repeat(50);
+        // Office files need #116, and mails #117.
+        let office = b"{\\rtf1\\ansi Dear Ada}";
+        let mail = b"Return-Path: <ada@example.com>\r\nReceived: from a by b\r\nFrom: ada@example.com\r\n\
+            To: bob@example.com\r\nSubject: pump\r\nMIME-Version: 1.0\r\n\r\nHello\r\n";
+        for (name, content) in [
+            ("a.txt", &b""[..]),
+            ("x.bin", &bytes),
+            ("x.PDF", &bytes),
+            ("letter.rtf", office),
+            ("mail.eml", mail),
+        ] {
+            let refused = working.upload(&actor, name, content, ImportValues::default()).await;
+            let Err(Error::Invalid(problems)) = refused else { panic!("{name}: {refused:?}") };
+            assert_eq!(problems.into_iter().next().unwrap().field, "document");
+        }
+        for (field, values) in [
+            ("tags", ImportValues { tags: vec![4711], ..Default::default() }),
+            ("correspondent", ImportValues { correspondent_id: Some(4711), ..Default::default() }),
+            ("document_type", ImportValues { document_type_id: Some(4711), ..Default::default() }),
+            ("storage_path", ImportValues { storage_path_id: Some(4711), ..Default::default() }),
+            ("custom_fields", ImportValues { custom_fields: vec![(4711, Value::Null)], ..Default::default() }),
+        ] {
+            let refused = working.upload(&actor, "a.txt", b"text", values).await;
+            let Err(Error::Invalid(problems)) = refused else { panic!("{field}: {refused:?}") };
+            assert_eq!(problems.into_iter().next().unwrap().field, field);
+        }
+        let refused = working.upload(&reader, "a.txt", b"text", ImportValues::default()).await;
+        assert!(matches!(refused, Err(Error::Forbidden(_))), "{refused:?}");
+        assert!(importer.records().await.is_empty());
+        assert_eq!(importer.files("data"), [""; 0]);
+        working.stop().await;
+    }
+
+    async fn a_second_copy_is_a_document_or_refused(database: TestDatabase) {
+        let mut importer = Importer::new(database).await;
+        let (user, _) = importer.test.user("ada", &UPLOADER).await;
+        let actor = importer.test.actor(user).await;
+        let owned = || ImportValues { owner_id: Some(user), ..Default::default() };
+        let working = importer.start().await;
+        let first = working.upload(&actor, "a.txt", b"text", owned()).await.unwrap();
+        let second = working.upload(&actor, "b.txt", b"text", owned()).await.unwrap();
+        let first = importer.end_of(&first).await.result["document_id"].as_i64().unwrap();
+        let second = importer.end_of(&second).await.result["document_id"].as_i64().unwrap();
+        for (id, other) in [(first, second), (second, first)] {
+            let duplicates = importer.document(&actor, id).await.duplicates;
+            assert_eq!(duplicates.iter().map(|copy| copy.id).collect::<Vec<_>>(), [other]);
+        }
+        working.stop().await;
+
+        importer.settings.deletes_duplicates = true;
+        let working = importer.start().await;
+        let path = importer.file("c.txt", b"text");
+        let third = importer.end_of(&working.consume(&path).await).await;
+        assert_eq!(third.status, "failure");
+        assert_eq!(third.result["duplicate_of"], second);
+        assert_eq!(third.result["duplicate_in_trash"], false);
+        let message = third.result["error_message"].as_str().unwrap();
+        assert!(message.starts_with("c.txt: "), "{message}");
+        assert!(importer.is_tidy().await);
+        assert!(!path.exists(), "the setting says that a duplicate is deleted");
+        assert_eq!(importer.document_ids().await.len(), 2);
+        assert_eq!(importer.files("media").len(), 4);
+        working.stop().await;
+    }
+
+    /// Several imports at once can all pass the first look for duplicates.
+    async fn of_many_equal_files_one_becomes_a_document(database: TestDatabase) {
+        let mut importer = Importer::new(database).await;
+        importer.settings.deletes_duplicates = true;
+        importer.at_once = 6;
+        let working = importer.start().await;
+        let mut tasks = Vec::new();
+        for index in 0..12 {
+            let path = importer.file(&format!("{index}.txt"), b"the same text");
+            tasks.push(working.consume(&path).await);
+        }
+        let mut successes = Vec::new();
+        let mut refused = Vec::new();
+        for task in &tasks {
+            let record = importer.end_of(task).await;
+            match &*record.status {
+                "success" => successes.push(record.result["document_id"].clone()),
+                _ => refused.push(record.result["duplicate_of"].clone()),
+            }
+        }
+        assert_eq!(successes.len(), 1, "{successes:?}");
+        assert_eq!(refused, vec![successes[0].clone(); 11]);
+        assert!(importer.is_tidy().await);
+        assert_eq!(importer.files("media").len(), 2);
+        assert_eq!(importer.files("data"), [""; 0]);
+        working.stop().await;
+    }
+
+    async fn a_media_folder_that_does_not_work_is_not_the_fault_of_the_file(database: TestDatabase) {
+        let importer = Importer::new(database).await;
+        let working = importer.start().await;
+        let path = importer.file("a.txt", b"text");
+        // The folder for originals is a file, so nobody can store something
+        // there. Rights would not stop the administrator who runs the tests.
+        let originals = importer.path("media/documents/originals");
+        fs::remove_dir(&originals).unwrap();
+        fs::write(&originals, "").unwrap();
+        let record = importer.end_of(&working.consume(&path).await).await;
+        assert_eq!(record.status, "failure", "{record:?}");
+        assert_eq!(record.result["error_type"], "InstallationError");
+        let message = record.result["error_message"].as_str().unwrap();
+        assert!(message.contains("The file is not the reason"), "{message}");
+        assert!(path.exists());
+        assert!(importer.document_ids().await.is_empty());
+
+        fs::remove_file(&originals).unwrap();
+        fs::create_dir(&originals).unwrap();
+        let record = importer.end_of(&working.consume(&path).await).await;
+        assert_eq!(record.status, "success", "{record:?}");
+        assert!(importer.is_tidy().await);
+        assert_eq!(importer.files("media").len(), 2);
+        assert!(!path.exists());
+        working.stop().await;
+    }
+
+    async fn an_import_never_writes_over_a_file_without_a_document(database: TestDatabase) {
+        let importer = Importer::new(database).await;
+        let working = importer.start().await;
+        let old = importer.path("media/documents/originals/0000001.txt");
+        fs::write(&old, "from a time that this database does not know").unwrap();
+        let path = importer.file("a.txt", b"text");
+        let record = importer.end_of(&working.consume(&path).await).await;
+        assert_eq!(record.result["document_id"], 2);
+        assert_eq!(fs::read(&old).unwrap(), b"from a time that this database does not know");
+        working.stop().await;
+    }
+
+    /// The import reads the tree of the tags before it assigns them. Each tag
+    /// moves only once, because the next move would repair a document that
+    /// misses a tag.
+    async fn tags_can_move_and_go_while_imports_assign_them(database: TestDatabase) {
+        const ROUNDS: u64 = 40;
+        const IMPORTS: usize = 6;
+        let mut importer = Importer::new(database).await;
+        importer.at_once = 4;
+        let test = &importer.test;
+        let archive = &test.archive;
+        let system = Actor::system();
+        let working = importer.start().await;
+        let below_it = |parent| TagInput { parent_id: Some(Some(parent)), ..Default::default() };
+        for round in 0..ROUNDS {
+            let parent = test.tag(&format!("parent {round}"), None).await;
+            let moving = test.tag(&format!("moving {round}"), None).await;
+            let below = test.tag(&format!("below {round}"), Some(moving)).await;
+            let gone = test.tag(&format!("gone {round}"), Some(moving)).await;
+            // The import finds this one itself, and it moves too.
+            let inbox = TagInput {
+                label: named(&format!("inbox {round}")),
+                is_inbox_tag: Some(true),
+                ..Default::default()
+            };
+            let inbox = test.create::<Tag>(inbox).await.object.label.id;
+
+            let uploads = async {
+                let mut tasks = Vec::new();
+                for index in 0..IMPORTS {
+                    let values = ImportValues { tags: vec![below, gone], ..Default::default() };
+                    let content = format!("text {round} {index}");
+                    let task = working.upload(&system, "a.txt", content.as_bytes(), values);
+                    // The tag can be gone already.
+                    tasks.extend(task.await.ok());
+                }
+                tasks
+            };
+            let changes = async {
+                tokio::time::sleep(Duration::from_millis(round * 2)).await;
+                test.change::<Tag>(moving, below_it(parent)).await;
+                test.change::<Tag>(inbox, below_it(parent)).await;
+                archive.delete::<Tag>(&system, gone).await.unwrap();
+            };
+            let (tasks, ()) = tokio::join!(uploads, changes);
+            for task in tasks {
+                let record = importer.end_of(&task).await;
+                assert_eq!(record.status, "success", "{record:?}");
+                let id = record.result["document_id"].as_i64().unwrap();
+                let tags = importer.document(&system, id).await.tags;
+                let expected = BTreeSet::from([parent, moving, below, inbox]);
+                let tags = tags.into_iter().collect::<BTreeSet<_>>();
+                assert_eq!(tags, expected, "round {round}, document {id}");
+            }
+            let input = TagInput { is_inbox_tag: Some(false), ..Default::default() };
+            test.change::<Tag>(inbox, input).await;
+        }
+        working.stop().await;
+    }
+
+    /// The import runs already when a tag moves, or when it goes. Each change
+    /// has its own import, because the second one makes the transaction fail
+    /// and start again, and this hides a tag in the wrong place.
+    async fn an_import_waits_for_a_change_of_its_tags(database: TestDatabase) {
+        let importer = Importer::new(database).await;
+        let test = &importer.test;
+        let system = Actor::system();
+        let parent = test.tag("parent", None).await;
+        let inbox = TagInput {
+            label: named("inbox"),
+            is_inbox_tag: Some(true),
+            ..Default::default()
+        };
+        let inbox = test.create::<Tag>(inbox).await.object.label.id;
+        let working = importer.start().await;
+
+        let tags = Alias::new("depaper_tags");
+        let id = || Expr::col(Alias::new("id"));
+        let moves = Query::update()
+            .table(tags.clone())
+            .value(Alias::new("parent_id"), parent)
+            .and_where(id().eq(inbox))
+            .take();
+        let goes = Query::delete()
+            .from_table(tags.clone())
+            .and_where(id().eq(inbox))
+            .take();
+        for (name, expected) in [("moves", vec![parent, inbox]), ("goes", vec![])] {
+            // The change locks all tags first, as the one of the API does.
+            let lock = Query::select()
+                .expr(id())
+                .from(tags.clone())
+                .lock(LockType::Update)
+                .take();
+            let mut change = test.database.begin().await.unwrap();
+            change.fetch_all::<(i64,)>(&lock).await.unwrap();
+            let change = async {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                let done = match name {
+                    "moves" => change.execute(&moves).await,
+                    _ => change.execute(&goes).await,
+                };
+                done.unwrap();
+                change.commit().await.unwrap();
+            };
+            let upload = working.upload(&system, "a.txt", name.as_bytes(), ImportValues::default());
+            let (task, ()) = tokio::join!(upload, change);
+            let record = importer.end_of(&task.unwrap()).await;
+            assert_eq!(record.status, "success", "{record:?}");
+            let id = record.result["document_id"].as_i64().unwrap();
+            let tags = importer.document(&system, id).await.tags;
+            let expected = BTreeSet::from_iter(expected);
+            assert_eq!(BTreeSet::from_iter(tags), expected, "a tag {name}");
+        }
+        working.stop().await;
+    }
+
+    async fn a_document_of_a_deleted_user_goes_to_the_superuser(database: TestDatabase) {
+        let mut importer = Importer::new(database).await;
+        let (superuser, _) = importer.test.user("admin", &[]).await;
+        let input = UserInput { is_superuser: Some(true), ..Default::default() };
+        importer.test.change::<User>(superuser, input).await;
+        let (user, _) = importer.test.user("ada", &UPLOADER).await;
+        let actor = importer.test.actor(user).await;
+        let values = || ImportValues { owner_id: Some(user), ..Default::default() };
+        let imports = importer.imports();
+        let running = upload(&imports, &actor, "a.txt", b"one", values()).await.unwrap();
+        let waiting = upload(&imports, &actor, "b.txt", b"two", values()).await.unwrap();
+        importer.programs.file = importer.program("slow", "sleep 2\nexec file \"$@\"");
+        let working = importer.start().await;
+        while importer.record(&running).await.status != "started" {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let archive = &importer.test.archive;
+        archive.delete::<User>(&Actor::system(), user).await.unwrap();
+        assert_eq!(importer.record(&running).await.status, "started");
+        for task in [running, waiting] {
+            let record = importer.end_of(&task).await;
+            assert_eq!(record.status, "success", "{record:?}");
+            assert_eq!(record.owner, Some(superuser));
+        }
+        let owners = importer.test.owners("depaper_documents").await;
+        assert_eq!(owners, [Some(superuser), Some(superuser)]);
+        working.stop().await;
+    }
+
+    async fn an_import_ends_at_the_time_limit(database: TestDatabase) {
+        let mut importer = Importer::new(database).await;
+        importer.time = Duration::from_secs(2);
+        // This program never says what type the file has.
+        let slow = importer.program("slow", "sleep 60");
+        let (user, _) = importer.test.user("ada", &UPLOADER).await;
+        let actor = importer.test.actor(user).await;
+        let values = ImportValues { owner_id: Some(user), ..Default::default() };
+        // The upload asks for the type too, so it comes from another server.
+        let imports = importer.imports();
+        let task = upload(&imports, &actor, "a.txt", b"text", values).await.unwrap();
+        importer.programs.file = slow;
+        let working = importer.start().await;
+        let record = importer.end_of(&task).await;
+        assert_eq!(record.status, "failure");
+        let message = record.result["error_message"].as_str().unwrap();
+        assert!(message.starts_with("a.txt: ") && message.contains("2 seconds"), "{message}");
+        assert!(importer.is_tidy().await);
+        assert_eq!(importer.files("data"), [""; 0]);
+        assert_eq!(importer.files("scratch"), [""; 0]);
+        working.stop().await;
+    }
+}

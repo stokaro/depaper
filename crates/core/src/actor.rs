@@ -5,7 +5,7 @@ use std::net::IpAddr;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query, UnionType};
 use depaper_database::{Connection, FromRow};
 
-use crate::{Error, Right, escaped, right};
+use crate::{Action, Error, Kind, Right, escaped, right};
 
 /// Who asks for something. Each function that reads or changes objects takes an
 /// actor.
@@ -87,6 +87,29 @@ impl Actor {
             password_hash: account.password_hash,
             codes: codes_of(connection, id).await?,
         }))))
+    }
+
+    /// Whoever reads the messages of a task with this owner. A task without an
+    /// owner is there for everybody, so its messages tell only what everybody
+    /// can see.
+    pub(crate) async fn for_messages(
+        connection: &mut Connection,
+        owner: Option<i64>,
+    ) -> Result<Self, Error> {
+        if let Some(owner) = owner
+            && let Some(actor) = Self::of_user(connection, owner).await?
+        {
+            return Ok(actor);
+        }
+        // No account has this number.
+        Ok(Self::new(Who::User(User {
+            id: 0,
+            name: String::new(),
+            is_staff: false,
+            is_superuser: false,
+            password_hash: String::new(),
+            codes: BTreeSet::from([Right::To(Action::View, Kind::Document).code()]),
+        })))
     }
 
     /// The ID of the user, or nothing for the system.

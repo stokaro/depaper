@@ -13,4 +13,4 @@
       name: {document.live: "[data.status=SUCCESS].data.document_id"}
     - heard: stranger
     - DELETE /api/documents/{document.live}/
-    - {request: POST /api/trash/, json: {documents: ["{document.live}"], action: empty}}
+    - {request: POST /api/trash/, json: {documents: ["{document.live}"], action: empty}, clean_up: true}

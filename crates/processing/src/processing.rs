@@ -13,6 +13,7 @@ use crate::programs::Programs;
 use crate::report::Report;
 use crate::rules::{self, Facts, Protection, Reading};
 use crate::settings::{Languages, Settings};
+use crate::thumbnail::{self, ThumbnailSettings};
 
 /// The largest text of one document, in bytes. The database and the search
 /// index get it as a whole.
@@ -322,6 +323,41 @@ impl Processing {
         preview: Preview,
         stop: &Stop,
     ) -> Result<PagePicture> {
+        if source == Source::Text {
+            let media_type = "text/plain".into();
+            return Err(FileError::Unsupported { media_type }.into());
+        }
+        self.draw(file, source, preview, None, stop)
+    }
+
+    /// The small picture for lists: the first page of a PDF or of a picture, or
+    /// the beginning of a text. [`neutral_thumbnail`](crate::neutral_thumbnail)
+    /// can take its place after an error.
+    pub fn thumbnail(
+        &self,
+        file: &Path,
+        source: Source,
+        settings: &ThumbnailSettings,
+        stop: &Stop,
+    ) -> Result<PagePicture> {
+        let (width, height) = thumbnail::SIZE;
+        let preview = Preview {
+            page: 0,
+            width,
+            height,
+            pixels: settings.pixels,
+        };
+        self.draw(file, source, preview, settings.font.clone(), stop)
+    }
+
+    fn draw(
+        &self,
+        file: &Path,
+        source: Source,
+        preview: Preview,
+        font: Option<PathBuf>,
+        stop: &Stop,
+    ) -> Result<PagePicture> {
         let _place = enter(&self.short_gate, 1, stop)?;
         let folder = self.folder()?;
         let task = Task::Picture {
@@ -329,6 +365,7 @@ impl Processing {
             page: preview.page,
             size: (preview.width.max(1), preview.height.max(1)),
             pixels: preview.pixels,
+            font,
         };
         let end = self.short_end();
         let answer = self.work(file, folder.path(), task, 1, end, stop)?;
@@ -356,6 +393,7 @@ impl Processing {
             1,
             stop,
         )?;
+        let ended = not_silent(ended, folder.path())?;
         if ended.code != 0 {
             let reason = plain(ended.messages.lines().next().unwrap_or("no reason"));
             return Err(Error::answer("tesseract", reason));
@@ -411,6 +449,7 @@ impl Processing {
         let arguments = arguments.into_iter().chain([file.into()]).collect();
         let program = &self.programs.file;
         let ended = self.run("file", program, arguments, folder, end, 1, stop)?;
+        let ended = not_silent(ended, folder)?;
         let answer = String::from_utf8_lossy(&ended.output);
         let answer = answer.trim();
         // The program also ends with 0 when it cannot read the file, and then
@@ -546,6 +585,14 @@ fn empty(folder: &Path) -> Result<()> {
 
 fn unexpected() -> Error {
     Error::answer("Depaper", "it belongs to another question")
+}
+
+/// A program that always writes an answer has no place for it on a full disk.
+fn not_silent(ended: Ended, folder: &Path) -> Result<Ended> {
+    if ended.output.is_empty() && is_full(folder) {
+        return Err(Error::no_space());
+    }
+    Ok(ended)
 }
 
 /// An unreadable file is not a damaged one.

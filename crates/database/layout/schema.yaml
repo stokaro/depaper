@@ -909,6 +909,18 @@ tables:
       depaper_tasks_document: { fields: [document_id] }
       depaper_tasks_owner: { fields: [owner_id] }
 
+  # What is left to do with the files of an import. The row comes before the
+  # first file is stored, and goes when nothing is left. The program can end at
+  # any moment in between.
+  depaper_unfinished_imports:
+    platform: *table
+    columns:
+      # The number of the record in depaper_tasks. It is not a foreign key: the
+      # files have to go also when somebody deletes the record.
+      task_id: { type: BIGINT, primary: true, platform: { sqlite: { type: INTEGER } } }
+      # A JSON object with the place of the source and the stored files.
+      note: { type: TEXT, not_null: true, platform: { mariadb: { type: LONGTEXT } } }
+
   # Settings that an administrator saved in the web interface. They win over
   # the environment. A setting without a row has no saved value.
   depaper_configuration:

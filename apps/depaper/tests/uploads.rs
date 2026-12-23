@@ -1,0 +1,204 @@
+//! The upload of a document, and how a client follows its import.
+
+#[path = "../../../crates/http/tests/common/mod.rs"]
+mod common;
+
+use common::{Answer, Part, Server, TestDatabase, User, file, text};
+use depaper_database::sea_query::{Alias, Order, Query};
+use serde_json::{Value, json};
+
+const PATH: &str = "/api/documents/post_document/";
+const TEXT: &[u8] = b"A letter with some words.\n";
+
+async fn upload(user: &User<'_>, parts: &[Part<'_>]) -> Answer {
+    user.request("POST", PATH).parts(parts).send().await
+}
+
+/// Bytes without any order, so no program knows a type for them.
+fn noise() -> Vec<u8> {
+    let bytes = (1..600u32).map(|n| (n.wrapping_mul(2_654_435_761) >> 13).to_le_bytes()[0]);
+    [0, 1, 2, 0].into_iter().chain(bytes).collect()
+}
+
+/// The records of all tasks, as the queue sees them.
+async fn tasks(server: &Server) -> Vec<(String, String, Value)> {
+    let read = Query::select()
+        .columns(["task_id", "trigger_source", "input"].map(Alias::new))
+        .from(Alias::new("depaper_tasks"))
+        .order_by(Alias::new("id"), Order::Asc)
+        .take();
+    let mut connection = server.test.database.connection().await.unwrap();
+    let rows: Vec<(String, String, String)> = connection.fetch_all(&read).await.unwrap();
+    let rows = rows.into_iter();
+    rows.map(|(id, trigger, input)| (id, trigger, serde_json::from_str(&input).unwrap()))
+        .collect()
+}
+
+on_every_system! {
+    async fn an_upload_waits_for_its_import(database: TestDatabase) {
+        let server = Server::new(database).await;
+        let ada = server.user("ada", &["add_document"]).await;
+        let answer = upload(&ada, &[file("letter.txt", TEXT)]).await;
+        let id = answer.ok().as_str().unwrap();
+        assert_eq!(uuid::Uuid::parse_str(id).unwrap().to_string(), id);
+        assert_eq!(answer.header("allow"), "POST, OPTIONS");
+        assert_eq!(server.waiting_files(), [TEXT]);
+
+        let tasks = tasks(&server).await;
+        let [(task_id, trigger, input)] = &tasks[..] else {
+            panic!("{tasks:?}");
+        };
+        assert_eq!((task_id.as_str(), trigger.as_str()), (id, "api_upload"));
+        let expected = json!({
+            "filename": "letter.txt",
+            "mime_type": "text/plain",
+            "overrides": {
+                "filename": "letter.txt",
+                "owner_id": ada.id,
+                "remote_ocr": false,
+                "skip_asn_if_exists": false,
+            },
+        });
+        assert_eq!(*input, expected);
+    }
+
+    async fn an_upload_can_have_values(database: TestDatabase) {
+        let server = Server::new(database).await;
+        let labels = ["view_tag", "add_document", "view_correspondent", "view_customfield"];
+        let ada = server.user("ada", &labels).await;
+        let mut tags = Vec::new();
+        for name in ["paid", "travel"] {
+            tags.push(server.test.tag(name, None).await);
+        }
+        for (id, kind) in [(1, "integer"), (5, "string")] {
+            server.test.sql(&format!(
+                "INSERT INTO depaper_custom_fields (id, name, name_sort, name_fold, data_type, \
+                 created_at) VALUES ({id}, 'field {id}', 'field {id}', 'field {id}', '{kind}', 0)"
+            )).await;
+        }
+        let tag_texts: Vec<_> = tags.iter().map(ToString::to_string).collect();
+        let long = "ü".repeat(200);
+        // The file does not have to be the last part.
+        let answer = upload(&ada, &[
+            text("title", &long),
+            file("../../a/b.txt", TEXT),
+            text("created", "2019-05-06T23:00:00Z"),
+            text("tags", &tag_texts[0]),
+            text("tags", &tag_texts[1]),
+            text("correspondent", ""),
+            text("archive_serial_number", "900"),
+            text("custom_fields", r#"{"1": 42, "5": null}"#),
+            text("from_webui", "true"),
+            text("owner", "4711"),
+        ]).await;
+        answer.ok();
+        let (_, trigger, input) = tasks(&server).await.pop().unwrap();
+        assert_eq!(trigger, "web_ui");
+        assert_eq!(input["filename"], "b.txt");
+        let expected = json!({
+            "filename": "b.txt",
+            "owner_id": ada.id,
+            "title": long,
+            "created": "2019-05-06",
+            "tag_ids": tags,
+            "asn": 900,
+            "custom_fields": { "1": 42, "5": null },
+            "remote_ocr": false,
+            "skip_asn_if_exists": false,
+        });
+        assert_eq!(input["overrides"], expected);
+
+        upload(&ada, &[file("c.txt", TEXT), text("custom_fields", "[5, 1]")]).await.ok();
+        let (_, _, input) = tasks(&server).await.pop().unwrap();
+        assert_eq!(input["overrides"]["custom_fields"], json!({ "1": null, "5": null }));
+    }
+
+    async fn a_refused_upload_leaves_nothing(database: TestDatabase) {
+        let mut server = Server::new(database).await;
+        {
+            let ada = server.user("ada", &["add_document", "view_tag", "view_customfield"]).await;
+            let good = file("letter.txt", TEXT);
+            let noise = noise();
+            for (parts, field) in [
+                (vec![], "document"),
+                (vec![text("title", "no file")], "document"),
+                (vec![text("document", "a text and no file")], "document"),
+                (vec![good, good], "document"),
+                (vec![file("empty.txt", b"")], "document"),
+                (vec![file("", b"")], "document"),
+                (vec![file("x.bin", &noise)], "document"),
+                (vec![file("x.PDF", &noise)], "document"),
+                (vec![good, text("tags", "4711")], "tags"),
+                (vec![good, text("correspondent", "4711")], "correspondent"),
+                (vec![good, text("document_type", "abc")], "document_type"),
+                (vec![good, text("storage_path", "4711")], "storage_path"),
+                (vec![good, text("created", "garbage")], "created"),
+                (vec![good, text("archive_serial_number", "-1")], "archive_serial_number"),
+                (vec![good, text("archive_serial_number", "4294967296")], "archive_serial_number"),
+                (vec![good, text("custom_fields", "[4711]")], "custom_fields"),
+                (vec![good, text("custom_fields", "[\"a\"]")], "custom_fields"),
+                (vec![good, text("custom_fields", "{")], "custom_fields"),
+                (vec![good, text("custom_fields", "7")], "custom_fields"),
+            ] {
+                upload(&ada, &parts).await.wrong(&[field]);
+            }
+            let json = json!({ "title": "no form" });
+            ada.send("POST", PATH, json).await.refused(415);
+            ada.request("POST", PATH).send().await.wrong(&["document"]);
+            let cut = "--x\r\nContent-Disposition: form-data; name=\"document\"; filename=\"a\"\r\n\r\nabc";
+            let cut = ada.request("POST", PATH).content("multipart/form-data; boundary=x", cut);
+            cut.send().await.refused(400);
+            let no_border = ada.request("POST", PATH).content("multipart/form-data", "a");
+            no_border.send().await.refused(400);
+            let large = "x".repeat(1024 * 1024 + 1);
+            upload(&ada, &[good, text("title", &large)]).await.refused(413);
+
+            let bert = server.user("bert", &["view_document"]).await;
+            upload(&bert, &[good]).await.refused(403);
+            server.request("POST", PATH).parts(&[good]).send().await.refused(401);
+        }
+        server.limit_uploads(TEXT.len() as u64 - 1);
+        {
+            let carl = server.user("carl", &["add_document"]).await;
+            upload(&carl, &[file("letter.txt", TEXT)]).await.refused(413);
+            upload(&carl, &[file("letter.txt", &TEXT[1..])]).await.ok();
+        }
+        assert_eq!(tasks(&server).await.len(), 1);
+        assert_eq!(server.waiting_files(), [&TEXT[1..]]);
+    }
+
+    async fn a_file_that_can_be_a_damaged_pdf_is_accepted(database: TestDatabase) {
+        let server = Server::new(database).await;
+        let ada = server.user("ada", &["add_document"]).await;
+        let noise = noise();
+        upload(&ada, &[file("x.pdf", &noise)]).await.ok();
+        let (_, _, input) = tasks(&server).await.pop().unwrap();
+        assert_eq!(input["mime_type"], "application/octet-stream");
+        // The name does not decide what a file is.
+        upload(&ada, &[file("y.pdf", TEXT)]).await.ok();
+        let (_, _, input) = tasks(&server).await.pop().unwrap();
+        assert_eq!(input["mime_type"], "text/plain");
+    }
+
+    async fn the_queue_of_one_user_has_an_end(database: TestDatabase) {
+        let server = Server::new(database).await;
+        let ada = server.user("ada", &["add_document"]).await;
+        let bert = server.user("bert", &["add_document"]).await;
+        // These are 10,000 tasks.
+        assert_eq!(depaper_core::MOST_WAITING, 10_000);
+        let digits: String = (1..10).map(|digit| format!("UNION ALL SELECT {digit} ")).collect();
+        server.test.sql(&format!(
+            "INSERT INTO depaper_tasks (task_id, kind, trigger_source, status, created_at, input, \
+             attempt, is_acknowledged, owner_id) \
+             WITH d AS (SELECT 0 AS i {digits}) \
+             SELECT CONCAT('waits-', a.i, b.i, c.i, d.i), 'consume_file', 'api_upload', \
+             'pending', 0, '{{}}', 1, FALSE, {} FROM d AS a, d AS b, d AS c, d",
+            ada.id,
+        )).await;
+        let refused = upload(&ada, &[file("letter.txt", TEXT)]).await;
+        refused.refused(429);
+        assert!(!refused.header("retry-after").is_empty());
+        upload(&bert, &[file("letter.txt", TEXT)]).await.ok();
+        assert_eq!(server.waiting_files(), [TEXT]);
+    }
+}

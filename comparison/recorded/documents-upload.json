@@ -311,6 +311,344 @@
       }
     ]
   },
+  "documents-upload/one of two copies in the trash": {
+    "checksum": "c725c53b3aec372e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time of this case>",
+                  "date_done": "<local time of this case>",
+                  "date_started": "<local time of this case>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {
+                    "filename": "twice.txt",
+                    "mime_type": "text/plain",
+                    "overrides": {
+                      "filename": "twice.txt",
+                      "owner_id": "{user.admin}",
+                      "remote_ocr": false,
+                      "skip_asn_if_exists": false
+                    }
+                  },
+                  "owner": "{user.admin}",
+                  "related_document_ids": [
+                    "{document.first}"
+                  ],
+                  "result_data": {
+                    "document_id": "{document.first}"
+                  },
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "consume_file",
+                  "task_type_display": "<words>",
+                  "trigger_source": "api_upload",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time of this case>",
+                  "date_done": "<local time of this case>",
+                  "date_started": "<local time of this case>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {
+                    "filename": "again.txt",
+                    "mime_type": "text/plain",
+                    "overrides": {
+                      "filename": "again.txt",
+                      "owner_id": "{user.admin}",
+                      "remote_ocr": false,
+                      "skip_asn_if_exists": false
+                    }
+                  },
+                  "owner": "{user.admin}",
+                  "related_document_ids": [
+                    "{document.second}"
+                  ],
+                  "result_data": {
+                    "document_id": "{document.second}"
+                  },
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "consume_file",
+                  "task_type_display": "<words>",
+                  "trigger_source": "api_upload",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "duplicate_documents": [
+                {
+                  "deleted_at": null,
+                  "id": "{document.second}",
+                  "title": "again"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": [
+              {
+                "acknowledged": false,
+                "date_created": "<local time of this case>",
+                "date_done": "<local time of this case>",
+                "duplicate_documents": [],
+                "id": "<whole number>",
+                "owner": "{user.admin}",
+                "related_document": "{document.second}",
+                "result": "Success. New document id <number> created",
+                "status": "SUCCESS",
+                "task_file_name": "again.txt",
+                "task_id": "<uuid>",
+                "task_name": "consume_file",
+                "type": "manual_task"
+              }
+            ]
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "duplicate_documents": [
+                {
+                  "deleted_at": "<time in UTC of this case>",
+                  "id": "{document.second}",
+                  "title": "again"
+                }
+              ]
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.first}",
+                "{document.second}"
+              ],
+              "result": "OK"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-upload/picture": {
+    "checksum": "7dba6e66645bdd91",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time of this case>",
+                  "date_done": "<local time of this case>",
+                  "date_started": "<local time of this case>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {
+                    "filename": "photo.jpeg",
+                    "mime_type": "image/jpeg",
+                    "overrides": {
+                      "created": "2025-03-14",
+                      "filename": "photo.jpeg",
+                      "owner_id": "{user.admin}",
+                      "remote_ocr": false,
+                      "skip_asn_if_exists": false
+                    }
+                  },
+                  "owner": "{user.admin}",
+                  "related_document_ids": [
+                    "{document.picture}"
+                  ],
+                  "result_data": {
+                    "document_id": "{document.picture}"
+                  },
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "consume_file",
+                  "task_type_display": "<words>",
+                  "trigger_source": "api_upload",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "archived_file_name": "2025-03-14 photo.pdf",
+              "mime_type": "image/jpeg",
+              "original_file_name": "photo.jpeg",
+              "page_count": null,
+              "tags": [
+                "{tag.inbox}"
+              ],
+              "title": "photo"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.picture}"
+              ],
+              "result": "OK"
+            }
+          }
+        ]
+      }
+    ]
+  },
   "documents-upload/same file twice": {
     "checksum": "12735f480dc67930",
     "results": [
@@ -420,6 +758,134 @@
             "body": {
               "doc_ids": [
                 "{document.upload}"
+              ],
+              "result": "OK"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-upload/scan": {
+    "checksum": "8808225ec9fddd86",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time of this case>",
+                  "date_done": "<local time of this case>",
+                  "date_started": "<local time of this case>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {
+                    "filename": "scan.pdf",
+                    "mime_type": "application/pdf",
+                    "overrides": {
+                      "created": "2025-03-14",
+                      "filename": "scan.pdf",
+                      "owner_id": "{user.admin}",
+                      "remote_ocr": false,
+                      "skip_asn_if_exists": false
+                    }
+                  },
+                  "owner": "{user.admin}",
+                  "related_document_ids": [
+                    "{document.scan}"
+                  ],
+                  "result_data": {
+                    "document_id": "{document.scan}"
+                  },
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "consume_file",
+                  "task_type_display": "<words>",
+                  "trigger_source": "api_upload",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "archived_file_name": "2025-03-14 scan.pdf",
+              "mime_type": "application/pdf",
+              "original_file_name": "scan.pdf",
+              "page_count": 1,
+              "tags": [
+                "{tag.inbox}"
+              ],
+              "title": "scan"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-disposition": "inline; filename=\"<number with seven digits>.webp\"",
+              "content-type": "image/webp",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "file": "<WebP picture>"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.scan}"
               ],
               "result": "OK"
             }
@@ -743,7 +1209,7 @@
     "results": [
       {
         "for": [
-          "editor v10"
+          "admin v10"
         ],
         "answers": [
           {
@@ -789,7 +1255,7 @@
                       },
                       "document_type_id": "{document_type.contract}",
                       "filename": "upload.txt",
-                      "owner_id": "{user.editor}",
+                      "owner_id": "{user.admin}",
                       "remote_ocr": false,
                       "skip_asn_if_exists": false,
                       "storage_path_id": "{storage_path.archive}",
@@ -800,7 +1266,7 @@
                       "title": "A new title"
                     }
                   },
-                  "owner": "{user.editor}",
+                  "owner": "{user.admin}",
                   "related_document_ids": [
                     "{document.upload}"
                   ],
@@ -854,11 +1320,12 @@
               "modified": "<local time of this case>",
               "notes": [],
               "original_file_name": "upload.txt",
-              "owner": "{user.editor}",
+              "owner": "{user.admin}",
               "page_count": null,
               "root_document": null,
               "storage_path": "{storage_path.archive}",
               "tags": [
+                "{tag.inbox}",
                 "{tag.paid}",
                 "{tag.travel}"
               ],

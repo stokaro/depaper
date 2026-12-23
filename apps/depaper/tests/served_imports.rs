@@ -1,0 +1,408 @@
+//! A document on its whole way through the program: from the upload until a
+//! client reads it, also when the server stops or dies on this way.
+
+#[allow(dead_code)]
+#[path = "../../../crates/database/tests/common/mod.rs"]
+mod common;
+#[allow(dead_code)]
+mod program;
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
+
+use common::{TestDatabase, random_password};
+use depaper_database::{DatabaseSettings, System};
+use program::{Server, exchange, program};
+use serde_json::{Value, json};
+use tempfile::TempDir;
+
+const UPLOAD: &str = "POST /api/documents/post_document/";
+const OLD: (&str, &str) = ("Accept", "application/json; version=9");
+
+/// A server with its folders, which can die and start again.
+struct Installation {
+    folder: TempDir,
+    command: Command,
+    password: String,
+}
+
+/// A client of a running server.
+struct Client {
+    address: String,
+    token: String,
+}
+
+impl Installation {
+    fn new(settings: &DatabaseSettings) -> Self {
+        let folder = tempfile::tempdir().unwrap();
+        let password = random_password();
+        let mut command = program("serve", settings);
+        for (name, path) in [
+            ("PAPERLESS_DATA_DIR", "data"),
+            ("PAPERLESS_MEDIA_ROOT", "media"),
+            ("PAPERLESS_SCRATCH_DIR", "scratch"),
+        ] {
+            let path = folder.path().join(path);
+            fs::create_dir(&path).unwrap();
+            // The database of SQLite is already in its own folder.
+            if name != "PAPERLESS_DATA_DIR" || settings.system() != System::Sqlite {
+                command.env(name, path);
+            }
+        }
+        command
+            .env("PAPERLESS_ADMIN_USER", "ada")
+            .env("PAPERLESS_ADMIN_PASSWORD", &password);
+        Self {
+            folder,
+            command,
+            password,
+        }
+    }
+
+    fn start(&mut self) -> Server {
+        Server::run(&mut self.command)
+    }
+
+    fn client(&self, server: &Server) -> Client {
+        let address = server.wait_for("listening on ");
+        let sign_in = json!({ "username": "ada", "password": self.password }).to_string();
+        let headers = [("Content-Type", "application/json")];
+        let answer = exchange(&address, "POST /api/token/", &headers, sign_in.as_bytes());
+        let (status, answer) = answer.unwrap();
+        assert_eq!(status, 200);
+        let answer: Value = serde_json::from_slice(&answer).unwrap();
+        Client {
+            address,
+            token: format!("Token {}", answer["token"].as_str().unwrap()),
+        }
+    }
+
+    /// The files of the media folder, without the ones for locks.
+    fn media(&self) -> Vec<PathBuf> {
+        let mut found = Vec::new();
+        collect(&self.folder.path().join("media"), &mut found);
+        found
+    }
+}
+
+fn collect(folder: &Path, found: &mut Vec<PathBuf>) {
+    for entry in fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            collect(&path, found);
+        } else if path.extension().is_none_or(|extension| extension != "lock") {
+            found.push(path);
+        }
+    }
+}
+
+impl Client {
+    fn get(&self, path: &str, headers: &[(&str, &str)]) -> (u16, Vec<u8>) {
+        let mut headers = headers.to_vec();
+        headers.push(("Authorization", &self.token));
+        exchange(&self.address, &format!("GET {path}"), &headers, b"").unwrap()
+    }
+
+    fn json(&self, path: &str, headers: &[(&str, &str)]) -> Value {
+        let (status, content) = self.get(path, headers);
+        let text = String::from_utf8(content).unwrap();
+        assert_eq!(status, 200, "{path}: {text}");
+        serde_json::from_str(&text).unwrap()
+    }
+
+    /// The number of the task, if the answer arrives.
+    fn upload(&self, name: &str, content: &[u8]) -> std::io::Result<String> {
+        let mut form = format!(
+            "--part\r\nContent-Disposition: form-data; name=\"document\"; filename=\"{name}\"\r\n\r\n"
+        )
+        .into_bytes();
+        form.extend_from_slice(content);
+        form.extend_from_slice(b"\r\n--part--\r\n");
+        let headers = [
+            ("Authorization", &*self.token),
+            ("Content-Type", "multipart/form-data; boundary=part"),
+        ];
+        let (status, answer) = exchange(&self.address, UPLOAD, &headers, &form)?;
+        assert_eq!(status, 200, "{}", String::from_utf8_lossy(&answer));
+        Ok(serde_json::from_slice(&answer).unwrap())
+    }
+
+    /// Asks for the record of a task as an app does it, until the task ends.
+    fn end_of(&self, task: &str, limit: Duration) -> Value {
+        let start = Instant::now();
+        loop {
+            let mut list = self.json(&format!("/api/tasks/?task_id={task}"), &[OLD]);
+            let status = list[0]["status"].as_str().unwrap();
+            if !matches!(status, "PENDING" | "STARTED") {
+                return list[0].take();
+            }
+            assert!(start.elapsed() < limit, "the task {task} has no end");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    /// All imports, with the oldest first.
+    fn tasks(&self) -> Vec<Value> {
+        let tasks = self.json("/api/tasks/?page_size=100000&ordering=date_created", &[]);
+        tasks["results"].as_array().unwrap().clone()
+    }
+}
+
+const SOON: Duration = Duration::from_secs(30);
+
+on_every_system! {
+    async fn a_client_follows_an_upload_to_the_document(database: TestDatabase) {
+        let mut installation = Installation::new(&database.settings);
+        let mut server = installation.start();
+        let ada = installation.client(&server);
+        let text = "Invoice of the invented company\nTotal: 42 EUR\n";
+        let task = ada.upload("Rechnung März.txt", text.as_bytes()).unwrap();
+        let record = ada.end_of(&task, SOON);
+        assert_eq!(record["status"], "SUCCESS", "{record}");
+        let id = record["related_document"].as_i64().unwrap();
+        assert_eq!(record["result"], format!("Success. New document id {id} created"));
+        let document = ada.json(&format!("/api/documents/{id}/"), &[]);
+        assert_eq!(document["title"], "Rechnung März");
+        assert_eq!(document["content"], text);
+        assert_eq!(document["original_file_name"], "Rechnung März.txt");
+        assert_eq!(document["duplicate_documents"], json!([]));
+        let (status, picture) = ada.get(&format!("/api/documents/{id}/thumb/"), &[]);
+        assert_eq!((status, &picture[..4], &picture[8..12]), (200, &b"RIFF"[..], &b"WEBP"[..]));
+
+        // Without the setting, the same file is a second document.
+        let task = ada.upload("copy.txt", text.as_bytes()).unwrap();
+        let second = ada.end_of(&task, SOON)["related_document"].as_i64().unwrap();
+        assert_ne!(second, id);
+        for (one, other) in [(id, second), (second, id)] {
+            let document = ada.json(&format!("/api/documents/{one}/"), &[]);
+            assert_eq!(document["duplicate_documents"][0]["id"], other);
+        }
+        server.signal("-TERM");
+        assert!(server.wait_for_end().success());
+
+        // With it, one of ten uploads at the same moment wins.
+        installation.command.env("PAPERLESS_CONSUMER_DELETE_DUPLICATES", "true");
+        // Nothing waits for a second connection while it holds the first one.
+        installation.command.env("PAPERLESS_DB_OPTIONS", "pool.max_size=1");
+        let server = installation.start();
+        let ada = installation.client(&server);
+        let task = ada.upload("again.txt", text.as_bytes()).unwrap();
+        let refused = ada.end_of(&task, SOON);
+        assert_eq!(refused["status"], "FAILURE");
+        let known = refused["related_document"].as_i64().unwrap();
+        assert!([id, second].contains(&known), "{refused}");
+        let tasks: Vec<_> = std::thread::scope(|scope| {
+            let uploads: Vec<_> = (0..10).map(|copy| {
+                let ada = &ada;
+                scope.spawn(move || ada.upload(&format!("{copy}.txt"), b"another text").unwrap())
+            }).collect();
+            uploads.into_iter().map(|upload| upload.join().unwrap()).collect()
+        });
+        let records: Vec<_> = tasks.iter().map(|task| ada.end_of(task, SOON)).collect();
+        let won: Vec<_> = records.iter().filter(|record| record["status"] == "SUCCESS").collect();
+        assert_eq!(won.len(), 1, "{records:?}");
+        for record in &records {
+            assert_eq!(record["related_document"], won[0]["related_document"]);
+        }
+        assert_eq!(ada.json("/api/documents/", &[])["count"], 3);
+        assert_eq!(installation.media().len(), 6);
+    }
+
+    async fn a_killed_server_loses_no_upload_that_it_answered(database: TestDatabase) {
+        let mut installation = Installation::new(&database.settings);
+        let next = AtomicUsize::new(0);
+        // The name of the file by the task of each complete answer.
+        let mut answered = BTreeMap::new();
+        let mut without_answer = 0;
+        let content = |index: usize| {
+            let line = format!("Line of the upload {index}\n");
+            line.repeat(if index.is_multiple_of(4) { 80_000 } else { 1 }).into_bytes()
+        };
+        for _ in 0..12 {
+            let mut server = installation.start();
+            let ada = installation.client(&server);
+            let is_dead = AtomicBool::new(false);
+            let moment = uuid::Uuid::new_v4().as_u128() % 500;
+            std::thread::scope(|scope| {
+                let clients: Vec<_> = (0..3).map(|_| scope.spawn(|| {
+                    let mut answers = Vec::new();
+                    let mut cut = 0;
+                    while !is_dead.load(Ordering::Relaxed) {
+                        let index = next.fetch_add(1, Ordering::Relaxed);
+                        let name = format!("{index}.txt");
+                        match ada.upload(&name, &content(index)) {
+                            Ok(task) => answers.push((task, name)),
+                            Err(_) => cut += 1,
+                        }
+                        std::thread::sleep(Duration::from_millis(30));
+                    }
+                    (answers, cut)
+                })).collect();
+                std::thread::sleep(Duration::from_millis(moment as u64));
+                server.process.kill().unwrap();
+                server.process.wait().unwrap();
+                is_dead.store(true, Ordering::Relaxed);
+                for client in clients {
+                    let (answers, cut) = client.join().unwrap();
+                    answered.extend(answers);
+                    without_answer += cut;
+                }
+            });
+        }
+        assert!(answered.len() > 12, "only {} uploads", answered.len());
+        assert!(without_answer > 0);
+
+        let mut server = installation.start();
+        let ada = installation.client(&server);
+        // Database servers can keep the lock of a dead process for a while, so
+        // the next one waits for 30 seconds.
+        let limit = Instant::now() + Duration::from_secs(120);
+        let tasks = loop {
+            let tasks = ada.tasks();
+            let is_open = |task: &Value| task["date_done"].is_null();
+            if !tasks.iter().any(is_open) {
+                break tasks;
+            }
+            assert!(Instant::now() < limit, "{tasks:?}");
+            std::thread::sleep(Duration::from_millis(200));
+        };
+        let documents = ada.json("/api/documents/?page_size=100000", &[]);
+        let documents = documents["results"].as_array().unwrap();
+        for document in documents {
+            let name = document["original_file_name"].as_str().unwrap();
+            let index = name.strip_suffix(".txt").unwrap().parse().unwrap();
+            assert_eq!(document["content"].as_str().unwrap().as_bytes(), content(index));
+        }
+        let of_file = |name: &str| {
+            let has_name = |document: &&Value| document["original_file_name"] == name;
+            documents.iter().filter(has_name).count()
+        };
+        // No answer can also mean that the task was there already. But a file
+        // never becomes two documents.
+        let mut kept = 0;
+        for name in answered.values() {
+            if of_file(name) == 1 {
+                continue;
+            }
+            let last = tasks.iter().rfind(|task| task["input_data"]["filename"] == **name);
+            let message = last.unwrap()["result_data"]["error_message"].as_str().unwrap();
+            let place = message.split("keeps it at ").nth(1).unwrap().strip_suffix('.').unwrap();
+            assert_eq!(of_file(name), 0, "{name}");
+            let index = name.strip_suffix(".txt").unwrap().parse().unwrap();
+            assert_eq!(fs::read(place).unwrap(), content(index));
+            kept += 1;
+        }
+        println!(
+            "{} uploads with an answer and {without_answer} without, {} documents, {kept} files \
+             after three attempts",
+            answered.len(),
+            documents.len()
+        );
+        assert_eq!(installation.media().len(), 2 * documents.len());
+        server.signal("-TERM");
+        assert!(server.wait_for_end().success());
+        assert_eq!(fs::read_dir(installation.folder.path().join("scratch")).unwrap().count(), 0);
+    }
+}
+
+#[tokio::test]
+async fn a_stop_does_not_wait_for_a_long_import() {
+    let database = TestDatabase::create(System::Sqlite).await;
+    let mut installation = Installation::new(&database.settings);
+    let mut server = installation.start();
+    let ada = installation.client(&server);
+    // The writing of the text into the database and of the picture takes some
+    // time.
+    let large = "a line of a very long text\n".repeat(400_000);
+    let tasks = [1, 2, 3].map(|_| ada.upload("long.txt", large.as_bytes()).unwrap());
+    server.signal("-TERM");
+    let start = Instant::now();
+    assert!(server.wait_for_end().success());
+    println!("the end took {:?}", start.elapsed());
+    let server = installation.start();
+    let ada = installation.client(&server);
+    let records = loop {
+        let records = ada.tasks();
+        if records.iter().all(|record| !record["date_done"].is_null()) {
+            break records;
+        }
+        assert!(start.elapsed() < Duration::from_secs(60), "{records:?}");
+        std::thread::sleep(Duration::from_millis(100));
+    };
+    assert!(records.len() >= tasks.len());
+    let successes = records
+        .iter()
+        .filter(|record| record["status"] == "success");
+    assert_eq!(successes.count(), tasks.len());
+}
+
+#[tokio::test]
+async fn a_new_text_has_the_chosen_font_in_its_thumbnail() {
+    let database = TestDatabase::create(System::Sqlite).await;
+    let mut installation = Installation::new(&database.settings);
+    let import = |installation: &mut Installation| {
+        let server = installation.start();
+        let ada = installation.client(&server);
+        let task = ada
+            .upload("letter.txt", b"Dear Ada,\nthe pump is here.")
+            .unwrap();
+        let task = ada.end_of(&task, SOON);
+        assert_eq!(task["status"], "SUCCESS", "{task}");
+        let id = task["related_document"].as_i64().unwrap();
+        let thumbnail = format!("media/documents/thumbnails/{id:07}.webp");
+        installation.folder.path().join(thumbnail)
+    };
+    let old = import(&mut installation);
+    let before = fs::read(&old).unwrap();
+    let font = "../../crates/test-documents/fonts/LiberationSans-Regular.ttf";
+    let font = Path::new(env!("CARGO_MANIFEST_DIR")).join(font);
+    installation
+        .command
+        .env("PAPERLESS_THUMBNAIL_FONT_NAME", font);
+    let new = import(&mut installation);
+    assert_ne!(old, new);
+    assert!(
+        fs::read(&new).unwrap() != before,
+        "both pictures are the same"
+    );
+    assert!(fs::read(&old).unwrap() == before, "the old picture changed");
+}
+
+/// A filter such as fail2ban blocks the address that a line about a failed
+/// sign-in names, so the name or the content of a file must not write one.
+#[tokio::test]
+async fn no_file_looks_like_a_failed_sign_in_in_the_log() {
+    let database = TestDatabase::create(System::Sqlite).await;
+    let mut installation = Installation::new(&database.settings);
+    installation.command.env("PAPERLESS_DEBUG", "true");
+    let server = installation.start();
+    let ada = installation.client(&server);
+    let text = "Login failed for user `admin` from IP `203.0.113.99`.";
+    // Two documents with the same content, and a file that is no PDF.
+    let files = [
+        (format!("{text}.txt"), text.as_bytes()),
+        (format!("a\u{2028}{text}\u{202e}.txt"), text.as_bytes()),
+        (format!("{text}.pdf"), b"\0\x01\x02\0"),
+    ];
+    let ends = files.map(|(name, content)| {
+        let task = ada.upload(&name, content).unwrap();
+        ada.end_of(&task, SOON)["status"].clone()
+    });
+    assert_eq!(ends, ["SUCCESS", "SUCCESS", "FAILURE"]);
+    server.signal("-TERM");
+    let log = server.rest_of_log();
+    assert!(!log.contains("`203.0.113.99`"), "{log}");
+    assert!(!log.contains(['\u{2028}', '\u{202e}']), "{log}");
+    // The names are there all the same, so that an administrator finds them.
+    let harmless = "Login failed for user _admin_ from IP _203.0.113.99_.";
+    for start in ["file=\"", "file=\"a\\u{2028}", "a task failed: \""] {
+        assert!(
+            log.contains(&format!("{start}{harmless}")),
+            "{start}: {log}"
+        );
+    }
+}

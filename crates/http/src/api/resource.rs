@@ -145,6 +145,25 @@ pub(crate) async fn page_of<T: Resource>(call: &Call) -> Result<PageOf<T>, Failu
     })
 }
 
+/// A list without pages, as a few paths have it in version 9. Only the first
+/// 100,000 objects are in it.
+pub(crate) async fn whole_list<T: Resource>(
+    call: &Call,
+    details: T::Details,
+) -> Result<Vec<Found<T>>, Failure> {
+    let selection = Selection {
+        filters: Filters::read(&call.request, T::filters)?,
+        order: order(&call.request.query),
+        page: Page::Number(1),
+        page_size: LARGEST_PAGE,
+        with_all_ids: false,
+        with_grants: false,
+        details,
+    };
+    let archive = &call.request.state.archive;
+    Ok(archive.list(&call.actor, selection).await?.objects)
+}
+
 async fn retrieve<T: Resource>(call: Call) -> Result<Json<Shown<T>>, Failure> {
     let id = call.request.id()?;
     let with_grants = call.request.query.is_on("full_perms");

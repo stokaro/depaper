@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::path::PathBuf;
 use std::time::Duration;
 
 /// Why the archive did not do what an actor asked for.
@@ -25,6 +26,35 @@ pub enum Error {
 
     #[error("the database needed more than {0:?} for one part of a request")]
     TooSlow(Duration),
+
+    /// The uploaded file has more bytes than the settings allow.
+    #[error("the file has more than {limit} bytes")]
+    TooLarge { limit: u64 },
+
+    /// A user has more imports in the queue than Depaper accepts.
+    #[error("too many imports of this user wait")]
+    TooManyImports,
+
+    #[error("the disk has no place for another file")]
+    NoSpace,
+
+    /// The folder for the files that wait for their import does not work.
+    #[error(
+        "cannot use the folder {} for imports; check the rights and the disk of \
+         PAPERLESS_DATA_DIR",
+        folder.display()
+    )]
+    Files {
+        folder: PathBuf,
+        source: std::io::Error,
+    },
+
+    /// The programs that read documents do not work.
+    #[error("cannot examine the file: {0}")]
+    Processing(#[source] depaper_processing::Error),
+
+    #[error(transparent)]
+    Storage(#[from] depaper_storage::Error),
 
     #[error(transparent)]
     Database(#[from] depaper_database::Error),

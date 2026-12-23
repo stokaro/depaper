@@ -1,6 +1,7 @@
 //! The one program of Depaper: the server and its maintenance commands.
 
 mod administrator;
+mod imports;
 mod processing;
 mod sessions;
 
@@ -15,13 +16,12 @@ use depaper_config::{Listen, Loaded, Settings};
 use depaper_core::Archive;
 use depaper_database::{Database, Ptah};
 use depaper_http::WebFiles;
-use depaper_processing::{CHILD_PROCESS, child_process, remove_leftovers};
-use depaper_storage::{LOCK_LIMIT, MediaStore};
+use depaper_processing::{CHILD_PROCESS, child_process};
 use depaper_takeover::{Confirmed, Places};
 use tokio::net::TcpListener;
 use tokio::runtime::Runtime;
 use tokio::signal::unix::{SignalKind, signal};
-use tokio::task::spawn_blocking;
+use tokio::sync::oneshot;
 use tracing::Level;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -128,12 +128,11 @@ fn block_on<T>(future: impl Future<Output = anyhow::Result<T>>) -> anyhow::Resul
 }
 
 async fn run(command: &Command, settings: &Settings) -> anyhow::Result<()> {
-    let web = match command {
+    let ready = match command {
         Command::OldDatabase(decision) => return decide(decision, &places(settings)).await,
         Command::Serve => {
             settings.secret_key()?;
-            check_processing(settings)?;
-            web_files(settings)?
+            Some((imports::check(settings)?, web_files(settings)?))
         }
         Command::Migrate | Command::ManageSuperuser | Command::CreateSuperuser(_) => None,
     };
@@ -154,12 +153,9 @@ async fn run(command: &Command, settings: &Settings) -> anyhow::Result<()> {
             if settings.administrator.name.is_some() {
                 administrator::from_settings(&archive, &settings.administrator).await?;
             }
-            let media = settings.directories.media.clone();
-            let media = spawn_blocking(move || MediaStore::open(&media)).await??;
-            let of_requests = media.clone();
-            spawn_blocking(move || remove_unfinished_files(&media));
-            let folder = processing::limits(settings).folder;
-            spawn_blocking(move || remove_unfinished_work(&folder));
+            let (engines, web) = ready.expect("the server has checked them");
+            let imports = engines.imports(archive, settings).await?;
+            let queue = imports.queue(imports::limits(settings)).await?;
             let Listen { address, port } = settings.listen;
             let listener = TcpListener::bind((address, port))
                 .await
@@ -167,10 +163,17 @@ async fn run(command: &Command, settings: &Settings) -> anyhow::Result<()> {
             tracing::info!("listening on {}", listener.local_addr()?);
             let schedule = settings.sign_in.session_cleanup;
             let zone = settings.time_zone.clone();
-            let cleaning = tokio::spawn(sessions::clean_up(archive.clone(), schedule, zone));
+            let archive = imports.archive().clone();
+            let cleaning = tokio::spawn(sessions::clean_up(archive, schedule, zone));
             let mut settings = depaper_http::Settings::new(settings)?;
             settings.web = web;
-            depaper_http::serve(listener, archive, of_requests, settings, stop).await?;
+            let work = |stop: oneshot::Receiver<()>| {
+                queue.run(async {
+                    // The server is gone if nobody sends it.
+                    let _ = stop.await;
+                })
+            };
+            depaper_http::serve(listener, imports, settings, work, stop).await?;
             cleaning.abort();
         }
         Command::ManageSuperuser => {
@@ -222,48 +225,6 @@ fn places(settings: &Settings) -> Places {
         database: settings.database.clone(),
         data_directory: settings.directories.data.clone(),
         media_directory: settings.directories.media.clone(),
-    }
-}
-
-/// No import calls the processing yet (#39). A setting that cannot work stops
-/// the start already now.
-fn check_processing(settings: &Settings) -> anyhow::Result<()> {
-    let (reading, warnings) = processing::settings(settings)?;
-    for warning in warnings {
-        tracing::warn!("{warning}");
-    }
-    tracing::debug!(?reading, "the settings for reading documents");
-    Ok(())
-}
-
-/// The private folders of a server that was killed have parts of documents.
-fn remove_unfinished_work(folder: &std::path::Path) {
-    match remove_leftovers(folder) {
-        Ok(0) => {}
-        Ok(1) => tracing::info!("removed 1 temporary folder of an interrupted process"),
-        Ok(count) => {
-            tracing::info!("removed {count} temporary folders of interrupted processes");
-        }
-        Err(error) => tracing::warn!("cannot look for old temporary folders: {error}"),
-    }
-}
-
-/// This can take a while in a large archive, so requests do not wait for it.
-fn remove_unfinished_files(media: &MediaStore) {
-    let leftovers = match media.lock(LOCK_LIMIT) {
-        Ok(lock) => lock.remove_leftovers(),
-        Err(error) => {
-            tracing::warn!("cannot look for unfinished files: {error}");
-            return;
-        }
-    };
-    match leftovers.removed {
-        0 => {}
-        1 => tracing::info!("removed 1 unfinished file of an interrupted process"),
-        count => tracing::info!("removed {count} unfinished files of interrupted processes"),
-    }
-    for error in leftovers.skipped {
-        tracing::warn!("cannot look for unfinished files in one place: {error}");
     }
 }
 

@@ -20,6 +20,7 @@ mod programs;
 mod report;
 mod rules;
 mod settings;
+mod thumbnail;
 mod user_arguments;
 
 pub use child::{CHILD_PROCESS, Stop, child_process};
@@ -31,4 +32,5 @@ pub use programs::Programs;
 pub use report::{PageReport, Report};
 pub use rules::{Facts, Protection};
 pub use settings::{ArchiveFiles, Clean, Colors, Languages, Mode, Output, Pages, Settings};
+pub use thumbnail::{ThumbnailSettings, neutral_thumbnail};
 pub use user_arguments::{Refusal, UserArguments};

@@ -119,6 +119,12 @@ impl Query {
         Some(value)
     }
 
+    /// All values of a parameter that can be there more than once.
+    pub fn all(&self, name: &str) -> impl Iterator<Item = &str> {
+        let pairs = self.0.iter().filter(move |(given, _)| given == name);
+        pairs.map(|(_, value)| value.as_str())
+    }
+
     /// Whether the client turned something on with `1` or `true`. Capital
     /// letters do not matter, because Python writes `True`.
     pub fn is_on(&self, name: &str) -> bool {
@@ -139,8 +145,8 @@ pub trait Input: Sized + Send + 'static {
 /// The content of a request, not read yet. So a handler can refuse the request
 /// before it looks at the content.
 pub struct Body<I> {
-    content: Content,
-    is_partial: bool,
+    pub(super) content: Content,
+    pub(super) is_partial: bool,
     input: PhantomData<fn() -> I>,
 }
 

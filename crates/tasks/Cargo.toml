@@ -1,0 +1,26 @@
+[package]
+name = "depaper-tasks"
+description = "The queue for the background work of Depaper, and the record of each task"
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+depaper-database = { path = "../database" }
+serde_json = "1.0.145"
+sqlx = { version = "0.9.1", default-features = false, features = ["derive"] }
+thiserror = "2.0.21"
+tokio = { version = "1.55.0", features = ["macros", "rt", "sync", "time"] }
+tracing = "0.1.45"
+uuid = { version = "1.29.3", features = ["v4"] }
+
+[dev-dependencies]
+sqlx = { version = "0.9.1", default-features = false, features = ["mysql", "postgres", "runtime-tokio", "sqlite-bundled"] }
+tempfile = "3.23.0"
+tokio = { version = "1.55.0", features = ["io-util", "net", "rt-multi-thread"] }
+
+[lints]
+workspace = true

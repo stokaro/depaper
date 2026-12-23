@@ -144,8 +144,8 @@
       }
     ]
   },
-  "tasks/filter of version 9: GET /api/tasks/?status=SUCCESS": {
-    "checksum": "46bfe028a5e0d43d",
+  "tasks/filter of version 9: GET /api/tasks/?status=SUCCESS&task_id={task.contract}": {
+    "checksum": "8a83bc0e4348154e",
     "results": [
       {
         "for": [

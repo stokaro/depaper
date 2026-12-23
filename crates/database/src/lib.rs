@@ -7,11 +7,13 @@
 mod calendar;
 mod connection;
 mod error;
+mod escaping;
 mod file_identity;
 mod folding;
 mod id_set;
 mod installation;
 mod migration;
+mod presence;
 mod ptah;
 mod refill;
 mod settings;
@@ -21,9 +23,11 @@ mod snapshot;
 pub use calendar::DatePart;
 pub use connection::{Connection, Database, Record, System, Transaction, settle_encryption};
 pub use error::Error;
+pub use escaping::escaped;
 pub use folding::{folded, sort_key};
 pub use installation::{Attempt, Installation, Takeover, installation, register};
 pub use migration::migrate;
+pub use presence::Presence;
 pub use ptah::{Outcome, Ptah};
 pub use sea_query;
 pub use settings::{

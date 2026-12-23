@@ -19,8 +19,9 @@ use axum::extract::ConnectInfo;
 use axum::http::{HeaderMap, Method, Request, StatusCode};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use depaper_core::{Action, Kind, Right, UserInput};
+use depaper_core::{Action, Archive, ImportSettings, Imports, Kind, Right, UserInput};
 use depaper_http::Settings;
+use depaper_processing::{Processing, Programs, ThumbnailSettings};
 use depaper_storage::MediaStore;
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
@@ -36,16 +37,36 @@ pub use self::core::{
 pub struct Server {
     pub test: Test,
     secret_key: String,
+    pub imports: Imports,
     router: Router,
     schema: Value,
-    /// The parent of the media folder.
+    /// The media folder and the data folder.
     pub folder: tempfile::TempDir,
 }
 
-fn media(folder: &Path) -> MediaStore {
+/// An upload starts the program of the server, so its tests are in
+/// `apps/depaper`. They use this file too.
+fn imports(archive: Archive, folder: &Path, largest_upload: Option<u64>) -> Imports {
     let media = folder.join("media");
     fs::create_dir_all(&media).unwrap();
-    MediaStore::open(&media).unwrap()
+    let settings = ImportSettings {
+        processing: depaper_processing::Settings::default(),
+        time_zone: depaper_config::TimeZone::UTC,
+        deletes_duplicates: false,
+        largest_upload,
+        thumbnails: ThumbnailSettings::default(),
+    };
+    let media = MediaStore::open(&media).unwrap();
+    let mut programs = Programs::find();
+    if let Some(server) = option_env!("CARGO_BIN_EXE_depaper") {
+        programs.own = server.into();
+    }
+    let limits = depaper_processing::Limits {
+        folder: folder.join("scratch"),
+        ..Default::default()
+    };
+    let processing = Processing::new(programs, limits);
+    Imports::new(archive, media, folder, processing, settings).unwrap()
 }
 
 /// The settings of a server with these variables.
@@ -75,9 +96,10 @@ impl Server {
         let mut test = Test::new(database).await;
         test.archive = test.archive.with_secret_key(&secret_key);
         let folder = tempfile::tempdir().unwrap();
+        let imports = imports(test.archive.clone(), folder.path(), None);
         let mut settings = settings(&secret_key, variables);
         change(&mut settings);
-        let router = depaper_http::router(test.archive.clone(), media(folder.path()), settings);
+        let router = depaper_http::router(imports.clone(), settings);
         let request = Request::get("/api/schema/?format=json").header("host", "localhost");
         let request = request.body(Body::empty()).unwrap();
         let answer = router.clone().oneshot(request).await.unwrap();
@@ -85,6 +107,7 @@ impl Server {
         Self {
             test,
             secret_key,
+            imports,
             router,
             schema: serde_json::from_slice(&schema).unwrap(),
             folder,
@@ -99,8 +122,23 @@ impl Server {
     /// The same database behind a server with other settings.
     pub fn restart(&mut self, variables: &[(&str, &str)]) {
         let settings = settings(&self.secret_key, variables);
-        let media = media(self.folder.path());
-        self.router = depaper_http::router(self.test.archive.clone(), media, settings);
+        self.router = depaper_http::router(self.imports.clone(), settings);
+    }
+
+    /// The same server with a limit for the size of an upload.
+    pub fn limit_uploads(&mut self, bytes: u64) {
+        self.imports = imports(self.test.archive.clone(), self.folder.path(), Some(bytes));
+        self.router = depaper_http::router(self.imports.clone(), settings(&self.secret_key, &[]));
+    }
+
+    /// The files that wait for their import.
+    pub fn waiting_files(&self) -> Vec<Vec<u8>> {
+        let area = fs::read_dir(self.folder.path().join("depaper-imports")).unwrap();
+        let files = area.map(|entry| entry.unwrap().path());
+        files
+            .filter(|file| file.is_file())
+            .map(|file| fs::read(file).unwrap())
+            .collect()
     }
 
     /// A user with these permissions.
@@ -241,6 +279,30 @@ impl Call<'_> {
         self.content("application/x-www-form-urlencoded", &content)
     }
 
+    /// A form in several parts, as a browser sends it.
+    pub fn parts(self, parts: &[Part<'_>]) -> Self {
+        let boundary = "a-border-between-the-parts";
+        let mut body = Vec::new();
+        for Part {
+            name,
+            file,
+            content,
+        } in parts
+        {
+            let file = file.map(|file| format!("; filename=\"{file}\""));
+            let file = file.unwrap_or_default();
+            let head = format!(
+                "--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"{file}\r\n\r\n"
+            );
+            body.extend_from_slice(head.as_bytes());
+            body.extend_from_slice(content);
+            body.extend_from_slice(b"\r\n");
+        }
+        body.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
+        let content_type = format!("multipart/form-data; boundary={boundary}");
+        Self { body, ..self }.header("content-type", content_type)
+    }
+
     pub fn content(self, content_type: &str, content: &str) -> Self {
         self.body(content).header("content-type", content_type)
     }
@@ -287,6 +349,31 @@ pub struct Answer {
     pub json: Value,
     pub text: String,
     pub content: Vec<u8>,
+}
+
+/// One part of a form.
+#[derive(Clone, Copy)]
+pub struct Part<'a> {
+    pub name: &'a str,
+    /// Only a file has it.
+    pub file: Option<&'a str>,
+    pub content: &'a [u8],
+}
+
+pub fn text<'a>(name: &'a str, value: &'a str) -> Part<'a> {
+    Part {
+        name,
+        file: None,
+        content: value.as_bytes(),
+    }
+}
+
+pub fn file<'a>(name: &'a str, content: &'a [u8]) -> Part<'a> {
+    Part {
+        name: "document",
+        file: Some(name),
+        content,
+    }
 }
 
 impl Answer {

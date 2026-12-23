@@ -79,10 +79,10 @@ impl<T> Record for T where
 
 /// A pool of connections to the database.
 #[derive(Clone, Debug)]
-pub struct Database(Pool);
+pub struct Database(pub(crate) Pool);
 
 #[derive(Clone, Debug)]
-enum Pool {
+pub(crate) enum Pool {
     Sqlite(SqlitePool, SqliteFile),
     Postgres(PgPool),
     MariaDb(MySqlPool),
@@ -90,8 +90,8 @@ enum Pool {
 
 /// The file that the connections have open.
 #[derive(Clone, Debug)]
-struct SqliteFile {
-    path: PathBuf,
+pub(crate) struct SqliteFile {
+    pub(crate) path: PathBuf,
     identity: FileIdentity,
 }
 

@@ -1122,6 +1122,7 @@ name = "depaper"
 version = "0.0.0"
 dependencies = [
  "anyhow",
+ "axum",
  "base64 0.22.1",
  "clap",
  "depaper-config",
@@ -1131,6 +1132,10 @@ dependencies = [
  "depaper-processing",
  "depaper-storage",
  "depaper-takeover",
+ "depaper-tasks",
+ "depaper-test-documents",
+ "http-body-util",
+ "image",
  "jiff",
  "ring",
  "rpassword",
@@ -1138,8 +1143,10 @@ dependencies = [
  "sqlx",
  "tempfile",
  "tokio",
+ "tower",
  "tracing",
  "tracing-subscriber",
+ "url",
  "uuid",
 ]
 
@@ -1190,7 +1197,11 @@ version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
  "depaper-database",
+ "depaper-processing",
+ "depaper-storage",
+ "depaper-tasks",
  "fancy-regex",
+ "jiff",
  "ring",
  "serde_json",
  "sqlx",
@@ -1234,6 +1245,7 @@ dependencies = [
  "depaper-config",
  "depaper-core",
  "depaper-database",
+ "depaper-processing",
  "depaper-storage",
  "form_urlencoded",
  "futures-util",
@@ -1260,6 +1272,7 @@ dependencies = [
 name = "depaper-processing"
 version = "0.0.0"
 dependencies = [
+ "ab_glyph",
  "depaper-test-documents",
  "fax 0.3.0",
  "flate2",
@@ -1307,6 +1320,20 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "uuid",
+]
+
+[[package]]
+name = "depaper-tasks"
+version = "0.0.0"
+dependencies = [
+ "depaper-database",
+ "serde_json",
+ "sqlx",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tracing",
  "uuid",
 ]
 

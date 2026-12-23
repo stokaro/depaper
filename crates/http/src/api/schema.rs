@@ -123,13 +123,14 @@ fn describe(
         };
         let schema = json!({ "$ref": format!("#/components/schemas/{name}") });
         requests.insert(name, object(fields, is_partial));
-        json["requestBody"] = json!({
-            "content": {
-                values::JSON: { "schema": schema },
-                values::FORM: { "schema": schema },
-                values::PARTS: { "schema": schema },
-            },
-        });
+        let has_file = fields.iter().any(|field| matches!(field.kind, Kind::File));
+        let media_types = match has_file {
+            true => &[values::PARTS][..],
+            false => &[values::JSON, values::FORM, values::PARTS],
+        };
+        let content = media_types.iter();
+        let content = content.map(|name| ((*name).to_owned(), json!({ "schema": schema })));
+        json["requestBody"] = json!({ "content": content.collect::<Map<_, _>>() });
     }
     json
 }
@@ -169,6 +170,7 @@ fn kind(kind: &Kind) -> Value {
         Kind::Time => json!({ "type": "string", "format": "date-time" }),
         Kind::Date => json!({ "type": "string", "format": "date" }),
         Kind::Any => json!({}),
+        Kind::File => json!({ "type": "string", "format": "binary" }),
         Kind::Choice(choices) => {
             let numbers: Vec<_> = choices.iter().map(|(number, _)| number).collect();
             let names = choices.iter();

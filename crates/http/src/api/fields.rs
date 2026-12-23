@@ -53,6 +53,8 @@ pub(super) enum Kind {
     Date,
     /// Any JSON. The code of the resource knows more.
     Any,
+    /// The content of a file.
+    File,
     Choice(Vec<(i64, &'static str)>),
     List(Box<Kind>),
     Object(Vec<Description>),
@@ -335,6 +337,32 @@ impl Field<'_, '_> {
                 None => problem(NO_DATE),
             }
         })
+    }
+
+    /// A file. Its content is somewhere else already.
+    pub fn file(self) {
+        let has_file = match self.fields.source {
+            Source::Request { values, .. } => values.has_file(self.name),
+            Source::Description => false,
+        };
+        if !has_file {
+            let _: Option<()> = self.read(Kind::File, |_| problem("This is not a file."));
+        }
+    }
+
+    /// A text with JSON in it. An empty one is like a missing field.
+    pub fn json<T>(self, read: impl FnOnce(Value) -> Result<T, String>) -> Option<T> {
+        self.read(Kind::Text { longest: None }, |value| {
+            let text = text(value)?;
+            if text.trim().is_empty() {
+                return Ok(None);
+            }
+            match serde_json::from_str(&text) {
+                Ok(json) => read(json).map(Some).or_else(problem),
+                Err(_) => problem("This is not correct JSON."),
+            }
+        })
+        .flatten()
     }
 
     /// Whatever the client sends, also `null`.

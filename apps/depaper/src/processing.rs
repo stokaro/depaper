@@ -1,10 +1,13 @@
 //! How the settings of an installation become those of the crate that reads
 //! documents.
 
+use std::path::Path;
+use std::time::Duration;
+
 use depaper_config::{ArchiveFileGeneration, Cleaning, ColorConversion, OcrMode, OutputType};
 use depaper_processing::{
     ArchiveFiles, Clean, Colors, Languages, Limits, Mode, Output, Pages, Settings, SettingsError,
-    UserArguments,
+    ThumbnailSettings, UserArguments,
 };
 
 /// What the processing of documents may use.
@@ -13,9 +16,13 @@ pub fn limits(settings: &depaper_config::Settings) -> Limits {
         // One document at a time, until PAPERLESS_TASK_WORKERS works (#182).
         at_once: pages_at_once(settings),
         folder: settings.directories.scratch.clone(),
+        time: settings.import.time.unwrap_or(NO_LIMIT),
         ..Limits::default()
     }
 }
+
+/// A year.
+pub const NO_LIMIT: Duration = Duration::from_secs(365 * 24 * 60 * 60);
 
 /// How documents are read, and the texts of warnings for the log.
 ///
@@ -86,6 +93,31 @@ pub fn settings(
     };
     Ok((arguments.apply(&settings), warnings))
 }
+
+/// How thumbnails are drawn, and perhaps a warning. No font is worth a server
+/// that does not start.
+pub fn thumbnails(settings: &depaper_config::Settings) -> (ThumbnailSettings, Option<String>) {
+    let chosen = settings.thumbnail_font.as_deref();
+    // The place that the documentation names. Users mount their font there.
+    let font = chosen.unwrap_or(Path::new(USUAL_FONT));
+    let (font, warning) = match ThumbnailSettings::check_font(font) {
+        Ok(()) => (Some(font.into()), None),
+        Err(error) => (None, chosen.map(|_| error)),
+    };
+    let warning = warning.map(|error| {
+        format!("{error}; the thumbnails of text files get the font that Depaper has itself")
+    });
+    /// The same as for text recognition: an A4 page with 1000 dpi has fewer.
+    const PIXELS: i64 = 100_000_000;
+    let pixels = u64::try_from(settings.max_image_pixels.unwrap_or(PIXELS));
+    let thumbnails = ThumbnailSettings {
+        pixels: pixels.ok().filter(|limit| *limit > 0),
+        font,
+    };
+    (thumbnails, warning)
+}
+
+const USUAL_FONT: &str = "/usr/share/fonts/liberation/LiberationSerif-Regular.ttf";
 
 fn pages_at_once(settings: &depaper_config::Settings) -> usize {
     match settings.threads_per_worker {

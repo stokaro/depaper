@@ -19,9 +19,13 @@ pub const MEDIA: &str = "PAPERLESS_MEDIA_ROOT";
 
 /// A command with everything that it needs to start. The server listens on a
 /// free port. `Server::run` adds a media folder if the test names none.
+///
+/// A server without a folder for its data would use the one of the container
+/// image, and only root could create it here.
 pub fn program(command: &str, settings: &DatabaseSettings) -> Command {
-    // No test leaves a document here, so all of them can use the same folder.
-    let media = Path::new(env!("CARGO_TARGET_TMPDIR")).join("media");
+    // No test leaves a document here, so all of them can use the same folders.
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR"));
+    let (data, media) = (folder.join("data"), folder.join("media"));
     std::fs::create_dir_all(&media).unwrap();
     let mut program = Command::new(env!("CARGO_BIN_EXE_depaper"));
     program
@@ -29,6 +33,7 @@ pub fn program(command: &str, settings: &DatabaseSettings) -> Command {
         .env_clear()
         .env("DEPAPER_PTAH", ptah_program())
         .env("PAPERLESS_SECRET_KEY", random_password())
+        .env("PAPERLESS_DATA_DIR", data)
         .env("PAPERLESS_MEDIA_ROOT", media)
         .env("PAPERLESS_BIND_ADDR", "127.0.0.1")
         .env("PAPERLESS_PORT", "0");
@@ -192,6 +197,38 @@ pub fn send_headers(address: &str, line: &str, headers: &str) -> String {
     let mut answer = String::new();
     stream.read_to_string(&mut answer).unwrap();
     answer
+}
+
+/// Sends a request that can be cut off, because somebody kills the server.
+/// Returns the status and the content of a complete answer.
+pub fn exchange(
+    address: &str,
+    line: &str,
+    headers: &[(&str, &str)],
+    content: &[u8],
+) -> std::io::Result<(u16, Vec<u8>)> {
+    let mut stream = TcpStream::connect(address)?;
+    stream.set_read_timeout(Some(Duration::from_secs(60)))?;
+    let mut head = format!("{line} HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n");
+    for (name, value) in headers {
+        head += &format!("{name}: {value}\r\n");
+    }
+    head += &format!("Content-Length: {}\r\n\r\n", content.len());
+    stream.write_all(head.as_bytes())?;
+    stream.write_all(content)?;
+    let mut answer = Vec::new();
+    stream.read_to_end(&mut answer)?;
+    let cut = || std::io::Error::from(std::io::ErrorKind::UnexpectedEof);
+    let end = answer.windows(4).position(|four| four == b"\r\n\r\n");
+    let content = answer.split_off(end.ok_or_else(cut)? + 4);
+    let head = String::from_utf8(answer).unwrap().to_lowercase();
+    let length = head.split_once("content-length: ").map(|(_, rest)| rest);
+    let length = length.and_then(|rest| rest.lines().next()?.parse().ok());
+    if length != Some(content.len()) {
+        return Err(cut());
+    }
+    let status = head.split(' ').nth(1).unwrap().parse().unwrap();
+    Ok((status, content))
 }
 
 fn send(address: &str, line: &str, headers: &str, content: &str) -> String {

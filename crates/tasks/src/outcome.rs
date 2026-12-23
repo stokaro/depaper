@@ -1,0 +1,111 @@
+use std::time::Duration;
+
+use depaper_database::folded;
+use depaper_database::sea_query::{Alias, DynIden, SimpleExpr};
+use serde_json::{Map, Value};
+
+use crate::Task;
+
+/// What a task leaves in its record. Clients see it. The fields have the names
+/// that the API gives them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Outcome(pub(crate) Map<String, Value>);
+
+impl Outcome {
+    pub fn with(mut self, field: &str, value: impl Into<Value>) -> Self {
+        self.0.insert(field.into(), value.into());
+        self
+    }
+
+    /// The columns of the record that follow from the result. Filters use them.
+    pub(crate) fn columns(&self) -> Vec<(DynIden, SimpleExpr)> {
+        let number = |field: &str| self.0.get(field).and_then(Value::as_i64);
+        let message = self.0.get("error_message").or_else(|| self.0.get("reason"));
+        let result = (!self.0.is_empty()).then(|| Value::Object(self.0.clone()).to_string());
+        let message = message.and_then(Value::as_str).map(folded);
+        [
+            ("result", result.into()),
+            ("message_fold", message.into()),
+            ("document_id", number("document_id").into()),
+            ("duplicate_of_id", number("duplicate_of").into()),
+        ]
+        .map(|(column, value)| (Alias::new(column).into(), value))
+        .into()
+    }
+}
+
+/// Why a task did not succeed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Failure(pub(crate) Outcome);
+
+impl Failure {
+    /// `error_type` is a name for programs. The message is for users: it says
+    /// what happened and what they can do, without a trace of the program.
+    pub fn new(error_type: &str, message: impl Into<String>) -> Self {
+        let outcome = Outcome::default().with("error_type", error_type);
+        Self(outcome.with("error_message", message.into()))
+    }
+
+    #[must_use]
+    pub fn with(self, field: &str, value: impl Into<Value>) -> Self {
+        Self(self.0.with(field, value))
+    }
+
+    pub fn message(&self) -> &str {
+        let message = self.0.0.get("error_message").and_then(Value::as_str);
+        message.unwrap_or_default()
+    }
+}
+
+/// Why the queue ends a task, and not the work itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cause {
+    /// The task ran longer than this.
+    TimeLimit(Duration),
+    /// The server stopped or died.
+    ServerEnded,
+    /// The server had no connection to the database for a while. Another server
+    /// could take the work then, so this one stopped it.
+    DatabaseLost,
+    /// A defect of Depaper. The log has the details.
+    Defect,
+}
+
+impl Cause {
+    /// The name for programs.
+    pub fn error_type(self) -> &'static str {
+        match self {
+            Self::TimeLimit(_) => "TimeLimitExceeded",
+            Self::ServerEnded => "ServerEnded",
+            Self::DatabaseLost => "DatabaseLost",
+            Self::Defect => "InternalError",
+        }
+    }
+
+    /// Whether the task can start again because of this.
+    pub fn is_interruption(self) -> bool {
+        matches!(self, Self::ServerEnded | Self::DatabaseLost)
+    }
+
+    /// The words for users.
+    pub fn message(self, task: &Task) -> String {
+        let reason = match self {
+            Self::TimeLimit(limit) => format!(
+                "The task exceeded the time limit of {} seconds and was ended. \
+                 PAPERLESS_WORKER_TIMEOUT sets the limit.",
+                limit.as_secs()
+            ),
+            Self::ServerEnded => "The server ended during this task.".into(),
+            Self::DatabaseLost => {
+                "The server lost its connection to the database during this task.".into()
+            }
+            Self::Defect => "The task ended because of a defect in Depaper. The log of the \
+                             server has the details."
+                .into(),
+        };
+        if self.is_interruption() && task.starts_again() {
+            return format!("{reason} The work starts again as a new task.");
+        }
+        reason
+    }
+}

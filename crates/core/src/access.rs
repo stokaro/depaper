@@ -50,6 +50,9 @@ pub(crate) enum Rule {
     /// Whoever may see the document of the object can see the object. Whoever
     /// may change the document can change and delete the object.
     Document,
+    /// The owner and staff, and all actors if the object has no owner. Nobody
+    /// can share it.
+    OwnerAndStaff,
     /// All actors.
     Everybody,
     /// Nobody, because the kind has a rule of its own that no code knows yet.
@@ -77,7 +80,7 @@ impl Place {
 
 impl Kind {
     pub(crate) const fn place(self) -> Place {
-        use Rule::{Document, Everybody, Owner, Unwritten};
+        use Rule::{Document, Everybody, Owner, OwnerAndStaff, Unwritten};
         let (table, rule) = match self {
             Self::Correspondent => ("depaper_correspondents", Owner("correspondent")),
             Self::Document => ("depaper_documents", Owner("document")),
@@ -102,8 +105,7 @@ impl Kind {
             Self::HistoryEntry => ("depaper_history_entries", Unwritten),
             // The owner of the rule, see #124.
             Self::ProcessedMail => ("depaper_processed_mails", Unwritten),
-            // Staff can see the tasks of all users, see #110.
-            Self::Task => ("depaper_tasks", Unwritten),
+            Self::Task => ("depaper_tasks", OwnerAndStaff),
             // Each user has one row, see #29.
             Self::UiSettings => ("depaper_user_preferences", Unwritten),
         };
@@ -200,7 +202,14 @@ impl Actor {
         let nobody = || Condition::all().add(Expr::val(1).eq(0));
         match (kind.place().rule, self.limited_user()) {
             (Rule::Owner(_), Some(user)) => of_user(user, access, kind),
-            (Rule::Owner(_), None) | (Rule::Everybody, _) => Condition::all(),
+            (Rule::Owner(_) | Rule::OwnerAndStaff, None) | (Rule::Everybody, _) => Condition::all(),
+            (Rule::OwnerAndStaff, Some(_)) if self.is_staff() => Condition::all(),
+            (Rule::OwnerAndStaff, Some(user)) => {
+                let owner = kind.column("owner_id");
+                Condition::any()
+                    .add(owner.clone().is_null())
+                    .add(owner.eq(user))
+            }
             (Rule::Document, _) => {
                 let access = match access {
                     Access::See => Access::See,

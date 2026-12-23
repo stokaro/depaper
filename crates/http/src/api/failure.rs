@@ -86,6 +86,19 @@ impl From<depaper_core::Error> for Failure {
                 );
                 Self::Refused(StatusCode::SERVICE_UNAVAILABLE, detail.into())
             }
+            Error::TooLarge { limit } => {
+                let detail = format!("The file is larger than {limit} bytes.");
+                Self::Refused(StatusCode::PAYLOAD_TOO_LARGE, detail.into())
+            }
+            Error::TooManyImports => {
+                let detail = "Too many of your files wait for their import. Try again later.";
+                Self::Refused(StatusCode::TOO_MANY_REQUESTS, detail.into())
+            }
+            Error::NoSpace => {
+                tracing::error!("the disk is too full for an upload");
+                let detail = "The server has no space left for this file.";
+                Self::Refused(StatusCode::INSUFFICIENT_STORAGE, detail.into())
+            }
             error => Self::Broken(error),
         }
     }
@@ -96,7 +109,7 @@ impl From<depaper_core::Error> for Failure {
 fn reasons(error: &dyn Error) -> String {
     let chain = successors(Some(error), |&error| error.source());
     let texts: Vec<_> = chain.map(ToString::to_string).collect();
-    escaped(&texts.join(": "))
+    escaped(texts.join(": "))
 }
 
 impl IntoResponse for Failure {
@@ -122,9 +135,12 @@ impl IntoResponse for Failure {
                 let headers = [(RETRY_AFTER, HeaderValue::from(wait))];
                 (StatusCode::TOO_MANY_REQUESTS, headers, detail(text.into())).into_response()
             }
-            Self::Refused(StatusCode::SERVICE_UNAVAILABLE, text) => {
+            Self::Refused(
+                status @ (StatusCode::SERVICE_UNAVAILABLE | StatusCode::TOO_MANY_REQUESTS),
+                text,
+            ) => {
                 let headers = [(RETRY_AFTER, HeaderValue::from_static("5"))];
-                (StatusCode::SERVICE_UNAVAILABLE, headers, detail(text)).into_response()
+                (status, headers, detail(text)).into_response()
             }
             Self::Refused(status, text) => (status, detail(text)).into_response(),
             Self::Broken(error) => {

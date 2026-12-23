@@ -26,10 +26,11 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get};
 use axum::{Json, Router};
 use depaper_config::{Problems, Proxy, SecretKey, SignIn, TimeZone};
-use depaper_core::Archive;
+use depaper_core::{Archive, Imports};
 use depaper_storage::MediaStore;
 use serde_json::json;
 use tokio::net::TcpListener;
+use tokio::sync::oneshot;
 
 use address::{Addresses, Visit};
 use cookies::Cookies;
@@ -87,6 +88,7 @@ impl Settings {
 /// What all requests share.
 pub(crate) struct State {
     archive: Archive,
+    imports: Imports,
     media: MediaStore,
     settings: Settings,
     addresses: Addresses,
@@ -118,25 +120,36 @@ impl State {
     }
 }
 
-/// Answers requests until `stop` is ready. Then it finishes the running ones
-/// and closes the database, but only within the time limit.
-pub async fn serve(
+/// Answers requests until `stop` is ready. Then it finishes the running ones,
+/// waits for the end of the background work, and closes the database, but only
+/// within the time limit. `work` gets the same signal to stop.
+pub async fn serve<W>(
     listener: TcpListener,
-    archive: Archive,
-    media: MediaStore,
+    imports: Imports,
     settings: Settings,
+    work: impl FnOnce(oneshot::Receiver<()>) -> W,
     stop: impl Future<Output = ()> + Send + 'static,
-) -> io::Result<()> {
-    let (stopping, stopped) = tokio::sync::oneshot::channel();
-    let router = router(archive.clone(), media, settings);
+) -> io::Result<()>
+where
+    W: Future<Output = ()> + Send + 'static,
+{
+    let (stopping, stopped) = oneshot::channel();
+    let (stop_work, work_stopped) = oneshot::channel();
+    let work = tokio::spawn(work(work_stopped));
+    let archive = imports.archive().clone();
+    let router = router(imports, settings);
     let service = router.into_make_service_with_connect_info::<SocketAddr>();
     let server = axum::serve(listener, service).with_graceful_shutdown(async move {
         stop.await;
         tracing::info!("the server stops");
         let _ = stopping.send(());
+        let _ = stop_work.send(());
     });
     let end = async {
         server.await?;
+        if let Err(error) = work.await {
+            tracing::error!("the background work ended with a defect: {error}");
+        }
         // A request can lose its client and still use a connection.
         archive.close().await;
         Ok(())
@@ -148,14 +161,18 @@ pub async fn serve(
     tokio::select! {
         result = end => result,
         () = limit => {
-            tracing::warn!("some requests need more than {STOP_TIMEOUT:?}, the server does not wait for them");
+            tracing::warn!(
+                "some requests or imports need more than {STOP_TIMEOUT:?}, the server does not \
+                 wait for them"
+            );
             Ok(())
         }
     }
 }
 
 /// All paths of the server.
-pub fn router(archive: Archive, media: MediaStore, mut settings: Settings) -> Router {
+pub fn router(imports: Imports, mut settings: Settings) -> Router {
+    let archive = imports.archive().clone();
     let archive = archive.with_secret_key(settings.secret_key.expose());
     let state = Arc::new(State {
         addresses: Addresses::new(&settings.proxy),
@@ -164,7 +181,8 @@ pub fn router(archive: Archive, media: MediaStore, mut settings: Settings) -> Ro
         token_limit: Limit::new(settings.sign_in.token_rate),
         sign_in_limit: Limit::new(sign_in::ATTEMPTS),
         archive: archive.clone(),
-        media,
+        media: imports.media().clone(),
+        imports,
         settings,
     });
     let (for_logo, for_web) = (Arc::clone(&state), Arc::clone(&state));
@@ -214,9 +232,13 @@ mod password;
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use axum::body::Body;
     use axum::http::Request;
+    use depaper_core::ImportSettings;
     use depaper_database::{Database, DatabaseSettings};
+    use depaper_processing::{Processing, Programs, ThumbnailSettings};
     use http_body_util::BodyExt;
     use tower::ServiceExt;
 
@@ -229,14 +251,26 @@ mod tests {
         Settings::new(&loaded.settings.unwrap()).unwrap()
     }
 
-    fn media(folder: &tempfile::TempDir) -> MediaStore {
-        MediaStore::open(folder.path()).unwrap()
+    fn imports(database: Database, folder: &Path) -> Imports {
+        let media = folder.join("media");
+        std::fs::create_dir_all(&media).unwrap();
+        let import_settings = ImportSettings {
+            processing: depaper_processing::Settings::default(),
+            time_zone: TimeZone::UTC,
+            deletes_duplicates: false,
+            largest_upload: None,
+            thumbnails: ThumbnailSettings::default(),
+        };
+        let processing = Processing::new(Programs::find(), depaper_processing::Limits::default());
+        let media = MediaStore::open(&media).unwrap();
+        let archive = Archive::new(database);
+        Imports::new(archive, media, folder, processing, import_settings).unwrap()
     }
 
-    async fn health_of(database: Database, media: MediaStore) -> (StatusCode, String) {
+    async fn health_of(database: Database, folder: &Path) -> (StatusCode, String) {
         let request = Request::get("/healthz").header("host", "localhost");
         let request = request.body(Body::empty()).unwrap();
-        let router = router(Archive::new(database), media, settings());
+        let router = router(imports(database, folder), settings());
         let response = router.oneshot(request).await.unwrap();
         let status = response.status();
         let body = response.into_body().collect().await.unwrap().to_bytes();
@@ -249,7 +283,7 @@ mod tests {
         let settings = DatabaseSettings::sqlite(directory.path().join("secret-name.sqlite3"));
         let database = Database::connect(&settings).await.unwrap();
         assert_eq!(
-            health_of(database.clone(), media(&directory)).await,
+            health_of(database.clone(), directory.path()).await,
             (StatusCode::OK, r#"{"status":"ok"}"#.into())
         );
         database.close().await;
@@ -257,7 +291,7 @@ mod tests {
             StatusCode::SERVICE_UNAVAILABLE,
             r#"{"status":"unavailable"}"#.into(),
         );
-        assert_eq!(health_of(database, media(&directory)).await, expected);
+        assert_eq!(health_of(database, directory.path()).await, expected);
     }
 
     #[tokio::test]
@@ -267,14 +301,9 @@ mod tests {
         let database = Database::connect(&database).await.unwrap();
         let _in_use = database.connection().await.unwrap();
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let archive = Archive::new(database.clone());
-        let end = serve(
-            listener,
-            archive,
-            media(&directory),
-            settings(),
-            std::future::ready(()),
-        );
+        let imports = imports(database.clone(), directory.path());
+        let work = async |_| ();
+        let end = serve(listener, imports, settings(), work, std::future::ready(()));
         // Docker kills a container after ten seconds.
         tokio::time::timeout(Duration::from_secs(9), end)
             .await

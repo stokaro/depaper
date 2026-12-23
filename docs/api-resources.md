@@ -37,6 +37,7 @@ The global permission says who may view tags at all. The rule says which tags. `
 | --- | --- |
 | `Owner` | the owner, everybody with a grant, and all users if it has no owner |
 | `Document` | whoever may see its document, and to change or delete it, whoever may change the document |
+| `OwnerAndStaff` | the owner, staff and superusers, and all users if it has no owner. Nobody can share it. Tasks have this rule. |
 | `Everybody` | all users with the global permission |
 | `Unwritten` | nobody |
 
@@ -100,7 +101,9 @@ fn input(fields: &mut Fields<'_>) -> GroupInput {
 }
 ```
 
-`Field` has `text`, `text_or_empty`, `long_text`, `secret`, `email_or_empty`, `boolean`, `choice`, `date`, `number_or_null`, `id`, `ids`, `texts`, `time`, `object`, `objects` and `any`. `or_null` accepts `null` as a value of its own. If a type is missing, add it there and not in your resource, so that its errors and its description are the same everywhere.
+`Field` has `text`, `text_or_empty`, `long_text`, `secret`, `email_or_empty`, `boolean`, `choice`, `date`, `number_or_null`, `id`, `ids`, `texts`, `time`, `object`, `objects`, `json`, `file` and `any`. `or_null` accepts `null` as a value of its own. If a type is missing, add it there and not in your resource, so that its errors and its description are the same everywhere.
+
+A filter with a fixed list of words is `Filters::choices`. One word can stand for several values.
 
 A field that only one version has is an `Option` with `skip_serializing_if`. Compare with `call.request.version`.
 
@@ -134,7 +137,7 @@ Endpoint::new("statistics/", Permission::Always(Right::ViewGlobalStatistics)).ge
 
 `ui_settings` is the example for data that belongs to the acting user. Its functions in `crates/core/src/preferences.rs` take the user from the actor and never an ID, so nobody can ask for the data of another user.
 
-A handler gets a `Call` with the actor. For `POST`, `PUT` and `PATCH` it also gets a `Body`, which is not read yet: check the rights for the object first, and then read it. The handler returns `Json`, `Created`, `Deleted`, or `Other` for a file. The types of the content and of the answer are the description in the schema.
+A handler gets a `Call` with the actor. For `POST`, `PUT` and `PATCH` it also gets a `Body`, which is not read yet: check the rights for the object first, and then read it. The handler returns `Json`, `Created`, `Deleted`, or `Other` for a file. `Body::read_with_file` writes the file of a form to the disk while it arrives, so a large upload needs no memory. `upload.rs` shows it. The types of the content and of the answer are the description in the schema.
 
 ## The address of the server
 

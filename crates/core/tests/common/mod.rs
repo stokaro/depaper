@@ -15,6 +15,11 @@ use depaper_core::{
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, Query};
 use depaper_database::{Database, FromRow};
 
+#[allow(
+    unused_imports,
+    reason = "only a test that starts the program needs it"
+)]
+pub use database::ptah_program;
 pub use database::{TestDatabase, ptah, random_password};
 #[allow(unused_imports, reason = "not every test file needs both")]
 pub use documents::{NewDocument, NewFile};

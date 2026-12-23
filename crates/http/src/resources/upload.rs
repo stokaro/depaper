@@ -1,0 +1,92 @@
+//! The upload of a new document. `docs/imports.md` explains what happens after
+//! the answer.
+
+use axum::Json;
+use depaper_core::{Action, Document, Import, ImportFile, ImportValues, Kind, Right, Trigger};
+use serde_json::Value;
+
+use crate::api::{Body, Call, Endpoint, Failure, Fields, Input, Permission, digits};
+
+/// The field with the file.
+const FILE: &str = "document";
+
+pub(super) fn endpoint() -> Endpoint<Call> {
+    let permission = Permission::Always(Right::To(Action::Add, Kind::Document));
+    Endpoint::new("documents/post_document/", permission).post("create", upload)
+}
+
+/// Answers with the number of the task when the file is on the disk and the task
+/// in the database. The import comes later.
+async fn upload(call: Call, body: Body<Upload>) -> Result<Json<String>, Failure> {
+    let (input, file) = body.read_with_file(&call, FILE).await?;
+    let import = Import {
+        file: ImportFile::Received(file.content),
+        name: file.name,
+        trigger: match input.is_from_browser {
+            true => Trigger::WebUi,
+            false => Trigger::ApiUpload,
+        },
+        values: ImportValues {
+            owner_id: call.actor.user_id(),
+            ..input.values
+        },
+    };
+    let imports = &call.request.state.imports;
+    Ok(Json(imports.add(&call.actor, import).await?))
+}
+
+struct Upload {
+    values: ImportValues,
+    is_from_browser: bool,
+}
+
+impl Input for Upload {
+    fn name() -> String {
+        "PostDocument".into()
+    }
+
+    fn read(fields: &mut Fields<'_>) -> Self {
+        fields.field(FILE).required().file();
+        let mut reference = |name| fields.field(name).or_null(|field| field.id()).flatten();
+        let correspondent_id = reference("correspondent");
+        let document_type_id = reference("document_type");
+        let storage_path_id = reference("storage_path");
+        let number = 0..=Document::LARGEST_SERIAL_NUMBER;
+        let number = fields.field("archive_serial_number").number_or_null(number);
+        Self {
+            values: ImportValues {
+                title: fields.field("title").long_text(),
+                created: fields.field("created").date(),
+                correspondent_id,
+                document_type_id,
+                storage_path_id,
+                tags: fields.field("tags").ids().unwrap_or_default(),
+                archive_serial_number: number.flatten(),
+                custom_fields: fields
+                    .field("custom_fields")
+                    .json(custom_fields)
+                    .unwrap_or_default(),
+                owner_id: None,
+            },
+            is_from_browser: fields.field("from_webui").boolean().unwrap_or(false),
+        }
+    }
+}
+
+/// A list of IDs adds the fields without a value. An object has the values.
+fn custom_fields(json: Value) -> Result<Vec<(i64, Value)>, String> {
+    let problem = || "Send a list of IDs, or an object with a value for each ID.".to_owned();
+    match json {
+        Value::Array(ids) => {
+            let ids = ids.iter();
+            let fields = ids.map(|id| Some((id.as_i64()?, Value::Null)));
+            fields.collect::<Option<_>>().ok_or_else(problem)
+        }
+        Value::Object(values) => {
+            let values = values.into_iter();
+            let fields = values.map(|(id, value)| Some((digits(&id)?, value)));
+            fields.collect::<Option<_>>().ok_or_else(problem)
+        }
+        _ => Err(problem()),
+    }
+}

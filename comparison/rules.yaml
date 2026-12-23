@@ -361,6 +361,7 @@ fields:
   - {field: "**.updated", is: local time}
   - {on: /api/share_link_bundles/, field: "**.expiration", is: local time}
   - {on: /api/share_link_bundles/, field: "**.built_at", is: local time}
+  - {field: "**.duplicate_documents[].deleted_at", is: time in UTC}
   - {field: "**.deleted_at", is: local time}
   - {field: "**.date_joined", is: local time}
   - {field: "**.date_created", is: local time}

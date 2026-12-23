@@ -23,7 +23,7 @@ pub fn read(file: &Path) -> Result<String> {
 
 /// UTF-16 with its mark, else UTF-8. What is not valid becomes U+FFFD. The mark
 /// and NUL are not a part of the text.
-fn decode(data: &[u8]) -> String {
+pub fn decode(data: &[u8]) -> String {
     let utf_16 = |data: &[u8], unit: fn([u8; 2]) -> u16| {
         let (pairs, rest) = data.as_chunks::<2>();
         let units = pairs.iter().map(|pair| unit(*pair));
