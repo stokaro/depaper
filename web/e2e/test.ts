@@ -8,6 +8,13 @@ interface Checks {
   quiet: undefined;
 }
 
+/**
+ * Playwright loads this script into each worker of Firefox. When the page is
+ * left before that has ended, Firefox reports an error of the script. The
+ * address is one of the browser, so no error of our own page can have it.
+ */
+const workerScript = 'chrome://juggler/content/content/WorkerMain.js';
+
 export const test = base.extend<Checks>({
   expectedMessages: [[], { option: true }],
   quiet: [
@@ -17,6 +24,7 @@ export const test = base.extend<Checks>({
         if (message.type() !== 'error') return;
         // Firefox shows an error object as the one word "Error".
         const { url, lineNumber, columnNumber } = message.location();
+        if (url === workerScript && message.text().includes('NS_BINDING_ABORTED')) return;
         problems.push(`${message.text()} (${url}:${lineNumber}:${columnNumber})`);
       });
       page.on('pageerror', (error) => {
