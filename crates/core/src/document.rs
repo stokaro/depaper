@@ -2,14 +2,18 @@
 //! read and change them.
 
 mod change;
+mod filter;
 mod parts;
+mod selection;
 mod tags;
 
 use depaper_database::sea_query::{Expr, ExprTrait};
 use depaper_database::{Connection, FromRow};
 
 pub use change::DocumentInput;
+pub use filter::{Offsets, Related, TimeOf};
 pub use parts::{CustomValue, Duplicate, FieldValue, Note, NoteAuthor, Version};
+pub use selection::{DocumentCounts, DocumentSelection};
 
 use crate::{Actor, Column, Date, Error, Kind, Object, Order, Reading, sharing};
 
@@ -96,6 +100,20 @@ impl DocumentDetails {
 impl Document {
     pub const BY_ID: Order<Self> = Order::by("id");
     pub const BY_CREATED: Order<Self> = Order::by("created");
+    pub const BY_ADDED: Order<Self> = Order::by("added_at");
+    pub const BY_MODIFIED: Order<Self> = Order::by("modified_at");
+    pub const BY_TITLE: Order<Self> = Order::by("title_sort");
+    pub const BY_SERIAL_NUMBER: Order<Self> = Order::by_optional("archive_serial_number");
+    pub const BY_OWNER: Order<Self> = Order::by_optional("owner_id");
+    /// A document with a hidden correspondent counts as one without any. The
+    /// same is true for the type and the storage path.
+    pub const BY_CORRESPONDENT: Order<Self> = Order::by_optional("correspondent_name");
+    pub const BY_DOCUMENT_TYPE: Order<Self> = Order::by_optional("document_type_name");
+    pub const BY_STORAGE_PATH: Order<Self> = Order::by_optional("storage_path_name");
+    /// The pages of the newest version.
+    pub const BY_PAGE_COUNT: Order<Self> = Order::by_optional("page_count");
+    /// The same for all documents if the reader may not see notes.
+    pub const BY_NOTE_COUNT: Order<Self> = Order::by("note_count");
 
     pub const LONGEST_TITLE: usize = 128;
     pub const LARGEST_SERIAL_NUMBER: i64 = 4_294_967_295;
@@ -149,6 +167,10 @@ impl Object for Document {
         let is_shared = Expr::case(is_shared, true).finally(false);
         columns.push(Column::computed("is_shared_by_reader", is_shared.into()));
         columns
+    }
+
+    fn order_values(reader: &Actor) -> Vec<Column> {
+        Self::values_for_order(reader)
     }
 
     fn id(&self) -> i64 {

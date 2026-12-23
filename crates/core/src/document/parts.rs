@@ -9,11 +9,12 @@ use super::{Document, Text};
 use crate::access::column;
 use crate::{Access, Action, Actor, Archive, Date, Error, Kind, Reading, Right};
 
-const FILES: &str = "depaper_document_files";
-const NOTES: &str = "depaper_notes";
+pub(super) const FILES: &str = "depaper_document_files";
+pub(super) const TAGS: &str = "depaper_document_tags";
+pub(super) const NOTES: &str = "depaper_notes";
 const USERS: &str = "depaper_users";
-const VALUES: &str = "depaper_custom_field_values";
-const FIELDS: &str = "depaper_custom_fields";
+pub(super) const VALUES: &str = "depaper_custom_field_values";
+pub(super) const FIELDS: &str = "depaper_custom_fields";
 
 /// One file of a document: the first one, or a newer version of it.
 #[derive(Clone, Debug, PartialEq, Eq, FromRow)]
@@ -191,7 +192,7 @@ pub(super) async fn tags(
         .id_in_set(Expr::col(Alias::new("document_id")), documents);
     let rows = Query::select()
         .columns(["document_id", "tag_id"].map(Alias::new))
-        .from(Alias::new("depaper_document_tags"))
+        .from(Alias::new(TAGS))
         .and_where(of_documents)
         .order_by(Alias::new("tag_id"), Order::Asc)
         .take();

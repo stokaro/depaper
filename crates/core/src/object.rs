@@ -4,9 +4,11 @@
 
 use std::collections::BTreeSet;
 use std::marker::PhantomData;
+use std::pin::Pin;
+use std::sync::Arc;
 
 use depaper_database::sea_query::{
-    Alias, Condition, Expr, ExprTrait, LikeExpr, LockType, Order as Direction, Query,
+    Alias, Condition, Expr, ExprTrait, LikeExpr, LockType, NullOrdering, Order as Direction, Query,
     SelectStatement,
 };
 use depaper_database::{Connection, FromRow, Record, System, folded};
@@ -39,6 +41,13 @@ pub trait Object: Record + Sync + 'static {
     /// The columns of `Self`. The reader matters for computed ones: a count of
     /// documents contains only documents that the reader can see.
     fn columns(reader: &Actor) -> Vec<Column>;
+
+    /// More values for `Order`, which are not in `Self`. The reader matters
+    /// here too: the order must not tell the name of a hidden object.
+    fn order_values(reader: &Actor) -> Vec<Column> {
+        let _ = reader;
+        Vec::new()
+    }
 
     fn id(&self) -> i64;
 
@@ -177,11 +186,29 @@ pub struct Filter<T>(Rule, PhantomData<fn() -> T>);
 
 /// A filter about related objects needs the actor: it must not tell anything
 /// about objects that the actor cannot see.
-type Rule = Box<dyn Fn(&Actor, System) -> Condition + Send + Sync>;
+type Rule = Arc<dyn for<'a> Fn(&'a Actor, &'a mut Connection) -> Conditions<'a> + Send + Sync>;
+
+type Conditions<'a> = Pin<Box<dyn Future<Output = Result<Condition, Error>> + Send + 'a>>;
+
+impl<T> Clone for Filter<T> {
+    fn clone(&self) -> Self {
+        Self(Arc::clone(&self.0), PhantomData)
+    }
+}
 
 impl<T: Object> Filter<T> {
     pub(crate) fn new(rule: impl Fn(&Actor, System) -> Condition + Send + Sync + 'static) -> Self {
-        Self(Box::new(rule), PhantomData)
+        Self::reading(move |actor, connection| {
+            let condition = rule(actor, connection.system());
+            Box::pin(async { Ok(condition) })
+        })
+    }
+
+    /// A filter that has to read something before it knows its condition.
+    pub(crate) fn reading(
+        rule: impl for<'a> Fn(&'a Actor, &'a mut Connection) -> Conditions<'a> + Send + Sync + 'static,
+    ) -> Self {
+        Self(Arc::new(rule), PhantomData)
     }
 
     pub fn ids(ids: Vec<i64>) -> Self {
@@ -206,12 +233,17 @@ pub enum TextMatch {
 }
 
 impl TextMatch {
+    /// Such a text finds nothing.
+    pub(crate) fn is_too_long(text: &str) -> bool {
+        text.chars().count() > LONGEST_FILTER
+    }
+
     pub(crate) fn condition(&self, column: Expr) -> Expr {
         let (Self::Is(text) | Self::StartsWith(text) | Self::EndsWith(text) | Self::Contains(text)) =
             self;
         // PostgreSQL cannot store the character 0, and refuses it in a query.
         // SQLite refuses very long patterns.
-        if text.contains('\0') || text.chars().count() > LONGEST_FILTER {
+        if text.contains('\0') || Self::is_too_long(text) {
             return Expr::val(1).eq(0);
         }
         let text = folded(text);
@@ -237,6 +269,7 @@ impl TextMatch {
 /// What a list is sorted by. Objects with the same value follow their ID.
 pub struct Order<T> {
     column: &'static str,
+    is_optional: bool,
     is_descending: bool,
     kind: PhantomData<fn() -> T>,
 }
@@ -250,12 +283,23 @@ impl<T> Clone for Order<T> {
 impl<T> Copy for Order<T> {}
 
 impl<T: Object> Order<T> {
-    /// A column of the table, or a name from `Object::columns`.
+    /// A column of the table, or a name from `Object::columns` or
+    /// `Object::order_values`.
     pub(crate) const fn by(column: &'static str) -> Self {
         Self {
             column,
+            is_optional: false,
             is_descending: false,
             kind: PhantomData,
+        }
+    }
+
+    /// A value that an object can lack. Objects without it are the last ones in
+    /// both directions, on every database.
+    pub(crate) const fn by_optional(column: &'static str) -> Self {
+        Self {
+            is_optional: true,
+            ..Self::by(column)
         }
     }
 
@@ -319,10 +363,7 @@ impl Archive {
     ) -> Result<List<T>, Error> {
         actor.require(Right::To(Action::View, T::KIND))?;
         let mut connection = self.database().connection().await?;
-        let mut all = visible::<T>(actor);
-        for filter in &selection.filters {
-            all.cond_where((filter.0)(actor, connection.system()));
-        }
+        let mut all = filtered(&mut connection, actor, &selection.filters).await?;
         let count = Query::select()
             .expr_as(Expr::col(Alias::new("id")).count(), Alias::new("count"))
             .from_subquery(
@@ -603,6 +644,19 @@ pub(crate) fn visible<T: Object>(actor: &Actor) -> SelectStatement {
         .take()
 }
 
+/// The rows that the actor can see and that pass all filters.
+pub(crate) async fn filtered<T: Object>(
+    connection: &mut Connection,
+    actor: &Actor,
+    filters: &[Filter<T>],
+) -> Result<SelectStatement, Error> {
+    let mut rows = visible::<T>(actor);
+    for filter in filters {
+        rows.cond_where((filter.0)(actor, connection).await?);
+    }
+    Ok(rows)
+}
+
 /// An object without the parts that a reader has to ask for.
 pub(crate) fn plain<T: Object>(actor: &Actor) -> Reading<'_, T> {
     Reading {
@@ -629,7 +683,8 @@ pub(crate) async fn written<T: Object>(
 
 /// Sorts the rows. Objects with the same values follow their ID.
 pub(crate) fn sort<T: Object>(rows: &mut SelectStatement, actor: &Actor, order: &[Order<T>]) {
-    let columns = T::columns(actor);
+    let mut columns = T::columns(actor);
+    columns.extend(T::order_values(actor));
     let mut sorted: Vec<&str> = Vec::new();
     for order in order {
         // The first one decides. Each one more costs time for nothing.
@@ -646,7 +701,10 @@ pub(crate) fn sort<T: Object>(rows: &mut SelectStatement, actor: &Actor, order: 
             true => Direction::Desc,
             false => Direction::Asc,
         };
-        rows.order_by_expr(value, direction);
+        match order.is_optional {
+            true => rows.order_by_expr_with_nulls(value, direction, NullOrdering::Last),
+            false => rows.order_by_expr(value, direction),
+        };
     }
     if !sorted.contains(&"id") {
         rows.order_by_expr(T::KIND.column("id"), Direction::Asc);
