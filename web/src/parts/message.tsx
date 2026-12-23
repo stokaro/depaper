@@ -65,6 +65,8 @@ export function Failure({
 }) {
   const { text } = useLanguage();
   const failureText = useFailureText();
+  // The dialog of the frame says it and leads to the sign-in. Afterward this would be wrong.
+  if (error instanceof RequestError && error.kind === 'signed-out') return null;
   return (
     <Message
       kind="alarm"

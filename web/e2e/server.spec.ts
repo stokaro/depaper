@@ -41,12 +41,15 @@ test('after the end of the session, the user signs in again and loses nothing', 
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText(/You are signed in again. Your last change was not saved/)).toBeVisible();
   await expect(title(page)).toHaveValue('Typed before the session ended');
+  // The session is there again, so nothing says that it is not.
+  await expect(page.getByText(/No session|session has ended/)).toHaveCount(0);
   // The focus is where it was before the dialog came.
   const save = page.getByRole('button', { name: 'Save', exact: true });
   await expect(save).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
   await expect(save).toBeFocused();
+  await expect(page.getByText(/Your last change was not saved/)).toHaveCount(0, { timeout: 1000 });
 });
 
 test('a refused window leads to a link, and nothing gets lost', async ({ page, context }) => {

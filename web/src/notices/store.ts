@@ -42,18 +42,20 @@ export function subscribeToNotices(listener: () => void): () => void {
 /**
  * Tells the user something that belongs to no place on the page. A popup goes
  * away by itself. So an alarm also stays in the list, and so does a result that
- * the user can come back to.
+ * the user can come back to. The returned function takes the popup away before its time.
  */
 export function notify(
   notice: Notice,
   { isKept = notice.kind === 'alarm', hasPopup = true }: { isKept?: boolean; hasPopup?: boolean } = {},
-): void {
+): () => void {
   if (isKept) {
     lastId += 1;
     keep([{ ...notice, id: lastId, time: Date.now(), isSeen: isListOpen }, ...kept]);
   }
   // The open list shows the notice already.
-  if (hasPopup && !(isKept && isListOpen)) popups.add(notice, { timeout: lifetime[notice.kind] });
+  if (!hasPopup || (isKept && isListOpen)) return () => {};
+  const key = popups.add(notice, { timeout: lifetime[notice.kind] });
+  return () => popups.close(key);
 }
 
 export function showNotices(isOpen: boolean): void {

@@ -2,6 +2,7 @@ import { MutationCache, type Query, QueryCache, QueryClient } from '@tanstack/re
 import { pageAddress, readCookie } from '../address.ts';
 import { api, body, type Myself, RequestError } from '../api/client.ts';
 import { myselfQuery } from '../api/queries.ts';
+import { report } from '../api/server-state.ts';
 import { PreferenceStore } from '../preferences/store.ts';
 import { readPreference } from '../preferences/table.ts';
 import { loadLanguage } from '../text/load.ts';
@@ -31,7 +32,13 @@ export function createQueries(): QueryClient {
   };
   const queries: QueryClient = new QueryClient({
     queryCache: new QueryCache({ onError: readRights }),
-    mutationCache: new MutationCache({ onError: (error) => readRights(error) }),
+    mutationCache: new MutationCache({
+      onError: (error) => {
+        readRights(error);
+        // A save can ask for something first, and the session has ended there. The change is lost all the same.
+        if (error instanceof RequestError && error.kind === 'signed-out') report(error.kind, true);
+      },
+    }),
     defaultOptions: {
       queries: {
         // An answer that names a reason does not change when it is asked for again.
