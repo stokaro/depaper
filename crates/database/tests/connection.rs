@@ -606,3 +606,55 @@ on_every_system! {
         }
     }
 }
+
+/// A computer without power does not close its connection.
+async fn a_silent_transaction_ends(system: System) {
+    let test = TestDatabase::create(system).await;
+    test.with_model().await.close().await;
+    let database = Database::connect(&test.settings).await.unwrap();
+    let mut connection = database.connection().await.unwrap();
+    let id = connection.insert(&new_document("a")).await.unwrap();
+    drop(connection);
+    let rename = |title: &str| {
+        Query::update()
+            .table(ModelDocuments::Table)
+            .value(ModelDocuments::Title, title)
+            .and_where(Expr::col(ModelDocuments::Id).eq(id))
+            .take()
+    };
+    let mut silent = database.begin().await.unwrap();
+    silent.execute(&rename("silent")).await.unwrap();
+    let start = Instant::now();
+    // MariaDB ends the wait for a lock after 50 seconds, and not the
+    // transaction that has it.
+    while let Err(error) = database
+        .connection()
+        .await
+        .unwrap()
+        .execute(&rename("next"))
+        .await
+    {
+        assert!(error.is_conflict(), "{error:?}");
+        assert!(start.elapsed() < Duration::from_secs(120), "the lock stays");
+    }
+    assert!(
+        start.elapsed() > Duration::from_secs(50),
+        "{:?}",
+        start.elapsed()
+    );
+    silent.execute(&rename("late")).await.unwrap_err();
+    silent.commit().await.unwrap_err();
+    database.ping().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
+async fn a_silent_transaction_ends_on_postgres() {
+    a_silent_transaction_ends(System::Postgres).await;
+}
+
+#[tokio::test]
+#[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+async fn a_silent_transaction_ends_on_mariadb() {
+    a_silent_transaction_ends(System::MariaDb).await;
+}

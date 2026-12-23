@@ -36,13 +36,21 @@ const SQLITE_STEPS: i32 = 1000;
 /// Depaper never holds a read lock on rows that it only looked at, so
 /// MariaDB gets the isolation level that PostgreSQL uses by default. Strict
 /// mode refuses a value that does not fit instead of cutting it.
-const MARIADB_SESSION: &str = "SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED; \
+///
+/// The server ends a transaction that says nothing for a minute, on both
+/// systems. A computer that loses its power or its network in the middle of a
+/// transaction does not close the connection. Its locks would stay for hours,
+/// and the others would wait for them. Depaper does nothing else during a
+/// transaction, so a living one is never silent for so long.
+const MARIADB_SESSION: &str = "SET SESSION idle_transaction_timeout = 60; \
+     SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED; \
      SET SESSION sql_mode = 'STRICT_ALL_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION'";
 
 /// PostgreSQL compiles a query when it expects much work (JIT). Its estimate is
 /// far too high for the counts and the rights in a list, and compiling them
 /// takes longer than running them.
-const POSTGRES_SESSION: &str = "SET SESSION jit = off";
+const POSTGRES_SESSION: &str = "SET SESSION idle_in_transaction_session_timeout = '60s'; \
+     SET SESSION jit = off";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum System {
@@ -333,6 +341,17 @@ impl Database {
             Link::MariaDb(held) => held.raw().ping().await?,
         }
         Ok(())
+    }
+
+    /// The most bytes of one statement, if the database has such a limit in its
+    /// settings.
+    pub async fn largest_statement(&self) -> Result<Option<u64>, Error> {
+        let mut connection = self.connection().await?;
+        let Link::MariaDb(held) = &mut connection.0 else {
+            return Ok(None);
+        };
+        let bytes = sqlx::query_scalar("SELECT CAST(@@max_allowed_packet AS UNSIGNED)");
+        Ok(Some(bytes.fetch_one(held.raw()).await?))
     }
 
     /// Waits until all connections are back in the pool, and closes them.

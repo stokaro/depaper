@@ -135,6 +135,20 @@ impl Error {
         !is_busy && !has_no_connection
     }
 
+    /// Whether the connection ended during the statement. A database that
+    /// starts again is the usual reason. MariaDB also does this when a
+    /// statement is larger than its `max_allowed_packet`.
+    pub fn is_connection_lost(&self) -> bool {
+        match self {
+            Self::Query(sqlx::Error::Io(_) | sqlx::Error::Protocol(_)) => true,
+            Self::Query(sqlx::Error::Database(error)) => {
+                let mariadb = error.try_downcast_ref::<MySqlDatabaseError>();
+                mariadb.is_some_and(|error| error.number() == 1153)
+            }
+            _ => false,
+        }
+    }
+
     /// Whether another transaction at the same time is the likely reason: the
     /// database ended a deadlock, a row changed while a statement read it, or a
     /// row that this one refers to is gone. Then the same transaction can
