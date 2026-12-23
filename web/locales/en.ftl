@@ -305,6 +305,8 @@ page-size = Documents on a page
 ## Filters
 
 filters = Filters
+# On a phone. A press shows the menus for all filters, the next press only those in use.
+more-filters = More filters
 # $name is what the menu filters by, for example "Tags".
 filter-of = Filter: { $name }
 remove-filter = Remove the filter: { $name }

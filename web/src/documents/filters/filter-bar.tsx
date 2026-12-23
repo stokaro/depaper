@@ -1,7 +1,9 @@
-import { useMemo } from 'react';
+import { Fragment, type ReactNode, useMemo, useState } from 'react';
 import type { Counts } from '../../api/client.ts';
 import { may } from '../../pages/table.ts';
 import { ActionButton } from '../../parts/button.tsx';
+import { DownIcon, UpIcon } from '../../parts/icons.tsx';
+import { useNarrow } from '../../parts/media.ts';
 import { useMyself } from '../../start/app.tsx';
 import type { MessageId } from '../../text/catalog.ts';
 import { useLanguage } from '../../text/language.tsx';
@@ -135,28 +137,69 @@ function OneOfMenu({ field, filters, names, counts, onChange }: BarProps & { fie
   );
 }
 
+interface Menu {
+  id: string;
+  isUsed: boolean;
+  menu: ReactNode;
+}
+
+/**
+ * A phone has no room for all menus above the documents. It shows the ones in use, and the others on request.
+ * A menu that was in use stays when its filter goes, because the focus or the finger is still there.
+ */
+function Menus({ menus }: { menus: Menu[] }) {
+  const { text } = useLanguage();
+  const isPhone = useNarrow('phone');
+  const [isOpen, setOpen] = useState(false);
+  const used = menus.filter(({ isUsed }) => isUsed).map(({ id }) => id);
+  const [kept, setKept] = useState(used);
+  if (used.some((id) => !kept.includes(id))) setKept([...new Set([...kept, ...used])]);
+  const isShown = ({ id }: Menu) => !isPhone || isOpen || kept.includes(id);
+  const hasButton = isPhone && (isOpen || !menus.every(isShown));
+  return (
+    <div className={styles.menus}>
+      {menus.filter(isShown).map(({ id, menu }) => (
+        <Fragment key={id}>{menu}</Fragment>
+      ))}
+      {hasButton && (
+        <ActionButton
+          aria-expanded={isOpen}
+          onPress={() => {
+            setOpen(!isOpen);
+            setKept(used);
+          }}
+        >
+          {text('more-filters')}
+          {isOpen ? <UpIcon /> : <DownIcon />}
+        </ActionButton>
+      )}
+    </div>
+  );
+}
+
 /** All filters of the list. The address has their state. */
 export function FilterBar(props: BarProps) {
   const { filters, names, onChange, onRemoveAll, hasFocus } = props;
   const { text } = useLanguage();
   const myself = useMyself();
-  const used = [
-    ...(readText(filters)?.names ?? []),
-    ...(may(myself, 'view_tag') ? readTags(filters).names : []),
-    ...(may(myself, 'view_correspondent') ? readOneOf(filters, 'correspondent').names : []),
-    ...(may(myself, 'view_documenttype') ? readOneOf(filters, 'document_type').names : []),
-    ...(may(myself, 'view_storagepath') ? readOneOf(filters, 'storage_path').names : []),
+  const menuOf = (field: keyof typeof menus) => {
+    const { names: used } = readOneOf(filters, field);
+    return { id: field, used, menu: <OneOfMenu {...props} field={field} /> };
+  };
+  const shown = [
+    ...(may(myself, 'view_tag')
+      ? [{ id: 'tag', used: readTags(filters).names, menu: <TagMenu {...props} /> }]
+      : []),
+    ...(may(myself, 'view_correspondent') ? [menuOf('correspondent')] : []),
+    ...(may(myself, 'view_documenttype') ? [menuOf('document_type')] : []),
+    ...(may(myself, 'view_storagepath') ? [menuOf('storage_path')] : []),
   ];
+  const used = [...(readText(filters)?.names ?? []), ...shown.flatMap((menu) => menu.used)];
   const others = Object.fromEntries(Object.entries(filters).filter(([name]) => !used.includes(name)));
   return (
     <section className={styles.bar} aria-label={text('filters')}>
       <TextFilter filters={filters} onChange={onChange} hasFocus={hasFocus} />
-      <div className={styles.menus}>
-        {may(myself, 'view_tag') && <TagMenu {...props} />}
-        {may(myself, 'view_correspondent') && <OneOfMenu {...props} field="correspondent" />}
-        {may(myself, 'view_documenttype') && <OneOfMenu {...props} field="document_type" />}
-        {may(myself, 'view_storagepath') && <OneOfMenu {...props} field="storage_path" />}
-      </div>
+      <Menus menus={shown.map(({ used: own, ...menu }) => ({ ...menu, isUsed: own.length > 0 }))} />
       <OtherFilters filters={others} names={names} onRemove={(name) => onChange([name], {})} />
       {Object.keys(filters).length > 0 && (
         <ActionButton onPress={onRemoveAll}>{text('remove-filters')}</ActionButton>

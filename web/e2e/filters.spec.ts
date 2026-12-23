@@ -305,3 +305,31 @@ test('a user sees no menu for what the rights hide, but every filter that works'
   await expect(bar(page).getByRole('button', { name: /^Document type/ })).toHaveCount(0);
   await expect(bar(page)).toContainText('correspondent__id__in');
 });
+
+test('a phone shows the menus in use, and the others on request', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('documents?correspondent__id__in=2');
+  const menu = (name: RegExp) => bar(page).getByRole('button', { name });
+  await expect(menu(/^Correspondent/)).toBeVisible();
+  await expect(menu(/^Tags/)).toHaveCount(0);
+  const more = menu(/^More filters/);
+  await expect(more).toHaveAttribute('aria-expanded', 'false');
+  await more.click();
+  await expect(more).toHaveAttribute('aria-expanded', 'true');
+  await menu(/^Tags/).click();
+  await page.getByRole('option', { name: /^School/ }).click();
+  await page.keyboard.press('Escape');
+  await more.click();
+  await expect(menu(/^Document type/)).toHaveCount(0);
+  await expect(menu(/^Tags/).first()).toBeVisible();
+
+  // The menu stays open while its filter goes through "excluded" to "gone", and it stays in the bar.
+  await menu(/^Tags/).first().click();
+  await page.getByRole('option', { name: /^School/ }).click();
+  await expect(page).toHaveURL(/tags__id__none=/);
+  await page.getByRole('option', { name: /^School/ }).click();
+  await expect(page).not.toHaveURL(/tags__id/);
+  await expect(page.getByRole('option', { name: /^School/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu(/^Tags/)).toBeFocused();
+});

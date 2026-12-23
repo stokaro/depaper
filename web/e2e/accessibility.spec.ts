@@ -149,7 +149,12 @@ const documentViews: View[] = [
     accepted: behindOpenChoices,
     prepare: async (page) => {
       await page.goto('documents');
-      await page.getByRole('button', { name: /^Tags/ }).click();
+      const tags = page.getByRole('button', { name: /^Tags/ });
+      const more = page.getByRole('button', { name: 'More filters' });
+      await expect(tags.or(more)).toBeVisible();
+      // A phone shows the menu only on request.
+      if (await more.isVisible()) await more.click();
+      await tags.click();
       await expect(page.getByRole('option').first()).toBeVisible();
     },
   },
