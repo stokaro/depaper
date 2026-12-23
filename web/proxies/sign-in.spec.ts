@@ -40,6 +40,10 @@ async function signIn(page: Page, secret = password): Promise<void> {
   await page.keyboard.press('Enter');
 }
 
+/** The button with the name of the user. Only the interface has it, not the sign-in page. */
+const userMenu = (page: Page, name = 'admin') =>
+  page.getByRole('banner').getByRole('button', { name: new RegExp(`^.${name}.`) });
+
 /** Sends a request with the session, as the interface does. */
 async function send(page: Page, address: string, body: unknown, token = '') {
   return page.evaluate(
@@ -69,7 +73,7 @@ for (const { name, origin, path, prefix } of places) {
       expect(await cookie(page, 'sessionid')).toBeUndefined();
       await signIn(page);
       await expect(page).toHaveURL(`${base}/dashboard?from=mail`);
-      await expect(page.getByText('You are signed in as')).toContainText('admin');
+      await expect(userMenu(page)).toBeVisible();
 
       const session = await cookie(page, 'sessionid');
       if (!session) throw new Error('there is no session');
@@ -101,7 +105,9 @@ for (const { name, origin, path, prefix } of places) {
       expect(isSmall).toContain(true);
       expect(isSmall).not.toContain(false);
 
-      await page.getByRole('link', { name: 'Sign out' }).click();
+      await userMenu(page).click();
+      await expect(page.getByText(/^Signed in as .admin.$/)).toBeVisible();
+      await page.getByRole('menuitem', { name: 'Sign out' }).click();
       await expect(page).toHaveURL(`${base}/accounts/login/?loggedout=1`);
       await expect(page.getByText('You are signed out.')).toBeVisible();
       expect(await cookie(page, 'sessionid')).toBeUndefined();
@@ -124,7 +130,7 @@ for (const { name, origin, path, prefix } of places) {
     test('a page on another port cannot change anything', async ({ page }) => {
       await page.goto(`${base}/`);
       await signIn(page);
-      await expect(page.getByText('You are signed in as')).toBeVisible();
+      await expect(userMenu(page)).toBeVisible();
       const token = (await cookie(page, 'csrftoken'))?.value ?? '';
       // A browser counts every port of a host as the same site, so it sends the cookies.
       const others = ['http://localhost:9481', 'https://localhost:9443', 'https://localhost:9463'];

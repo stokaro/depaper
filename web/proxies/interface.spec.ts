@@ -1,0 +1,199 @@
+import { randomBytes } from 'node:crypto';
+import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
+import { violations } from '../e2e/violations.ts';
+
+/**
+ * The interface with the real server. The tests of `e2e` cover more cases, but
+ * their server is synthetic. These here show that the two agree.
+ */
+const places = [
+  { name: 'without a proxy', base: 'http://localhost:9480' },
+  { name: 'caddy, a path', base: 'https://localhost:9464/paperless' },
+];
+
+const admin = Buffer.from(`admin:${process.env.DEPAPER_TEST_PASSWORD}`).toString('base64');
+const headers = { Authorization: `Basic ${admin}`, Accept: 'application/json; version=10' };
+
+interface Account {
+  id: number;
+  username: string;
+  password: string;
+}
+
+/** Each test has its own user, because the server keeps the preferences and the failed attempts. */
+async function newUser(request: APIRequestContext, base: string, rights: string[]): Promise<Account> {
+  const username = `anna-${randomBytes(4).toString('hex')}`;
+  const password = randomBytes(12).toString('hex');
+  const data = { username, password, first_name: 'Anna', user_permissions: rights };
+  const answer = await request.post(`${base}/api/users/`, { headers, data });
+  expect(answer.status()).toBe(201);
+  return { id: (await answer.json()).id, username, password };
+}
+
+const mine = ['view_uisettings', 'add_uisettings', 'change_uisettings'];
+
+async function signIn(page: Page, { username, password }: Account): Promise<void> {
+  await page.getByLabel('User name').fill(username);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+}
+
+const heading = (page: Page) => page.getByRole('heading', { level: 1 });
+const userMenu = (page: Page) => page.getByRole('banner').getByRole('button', { name: /^.Anna.: your/ });
+const narrow = (page: Page) => page.getByRole('button', { name: 'Show only the icons' });
+const wide = (page: Page) => page.getByRole('button', { name: 'Show the names of the pages' });
+
+for (const { name, base } of places) {
+  test.describe(name, () => {
+    const settings = `${base}/api/ui_settings/`;
+
+    test('a bookmark leads to its page after the sign-in, with one greeting', async ({ page, request }) => {
+      const user = await newUser(request, base, [...mine, 'view_tag', 'view_workflow']);
+      await page.goto(`${base}/tags?page=2`);
+      await signIn(page, user);
+      await expect(page).toHaveURL(`${base}/attributes/tags?page=2`);
+      await expect(heading(page)).toHaveText('Tags');
+      await expect(page).toHaveTitle('Tags – Depaper');
+      await expect(page.getByText(/^Hello .Anna., you are signed in\.$/)).toBeVisible();
+      await page.reload();
+      await expect(userMenu(page)).toBeVisible();
+      await expect(page.getByText(/^Hello/)).toHaveCount(0);
+      expect((await page.context().cookies(base)).map((cookie) => cookie.name).join()).not.toContain(
+        'notice',
+      );
+
+      // The navigation has what the user may see, and an address that is typed says why it does not open.
+      const navigation = page.getByRole('navigation', { name: 'Main navigation' });
+      await expect(navigation.getByRole('link', { name: /Workflows/ })).toBeVisible();
+      await expect(navigation.getByRole('link', { name: /Mail|Trash|Logs|Correspondents/ })).toHaveCount(0);
+      await page.goto(`${base}/logs`);
+      await expect(page.getByText('You do not have the right')).toBeVisible();
+      await page.goto(`${base}/no-such-page`);
+      await expect(heading(page)).toHaveText('Nothing is here');
+    });
+
+    test('preferences keep the keys of other clients and the changes of another tab', async ({
+      page,
+      context,
+      request,
+    }) => {
+      const user = await newUser(request, base, [...mine, 'view_tag']);
+      const own = {
+        Authorization: `Basic ${Buffer.from(`${user.username}:${user.password}`).toString('base64')}`,
+      };
+      const stored = async () => (await (await request.get(settings, { headers: own })).json()).settings;
+      const save = (value: object) => request.post(settings, { headers: own, data: { settings: value } });
+      expect((await save({ x_other: { a: [1] }, theme: { color: '#7722aa' } })).status()).toBe(200);
+
+      await page.goto(`${base}/dashboard`);
+      await signIn(page, user);
+      await expect(userMenu(page)).toBeVisible();
+      const other = await context.newPage();
+      await other.goto(`${base}/dashboard`);
+      await expect(userMenu(other)).toBeVisible();
+
+      await narrow(page).click();
+      await expect.poll(stored).toMatchObject({ slim_sidebar: true });
+      // The other tab has it too, and its own change does not take it back.
+      await expect(wide(other)).toBeVisible();
+      await wide(other).click();
+      await expect.poll(stored).toMatchObject({ slim_sidebar: false });
+      await other.getByRole('button', { name: /^Entries below .Attributes/ }).click();
+      await expect
+        .poll(stored)
+        .toMatchObject({ slim_sidebar: false, attributes_sections_collapsed: ['attributes'] });
+
+      // Another client writes while the page is open, and the next change of the page keeps it.
+      await save({ ...(await stored()), x_other: { a: [1, 2] } });
+      await narrow(page).click();
+      await expect.poll(stored).toMatchObject({ slim_sidebar: true });
+      expect(await stored()).toMatchObject({
+        x_other: { a: [1, 2] },
+        theme: { color: '#7722aa' },
+        attributes_sections_collapsed: ['attributes'],
+      });
+    });
+
+    test('a session that ends can begin again in another window', async ({ page, request }) => {
+      const user = await newUser(request, base, mine);
+      await page.goto(`${base}/dashboard`);
+      await signIn(page, user);
+      await expect(userMenu(page)).toBeVisible();
+      // A new password ends all sessions of the user.
+      user.password = randomBytes(12).toString('hex');
+      const change = { headers, data: { password: user.password } };
+      expect((await request.patch(`${base}/api/users/${user.id}/`, change)).status()).toBe(200);
+      await narrow(page).click();
+      const dialog = page.getByRole('alertdialog', { name: 'You are signed out' });
+      const opened = page.waitForEvent('popup');
+      await dialog.getByRole('button', { name: 'Sign in' }).click();
+      const other = await opened;
+      const closed = other.waitForEvent('close');
+      await signIn(other, user);
+      await closed;
+      await expect(dialog).toHaveCount(0);
+      await expect(page.getByText(/^You are signed in again/)).toBeVisible();
+      await expect(page).toHaveURL(`${base}/dashboard`);
+      // The page still looks as the user has left it, and the next change is saved.
+      const saved = page.waitForResponse((answer) => answer.request().method() === 'POST');
+      await wide(page).click();
+      expect((await saved).status()).toBe(200);
+      await page.reload();
+      await expect(narrow(page)).toBeVisible();
+    });
+
+    test('a user without the right for the interface gets an explanation and can leave', async ({
+      page,
+      request,
+    }) => {
+      const user = await newUser(request, base, []);
+      await page.goto(`${base}/dashboard`);
+      await signIn(page, user);
+      await expect(page.getByText('view_uisettings')).toBeVisible();
+      await page.getByRole('link', { name: 'Sign out' }).click();
+      await expect(page.getByText('You are signed out.')).toBeVisible();
+    });
+
+    test('the pages have no violation of the accessibility rules, and fit into 320 pixels', async ({
+      page,
+      request,
+    }) => {
+      const user = await newUser(request, base, [...mine, 'view_tag']);
+      await page.goto(`${base}/dashboard`);
+      await signIn(page, user);
+      await expect(userMenu(page)).toBeVisible();
+      for (const colorScheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme });
+        // 640 pixels are a screen of 1280 with a zoom of 200 percent.
+        for (const width of [1440, 640, 320]) {
+          await page.setViewportSize({ width, height: 800 });
+          for (const path of ['dashboard', 'attributes/tags', 'settings']) {
+            await page.goto(`${base}/${path}`);
+            await expect(heading(page)).toBeVisible();
+            expect(await violations(page), `${path}, ${width}, ${colorScheme}`).toEqual([]);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+          }
+        }
+      }
+    });
+  });
+}
+
+test.describe('without scripts', () => {
+  test.use({ javaScriptEnabled: false, locale: 'de-AT' });
+
+  test('caddy: the sign-in page works, and speaks the language of the browser', async ({ page, request }) => {
+    const base = 'https://localhost:9464/paperless';
+    const user = await newUser(request, base, mine);
+    await page.goto(`${base}/dashboard`);
+    await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+    await page.getByLabel('Benutzername').fill(user.username);
+    await page.getByLabel('Passwort').fill('wrong');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(page.getByLabel('Benutzername')).toHaveValue(user.username);
+    await page.getByLabel('Passwort').fill(user.password);
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(`${base}/dashboard`);
+  });
+});
