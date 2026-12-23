@@ -43,6 +43,15 @@ The interface is one application in TypeScript that runs in the browser and uses
 - **The IBM checker, not axe-core.** axe-core is under MPL-2.0. The project accepts only permissive licenses for libraries, and the IBM engine checks the same standard, WCAG 2.2.
 - **No `lightningcss`.** Vite uses it to make style sheets smaller. It is under MPL-2.0, so it is removed. The style sheets are a little larger.
 
+### The preview of a file
+
+Decided on 2026-12-23 with #57. A file comes from a stranger, and the page belongs to a user with a session. So nothing in a file may run or load anything.
+
+- **PDF.js without its scripting, forms and editor.** Links open in a new tab that knows nothing of the interface. HTML and mail files have no preview. A picture stands in an `<img>` element, where a browser runs no script of an SVG file and loads nothing for it. With the viewer of the browser, the file belongs to that program: it can run scripts of a PDF, but in a place that cannot reach the page.
+- **Depaper loads the parts of a PDF itself.** PDF.js can do that too, but when the connection breaks, it waits without end and tells nobody. `src/viewer/file-parts.ts` goes on at the same place, and says when the server is away.
+- **Printing uses pictures of the pages.** PDF.js draws each page with 300 dots for an inch, or with 200 if there are more than 30 pages. They stand in a part of the page that only the printer sees, and `window.print()` opens the dialog. This needs no viewer in the browser, it works for protected files, and the policy needs no `blob:` frame. The tests check the pages up to the call of `window.print()`. The dialogs themselves need a person. The price: a PDF that somebody makes in the dialog has no text to select. The downloaded file has it. The other way, a hidden frame with the viewer of the browser, depends on that viewer, and most phones have none.
+- **TIFF becomes a PDF in the browser.** Only Safari shows TIFF files. PDF knows the usual compressions of TIFF, also the ones of a fax, so `src/viewer/tiff.ts` copies the parts of the pictures into a PDF without unpacking them. The same viewer then shows and prints all pages. Two libraries were compared: `tiff` 7.1 (MIT) does not read fax compression, which most black and white scans have. `utif2` 4.1 (MIT) does, but nobody has worked on it since 2023. A rare kind of TIFF, such as one with floating point colors, has no preview. A document with an archive file does not need any of this, because its archive file is a PDF.
+
 ## How it carries the interface tasks
 
 | Need | Carried by | State |
@@ -52,7 +61,7 @@ The interface is one application in TypeScript that runs in the browser and uses
 | Filters (#54) | choices with search, state in the address | sort order in the prototype |
 | Upload by dropping files (#55) | file button of React Aria, and the drag events of the window, because a file can be dropped on every page | built, asks the task list until the live connection exists |
 | Document page with fields (#56) | form that sends only changed fields and keeps entries after an error | in the prototype |
-| Preview, search, text selection (#57) | PDF.js | in the prototype, printing is planned |
+| Preview, search, text selection, printing (#57) | PDF.js, or the viewer of the browser if the user prefers it | built. Older versions of a document (#216) and removing a protection (#217) are planned. |
 | Preferences (#58) | a store that saves single changes and keeps unknown keys | built, the page for the settings is planned (#163) |
 | Sign-in pages (#59) | plain HTML from the server with the same tokens, and Fluent files of its own in `crates/http/locales` | built in English and German. The forms for signing up and for a new password are planned (#75), and so are the buttons of identity providers (#77). |
 | Page editor | pictures of the pages by PDF.js, order by drag and drop of React Aria | planned |

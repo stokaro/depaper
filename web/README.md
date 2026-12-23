@@ -14,7 +14,7 @@ pnpm install
 pnpm dev                       # http://localhost:5173 with 10,000 synthetic documents
 pnpm check                     # format, lint, types, generated files, translations, licenses, unit tests
 pnpm exec playwright install   # once, downloads the browsers
-pnpm e2e                       # browser and accessibility tests
+pnpm e2e                       # browser and accessibility tests, on the port of DEPAPER_E2E_PORT or 4321
 ```
 
 `pnpm format` repairs the format. The interface takes the language of the browser. To see another one, start it with `VITE_LANGUAGE=de pnpm dev`. Two languages exist for the work only: `ar-XB` shows the interface from right to left, and `en-XA` makes texts stand out that are not in the catalog.
@@ -98,6 +98,30 @@ A selection over several pages is not decided yet. Three facts matter for #150:
 - React Aria takes the selection as a set of IDs. With `selectionBehavior="toggle"` it keeps an ID whose row is not loaded. With `"replace"`, a plain click removes all others. The page must own this set, outside of the table. Store the object that `onSelectionChange` gives, not a copy: it also knows where a range with Shift begins. A range reaches only over loaded rows.
 - Its value `"all"` means "every loaded row" to the table. "All documents of the filter" needs its own state: the filter, and the IDs that the user has removed from it.
 
+### The preview of a file
+
+`src/viewer/` shows files. Other pages use three parts of it. Each one takes a document of the API:
+
+- **`FilePreview`** is the large preview. It fills its place. `words` are marked in the file from the start.
+- **`PreviewControl`** is a sign for a row or a card. A click opens the file in a new tab. After half a second of rest, a small window shows the file. A row can have it without a cost, because nothing is loaded before that.
+- **`PrintButton`** opens the print dialog with the same file that the preview shows. It renders nothing for a file without a preview.
+
+`displayOf()` in `file.ts` chooses how a file is shown:
+
+| File                                         | Shown as                                        |
+| -------------------------------------------- | ----------------------------------------------- |
+| PDF, and every document with an archive file | pages, with PDF.js or the viewer of the browser |
+| `text/plain` and CSV                         | text, at most the first megabyte                |
+| TIFF without an archive file                 | pages, see `tiff.ts`                            |
+| other pictures                               | picture, if the browser knows the format        |
+| everything else, also HTML and mail          | a message with a link to download the file      |
+
+A file is hostile until the opposite is shown. Never put its content into the page as HTML, never open it in a frame except a PDF, and never give PDF.js a scripting manager or form fields. `dev/files.ts` has a document for each kind of file, also with scripts, damaged, slow and with a connection that breaks. They are not in the list: open `/documents/900001` and the numbers after it, or the list of files at `/parts`.
+
+The password of a protected file stays in `passwords.ts`, in the memory of the page. It is gone when the last of the parts above has left the page of the document. Do not put it into a query, an address or a message.
+
+[The decision record](../docs/decisions/web-stack.md#the-preview-of-a-file) has the reasons for printing, TIFF and loading in parts.
+
 ### Preferences
 
 `src/preferences/table.ts` has the names, types and defaults of all preferences of a user. `usePreference()` reads one, and `useApp().preferences.change()` saves it. A change is visible at once. The store reads the newest object before it writes, so another tab and another program do not lose their changes.
@@ -126,7 +150,7 @@ A selection over several pages is not decided yet. Three facts matter for #150:
 - Each address that is no file and does not belong to the API gets `index.html`, if the user has a session. Otherwise it leads to the sign-in page. That page is no part of `dist/`: the server writes it in plain HTML, so it works without scripts.
 - A missing file below `assets/` gets the status 404.
 - `<base href="/">` becomes the path prefix, for example `<base href="/paperless/">`.
-- `<meta property="csp-nonce" content="">` gets a new random nonce for each answer, and the content security policy gets the same one. React Aria needs it for one style element. The policy blocks all frames, which #57 changes for the viewer of the browser.
+- `<meta property="csp-nonce" content="">` gets a new random nonce for each answer, and the content security policy gets the same one. React Aria needs it for one style element. The policy allows only frames with a file of the server itself. The viewer of the browser stands in one, if the user prefers it.
 - `<meta name="cookie-prefix" content="">` gets the value of `PAPERLESS_COOKIE_PREFIX`. `src/api/client.ts` needs it to find the CSRF token.
 - Browsers keep the files below `assets/` for a year, because their names change with their content. They never store `index.html`.
 - `vite.config.ts` puts a copy in the format gzip next to each file that gets at least 1 KB smaller, for example `assets/index-a1.js.gz`. The server sends it to browsers that accept gzip. It compresses nothing itself: pages and answers of the API hold secrets, and their compressed size would tell something about them.
