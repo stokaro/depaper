@@ -717,3 +717,13 @@
   depaper: {detail: <text>}
   issue: 251
   reason: The second document does not exist, so it cannot be deleted.
+- case: 'documents-upload/values that are refused: POST /api/documents/post_document/ {"document":"@empty","file_size":"4711"}'
+  field: body.document
+  reference: [<text>]
+  issue: 258
+  reason: A client can say how large the file is, with the field file_size. Depaper checks it first, and the reference ignores it. Both refuse this file.
+- case: 'documents-upload/values that are refused: POST /api/documents/post_document/ {"document":"@empty","file_size":"4711"}'
+  field: body.file_size
+  depaper: [<text>]
+  issue: 258
+  reason: A client can say how large the file is, with the field file_size. Depaper checks it first, and the reference ignores it. Both refuse this file.

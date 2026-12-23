@@ -66,6 +66,21 @@ These rules hold also when both uploads arrive at the same moment, after the end
 
 The web interface sends such a key with each file.
 
+### Tell the size of the file
+
+A client can lose bytes of a file before it sends them, and the form still looks complete. To be safe, it can send the size of the file in bytes as the field `file_size`:
+
+```sh
+curl -H 'Authorization: Token <token>' -F "file_size=$(wc -c < scan.pdf | tr -d ' ')" \
+  -F 'document=@scan.pdf' https://<server>/api/documents/post_document/
+```
+
+If another number of bytes arrives, the answer is 400 with a reason for `file_size`. The server looks at the size before it looks at the key. So nothing is stored, a new key stays free, and a known key keeps its task. The client can send the same file with the same key again.
+
+Without the field, only an empty file is refused. paperless-ngx ignores the field. The web interface sends it with each file.
+
+### The rest of a refused upload
+
 An error can be the answer before the file is complete, for example because it is too large. The server then reads the rest for up to 10 minutes and throws it away. Some clients look at the answer only after the last byte, and would report a lost connection otherwise.
 
 ## Where the result is

@@ -522,6 +522,47 @@ test.describe('a transfer', () => {
     });
   });
 
+  test('has the whole file, also when the request waits and the browser frees memory', async ({ page }) => {
+    let requests = 0;
+    await page.route('**/api/documents/post_document/', async (route) => {
+      requests += 1;
+      await page.requestGC();
+      await route.continue();
+    });
+    await page.goto('dashboard');
+    await choose(page, [file('one.pdf'), file('two.pdf'), file('three.pdf')]);
+    await expect(panel(page).getByRole('link')).toHaveCount(3);
+    expect(requests).toBe(3);
+  });
+
+  for (const times of [1, 2]) {
+    test(`that loses the bytes of the file ${times}x never ends with an empty document`, async ({
+      page,
+      baseURL,
+    }) => {
+      await page.addInitScript((losses) => {
+        const { send } = XMLHttpRequest.prototype;
+        let left = losses;
+        XMLHttpRequest.prototype.send = function (form) {
+          if (form instanceof FormData && left > 0) {
+            left -= 1;
+            form.set('document', new File([], 'cut.pdf'));
+          }
+          send.call(this, form);
+        };
+      }, times);
+      await page.goto('dashboard');
+      await choose(page, [file('cut.pdf')]);
+      if (times === 2) {
+        await expect(entry(page, 'cut.pdf')).toContainText('The browser did not send the whole file');
+        expect(await imported(page, baseURL)).toEqual([]);
+        await panel(page).getByRole('button', { name: 'Send it again' }).click();
+      }
+      await expect(entry(page, 'cut.pdf').getByRole('link')).toHaveText('cut');
+      expect(await imported(page, baseURL)).toEqual(['cut.pdf']);
+    });
+  }
+
   test('that is too large for a proxy says so', async ({ page }) => {
     await page.route('**/api/documents/post_document/', (route) =>
       route.fulfill({ status: 413, contentType: 'text/html', body: '<h1>413 Request Entity Too Large</h1>' }),

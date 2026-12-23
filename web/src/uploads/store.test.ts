@@ -231,6 +231,36 @@ test('each file has its own key, also one that is chosen again, on an address wi
   for (const key of keys) expect(key).toMatch(/^[0-9a-f]{32}$/);
 });
 
+describe('a browser that sends less than the file', () => {
+  const incomplete = () => new RequestError(400, { file_size: ['The file has 0 bytes and not 5.'] });
+
+  test('sends it again at once with the same key', async () => {
+    store.add([file('a.pdf')]);
+    const first = await transfer('a.pdf');
+    first.fail(incomplete());
+    await vi.waitFor(() => expect(transfers).toHaveLength(2));
+    const second = await transfer('a.pdf');
+    expect(second.key).toBe(first.key);
+    second.accept('task-1');
+    await vi.waitFor(() => expect(steps()).toEqual(['a.pdf: waiting']));
+    expect(finished).toEqual([]);
+  });
+
+  test('is told in own words when it happens again', async () => {
+    store.add([file('a.pdf')]);
+    for (const count of [1, 2]) {
+      await vi.waitFor(() => expect(transfers).toHaveLength(count));
+      transfers.at(-1)?.fail(incomplete());
+    }
+    await vi.waitFor(() => expect(steps()).toEqual(['a.pdf: failed']));
+    expect(outcome('a.pdf')).toEqual({ kind: 'refused', reason: 'incomplete' });
+    const [upload] = store.current();
+    expect(upload?.canRepeat).toBe(true);
+    store.repeat(upload?.id ?? 0);
+    await vi.waitFor(() => expect(transfers).toHaveLength(3));
+  });
+});
+
 test('a server with too much to do has not taken the file', async () => {
   store.add([file('a')]);
   const { sent, fail } = await transfer('a');

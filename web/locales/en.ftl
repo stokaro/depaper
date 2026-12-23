@@ -204,6 +204,7 @@ upload-refused = The server did not accept this file.
 upload-too-large = This file is larger than the server or its proxy allows.
 upload-forbidden = You do not have the right to add documents.
 upload-lost = The connection was lost twice. You can send the file again, and it is still added only once. If this happens with every large file, a proxy may limit the size or the time.
+upload-incomplete = The browser did not send the whole file, or the file has changed. Send it again. If that does not help, choose the file once more.
 upload-unreadable = The browser cannot read this file any more. It may have been moved or deleted.
 upload-broken = The server had a problem with this file. Its log has the reason.
 upload-failed-notice = { $name } was not added.

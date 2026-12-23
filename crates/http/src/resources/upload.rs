@@ -2,7 +2,9 @@
 //! the answer.
 
 use axum::Json;
-use depaper_core::{Action, Document, Import, ImportFile, ImportValues, Kind, Right, Trigger};
+use depaper_core::{
+    Action, Document, Error, Import, ImportFile, ImportValues, Kind, Problems, Right, Trigger,
+};
 use serde_json::Value;
 
 use crate::api::{
@@ -11,6 +13,8 @@ use crate::api::{
 
 /// The field with the file.
 const FILE: &str = "document";
+/// The size of the file that the client wants to send, in bytes.
+const SIZE: &str = "file_size";
 
 pub(super) fn endpoint() -> Endpoint<Call> {
     let permission = Permission::Always(Right::To(Action::Add, Kind::Document));
@@ -29,6 +33,13 @@ pub(super) fn endpoint() -> Endpoint<Call> {
 /// in the database. The import comes later.
 async fn upload(call: Call, body: Body<Upload>) -> Result<Json<String>, Failure> {
     let (input, file) = body.read_with_file(&call, FILE).await?;
+    let size = file.content.size();
+    if let Some(expected) = input.size
+        && expected != size
+    {
+        let problem = format!("The file has {size} bytes and not {expected}.");
+        return Err(Error::from(Problems::one(SIZE, problem)).into());
+    }
     let import = Import {
         file: ImportFile::Received(file.content),
         name: file.name,
@@ -46,6 +57,7 @@ async fn upload(call: Call, body: Body<Upload>) -> Result<Json<String>, Failure>
 }
 
 struct Upload {
+    size: Option<u64>,
     values: ImportValues,
     is_from_browser: bool,
 }
@@ -57,6 +69,7 @@ impl Input for Upload {
 
     fn read(fields: &mut Fields<'_>) -> Self {
         fields.field(FILE).required().file();
+        let size = fields.field(SIZE).number_or_null(0..=i64::MAX).flatten();
         let mut reference = |name| fields.field(name).or_null(|field| field.id()).flatten();
         let correspondent_id = reference("correspondent");
         let document_type_id = reference("document_type");
@@ -64,6 +77,7 @@ impl Input for Upload {
         let number = 0..=Document::LARGEST_SERIAL_NUMBER;
         let number = fields.field("archive_serial_number").number_or_null(number);
         Self {
+            size: size.map(i64::unsigned_abs),
             values: ImportValues {
                 title: fields.field("title").long_text(),
                 created: fields.field("created").date(),

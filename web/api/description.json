@@ -1748,6 +1748,10 @@
             "nullable": true,
             "type": "integer"
           },
+          "file_size": {
+            "nullable": true,
+            "type": "integer"
+          },
           "from_webui": {
             "type": "boolean"
           },

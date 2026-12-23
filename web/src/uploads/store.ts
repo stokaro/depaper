@@ -1,6 +1,6 @@
 import type { Document } from '../api/client.ts';
 import { RequestError } from '../api/failure.ts';
-import { type Outcome, outcomeOf, refusalOf } from './outcome.ts';
+import { isIncomplete, type Outcome, outcomeOf, refusalOf } from './outcome.ts';
 import type { Task } from './task.ts';
 
 export type Step =
@@ -58,7 +58,7 @@ interface Entry {
 
 /** Files at the same time. More of them would not be faster, and the page needs connections too. */
 const transfers = 3;
-/** A large file that is lost twice will be lost again. The user decides then. */
+/** A file that is lost twice will be lost again. The user decides then. */
 const automaticAttempts = 2;
 /** Imports in one answer. */
 const tasksAtOnce = 50;
@@ -276,8 +276,10 @@ export class UploadStore {
       this.change(entry, { step: 'interrupted' });
     } else if (kind === 'away') {
       this.finish(entry, 'failed', { kind: 'refused', reason: 'lost' }, true);
+    } else if (isIncomplete(error) && entry.attempts < automaticAttempts) {
+      this.change(entry, { step: 'queued', sent: 0 });
     } else {
-      const canRepeat = kind !== 'refused' && kind !== 'forbidden';
+      const canRepeat = isIncomplete(error) || (kind !== 'refused' && kind !== 'forbidden');
       this.finish(entry, 'failed', refusalOf(error), canRepeat);
     }
   }

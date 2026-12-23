@@ -1163,6 +1163,32 @@
       }
     ]
   },
+  "documents-upload/values that are refused: POST /api/documents/post_document/ {\"document\":\"@empty\",\"file_size\":\"4711\"}": {
+    "checksum": "b6e8fcb957013995",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
   "documents-upload/values that are refused: POST /api/documents/post_document/ {\"document\":\"@empty\"}": {
     "checksum": "48f91560844203c4",
     "results": [

@@ -771,6 +771,7 @@ documents-upload/values that are refused: POST /api/documents/post_document/ {"c
 documents-upload/values that are refused: POST /api/documents/post_document/ {"created":"garbage","document":"@upload"} (admin, v10)
 documents-upload/values that are refused: POST /api/documents/post_document/ {"custom_fields":"[4711]","document":"@upload"} (admin, v10)
 documents-upload/values that are refused: POST /api/documents/post_document/ {"custom_fields":"{","document":"@upload"} (admin, v10)
+documents-upload/values that are refused: POST /api/documents/post_document/ {"document":"@empty","file_size":"4711"} (admin, v10)
 documents-upload/values that are refused: POST /api/documents/post_document/ {"document":"@empty"} (admin, v10)
 documents-upload/values that are refused: POST /api/documents/post_document/ {"document":"@unknown-type"} (admin, v10)
 documents-upload/values that are refused: POST /api/documents/post_document/ {"document":"@upload","document_type":"abc"} (admin, v10)

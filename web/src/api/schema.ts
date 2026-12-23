@@ -928,6 +928,7 @@ export interface components {
             /** Format: binary */
             document: string;
             document_type?: number | null;
+            file_size?: number | null;
             from_webui?: boolean;
             storage_path?: number | null;
             tags?: number[];
