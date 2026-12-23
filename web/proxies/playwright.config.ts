@@ -16,8 +16,9 @@ export default defineConfig({
   use: { ignoreHTTPSErrors: true, locale: 'en-US', trace: 'retain-on-failure' },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-    // One proxy is enough to see that other browsers read the cookies in the same way.
-    { name: 'firefox', grep: /caddy/, use: { ...devices['Desktop Firefox'] } },
-    { name: 'webkit', grep: /caddy/, use: { ...devices['Desktop Safari'] } },
+    // One proxy is enough to see that other browsers read the cookies in the same way. How they
+    // report a lost connection differs.
+    { name: 'firefox', grep: /caddy|connection/, use: { ...devices['Desktop Firefox'] } },
+    { name: 'webkit', grep: /caddy|connection/, use: { ...devices['Desktop Safari'] } },
   ],
 });

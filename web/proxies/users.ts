@@ -1,0 +1,39 @@
+import { randomBytes } from 'node:crypto';
+import { type APIRequestContext, expect, type Page } from '@playwright/test';
+
+const basic = (name: string, password: string) =>
+  `Basic ${Buffer.from(`${name}:${password}`).toString('base64')}`;
+
+/** The headers of a request that the administrator sends to the API. */
+export const headers = {
+  Authorization: basic('admin', process.env.DEPAPER_TEST_PASSWORD ?? ''),
+  Accept: 'application/json; version=10',
+};
+
+export interface Account {
+  id: number;
+  username: string;
+  password: string;
+}
+
+/** The headers of a request that this user sends to the API with another program. */
+export const headersOf = ({ username, password }: Account) => ({
+  ...headers,
+  Authorization: basic(username, password),
+});
+
+/** Each test has its own user, because the server keeps the preferences and the failed attempts. */
+export async function newUser(request: APIRequestContext, base: string, rights: string[]): Promise<Account> {
+  const username = `anna-${randomBytes(4).toString('hex')}`;
+  const password = randomBytes(12).toString('hex');
+  const data = { username, password, first_name: 'Anna', user_permissions: rights };
+  const answer = await request.post(`${base}/api/users/`, { headers, data });
+  expect(answer.status()).toBe(201);
+  return { id: (await answer.json()).id, username, password };
+}
+
+export async function signIn(page: Page, { username, password }: Account): Promise<void> {
+  await page.getByLabel('User name').fill(username);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+}

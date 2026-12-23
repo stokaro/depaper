@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
-import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { violations } from '../e2e/violations.ts';
+import { headers, headersOf, newUser, signIn } from './users.ts';
 
 /**
  * The interface with the real server. The tests of `e2e` cover more cases, but
@@ -11,32 +12,7 @@ const places = [
   { name: 'caddy, a path', base: 'https://localhost:9464/paperless' },
 ];
 
-const admin = Buffer.from(`admin:${process.env.DEPAPER_TEST_PASSWORD}`).toString('base64');
-const headers = { Authorization: `Basic ${admin}`, Accept: 'application/json; version=10' };
-
-interface Account {
-  id: number;
-  username: string;
-  password: string;
-}
-
-/** Each test has its own user, because the server keeps the preferences and the failed attempts. */
-async function newUser(request: APIRequestContext, base: string, rights: string[]): Promise<Account> {
-  const username = `anna-${randomBytes(4).toString('hex')}`;
-  const password = randomBytes(12).toString('hex');
-  const data = { username, password, first_name: 'Anna', user_permissions: rights };
-  const answer = await request.post(`${base}/api/users/`, { headers, data });
-  expect(answer.status()).toBe(201);
-  return { id: (await answer.json()).id, username, password };
-}
-
 const mine = ['view_uisettings', 'add_uisettings', 'change_uisettings'];
-
-async function signIn(page: Page, { username, password }: Account): Promise<void> {
-  await page.getByLabel('User name').fill(username);
-  await page.getByLabel('Password').fill(password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-}
 
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 const userMenu = (page: Page) => page.getByRole('banner').getByRole('button', { name: /^.Anna.: your/ });
@@ -78,9 +54,7 @@ for (const { name, base } of places) {
       request,
     }) => {
       const user = await newUser(request, base, [...mine, 'view_tag']);
-      const own = {
-        Authorization: `Basic ${Buffer.from(`${user.username}:${user.password}`).toString('base64')}`,
-      };
+      const own = headersOf(user);
       const stored = async () => (await (await request.get(settings, { headers: own })).json()).settings;
       const save = (value: object) => request.post(settings, { headers: own, data: { settings: value } });
       expect((await save({ x_other: { a: [1] }, theme: { color: '#7722aa' } })).status()).toBe(200);

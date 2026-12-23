@@ -6,8 +6,8 @@
 #   (cd web && pnpm install && pnpm build && pnpm exec playwright install)
 #   dev/proxies/test.sh
 #
-# The program must be one for Linux. DEPAPER_PROGRAM and DEPAPER_PTAH can name
-# other files. Arguments go to Playwright.
+# The program must be one for Linux. DEPAPER_PROGRAM, DEPAPER_PTAH and
+# DEPAPER_PDFIUM can name other files. Arguments go to Playwright.
 set -eu
 cd "$(dirname "$0")/../.."
 
@@ -16,6 +16,8 @@ rm -rf "$folder"
 mkdir -p "$folder"
 cp "${DEPAPER_PROGRAM:-target/debug/depaper}" "$folder/depaper"
 cp "${DEPAPER_PTAH:-target/ptah/ptah}" "$folder/ptah"
+[ -n "${DEPAPER_PDFIUM:-}" ] || tools/install-pdfium.sh target/pdfium
+cp "${DEPAPER_PDFIUM:-target/pdfium/libpdfium.so}" "$folder/libpdfium.so"
 cp -R web/dist "$folder/web"
 
 DEPAPER_TEST_PASSWORD=$(openssl rand -hex 20)

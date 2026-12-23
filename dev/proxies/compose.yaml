@@ -11,6 +11,8 @@ x-depaper: &depaper
     context: ../../target/proxies
     dockerfile_inline: |
       FROM debian:trixie-slim
+      # The programs that an import runs.
+      RUN apt-get update -q && apt-get install -yq --no-install-recommends file qpdf tesseract-ocr
       COPY . /opt/depaper/
       USER nobody
       CMD ["/opt/depaper/depaper", "serve"]
