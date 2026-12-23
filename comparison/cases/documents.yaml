@@ -25,6 +25,12 @@
   version: 10
   only: ["results[].content"]
   each: [GET /api/documents/, GET /api/documents/?truncate_content=true]
+- case: other forms of true         # Python programs send True.
+  version: 10
+  only: ["results[].content", "results[].permissions"]
+  each:
+    - GET /api/documents/?truncate_content=True&full_perms=True
+    - GET /api/documents/?truncate_content=1&full_perms=1
 - case: selection data
   as: [admin, viewer]
   version: 10

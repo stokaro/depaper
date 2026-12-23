@@ -101,6 +101,18 @@
     - {request: "GET /api/documents/{document.recipe}/", only: [created, created_date]}
     - {request: "PATCH /api/documents/{document.recipe}/", json: {created: "2015-10-03T23:30:00+05:30"}, only: [created, created_date]}
     - {request: "GET /api/documents/{document.recipe}/", only: [created, created_date]}
+- case: other forms of values
+  version: 10
+  steps:
+    - {request: "PATCH /api/documents/{document.recipe}/", json: {created: "2015-1-2", archive_serial_number: 7707.0}, only: [created, archive_serial_number]}
+    - {request: "GET /api/documents/{document.recipe}/", only: [created, archive_serial_number]}
+    - {request: "PATCH /api/documents/{document.recipe}/", json: {created: "20151003", archive_serial_number: null}, only: [created, archive_serial_number]}
+- case: forms that only paperless-ngx takes
+  version: 10
+  each:
+    - {request: "PATCH /api/documents/{document.recipe}/", json: {created: "2015-W40-6"}, only: [created]}
+    - {request: "PATCH /api/documents/{document.tax}/", json: {archive_serial_number: "7.0"}, only: [archive_serial_number]}
+    - {request: "GET /api/documents/{document.recipe}/?full_perms=yes", only: [permissions]}
 - case: objects that the user cannot see
   as: editor
   version: 10

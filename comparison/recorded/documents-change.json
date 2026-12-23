@@ -691,6 +691,87 @@
       }
     ]
   },
+  "documents-change/forms that only paperless-ngx takes: GET /api/documents/{document.recipe}/?full_perms=yes": {
+    "checksum": "da1b0a6c642762d2",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "permissions": {
+                "change": {
+                  "groups": [],
+                  "users": []
+                },
+                "view": {
+                  "groups": [],
+                  "users": []
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-change/forms that only paperless-ngx takes: PATCH /api/documents/{document.recipe}/ {\"created\":\"2015-W40-6\"}": {
+    "checksum": "eb61799d6b4db037",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "created": "2015-10-03"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-change/forms that only paperless-ngx takes: PATCH /api/documents/{document.tax}/ {\"archive_serial_number\":\"7.0\"}": {
+    "checksum": "8ed4e579889c7fb1",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "archive_serial_number": 7
+            }
+          }
+        ]
+      }
+    ]
+  },
   "documents-change/history: GET /api/documents/4711/history/": {
     "checksum": "0a41a2243c86ea88",
     "results": [
@@ -1984,6 +2065,57 @@
                   "version_label": null
                 }
               ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-change/other forms of values": {
+    "checksum": "7f4ec996c8afa53f",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "archive_serial_number": 7707,
+              "created": "2015-01-02"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "archive_serial_number": 7707,
+              "created": "2015-01-02"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "archive_serial_number": null,
+              "created": "2015-10-03"
             }
           }
         ]

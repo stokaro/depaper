@@ -264,6 +264,29 @@
   depaper: "{document.manual}"
   issue: 100
   reason: A link to a document is always a number. The reference keeps a text if the upload had one.
+- case: "documents-change/forms that only paperless-ngx takes: PATCH *"
+  field: status
+  reference: 200
+  depaper: 400
+  issue: 34
+  reason: Clients send dates as year, month and day, and numbers as numbers or digits. Another form is more likely a mistake.
+- case: "documents-change/forms that only paperless-ngx takes: PATCH *"
+  field: body.created
+  reference: "2015-10-03"
+  depaper: ["<text>"]
+  issue: 34
+  reason: Clients send dates as year, month and day, and numbers as numbers or digits. Another form is more likely a mistake.
+- case: "documents-change/forms that only paperless-ngx takes: PATCH *"
+  field: body.archive_serial_number
+  reference: 7
+  depaper: ["<text>"]
+  issue: 34
+  reason: Clients send dates as year, month and day, and numbers as numbers or digits. Another form is more likely a mistake.
+- case: "documents-change/forms that only paperless-ngx takes: GET *"
+  field: body.permissions
+  reference: {change: {groups: [], users: []}, view: {groups: [], users: []}}
+  issue: 27
+  reason: Only `1` and `true` turn a switch on. Capital letters do not matter.
 - case: "documents-change/objects that the user cannot see"
   field: status
   reference: 200

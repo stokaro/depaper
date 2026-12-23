@@ -11761,6 +11761,316 @@
       }
     ]
   },
+  "documents/other forms of true: GET /api/documents/?truncate_content=1&full_perms=1": {
+    "checksum": "37641cc2fbeb0c8f",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].content": [
+                "date,from,to,price\n2022-08-14,Eastmoor,Lake Harrow,23.80\n",
+                "Payslip January 2021\nAda Brennan\nNet pay: 2,310.00 EUR",
+                "Tax office Eastmoor\nNotice for the year 2019\nReference 47/113/0815\nRefund: 312.00 EUR",
+                "Stadtwerke Übersee\nSehr geehrte Frau Müller,\nIhr Zähler wird am 5. Mai 2020 abgelesen.",
+                "Hollow Pine Energy\n12 Quarry Lane, Eastmoor\nInvoice 2019-0418\nDate: 18 April 2019\nElectricity for the workshop, 388 kWh\nTotal: 92.65 EUR",
+                "Hollow Pine Energy\n12 Quarry Lane, Eastmoor\nInvoice 2019-0317\nDate: 17 March 2019\nElectricity for the workshop, 412 kWh\nTotal: 98.40 EUR",
+                "Rental contract\nBetween Marlow & Finch and Ada Brennan\nThe storage room number 14 is rented from 1 June 2018.\nTerms (page 2)\nThe rent is 75.00 EUR for each month.\nEither side can end the contract with three months of notice.",
+                "Annual report 2017 of the garden club\nMembers: 48\nFinances\nIncome: 1,204.50 EUR\nExpenses: 987.10 EUR\nPlans for 2018\nA new greenhouse and a summer party",
+                "Apple cake\nFour apples, 200 g flour, 100 g sugar, two eggs.\nBake for 45 minutes at 180 degrees.\nPeel the apples, remove the core and cut them into thin slices.\nMix the soft butter with the sugar until the mixture is light and smooth.\nAdd the eggs one after the other, and then the flour with a spoon of baking powder.\nGrease a round tin of 26 cm, fill in the dough and spread it to the edge.\nLay the slices on the dough in circles, from the outside to the middle.\nMix two spoons of brown sugar with a little cinnamon and put it on the apples.\nThe cak",
+                "Washing machine WM-300, short manual\n1. Close the door.\n2. Fill in the detergent.\n3. Choose a program and press Start.\n",
+                "Apple cake\nFour apples, 200 g flour, 100 g sugar, two eggs.\nBake for 45 minutes at 180 degrees.\nPeel the apples, remove the core and cut them into thin slices.\nMix the soft butter with the sugar until the mixture is light and smooth.\nAdd the eggs one after the other, and then the flour with a spoon of baking powder.\nGrease a round tin of 26 cm, fill in the dough and spread it to the edge.\nLay the slices on the dough in circles, from the outside to the middle.\nMix two spoons of brown sugar with a little cinnamon and put it on the apples.\nThe cak"
+              ],
+              "results[].permissions": [
+                {
+                  "change": {
+                    "groups": [],
+                    "users": []
+                  },
+                  "view": {
+                    "groups": [],
+                    "users": []
+                  }
+                },
+                {
+                  "change": {
+                    "groups": [],
+                    "users": []
+                  },
+                  "view": {
+                    "groups": [],
+                    "users": []
+                  }
+                },
+                {
+                  "change": {
+                    "groups": [],
+                    "users": []
+                  },
+                  "view": {
+                    "groups": [],
+                    "users": []
+                  }
+                },
+                {
+                  "change": {
+                    "groups": [
+                      "{group.accounting}"
+                    ],
+                    "users": []
+                  },
+                  "view": {
+                    "groups": [
+                      "{group.accounting}",
+                      "{group.garden}"
+                    ],
+                    "users": []
+                  }
+                },
+                {
+                  "change": {
+                    "groups": [],
+                    "users": []
+                  },
+                  "view": {
+                    "groups": [],
+                    "users": []
+                  }
+                },
+                {
+                  "change": {
+                    "groups": [],
+                    "users": []
+                  },
+                  "view": {
+                    "groups": [],
+                    "users": []
+                  }
+                },
+                {
+                  "change": {
+                    "groups": [],
+                    "users": []
+                  },
+                  "view": {
+                    "groups": [],
+                    "users": [
+                      "{user.viewer}"
+                    ]
+                  }
+                },
+                {
+                  "change": {
+                    "groups": [],
+                    "users": []
+                  },
+                  "view": {
+                    "groups": [],
+                    "users": []
+                  }
+                },
+                {
+                  "change": {
+                    "groups": [],
+                    "users": []
+                  },
+                  "view": {
+                    "groups": [],
+                    "users": []
+                  }
+                },
+                {
+                  "change": {
+                    "groups": [],
+                    "users": []
+                  },
+                  "view": {
+                    "groups": [],
+                    "users": []
+                  }
+                },
+                {
+                  "change": {
+                    "groups": [],
+                    "users": []
+                  },
+                  "view": {
+                    "groups": [],
+                    "users": []
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents/other forms of true: GET /api/documents/?truncate_content=True&full_perms=True": {
+    "checksum": "d6d231b8bc2baf08",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].content": [
+                "date,from,to,price\n2022-08-14,Eastmoor,Lake Harrow,23.80\n",
+                "Payslip January 2021\nAda Brennan\nNet pay: 2,310.00 EUR",
+                "Tax office Eastmoor\nNotice for the year 2019\nReference 47/113/0815\nRefund: 312.00 EUR",
+                "Stadtwerke Übersee\nSehr geehrte Frau Müller,\nIhr Zähler wird am 5. Mai 2020 abgelesen.",
+                "Hollow Pine Energy\n12 Quarry Lane, Eastmoor\nInvoice 2019-0418\nDate: 18 April 2019\nElectricity for the workshop, 388 kWh\nTotal: 92.65 EUR",
+                "Hollow Pine Energy\n12 Quarry Lane, Eastmoor\nInvoice 2019-0317\nDate: 17 March 2019\nElectricity for the workshop, 412 kWh\nTotal: 98.40 EUR",
+                "Rental contract\nBetween Marlow & Finch and Ada Brennan\nThe storage room number 14 is rented from 1 June 2018.\nTerms (page 2)\nThe rent is 75.00 EUR for each month.\nEither side can end the contract with three months of notice.",
+                "Annual report 2017 of the garden club\nMembers: 48\nFinances\nIncome: 1,204.50 EUR\nExpenses: 987.10 EUR\nPlans for 2018\nA new greenhouse and a summer party",
+                "Apple cake\nFour apples, 200 g flour, 100 g sugar, two eggs.\nBake for 45 minutes at 180 degrees.\nPeel the apples, remove the core and cut them into thin slices.\nMix the soft butter with the sugar until the mixture is light and smooth.\nAdd the eggs one after the other, and then the flour with a spoon of baking powder.\nGrease a round tin of 26 cm, fill in the dough and spread it to the edge.\nLay the slices on the dough in circles, from the outside to the middle.\nMix two spoons of brown sugar with a little cinnamon and put it on the apples.\nThe cak",
+                "Washing machine WM-300, short manual\n1. Close the door.\n2. Fill in the detergent.\n3. Choose a program and press Start.\n",
+                "Apple cake\nFour apples, 200 g flour, 100 g sugar, two eggs.\nBake for 45 minutes at 180 degrees.\nPeel the apples, remove the core and cut them into thin slices.\nMix the soft butter with the sugar until the mixture is light and smooth.\nAdd the eggs one after the other, and then the flour with a spoon of baking powder.\nGrease a round tin of 26 cm, fill in the dough and spread it to the edge.\nLay the slices on the dough in circles, from the outside to the middle.\nMix two spoons of brown sugar with a little cinnamon and put it on the apples.\nThe cak"
+              ],
+              "results[].permissions": [
+                {
+                  "change": {
+                    "groups": [],
+                    "users": []
+                  },
+                  "view": {
+                    "groups": [],
+                    "users": []
+                  }
+                },
+                {
+                  "change": {
+                    "groups": [],
+                    "users": []
+                  },
+                  "view": {
+                    "groups": [],
+                    "users": []
+                  }
+                },
+                {
+                  "change": {
+                    "groups": [],
+                    "users": []
+                  },
+                  "view": {
+                    "groups": [],
+                    "users": []
+                  }
+                },
+                {
+                  "change": {
+                    "groups": [
+                      "{group.accounting}"
+                    ],
+                    "users": []
+                  },
+                  "view": {
+                    "groups": [
+                      "{group.accounting}",
+                      "{group.garden}"
+                    ],
+                    "users": []
+                  }
+                },
+                {
+                  "change": {
+                    "groups": [],
+                    "users": []
+                  },
+                  "view": {
+                    "groups": [],
+                    "users": []
+                  }
+                },
+                {
+                  "change": {
+                    "groups": [],
+                    "users": []
+                  },
+                  "view": {
+                    "groups": [],
+                    "users": []
+                  }
+                },
+                {
+                  "change": {
+                    "groups": [],
+                    "users": []
+                  },
+                  "view": {
+                    "groups": [],
+                    "users": [
+                      "{user.viewer}"
+                    ]
+                  }
+                },
+                {
+                  "change": {
+                    "groups": [],
+                    "users": []
+                  },
+                  "view": {
+                    "groups": [],
+                    "users": []
+                  }
+                },
+                {
+                  "change": {
+                    "groups": [],
+                    "users": []
+                  },
+                  "view": {
+                    "groups": [],
+                    "users": []
+                  }
+                },
+                {
+                  "change": {
+                    "groups": [],
+                    "users": []
+                  },
+                  "view": {
+                    "groups": [],
+                    "users": []
+                  }
+                },
+                {
+                  "change": {
+                    "groups": [],
+                    "users": []
+                  },
+                  "view": {
+                    "groups": [],
+                    "users": []
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
   "documents/selected fields: GET /api/documents/": {
     "checksum": "1aff56e51145aac9",
     "results": [

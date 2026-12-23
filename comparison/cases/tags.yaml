@@ -154,7 +154,7 @@
 - case: part of the tree
   as: [admin, viewer]
   only: [count, display_count, "results[].name"]
-  each: [GET /api/tags/, GET /api/tags/?is_root=true, GET /api/tags/?is_root=false, GET /api/tags/?name__iexact=travel]
+  each: [GET /api/tags/, GET /api/tags/?is_root=true, GET /api/tags/?is_root=True, GET /api/tags/?is_root=false, GET /api/tags/?name__iexact=travel]
 - case: numbers of the tree in version 9
   version: 9
   only: ["all[]"]

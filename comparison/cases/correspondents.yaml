@@ -116,5 +116,6 @@
   each:
     - GET /api/correspondents/
     - GET /api/correspondents/?last_correspondence=true
+    - GET /api/correspondents/?last_correspondence=True
     - GET /api/correspondents/?last_correspondence=true&ordering=last_correspondence
     - GET /api/correspondents/?last_correspondence=true&ordering=-last_correspondence
