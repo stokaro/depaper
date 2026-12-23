@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Dialog, Modal, ModalOverlay, RouterProvider } from 'react-aria-components';
 import { type NavigateOptions, Outlet, useHref, useLocation, useNavigate, useNavigation } from 'react-router';
 import { pageAddress } from '../address.ts';
@@ -9,6 +9,9 @@ import { useNarrow } from '../parts/media.ts';
 import { useApp } from '../start/app.tsx';
 import { StartFailed } from '../start/start-failed.tsx';
 import { useLanguage } from '../text/language.tsx';
+import { DropArea } from '../uploads/drop-area.tsx';
+import { UploadPanel } from '../uploads/panel.tsx';
+import { UploadControls } from '../uploads/upload-button.tsx';
 import styles from './frame.module.css';
 import { Navigation, Sidebar } from './navigation.tsx';
 import { AwayNotice, SignedOutDialog } from './server-notices.tsx';
@@ -44,10 +47,23 @@ function Drawer({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
 /** What stands around every page: the bar at the top, the navigation, and what the server has to say. */
 export function Frame() {
   const { text } = useLanguage();
-  const { failure } = useApp();
+  const { failure, uploads } = useApp();
   const navigate = useNavigate();
   const hasDrawer = useNarrow('tablet');
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  // Each new file opens the panel again.
+  const newestUpload = useSyncExternalStore(uploads.subscribe, () => uploads.current()[0]?.id);
+  const hasUploads = newestUpload !== undefined;
+  const [isPanelOpen, setIsPanelOpen] = useState(false);
+  const [shownUpload, setShownUpload] = useState(0);
+  if (hasUploads && newestUpload > shownUpload) {
+    setShownUpload(newestUpload);
+    setIsPanelOpen(true);
+  }
+  const foldPanel = () => {
+    setIsPanelOpen(false);
+    document.getElementById('uploads-button')?.focus();
+  };
   const isLoading = useNavigation().state !== 'idle';
   const content = useRef<HTMLElement>(null);
   const { pathname, search, key } = useLocation();
@@ -76,7 +92,10 @@ export function Frame() {
         <a className={styles.skip} href={contentAddress}>
           {text('skip-to-content')}
         </a>
-        <TopBar onMenu={hasDrawer ? () => setIsMenuOpen(true) : undefined} />
+        <TopBar
+          onMenu={hasDrawer ? () => setIsMenuOpen(true) : undefined}
+          actions={<UploadControls isOpen={isPanelOpen} onOpen={setIsPanelOpen} />}
+        />
         <AwayNotice />
         {!hasDrawer && <Sidebar />}
         <main id="content" ref={content} tabIndex={-1} className={styles.content}>
@@ -85,6 +104,8 @@ export function Frame() {
         </main>
       </div>
       {hasDrawer && <Drawer isOpen={isMenuOpen} onClose={() => setIsMenuOpen(false)} />}
+      {isPanelOpen && hasUploads && <UploadPanel onClose={foldPanel} />}
+      <DropArea />
       <Popups />
       <SignedOutDialog />
     </RouterProvider>

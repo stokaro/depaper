@@ -11,7 +11,7 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 import { parseArgs } from 'node:util';
-import { createApi } from './api.ts';
+import { createApi, sentHeaders } from './api.ts';
 
 const { values } = parseArgs({
   options: {
@@ -102,6 +102,7 @@ createServer(async (incoming, outgoing) => {
   for await (const chunk of incoming) chunks.push(chunk);
   const request = new Request(url, {
     method: incoming.method ?? 'GET',
+    headers: sentHeaders(incoming.headers),
     ...(chunks.length ? { body: Buffer.concat(chunks) } : {}),
   });
   const response = await answer(request, `/${url.pathname.slice(values.prefix.length)}`);

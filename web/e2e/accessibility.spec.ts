@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { allDocuments, asUser, expect, test } from './test.ts';
+import { allDocuments, asUser, expect, ownUser, test } from './test.ts';
 import { violations } from './violations.ts';
 
 /**
@@ -62,6 +62,24 @@ const frameViews: View[] = [
       await page.goto('documents');
       await page.getByRole('button', { name: /^Notifications/ }).click();
       await expect(page.getByRole('dialog', { name: 'Notifications' })).toBeVisible();
+    },
+  },
+  {
+    name: 'the list of uploads',
+    prepare: async (page) => {
+      await ownUser(page.context());
+      await page.goto('dashboard');
+      const chooser = page.waitForEvent('filechooser');
+      await page.getByRole('button', { name: 'Upload files' }).click();
+      const files = ['letter.pdf', 'program.bin', 'damaged scan.pdf'].map((name) => ({
+        name,
+        mimeType: 'application/pdf',
+        buffer: Buffer.from(`${name} ${Math.random()}`),
+      }));
+      await (await chooser).setFiles(files);
+      await expect(page.getByRole('region', { name: 'Uploads' }).getByRole('status')).toHaveText(
+        /\W*2\W* failed, \W*1\W* done$/,
+      );
     },
   },
   {
@@ -136,7 +154,7 @@ const documentViews: View[] = [
   },
 ];
 
-test.use({ expectedMessages: [/401/] });
+test.use({ expectedMessages: [/400|401/] });
 
 for (const colorScheme of ['light', 'dark'] as const) {
   for (const width of [1440, 390]) {

@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { chromium } from '@playwright/test';
+import { chromium, type Page } from '@playwright/test';
 
 const root = join(import.meta.dirname, '..');
 const folder = join(root, '../screenshots/web-interface');
@@ -13,6 +13,7 @@ const pages = [
   { name: 'dashboard', address: 'dashboard', ready: 'main h1' },
   { name: 'navigation', address: 'attributes/tags', ready: 'main h1' },
   { name: 'parts', address: 'parts', ready: 'table' },
+  { name: 'uploads', address: 'dashboard', ready: 'main h1' },
   { name: 'list', address: 'documents', ready: '[aria-rowindex="3"]' },
   { name: 'document', address: 'documents/12/details', ready: 'form' },
   { name: 'preview', address: 'documents/12/preview', ready: '.textLayer span' },
@@ -21,6 +22,20 @@ const windows = [
   { name: 'desktop', width: 1440, height: 900, isMobile: false },
   { name: 'phone', width: 390, height: 844, isMobile: true },
 ];
+
+/** One file of each result. The server of the test refuses `.bin`, and cannot read a damaged file. */
+async function upload(page: Page): Promise<void> {
+  const names = ['Invoice 2026-114.pdf', 'setup.bin', 'damaged scan.pdf', 'عقد الإيجار.pdf'];
+  await page.locator('input[type=file]').setInputFiles(
+    names.map((name) => ({
+      name,
+      mimeType: 'application/pdf',
+      buffer: Buffer.from(`${name} ${Date.now()}`),
+    })),
+  );
+  await page.locator('section li a').nth(1).waitFor();
+  await page.locator('section li [role=progressbar]').first().waitFor({ state: 'detached' });
+}
 
 await mkdir(folder, { recursive: true });
 const server = spawn(process.execPath, ['dev/server.ts', '--folder', 'dist-test', '--port', '4322'], {
@@ -50,6 +65,7 @@ try {
       await page.locator(ready).first().waitFor();
       if (name === 'document' && !window.isMobile) await page.locator('.textLayer span').first().waitFor();
       if (name === 'navigation') await page.locator('header button').first().click();
+      if (name === 'uploads') await upload(page);
       await page.evaluate(() => document.fonts.ready);
       await page.evaluate(() => Promise.all(document.getAnimations().map(({ finished }) => finished)));
       await page.screenshot({ path: join(folder, `${name}-${window.name}-${suffix}.png`) });

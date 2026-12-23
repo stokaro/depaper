@@ -146,6 +146,48 @@ copy-id = Copy the ID { $id }
 id-copied = The ID { $id } is in the clipboard.
 id-not-copied = The browser did not copy the ID { $id }.
 
+## Upload
+
+# Button in the bar at the top.
+upload = Upload
+upload-files = Upload files
+drop-files = Drop the files to add them to the archive
+# Button in the bar at the top. It opens the list of the added files.
+uploads-open =
+    { $count ->
+        [one] { $count } file
+       *[other] { $count } files
+    }
+uploads-finished = Uploads
+uploads = Uploads
+uploads-summary = { $open } in progress, { $failed } failed, { $done } done
+uploads-fold = Close the list. It opens again with the button at the top.
+uploads-remove-all = Remove finished
+# $name is the name of the file.
+upload-remove = Remove { $name } from the list
+upload-progress-of = Progress of { $name }
+upload-repeat = Send it again
+upload-step-queued = Waits for other files
+upload-step-sending = Is sent
+upload-step-interrupted = The connection is lost. It goes on by itself.
+upload-step-unknown = The connection was lost at the end. The archive may have this file. Look for it before you send it again.
+upload-step-waiting = Waits for the server
+upload-step-working = Is read and stored
+upload-step-handed-over = The server has it. You may not see how it goes on.
+upload-step-done = Done
+upload-step-failed = Failed
+upload-copy = The archive already has a document with the same content.
+upload-duplicate = The archive already has this file.
+upload-duplicate-in-trash = This file is already in the trash. Restore it there, or empty the trash and send it again.
+upload-refused = The server did not accept this file.
+upload-too-large = This file is larger than the server or its proxy allows.
+upload-forbidden = You do not have the right to add documents.
+upload-lost = The connection was lost twice. If this happens with every large file, a proxy may limit the size or the time.
+upload-unreadable = The browser cannot read this file any more. It may have been moved or deleted.
+upload-broken = The server had a problem with this file. Its log has the reason.
+upload-failed-notice = { $name } was not added.
+upload-done-notice = { $name } is in the archive.
+
 ## Document list
 
 document-count =

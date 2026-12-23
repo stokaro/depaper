@@ -124,6 +124,45 @@ copy-id = Die ID { $id } kopieren
 id-copied = Die ID { $id } ist in der Zwischenablage.
 id-not-copied = Der Browser hat die ID { $id } nicht kopiert.
 
+## Upload
+
+upload = Hochladen
+upload-files = Dateien hochladen
+drop-files = Dateien loslassen, um sie ins Archiv aufzunehmen
+uploads-open =
+    { $count ->
+        [one] { $count } Datei
+       *[other] { $count } Dateien
+    }
+uploads-finished = Hochgeladen
+uploads = Hochgeladene Dateien
+uploads-summary = { $open } in Arbeit, { $failed } fehlgeschlagen, { $done } fertig
+uploads-fold = Liste schließen. Der Knopf oben öffnet sie wieder.
+uploads-remove-all = Fertige entfernen
+upload-remove = { $name } aus der Liste entfernen
+upload-progress-of = Fortschritt von { $name }
+upload-repeat = Noch einmal senden
+upload-step-queued = Wartet auf andere Dateien
+upload-step-sending = Wird gesendet
+upload-step-interrupted = Die Verbindung ist unterbrochen. Es geht von selbst weiter.
+upload-step-unknown = Die Verbindung brach am Ende ab. Vielleicht ist die Datei im Archiv. Suchen Sie sie, bevor Sie sie noch einmal senden.
+upload-step-waiting = Wartet auf den Server
+upload-step-working = Wird gelesen und gespeichert
+upload-step-handed-over = Der Server hat die Datei. Sie dürfen nicht sehen, wie es weitergeht.
+upload-step-done = Fertig
+upload-step-failed = Fehlgeschlagen
+upload-copy = Das Archiv hat schon ein Dokument mit demselben Inhalt.
+upload-duplicate = Das Archiv hat diese Datei schon.
+upload-duplicate-in-trash = Diese Datei ist schon im Papierkorb. Stellen Sie sie dort wieder her, oder leeren Sie den Papierkorb und senden Sie sie noch einmal.
+upload-refused = Der Server hat diese Datei nicht angenommen.
+upload-too-large = Diese Datei ist größer, als der Server oder sein Proxy erlaubt.
+upload-forbidden = Sie haben nicht das Recht, Dokumente hinzuzufügen.
+upload-lost = Die Verbindung ist zweimal abgebrochen. Wenn das bei jeder großen Datei geschieht, begrenzt vielleicht ein Proxy die Größe oder die Zeit.
+upload-unreadable = Der Browser kann diese Datei nicht mehr lesen. Vielleicht wurde sie verschoben oder gelöscht.
+upload-broken = Der Server hatte ein Problem mit dieser Datei. Der Grund steht in seinem Protokoll.
+upload-failed-notice = { $name } wurde nicht aufgenommen.
+upload-done-notice = { $name } ist im Archiv.
+
 ## Document list
 
 document-count =

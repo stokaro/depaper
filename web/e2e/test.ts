@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { type BrowserContext, test as base, expect, type Page } from '@playwright/test';
 
 interface Checks {
@@ -47,6 +48,17 @@ export function ownDocument(number: number): number {
   const { project, retry, repeatEachIndex } = test.info();
   const index = ['chromium', 'firefox', 'webkit', 'phone'].indexOf(project.name);
   return 2000 + index * 1000 + number * 20 + retry + repeatEachIndex * 2;
+}
+
+/**
+ * Lets the page belong to a user of this test alone. The uploads of a user
+ * appear in all pages of this user, so a test with uploads needs it.
+ */
+export async function ownUser(context: BrowserContext): Promise<void> {
+  const { testId, project, repeatEachIndex, retry } = test.info();
+  const hash = createHash('sha256').update(`${testId} ${project.name} ${repeatEachIndex} ${retry}`);
+  const id = 100 + (hash.digest().readUInt32BE() % 1_000_000_000);
+  await context.addCookies([{ name: 'test_user', value: String(id), url: 'http://127.0.0.1:4321/' }]);
 }
 
 /** The changes that the page sends, in the order of the requests. */

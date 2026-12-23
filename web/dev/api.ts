@@ -4,8 +4,10 @@
  * has these endpoints. It is not part of the built interface.
  */
 
+import type { IncomingHttpHeaders } from 'node:http';
 import type { components } from '../src/api/schema.ts';
 import { type Archive, createArchive } from './archive.ts';
+import { createImports } from './imports.ts';
 import { createPdf } from './pdf.ts';
 
 type Document = components['schemas']['Document'];
@@ -102,8 +104,19 @@ const user = {
   is_superuser: true,
 };
 
+/** The headers of a request that this API looks at. */
+export const sentHeaders = ({ cookie = '', 'content-type': type }: IncomingHttpHeaders) => ({
+  Cookie: cookie,
+  ...(type && { 'Content-Type': type }),
+});
+
+/** Tests that upload files are other users, so that they do not see the files of each other. */
+const userOf = (request: Request) =>
+  Number(/\btest_user=(\d+)/.exec(request.headers.get('Cookie') ?? '')?.[1] ?? user.id);
+
 export function createApi(archive = createArchive()): (request: Request) => Promise<Response> {
   let settings: Record<string, unknown> = {};
+  const imports = createImports();
   return async (request) => {
     const url = new URL(request.url);
     const [, , resource, id, action] = url.pathname.split('/');
@@ -115,9 +128,11 @@ export function createApi(archive = createArchive()): (request: Request) => Prom
         ({ settings } = (await request.json()) as { settings: Record<string, unknown> });
         return json({ success: true });
       }
-      return json({ user, settings, permissions });
+      return json({ user: { ...user, id: userOf(request) }, settings, permissions });
     }
+    if (resource === 'tasks') return listAnswer(imports.tasks(url.searchParams), url);
     if (resource !== 'documents') return missing();
+    if (id === 'post_document') return imports.receive(await request.formData(), userOf(request));
     if (!id) {
       const serial = url.searchParams.get('archive_serial_number');
       const found = sorted(archive, url.searchParams.get('ordering') ?? '-created').filter(
@@ -126,7 +141,8 @@ export function createApi(archive = createArchive()): (request: Request) => Prom
       return listAnswer(found, url);
     }
 
-    const document = archive.documents.find((candidate) => String(candidate.id) === id);
+    const document =
+      archive.documents.find((candidate) => String(candidate.id) === id) ?? imports.document(Number(id));
     if (!document) return missing();
     if (action === 'root') return json({ root_id: document.id });
     if (action === 'preview') {

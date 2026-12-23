@@ -1,0 +1,20 @@
+/* The page stays visible, and the pointer still belongs to it, so that the area does not flicker. */
+.area {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  border: 4px dashed var(--on-press);
+  background: color-mix(in srgb, var(--press) 88%, transparent);
+  color: var(--on-press);
+  pointer-events: none;
+}
+
+.area p {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  font-size: var(--text-heading);
+  font-weight: var(--weight-strong);
+}

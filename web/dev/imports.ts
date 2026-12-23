@@ -1,0 +1,87 @@
+import { createHash, randomUUID } from 'node:crypto';
+import type { components } from '../src/api/schema.ts';
+
+type Document = components['schemas']['Document'];
+type Task = components['schemas']['Task'];
+
+/** Milliseconds after the upload. */
+const startsAfter = 300;
+const endsAfter = 1200;
+
+/** The name of a file decides what happens with it. */
+const isRefused = (name: string) => name.endsWith('.bin');
+const isDamaged = (name: string) => name.startsWith('damaged');
+
+/**
+ * Takes files and works on them like the server. The new documents have an
+ * address but are not in the list, because its tests count the documents.
+ */
+export function createImports() {
+  const tasks: { task: Task; owner: number; time: number; document: Document }[] = [];
+  const contents = new Map<string, number>();
+
+  const now = ({ task, time, document }: (typeof tasks)[number]): Task => {
+    const age = Date.now() - time;
+    if (age < startsAfter) return task;
+    if (age < endsAfter) return { ...task, status: 'started' };
+    if (!isDamaged(task.input_data.filename ?? '')) {
+      return { ...task, status: 'success', result_data: { document_id: document.id } };
+    }
+    const error_message = `${task.input_data.filename}: the file is damaged`;
+    return { ...task, status: 'failure', result_data: { error_message } };
+  };
+
+  return {
+    async receive(form: FormData, owner: number): Promise<Response> {
+      const file = form.get('document');
+      if (!(file instanceof File)) return Response.json({ document: ['No file was sent.'] }, { status: 400 });
+      if (isRefused(file.name)) {
+        return Response.json({ document: ['This type of file cannot be imported.'] }, { status: 400 });
+      }
+      const hash = createHash('sha256')
+        .update(Buffer.from(await file.arrayBuffer()))
+        .digest('hex');
+      const copy = contents.get(hash);
+      const id = 20_001 + tasks.length;
+      contents.set(hash, id);
+      const task_id = randomUUID();
+      tasks.push({
+        owner,
+        time: Date.now(),
+        task: {
+          id: tasks.length + 1,
+          task_id,
+          status: 'pending',
+          input_data: { filename: file.name },
+          result_data: null,
+        },
+        document: {
+          id,
+          title: file.name.replace(/\.[^.]*$/, ''),
+          created: '2026-10-12',
+          correspondent: null,
+          document_type: null,
+          tags: [],
+          archive_serial_number: null,
+          page_count: 1,
+          mime_type: file.type,
+          duplicate_documents: copy === undefined ? [] : [{ id: copy }],
+        },
+      });
+      return Response.json(task_id);
+    },
+
+    tasks(filters: URLSearchParams): Task[] {
+      const id = filters.get('task_id');
+      const wanted = filters.get('owner');
+      return tasks
+        .filter(({ task }) => id === null || task.task_id === id)
+        .filter((one) => wanted === null || String(one.owner) === wanted)
+        .map(now)
+        .reverse();
+    },
+
+    document: (id: number): Document | undefined =>
+      tasks.find(({ document }) => document.id === id)?.document,
+  };
+}

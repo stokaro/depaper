@@ -24,17 +24,17 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testMatch: /(desktop|frame|preferences|server|languages|accessibility|session)\.spec/,
+      testMatch: /(desktop|frame|preferences|server|upload|languages|accessibility|session)\.spec/,
       use: { ...devices['Desktop Chrome'] },
     },
     {
       name: 'firefox',
-      testMatch: /(desktop|frame|preferences|server)\.spec/,
+      testMatch: /(desktop|frame|preferences|server|upload)\.spec/,
       use: { ...devices['Desktop Firefox'] },
     },
     {
       name: 'webkit',
-      testMatch: /(desktop|frame|preferences|server)\.spec/,
+      testMatch: /(desktop|frame|preferences|server|upload)\.spec/,
       use: { ...devices['Desktop Safari'] },
     },
     {

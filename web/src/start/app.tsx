@@ -6,6 +6,7 @@ import { myselfQuery } from '../api/queries.ts';
 import type { PreferenceStore } from '../preferences/store.ts';
 import { type Preference, type PreferenceValue, readPreference } from '../preferences/table.ts';
 import type { Language } from '../text/catalog.ts';
+import type { UploadStore } from '../uploads/store.ts';
 
 /** What is known before the first page appears. */
 export interface App {
@@ -16,6 +17,8 @@ export interface App {
   preferences: PreferenceStore;
   language: Language;
   queries: QueryClient;
+  /** The files that go to the server from here. */
+  uploads: UploadStore;
 }
 
 const AppContext = createContext<App | undefined>(undefined);

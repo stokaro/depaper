@@ -1,0 +1,309 @@
+import type { Locator, Page } from '@playwright/test';
+import { asUser, expect, ownUser, test } from './test.ts';
+
+test.use({ expectedMessages: [/400|401|403|413|Failed to load|network|Load failed|access control/] });
+
+const file = (name: string, content = `${name} ${Math.random()}`) => ({
+  name,
+  mimeType: 'application/pdf',
+  buffer: Buffer.from(content),
+});
+
+const button = (page: Page) => page.getByRole('button', { name: 'Upload files' });
+const panel = (page: Page) => page.getByRole('region', { name: 'Uploads' });
+const entry = (page: Page, name: string) => panel(page).getByRole('listitem').filter({ hasText: name });
+
+async function choose(page: Page, files: ReturnType<typeof file>[]): Promise<void> {
+  const chooser = page.waitForEvent('filechooser');
+  await button(page).click();
+  await (await chooser).setFiles(files);
+}
+
+/** Moves files over the window. A browser test cannot take them from the desktop. */
+async function drag(target: Locator, types: string[], names: string[] = []) {
+  const data = await target.page().evaluateHandle((fileNames) => {
+    const transfer = new DataTransfer();
+    for (const name of fileNames) transfer.items.add(new File([name], name, { type: 'application/pdf' }));
+    return transfer;
+  }, names);
+  for (const type of types) await target.dispatchEvent(type, { dataTransfer: data });
+}
+
+test.beforeEach(async ({ context }) => {
+  await ownUser(context);
+});
+
+test('of three files goes on when one is refused, and leads to the documents', async ({ page }) => {
+  const sent: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/documents/post_document/')) sent.push(request.method());
+  });
+  await page.goto('dashboard');
+  await choose(page, [file('one.pdf'), file('program.bin'), file('two.pdf')]);
+  await expect(entry(page, 'program.bin')).toContainText('This type of file cannot be imported.');
+  for (const name of ['one', 'two']) {
+    await expect(entry(page, `${name}.pdf`).getByRole('link')).toHaveText(name);
+  }
+  expect(sent).toEqual(['POST', 'POST', 'POST']);
+  await expect(panel(page).getByRole('status')).toHaveText(
+    /^\W*0\W* in progress, \W*1\W* failed, \W*2\W* done$/,
+  );
+
+  // The failure is also a message, and the results stay behind the bell.
+  await expect(page.getByRole('alertdialog').getByText(/program.bin.* was not added/)).toBeVisible();
+  await page.getByRole('button', { name: /^Notifications, .3. new/ }).click();
+  const list = page.getByRole('dialog', { name: 'Notifications' });
+  await expect(list.getByRole('link', { name: 'two' })).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await entry(page, 'one.pdf').getByRole('link').click();
+  await expect(page).toHaveURL(/\/documents\/\d+\/details$/);
+  await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('one');
+  await entry(page, 'program.bin')
+    .getByRole('button', { name: /^Remove/ })
+    .click();
+  await expect(entry(page, 'program.bin')).toHaveCount(0);
+  await panel(page).getByRole('button', { name: 'Remove finished' }).click();
+  await expect(panel(page)).toHaveCount(0);
+});
+
+for (const address of ['documents', 'documents/12/details', 'settings']) {
+  test(`takes a file that is dropped on /${address}`, async ({ page }) => {
+    await page.goto(address);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await drag(page.locator('main'), ['dragenter', 'dragover'], ['dropped.pdf']);
+    await expect(page.getByText('Drop the files to add them to the archive')).toBeVisible();
+    await drag(page.locator('main'), ['drop'], ['dropped.pdf', 'other.pdf']);
+    await expect(page.getByText('Drop the files to add them to the archive')).toHaveCount(0);
+    for (const name of ['dropped', 'other']) {
+      await expect(entry(page, `${name}.pdf`).getByRole('link')).toHaveText(name);
+    }
+  });
+}
+
+test('files that leave the window again are forgotten', async ({ page }) => {
+  await page.goto('dashboard');
+  await expect(button(page)).toBeVisible();
+  const sign = page.getByText('Drop the files to add them to the archive');
+  await drag(page.locator('main'), ['dragenter', 'dragover'], ['a.pdf']);
+  await expect(sign).toBeVisible();
+  await drag(page.locator('main'), ['dragleave'], ['a.pdf']);
+  await expect(sign).toHaveCount(0);
+  // Without any sign of the browser, the state ends by itself.
+  await drag(page.locator('main'), ['dragover'], ['a.pdf']);
+  await expect(sign).toBeVisible();
+  await expect(sign).toHaveCount(0);
+  await drag(page.locator('main'), ['dragover'], ['a.pdf']);
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await expect(sign).toHaveCount(0);
+  // Something that moves inside of the page is no file.
+  await drag(page.locator('main'), ['dragenter', 'dragover']);
+  await expect(sign).toHaveCount(0);
+  await expect(panel(page)).toHaveCount(0);
+});
+
+test('a folder brings all its files, also the ones of inner folders', async ({ page }) => {
+  await page.goto('dashboard');
+  await expect(button(page)).toBeVisible();
+  await page.evaluate(() => {
+    const asFile = (name: string) => ({
+      isDirectory: false,
+      name,
+      file: (done: (file: File) => void) => done(new File([name], name)),
+    });
+    const asFolder = (name: string, entries: unknown[]) => ({
+      isDirectory: true,
+      name,
+      // A browser returns at most 100 entries at once.
+      createReader: () => ({
+        readEntries: (done: (part: unknown[]) => void) => done(entries.splice(0, 100)),
+      }),
+    });
+    const many = Array.from({ length: 120 }, (_, index) => asFile(`page ${index + 1}.pdf`));
+    const folder = asFolder('2026', [asFile('.DS_Store'), asFolder('inner', many), asFile('top.pdf')]);
+    const event = new Event('drop', { bubbles: true, cancelable: true });
+    const items = [{ kind: 'file', webkitGetAsEntry: () => folder, getAsFile: () => null }];
+    Object.assign(event, { dataTransfer: { types: ['Files'], items } });
+    document.querySelector('main')?.dispatchEvent(event);
+  });
+  await expect(panel(page).getByRole('listitem')).toHaveCount(121);
+  await expect(panel(page).getByRole('status')).toHaveText(/\W*121\W* done$/, { timeout: 60_000 });
+  await expect(entry(page, 'DS_Store')).toHaveCount(0);
+});
+
+test('the same file twice says that it is there already', async ({ page }) => {
+  await page.goto('dashboard');
+  await choose(page, [file('first.pdf', 'same content')]);
+  await expect(entry(page, 'first.pdf')).toContainText('Done');
+  await choose(page, [file('second.pdf', 'same content')]);
+  await expect(entry(page, 'second.pdf')).toContainText(
+    'The archive already has a document with the same content.',
+  );
+});
+
+test('the import goes on while the user opens other pages', async ({ page }) => {
+  await page.goto('dashboard');
+  await choose(page, [file('damaged letter.pdf')]);
+  await page.getByRole('navigation').getByRole('link', { name: 'Documents' }).click();
+  await expect(entry(page, 'damaged letter.pdf').getByRole('progressbar')).toBeVisible();
+  await expect(entry(page, 'damaged letter.pdf')).toContainText('damaged letter.pdf: the file is damaged');
+  // A page that is loaded again does not show what is over, but it shows what is still open.
+  await choose(page, [file('open.pdf')]);
+  await expect(entry(page, 'open.pdf')).toContainText(/Waits for the server|Is read and stored/);
+  await page.reload();
+  await expect(entry(page, 'open.pdf')).toBeVisible();
+  await expect(entry(page, 'damaged letter.pdf')).toHaveCount(0);
+  await expect(entry(page, 'open.pdf').getByRole('link')).toBeVisible();
+});
+
+test('a file from another program of the same user appears, and one of another user does not', async ({
+  page,
+  context,
+  playwright,
+  baseURL,
+}) => {
+  await page.goto('dashboard');
+  await expect(button(page)).toBeVisible();
+  const other = await playwright.request.newContext({ ...(baseURL && { baseURL }) });
+  await other.post('api/documents/post_document/', { multipart: { document: file('secret.pdf') } });
+  await context.request.post('api/documents/post_document/', { multipart: { document: file('scan.pdf') } });
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(entry(page, 'scan.pdf').getByRole('link')).toBeVisible();
+  await expect(entry(page, 'secret.pdf')).toHaveCount(0);
+  await other.dispose();
+});
+
+test.describe('a transfer', () => {
+  /** Holds every upload until the test ends it. */
+  async function holdUploads(page: Page) {
+    const held: { end: (action: 'abort' | 'continue') => void }[] = [];
+    await page.route('**/api/documents/post_document/', async (route) => {
+      const action = await new Promise<'abort' | 'continue'>((end) => held.push({ end }));
+      await (action === 'abort' ? route.abort('connectionreset') : route.continue());
+    });
+    return held;
+  }
+
+  test('asks before the tab is closed, and only then', async ({ page }) => {
+    const held = await holdUploads(page);
+    await page.goto('dashboard');
+    await choose(page, [file('large.pdf')]);
+    await expect(entry(page, 'large.pdf')).toContainText('Is sent');
+    const question = page.waitForEvent('dialog');
+    const closed = page.close({ runBeforeUnload: true });
+    const dialog = await question;
+    expect(dialog.type()).toBe('beforeunload');
+    await dialog.dismiss();
+    await closed;
+    await expect.poll(() => held.length).toBe(1);
+    held[0]?.end('continue');
+    await expect(entry(page, 'large.pdf').getByRole('link')).toBeVisible();
+    // Nothing is on its way now, so nobody is asked.
+    const gone = page.waitForEvent('close');
+    await page.close({ runBeforeUnload: true });
+    await gone;
+  });
+
+  test('that is lost tells so and can be repeated', async ({ page }) => {
+    const held = await holdUploads(page);
+    await page.goto('dashboard');
+    await choose(page, [file('lost.pdf')]);
+    // Playwright takes the whole file before it cuts the connection, or nothing of it. Both are right.
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      await expect.poll(() => held.length).toBeGreaterThan(attempt);
+      held[attempt]?.end('abort');
+      await expect(entry(page, 'lost.pdf')).toContainText(/The connection (is|was) lost/);
+      if (await entry(page, 'lost.pdf').getByRole('button', { name: 'Send it again' }).isVisible()) break;
+    }
+    const attempts = held.length;
+    await entry(page, 'lost.pdf').getByRole('button', { name: 'Send it again' }).click();
+    await expect.poll(() => held.length).toBe(attempts + 1);
+    held.at(-1)?.end('continue');
+    await expect(entry(page, 'lost.pdf').getByRole('link')).toBeVisible();
+  });
+
+  test('that is too large for a proxy says so', async ({ page }) => {
+    await page.route('**/api/documents/post_document/', (route) =>
+      route.fulfill({ status: 413, contentType: 'text/html', body: '<h1>413 Request Entity Too Large</h1>' }),
+    );
+    await page.goto('dashboard');
+    await choose(page, [file('huge.pdf')]);
+    await expect(entry(page, 'huge.pdf')).toContainText('larger than the server or its proxy allows');
+  });
+
+  test('goes on after the user has signed in again', async ({ page }) => {
+    await page.goto('dashboard');
+    await expect(button(page)).toBeVisible();
+    await page.route('**/api/**', (route) => route.fulfill({ status: 401, json: {} }));
+    await choose(page, [file('patient.pdf')]);
+    const dialog = page.getByRole('alertdialog', { name: 'You are signed out' });
+    await expect(dialog).toBeVisible();
+    await page.unroute('**/api/**');
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(dialog).toHaveCount(0);
+    await expect(entry(page, 'patient.pdf').getByRole('link')).toBeVisible();
+  });
+});
+
+test('a user without the right has no button, and a dropped file does nothing', async ({ page }) => {
+  await asUser(page, { permissions: ['view_uisettings', 'view_document'] });
+  await page.goto('documents');
+  await expect(page.getByRole('row').nth(1)).toBeVisible();
+  await expect(button(page)).toHaveCount(0);
+  await drag(page.locator('main'), ['dragenter', 'dragover'], ['a.pdf']);
+  await expect(page.getByText('Drop the files to add them to the archive')).toHaveCount(0);
+  const isStopped = await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.items.add(new File(['a'], 'a.pdf'));
+    const init = { bubbles: true, cancelable: true, dataTransfer: data };
+    return ['dragover', 'drop'].map((type) => !document.body.dispatchEvent(new DragEvent(type, init)));
+  });
+  expect(isStopped).toEqual([true, true]);
+  await expect(panel(page)).toHaveCount(0);
+});
+
+test('a user who may not see tasks learns that the server has the file', async ({ page }) => {
+  const asked: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/api/tasks/')) asked.push(request.url());
+  });
+  await asUser(page, { permissions: ['view_uisettings', 'view_document', 'add_document'] });
+  await page.goto('dashboard');
+  await choose(page, [file('blind.pdf')]);
+  await expect(entry(page, 'blind.pdf')).toContainText('The server has it. You may not see how it goes on.');
+  expect(asked).toEqual([]);
+});
+
+test('messages can be switched off in the preferences', async ({ page }) => {
+  await asUser(page, { settings: { notifications: { consumer_success: false, consumer_failed: 'false' } } });
+  await page.goto('dashboard');
+  await choose(page, [file('quiet.pdf'), file('quiet.bin')]);
+  await expect(panel(page).getByRole('status')).toHaveText(/\W*1\W* failed, \W*1\W* done$/);
+  await expect(page.getByRole('button', { name: 'Notifications', exact: true })).toBeVisible();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+});
+
+test('the button and the list work with the keyboard and on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto('documents/12/details');
+  const chooser = page.waitForEvent('filechooser');
+  await button(page).focus();
+  await page.keyboard.press('Enter');
+  await (await chooser).setFiles([file('phone.pdf')]);
+  await expect(entry(page, 'phone.pdf').getByRole('link')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+  const fold = panel(page).getByRole('button', { name: /^Close the list/ });
+  await fold.focus();
+  await page.keyboard.press('Enter');
+  await expect(panel(page)).toHaveCount(0);
+  const open = page.getByRole('button', { name: 'Uploads' });
+  await expect(open).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Save' })).toBeInViewport();
+  await page.keyboard.press('Enter');
+  await expect(entry(page, 'phone.pdf')).toBeVisible();
+  // A new file opens the list again.
+  await fold.click();
+  await choose(page, [file('second.pdf')]);
+  await expect(entry(page, 'second.pdf')).toBeVisible();
+});

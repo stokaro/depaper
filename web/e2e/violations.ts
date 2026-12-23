@@ -23,7 +23,11 @@ export async function violations(page: Page, accepted: string[] = []): Promise<s
   await page.evaluate(checker);
   return page.evaluate(async (acceptedRules) => {
     // While something appears, its colors are not the ones that it has in the end.
-    await Promise.allSettled(document.getAnimations().map(({ finished }) => finished));
+    // The bar of an import that runs has no end.
+    const moving = document
+      .getAnimations()
+      .filter(({ effect }) => effect?.getComputedTiming().endTime !== Infinity);
+    await Promise.allSettled(moving.map(({ finished }) => finished));
     // Nobody can see or hear a template, but the checker stumbles over its content.
     for (const template of document.querySelectorAll('template')) template.remove();
     const { ace } = globalThis as unknown as {

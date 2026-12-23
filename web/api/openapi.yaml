@@ -51,6 +51,35 @@ paths:
           content:
             application/json:
               schema: { type: object, required: [root_id], properties: { root_id: { type: integer } } }
+  /api/documents/post_document/:
+    post:
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [document]
+              properties:
+                document: { type: string, format: binary }
+                from_webui: { type: boolean }
+      responses:
+        "200":
+          description: The ID of the task
+          content: { application/json: { schema: { type: string } } }
+        "400": { $ref: "#/components/responses/Refused" }
+  /api/tasks/:
+    get:
+      parameters:
+        - { name: task_id, in: query, schema: { type: string } }
+        - { name: task_type, in: query, schema: { type: string } }
+        - { name: owner, in: query, schema: { type: integer } }
+        - { name: ordering, in: query, schema: { type: string } }
+        - { name: page_size, in: query, schema: { type: integer } }
+      responses:
+        "200":
+          description: One page of tasks
+          content: { application/json: { schema: { $ref: "#/components/schemas/TaskPage" } } }
   /api/correspondents/:
     get:
       parameters: [{ name: page_size, in: query, schema: { type: integer } }]
@@ -189,3 +218,30 @@ components:
         id: { type: integer }
         page_count: { type: [integer, "null"] }
         mime_type: { type: string }
+        duplicate_documents:
+          type: array
+          items: { type: object, required: [id], properties: { id: { type: integer } } }
+    TaskPage:
+      allOf:
+        - $ref: "#/components/schemas/Page"
+        - {
+            type: object,
+            required: [results],
+            properties: { results: { type: array, items: { $ref: "#/components/schemas/Task" } } },
+          }
+    Task:
+      type: object
+      required: [id, task_id, status, input_data, result_data]
+      properties:
+        id: { type: integer }
+        task_id: { type: string }
+        status: { type: string, enum: [pending, started, success, failure, revoked] }
+        input_data: { type: object, properties: { filename: { type: string } } }
+        result_data:
+          type: [object, "null"]
+          properties:
+            document_id: { type: integer }
+            reason: { type: string }
+            duplicate_of: { type: integer }
+            duplicate_in_trash: { type: boolean }
+            error_message: { type: string }

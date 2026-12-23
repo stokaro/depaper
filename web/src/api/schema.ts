@@ -150,6 +150,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/documents/post_document/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /** Format: binary */
+                        document: string;
+                        from_webui?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description The ID of the task */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": string;
+                    };
+                };
+                400: components["responses"]["Refused"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    task_id?: string;
+                    task_type?: string;
+                    owner?: number;
+                    ordering?: string;
+                    page_size?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description One page of tasks */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TaskPage"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/correspondents/": {
         parameters: {
             query?: never;
@@ -386,6 +471,28 @@ export interface components {
             id: number;
             page_count: number | null;
             mime_type: string;
+            duplicate_documents?: {
+                id: number;
+            }[];
+        };
+        TaskPage: components["schemas"]["Page"] & {
+            results: components["schemas"]["Task"][];
+        };
+        Task: {
+            id: number;
+            task_id: string;
+            /** @enum {string} */
+            status: "pending" | "started" | "success" | "failure" | "revoked";
+            input_data: {
+                filename?: string;
+            };
+            result_data: {
+                document_id?: number;
+                reason?: string;
+                duplicate_of?: number;
+                duplicate_in_trash?: boolean;
+                error_message?: string;
+            } | null;
         };
     };
     responses: {

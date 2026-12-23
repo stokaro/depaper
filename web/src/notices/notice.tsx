@@ -28,7 +28,9 @@ export function NoticeContent({ notice, isPopup = false }: { notice: Notice; isP
         {details && (
           <details>
             <summary>{text('notice-details')}</summary>
-            <p>{details}</p>
+            <p>
+              <bdi>{details}</bdi>
+            </p>
           </details>
         )}
       </div>

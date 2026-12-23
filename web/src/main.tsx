@@ -12,8 +12,10 @@ import { createQueries, loadApp } from './start/load.ts';
 import { NoAccess } from './start/no-access.tsx';
 import { watchServer } from './start/watch.ts';
 import { LanguageProvider } from './text/language.tsx';
+import { startUploads } from './uploads/start.ts';
 
-const app = await loadApp(createQueries());
+const loaded = await loadApp(createQueries());
+const app = { ...loaded, uploads: startUploads(loaded) };
 const { language, preferences, queries } = app;
 document.documentElement.lang = language.code;
 document.documentElement.dir = language.direction;

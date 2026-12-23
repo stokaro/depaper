@@ -9,6 +9,7 @@ export { RequestError } from './failure.ts';
 export type Document = components['schemas']['Document'];
 export type Name = components['schemas']['Name'];
 export type Tag = components['schemas']['Tag'];
+export type Task = components['schemas']['Task'];
 export type Myself = components['schemas']['UiSettings'];
 
 export const api = createClient<paths>({

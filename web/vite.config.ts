@@ -4,7 +4,7 @@ import { gzipSync } from 'node:zlib';
 import react from '@vitejs/plugin-react';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
-import { createApi } from './dev/api.ts';
+import { createApi, sentHeaders } from './dev/api.ts';
 import { createTestLanguages } from './dev/test-languages.ts';
 
 const packages = join(import.meta.dirname, 'node_modules');
@@ -177,6 +177,7 @@ function syntheticApi(): Plugin {
         const response = await api(
           new Request(new URL(incoming.url, 'http://127.0.0.1'), {
             method: incoming.method ?? 'GET',
+            headers: sentHeaders(incoming.headers),
             ...(chunks.length ? { body: Buffer.concat(chunks) } : {}),
           }),
         );

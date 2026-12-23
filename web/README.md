@@ -73,6 +73,14 @@ A page itself shows only that its own request failed: with `Failure` in the plac
 
 `notify()` shows a short message that goes away. An alarm also stays in the list behind the bell. Use it only for something that has no place on the page.
 
+### Uploads
+
+`src/uploads/` sends new documents. `useApp().uploads.add(files)` is all that another page needs. The store keeps the files and their steps, so an upload goes on while the user opens other pages. It ends with the tab, and the browser warns before that.
+
+- `store.ts` has the rules without the browser and without React: three files at a time, one more attempt after a lost connection, and the way from the task of the server to the result.
+- `start.ts` connects it to the server. It asks for the tasks every second while an import is open, and every 20 seconds otherwise, so that files from other programs of the user appear too. The live connection (#113) will replace the questions.
+- When the connection is lost at the end of a transfer, the server may have the file. The store then looks for its task before it offers to send the file again.
+
 ## How the server delivers the interface
 
 `pnpm build` writes the interface to `dist/`. All addresses in it are relative, so that one build works under each path prefix. The server reads the folder `web` next to the program, or the folder in `DEPAPER_WEB_DIR`. The code is in `crates/http/src/web.rs`:
@@ -92,7 +100,7 @@ At the start, `src/start/load.ts` asks the server who the user is, before anythi
 
 ### Tests with the real server
 
-`../dev/proxies/test.sh` starts Depaper behind nginx, Traefik and Caddy and runs `proxies/sign-in.spec.ts` in three browsers. [docs/reverse-proxy.md](../docs/reverse-proxy.md) has the configurations.
+`../dev/proxies/test.sh` starts Depaper behind nginx, Traefik and Caddy and runs the tests of `proxies/`. `sign-in.spec.ts` is about the cookies and addresses behind each proxy. `interface.spec.ts` shows that the interface and the real server agree, in three browsers. [docs/reverse-proxy.md](../docs/reverse-proxy.md) has the configurations.
 
 `dist/licenses/` has the license texts of everything that is part of the build. It must stay in each package of Depaper.
 
