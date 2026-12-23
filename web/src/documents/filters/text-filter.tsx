@@ -75,9 +75,11 @@ export function TextFilter({ filters, onChange, hasFocus }: TextFilterProps) {
   }
 
   const send = (next: TextChoice, isTyping: boolean) => {
+    // Enter has already sent this text, also if it is short.
+    if (isTyping && written(next) === asked) return;
     const set = isReady(next) || !isTyping ? writeText(next) : {};
     const wanted = JSON.stringify(Object.entries(set));
-    if (wanted === asked) return;
+    if (wanted === (isTyping ? asked : applied)) return;
     setAsked(wanted);
     onChange(read?.names ?? [], set, isTyping);
   };

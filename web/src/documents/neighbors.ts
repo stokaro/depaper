@@ -35,7 +35,7 @@ export function useNeighbors(id: number, list: string | undefined): Neighbors {
   const isOn = list !== undefined;
   const load = { placeholderData: undefined, staleTime: 5000 };
   const { data } = useQuery({ ...documentsQuery({ ...question, page }), ...load, enabled: isOn });
-  useFreshList(question.filters, isOn);
+  useFreshList(question.filters, data);
 
   const found = data?.results.findIndex((document) => document.id === id) ?? -1;
   const [last, setLast] = useState<number>();

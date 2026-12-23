@@ -1,5 +1,5 @@
 import type { Page, Route } from '@playwright/test';
-import { allDocuments, asUser, expect, ownDocument, ownUser, test } from './test.ts';
+import { allDocuments, asUser, documentCount, expect, ownDocument, ownUser, test } from './test.ts';
 
 test.use({
   expectedMessages: [
@@ -137,6 +137,8 @@ for (const [name, refusals] of [
   test(name, async ({ page }) => {
     let requests = 0;
     await page.route('**/api/documents/?*', (route) => {
+      // The small question whether the list has changed comes after the list.
+      if (route.request().url().includes('fields=')) return route.continue();
       requests += 1;
       if (requests > refusals) return route.continue();
       const json = { detail: 'Too many slow searches run at the moment.' };
@@ -150,7 +152,7 @@ for (const [name, refusals] of [
       expect(requests).toBe(2);
       await notice.getByRole('button', { name: 'Try again' }).click();
     }
-    await expect(page.getByRole('status')).toHaveText(allDocuments);
+    await expect(documentCount(page)).toHaveText(allDocuments);
     expect(requests).toBe(refusals + 1);
     // It has answered, so it is not away.
     await expect(page.getByText('The server does not answer.')).toHaveCount(0);

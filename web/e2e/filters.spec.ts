@@ -64,6 +64,9 @@ test.describe('the filter by text', () => {
     await field.fill('no');
     await field.press('Enter');
     await expect(page).toHaveURL(/\?title_content=no$/);
+    // The list follows the typing after half a second, and that must not take the search away.
+    await page.waitForTimeout(800);
+    await expect(page).toHaveURL(/\?title_content=no$/);
     await field.press('Escape');
     await expect(page).toHaveURL(/\/documents$/);
     await expect(field).toHaveValue('');

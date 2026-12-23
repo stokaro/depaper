@@ -49,6 +49,13 @@ export const documentsQuery = ({ filters, ordering, page, pageSize }: ListQuesti
     placeholderData: keepPreviousData,
   });
 
+/** The number of documents and the one that was changed last. */
+export interface ListState {
+  count: number;
+  id: number | undefined;
+  modified: string | undefined;
+}
+
 /**
  * Changes when somebody adds, changes or removes a document of the list. It is
  * much less work for the server than the list itself, so the page can ask often.
@@ -56,10 +63,10 @@ export const documentsQuery = ({ filters, ordering, page, pageSize }: ListQuesti
 export const listStateQuery = (filters: ListQuestion['filters']) =>
   queryOptions({
     queryKey: ['documents-state', filters],
-    queryFn: async ({ signal }) => {
+    queryFn: async ({ signal }): Promise<ListState> => {
       const query = { ...filters, ordering: '-modified', page_size: 1, fields: 'id,modified' };
       const { count, results } = body(await api.GET('/api/documents/', { params: { query }, signal }));
-      return `${count} ${results[0]?.id} ${results[0]?.modified}`;
+      return { count, id: results[0]?.id, modified: results[0]?.modified };
     },
     refetchInterval: 20_000,
     retry: false,

@@ -72,7 +72,7 @@ export function DocumentListPage() {
   const { data, error } = list;
   const documents = data?.results;
   const { names, failed } = useNames(documents, list.dataUpdatedAt);
-  useFreshList(filters);
+  useFreshList(filters, list.isPlaceholderData ? undefined : data);
 
   // The plain list is the one without a saved view.
   const plain = searchText(withPage(address, 1));
