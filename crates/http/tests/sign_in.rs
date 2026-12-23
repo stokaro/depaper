@@ -213,6 +213,27 @@ async fn a_right_password_starts_the_count_again() {
     }
 }
 
+/// A busy server and a database with a problem are no fault of the user.
+#[tokio::test]
+async fn an_attempt_without_a_check_does_not_count() {
+    let server = server().await;
+    let user = server.user("anna", &[]).await;
+    let browser = Browser::new(&server);
+    let form = browser.get(LOGIN).await;
+    let rename = async |from: &str, to: &str| {
+        let sql = format!("ALTER TABLE {from} RENAME TO {to}");
+        server.test.sql(&sql).await;
+    };
+    rename("depaper_users", "away").await;
+    for _ in 0..7 {
+        let answer = browser.submit(&form, "anna", &user.password).await;
+        assert_eq!(answer.status, 500, "{}", answer.content());
+    }
+    rename("away", "depaper_users").await;
+    let answer = browser.submit(&form, "anna", &user.password).await;
+    assert_eq!(answer.leads_to(), "/dashboard");
+}
+
 #[tokio::test]
 async fn an_inactive_user_gets_a_page_and_no_session() {
     let server = server().await;

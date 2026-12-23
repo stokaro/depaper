@@ -297,6 +297,7 @@ fn a_wrong_value_names_the_variable() {
         ("PAPERLESS_FORCE_SCRIPT_NAME", "/a//b"),
         ("PAPERLESS_FORCE_SCRIPT_NAME", "/a/../b"),
         ("PAPERLESS_FORCE_SCRIPT_NAME", "/a\"b"),
+        ("PAPERLESS_FORCE_SCRIPT_NAME", "/documents"),
         ("PAPERLESS_OCR_IMAGE_DPI", ""),
         ("PAPERLESS_OCR_IMAGE_DPI", "0"),
         ("PAPERLESS_OCR_USER_ARGS", "{bad"),
@@ -346,9 +347,32 @@ fn the_base_path_has_one_form() {
         let settings = settings(&[("PAPERLESS_FORCE_SCRIPT_NAME", path)]);
         assert_eq!(settings.proxy.base_path.as_str(), "/paperless", "{path}");
     }
-    for (path, expected) in [("/", ""), ("/a/b_1.~/", "/a/b_1.~")] {
+    for (path, expected) in [
+        ("/", ""),
+        ("/a/b_1.~/", "/a/b_1.~"),
+        ("/docs/documents", "/docs/documents"),
+        ("/documents2", "/documents2"),
+    ] {
         let settings = settings(&[("PAPERLESS_FORCE_SCRIPT_NAME", path)]);
         assert_eq!(settings.proxy.base_path.as_str(), expected, "{path}");
+    }
+}
+
+/// Some proxies remove the base path. Then nobody knows what `/documents/5`
+/// means.
+#[test]
+fn the_base_path_is_no_address_of_depaper() {
+    let router = include_str!("../../../web/src/router.tsx");
+    let pages: Vec<_> = router
+        .split("path: '")
+        .skip(1)
+        .map(|rest| rest.split(['/', '\'']).next().unwrap())
+        .collect();
+    assert!(pages.contains(&"documents"), "{pages:?}");
+    let others = ["/documents", "api/", "/accounts/a", "/static"];
+    for path in others.into_iter().chain(pages) {
+        let error = problem(&[("PAPERLESS_FORCE_SCRIPT_NAME", path)]);
+        assert!(error.contains("already the address"), "{path}: {error}");
     }
 }
 

@@ -214,6 +214,8 @@ async fn the_logo_is_for_everybody_and_harmless() {
     std::fs::write(logos.join("a.svg"), "<svg/>").unwrap();
     std::fs::write(logos.join("a.html"), "<html>").unwrap();
     std::fs::write(folder.path().join("b.png"), "secret").unwrap();
+    std::fs::create_dir(logos.join("more")).unwrap();
+    std::fs::write(logos.join("more/c.png"), "secret").unwrap();
     let answer = server.get("/logo/a.svg").send().await;
     assert_eq!(answer.status, 200);
     assert_eq!(answer.header("content-type"), "image/svg+xml");
@@ -221,6 +223,7 @@ async fn the_logo_is_for_everybody_and_harmless() {
     for path in [
         "/logo/a.html",
         "/logo/..%2Fb.png",
+        "/logo/more%2Fc.png",
         "/logo/none.png",
         "/logo/.a.png",
     ] {
@@ -244,4 +247,29 @@ fn a_folder_with_another_content_is_refused() {
     std::fs::write(folder.path().join("index.html"), "<html>").unwrap();
     let error = WebFiles::open(folder.path()).unwrap_err().to_string();
     assert!(error.contains("index.html"), "{error}");
+}
+
+/// A package can put links into the folder. A blank page would not say why.
+#[cfg(unix)]
+#[test]
+fn a_link_in_the_folder_is_refused() {
+    use std::os::unix::fs::symlink;
+
+    let folder = tempfile::tempdir().unwrap();
+    let place = folder.path().join("place");
+    std::fs::create_dir(&place).unwrap();
+    web_folder(&place);
+    let web = folder.path().join("web");
+    // The folder itself can be a link.
+    symlink(&place, &web).unwrap();
+    WebFiles::open(&web).unwrap();
+    for (target, link) in [("assets", "more"), ("icon.svg", "assets/other.svg")] {
+        symlink(place.join(target), place.join(link)).unwrap();
+        let error = WebFiles::open(&web).unwrap_err().to_string();
+        assert!(
+            error.contains("is a link") && error.contains(link),
+            "{error}"
+        );
+        std::fs::remove_file(place.join(link)).unwrap();
+    }
 }

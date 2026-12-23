@@ -32,7 +32,7 @@ PAPERLESS_COOKIE_PREFIX=paperless_
 | `PAPERLESS_PROXY_SSL_HEADER` | The header that says whether the client uses HTTPS, and the value that means yes. |
 | `PAPERLESS_USE_X_FORWARD_HOST` | `true` if the proxy changes `Host` and writes the original into `X-Forwarded-Host` |
 | `PAPERLESS_USE_X_FORWARD_PORT` | `true` if the public port is only in `X-Forwarded-Port` |
-| `PAPERLESS_FORCE_SCRIPT_NAME` | The path in front of all addresses |
+| `PAPERLESS_FORCE_SCRIPT_NAME` | The path in front of all addresses. It cannot start with an address of Depaper itself, for example `/documents` or `/api`. The server does not start with such a path, because it has two meanings if the proxy removes it. |
 | `PAPERLESS_STATIC_URL` | Another path for the static files. An address on another server has no effect, because Depaper delivers these files itself. |
 | `PAPERLESS_COOKIE_PREFIX` | The start of the cookie names. Two installations on one host name need different ones, because browsers send cookies to both. |
 | `PAPERLESS_COOKIE_SECURE` | `true` marks the cookies so that browsers send them only over HTTPS |

@@ -57,6 +57,15 @@ impl WebFiles {
                     folders.push((format!("{address}{name}/"), entry.path()));
                 } else if kind.is_file() {
                     files.insert(format!("{address}{name}"), entry.path());
+                } else {
+                    // A link can lead out of the folder. Without its files, the
+                    // interface would be an empty page.
+                    let text = format!(
+                        "{:?} is a link or a special file; put the files themselves into the \
+                         folder",
+                        entry.path()
+                    );
+                    return Err(io::Error::new(io::ErrorKind::InvalidData, text));
                 }
             }
         }
