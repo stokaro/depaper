@@ -8,7 +8,7 @@ import type { MessageId } from '../text/catalog.ts';
 /** The parts of the document page, by their names in the address. The number is the task of a planned one. */
 export const sections = {
   details: { name: 'section-details' },
-  content: { name: 'section-content', planned: 56 },
+  content: { name: 'section-content' },
   metadata: { name: 'section-metadata', planned: 160 },
   preview: { name: 'section-preview' },
   notes: { name: 'section-notes', planned: 160 },

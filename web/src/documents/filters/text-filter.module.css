@@ -1,0 +1,92 @@
+.search {
+  position: relative;
+  display: flex;
+  flex: 1 1 22rem;
+  min-width: 0;
+  max-width: 36rem;
+}
+
+/* The menu, the field and the button that empties it look like one control. */
+.search > * {
+  flex-shrink: 0;
+}
+
+.search > button:first-child {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+  border-inline-end: 0;
+}
+
+.field {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.input {
+  width: 100%;
+  height: var(--control);
+  padding-inline: var(--space-3);
+  border: 1px solid var(--edge);
+  border-start-end-radius: var(--radius-control);
+  border-end-end-radius: var(--radius-control);
+  background: var(--sheet);
+  appearance: none;
+}
+
+.input::placeholder {
+  color: var(--ink-soft);
+  opacity: 1;
+}
+
+.input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.input:focus {
+  outline: var(--focus);
+  outline-offset: -1px;
+}
+
+.hint {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: 100%;
+  inset-inline-start: 0;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+.similar {
+  flex-shrink: 1;
+  align-content: center;
+  overflow: hidden;
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--manila-wash);
+  box-shadow: 0 0 0 1px var(--manila);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.unseen {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+@media (width < 48rem) {
+  .search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .mode {
+    display: none;
+  }
+}

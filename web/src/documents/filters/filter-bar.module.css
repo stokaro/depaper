@@ -1,0 +1,38 @@
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+}
+
+.menus,
+.others {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.others {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.others li {
+  max-width: 100%;
+}
+
+.others button {
+  max-width: 100%;
+  border-color: var(--manila);
+  background: var(--manila-wash);
+}
+
+.other {
+  overflow: hidden;
+  max-width: 24rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

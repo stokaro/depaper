@@ -1,0 +1,69 @@
+.pager {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.page {
+  min-width: 3rem;
+  height: var(--control);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  color: var(--ink);
+  text-align: center;
+}
+
+.forms {
+  display: flex;
+}
+
+.form {
+  display: inline-grid;
+  place-items: center;
+  width: calc(var(--control) + 0.25rem);
+  height: var(--control);
+  padding: 0;
+  border: 1px solid var(--edge);
+  background: var(--sheet);
+}
+
+.form + .form {
+  border-inline-start: 0;
+}
+
+.form:first-child {
+  border-start-start-radius: var(--radius-control);
+  border-end-start-radius: var(--radius-control);
+}
+
+.form:last-child {
+  border-start-end-radius: var(--radius-control);
+  border-end-end-radius: var(--radius-control);
+}
+
+.form[data-hovered] {
+  background: var(--well);
+}
+
+.form[data-selected] {
+  background: var(--press);
+  color: var(--on-press);
+}
+
+.form[data-focus-visible] {
+  z-index: 1;
+}
+
+.arrow {
+  font-size: 0.5rem;
+}
+
+@media (width < 48rem) {
+  .word {
+    display: none;
+  }
+}

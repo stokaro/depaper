@@ -6,6 +6,10 @@ export type { Myself } from './client.ts';
 /** Largest page that the API allows. Lists of names are loaded at once. */
 const everything = 100_000;
 
+/** The full name, or the user name of somebody without one. */
+export const nameOfUser = (user: { username: string; first_name?: string; last_name?: string }): string =>
+  [user.first_name, user.last_name].filter(Boolean).join(' ') || user.username;
+
 function byId<Item extends Name>(page: { results: Item[] }): Map<number, Item> {
   return new Map(page.results.map((item) => [item.id, item]));
 }
@@ -17,20 +21,48 @@ export const myselfQuery = queryOptions({
   staleTime: Number.POSITIVE_INFINITY,
 });
 
-export const documentsQuery = (ordering: string, filters: Record<string, string> = {}) =>
+/** One page of the document list. Without an order, the server decides. */
+export interface ListQuestion {
+  filters: Readonly<Record<string, string>>;
+  ordering?: string | undefined;
+  page: number;
+  pageSize: number;
+}
+
+/** Everything that shows documents of a list begins with this key. */
+const lists = 'documents';
+
+export const documentsQuery = ({ filters, ordering, page, pageSize }: ListQuestion) =>
   queryOptions({
-    queryKey: ['documents', { ordering, filters }],
+    queryKey: [lists, 'page', { filters, ordering, page, pageSize }],
     queryFn: async ({ signal }) => {
-      // #53 adds pages. Until then the list loads everything, which is the hardest case for the table.
-      const page = body(
-        await api.GET('/api/documents/', {
-          params: { query: { ...filters, page_size: everything, ordering, truncate_content: true } },
-          signal,
-        }),
-      );
-      return { ...page, ordering };
+      const query = {
+        ...filters,
+        ...(ordering && { ordering }),
+        page: String(page),
+        page_size: pageSize,
+        truncate_content: true,
+        include_selection_data: true,
+      };
+      return body(await api.GET('/api/documents/', { params: { query }, signal }));
     },
     placeholderData: keepPreviousData,
+  });
+
+/**
+ * Changes when somebody adds, changes or removes a document of the list. It is
+ * much less work for the server than the list itself, so the page can ask often.
+ */
+export const listStateQuery = (filters: ListQuestion['filters']) =>
+  queryOptions({
+    queryKey: ['documents-state', filters],
+    queryFn: async ({ signal }) => {
+      const query = { ...filters, ordering: '-modified', page_size: 1, fields: 'id,modified' };
+      const { count, results } = body(await api.GET('/api/documents/', { params: { query }, signal }));
+      return `${count} ${results[0]?.id} ${results[0]?.modified}`;
+    },
+    refetchInterval: 20_000,
+    retry: false,
   });
 
 export const documentQuery = (id: number) =>
@@ -46,6 +78,7 @@ export const documentQuery = (id: number) =>
 
 const names = { staleTime: 60_000 };
 
+/** Loads all names of one kind. */
 export const correspondentsQuery = queryOptions({
   queryKey: ['correspondents'],
   queryFn: async () =>
@@ -60,9 +93,26 @@ export const documentTypesQuery = queryOptions({
   ...names,
 });
 
+export const storagePathsQuery = queryOptions({
+  queryKey: ['storage-paths'],
+  queryFn: async () =>
+    byId(body(await api.GET('/api/storage_paths/', { params: { query: { page_size: everything } } }))),
+  ...names,
+});
+
 export const tagsQuery = queryOptions({
   queryKey: ['tags'],
   queryFn: async () =>
     byId(body(await api.GET('/api/tags/', { params: { query: { page_size: everything } } }))),
+  ...names,
+});
+
+/** The users as owners of documents, with the name that others know them by. */
+export const ownersQuery = queryOptions({
+  queryKey: ['users'],
+  queryFn: async () => {
+    const page = body(await api.GET('/api/users/', { params: { query: { page_size: everything } } }));
+    return new Map(page.results.map((user) => [user.id, { id: user.id, name: nameOfUser(user) }]));
+  },
   ...names,
 });

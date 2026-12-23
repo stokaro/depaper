@@ -50,6 +50,10 @@
   font-size: var(--text-small);
 }
 
+.hint:empty {
+  display: none;
+}
+
 .error {
   color: var(--alarm);
   font-size: var(--text-small);
@@ -232,5 +236,25 @@
 /* A value that the user may not change. */
 .input:is([readonly], :has([readonly], [aria-readonly="true"])) {
   border-color: var(--line);
+  background: var(--well);
+}
+
+/* The text takes all the room that the form has. */
+.long {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.area {
+  min-height: 20rem;
+  padding: var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  color: var(--ink);
+  font: inherit;
+  resize: vertical;
+}
+
+.area[readonly] {
   background: var(--well);
 }

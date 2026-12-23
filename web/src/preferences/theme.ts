@@ -74,10 +74,12 @@ export function ownColor(color: string): Record<string, string> {
 
 const tokens = ['--press', '--press-strong', '--on-press'];
 
-export function applyTheme(stored: Json, { style }: HTMLElement = document.documentElement): void {
+export function applyTheme(stored: Json, { style, dataset }: HTMLElement = document.documentElement): void {
   const followsSystem = readPreference(stored, 'dark_mode.use_system');
   const theme = readPreference(stored, 'dark_mode.enabled') ? 'dark' : 'light';
   style.colorScheme = followsSystem ? '' : theme;
+  // For style sheets that change more than colors.
+  dataset.theme = followsSystem ? 'system' : theme;
   const own = ownColor(readPreference(stored, 'theme.color'));
   for (const token of tokens) {
     if (own[token]) style.setProperty(token, own[token]);

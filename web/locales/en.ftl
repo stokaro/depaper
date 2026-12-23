@@ -218,6 +218,12 @@ document-count =
         [one] { $count } document
        *[other] { $count } documents
     }
+# The number of documents while a filter is on.
+document-count-filtered =
+    { $count ->
+        [one] { $count } document with these filters
+       *[other] { $count } documents with these filters
+    }
 column-title = Title
 column-correspondent = Correspondent
 column-created = Date
@@ -226,13 +232,136 @@ column-tags = Tags
 # Number that is printed on a label and glued to the paper. Short, because the column is narrow.
 column-serial = Serial no.
 column-pages = Pages
+column-path = Storage path
+column-owner = Owner
+column-notes = Notes
+column-shared = Shared
+# When the document came into the archive.
+column-added = Added
+column-modified = Changed
+# How well a document fits to the search.
+column-score = Relevance
 # Shown for a document that has no title.
 untitled = Untitled document { $id }
 no-documents = No documents yet.
+no-documents-help = Upload files with the button at the top, or drop them on this page.
+no-matches = No document matches these filters.
 sort-by = Sort by
-sort-descending = Newest or highest first
-# A second line in the list on a phone. $more is how many tags are not shown.
+direction = Direction
+order = Order of the list
+# $field is a column, for example "Date". $direction is "Ascending" or "Descending".
+order-is = Order: { $field }, { $direction }
+order-ascending = Ascending
+order-descending = Descending
 more-tags = { $more } more
+# In the place of a name that the user has no right to see.
+private = Private
+private-tags =
+    { $count ->
+        [one] { $count } private tag
+       *[other] { $count } private tags
+    }
+# On a name in the list. A press shows only the documents with it, or all again.
+filter-by = Filter by { $name }
+pages =
+    { $count ->
+        [one] { $count } page
+       *[other] { $count } pages
+    }
+notes =
+    { $count ->
+        [one] { $count } note
+       *[other] { $count } notes
+    }
+shared = Shared with others
+# Title of a small box with the date of the document, of its import and of its last change.
+dates = Dates
+# In front of a passage of a note in which the search has found a word.
+in-note = Note:
+open = Open
+# $title is the title of a document.
+open-document = Open { $title }
+download-document = Download { $title }
+relevance-low = Low relevance
+relevance-medium = Medium relevance
+relevance-high = High relevance
+# The pages of the list, 50 documents on each.
+pages-of-list = Pages of the list
+# The same control again below the last document.
+pages-of-list-end = Pages at the end of the list
+previous-page = Previous page
+next-page = Next page
+form = Form of the list
+form-table = Table
+form-small-cards = Small cards
+form-large-cards = Large cards
+# Button for the menu with the visible fields and the number of documents on a page.
+display = Display
+visible-fields = Visible fields
+page-size = Documents on a page
+
+## Filters
+
+filters = Filters
+# $name is what the menu filters by, for example "Tags".
+filter-of = Filter: { $name }
+remove-filter = Remove the filter: { $name }
+remove-filters = Remove all filters
+other-filters = More filters
+# Field at the top of a menu. $name is for example "Tags".
+search-in = Search in: { $name }
+excluded = excluded
+# An entry of a filter that the server does not name. $id is its number.
+gone-or-private = Gone or private (ID { $id })
+filter-no-tags = Without tags
+filter-no-correspondent = Without correspondent
+filter-no-type = Without document type
+filter-no-path = Without storage path
+filter-any-value = Any value
+# $name is a name, or a number if there are several.
+filter-not = Not { $name }
+filter-tags-mode = Documents need
+filter-tags-all = All of these tags
+filter-tags-any = One of these tags
+filter-one-of-mode = Documents have
+filter-one-of = One of these
+filter-none-of = None of these
+# $field is a date, for example "Added". $date is a day or a year.
+filter-year = { $field } in { $date }
+filter-after = { $field } after { $date }
+filter-from = { $field } from { $date }
+filter-before = { $field } before { $date }
+filter-until = { $field } until { $date }
+filter-owner = Owner: { $names }
+filter-not-owner = Not owned by: { $names }
+filter-no-owner = Without owner
+filter-any-owner = With an owner
+filter-inbox = In the inbox
+filter-not-inbox = Not in the inbox
+filter-tagged = With tags
+# The menu in front of the search field.
+search-what = Search in
+search-what-is = Search in: { $mode }
+search-title = Title
+search-text = Title and content
+search-serial = Serial number
+search-type = File type
+search-query = Full text
+search-duplicates = Duplicates
+search-hint = Type to search
+search-query-hint = Type a query, then press Enter
+search-short = From three letters on. Enter searches at once.
+serial-test = Serial number
+serial-test-is = Serial number: { $test }
+serial-is = is
+serial-empty = is empty
+serial-any = is not empty
+serial-above = is greater than
+serial-below = is less than
+duplicates-with = Has duplicates
+duplicates-without = Has no duplicates
+# $title is the title of a document.
+similar-to = Similar to { $title }
 
 ## Document page
 
@@ -253,8 +382,23 @@ field-serial-hint = The number on the label of the paper original.
 field-created = Date
 field-correspondent = Correspondent
 field-type = Document type
+field-path = Storage path
 field-tags = Tags
 no-tags = No tags
+default-path = Without one, the default path of the server applies.
+# Under a field whose value belongs to somebody else.
+private-value = The present value is private. It stays until you choose another one.
+no-value = no value
+no-content = This document has no text.
+# On a sign beside a field. $name is for example a correspondent.
+filter-by-new-tab = Documents with { $name }, in a new tab
+filter-by-tags-new-tab = Documents with these tags, in a new tab
+new-correspondent = New correspondent
+new-type = New document type
+new-tag = New tag
+name = Name
+create = Create
+cancel = Cancel
 no-match = Nothing matches.
 show-choices = Show choices
 show-calendar = Show calendar
@@ -265,7 +409,37 @@ remove = Remove
 save = Save
 saving = Saving
 saved = Saved.
+save-next = Save and next
+save-close = Save and close
 discard = Discard changes
+# $title is the title of a document.
+saved-title = Saved: { $title }
+saved-no-access = Saved. You cannot see this document anymore.
+entries-kept = Nothing was saved. Your entries are still here.
+reasons-at-fields = Nothing was saved. The reasons are at the fields.
+# Somebody else has saved the same document.
+conflict = Somebody else has changed the same field. Nothing was saved. Look at the marked fields, then save again.
+# At the field. $value is what somebody else has saved.
+conflict-value = Somebody else has saved: { $value }
+conflict-take = Use this
+document-gone = This document was deleted, or you may not see it anymore. Your entries are still on this page.
+read-only = You can read this document, but not change it.
+close-document = Back to the list
+previous-document = Previous document
+next-document = Next document
+# $position is the place of the document in the list, $count the length of the list.
+document-of = { $position } of { $count }
+download = Download
+# The searchable PDF file that Depaper has made.
+download-archive = Archive file (PDF)
+download-original = Original file
+# A file name made from the template of the storage path.
+download-named = With the file name of the storage path
+delete-document = Delete this document
+delete-title = Delete this document?
+delete-reason = { $title } goes to the trash.
+delete-confirm = Move to the trash
+document-deleted = In the trash: { $title }
 
 ## Preview
 
@@ -293,7 +467,6 @@ preview-failed = This file cannot be shown.
 
 ## Failures
 
-request-failed = The server did not answer as expected. Your entries are still here. Try again.
 try-again = Try again
 failure-away = The server does not answer.
 failure-signed-out = Your session has ended. Sign in again.

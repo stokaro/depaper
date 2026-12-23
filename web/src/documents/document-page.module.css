@@ -1,38 +1,74 @@
 .page {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  grid-template-columns: minmax(19rem, 24rem) minmax(0, 1fr);
+  grid-template-columns: minmax(20rem, 27rem) minmax(0, 1fr);
   min-height: 0;
 }
 
 .top {
   grid-column: 1 / -1;
   min-width: 0;
+  border-block-end: 1px solid var(--line);
 }
 
 .heading {
   display: flex;
-  gap: var(--space-2);
-  align-items: start;
-  padding: var(--space-3);
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+  padding: var(--space-3) var(--space-3) var(--space-1);
 }
 
-.back {
-  display: grid;
-  flex-shrink: 0;
-  place-items: center;
-  width: var(--control);
-  height: var(--control);
-  border-radius: var(--radius-control);
+/* A long title must not push the page down. */
+.heading h1 {
+  display: -webkit-box;
+  overflow: hidden;
+  min-width: 0;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.tools {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  margin-inline-start: auto;
+}
+
+.moves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+  padding: 0 var(--space-3) var(--space-3);
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.moves > :last-child {
   color: var(--ink);
 }
 
-.back:hover {
-  background: var(--well);
+.moves > div:last-child {
+  margin-inline-start: var(--space-2);
 }
 
-.heading h1 {
-  align-self: center;
+.messages {
+  display: grid;
+  gap: var(--space-2);
+  padding: 0 var(--space-3) var(--space-3);
+}
+
+.messages:empty {
+  display: none;
+}
+
+.side {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  border-inline-end: 1px solid var(--line);
 }
 
 .form {
@@ -41,48 +77,74 @@
 }
 
 .message {
-  display: grid;
-  gap: var(--space-3);
-  align-content: start;
-  justify-items: start;
   padding: var(--space-6);
 }
 
-.planned {
-  padding: 0 var(--space-3) var(--space-3);
+/* On a phone, the buttons stay in reach while the fields scroll. */
+.end {
+  display: grid;
+  gap: var(--space-2);
+  position: sticky;
+  inset-block-end: 0;
+  margin: 0 calc(-1 * var(--space-3)) calc(-1 * var(--space-3));
+  padding: var(--space-2) var(--space-3);
+  border-block-start: 1px solid var(--line);
+  background: var(--sheet);
+}
+
+/* The tabs of a folder. */
+.sections {
+  display: flex;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3) 0;
+  border-block-end: 2px solid var(--manila);
+}
+
+.sections a {
+  display: flex;
+  align-items: center;
+  min-height: var(--control);
+  padding-inline: var(--space-4);
+  border-start-start-radius: var(--radius-tab);
+  border-start-end-radius: var(--radius-tab);
+  background: var(--well);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.sections a[aria-current="page"] {
+  background: var(--manila);
+  color: var(--on-manila);
+  font-weight: var(--weight-strong);
 }
 
 @media (width < 72rem) {
   .page {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
   }
 
-  .heading {
-    padding-block-end: 0;
+  .top {
+    border-block-end: 0;
   }
 
-  .sections {
-    display: flex;
-    gap: var(--space-1);
-    padding: var(--space-2) var(--space-3) 0;
-    border-block-end: 2px solid var(--manila);
+  .side {
+    display: contents;
+  }
+}
+
+/* On a small window, the fields need all the room. So the whole page scrolls. */
+@media (width < 48rem) or (height < 36rem) {
+  .page:not(:has(.form[hidden])) {
+    grid-template-rows: auto auto auto;
+    align-content: start;
   }
 
-  .sections a {
-    display: flex;
-    align-items: center;
-    min-height: var(--control);
-    padding-inline: var(--space-4);
-    border-start-start-radius: var(--radius-tab);
-    border-start-end-radius: var(--radius-tab);
-    background: var(--well);
-    color: var(--ink);
-    text-decoration: none;
+  .form {
+    overflow: visible;
   }
 
-  .sections a[aria-current="page"] {
-    background: var(--manila);
-    color: var(--on-manila);
-    font-weight: var(--weight-strong);
+  .word {
+    display: none;
   }
 }

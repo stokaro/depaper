@@ -19,6 +19,7 @@ const tag = (id: number, name: string, color: string, text_color: string) => ({
   name,
   color,
   text_color,
+  parent: null,
   document_count: id * 7,
 });
 const tags = [tag(1, 'Inbox', '#1f6f8b', '#ffffff'), tag(2, 'Tax', '#f2c66d', '#000000')];

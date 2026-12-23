@@ -1,0 +1,139 @@
+/**
+ * What the list looks like: the form, the visible fields, and the address of
+ * the plain list. The browser remembers it for each user and installation.
+ */
+
+import { useMemo, useSyncExternalStore } from 'react';
+import { basePath } from '../address.ts';
+import { may, type Right } from '../pages/table.ts';
+import { useMyself, usePreference } from '../start/app.tsx';
+import type { MessageId } from '../text/catalog.ts';
+import type { OrderField } from './list-address.ts';
+
+/** The names are the ones that saved views use. */
+export const forms = ['table', 'smallCards', 'largeCards'] as const;
+export type Form = (typeof forms)[number];
+
+interface Field {
+  name: MessageId;
+  sort?: OrderField;
+  /** Without this right, the server does not name the objects. */
+  right?: Right;
+  /** The width of the column. */
+  width: string;
+}
+
+/** The names are the ones that saved views use. The order is the one of the columns. */
+export const fields = {
+  title: { name: 'column-title', sort: 'title', width: 'minmax(15rem, 3fr)' },
+  correspondent: {
+    name: 'column-correspondent',
+    sort: 'correspondent__name',
+    right: 'view_correspondent',
+    width: 'minmax(8.5rem, 1.5fr)',
+  },
+  created: { name: 'column-created', sort: 'created', width: 'max-content' },
+  documenttype: {
+    name: 'column-type',
+    sort: 'document_type__name',
+    right: 'view_documenttype',
+    width: 'minmax(7rem, 1fr)',
+  },
+  tag: { name: 'column-tags', right: 'view_tag', width: 'minmax(12rem, 2fr)' },
+  asn: { name: 'column-serial', sort: 'archive_serial_number', width: 'max-content' },
+  pagecount: { name: 'column-pages', sort: 'page_count', width: 'max-content' },
+  storagepath: {
+    name: 'column-path',
+    sort: 'storage_path__name',
+    right: 'view_storagepath',
+    width: 'minmax(6.5rem, 1fr)',
+  },
+  owner: { name: 'column-owner', sort: 'owner', width: 'minmax(6rem, 0.75fr)' },
+  note: { name: 'column-notes', sort: 'num_notes', right: 'view_note', width: 'max-content' },
+  shared: { name: 'column-shared', width: 'max-content' },
+  added: { name: 'column-added', sort: 'added', width: 'max-content' },
+} as const satisfies Record<string, Field>;
+
+export type FieldId = keyof typeof fields;
+export const fieldIds = Object.keys(fields) as FieldId[];
+
+export interface Display {
+  form: Form;
+  /** Only what the user has changed, so that a new field appears for everybody. */
+  fields: Partial<Record<FieldId, boolean>>;
+  /** The query of the plain list, with its question mark. */
+  list: string;
+}
+
+const standard: Display = { form: 'smallCards', fields: {}, list: '' };
+
+/** Another version may have written it, and a user can change it by hand. */
+export function readDisplay(stored: string | null): Display {
+  try {
+    const { form, fields: chosen, list } = JSON.parse(stored ?? '{}');
+    return {
+      form: forms.find((one) => one === form) ?? standard.form,
+      fields: Object.fromEntries(
+        fieldIds.filter((id) => typeof chosen?.[id] === 'boolean').map((id) => [id, chosen[id]]),
+      ),
+      list: typeof list === 'string' && list.startsWith('?') ? list : '',
+    };
+  } catch {
+    return standard;
+  }
+}
+
+const known = new Map<string, Display>();
+const listeners = new Set<() => void>();
+
+function current(key: string): Display {
+  let display = known.get(key);
+  if (!display) {
+    let stored: string | null = null;
+    // A browser can refuse the storage. Then the choice lives as long as the page.
+    try {
+      stored = localStorage.getItem(key);
+    } catch {}
+    display = readDisplay(stored);
+    known.set(key, display);
+  }
+  return display;
+}
+
+function change(key: string, changes: Partial<Display>): void {
+  const next = { ...current(key), ...changes };
+  known.set(key, next);
+  try {
+    localStorage.setItem(key, JSON.stringify(next));
+  } catch {}
+  for (const listener of listeners) listener();
+}
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+};
+
+export function useDisplay(): [Display, (changes: Partial<Display>) => void] {
+  const { user } = useMyself();
+  const key = `depaper ${basePath} ${user.id} documents`;
+  const display = useSyncExternalStore(subscribe, () => current(key));
+  return [display, (changes) => change(key, changes)];
+}
+
+/** The address of the plain list with the order and the filters of the last visit. */
+export const useListAddress = (): string => `/documents${useDisplay()[0].list}`;
+
+/** The fields that the user can choose, and the chosen ones among them. */
+export function useFields(): { offered: FieldId[]; visible: FieldId[] } {
+  const myself = useMyself();
+  const hasNotes = usePreference('notes_enabled');
+  const [{ fields: chosen }] = useDisplay();
+  return useMemo(() => {
+    const offered = fieldIds.filter((id) => {
+      const field: Field = fields[id];
+      return (!field.right || may(myself, field.right)) && (id !== 'note' || hasNotes);
+    });
+    return { offered, visible: offered.filter((id) => chosen[id] ?? id !== 'added') };
+  }, [myself, hasNotes, chosen]);
+}

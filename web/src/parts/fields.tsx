@@ -24,6 +24,7 @@ import {
   TagGroup,
   TagList,
   Text,
+  TextArea,
   TextField,
   Virtualizer,
 } from 'react-aria-components';
@@ -38,7 +39,7 @@ interface FieldProps<Value> {
   onChange: (value: Value) => void;
   /** Reason why the server refused the value. */
   error?: string | undefined;
-  hint?: string;
+  hint?: string | undefined;
   /** The user may see the value, but not change it. It stays readable and can be copied. */
   isReadOnly?: boolean | undefined;
 }
@@ -46,11 +47,10 @@ interface FieldProps<Value> {
 function Notes({ hint, error }: { hint?: string | undefined; error?: string | undefined }) {
   return (
     <>
-      {hint && (
-        <Text slot="description" className={styles.hint}>
-          {hint}
-        </Text>
-      )}
+      {/* React Aria looks only once whether a field has a hint. So it is always there, and often empty. */}
+      <Text slot="description" className={styles.hint}>
+        {hint}
+      </Text>
       <FieldError className={styles.error}>{error}</FieldError>
     </>
   );
@@ -63,7 +63,8 @@ export function TextInputField({
   error,
   hint,
   isReadOnly = false,
-}: FieldProps<string>) {
+  autoFocus = false,
+}: FieldProps<string> & { autoFocus?: boolean }) {
   return (
     <TextField
       className={styles.field}
@@ -71,6 +72,7 @@ export function TextInputField({
       onChange={onChange}
       isInvalid={!!error}
       isReadOnly={isReadOnly}
+      autoFocus={autoFocus}
     >
       <Label className={styles.label}>{label}</Label>
       <Input className={styles.input} autoComplete="off" {...(value && { dir: 'auto' })} />
@@ -103,6 +105,30 @@ export function WholeNumberField({
     >
       <Label className={styles.label}>{label}</Label>
       <Input className={`${styles.input} ${styles.number}`} autoComplete="off" />
+      <Notes hint={hint} error={error} />
+    </TextField>
+  );
+}
+
+/** A long text. It runs from the right if its words do. */
+export function LongTextField({
+  label,
+  value,
+  onChange,
+  error,
+  hint,
+  isReadOnly = false,
+}: FieldProps<string>) {
+  return (
+    <TextField
+      className={`${styles.field} ${styles.long}`}
+      value={value}
+      onChange={onChange}
+      isInvalid={!!error}
+      isReadOnly={isReadOnly}
+    >
+      <Label className={styles.label}>{label}</Label>
+      <TextArea className={styles.area} dir="auto" />
       <Notes hint={hint} error={error} />
     </TextField>
   );
@@ -174,11 +200,12 @@ function Choices<Item extends Name>({ children }: { children?: (item: Item) => R
   );
 }
 
-function ChoiceInput({ isReadOnly }: { isReadOnly: boolean }) {
+/** `onEmpty` is only for the user. React Aria also empties the text for a moment while a new name loads. */
+function ChoiceInput({ isReadOnly, onEmpty }: { isReadOnly: boolean; onEmpty?: () => void }) {
   const { text } = useLanguage();
   return (
     <div className={styles.input}>
-      <Input />
+      <Input onChange={(event) => event.target.value === '' && onEmpty?.()} />
       {!isReadOnly && (
         <Button className={styles.inner} aria-label={text('show-choices')}>
           <DownIcon />
@@ -209,13 +236,12 @@ export function ChoiceField({
       defaultItems={items}
       value={value}
       onChange={(key) => (typeof key === 'number' ? onChange(key) : clear())}
-      onInputChange={(typed) => typed === '' && clear()}
       isInvalid={!!error}
       isReadOnly={isReadOnly}
       allowsEmptyCollection
     >
       <Label className={styles.label}>{label}</Label>
-      <ChoiceInput isReadOnly={isReadOnly} />
+      <ChoiceInput isReadOnly={isReadOnly} onEmpty={clear} />
       <Notes hint={hint} error={error} />
       <Choices />
     </ComboBox>
