@@ -70,12 +70,25 @@ pub enum InstallationError {
     NotStarted { program: String, reason: String },
     #[error("{program} was stopped by the system ({reason})")]
     Stopped { program: String, reason: String },
-    #[error("{program} took too long and was stopped after {seconds} seconds")]
-    TookTooLong { program: String, seconds: u64 },
+    #[error("{program} needed more than its limit of {megabytes} MB of memory")]
+    OutOfMemory { program: String, megabytes: u64 },
+    #[error("{program} took too long and was stopped after {seconds} seconds{}", work(*.worked))]
+    TookTooLong {
+        program: String,
+        seconds: u64,
+        /// The seconds of processor time, where the system tells it.
+        worked: Option<u64>,
+    },
     #[error("{program} gave an answer that Depaper cannot read: {reason}")]
     Answer { program: String, reason: String },
     #[error("cannot use the folder for temporary files: {reason}")]
     Folder { reason: String },
+}
+
+fn work(seconds: Option<u64>) -> String {
+    seconds.map_or_else(String::new, |seconds| {
+        format!(", with {seconds} seconds of processor time")
+    })
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

@@ -13,7 +13,7 @@ use super::layer::{LayerFont, free_name};
 use super::pages::{Page, whole_page};
 use super::source::inherited;
 use crate::error::{Error, Result};
-use crate::pdf::{Checked, Dictionary, Object, PdfFile, Stream, Writer, compressed, encode_text};
+use crate::pdf::{Checked, Dictionary, Object, PdfFile, Writer, compressed, encode_text};
 use crate::rules::Reading;
 
 const DEEPEST_FORM: usize = 8;
@@ -59,11 +59,7 @@ pub fn write(
         .ok()
         .filter(|version| version.len() == 3);
     let mut target = Writer::create(output, version.unwrap_or("1.7"))?;
-    // All objects keep their numbers.
-    let last = source.ids().max().unwrap_or(0);
-    while target.mark() <= last as usize {
-        target.reserve();
-    }
+    keep_numbers(source, &mut target);
     let layer_id = target.reserve();
     let mut editor = Editor {
         source,
@@ -239,18 +235,11 @@ impl Editor<'_> {
         Ok(new)
     }
 
-    fn finish(mut self, mut changed: HashMap<u32, Dictionary>, wishes: &Wishes<'_>) -> Result<()> {
+    fn finish(mut self, changed: HashMap<u32, Dictionary>, wishes: &Wishes<'_>) -> Result<()> {
         let source = self.source;
-        for id in source.ids() {
-            let reference = Object::Reference(id);
-            if let Some(entries) = changed.remove(&id) {
-                self.target.write(id, &entries.into())?;
-            } else if let Some(stream) = source.stream(&reference) {
-                let stream: Stream = stream.to_stream();
-                self.target.write_stream(id, &stream)?;
-            } else {
-                self.target.write(id, source.object(id))?;
-            }
+        copy_objects(source, &mut self.target, |id| changed.contains_key(&id))?;
+        for (id, entries) in changed {
+            self.target.write(id, &entries.into())?;
         }
         if self.layer.is_used() {
             self.layer.write(&mut self.target, self.layer_id)?;
@@ -276,6 +265,29 @@ impl Editor<'_> {
         self.target.finish(trailer)?;
         Ok(())
     }
+}
+
+/// Reserves the numbers of the source, so that all references stay right.
+pub fn keep_numbers(source: &PdfFile, target: &mut Writer) {
+    let last = source.ids().max().unwrap_or(0);
+    while target.mark() <= last as usize {
+        target.reserve();
+    }
+}
+
+/// Copies all objects but the changed ones. Their numbers are reserved.
+pub fn copy_objects(
+    source: &PdfFile,
+    target: &mut Writer,
+    is_changed: impl Fn(u32) -> bool,
+) -> Result<()> {
+    for id in source.ids().filter(|id| !is_changed(*id)) {
+        match source.stream(&Object::Reference(id)) {
+            Some(stream) => target.write_stream(id, &stream.to_stream())?,
+            None => target.write(id, source.object(id))?,
+        }
+    }
+    Ok(())
 }
 
 /// Puts a frame around a content, so that the invisible text behind it does

@@ -16,6 +16,9 @@ pub struct Context<'a> {
     pub folder: &'a Path,
     pub bounds: Bounds,
     pub end: Instant,
+    /// PDFium failed at this file before, so drawings without an end are
+    /// looked for.
+    pub is_second_try: bool,
 }
 
 impl Context<'_> {

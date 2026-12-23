@@ -26,6 +26,9 @@ pub const CHILD_PROCESS: &str = "child-process";
 
 const LIMITED: &str = "limited";
 pub(crate) const DOCUMENT: &str = "document";
+/// The last message of a process that ended itself, because a library got no
+/// memory.
+pub(crate) const OUT_OF_MEMORY: &str = "a library got no memory";
 
 /// The whole work of a child process. The program calls this function with the
 /// arguments behind [`CHILD_PROCESS`], before it reads settings or opens files.

@@ -12,6 +12,7 @@ use super::free_fonts::{FreeFonts, Replacement};
 use super::geometry::{Frame, POINTS_PER_INCH, Word};
 use super::order::{self, Letter};
 use super::picture::Picture;
+use crate::child::OUT_OF_MEMORY;
 use crate::error::{Error, InstallationError, Result};
 use crate::rules::{Facts, Protection};
 
@@ -55,6 +56,31 @@ impl Undrawn {
     }
 }
 
+/// Every call of PDFium that reads or draws something goes through here.
+///
+/// When PDFium gets no memory, it throws an exception of C++. The exception runs
+/// through the binding, which then keeps its lock forever. The next call waits
+/// for this lock, and the end of an open page or document is such a call. So
+/// the process ends here, before anything is closed. For the same reason,
+/// `call` must not hold a new page, text, picture or annotation while it asks
+/// PDFium for more.
+fn guarded<T>(call: impl FnOnce() -> T) -> T {
+    struct EndOfProcess;
+    impl Drop for EndOfProcess {
+        fn drop(&mut self) {
+            // An error of Rust releases the lock.
+            if !std::thread::panicking() {
+                eprintln!("{OUT_OF_MEMORY}");
+                std::process::abort();
+            }
+        }
+    }
+    let end = EndOfProcess;
+    let result = call();
+    std::mem::forget(end);
+    result
+}
+
 /// Why PDFium did not open a file.
 #[derive(Debug, PartialEq, Eq)]
 pub enum NotOpened {
@@ -92,7 +118,7 @@ impl Viewer {
 
     pub fn open(&self, file: &Path) -> std::result::Result<OpenFile<'_>, NotOpened> {
         let free = &self.free;
-        match self.library.load_pdf_from_file(file, None) {
+        match guarded(|| self.library.load_pdf_from_file(file, None)) {
             Ok(document) if !document.pages().is_empty() => Ok(OpenFile { document, free }),
             Err(PdfiumError::PdfiumLibraryInternalError(
                 PdfiumInternalError::PasswordError | PdfiumInternalError::SecurityError,
@@ -116,17 +142,16 @@ impl OpenFile<'_> {
 
     fn page(&self, page: usize) -> Result<PdfPage<'_>> {
         let index = PdfPageIndex::try_from(page).map_err(|_| Error::damaged("too many pages"))?;
-        self.document.pages().get(index).map_err(page_error)
+        guarded(|| self.document.pages().get(index)).map_err(page_error)
     }
 
     /// Everything but the text of the pages.
     pub fn facts(&self) -> Facts {
         // An empty field for a signature is not a signature.
-        let is_signed = self
-            .document
-            .signatures()
-            .iter()
-            .any(|signature| !signature.bytes().is_empty());
+        let is_signed = guarded(|| {
+            let mut signatures = self.document.signatures().iter();
+            signatures.any(|signature| !signature.bytes().is_empty())
+        });
         let revision = self.document.permissions().security_handler_revision();
         let is_open = matches!(revision, Ok(PdfSecurityHandlerRevision::Unprotected));
         Facts {
@@ -144,15 +169,17 @@ impl OpenFile<'_> {
     /// Whether something stands above the pages that has a text, such as the
     /// values of a form.
     pub fn has_drawn_annotations(&self) -> bool {
-        let pages = self.document.pages();
-        pages.iter().any(|page| {
-            let mut annotations = page.annotations().iter();
-            annotations.any(|annotation| {
-                let kind = annotation.annotation_type();
-                !matches!(
-                    kind,
-                    PdfPageAnnotationType::Link | PdfPageAnnotationType::Popup
-                )
+        let mut pages = (0..self.page_count()).filter_map(|page| self.page(page).ok());
+        pages.any(|page| {
+            guarded(|| {
+                let mut annotations = page.annotations().iter();
+                annotations.any(|annotation| {
+                    let kind = annotation.annotation_type();
+                    !matches!(
+                        kind,
+                        PdfPageAnnotationType::Link | PdfPageAnnotationType::Popup
+                    )
+                })
             })
         })
     }
@@ -226,7 +253,16 @@ impl OpenFile<'_> {
             .rotate(rotation, true)
             .set_format(PdfBitmapFormat::BGRx)
             .set_clear_color(PdfColor::WHITE);
-        let drawn = page.render_with_config(&settings).map_err(page_error)?;
+        // The binding rounds in the same way.
+        let pixels = |points: PdfPoints| (points.value * scale).round() as Pixels;
+        let (mut across, mut down) = (pixels(page.width()), pixels(page.height()));
+        if matches!(back.rem_euclid(360), 90 | 270) {
+            (across, down) = (down, across);
+        }
+        let drawn = guarded(|| PdfBitmap::empty(across, down, PdfBitmapFormat::BGRx));
+        let mut drawn = drawn.map_err(page_error)?;
+        guarded(|| page.render_into_bitmap_with_config(&mut drawn, &settings))
+            .map_err(page_error)?;
         let (width, height) = (drawn.width() as u32, drawn.height() as u32);
         let mut pixels = drawn.as_raw_bytes();
         drop(drawn);
@@ -247,69 +283,15 @@ impl OpenFile<'_> {
     /// place of a letter does.
     pub fn undrawn(&self, page: usize) -> Result<Undrawn> {
         let page = self.page(page)?;
-        let text = page.text().map_err(page_error)?;
-        let mut undrawn = Undrawn::default();
-        let mut replacements: Vec<(String, Replacement<'_>)> = Vec::new();
-        for letter in text.chars().iter() {
-            let unicode = letter.unicode_char().unwrap_or('\u{0}');
-            if letter.is_generated().unwrap_or(true) || is_empty(unicode) {
-                continue;
-            }
-            let Ok(object) = letter.text_object() else {
-                continue;
-            };
-            let font = object.font();
-            if object.render_mode() == PdfPageTextRenderMode::Invisible
-                || font.is_embedded().unwrap_or(true)
-            {
-                continue;
-            }
-            let name = font.name();
-            let known = replacements.iter().position(|(known, _)| *known == name);
-            let place = known.unwrap_or_else(|| {
-                let data = font.data().unwrap_or_default();
-                let replacement = Replacement::new(name.clone(), data, self.free);
-                replacements.push((name.clone(), replacement));
-                replacements.len() - 1
-            });
-            // The binding gives the opposite of what PDFium says.
-            let has_meaning = letter.has_unicode_map_error().unwrap_or(true);
-            if !has_meaning {
-                undrawn.unknown += 1;
-            } else if !replacements[place].1.has(unicode) {
-                undrawn.known += 1;
-            } else {
-                *undrawn.replaced.entry(name).or_default() += 1;
-                continue;
-            }
-            undrawn.fonts.insert(own_name(&name));
-        }
-        Ok(undrawn)
+        let text = guarded(|| page.text()).map_err(page_error)?;
+        Ok(guarded(|| undrawn_letters(&text, self.free)))
     }
 
     /// The resolution of the sharpest picture on the page, and the number of
     /// pixels of the largest one.
     pub fn pictures(&self, page: usize) -> Result<(Option<f32>, u64)> {
         let page = self.page(page)?;
-        let (mut best, mut most) = (None, 0);
-        for object in page.objects().iter() {
-            let Some(image) = object.as_image_object() else {
-                continue;
-            };
-            let (Ok(width), Ok(height), Ok(bounds)) =
-                (image.width(), image.height(), object.bounds())
-            else {
-                continue;
-            };
-            let (width, height) = (width.max(0) as u64, height.max(0) as u64);
-            most = most.max(width * height);
-            let length = bounds.width().value.max(bounds.height().value);
-            if length > 0.0 {
-                let dpi = width.max(height) as f32 * POINTS_PER_INCH / length;
-                best = Some(dpi.max(best.unwrap_or(0.0)));
-            }
-        }
-        Ok((best, most))
+        Ok(guarded(|| pictures_on(&page)))
     }
 
     /// The text of the page in reading order.
@@ -350,56 +332,121 @@ impl OpenFile<'_> {
     /// The letters of each word in each line.
     fn lines(&self, page: usize, frame: Frame) -> Result<Vec<Vec<Vec<Letter>>>> {
         let page = self.page(page)?;
-        let text = page.text().map_err(page_error)?;
-        let mut lines = Vec::new();
-        let mut line = Vec::new();
-        for letter in text.chars().iter() {
-            let unicode = match letter.unicode_char() {
-                // PDFium marks a hyphen at the end of a line this way.
-                Some('\u{2}') => '-',
-                Some('\n') => {
-                    lines.push(order::words(&line));
-                    line.clear();
-                    continue;
-                }
-                Some(unicode) if unicode.is_control() => ' ',
-                Some(unicode) => unicode,
-                None => continue,
-            };
-            let place = letter.loose_bounds().and_then(|bounds| {
-                let (x, y) = letter.origin()?;
-                let ink = if order::is_mark(unicode) {
-                    letter.tight_bounds()?
-                } else {
-                    bounds
-                };
-                Ok((bounds, x, y, ink))
-            });
-            let (bounds, x, y, ink) = place.map_err(page_error)?;
-            let across = |rectangle: PdfRect| {
-                let (left, bottom) = (rectangle.left().value, rectangle.bottom().value);
-                let (right, top) = (rectangle.right().value, rectangle.top().value);
-                (frame.to_upright(left, bottom), frame.to_upright(right, top))
-            };
-            let ((x1, y1), (x2, y2)) = across(bounds);
-            let (origin, baseline) = frame.to_upright(x.value, y.value);
-            let ((ink_1, _), (ink_2, _)) = across(ink);
-            line.push(Letter {
-                unicode,
-                left: x1.min(x2),
-                top: y1.min(y2),
-                right: x1.max(x2),
-                bottom: y1.max(y2),
-                origin,
-                baseline,
-                size: letter.scaled_font_size().value,
-                middle: (ink_1 + ink_2) / 2.0,
-                hidden: matches!(letter.render_mode(), Ok(PdfPageTextRenderMode::Invisible)),
-            });
-        }
-        lines.push(order::words(&line));
-        Ok(lines)
+        let text = guarded(|| page.text()).map_err(page_error)?;
+        guarded(|| lines_of(&text, frame))
     }
+}
+
+fn undrawn_letters(text: &PdfPageText<'_>, free: &FreeFonts) -> Undrawn {
+    let mut undrawn = Undrawn::default();
+    let mut replacements: Vec<(String, Replacement<'_>)> = Vec::new();
+    for letter in text.chars().iter() {
+        let unicode = letter.unicode_char().unwrap_or('\u{0}');
+        if letter.is_generated().unwrap_or(true) || is_empty(unicode) {
+            continue;
+        }
+        let Ok(object) = letter.text_object() else {
+            continue;
+        };
+        let font = object.font();
+        if object.render_mode() == PdfPageTextRenderMode::Invisible
+            || font.is_embedded().unwrap_or(true)
+        {
+            continue;
+        }
+        let name = font.name();
+        let known = replacements.iter().position(|(known, _)| *known == name);
+        let place = known.unwrap_or_else(|| {
+            let data = font.data().unwrap_or_default();
+            let replacement = Replacement::new(name.clone(), data, free);
+            replacements.push((name.clone(), replacement));
+            replacements.len() - 1
+        });
+        // The binding gives the opposite of what PDFium says.
+        let has_meaning = letter.has_unicode_map_error().unwrap_or(true);
+        if !has_meaning {
+            undrawn.unknown += 1;
+        } else if !replacements[place].1.has(unicode) {
+            undrawn.known += 1;
+        } else {
+            *undrawn.replaced.entry(name).or_default() += 1;
+            continue;
+        }
+        undrawn.fonts.insert(own_name(&name));
+    }
+    undrawn
+}
+
+fn pictures_on(page: &PdfPage<'_>) -> (Option<f32>, u64) {
+    let (mut best, mut most) = (None, 0);
+    for object in page.objects().iter() {
+        let Some(image) = object.as_image_object() else {
+            continue;
+        };
+        let (Ok(width), Ok(height), Ok(bounds)) = (image.width(), image.height(), object.bounds())
+        else {
+            continue;
+        };
+        let (width, height) = (width.max(0) as u64, height.max(0) as u64);
+        most = most.max(width * height);
+        let length = bounds.width().value.max(bounds.height().value);
+        if length > 0.0 {
+            let dpi = width.max(height) as f32 * POINTS_PER_INCH / length;
+            best = Some(dpi.max(best.unwrap_or(0.0)));
+        }
+    }
+    (best, most)
+}
+
+fn lines_of(text: &PdfPageText<'_>, frame: Frame) -> Result<Vec<Vec<Vec<Letter>>>> {
+    let mut lines = Vec::new();
+    let mut line = Vec::new();
+    for letter in text.chars().iter() {
+        let unicode = match letter.unicode_char() {
+            // PDFium marks a hyphen at the end of a line this way.
+            Some('\u{2}') => '-',
+            Some('\n') => {
+                lines.push(order::words(&line));
+                line.clear();
+                continue;
+            }
+            Some(unicode) if unicode.is_control() => ' ',
+            Some(unicode) => unicode,
+            None => continue,
+        };
+        let place = letter.loose_bounds().and_then(|bounds| {
+            let (x, y) = letter.origin()?;
+            let ink = if order::is_mark(unicode) {
+                letter.tight_bounds()?
+            } else {
+                bounds
+            };
+            Ok((bounds, x, y, ink))
+        });
+        let (bounds, x, y, ink) = place.map_err(page_error)?;
+        let across = |rectangle: PdfRect| {
+            let (left, bottom) = (rectangle.left().value, rectangle.bottom().value);
+            let (right, top) = (rectangle.right().value, rectangle.top().value);
+            (frame.to_upright(left, bottom), frame.to_upright(right, top))
+        };
+        let ((x1, y1), (x2, y2)) = across(bounds);
+        let (origin, baseline) = frame.to_upright(x.value, y.value);
+        let ((ink_1, _), (ink_2, _)) = across(ink);
+        line.push(Letter {
+            unicode,
+            left: x1.min(x2),
+            top: y1.min(y2),
+            right: x1.max(x2),
+            bottom: y1.max(y2),
+            origin,
+            baseline,
+            size: letter.scaled_font_size().value,
+            middle: (ink_1 + ink_2) / 2.0,
+            hidden: matches!(letter.render_mode(), Ok(PdfPageTextRenderMode::Invisible)),
+        });
+    }
+    lines.push(order::words(&line));
+    Ok(lines)
 }
 
 /// The name of a font for messages, without the mark for a part of a font.

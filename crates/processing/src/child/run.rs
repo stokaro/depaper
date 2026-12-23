@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, kill_process_group, waitid};
 use serde::{Deserialize, Serialize};
 
-use super::{CHILD_PROCESS, LIMITED, Stop, limited};
+use super::{CHILD_PROCESS, LIMITED, OUT_OF_MEMORY, Stop, limited};
 use crate::error::{Error, InstallationError, Result};
 
 /// The most output that is read. The list of words of a page has less than one
@@ -57,13 +57,14 @@ pub struct Ended {
 pub fn run(call: Call<'_>, stop: &Stop) -> Result<Ended> {
     let Call { name, folder, .. } = call;
     let started = Instant::now();
-    let too_long = || InstallationError::TookTooLong {
+    let too_long = |worked| InstallationError::TookTooLong {
         program: name.into(),
         seconds: started.elapsed().as_secs(),
+        worked,
     };
     let left = call.end.saturating_duration_since(started);
     if left.is_zero() {
-        return Err(too_long().into());
+        return Err(too_long(None).into());
     }
     let output = OutputFile::new(folder, "out");
     let messages = OutputFile::new(folder, "messages");
@@ -105,7 +106,7 @@ pub fn run(call: Call<'_>, stop: &Stop) -> Result<Ended> {
             return Err(Error::Canceled);
         }
         if Instant::now() >= call.end {
-            return Err(too_long().into());
+            return Err(too_long(child.seconds_of_work()).into());
         }
         std::thread::sleep(pause);
         pause = (pause * 2).min(Duration::from_millis(20));
@@ -135,7 +136,7 @@ pub fn run(call: Call<'_>, stop: &Stop) -> Result<Ended> {
             use std::os::unix::process::ExitStatusExt;
             let signal = status.signal().unwrap_or(0);
             Err(match Signal::from_named_raw(signal) {
-                Some(Signal::XCPU) => too_long().into(),
+                Some(Signal::XCPU) => too_long(Some(started.elapsed().as_secs())).into(),
                 Some(Signal::XFSZ) => {
                     let most = call.bounds.file;
                     stopped(format!("it wrote more than {most} bytes into a file"))
@@ -143,6 +144,11 @@ pub fn run(call: Call<'_>, stop: &Stop) -> Result<Ended> {
                 Some(Signal::KILL) => {
                     stopped("signal 9, for example because the machine ran out of memory".into())
                 }
+                _ if is_out_of_memory(&messages) => InstallationError::OutOfMemory {
+                    program: name.into(),
+                    megabytes: call.bounds.memory >> 20,
+                }
+                .into(),
                 _ => {
                     let megabytes = call.bounds.memory >> 20;
                     stopped(format!(
@@ -153,6 +159,13 @@ pub fn run(call: Call<'_>, stop: &Stop) -> Result<Ended> {
             })
         }
     }
+}
+
+/// What a program says before it ends itself: Depaper, the standard library of
+/// Rust, and the one of C++.
+fn is_out_of_memory(messages: &str) -> bool {
+    let signs = [OUT_OF_MEMORY, "memory allocation of", "std::bad_alloc"];
+    signs.iter().any(|sign| messages.contains(sign))
 }
 
 /// Ends the process and its group when it goes out of scope.
@@ -173,6 +186,25 @@ impl Running {
                 Err(error) => return Err(error.into()),
             }
         }
+    }
+
+    /// How long the processor worked for the process and its group. A process
+    /// that hangs has far less than the time since its start.
+    fn seconds_of_work(&self) -> Option<u64> {
+        let group = self.child.id();
+        let ticks = |process: std::io::Result<std::fs::DirEntry>| {
+            let text = std::fs::read_to_string(process.ok()?.path().join("stat")).ok()?;
+            // The name of the program can contain spaces. The fields behind it
+            // start with the third one.
+            let fields: Vec<_> = text.rsplit_once(')')?.1.split_whitespace().collect();
+            let field = |number: usize| fields.get(number - 3)?.parse::<u64>().ok();
+            (field(5)? == u64::from(group)).then_some(())?;
+            // The own time, and the one of processes that have ended.
+            (14..=17).map(field).sum::<Option<u64>>()
+        };
+        let processes = std::fs::read_dir("/proc").ok()?;
+        let all: u64 = processes.filter_map(ticks).sum();
+        Some(all / rustix::param::clock_ticks_per_second())
     }
 
     fn finish(&mut self) -> io::Result<std::process::ExitStatus> {

@@ -66,15 +66,10 @@ fn a_call_ends_when_its_time_is_over() {
     let file = &sample("scan-long.pdf").file;
     let error = processing.process(file, Source::Pdf, &settings(always), &Stop::default());
     let error = error.unwrap_err();
-    let took_too_long = InstallationError::TookTooLong {
-        program: String::new(),
-        seconds: 0,
-    };
-    let Error::Installation(kind) = &error else {
+    let Error::Installation(InstallationError::TookTooLong { worked, .. }) = &error else {
         panic!("{error}");
     };
-    let is_right = std::mem::discriminant(kind) == std::mem::discriminant(&took_too_long);
-    assert!(is_right, "{error}");
+    assert_eq!(worked.is_some(), cfg!(target_os = "linux"), "{error}");
     std::thread::sleep(Duration::from_millis(300));
     assert_nothing_remains(&place);
 }

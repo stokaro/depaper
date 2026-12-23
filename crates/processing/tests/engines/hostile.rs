@@ -345,7 +345,14 @@ fn is_expected(error: &Error) -> bool {
         // The limits for memory, time and files are there for this case.
         Error::Installation(error) => {
             use depaper_processing::InstallationError::*;
-            matches!(error, Stopped { .. } | TookTooLong { .. })
+            match error {
+                Stopped { .. } | OutOfMemory { .. } => true,
+                // A process that waits for nothing is a mistake too.
+                TookTooLong {
+                    seconds, worked, ..
+                } => worked.is_none_or(|worked| worked * 4 >= *seconds),
+                _ => false,
+            }
         }
     }
 }
@@ -419,6 +426,90 @@ fn check(folder: &str, files: Vec<(&'static str, Vec<u8>)>, source: Source) {
     assert!(wrong.is_empty(), "{wrong:#?}");
     assert_valid(Output::PdfA2, &archives);
     assert_eq!(std::fs::read_dir(place).unwrap().count(), 0);
+}
+
+/// PDFium has no memory left in the middle of its work.
+#[test]
+fn a_drawing_with_too_many_lines_ends_at_once() {
+    let folder = folder("many-lines");
+    let file = folder.join("lines.pdf");
+    let text = b"BT /F 10 Tf 5 90 Td (A text that is long enough to count as the text of this page) Tj ET\n";
+    let content = [&text[..], &b"0 0 m 10 10 l S\n".repeat(8_000_000)].concat();
+    let entries = "/Resources<</Font<</F<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>>>";
+    let mut objects = page(entries, b"", &[]);
+    objects[3] = stream("/Filter/FlateDecode", &compressed(&content));
+    std::fs::write(&file, pdf_of(&objects)).unwrap();
+    let start = Instant::now();
+    let (stop, settings) = (Stop::default(), settings(|_| {}));
+    let preview = Preview {
+        page: 0,
+        width: 200,
+        height: 200,
+        pixels: None,
+    };
+    let errors = [
+        PROCESSING.facts(&file, &stop).err(),
+        PROCESSING.picture(&file, Source::Pdf, preview, &stop).err(),
+        PROCESSING
+            .process(&file, Source::Pdf, &settings, &stop)
+            .err(),
+    ];
+    for error in errors.into_iter().flatten() {
+        let is_clear = matches!(
+            error,
+            Error::Installation(depaper_processing::InstallationError::OutOfMemory { .. })
+        );
+        assert!(is_clear, "{error}");
+    }
+    let needed = start.elapsed();
+    assert!(needed < Duration::from_secs(120), "{needed:?}");
+}
+
+/// Other viewers show the page without the drawings that have no end.
+#[test]
+fn drawings_without_an_end_are_left_out() {
+    let folder = folder("endless-drawings");
+    let drawing = |resources: &str, content: &str| {
+        let entries =
+            format!("/Type/XObject/Subtype/Form/BBox[0 0 200 200]/Filter/FlateDecode{resources}");
+        stream(&entries, &compressed(content.as_bytes()))
+    };
+    let next = |number: usize| format!("/Resources<</XObject<</X {number} 0 R>>>>");
+    let itself = vec![drawing(&next(5), "0 0 1 rg 10 10 20 20 re f /X Do /X Do")];
+    // Ten times ten times ten, and so on: a billion drawings.
+    let mut tree: Vec<_> = (6..15)
+        .map(|number| drawing(&next(number), &"/X Do ".repeat(10)))
+        .collect();
+    tree.push(drawing("", "0 0 1 rg 10 10 20 20 re f"));
+    for (name, others) in [("itself", itself), ("tree", tree)] {
+        let sentence = "This sentence stands beside a drawing that never comes to its end";
+        let content = format!("BT /F 5 Tf 5 90 Td ({sentence}) Tj ET /X Do");
+        let resources = "/Resources<</XObject<</X 5 0 R>>\
+                         /Font<</F<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>>>";
+        let file = folder.join(name);
+        std::fs::write(&file, pdf_of(&page(resources, content.as_bytes(), &others))).unwrap();
+        let (stop, settings) = (Stop::default(), settings(always));
+        let processed = PROCESSING.process(&file, Source::Pdf, &settings, &stop);
+        let processed = processed.unwrap();
+        assert_eq!(processed.text, sentence, "{name}");
+        let report = processed.report.to_string();
+        assert!(report.contains("contain themselves"), "{name}: {report}");
+        assert_archive(&processed, Output::PdfA2);
+        let preview = Preview {
+            page: 0,
+            width: 200,
+            height: 200,
+            pixels: None,
+        };
+        let picture = PROCESSING.picture(&file, Source::Pdf, preview, &stop);
+        let picture = image::load_from_memory(&picture.unwrap().webp).unwrap();
+        // The drawing itself is there.
+        assert_eq!(
+            picture.to_rgb8().get_pixel(20, 180).0,
+            [0, 0, 255],
+            "{name}"
+        );
+    }
 }
 
 #[test]

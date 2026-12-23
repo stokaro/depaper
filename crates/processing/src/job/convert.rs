@@ -48,7 +48,7 @@ pub fn pdf(
     output: &Path,
     wishes: &Wishes<'_>,
 ) -> Result<Converted> {
-    document::read(wishes.archive, |way| {
+    document::read(context, wishes.archive, |way| {
         let document = Document::open(viewer, context, input, way)?;
         convert(viewer, context, input, &document, output, wishes)
     })
@@ -447,7 +447,7 @@ pub fn page_picture(
     page: usize,
     size: (u32, u32),
 ) -> Result<Picture> {
-    document::read(false, |way| {
+    document::read(context, false, |way| {
         let document = Document::open(viewer, context, input, way)?;
         draw_page(&document, page, size)
     })

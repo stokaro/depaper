@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use tempfile::{TempDir, TempPath};
 
 use crate::child::{self, Bounds, Call, DOCUMENT, Ended, Gate, Stop, plain};
-use crate::error::{Error, FileError, Result, SettingsError};
+use crate::error::{Error, FileError, InstallationError, Result, SettingsError};
 use crate::job::{self, Answer, Converted, Request, Task};
 use crate::media_type::{self, Identified, PDF, Source};
 use crate::plain_text;
@@ -18,6 +18,9 @@ use crate::settings::{Languages, Settings};
 /// The largest text of one document, in bytes. The database and the search
 /// index get it as a whole.
 pub(crate) const MOST_TEXT: u64 = 64 << 20;
+
+/// The name of the own child process in messages.
+const DEPAPER: &str = "Depaper";
 
 /// What the child processes may use.
 #[derive(Clone, Debug, PartialEq)]
@@ -417,22 +420,42 @@ impl Processing {
     ) -> Result<Answer> {
         let input = std::path::absolute(file)?;
         std::fs::File::open(&input).map_err(|error| cannot_read(&error))?;
-        let request = Request {
+        let end = self.end();
+        let is_pdf = task.is_for_a_pdf();
+        let mut request = Request {
             programs: self.programs.clone(),
             bounds: self.bounds(),
             seconds: self.limits.time.as_secs_f64(),
             input,
+            is_second_try: false,
             task,
         };
-        request.write(folder)?;
-        let arguments = [child::CHILD_PROCESS, DOCUMENT].map(Into::into).to_vec();
-        let own = &self.programs.own;
-        let ended = self.run("Depaper", own, arguments, folder, self.end(), threads, stop)?;
-        if ended.code != 0 {
-            let reason = plain(ended.messages.lines().next().unwrap_or("no reason"));
-            return Err(Error::answer("Depaper", reason));
+        let attempt = |request: &Request| {
+            request.write(folder)?;
+            let arguments = [child::CHILD_PROCESS, DOCUMENT].map(Into::into).to_vec();
+            let own = &self.programs.own;
+            let ended = self.run(DEPAPER, own, arguments, folder, end, threads, stop)?;
+            if ended.code != 0 {
+                let reason = plain(ended.messages.lines().next().unwrap_or("no reason"));
+                return Err(Error::answer(DEPAPER, reason));
+            }
+            job::read_answer(folder)
+        };
+        match attempt(&request) {
+            // PDFium ended the process. If the reason is a drawing that
+            // contains itself, the document can be read without it.
+            Err(first) if is_pdf && is_end_of_depaper(&first) => {
+                empty(folder)?;
+                request.is_second_try = true;
+                let left = end.saturating_duration_since(Instant::now());
+                request.seconds = left.as_secs_f64();
+                match attempt(&request) {
+                    Err(second) if is_end_of_depaper(&second) => Err(first),
+                    other => other,
+                }
+            }
+            other => other,
         }
-        job::read_answer(folder)
     }
 
     #[expect(clippy::too_many_arguments, reason = "each caller has other values")]
@@ -471,6 +494,24 @@ impl Processing {
             file: self.limits.file,
         }
     }
+}
+
+/// Tells whether the child process of Depaper did not come to its end, and not
+/// a program that it started.
+fn is_end_of_depaper(error: &Error) -> bool {
+    use InstallationError::{OutOfMemory, Stopped};
+    let Error::Installation(OutOfMemory { program, .. } | Stopped { program, .. }) = error else {
+        return false;
+    };
+    program == DEPAPER
+}
+
+/// Removes what a process left that did not come to its end.
+fn empty(folder: &Path) -> Result<()> {
+    for entry in std::fs::read_dir(folder)? {
+        std::fs::remove_file(entry?.path())?;
+    }
+    Ok(())
 }
 
 fn unexpected() -> Error {

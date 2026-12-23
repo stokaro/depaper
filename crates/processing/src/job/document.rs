@@ -4,6 +4,7 @@ use std::path::Path;
 
 use super::context::Context;
 use super::geometry::Frame;
+use super::loops;
 use super::qpdf;
 use super::source;
 use super::viewer::{NotOpened, OpenFile, Viewer};
@@ -51,11 +52,18 @@ pub struct Way {
 
 /// Reads a document. PDFium can open some damaged files and then fails at a
 /// page. In this case, the work starts again with a repaired file.
-pub fn read<T>(needs_structure: bool, work: impl Fn(Way) -> Result<T>) -> Result<T> {
+pub fn read<T>(
+    context: &Context<'_>,
+    needs_structure: bool,
+    work: impl Fn(Way) -> Result<T>,
+) -> Result<T> {
     let way = |is_repaired| Way {
         needs_structure,
         is_repaired,
     };
+    if context.is_second_try {
+        return work(way(true));
+    }
     match work(way(false)) {
         Err(Error::File(FileError::Damaged { .. })) => work(way(true)),
         other => other,
@@ -80,6 +88,16 @@ impl<'a> Document<'a> {
         let is_repaired = needs_structure || was_damaged;
         if is_repaired {
             repairs = qpdf::repair(context, input, &repaired)?;
+        }
+        if context.is_second_try {
+            match loops::cut(&repaired)? {
+                // Then the file needs so much memory for another reason.
+                0 => return Err(super::too_little_memory()),
+                count => repairs.push(format!(
+                    "drawings that contain themselves or too many others were left out in \
+                     {count} places"
+                )),
+            }
         }
         let open = |path: &Path| match viewer.open(path) {
             Ok(file) => Ok(file),
@@ -216,7 +234,9 @@ impl<'a> Document<'a> {
 
 /// The facts of a PDF. A file that needs a password has facts too.
 pub fn facts(viewer: &Viewer, context: &Context<'_>, input: &Path) -> Result<Facts> {
-    read(false, |way| read_facts(viewer, context, input, way))
+    read(context, false, |way| {
+        read_facts(viewer, context, input, way)
+    })
 }
 
 fn read_facts(viewer: &Viewer, context: &Context<'_>, input: &Path, way: Way) -> Result<Facts> {

@@ -21,6 +21,7 @@ mod keep;
 mod known;
 mod layer;
 mod links;
+mod loops;
 mod losses;
 mod metadata;
 mod order;
@@ -67,6 +68,8 @@ pub struct Request {
     pub seconds: f64,
     /// Only read.
     pub input: PathBuf,
+    /// The first process for this task ended before it had an answer.
+    pub is_second_try: bool,
     pub task: Task,
 }
 
@@ -96,6 +99,15 @@ pub enum Answer {
     Converted(Converted),
     /// The picture is in the folder. This is its size.
     Picture(u32, u32),
+}
+
+impl Task {
+    pub fn is_for_a_pdf(&self) -> bool {
+        match self {
+            Self::Facts => true,
+            Self::Convert { source, .. } | Self::Picture { source, .. } => *source == Source::Pdf,
+        }
+    }
 }
 
 impl Request {
@@ -162,9 +174,10 @@ fn not_the_file_if_memory_was_short(error: Error) -> Error {
 }
 
 fn too_little_memory() -> Error {
-    let error = InstallationError::Stopped {
+    let limit = request().map_or(0, |request| request.bounds.memory);
+    let error = InstallationError::OutOfMemory {
         program: "Depaper".into(),
-        reason: "its limit for the memory was too small for the file".into(),
+        megabytes: limit >> 20,
     };
     error.into()
 }
@@ -183,6 +196,7 @@ fn work() -> Result<Answer> {
         folder: &folder,
         bounds: request.bounds,
         end: Instant::now() + Duration::from_secs_f64(request.seconds),
+        is_second_try: request.is_second_try,
     };
     let input = request.input.as_path();
     let viewer = || Viewer::load(&request.programs.pdfium, &request.programs.fonts);
