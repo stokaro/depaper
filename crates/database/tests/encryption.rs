@@ -19,6 +19,7 @@ use depaper_database::{
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use rustls::{ServerConfig, ServerConnection};
+use tokio::io::copy_bidirectional;
 
 const USERS: [&str; 3] = ["pool", "lock", "Ptah"];
 
@@ -151,11 +152,54 @@ async fn only_ptah_cannot_show_a_client_certificate_to_mariadb() {
     );
 }
 
+/// The first connection ends before the server answers, for example because the
+/// server is not ready yet. The next ones work. The user can only sign in with
+/// encryption.
+async fn a_dropped_connection_does_not_turn_the_encryption_off(system: System) {
+    let test = TestDatabase::create(system).await;
+    test.demand(Demand::Encryption).await;
+    for user in USERS {
+        let listener = tokio::net::TcpListener::bind((ADDRESS, 0)).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = test.server();
+        let target = format!("{}:{}", server.host, server.port);
+        let relay = tokio::spawn(async move {
+            drop(listener.accept().await.unwrap());
+            loop {
+                let (mut client, _) = listener.accept().await.unwrap();
+                let mut server = tokio::net::TcpStream::connect(&target).await.unwrap();
+                tokio::spawn(async move { copy_bidirectional(&mut client, &mut server).await });
+            }
+        });
+        let settings = test.with_server(|server| {
+            server.host = ADDRESS.into();
+            server.port = port;
+            server.encryption = Encryption::Preferred;
+        });
+        let result = connect(user, &settings).await;
+        assert!(result.is_ok(), "{user}: {result:?}");
+        relay.abort();
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
+async fn a_dropped_connection_to_postgresql_does_not_turn_the_encryption_off() {
+    a_dropped_connection_does_not_turn_the_encryption_off(System::Postgres).await;
+}
+
+#[tokio::test]
+#[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+async fn a_dropped_connection_to_mariadb_does_not_turn_the_encryption_off() {
+    a_dropped_connection_does_not_turn_the_encryption_off(System::MariaDb).await;
+}
+
 /// How a server that is not a real one answers to a wish for encryption.
 #[derive(Clone, Debug)]
 enum Answer {
     NotOffered,
     Broken,
+    Dropped,
     Encrypted(Arc<ServerConfig>),
 }
 
@@ -225,6 +269,7 @@ fn fake_postgres(
                 client.read_exact(&mut start)?;
                 return Ok(());
             }
+            Answer::Dropped => return Ok(()),
             Answer::Encrypted(config) => {
                 client.write_all(b"S")?;
                 return encrypted_sign_in(client, config, sign_in);
@@ -245,7 +290,7 @@ fn fake_mariadb(
 ) -> std::io::Result<()> {
     let ssl = match answer {
         Answer::NotOffered => 0,
-        Answer::Broken | Answer::Encrypted(_) => 0x08,
+        Answer::Broken | Answer::Dropped | Answer::Encrypted(_) => 0x08,
     };
     let mut greeting = b"\x0a10.11.0-MariaDB\0\x01\0\0\x0012345678\0".to_vec();
     // The abilities of the server, the character set and the state.
@@ -259,10 +304,11 @@ fn fake_mariadb(
     // A wish for encryption is a sign-in that ends before the name.
     if header[0] == 32 {
         client.read_exact(&mut [0; 32])?;
-        if let Answer::Encrypted(config) = answer {
-            return encrypted_sign_in(client, config, sign_in);
-        }
-        return client.write_all(b"no encryption");
+        return match answer {
+            Answer::Encrypted(config) => encrypted_sign_in(client, config, sign_in),
+            Answer::Dropped => Ok(()),
+            _ => client.write_all(b"no encryption"),
+        };
     }
     let mut rest = vec![0; usize::from(header[0])];
     client.read_exact(&mut rest)?;
@@ -276,7 +322,7 @@ fn fake_mariadb(
 async fn nobody_signs_in_without_the_encryption_that_the_settings_demand() {
     let authority = PathBuf::from("/nonexistent/authority.crt");
     for system in [System::Postgres, System::MariaDb] {
-        for answer in [&Answer::NotOffered, &Answer::Broken] {
+        for answer in [&Answer::NotOffered, &Answer::Broken, &Answer::Dropped] {
             for (encryption, expected) in [
                 (Encryption::Preferred, true),
                 (Encryption::Required, false),
