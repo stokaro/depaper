@@ -4,7 +4,7 @@ use serde_json::{Map, Value};
 use sqlx::FromRow;
 use uuid::Uuid;
 
-use crate::{Kind, Status, Trigger, now};
+use crate::{Kind, Status, Trigger, key, now};
 
 pub(crate) const TABLE: &str = "depaper_tasks";
 
@@ -131,7 +131,8 @@ impl Task {
         self.kind == Kind::ConsumeFile && self.attempt < ATTEMPTS
     }
 
-    /// Adds the same work under a new record.
+    /// Adds the same work under a new record, and gives it the key of the
+    /// client.
     pub(crate) async fn add_again(&self, connection: &mut Connection) -> Result<Added, Error> {
         let file_name = self.input_value("filename");
         let row = Row {
@@ -143,6 +144,8 @@ impl Task {
             private_input: self.private_input.as_deref(),
             attempt: self.attempt + 1,
         };
-        row.write(connection).await
+        let next = row.write(connection).await?;
+        key::move_to(connection, self.id, &next).await?;
+        Ok(next)
     }
 }

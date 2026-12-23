@@ -52,14 +52,24 @@ pub struct Filters<'a, T> {
 #[derive(Clone, Debug)]
 pub(crate) struct Parameter {
     pub name: &'static str,
+    /// `query` or `header`.
+    pub place: &'static str,
     pub description: String,
     pub schema: Value,
 }
 
 impl Parameter {
+    pub fn header(name: &'static str, description: impl Into<String>) -> Self {
+        Self {
+            place: "header",
+            ..Self::text(name, description)
+        }
+    }
+
     pub fn text(name: &'static str, description: impl Into<String>) -> Self {
         Self {
             name,
+            place: "query",
             description: description.into(),
             schema: json!({ "type": "string" }),
         }

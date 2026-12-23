@@ -305,7 +305,7 @@ pub async fn upload(
     content: &[u8],
     values: ImportValues,
 ) -> Result<String, Error> {
-    let mut received = imports.receive(actor).await?;
+    let mut received = imports.receive(actor, None).await?;
     for part in content.chunks(1000) {
         received.write(part).await?;
     }

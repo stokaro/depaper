@@ -91,6 +91,11 @@ impl From<depaper_core::Error> for Failure {
                 let detail = "Too many of your files wait for their import. Try again later.";
                 Self::Refused(StatusCode::TOO_MANY_REQUESTS, detail.into())
             }
+            Error::OtherContent => {
+                let detail = "This user has sent another file with the same Idempotency-Key. This \
+                              file was not stored.";
+                Self::Refused(StatusCode::UNPROCESSABLE_ENTITY, detail.into())
+            }
             Error::NoSpace => {
                 tracing::error!("the disk is too full for an upload");
                 let detail = "The server has no space left for this file.";

@@ -1230,6 +1230,7 @@ dependencies = [
  "depaper-takeover",
  "depaper-tasks",
  "depaper-test-documents",
+ "futures-util",
  "http-body-util",
  "image",
  "jiff",

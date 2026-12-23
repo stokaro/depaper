@@ -35,6 +35,10 @@ pub enum Error {
     #[error("too many imports of this user wait")]
     TooManyImports,
 
+    /// The key of an upload belongs to another file.
+    #[error("the key of this upload belongs to another file")]
+    OtherContent,
+
     #[error("the disk has no place for another file")]
     NoSpace,
 

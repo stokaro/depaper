@@ -14,6 +14,7 @@ mod filters;
 mod options;
 mod request;
 mod resource;
+mod rest;
 mod schema;
 mod upload;
 mod values;
@@ -41,6 +42,7 @@ pub(crate) use resource::{
     Changed, EditableResource, PageOf, Resource, Shown, Target, common_parameters, is_wanted,
     list_parameters, list_selection, page_of, readable, sharing, whole_list,
 };
+pub(crate) use upload::IDEMPOTENCY_KEY;
 pub(crate) use values::Values;
 
 use crate::{State, redirect};

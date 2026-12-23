@@ -14,6 +14,11 @@ async fn upload(user: &User<'_>, parts: &[Part<'_>]) -> Answer {
     user.request("POST", PATH).parts(parts).send().await
 }
 
+async fn upload_with_key(user: &User<'_>, key: impl AsRef<[u8]>, parts: &[Part<'_>]) -> Answer {
+    let request = user.request("POST", PATH).header("idempotency-key", key);
+    request.parts(parts).send().await
+}
+
 /// Bytes without any order, so no program knows a type for them.
 fn noise() -> Vec<u8> {
     let bytes = (1..600u32).map(|n| (n.wrapping_mul(2_654_435_761) >> 13).to_le_bytes()[0]);
@@ -32,6 +37,23 @@ async fn tasks(server: &Server) -> Vec<(String, String, Value)> {
     let rows = rows.into_iter();
     rows.map(|(id, trigger, input)| (id, trigger, serde_json::from_str(&input).unwrap()))
         .collect()
+}
+
+/// Adds as many imports as can wait for one user.
+async fn fill_the_queue(server: &Server, user: i64) {
+    // These are 10,000 tasks.
+    assert_eq!(depaper_core::MOST_WAITING, 10_000);
+    let digits: String = (1..10)
+        .map(|digit| format!("UNION ALL SELECT {digit} "))
+        .collect();
+    let tasks = format!(
+        "INSERT INTO depaper_tasks (task_id, kind, trigger_source, status, created_at, input, \
+         attempt, is_acknowledged, owner_id) \
+         WITH d AS (SELECT 0 AS i {digits}) \
+         SELECT CONCAT('waits-', a.i, b.i, c.i, d.i), 'consume_file', 'api_upload', \
+         'pending', 0, '{{}}', 1, FALSE, {user} FROM d AS a, d AS b, d AS c, d"
+    );
+    server.test.sql(&tasks).await;
 }
 
 on_every_system! {
@@ -194,21 +216,114 @@ on_every_system! {
         let server = Server::new(database).await;
         let ada = server.user("ada", &["add_document"]).await;
         let bert = server.user("bert", &["add_document"]).await;
-        // These are 10,000 tasks.
-        assert_eq!(depaper_core::MOST_WAITING, 10_000);
-        let digits: String = (1..10).map(|digit| format!("UNION ALL SELECT {digit} ")).collect();
-        server.test.sql(&format!(
-            "INSERT INTO depaper_tasks (task_id, kind, trigger_source, status, created_at, input, \
-             attempt, is_acknowledged, owner_id) \
-             WITH d AS (SELECT 0 AS i {digits}) \
-             SELECT CONCAT('waits-', a.i, b.i, c.i, d.i), 'consume_file', 'api_upload', \
-             'pending', 0, '{{}}', 1, FALSE, {} FROM d AS a, d AS b, d AS c, d",
-            ada.id,
-        )).await;
+        fill_the_queue(&server, ada.id).await;
         let refused = upload(&ada, &[file("letter.txt", TEXT)]).await;
         refused.refused(429);
         assert!(!refused.header("retry-after").is_empty());
         upload(&bert, &[file("letter.txt", TEXT)]).await.ok();
         assert_eq!(server.waiting_files(), [TEXT]);
+    }
+
+    async fn a_repeated_upload_adds_nothing(database: TestDatabase) {
+        let server = Server::new(database).await;
+        let ada = server.user("ada", &["add_document"]).await;
+        let bert = server.user("bert", &["add_document"]).await;
+        let letter = [file("letter.txt", TEXT)];
+        let first = upload_with_key(&ada, "a", &letter).await.ok().clone();
+        // The file counts, and not its name or the values.
+        for parts in [&letter[..], &[file("What now?.txt", TEXT), text("tags", "4711")]] {
+            assert_eq!(*upload_with_key(&ada, "a", parts).await.ok(), first);
+        }
+        assert_eq!(server.waiting_files(), [TEXT]);
+
+        // Another key, no key and another user are independent.
+        let mut all = vec![first.clone()];
+        for (user, key) in [(&ada, Some("A")), (&ada, None), (&ada, None), (&bert, Some("a"))] {
+            let answer = match key {
+                Some(key) => upload_with_key(user, key, &letter).await,
+                None => upload(user, &letter).await,
+            };
+            assert!(!all.contains(answer.ok()));
+            all.push(answer.ok().clone());
+        }
+        assert_eq!(tasks(&server).await.len(), all.len());
+        assert_eq!(server.waiting_files().len(), all.len());
+
+        // The import has ended, with a success or a failure.
+        for status in ["success", "failure"] {
+            server.test.sql(&format!("UPDATE depaper_tasks SET status = '{status}'")).await;
+            assert_eq!(*upload_with_key(&ada, "a", &letter).await.ok(), first);
+        }
+    }
+
+    async fn a_key_belongs_to_one_file(database: TestDatabase) {
+        let server = Server::new(database).await;
+        let ada = server.user("ada", &["add_document"]).await;
+        let first = upload_with_key(&ada, "a", &[file("letter.txt", TEXT)]).await.ok().clone();
+        for other in [&TEXT[1..], b"Another letter."] {
+            let answer = upload_with_key(&ada, "a", &[file("letter.txt", other)]).await;
+            answer.refused(422);
+        }
+        assert_eq!(server.waiting_files(), [TEXT]);
+        // A refused upload does not use up its key.
+        let noise = noise();
+        upload_with_key(&ada, "b", &[file("x.bin", &noise)]).await.wrong(&["document"]);
+        let second = upload_with_key(&ada, "b", &[file("letter.txt", TEXT)]).await.ok().clone();
+        assert_ne!(first, second);
+        assert_eq!(tasks(&server).await.len(), 2);
+    }
+
+    async fn uploads_with_one_key_at_the_same_moment_are_one(database: TestDatabase) {
+        let server = Server::new(database).await;
+        let ada = server.user("ada", &["add_document"]).await;
+        for round in 0..10 {
+            let key = format!("key-{round}");
+            let content = format!("Letter {round}.");
+            let letter = [file("letter.txt", content.as_bytes())];
+            let uploads = (0..8).map(|_| upload_with_key(&ada, &key, &letter));
+            let answers = futures_util::future::join_all(uploads).await;
+            let first = answers[0].ok();
+            assert!(answers.iter().all(|answer| answer.ok() == first), "{round}");
+        }
+        assert_eq!(tasks(&server).await.len(), 10);
+        assert_eq!(server.waiting_files().len(), 10);
+    }
+
+    async fn a_repeated_upload_needs_no_place(database: TestDatabase) {
+        let mut server = Server::new(database).await;
+        let letter = [file("letter.txt", TEXT)];
+        {
+            let ada = server.user("ada", &["add_document"]).await;
+            let first = upload_with_key(&ada, "a", &letter).await.ok().clone();
+            fill_the_queue(&server, ada.id).await;
+            upload_with_key(&ada, "b", &letter).await.refused(429);
+            assert_eq!(*upload_with_key(&ada, "a", &letter).await.ok(), first);
+        }
+        // The limit holds for a known key too. The content cannot be the same.
+        server.limit_uploads(TEXT.len() as u64);
+        let carl = server.user("carl", &["add_document"]).await;
+        upload_with_key(&carl, "a", &letter).await.ok();
+        let large = [TEXT, b"."].concat();
+        upload_with_key(&carl, "a", &[file("letter.txt", &large)]).await.refused(413);
+    }
+
+    async fn a_wrong_key_has_a_clear_answer(database: TestDatabase) {
+        let server = Server::new(database).await;
+        let ada = server.user("ada", &["add_document"]).await;
+        let letter = [file("letter.txt", TEXT)];
+        let (longest, too_long) = ("x".repeat(255), "x".repeat(256));
+        for key in ["", " ", "a b", "ü", "a\tb", &too_long] {
+            let answer = upload_with_key(&ada, key, &letter).await;
+            answer.refused(400);
+            assert!(answer.text.contains("Idempotency-Key"), "{key:?}: {}", answer.text);
+        }
+        let twice = ada.request("POST", PATH).header("idempotency-key", "a");
+        let twice = twice.header("idempotency-key", "a").parts(&letter);
+        twice.send().await.refused(400);
+        assert!(tasks(&server).await.is_empty());
+        assert!(server.waiting_files().is_empty());
+        for key in [&*longest, "\"8e03978e-40d5-43e8-bc93-6894a57f9324\""] {
+            upload_with_key(&ada, key, &letter).await.ok();
+        }
     }
 }

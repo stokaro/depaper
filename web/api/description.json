@@ -215,6 +215,14 @@
       },
       "Document": {
         "properties": {
+          "__search_hit__": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SearchHit"
+              }
+            ],
+            "description": "Only in a list with a search"
+          },
           "added": {
             "format": "date-time",
             "type": "string"
@@ -1073,6 +1081,11 @@
             },
             "type": "array"
           },
+          "corrected_query": {
+            "description": "Always null. Only with a search.",
+            "nullable": true,
+            "type": "string"
+          },
           "count": {
             "type": "integer"
           },
@@ -1091,6 +1104,10 @@
               "$ref": "#/components/schemas/Document"
             },
             "type": "array"
+          },
+          "search_warning": {
+            "description": "What the search can miss, because the index is not complete yet. Usually missing.",
+            "type": "string"
           },
           "selection_data": {
             "$ref": "#/components/schemas/SelectionData"
@@ -1778,6 +1795,38 @@
         },
         "required": [
           "success"
+        ],
+        "type": "object"
+      },
+      "SearchHit": {
+        "description": "Why a document is in the result of a search",
+        "properties": {
+          "highlights": {
+            "description": "A part of the text as HTML, with `<b>` around the words of the search.\nEmpty if no complete word is in it.",
+            "type": "string"
+          },
+          "note_highlights": {
+            "description": "The same for the notes. Null if no word of the search is in them, without\nthe parameter `query`, and without the permission to view notes.",
+            "nullable": true,
+            "type": "string"
+          },
+          "rank": {
+            "description": "The position in the complete result, from 1",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "score": {
+            "description": "Between 0 and 1. The best document of the search has 1.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "score",
+          "highlights",
+          "note_highlights",
+          "rank"
         ],
         "type": "object"
       },
@@ -4436,7 +4485,7 @@
             }
           },
           {
-            "description": "Depaper does not have this filter yet, and refuses it.",
+            "description": "The title or the text contains each of these words, also inside of other words. Without `ordering`, the best document of a search is the first one. With `ordering=score`, it is the last one. `score` does not work together with other orders.",
             "in": "query",
             "name": "text",
             "schema": {
@@ -4444,7 +4493,7 @@
             }
           },
           {
-            "description": "Depaper does not have this filter yet, and refuses it.",
+            "description": "The same as `text`, for the title only",
             "in": "query",
             "name": "title_search",
             "schema": {
@@ -4452,7 +4501,7 @@
             }
           },
           {
-            "description": "Depaper does not have this filter yet, and refuses it.",
+            "description": "A search in the query language, which has fields, phrases, dates and operators. It can narrow the result of `text` or `title_search`.",
             "in": "query",
             "name": "query",
             "schema": {
@@ -4535,7 +4584,16 @@
     "/api/documents/post_document/": {
       "post": {
         "operationId": "documents_post_document_create",
-        "parameters": [],
+        "parameters": [
+          {
+            "description": "A random text of the client for this file, with 1 to 255 visible ASCII characters. The same file with the same key is added only once, so a client can send it again after a lost connection. The same key with another file gets the status 422.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "multipart/form-data": {

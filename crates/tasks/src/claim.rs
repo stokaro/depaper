@@ -185,12 +185,14 @@ pub(crate) async fn close(
         return Ok(None);
     };
     let starts_again = task.starts_again();
-    let Failure(outcome) = work.explain(&task, cause);
+    let Failure(mut outcome) = work.explain(&task, cause);
+    if starts_again {
+        let next = task.add_again(&mut transaction).await?;
+        // A client that follows the task goes on with the next one.
+        outcome = outcome.with("next_task_id", next.task_id);
+    }
     let end = end(&task, process, Status::Failure, &outcome);
     transaction.execute(&end).await?;
-    if starts_again {
-        task.add_again(&mut transaction).await?;
-    }
     transaction.commit().await?;
     Ok(Some((task, starts_again)))
 }

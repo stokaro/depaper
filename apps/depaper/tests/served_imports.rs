@@ -147,19 +147,38 @@ impl Client {
 
     /// The number of the task, if the answer arrives.
     fn upload(&self, name: &str, content: &[u8]) -> std::io::Result<String> {
+        self.upload_with_key(None, name, content)
+    }
+
+    fn upload_with_key(
+        &self,
+        key: Option<&str>,
+        name: &str,
+        content: &[u8],
+    ) -> std::io::Result<String> {
+        let (status, answer) = self.send(key, name, content)?;
+        assert_eq!(status, 200, "{}", String::from_utf8_lossy(&answer));
+        Ok(serde_json::from_slice(&answer).unwrap())
+    }
+
+    fn send(
+        &self,
+        key: Option<&str>,
+        name: &str,
+        content: &[u8],
+    ) -> std::io::Result<(u16, Vec<u8>)> {
         let mut form = format!(
             "--part\r\nContent-Disposition: form-data; name=\"document\"; filename=\"{name}\"\r\n\r\n"
         )
         .into_bytes();
         form.extend_from_slice(content);
         form.extend_from_slice(b"\r\n--part--\r\n");
-        let headers = [
+        let mut headers = vec![
             ("Authorization", &*self.token),
             ("Content-Type", "multipart/form-data; boundary=part"),
         ];
-        let (status, answer) = exchange(&self.address, UPLOAD, &headers, &form)?;
-        assert_eq!(status, 200, "{}", String::from_utf8_lossy(&answer));
-        Ok(serde_json::from_slice(&answer).unwrap())
+        headers.extend(key.map(|key| ("Idempotency-Key", key)));
+        exchange(&self.address, UPLOAD, &headers, &form)
     }
 
     /// Asks for the record of a task as an app does it, until the task ends.
@@ -250,7 +269,7 @@ on_every_system! {
     async fn a_killed_server_loses_no_upload_that_it_answered(database: TestDatabase) {
         let mut installation = Installation::new(&database.settings);
         let next = AtomicUsize::new(0);
-        // The name of the file by the task of each complete answer.
+        // The task of each complete answer by the name of the file.
         let mut answered = BTreeMap::new();
         let mut without_answer = 0;
         let content = |index: usize| {
@@ -273,8 +292,8 @@ on_every_system! {
                     while !is_dead.load(Ordering::Relaxed) {
                         let index = next.fetch_add(1, Ordering::Relaxed);
                         let name = format!("{index}.txt");
-                        match ada.upload(&name, &content(index)) {
-                            Ok(task) => answers.push((task, name)),
+                        match ada.upload_with_key(Some(&name), &name, &content(index)) {
+                            Ok(task) => answers.push((name, task)),
                             Err(_) => cut += 1,
                         }
                         std::thread::sleep(Duration::from_millis(30));
@@ -296,6 +315,15 @@ on_every_system! {
 
         let mut server = installation.start();
         let ada = installation.client(&server);
+        // A client sends all files again, because it does not know what the server
+        // has. This is also possible before the interrupted imports are clear.
+        let sent = next.load(Ordering::Relaxed);
+        let mut newest = BTreeMap::new();
+        for index in 0..sent {
+            let name = format!("{index}.txt");
+            let task = ada.upload_with_key(Some(&name), &name, &content(index)).unwrap();
+            newest.insert(name, task);
+        }
         // Database servers can keep the lock of a dead process for a while, so
         // the next one waits for 30 seconds.
         let limit = Instant::now() + Duration::from_secs(120);
@@ -308,6 +336,19 @@ on_every_system! {
             assert!(Instant::now() < limit, "{tasks:?}");
             std::thread::sleep(Duration::from_millis(200));
         };
+        // From the answer, the tasks lead to the end of the import.
+        let task_of = |id: &str| tasks.iter().find(|task| task["task_id"] == *id).unwrap();
+        let end_of = |id: &str| {
+            let mut task = task_of(id);
+            while let Some(next) = task["result_data"]["next_task_id"].as_str() {
+                assert_eq!(task["status"], "failure", "{task}");
+                task = task_of(next);
+            }
+            task
+        };
+        for (name, task) in &answered {
+            assert_eq!(end_of(task)["task_id"], end_of(&newest[name])["task_id"], "{name}");
+        }
         let documents = ada.json("/api/documents/?page_size=100000", &[]);
         let documents = documents["results"].as_array().unwrap();
         for document in documents {
@@ -319,18 +360,19 @@ on_every_system! {
             let has_name = |document: &&Value| document["original_file_name"] == name;
             documents.iter().filter(has_name).count()
         };
-        // No answer can also mean that the task was there already. But a file
-        // never becomes two documents.
+        // Each file is one document, or it is still there after three attempts.
         let mut kept = 0;
-        for name in answered.values() {
-            if of_file(name) == 1 {
+        for index in 0..sent {
+            let name = format!("{index}.txt");
+            let end = end_of(&newest[&name]);
+            if end["status"] == "success" {
+                assert_eq!(of_file(&name), 1, "{name}");
                 continue;
             }
-            let last = tasks.iter().rfind(|task| task["input_data"]["filename"] == **name);
-            let message = last.unwrap()["result_data"]["error_message"].as_str().unwrap();
-            let place = message.split("upload it again from ").nth(1).unwrap().strip_suffix('.').unwrap();
-            assert_eq!(of_file(name), 0, "{name}");
-            let index = name.strip_suffix(".txt").unwrap().parse().unwrap();
+            let message = end["result_data"]["error_message"].as_str().unwrap();
+            let place = message.split("depaper-imports/").nth(1).unwrap();
+            let place = installation.uploads_folder().join(&place[..place.find(' ').unwrap()]);
+            assert_eq!(of_file(&name), 0, "{name}");
             assert_eq!(fs::read(place).unwrap(), content(index));
             kept += 1;
         }
@@ -348,6 +390,45 @@ on_every_system! {
 }
 
 on_every_system! {
+    async fn a_repeated_upload_leads_to_the_next_attempt(database: TestDatabase) {
+        let mut installation = Installation::new(&database.settings);
+        let text = "A long letter with many words.\n".repeat(100_000);
+        let mut server = installation.start();
+        // A fast import can end before the server does.
+        for key in (0..20).map(|number| format!("key-{number}")) {
+            let ada = installation.client(&server);
+            let send = |ada: &Client| ada.upload_with_key(Some(&key), &key, text.as_bytes()).unwrap();
+            let first = send(&ada);
+            let task = |ada: &Client, id: &str| {
+                ada.tasks().into_iter().find(|task| task["task_id"] == *id).unwrap()
+            };
+            let start = Instant::now();
+            while task(&ada, &first)["status"] == "pending" {
+                assert!(start.elapsed() < SOON, "the import did not start");
+            }
+            server.process.kill().unwrap();
+            server.process.wait().unwrap();
+            server = installation.start();
+            let ada = installation.client(&server);
+            // The database can keep the lock of the dead server for 30 seconds.
+            if ada.end_of(&first, Duration::from_secs(120))["status"] == "SUCCESS" {
+                continue;
+            }
+            let next = send(&ada);
+            assert_ne!(next, first);
+            assert_eq!(task(&ada, &first)["result_data"]["next_task_id"], *next);
+            let end = ada.end_of(&next, SOON);
+            assert_eq!(end["status"], "SUCCESS", "{end}");
+            assert_eq!(send(&ada), next);
+            let documents = ada.json("/api/documents/?page_size=100", &[]);
+            let documents = documents["results"].as_array().unwrap();
+            let has_name = |document: &&Value| document["original_file_name"] == *key;
+            assert_eq!(documents.iter().filter(has_name).count(), 1);
+            return;
+        }
+        panic!("no import was interrupted");
+    }
+
     /// A browser that leaves a page, or an app without a network, closes the
     /// connection while the server writes.
     async fn clients_that_leave_do_no_harm(database: TestDatabase) {
@@ -551,6 +632,23 @@ async fn a_new_text_has_the_chosen_font_in_its_thumbnail() {
         "both pictures are the same"
     );
     assert!(fs::read(&old).unwrap() == before, "the old picture changed");
+}
+
+/// Firefox looks at the answer only after its last byte.
+#[tokio::test]
+async fn a_client_that_sends_everything_first_learns_why_it_was_refused() {
+    let database = TestDatabase::create(System::Sqlite).await;
+    let mut installation = Installation::new(&database.settings);
+    installation.command.env("DEPAPER_MAX_UPLOAD_SIZE", "1");
+    let server = installation.start();
+    let mut ada = installation.client(&server);
+    let content = vec![b'a'; 100 << 20];
+    let status = |ada: &Client, key| ada.send(Some(key), "a.txt", &content).unwrap().0;
+    assert_eq!(status(&ada, "a"), 413);
+    assert_eq!(status(&ada, ""), 400);
+    assert_eq!(installation.uploads(), 0);
+    ada.token = "Token of nobody".into();
+    assert_eq!(status(&ada, "a"), 401);
 }
 
 /// A user learns that the file is still there, and an administrator finds it.

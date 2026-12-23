@@ -5,14 +5,24 @@ use axum::Json;
 use depaper_core::{Action, Document, Import, ImportFile, ImportValues, Kind, Right, Trigger};
 use serde_json::Value;
 
-use crate::api::{Body, Call, Endpoint, Failure, Fields, Input, Permission, digits};
+use crate::api::{
+    Body, Call, Endpoint, Failure, Fields, IDEMPOTENCY_KEY, Input, Parameter, Permission, digits,
+};
 
 /// The field with the file.
 const FILE: &str = "document";
 
 pub(super) fn endpoint() -> Endpoint<Call> {
     let permission = Permission::Always(Right::To(Action::Add, Kind::Document));
-    Endpoint::new("documents/post_document/", permission).post("create", upload)
+    let key = Parameter::header(
+        IDEMPOTENCY_KEY,
+        "A random text of the client for this file, with 1 to 255 visible ASCII characters. The \
+         same file with the same key is added only once, so a client can send it again after a \
+         lost connection. The same key with another file gets the status 422.",
+    );
+    Endpoint::new("documents/post_document/", permission)
+        .post("create", upload)
+        .parameters(vec![key])
 }
 
 /// Answers with the number of the task when the file is on the disk and the task

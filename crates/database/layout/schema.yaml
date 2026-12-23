@@ -914,6 +914,23 @@ tables:
       depaper_tasks_document: { fields: [document_id] }
       depaper_tasks_owner: { fields: [owner_id] }
 
+  # The keys that clients sent with their uploads. A file that is sent again
+  # with its key does not become a second document.
+  depaper_upload_keys:
+    platform: *table
+    columns:
+      user_id: { type: BIGINT, not_null: true, foreign: depaper_users(id), on_delete: CASCADE }
+      # The header Idempotency-Key.
+      idempotency_key: { type: VARCHAR(255), not_null: true }
+      # The SHA-256 of the file. The same key with another file is an error.
+      checksum: { type: VARCHAR(64), not_null: true }
+      # The number of the record in depaper_tasks. After an interruption, it is
+      # the one of the next attempt.
+      task_id: { type: BIGINT, not_null: true, foreign: depaper_tasks(id), on_delete: CASCADE }
+    primary_key: [user_id, idempotency_key]
+    indexes:
+      depaper_upload_keys_task: { fields: [task_id] }
+
   # What is left to do with the files of an import. The row comes before the
   # first file is stored, and goes when nothing is left. The program can end at
   # any moment in between.

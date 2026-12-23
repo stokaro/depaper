@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 use super::fields::Description;
 use super::filters::Parameter;
 use super::request::{ApiRequest, Body, Call, Input};
+use super::rest::read_to_its_end;
 use super::{Failure, accept, add_versions, options, values};
 use crate::authentication;
 
@@ -420,6 +421,7 @@ impl<C: Caller> Endpoint<C> {
     /// Answers a request. The order of the checks is a part of the contract,
     /// because the first one that fails is the answer.
     pub(super) async fn answer(&self, mut request: ApiRequest, content: Content) -> Response {
+        let content = read_to_its_end(&request.parts.headers, content);
         let accepted = accept::choose(&request.parts.headers, self.formats);
         if let Ok((_, version)) = accepted {
             request.version = version;

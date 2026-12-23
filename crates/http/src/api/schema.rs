@@ -84,10 +84,11 @@ fn describe(
     parameters.extend(operation.parameters.iter().map(|parameter| {
         let Parameter {
             name,
+            place,
             description,
             schema,
         } = parameter;
-        json!({ "name": name, "in": "query", "description": description, "schema": schema })
+        json!({ "name": name, "in": place, "description": description, "schema": schema })
     }));
     let mut answer = json!({ "description": "Success" });
     if let Some(schema) = (operation.schema)(schemas) {

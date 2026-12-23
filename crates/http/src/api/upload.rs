@@ -8,8 +8,8 @@ use std::task::{Poll, ready};
 use std::time::Duration;
 
 use axum::body::{Body as Content, Bytes, HttpBody};
-use axum::http::StatusCode;
 use axum::http::header::CONTENT_TYPE;
+use axum::http::{HeaderMap, StatusCode};
 use depaper_core::{Problems, Received};
 use futures_util::stream::{self, Stream, StreamExt};
 use multer::{Field as Part, Multipart};
@@ -23,6 +23,11 @@ use super::values::{PARTS, Values};
 /// the database until the import. This is also the most that is kept of a
 /// content that makes no sense, such as a part whose head has no end.
 const LARGEST_TEXTS: usize = 1024 * 1024;
+
+pub const IDEMPOTENCY_KEY: &str = "Idempotency-Key";
+
+/// The column in the database has this size.
+const LONGEST_KEY: usize = 255;
 
 /// What an empty field without a name counts. It needs memory too.
 const FIELD: usize = 100;
@@ -40,11 +45,14 @@ pub struct File {
 impl<I: Input> Body<I> {
     /// Reads the fields, and the file in the field `name`. The fields can follow
     /// after the file. The file is gone if anything is wrong.
+    ///
+    /// The header `Idempotency-Key` belongs to the file, see `docs/imports.md`.
     pub async fn read_with_file(
         self,
         call: &Call,
         name: &'static str,
     ) -> Result<(I, File), Failure> {
+        let key = idempotency_key(&call.request.parts.headers)?;
         let mut form = Form {
             texts: Vec::new(),
             size: 0,
@@ -53,7 +61,7 @@ impl<I: Input> Body<I> {
         };
         // Without any content, the type does not matter.
         if !self.content.is_end_stream() {
-            form.read(call, self.content, name).await?;
+            form.read(call, self.content, name, key).await?;
         }
         let mut values = Values::from_form(form.texts);
         if form.file.is_some() {
@@ -71,6 +79,24 @@ impl<I: Input> Body<I> {
     }
 }
 
+/// The key that a client gives a file, so that it can send the file again.
+fn idempotency_key(headers: &HeaderMap) -> Result<Option<&str>, Failure> {
+    let mut values = headers.get_all(IDEMPOTENCY_KEY).iter();
+    let Some(value) = values.next() else {
+        return Ok(None);
+    };
+    let is_right = |key: &&str| {
+        (1..=LONGEST_KEY).contains(&key.len()) && key.bytes().all(|b| b.is_ascii_graphic())
+    };
+    match value.to_str().ok().filter(is_right) {
+        Some(key) if values.next().is_none() => Ok(Some(key)),
+        _ => Err(Failure::bad_request(format!(
+            "The header {IDEMPOTENCY_KEY} must be there once, with 1 to {LONGEST_KEY} visible \
+             ASCII characters."
+        ))),
+    }
+}
+
 struct Form {
     texts: Vec<(String, String)>,
     /// The bytes of the texts and of all names.
@@ -85,6 +111,7 @@ impl Form {
         call: &Call,
         content: Content,
         name: &'static str,
+        key: Option<&str>,
     ) -> Result<(), Failure> {
         let content_type = call.request.parts.headers.get(CONTENT_TYPE);
         let content_type = content_type.map_or("", |value| value.to_str().unwrap_or_default());
@@ -108,7 +135,7 @@ impl Form {
                         return Err(refused(name, "Send only one file with a request."));
                     }
                     let imports = &call.request.state.imports;
-                    let content = imports.receive(&call.actor).await?;
+                    let content = imports.receive(&call.actor, key).await?;
                     let content = self.receive(part, content).await?;
                     self.file = Some(File {
                         name: file,

@@ -447,6 +447,8 @@ export interface components {
             };
         };
         Document: {
+            /** @description Only in a list with a search */
+            __search_hit__?: components["schemas"]["SearchHit"];
             /** Format: date-time */
             added: string;
             /** Format: int64 */
@@ -722,12 +724,16 @@ export interface components {
         PaginatedDocumentList: {
             /** @description The IDs of all pages, in version 9 only */
             all?: number[];
+            /** @description Always null. Only with a search. */
+            corrected_query?: string | null;
             count: number;
             /** Format: uri */
             next: string | null;
             /** Format: uri */
             previous: string | null;
             results: components["schemas"]["Document"][];
+            /** @description What the search can miss, because the index is not complete yet. Usually missing. */
+            search_warning?: string;
             selection_data?: components["schemas"]["SelectionData"];
         };
         PaginatedDocumentTypeList: {
@@ -937,6 +943,29 @@ export interface components {
         };
         Saved: {
             success: boolean;
+        };
+        /** @description Why a document is in the result of a search */
+        SearchHit: {
+            /**
+             * @description A part of the text as HTML, with `<b>` around the words of the search.
+             *     Empty if no complete word is in it.
+             */
+            highlights: string;
+            /**
+             * @description The same for the notes. Null if no word of the search is in them, without
+             *     the parameter `query`, and without the permission to view notes.
+             */
+            note_highlights: string | null;
+            /**
+             * Format: uint64
+             * @description The position in the complete result, from 1
+             */
+            rank: number;
+            /**
+             * Format: double
+             * @description Between 0 and 1. The best document of the search has 1.
+             */
+            score: number;
         };
         /**
          * @description How many documents have each object. All objects are here that the user can
@@ -1955,11 +1984,11 @@ export interface operations {
                 has_duplicates?: boolean;
                 /** @description The ID of a user: the documents of this user that others can see through a grant */
                 shared_by__id?: number;
-                /** @description Depaper does not have this filter yet, and refuses it. */
+                /** @description The title or the text contains each of these words, also inside of other words. Without `ordering`, the best document of a search is the first one. With `ordering=score`, it is the last one. `score` does not work together with other orders. */
                 text?: string;
-                /** @description Depaper does not have this filter yet, and refuses it. */
+                /** @description The same as `text`, for the title only */
                 title_search?: string;
-                /** @description Depaper does not have this filter yet, and refuses it. */
+                /** @description A search in the query language, which has fields, phrases, dates and operators. It can narrow the result of `text` or `title_search`. */
                 query?: string;
                 /** @description Depaper does not have this filter yet, and refuses it. */
                 more_like_id?: string;
@@ -2006,7 +2035,10 @@ export interface operations {
     documents_post_document_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description A random text of the client for this file, with 1 to 255 visible ASCII characters. The same file with the same key is added only once, so a client can send it again after a lost connection. The same key with another file gets the status 422. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
