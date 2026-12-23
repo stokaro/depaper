@@ -298,7 +298,7 @@ test_follows_no_link_of_other_people() {
     # Somebody with access to the share has put a link to the folder of another
     # person at the place of the scans.
     volume share
-    shell share 'cd /files; mkdir -m 700 private; touch private/letter.pdf; ln -s private scans
+    shell share 'cd /files; mkdir -m 777 private; touch private/letter.pdf; ln -s private scans
         chown -R 3000:3000 private; chown -h 2000:2000 . scans'
     start links --volume "$run-share:/share" --env PAPERLESS_CONSUMPTION_DIR=/share/scans
     healthy links
@@ -353,7 +353,7 @@ test_uses_nothing_as_root_that_others_can_change() {
 USERMAP_UID=0
 USERMAP_GID=0
 DEPAPER_CONTAINER=no
-PAPERLESS_CONSUMPTION_DIR=/etc
+PAPERLESS_SCRATCH_DIR=/etc
 PAPERLESS_APP_TITLE=from the file
 "; chown -R 1000:1000 /files'
     local settings=(--volume "$run-settings:$home/data"
@@ -491,12 +491,13 @@ test_starts_quickly_with_many_files() {
 test_goes_on_if_an_owner_cannot_change() {
     volume fixed
     shell fixed 'touch /files/a.pdf'
-    start fixed --volume "$run-fixed:$home/consume:ro"
+    start fixed --volume "$run-fixed:$home/export:ro"
     healthy fixed
-    contains "$(log fixed)" "cannot be given to 1000:1000, for example \"$home/consume\""
+    contains "$(log fixed)" "cannot be given to 1000:1000, for example \"$home/export\""
 
+    # The server can write there without being the owner.
     volume other
-    shell other 'touch /files/a.pdf'
+    shell other 'touch /files/a.pdf; chmod 777 /files'
     start without-chown --cap-drop CHOWN --volume "$run-other:$home/consume"
     healthy without-chown
     contains "$(log without-chown)" "cannot be given to 1000:1000, for example"
@@ -614,15 +615,40 @@ test_runs_commands() {
     start commands --volume "$run-data:$home/data"
     healthy commands
     local output
+    local names=(convert_mariadb_uuid createsuperuser document_archiver
+        document_create_classifier document_exporter document_fuzzy_match document_importer
+        document_index document_llmindex document_renamer document_retagger
+        document_sanity_checker document_thumbnails mail_fetcher manage_superuser
+        prune_audit_logs) name
+    for name in "${names[@]}"; do
+        output=$(docker exec --workdir / "$run-commands" "$name" --help) ||
+            fail "$name has no help"
+        contains "$output" "Usage: depaper $name"
+    done
     output=$(docker exec --workdir / "$run-commands" document_exporter ../export 2>&1) &&
         fail "a missing command succeeded"
     contains "$output" "issues/142"
-    output=$(inside commands depaper dbshell 2>&1) && fail "an unknown command succeeded"
-    contains "$output" "no command \"dbshell\""
-    contains "$(inside commands createsuperuser --help)" "Usage: depaper createsuperuser"
+    output=$(inside commands document_index reindex --bogus 2>&1) &&
+        fail "an unknown option succeeded"
+    contains "$output" "--bogus"
     # A command of root leaves no file that the server cannot write to.
     inside commands manage_superuser 2>/dev/null
     contains "$(inside commands document_index reindex 2>&1)" "index is complete"
+
+    # The form of an installation without a container.
+    contains "$(inside commands python3 manage.py document_index reindex 2>&1)" "index is complete"
+    inside commands python3 manage.py migrate 2>/dev/null || fail "a second preparation fails"
+    contains "$(inside commands python3 manage.py check 2>&1)" "the checks found no error"
+    for name in changepassword document_consumer invalidate_cachalot; do
+        contains "$(inside commands python3 manage.py "$name" --help)" "Usage: depaper $name"
+    done
+    for name in shell dbshell; do
+        output=$(inside commands python3 manage.py "$name" 2>&1) &&
+            fail "an unknown command succeeded"
+        contains "$output" "Depaper has no command \"$name\""
+    done
+    output=$(inside commands python3 -c 'print(1)' 2>&1) && fail "there is a Python"
+    contains "$output" "this image has no Python"
     equal "the files of root" "$home $home/src" \
         "$(inside commands find $home -user root | sort | xargs)"
 }
@@ -771,6 +797,40 @@ test_tells_what_is_wrong() {
     equal "the exit code" 1 "$(docker wait "$run-wrong")"
     contains "$(log wrong)" 'USERMAP_UID is "somebody"'
     contains "$(log wrong)" 'PAPERLESS_PORT is "web"'
+
+    # Everything at once, before the first change.
+    volume read-only
+    start mistakes --volume "$run-read-only:$home/consume:ro" --env PAPERLESS_SECRET_KEY= \
+        --env PAPERLESS_TIME_ZONE=Mars/Olympus --env PAPERLESS_OCR_MODE=always \
+        --env PAPERLESS_OCR_LANGUAGE=xyz --env PAPERLESS_AUDIT_LOG=true
+    equal "the exit code" 1 "$(docker wait "$run-mistakes")"
+    local part
+    for part in PAPERLESS_SECRET_KEY 'PAPERLESS_TIME_ZONE is "Mars/Olympus"' \
+        'PAPERLESS_OCR_MODE is "always"' "not in this image: xyz" \
+        "the folder \"$home/consume\" is read-only" "or correct PAPERLESS_CONSUMPTION_DIR" \
+        "look for a spelling mistake: PAPERLESS_AUDIT_LOG"; do
+        contains "$(log mistakes)" "$part"
+    done
+    if docker cp "$run-mistakes:$home/data/depaper.sqlite3" "$folder/" 2>/dev/null; then
+        fail "the start has made a database"
+    fi
+
+    # A command has the same checks.
+    local output
+    output=$(docker run --rm --label "run=$run" --env PAPERLESS_OCR_LANGUAGE=xyz \
+        "$image" document_index reindex 2>&1) && fail "a command works without the language"
+    contains "$output" "not in this image: xyz"
+}
+
+test_starts_without_a_broker() {
+    # Nobody answers at this address, and the password is not in the log.
+    start broker --env PAPERLESS_REDIS="redis://:$password@does-not-exist:6379" \
+        --env PAPERLESS_REDIS_PREFIX=archive
+    healthy broker
+    equal "the lines about the broker" 1 "$(log broker | grep --count "message broker")"
+    if log broker | grep --quiet "$password"; then fail "the log has the password"; fi
+    upload broker "$documents/scan-gray.pdf"
+    equal "the import" success "$(imported broker)"
 }
 
 test_opens_files_with_qpdf_in_a_privileged_container() {

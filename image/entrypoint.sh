@@ -26,10 +26,11 @@ fi
 # Nothing changes in the folders before this check: another program can use them
 # at this moment, or a volume is missing. A command can be the way out, so it
 # runs all the same.
-if "$program" check-start; then
+if [ "$*" = "depaper serve" ]; then
+    "$program" check-start --server || exit 1
     "$program" prepare-folders
-elif [ "$*" = "depaper serve" ]; then
-    exit 1
+elif "$program" check-start; then
+    "$program" prepare-folders
 else
     echo "The folders and the owners of the files stay as they are." >&2
 fi
