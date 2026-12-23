@@ -1,0 +1,357 @@
+//! What the database says about the entries of the index.
+
+use std::collections::BTreeMap;
+
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Func, Order, Query, SelectStatement};
+use depaper_database::{Connection, FromRow};
+use depaper_search::{Entry, Index};
+use serde_json::Value;
+
+use super::{STAMPS, blocking};
+use crate::access::column;
+use crate::document::{CustomValue, Document, Text, parts};
+use crate::object::existing;
+use crate::{Date, Error, Kind};
+
+/// A document, and the stamp of its state. It has none if it is gone or in the
+/// trash.
+pub(super) type State = (i64, Option<i64>);
+
+/// How much text is in memory at one time, unless one document has more.
+const MOST_TEXT: i64 = 8 << 20;
+
+/// All documents that the index must have, in the order of their IDs.
+pub(super) async fn all(connection: &mut Connection) -> Result<Vec<State>, Error> {
+    let documents = with_stamp(existing::<Document>())
+        .expr(Kind::Document.column("id"))
+        .expr(stamp())
+        .order_by_expr(Kind::Document.column("id"), Order::Asc)
+        .take();
+    let documents: Vec<(i64, i64)> = connection.fetch_all(&documents).await?;
+    let documents = documents.into_iter();
+    Ok(documents.map(|(id, stamp)| (id, Some(stamp))).collect())
+}
+
+/// The documents with a stamp that is not older than `since`.
+pub(super) async fn changed(connection: &mut Connection, since: i64) -> Result<Vec<State>, Error> {
+    let documents = existing::<Document>()
+        .expr(Kind::Document.column("id"))
+        .and_where(Kind::Document.column("id").equals((STAMPS, "document_id")))
+        .take();
+    let exists = Expr::exists(documents);
+    let stamp = Expr::case(exists, column(STAMPS, "stamp")).finally(Option::<i64>::None);
+    let changed = Query::select()
+        .expr(column(STAMPS, "document_id"))
+        .expr(stamp)
+        .from(Alias::new(STAMPS))
+        .and_where(column(STAMPS, "stamp").gte(since))
+        .order_by_expr(column(STAMPS, "document_id"), Order::Asc)
+        .take();
+    Ok(connection.fetch_all(&changed).await?)
+}
+
+/// Adds the table with the stamps to a query for documents.
+fn with_stamp(mut documents: SelectStatement) -> SelectStatement {
+    let is_same = Kind::Document.column("id").equals((STAMPS, "document_id"));
+    documents.left_join(Alias::new(STAMPS), is_same).take()
+}
+
+/// Documents from an old installation have no stamp before their first change.
+fn stamp() -> Expr {
+    let modified = Kind::Document.column("modified_at");
+    Func::coalesce([column(STAMPS, "stamp"), modified]).into()
+}
+
+/// The documents whose entry has to change. If `are_all`, then the index must
+/// have no other ones either.
+pub(super) async fn differences(
+    index: Index,
+    states: Vec<State>,
+    are_all: bool,
+) -> Result<Vec<State>, Error> {
+    blocking(move || {
+        let entries = index.stamps()?;
+        let mut different = Vec::new();
+        let mut entries = entries.into_iter().peekable();
+        for (id, stamp) in states {
+            while let Some((other, _)) = entries.next_if(|(entry, _)| *entry < id) {
+                if are_all {
+                    different.push((other, None));
+                }
+            }
+            let mut found = None;
+            let mut count = 0;
+            while let Some((_, stamp)) = entries.next_if(|(entry, _)| *entry == id) {
+                found = Some(stamp);
+                count += 1;
+            }
+            if found != stamp || count > 1 {
+                different.push((id, stamp));
+            }
+        }
+        if are_all {
+            different.extend(entries.map(|(id, _)| (id, None)));
+        }
+        different.dedup();
+        Ok(different)
+    })
+    .await
+}
+
+#[derive(FromRow)]
+struct Row {
+    id: i64,
+    stamp: i64,
+    title: String,
+    created: Date,
+    added_at: i64,
+    modified_at: i64,
+    correspondent_id: Option<i64>,
+    document_type_id: Option<i64>,
+    storage_path_id: Option<i64>,
+    archive_serial_number: Option<i64>,
+    current_file_id: i64,
+}
+
+/// The entries of some documents, without their texts. The stamps are from the
+/// first query, so an entry can only be newer than its stamp says. Then the
+/// next look finds the difference.
+pub(super) struct Entries {
+    /// The file with the text of each entry, and the size of the text.
+    entries: Vec<(Entry, i64, i64)>,
+}
+
+impl Entries {
+    pub async fn read(connection: &mut Connection, documents: &[i64]) -> Result<Self, Error> {
+        let system = connection.system();
+        let rows = with_stamp(existing::<Document>())
+            .exprs(
+                [
+                    "id",
+                    "title",
+                    "created",
+                    "added_at",
+                    "modified_at",
+                    "correspondent_id",
+                    "document_type_id",
+                    "storage_path_id",
+                    "archive_serial_number",
+                    "current_file_id",
+                ]
+                .map(|name| Kind::Document.column(name)),
+            )
+            .expr_as(stamp(), Alias::new("stamp"))
+            .and_where(system.id_in_set(Kind::Document.column("id"), documents))
+            .take();
+        let rows: Vec<Row> = connection.fetch_all(&rows).await?;
+        let ids: Vec<_> = rows.iter().map(|row| row.id).collect();
+        let current: Vec<_> = rows.iter().map(|row| row.current_file_id).collect();
+        let mut files = files(connection, &ids, &current).await?;
+        let mut tags = parts::tags(connection, &ids).await?;
+        let mut notes = notes(connection, &ids).await?;
+        let mut fields = custom_fields(connection, &ids).await?;
+        let mut barcodes = barcodes(connection, &current).await?;
+        let entries = rows.into_iter().map(|row| {
+            let first = files.remove(&row.id).unwrap_or_default();
+            // The first file can be the current one too.
+            let current = match row.current_file_id == row.id {
+                true => first.clone(),
+                false => files.remove(&row.current_file_id).unwrap_or_default(),
+            };
+            let created = row.created - Date::from_julian_day(UNIX_EPOCH).unwrap_or(Date::MIN);
+            let entry = Entry {
+                id: row.id,
+                stamp: row.stamp,
+                title: row.title,
+                content: String::new(),
+                correspondent: row.correspondent_id,
+                document_type: row.document_type_id,
+                storage_path: row.storage_path_id,
+                tags: tags.remove(&row.id).unwrap_or_default(),
+                original_name: first.original_name,
+                checksum: first.checksum,
+                serial_number: row.archive_serial_number,
+                page_count: current.page_count.map(i64::from),
+                created: created.whole_days(),
+                added: row.added_at,
+                modified: row.modified_at,
+                notes: notes.remove(&row.id).unwrap_or_default(),
+                custom_fields: fields.remove(&row.id).unwrap_or_default(),
+                barcodes: barcodes.remove(&row.current_file_id).unwrap_or_default(),
+            };
+            (entry, row.current_file_id, current.text_size)
+        });
+        Ok(Self {
+            entries: entries.collect(),
+        })
+    }
+
+    /// Some complete entries. The result is empty at the end.
+    pub async fn next(&mut self, connection: &mut Connection) -> Result<Vec<Entry>, Error> {
+        let mut size = 0;
+        let mut count = 0;
+        for (_, _, text) in self.entries.iter().rev() {
+            size += text;
+            if count > 0 && size > MOST_TEXT {
+                break;
+            }
+            count += 1;
+        }
+        let part = self.entries.split_off(self.entries.len() - count);
+        let files: Vec<_> = part.iter().map(|(_, file, _)| *file).collect();
+        let mut texts = match files.is_empty() {
+            true => BTreeMap::new(),
+            false => parts::texts(connection, Text::All, &files).await?,
+        };
+        let entries = part.into_iter().map(|(entry, file, _)| Entry {
+            content: texts.remove(&file).unwrap_or_default(),
+            ..entry
+        });
+        Ok(entries.collect())
+    }
+}
+
+/// The Julian day of 1970-01-01.
+const UNIX_EPOCH: i32 = 2_440_588;
+
+#[derive(Clone, Default, FromRow)]
+struct File {
+    id: i64,
+    original_name: Option<String>,
+    checksum: String,
+    page_count: Option<i32>,
+    text_size: i64,
+}
+
+/// The first and the current files of documents, by their ID.
+async fn files(
+    connection: &mut Connection,
+    first: &[i64],
+    current: &[i64],
+) -> Result<BTreeMap<i64, File>, Error> {
+    const TEXTS: &str = "depaper_document_texts";
+    let mut ids = [first, current].concat();
+    ids.sort_unstable();
+    ids.dedup();
+    let size = Func::cust(Alias::new("OCTET_LENGTH")).arg(column(TEXTS, "content"));
+    let size = Func::coalesce([size.into(), Expr::val(0_i64)]);
+    let is_same = column(TEXTS, "file_id").equals((parts::FILES, "id"));
+    let files = Query::select()
+        .exprs(
+            ["id", "original_name", "checksum", "page_count"]
+                .map(|name| column(parts::FILES, name)),
+        )
+        .expr_as(size, Alias::new("text_size"))
+        .from(Alias::new(parts::FILES))
+        .left_join(Alias::new(TEXTS), is_same)
+        .and_where(
+            connection
+                .system()
+                .id_in_set(column(parts::FILES, "id"), &ids),
+        )
+        .take();
+    let files: Vec<File> = connection.fetch_all(&files).await?;
+    Ok(files.into_iter().map(|file| (file.id, file)).collect())
+}
+
+/// The text and the author of each note.
+async fn notes(
+    connection: &mut Connection,
+    documents: &[i64],
+) -> Result<BTreeMap<i64, Vec<(String, Option<i64>)>>, Error> {
+    let of_documents = connection
+        .system()
+        .id_in_set(column(parts::NOTES, "document_id"), documents);
+    let rows = Query::select()
+        .exprs(["document_id", "content", "author_id"].map(|name| column(parts::NOTES, name)))
+        .from(Alias::new(parts::NOTES))
+        .and_where(of_documents)
+        // The others belong to one version.
+        .and_where(column(parts::NOTES, "file_id").is_null())
+        .order_by_expr(column(parts::NOTES, "id"), Order::Asc)
+        .take();
+    let mut notes: BTreeMap<_, Vec<_>> = BTreeMap::new();
+    let rows: Vec<(i64, String, Option<i64>)> = connection.fetch_all(&rows).await?;
+    for (document, text, author) in rows {
+        notes.entry(document).or_default().push((text, author));
+    }
+    Ok(notes)
+}
+
+/// The ID and the text of each custom field with a value.
+async fn custom_fields(
+    connection: &mut Connection,
+    documents: &[i64],
+) -> Result<BTreeMap<i64, Vec<(i64, String)>>, Error> {
+    let fields = parts::custom_fields(connection, documents).await?;
+    let has_values = fields.values().flatten().any(|field| field.value.is_some());
+    let choices = match has_values {
+        true => choices(connection).await?,
+        false => BTreeMap::new(),
+    };
+    let texts = fields.into_iter().map(|(document, values)| {
+        let texts = values.into_iter().filter_map(|field| {
+            let text = match field.value? {
+                CustomValue::Text(text) => match choices.get(&field.field_id) {
+                    Some(choices) => choices.get(&text)?.clone(),
+                    None => text,
+                },
+                CustomValue::Date(date) => date.to_string(),
+                CustomValue::Boolean(value) => value.to_string(),
+                CustomValue::Integer(number) => number.to_string(),
+                CustomValue::Number(number) => number.to_string(),
+                CustomValue::Documents(ids) => {
+                    let ids: Vec<_> = ids.iter().map(i64::to_string).collect();
+                    ids.join(" ")
+                }
+            };
+            Some((field.field_id, text))
+        });
+        (document, texts.collect())
+    });
+    Ok(texts.collect())
+}
+
+/// The label of each choice by its ID, for each select field.
+async fn choices(
+    connection: &mut Connection,
+) -> Result<BTreeMap<i64, BTreeMap<String, String>>, Error> {
+    let fields = Query::select()
+        .columns(["id", "extra_data"].map(Alias::new))
+        .from(Alias::new(parts::FIELDS))
+        .and_where(Expr::col(Alias::new("data_type")).eq("select"))
+        .take();
+    let fields: Vec<(i64, Option<String>)> = connection.fetch_all(&fields).await?;
+    let fields = fields.into_iter().map(|(id, data)| {
+        let data: Value = serde_json::from_str(&data.unwrap_or_default()).unwrap_or_default();
+        let choices = data["select_options"].as_array().into_iter().flatten();
+        let choices = choices.filter_map(|choice| {
+            let [id, label] = ["id", "label"].map(|name| choice[name].as_str());
+            Some((id?.to_owned(), label?.to_owned()))
+        });
+        (id, choices.collect())
+    });
+    Ok(fields.collect())
+}
+
+/// The value and the format of each barcode, by the ID of the file.
+async fn barcodes(
+    connection: &mut Connection,
+    files: &[i64],
+) -> Result<BTreeMap<i64, Vec<(String, String)>>, Error> {
+    let of_files = connection
+        .system()
+        .id_in_set(Expr::col(Alias::new("file_id")), files);
+    let rows = Query::select()
+        .columns(["file_id", "value", "format"].map(Alias::new))
+        .from(Alias::new("depaper_document_barcodes"))
+        .and_where(of_files)
+        .order_by(Alias::new("position"), Order::Asc)
+        .take();
+    let mut barcodes: BTreeMap<_, Vec<_>> = BTreeMap::new();
+    let rows: Vec<(i64, String, String)> = connection.fetch_all(&rows).await?;
+    for (file, value, format) in rows {
+        barcodes.entry(file).or_default().push((value, format));
+    }
+    Ok(barcodes)
+}

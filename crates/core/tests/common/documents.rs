@@ -1,6 +1,8 @@
 //! Writes documents into the tables without an import. There are no files on
 //! the disk. Another crate can use this file with `#[path]`.
 
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use depaper_core::Date;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Connection, Database, folded, sort_key};
@@ -100,6 +102,7 @@ impl NewDocument {
             let values = [("document_id", id.into()), ("tag_id", (*tag).into())];
             insert(connection, "depaper_document_tags", values).await;
         }
+        mark(connection, id).await;
         transaction.commit().await.unwrap();
         id
     }
@@ -131,6 +134,7 @@ impl NewFile {
         let added_at = 1_700_000_000_000_000 + i64::from(number);
         self.insert(connection, document, id, number, added_at)
             .await;
+        mark(connection, document).await;
         transaction.commit().await.unwrap();
         id
     }
@@ -168,6 +172,20 @@ impl NewFile {
         ];
         insert(connection, "depaper_document_texts", values).await;
     }
+}
+
+/// Tells the search index about a change, like each function of Depaper.
+pub async fn mark(connection: &mut Connection, document: i64) {
+    let table = Alias::new("depaper_search_stamps");
+    let old = Query::delete()
+        .from_table(table)
+        .and_where(Expr::col(Alias::new("document_id")).eq(document))
+        .take();
+    connection.execute(&old).await.unwrap();
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    let stamp = i64::try_from(now.as_micros()).unwrap();
+    let values = [("document_id", document.into()), ("stamp", stamp.into())];
+    insert(connection, "depaper_search_stamps", values).await;
 }
 
 /// Documents and versions share their numbers.

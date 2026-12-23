@@ -5,7 +5,7 @@ mod change;
 pub(crate) mod creation;
 pub(crate) mod custom_field;
 mod filter;
-mod parts;
+pub(crate) mod parts;
 mod selection;
 mod stored;
 mod tags;
@@ -20,7 +20,7 @@ pub use parts::{CustomValue, Duplicate, FieldValue, Note, NoteAuthor, Version};
 pub use selection::{DocumentCounts, DocumentSelection};
 pub use stored::StoredVersion;
 
-use crate::{Actor, Column, Date, Error, Kind, Object, Order, Reading, sharing};
+use crate::{Actor, Column, Date, Error, Kind, Object, Order, Reading, SearchHit, sharing};
 
 /// A document with everything that belongs to it.
 #[derive(Clone, Debug, PartialEq, FromRow)]
@@ -64,6 +64,9 @@ pub struct Document {
     pub page_count: Option<i32>,
     #[sqlx(skip)]
     pub duplicates: Vec<Duplicate>,
+    /// Only in the list of a search.
+    #[sqlx(skip)]
+    pub hit: Option<SearchHit>,
 }
 
 /// What a reader wants to know beyond the simple values. The default leaves out
@@ -84,7 +87,7 @@ pub enum Text {
     #[default]
     None,
     /// The first characters.
-    Beginning(u16),
+    Beginning(u32),
     All,
 }
 

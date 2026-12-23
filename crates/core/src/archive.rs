@@ -9,6 +9,7 @@ use tokio::time::timeout;
 
 use crate::object::Change;
 use crate::password::Passwords;
+use crate::search::SearchIndex;
 use crate::{Actor, Error};
 
 /// How long the database may work on one statement of a list.
@@ -26,6 +27,7 @@ pub struct Archive {
     passwords: Passwords,
     secret_key: hmac::Key,
     keeps_history: bool,
+    search: Option<SearchIndex>,
 }
 
 impl Archive {
@@ -38,6 +40,7 @@ impl Archive {
             passwords: Passwords::new(),
             secret_key: hmac::Key::new(hmac::HMAC_SHA256, &[]),
             keeps_history: true,
+            search: None,
         }
     }
 
@@ -57,6 +60,19 @@ impl Archive {
     pub fn with_secret_key(mut self, key: &str) -> Self {
         self.secret_key = hmac::Key::new(hmac::HMAC_SHA256, key.as_bytes());
         self
+    }
+
+    /// Without this, every search is an error.
+    #[must_use]
+    pub fn with_search(self, index: SearchIndex) -> Self {
+        Self {
+            search: Some(index),
+            ..self
+        }
+    }
+
+    pub fn search_index(&self) -> Option<&SearchIndex> {
+        self.search.as_ref()
     }
 
     /// Asks the database whether it answers.

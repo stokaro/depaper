@@ -41,6 +41,7 @@ pub use administrator::{FirstAdministrator, NewAdministrator};
 pub use archive::Archive;
 pub use correspondent::Correspondent;
 pub use depaper_database::DatePart;
+pub use depaper_search::{Language, SMALLEST_MEMORY, Within};
 pub use depaper_tasks::{Kind as TaskKind, Status as TaskStatus, Trigger};
 pub use document::{
     CustomValue, Document, DocumentCounts, DocumentDetails, DocumentInput, DocumentSelection,
@@ -61,6 +62,10 @@ pub use object::{
 pub use password::problem as password_problem;
 pub use preferences::Appearance;
 pub use right::{Action, Kind, Right};
+pub use search::{
+    Rebuild, SearchHit, SearchIndex, SearchOrder, SearchResult, SearchState, SearchStatus,
+    SearchText,
+};
 pub use sharing::{Grants, GrantsInput, Holders, HoldersInput, Sharing, SharingInput};
 pub use sign_in::{PasswordCheck, PasswordOnly, same_account};
 pub use tag::{Tag, TagInput};
@@ -71,6 +76,18 @@ pub use user::{NewPassword, User, UserInput, is_username};
 /// Makes a text safe for a line of the log. The queue for background work needs
 /// it too, so it is in the crate below both.
 pub use depaper_database::{Changes, escaped};
+
+/// The error and its causes for the log. The text of a database error can have
+/// a value from a request or from a document.
+pub fn reasons(error: &dyn std::error::Error) -> String {
+    escaped(causes(error))
+}
+
+fn causes(error: &dyn std::error::Error) -> String {
+    let chain = std::iter::successors(Some(error), |&error| error.source());
+    let texts: Vec<_> = chain.map(ToString::to_string).collect();
+    texts.join(": ")
+}
 
 /// The current time in microseconds since 1970.
 pub(crate) fn now() -> i64 {

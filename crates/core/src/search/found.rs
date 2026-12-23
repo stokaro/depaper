@@ -1,0 +1,370 @@
+//! Searches, and lists of the found documents.
+
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
+
+use depaper_database::Connection;
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
+use depaper_search::{Context, Hit, Index, LONGEST, Named, Names, Search, Within};
+use jiff::Timestamp;
+
+use super::turns::Turn;
+use super::{SearchIndex, blocking};
+use crate::document::{Document, Text, parts};
+use crate::object::{Filter, List, Reading, Selection, filtered, ids, read, sort, visible};
+use crate::{Action, Actor, Archive, Error, Found, Kind, Problems, Right};
+
+/// How much of a text the passage for a document can come from, in characters.
+/// These are about 100 pages.
+const LONGEST_TEXT: u32 = 300_000;
+
+/// How many of these texts are in memory at once.
+const TEXTS_AT_ONCE: usize = 16;
+
+/// What a user looks for.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SearchText {
+    /// Parts of words, and where they must be.
+    pub words: Option<(String, Within)>,
+    /// A text in the query language. Together with `words`, it only makes the
+    /// result smaller.
+    pub query: Option<String>,
+}
+
+/// The documents that a search found for one user.
+#[derive(Clone, Debug)]
+pub struct SearchResult {
+    search: Arc<Search>,
+    /// The best one first.
+    hits: Vec<Hit>,
+    has_note_passages: bool,
+    /// What the result can miss, in words for the user.
+    pub warning: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SearchOrder {
+    BestFirst,
+    WorstFirst,
+    /// The order of the selection.
+    Usual,
+}
+
+/// Why a document is in a result.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SearchHit {
+    /// Between 0 and 1. The best document of the search has 1.
+    pub score: f64,
+    /// The position in the whole list, from 1.
+    pub rank: u64,
+    /// A part of the text as HTML. It is empty if there is no complete word
+    /// to show.
+    pub content: String,
+    /// The same for the notes. Nothing if no word of the search is in them, or
+    /// if the user cannot see them.
+    pub notes: Option<String>,
+}
+
+impl SearchResult {
+    /// Lets only the found documents through.
+    pub fn filter(&self) -> Filter<Document> {
+        Filter::ids(self.hits.iter().map(|hit| hit.id).collect())
+    }
+
+    /// The score of each document, between 0 and 1.
+    fn scores(&self) -> HashMap<i64, f32> {
+        let best = self.hits.first().map_or(1.0, |hit| hit.score);
+        let best = if best > 0.0 { best } else { 1.0 };
+        self.hits
+            .iter()
+            .map(|hit| (hit.id, hit.score / best))
+            .collect()
+    }
+}
+
+impl Archive {
+    /// Finds documents that the actor can see, with all changes that ended
+    /// before this call. If the index does not have them in time, the result
+    /// has a warning.
+    pub async fn search(&self, actor: &Actor, text: &SearchText) -> Result<SearchResult, Error> {
+        actor.require(Right::To(Action::View, Kind::Document))?;
+        let search_index = self.search_index().ok_or(Error::NoSearch)?;
+        let sees_notes = actor.may(Right::To(Action::View, Kind::Note));
+        let search = Arc::new(search_index.read(text, sees_notes)?);
+        let (index, mut warning) = search_index.settle(self).await?;
+        // The work before the search needs memory for each document too.
+        let turn = search_index.0.turns.take(actor.user_id()).await?;
+
+        // The database decides who sees what, at this moment.
+        let (reader, asked) = (actor.clone(), Arc::clone(&search));
+        let work = |mut connection| async move {
+            let among = ids::<Document>(&mut connection, visible::<Document>(&reader)).await?;
+            Ok((among, names(&mut connection, &reader, &asked).await?))
+        };
+        let (mut among, names) = self.read(false, work).await?;
+        among.sort_unstable();
+        let mut hits = Vec::new();
+        if let Some(index) = index {
+            let found = search_index.find(turn, index, Arc::clone(&search), among, names);
+            match found.await? {
+                Ok(found) => hits = found,
+                Err(problem) => warning = Some(problem),
+            }
+        }
+        Ok(SearchResult {
+            search,
+            hits,
+            has_note_passages: text.query.is_some() && sees_notes,
+            warning,
+        })
+    }
+
+    /// Lists found documents, each one with its hit. The filters of the selection
+    /// apply too.
+    pub async fn list_found(
+        &self,
+        actor: &Actor,
+        result: &SearchResult,
+        order: SearchOrder,
+        mut selection: Selection<Document>,
+    ) -> Result<List<Document>, Error> {
+        let page_size = selection.page_size;
+        let text = selection.details.text;
+        selection.filters.push(result.filter());
+        let mut list = match order {
+            SearchOrder::Usual => self.list(actor, selection).await?,
+            _ => {
+                actor.require(Right::To(Action::View, Kind::Document))?;
+                let (actor, scores) = (actor.clone(), result.scores());
+                let is_worst_first = order == SearchOrder::WorstFirst;
+                self.read(selection.is_slow(), move |mut connection| async move {
+                    by_score(&mut connection, &actor, &scores, is_worst_first, selection).await
+                })
+                .await?
+            }
+        };
+        let scores = result.scores();
+        let mut rank = (list.page - 1) * page_size;
+        for part in list.objects.chunks_mut(TEXTS_AT_ONCE) {
+            let passages = self.passages(actor, result, text, part).await?;
+            for (found, (content, notes)) in part.iter_mut().zip(passages) {
+                let score = scores.get(&found.object.id).copied().unwrap_or(0.0);
+                rank += 1;
+                found.object.hit = Some(SearchHit {
+                    score: f64::from(score),
+                    rank,
+                    content,
+                    notes,
+                });
+            }
+        }
+        Ok(list)
+    }
+
+    /// Where the words of the search are in the text and in the notes of each
+    /// document.
+    async fn passages(
+        &self,
+        actor: &Actor,
+        result: &SearchResult,
+        text: Text,
+        documents: &[Found<Document>],
+    ) -> Result<Vec<(String, Option<String>)>, Error> {
+        let index = self.search_index().ok_or(Error::NoSearch)?;
+        let documents = documents.iter().map(|found| &found.object);
+        let mut texts = match text {
+            // They are already here.
+            Text::All => BTreeMap::new(),
+            Text::None | Text::Beginning(_) => {
+                let files: Vec<_> = documents.clone().map(|one| one.current_file_id).collect();
+                let part = Text::Beginning(LONGEST_TEXT);
+                let work = move |mut connection| async move {
+                    parts::texts(&mut connection, part, &files).await
+                };
+                self.read(false, work).await?
+            }
+        };
+        let texts = documents.map(|document| {
+            let content = match text {
+                Text::All => document.content.clone(),
+                _ => texts.remove(&document.current_file_id).unwrap_or_default(),
+            };
+            let notes: Vec<_> = document.notes.iter().map(|note| &*note.content).collect();
+            (content, result.has_note_passages.then(|| notes.join("\n")))
+        });
+        let texts: Vec<_> = texts.collect();
+        let search = Arc::clone(&result.search);
+        let turn = index.0.turns.take(actor.user_id()).await?;
+        let passages = blocking(move || {
+            let _turn = turn;
+            let passages = texts.iter().map(|(content, notes)| {
+                let notes = notes.as_ref().map(|notes| search.note_passage(notes));
+                (
+                    search.content_passage(content),
+                    notes.filter(|notes| !notes.is_empty()),
+                )
+            });
+            Ok(passages.collect())
+        });
+        passages.await
+    }
+}
+
+impl SearchIndex {
+    fn read(&self, text: &SearchText, sees_notes: bool) -> Result<Search, Error> {
+        let words = text.words.as_ref();
+        let texts = words.map(|(words, _)| words).into_iter().chain(&text.query);
+        for text in texts {
+            if text.trim().chars().count() > LONGEST {
+                let problem =
+                    format!("The text of a search can have at most {LONGEST} characters.");
+                return Err(Problems::one("query", problem).into());
+            }
+        }
+        let query = text.query.as_ref().map(|query| {
+            let now = Timestamp::now().to_zoned_datetime(self.0.time_zone.clone());
+            let context = Context {
+                language: self.0.language,
+                now,
+                sees_notes,
+            };
+            Search::of_query(query, &context).map_err(|texts| {
+                let mut problems = Problems::default();
+                texts
+                    .into_iter()
+                    .for_each(|text| problems.add("query", text));
+                Error::Invalid(problems)
+            })
+        });
+        let query = query.transpose()?;
+        let words = words.map(|(words, within)| Search::of_words(words, *within));
+        Ok(match (words, query) {
+            (Some(words), Some(query)) => words.among(query),
+            (Some(search), None) | (None, Some(search)) => search,
+            (None, None) => Search::of_words("", Within::Title),
+        })
+    }
+
+    /// Asks the index, or returns a warning if it has a problem.
+    async fn find(
+        &self,
+        turn: Turn,
+        index: Index,
+        search: Arc<Search>,
+        among: Vec<i64>,
+        names: Names,
+    ) -> Result<Result<Vec<Hit>, String>, Error> {
+        let work = move || {
+            let _turn = turn;
+            index.find(&search, &among, &names)
+        };
+        match blocking(work).await {
+            Ok(hits) => Ok(Ok(hits)),
+            Err(Error::SearchIndex(depaper_search::Error::TooExpensive)) => {
+                let problem = "This search takes too long. Use fewer words, or fewer of the \
+                               wildcards * and ?.";
+                Err(Problems::one("query", problem).into())
+            }
+            Err(error) => self.suspect(error).map(Err),
+        }
+    }
+}
+
+/// A page of the documents in the order of their scores.
+async fn by_score(
+    connection: &mut Connection,
+    actor: &Actor,
+    scores: &HashMap<i64, f32>,
+    is_worst_first: bool,
+    selection: Selection<Document>,
+) -> Result<List<Document>, Error> {
+    let mut rows = filtered(connection, actor, &selection.filters).await?;
+    // Documents with the same score follow the usual order of the list.
+    let newest_first = [
+        Document::BY_CREATED.descending(),
+        Document::BY_ID.descending(),
+    ];
+    sort::<Document>(&mut rows, actor, &newest_first);
+    let mut found = ids::<Document>(connection, rows).await?;
+    let score = |id: &i64| scores.get(id).copied().unwrap_or(0.0);
+    found.sort_by(|one, other| match is_worst_first {
+        true => score(one).total_cmp(&score(other)),
+        false => score(other).total_cmp(&score(one)),
+    });
+
+    let count = found.len() as u64;
+    let (page, last_page) = selection.page.of(count, selection.page_size)?;
+    let skipped = usize::try_from((page - 1) * selection.page_size).unwrap_or(usize::MAX);
+    let size = usize::try_from(selection.page_size).unwrap_or(usize::MAX);
+    let on_page: Vec<_> = found.iter().skip(skipped).take(size).copied().collect();
+    let system = connection.system();
+    let rows = visible::<Document>(actor)
+        .and_where(system.id_in_set(Kind::Document.column("id"), &on_page))
+        .take();
+    let reading = Reading {
+        actor,
+        order: &selection.order,
+        with_grants: selection.with_grants,
+        details: selection.details,
+    };
+    let objects = read(connection, &reading, rows).await?;
+    let mut objects: HashMap<_, _> = objects
+        .into_iter()
+        .map(|found| (found.object.id, found))
+        .collect();
+    Ok(List {
+        count,
+        page,
+        last_page,
+        objects: on_page.iter().filter_map(|id| objects.remove(id)).collect(),
+        all_ids: selection.with_all_ids.then_some(found),
+        count_with_descendants: None,
+    })
+}
+
+/// The names that the search needs, as far as the reader can see them.
+async fn names(
+    connection: &mut Connection,
+    reader: &Actor,
+    search: &Search,
+) -> Result<Names, Error> {
+    let mut names = Names::default();
+    for named in search.names() {
+        let labels = |kind: Kind| {
+            let names = [kind.column("id"), kind.column("name")];
+            reader.visible(kind).exprs(names).take()
+        };
+        let objects = match named {
+            Named::Correspondent => labels(Kind::Correspondent),
+            Named::DocumentType => labels(Kind::DocumentType),
+            Named::Tag => labels(Kind::Tag),
+            Named::StoragePath => labels(Kind::StoragePath),
+            Named::CustomField => {
+                let is_visible = reader.may(Right::To(Action::View, Kind::CustomField));
+                Query::select()
+                    .columns(["id", "name"].map(Alias::new))
+                    .from(Alias::new(parts::FIELDS))
+                    .and_where(Expr::val(is_visible).eq(true))
+                    .take()
+            }
+            // Everybody knows his own name.
+            Named::NoteAuthor => {
+                let id = Expr::col(Alias::new("id"));
+                let is_visible = match reader.may(Right::To(Action::View, Kind::User)) {
+                    true => Expr::val(1_i64).eq(1_i64),
+                    false => id.eq(reader.user_id()),
+                };
+                Query::select()
+                    .columns(["id", "username"].map(Alias::new))
+                    .from(Alias::new("depaper_users"))
+                    .and_where(is_visible)
+                    .take()
+            }
+        };
+        names.add(
+            named,
+            connection.fetch_all::<(i64, String)>(&objects).await?,
+        );
+    }
+    Ok(names)
+}

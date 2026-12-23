@@ -9,12 +9,12 @@ use super::{Document, Text};
 use crate::access::column;
 use crate::{Access, Action, Actor, Archive, Date, Error, Kind, Reading, Right};
 
-pub(super) const FILES: &str = "depaper_document_files";
-pub(super) const TAGS: &str = "depaper_document_tags";
-pub(super) const NOTES: &str = "depaper_notes";
+pub(crate) const FILES: &str = "depaper_document_files";
+pub(crate) const TAGS: &str = "depaper_document_tags";
+pub(crate) const NOTES: &str = "depaper_notes";
 const USERS: &str = "depaper_users";
-pub(super) const VALUES: &str = "depaper_custom_field_values";
-pub(super) const FIELDS: &str = "depaper_custom_fields";
+pub(crate) const VALUES: &str = "depaper_custom_field_values";
+pub(crate) const FIELDS: &str = "depaper_custom_fields";
 
 /// One file of a document: the first one, or a newer version of it.
 #[derive(Clone, Debug, PartialEq, Eq, FromRow)]
@@ -183,7 +183,7 @@ async fn versions(
 }
 
 /// The tags of several documents, by the ID of the document.
-pub(super) async fn tags(
+pub(crate) async fn tags(
     connection: &mut Connection,
     documents: &[i64],
 ) -> Result<BTreeMap<i64, Vec<i64>>, Error> {
@@ -285,7 +285,7 @@ struct ValueRow {
     boolean_value: Option<bool>,
 }
 
-async fn custom_fields(
+pub(crate) async fn custom_fields(
     connection: &mut Connection,
     documents: &[i64],
 ) -> Result<BTreeMap<i64, Vec<FieldValue>>, Error> {
@@ -367,7 +367,7 @@ async fn links(
 }
 
 /// The texts of files, by the ID of the file.
-pub(super) async fn texts(
+pub(crate) async fn texts(
     connection: &mut Connection,
     text: Text,
     files: &[i64],
@@ -377,8 +377,8 @@ pub(super) async fn texts(
         Text::None => return Ok(BTreeMap::new()),
         Text::Beginning(length) => {
             let part = Func::cust(Alias::new("SUBSTR"));
-            part.args([content, 1.into(), i32::from(length).into()])
-                .into()
+            let length = i32::try_from(length).unwrap_or(i32::MAX);
+            part.args([content, 1.into(), length.into()]).into()
         }
         Text::All => content,
     };

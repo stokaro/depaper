@@ -477,14 +477,19 @@ tables:
       depaper_history_entries_object: { fields: [object_kind, object_id] }
       depaper_history_entries_actor: { fields: [actor_id] }
 
-  # Documents that the search index has to read again. Each change adds a row
-  # in its transaction, and the index removes the rows that it has read.
-  depaper_search_updates:
+  # The state of each document for the search index. Every change writes a
+  # higher stamp in its transaction, and an entry of the index has the stamp of
+  # the state that it was made from. A document without a row did not change
+  # since it came from an old installation.
+  depaper_search_stamps:
     platform: *table
     columns:
-      id: { type: BIGSERIAL, primary: true, auto_increment: true }
       # Not a foreign key, because the index also has to forget documents.
-      document_id: { type: BIGINT, not_null: true }
+      document_id: { type: BIGINT, primary: true }
+      # The time of the change, or one more than the last stamp.
+      stamp: { type: BIGINT, not_null: true }
+    indexes:
+      depaper_search_stamps_stamp: { fields: [stamp] }
 
   # Public links to one document.
   depaper_share_links:

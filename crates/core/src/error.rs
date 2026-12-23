@@ -67,6 +67,15 @@ pub enum Error {
     #[error(transparent)]
     Database(#[from] depaper_database::Error),
 
+    #[error(transparent)]
+    SearchIndex(#[from] depaper_search::Error),
+
+    #[error("the program for the search index stopped at a problem in it")]
+    SearchStopped,
+
+    #[error("there is no search index")]
+    NoSearch,
+
     #[error("the operating system has no random numbers")]
     NoRandomNumbers,
 

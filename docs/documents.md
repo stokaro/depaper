@@ -34,9 +34,11 @@ A count of documents, such as `document_count` of a tag, uses `reader.visible(Ki
 
 `custom_fields__icontains` looks for a part of a decimal number in the text that the database makes from it. The systems write very small and very large numbers in different ways, so the result depends on the system: 0.0000001 is `1e-07` with PostgreSQL, `0.0000001` with MariaDB, and `1.0e-07` with SQLite. This is a known difference, and other numbers have the same text everywhere.
 
-The list ignores an unknown filter and an unknown order, because old clients send some that nobody knows anymore. It refuses a value that it cannot read, with the name of the filter. A text can have 1000 characters, and `search` 20 words. Spaces around a text do not count. The list also refuses a filter of the contract that Depaper does not have yet, because all documents would look like a result. These are `text`, `title_search`, `query` and `more_like_id` (#49), and `custom_field_query` and `ordering=custom_field_<id>` (#190).
+The list ignores an unknown filter and an unknown order, because old clients send some that nobody knows anymore. It refuses a value that it cannot read, with the name of the filter. A text can have 1000 characters, and `search` 20 words. Spaces around a text do not count. The list also refuses a filter of the contract that Depaper does not have yet, because all documents would look like a result. These are `more_like_id` (#208), and `custom_field_query` and `ordering=custom_field_<id>` (#190).
 
-A filter that waits for something, such as the search index, is a `Filter::reading`. It gets the reader and the connection, and returns a condition, for example the IDs that the index found. So it works together with all other filters, the orders, the pages, `all` and the counts, and it cannot show a hidden document. The function `list` in `resources/documents/selection.rs` makes the answer of the list. Fields that only a search has belong there.
+A filter that has to read something first is a `Filter::reading`. It gets the reader and the connection, and returns a condition. `Filter::ids` lets a list of documents through. Both work together with all other filters, the orders, the pages, `all` and the counts, and cannot show a hidden document.
+
+The [search](search.md) is not a filter, because it can wait for the index and has a warning, scores and passages in its result. `Archive::search` returns a `SearchResult`. Its `filter()` is for selections and counts, and `Archive::list_found` makes a page of a list from it.
 
 With 100,000 documents, 5,000 tags and 400,000 tags on documents, most filters answer in less than 0.4 seconds on the three systems, and all in about one second at most. Only the filters that look into the texts take longer, see [database-tables.md](database-tables.md): 0.4 to 1 second with SQLite and PostgreSQL, and 1 to 4 seconds with MariaDB. A search with 20 words is in these numbers too, because it reads each text once. A machine with other work can need several times as long. We found no filter that a new index makes faster.
 
@@ -51,7 +53,7 @@ A database goes on with a statement when the client is gone, and the statement k
 
 ### A selection
 
-`DocumentSelection` has the documents for one operation: a list of IDs, or everything that passes some filters. Use it for each operation on several documents. It never contains a document in the trash.
+`DocumentSelection` has the documents for one operation: a list of IDs, or everything that passes some filters. Use it for each operation on several documents. It never contains a document in the trash. With a search in the filters, `SelectionRequest` asks the index first, and refuses the request if the index is not complete.
 
 - In a list of IDs, an unknown document is a wrong value, and a hidden one is `Forbidden`. Nothing happens then.
 - With filters, the operation can change many documents. So `read_strictly` in `crates/http/src/api/filters.rs` refuses everything that the list ignores: an unknown filter, an empty value, a part of a list that is not a number. A spelling mistake would select documents that the user does not mean.
@@ -124,18 +126,9 @@ A trashed document has no entry about the trash. Its row says when it was delete
 
 ## Search index
 
-The index (#48) is not in the transaction of the database. If the server stopped between a change and the update of the index, the update would be lost. So each change writes the ID of the document into `depaper_search_updates`, in its own transaction. `search::update_later` does this for one or many documents.
+The search index is not in the transaction of the database. So each change writes a stamp for the document into `depaper_search_stamps`, in its own transaction, and the index follows. `search::update_later` does this for one or many documents. After a stop, the server finds the documents whose entry has another stamp. [search.md](search.md#how-the-index-follows-the-database) explains the rest.
 
-The index follows these steps:
-
-1. Read the rows, the oldest first, and remember their IDs.
-2. Read each document once. If it is gone or in the trash, remove it from the index. Otherwise index it.
-3. Write the index to the disk.
-4. Delete exactly the rows from step 1.
-
-A change that happens in the meantime adds a new row, so nobody loses it. After a stop, the rows are still there, and the index reads the documents again. The same document twice does no harm. The first start with an index, and a rebuild, read all documents and need no rows.
-
-Whoever changes something that the index has, such as the name of a tag, calls `search::update_later` too. Labels do it already.
+Whoever changes something that the index has calls `search::update_later`: the fields of a document, its files, text, notes, values of custom fields and barcodes, and the labels of the choices of a custom field. The names of labels, users and custom fields are not in the index, so a new name needs nothing.
 
 ## Files on the disk
 

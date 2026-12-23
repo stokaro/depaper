@@ -244,10 +244,9 @@ on_every_system! {
 
         move_tag(&test.archive, x, None).await.unwrap();
         assert_eq!(tags_of(&test, one).await, [p, q, x]);
-        // Only the names of tags matter to the search.
-        assert!(test.search_updates().await.is_empty());
+        // The search reads the names and the tree of the tags when it needs them.
         test.change::<Tag>(q, TagInput { label: named("new"), ..Default::default() }).await;
-        assert_eq!(test.search_updates().await, [one, two, trashed]);
+        assert!(test.search_updates().await.is_empty());
     }
 
     async fn two_moves_at_the_same_moment_make_no_circle(test: TestDatabase) {
