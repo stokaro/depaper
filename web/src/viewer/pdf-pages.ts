@@ -4,7 +4,13 @@
  */
 
 // The normal build of PDF.js needs a browser from the last months. This one works in older browsers too.
-import { AnnotationMode, GlobalWorkerOptions, getDocument, version } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import {
+  AnnotationEditorType,
+  AnnotationMode,
+  GlobalWorkerOptions,
+  getDocument,
+  version,
+} from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerAddress from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import {
   EventBus,
@@ -68,6 +74,8 @@ export function openPdf({ container, address, pageName, onChange, onFailure }: O
     linkService,
     findController,
     annotationMode: AnnotationMode.ENABLE,
+    // The editor of PDF.js would take files that the user drops anywhere on the page to upload them.
+    annotationEditorMode: AnnotationEditorType.DISABLE,
     imageResourcesPath: `${files}images/`,
     l10n: noTexts as never,
     // Missing in the types of PDF.js 6.5. It removes the listeners of the viewer.

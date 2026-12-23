@@ -23,7 +23,10 @@ async function choose(page: Page, files: ReturnType<typeof file>[]): Promise<voi
 async function drag(target: Locator, types: string[], names: string[] = []) {
   const data = await target.page().evaluateHandle((fileNames) => {
     const transfer = new DataTransfer();
-    for (const name of fileNames) transfer.items.add(new File([name], name, { type: 'application/pdf' }));
+    for (const name of fileNames) {
+      const type = name.endsWith('.png') ? 'image/png' : 'application/pdf';
+      transfer.items.add(new File([name], name, { type }));
+    }
     return transfer;
   }, names);
   for (const type of types) await target.dispatchEvent(type, { dataTransfer: data });
@@ -137,6 +140,17 @@ for (const address of ['documents', 'documents/12/details', 'settings']) {
     }
   });
 }
+
+test('a picture that is dropped on an open PDF file is added, and the PDF file stays as it is', async ({
+  page,
+}) => {
+  await page.goto('documents/12/details');
+  await expect(page.locator('.page canvas').first()).toBeVisible();
+  await drag(page.locator('main'), ['dragenter', 'dragover', 'drop'], ['photo.png']);
+  await expect(entry(page, 'photo.png').getByRole('link')).toHaveText('photo');
+  // PDF.js has an editor that puts dropped pictures on the page.
+  await expect(page.locator('.annotationEditorLayer')).toHaveCount(0);
+});
 
 test('files that leave the window again are forgotten', async ({ page }) => {
   await page.goto('dashboard');
