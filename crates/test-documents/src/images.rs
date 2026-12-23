@@ -8,12 +8,17 @@ use image::codecs::bmp::BmpEncoder;
 use image::codecs::gif::GifEncoder;
 use image::codecs::jpeg::{JpegEncoder, PixelDensity};
 use image::codecs::webp::WebPEncoder;
-use tiff::encoder::{Compression, DeflateLevel, Rational, TiffEncoder, colortype::Gray8};
+use tiff::encoder::{Compression, Rational, TiffEncoder, colortype::Gray8};
 use tiff::tags::ResolutionUnit;
 
 use crate::raster::Picture;
 
 const IN_MEMORY: &str = "a picture can always be written to memory";
+
+/// Other levels compress with `flate2`. Its result depends on the features that
+/// the rest of the workspace turns on, so a file would not always have the same
+/// bytes. The TIFF file uses LZW for the same reason.
+const PNG_COMPRESSION: png::Compression = png::Compression::Fast;
 
 pub(crate) fn jpeg(picture: &Picture) -> Vec<u8> {
     let mut data = Vec::new();
@@ -47,6 +52,7 @@ pub(crate) fn png(picture: &Picture, with_resolution: bool) -> Vec<u8> {
     let mut data = Vec::new();
     let mut encoder = png::Encoder::new(&mut data, picture.width, picture.height);
     encoder.set_color(png::ColorType::Grayscale);
+    encoder.set_compression(PNG_COMPRESSION);
     if with_resolution {
         encoder.set_pixel_dims(Some(per_meter(picture.dpi)));
     }
@@ -61,6 +67,7 @@ pub(crate) fn transparent_png(picture: &Picture) -> Vec<u8> {
     let mut data = Vec::new();
     let mut encoder = png::Encoder::new(&mut data, picture.width, picture.height);
     encoder.set_color(png::ColorType::GrayscaleAlpha);
+    encoder.set_compression(PNG_COMPRESSION);
     encoder.set_pixel_dims(Some(per_meter(picture.dpi)));
     let mut writer = encoder.write_header().expect(IN_MEMORY);
     let pixels: Vec<u8> = picture
@@ -87,7 +94,7 @@ pub(crate) fn tiff(pictures: &[Picture]) -> Vec<u8> {
     let mut data = Cursor::new(Vec::new());
     let mut encoder = TiffEncoder::new(&mut data)
         .expect(IN_MEMORY)
-        .with_compression(Compression::Deflate(DeflateLevel::Balanced));
+        .with_compression(Compression::Lzw);
     for picture in pictures {
         let mut frame = encoder
             .new_image::<Gray8>(picture.width, picture.height)
