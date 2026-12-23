@@ -4,6 +4,7 @@ use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Connection, FromRow, folded, sort_key};
 
 use crate::group::{check_codes, codes, replace, require_added};
+use crate::preferences::{self, Holder};
 use crate::{
     Actor, Archive, Column, Error, Filter, Kind, Object, Order, Problems, TextMatch, now, password,
     right, session, sharing,
@@ -102,6 +103,9 @@ impl User {
     }
 }
 
+/// How many characters the name of an account has at most.
+pub(crate) const LONGEST_NAME: usize = 150;
+
 /// Whether a new user can have this name.
 pub fn is_username(name: &str) -> bool {
     let allowed = |character: char| character.is_alphanumeric() || "@.+-_".contains(character);
@@ -111,9 +115,18 @@ pub fn is_username(name: &str) -> bool {
 /// Whether an account with this name works. The sign-in ignores spaces around a
 /// name.
 fn is_possible_username(name: &str) -> bool {
-    (1..=150).contains(&name.chars().count())
+    (1..=LONGEST_NAME).contains(&name.chars().count())
         && name.trim() == name
         && !name.contains(char::is_control)
+}
+
+impl Archive {
+    /// The account of the actor. Seeing the own account needs no permission.
+    pub async fn own_account(&self, actor: &Actor) -> Result<User, Error> {
+        let id = actor.user_id().ok_or(Error::NotFound)?;
+        let account = self.get::<User>(&Actor::system(), id, false).await?;
+        Ok(account.object)
+    }
 }
 
 impl Object for User {
@@ -389,6 +402,7 @@ impl Object for User {
     }
 
     async fn before_deletion(&self, connection: &mut Connection) -> Result<(), Error> {
-        sharing::before_deletion_of_user(connection, self.id).await
+        sharing::before_deletion_of_user(connection, self.id).await?;
+        preferences::forget(connection, Holder::User, self.id).await
     }
 }

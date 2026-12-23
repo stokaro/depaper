@@ -15,6 +15,7 @@ mod group;
 mod label;
 mod object;
 mod password;
+mod preferences;
 mod queue;
 mod random;
 mod right;
@@ -36,9 +37,10 @@ pub use object::{
     Column, Filter, Found, List, Object, Opened, Order, Page, Selection, TextMatch, Written,
 };
 pub use password::problem as password_problem;
+pub use preferences::Appearance;
 pub use right::{Action, Kind, Right};
 pub use sharing::{Grants, GrantsInput, Holders, HoldersInput, Sharing, SharingInput};
-pub use sign_in::{PasswordCheck, PasswordOnly};
+pub use sign_in::{PasswordCheck, PasswordOnly, same_account};
 pub use user::{NewPassword, User, UserInput, is_username};
 
 /// The current time in microseconds since 1970.

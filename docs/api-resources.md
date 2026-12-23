@@ -122,7 +122,13 @@ Endpoint::new("statistics/", Permission::Always(Right::ViewGlobalStatistics)).ge
 
 `Endpoint::open` is for everybody. Its handler gets no actor, so it cannot read an object by mistake.
 
+`ui_settings` is the example for data that belongs to the acting user. Its functions in `crates/core/src/preferences.rs` take the user from the actor and never an ID, so nobody can ask for the data of another user.
+
 A handler gets a `Call` with the actor. For `POST`, `PUT` and `PATCH` it also gets a `Body`, which is not read yet: check the rights for the object first, and then read it. The handler returns `Json`, `Created`, `Deleted`, or `Other` for a file. The types of the content and of the answer are the description in the schema.
+
+## The address of the server
+
+Links in answers need the address that the client uses. `call.request.origin()` gives it, and `call.request.visit.client` is the client, both after the check of the proxy headers. Never read `Host`, `X-Forwarded-*` or the address of the connection in a handler. A visitor can choose the address from `origin()`, so use it only in the answer to the same request, and never store it. An address that somebody else gets, for example in a mail or a webhook, starts with `PAPERLESS_URL`. [reverse-proxy.md](reverse-proxy.md) explains the rules.
 
 ## Texts and errors
 

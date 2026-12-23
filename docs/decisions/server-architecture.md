@@ -32,7 +32,7 @@ What exists now: the workspace, the start and the stop of the server, `GET /heal
 | Need | How |
 | --- | --- |
 | One container, one port, 1 GB of memory | One process and one listener. The number of workers and of child processes has a limit that depends on the machine (#182). Ptah runs only at the start, before the first worker, and then ends. It needs about 90 MB. |
-| Web interface, API, share pages and live messages from one address with an optional path prefix | One router in `depaper-http`. The prefix is one setting that the router and all generated links use (#31). |
+| Web interface, API, share pages and live messages from one address with an optional path prefix | One router in `depaper-http`. The prefix is one setting that the router and all generated links use, see [reverse-proxy.md](../reverse-proxy.md). |
 | A long OCR run does not slow down sign-in, lists or search | OCR runs in child processes with a lower priority. Other blocking work runs on its own threads and never on the threads that answer requests. One number limits the child processes that run at the same time. |
 | A crash of an OCR program or a damaged PDF ends one task | The child process ends and its task gets an error. The server does not share memory with it. |
 | An accepted upload survives a restart | The answer is sent after the file is in the storage area for imports and the task is committed. Running work is claimed with the identity of the process. When this process is gone, the record is closed, and the import starts again under a new record, see "Interrupted work" (#39, #40). |
@@ -47,7 +47,7 @@ What exists now: the workspace, the start and the stop of the server, `GET /heal
 | --- | --- | --- |
 | `depaper` (in `apps/depaper`) | The program: commands, logging, signals, and the connection of the other crates | started |
 | `depaper-database` | Connections to the three systems, statements, transactions, schema and migrations | started |
-| `depaper-http` | Router, authentication of requests, API versions, translation between JSON and the rules | started, without the web interface |
+| `depaper-http` | Router, authentication of requests, API versions, translation between JSON and the rules | started, delivers the web interface |
 | `depaper-core` | Documents, tags, users and the other objects, with their rules and permissions. It has no HTTP and no JSON of the API. [api-resources.md](../api-resources.md) shows how to add a kind of objects | started, with users, groups and document types |
 | `depaper-config` | All settings with their names, defaults and files | started, most settings have no effect yet |
 | `depaper-tasks` | Queue, claims, schedules and progress | with #40, #112 and #113 |

@@ -78,6 +78,10 @@ export function createApi(archive = createArchive()): (request: Request) => Prom
     if (resource === 'correspondents') return listAnswer(archive.correspondents, url);
     if (resource === 'document_types') return listAnswer(archive.documentTypes, url);
     if (resource === 'tags') return listAnswer(archive.tags, url);
+    if (resource === 'ui_settings') {
+      const user = { id: 1, username: 'anna' };
+      return json({ user, settings: {}, permissions: ['view_document', 'change_document'] });
+    }
     if (resource !== 'documents') return missing();
     if (!id) return listAnswer(sorted(archive, url.searchParams.get('ordering') ?? '-created'), url);
 

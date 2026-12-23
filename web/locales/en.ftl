@@ -6,11 +6,18 @@
 # Link that keyboard users reach first. It jumps over the navigation.
 skip-to-content = Skip to the content
 navigation = Main navigation
+dashboard = Dashboard
 documents = Documents
 # Title of the browser tab. $page is the name of the page.
 page-title = { $page } – Depaper
 loading = Loading
 back-to-documents = Back to the documents
+
+## Dashboard
+
+# $name is the user name, for example "anna".
+signed-in-as = You are signed in as { $name }.
+sign-out = Sign out
 
 ## Document list
 

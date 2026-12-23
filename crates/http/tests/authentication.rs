@@ -28,8 +28,9 @@ async fn server() -> Server {
 
 async fn session(server: &Server, user: &User<'_>) -> String {
     let age = Duration::from_secs(60);
-    let session = server.test.archive.start_session(user.id, age).await;
-    format!("sessionid={}", session.unwrap())
+    let actor = server.test.actor(user.id).await;
+    let session = server.test.archive.start_session(&actor, age).await;
+    format!("sessionid={}", session.unwrap().unwrap())
 }
 
 fn challenged(answer: &Answer, challenge: &str) {

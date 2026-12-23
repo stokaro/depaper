@@ -7,7 +7,7 @@ use std::sync::Arc;
 use axum::Json;
 use axum::body::Body as Content;
 use axum::http::header::{ALLOW, VARY};
-use axum::http::{HeaderName, HeaderValue, Method, StatusCode};
+use axum::http::{HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use depaper_core::{Action, Kind, Right};
 use schemars::{JsonSchema, SchemaGenerator};
@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use super::fields::Description;
 use super::filters::Parameter;
 use super::request::{ApiRequest, Body, Call, Input};
-use super::{Failure, REFERENCE_VERSION, Version, accept, options, values};
+use super::{Failure, accept, add_versions, options, values};
 use crate::authentication;
 
 /// The global permission that a request needs. An endpoint cannot leave it out.
@@ -51,7 +51,7 @@ impl Caller for ApiRequest {
     /// so that a client learns about a wrong token.
     async fn identify(mut request: ApiRequest) -> Result<Self, Failure> {
         let state = Arc::clone(&request.state);
-        let actor = authentication::actor(&state, &request.parts, request.client).await?;
+        let actor = authentication::actor(&state, &request.parts, &request.visit).await?;
         request.is_signed_in = actor.is_some();
         Ok(request)
     }
@@ -71,8 +71,9 @@ impl Caller for Call {
 
     async fn identify(mut request: ApiRequest) -> Result<Self, Failure> {
         let state = Arc::clone(&request.state);
-        let actor = authentication::actor(&state, &request.parts, request.client).await?;
-        let actor = actor.ok_or_else(authentication::missing)?;
+        let actor = authentication::actor(&state, &request.parts, &request.visit).await?;
+        let missing = || authentication::missing(&state, &request.parts.headers);
+        let actor = actor.ok_or_else(missing)?;
         request.is_signed_in = true;
         Ok(Self { actor, request })
     }
@@ -464,15 +465,7 @@ impl<C: Caller> Endpoint<C> {
     fn finish(&self, result: Result<Response, Failure>, is_signed_in: bool) -> Response {
         let mut response = self.with_methods(result.unwrap_or_else(Failure::into_response));
         if is_signed_in {
-            let headers = response.headers_mut();
-            for (name, value) in [
-                ("x-api-version", Version::NEWEST.number()),
-                ("x-version", REFERENCE_VERSION),
-                ("x-depaper-version", env!("CARGO_PKG_VERSION")),
-            ] {
-                let name = HeaderName::from_static(name);
-                headers.insert(name, HeaderValue::from_static(value));
-            }
+            add_versions(response.headers_mut());
         }
         response
     }

@@ -1,6 +1,6 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": { "types": ["node", "vite/client"] },
-  "include": ["*.config.ts", "dev", "e2e", "scripts", "src/env.d.ts", "src/**/*.test.ts"],
+  "include": ["*.config.ts", "dev", "e2e", "proxies", "scripts", "src/env.d.ts", "src/**/*.test.ts"],
   "exclude": []
 }

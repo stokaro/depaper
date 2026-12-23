@@ -67,6 +67,15 @@ paths:
             description: One page of tags,
             content: { application/json: { schema: { $ref: "#/components/schemas/TagPage" } } },
           }
+  /api/ui_settings/:
+    get:
+      responses:
+        "200":
+          {
+            description: Who the user is and what the user has chosen,
+            content: { application/json: { schema: { $ref: "#/components/schemas/UiSettings" } } },
+          }
+        "401": { $ref: "#/components/responses/Refused" }
 components:
   responses:
     Refused:
@@ -76,6 +85,21 @@ components:
     Refusal:
       type: object
       additionalProperties: { oneOf: [{ type: string }, { type: array, items: { type: string } }] }
+    UiSettings:
+      type: object
+      required: [user, settings, permissions]
+      properties:
+        user:
+          type: object
+          required: [id, username]
+          properties:
+            id: { type: integer }
+            username: { type: string }
+        settings:
+          type: object
+          description: Clients keep their own keys here, so no value has a sure type.
+          additionalProperties: true
+        permissions: { type: array, items: { type: string } }
     Page:
       type: object
       required: [count, next, previous]

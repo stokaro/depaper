@@ -1,0 +1,124 @@
+//! The first answer that a client asks for: who the user is, what the user may
+//! do, how the server is configured, and the preferences that clients have
+//! saved.
+
+use axum::Json;
+use depaper_core::Kind;
+use schemars::JsonSchema;
+use serde::Serialize;
+use serde_json::{Map, Value, json};
+
+use crate::api::{Body, Call, Endpoint, Failure, Fields, Input, Permission, REFERENCE_VERSION};
+
+#[derive(Serialize, JsonSchema)]
+struct UiSettings {
+    user: Myself,
+    /// The preferences of the user, and the values of the server
+    settings: Map<String, Value>,
+    /// Codes such as `view_document`, with the ones of the groups
+    permissions: Vec<String>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Myself {
+    id: i64,
+    username: String,
+    is_staff: bool,
+    is_superuser: bool,
+    /// IDs of groups
+    groups: Vec<i64>,
+    /// It is missing if the user has none.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    first_name: String,
+    /// It is missing if the user has none.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    last_name: String,
+}
+
+struct Preferences(Option<Map<String, Value>>);
+
+impl Input for Preferences {
+    fn name() -> String {
+        "UiSettings".into()
+    }
+
+    fn read(fields: &mut Fields<'_>) -> Self {
+        Self(fields.field("settings").required().any_object())
+    }
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Saved {
+    success: bool,
+}
+
+pub(super) fn endpoint() -> Endpoint<Call> {
+    Endpoint::new("ui_settings/", Permission::ByMethod(Kind::UiSettings))
+        .get("retrieve", read)
+        .post("create", save)
+}
+
+async fn save(call: Call, body: Body<Preferences>) -> Result<Json<Saved>, Failure> {
+    // A wrong content does not get here, so the stored object stays.
+    if let Preferences(Some(preferences)) = body.read(&call.request).await? {
+        let archive = &call.request.state.archive;
+        archive.save_preferences(&call.actor, preferences).await?;
+    }
+    Ok(Json(Saved { success: true }))
+}
+
+async fn read(call: Call) -> Result<Json<UiSettings>, Failure> {
+    let archive = &call.request.state.archive;
+    let user = archive.own_account(&call.actor).await?;
+    let mut settings = archive.preferences(&call.actor).await?;
+    add_own_values(&call, &mut settings).await?;
+    Ok(Json(UiSettings {
+        user: Myself {
+            id: user.id,
+            username: user.username,
+            is_staff: user.is_staff,
+            is_superuser: user.is_superuser,
+            groups: user.groups,
+            first_name: user.first_name,
+            last_name: user.last_name,
+        },
+        settings,
+        permissions: call.actor.codes(),
+    }))
+}
+
+/// Adds the values of the server. They win over a stored key with the same
+/// name, because clients send back everything that they got.
+async fn add_own_values(call: &Call, settings: &mut Map<String, Value>) -> Result<(), Failure> {
+    let state = &call.request.state;
+    let own = &state.settings;
+    let appearance = state.archive.appearance().await?;
+    let ocr_mode = appearance.remote_ocr_mode.as_deref();
+    let values = json!({
+        "version": REFERENCE_VERSION,
+        "depaper_version": env!("CARGO_PKG_VERSION"),
+        "app_title": appearance.title.as_ref().or(own.app_title.as_ref()),
+        "app_logo": state.logo(appearance.logo.as_deref()),
+        "trash_delay": own.trash_delay,
+        "auditlog_enabled": own.audit_log,
+        // Depaper has none of these functions yet: #126, #200 and #209.
+        "email_enabled": false,
+        "remote_ocr": { "configured": false, "mode": ocr_mode.unwrap_or("always") },
+        "ai_enabled": false,
+    });
+    if let Value::Object(values) = values {
+        settings.extend(values);
+    }
+    // The user has a choice of their own next to the one of the server.
+    let update_check = settings
+        .entry("update_checking")
+        .or_insert_with(|| json!({}));
+    if !update_check.is_object() {
+        *update_check = json!({});
+    }
+    update_check["backend_setting"] = match own.update_check {
+        Some(is_on) => is_on.into(),
+        None => "default".into(),
+    };
+    Ok(())
+}

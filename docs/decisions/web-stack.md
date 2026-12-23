@@ -90,7 +90,7 @@ The finished files are 6.4 MB, and about half of them are fonts, character table
 ## Consequences
 
 - The project has a second tool chain: Node.js 24 and pnpm. Node.js is needed to build, not to run Depaper.
-- The server has four duties when it delivers the files. [web/README.md](../../web/README.md#what-the-server-has-to-do) lists them.
+- The server changes `index.html` when it delivers it. [web/README.md](../../web/README.md#how-the-server-delivers-the-interface) explains what it does.
 - Browsers from the last two years work. The normal build of PDF.js does not: it failed in Chromium 131. So the viewer uses the build for older browsers, which is about 0.15 MB larger before compression. CI tests only the current browsers, so an update of PDF.js or of the build target needs a test in older ones.
 - An update of React Aria or PDF.js can change behavior. The browser tests cover the parts that we use.
 - Sharing with later applications for desktop and phone is possible for the API types and the catalogs. Nothing is prepared for it.

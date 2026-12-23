@@ -7,7 +7,7 @@ use serde::Serialize;
 use serde_json::{Map, json};
 
 use crate::api::{ApiRequest, Body, Endpoint, Failure, Fields, Input};
-use crate::authentication;
+use crate::{authentication, limit};
 
 // Clients compare these two texts, because nothing else tells them to ask for a
 // code (#24). They are a part of the contract.
@@ -45,8 +45,9 @@ pub(super) fn endpoint() -> Endpoint<ApiRequest> {
 
 async fn create(request: ApiRequest, body: Body<Credentials>) -> Result<Json<Token>, Failure> {
     let state = &request.state;
+    let client = request.visit.client.to_count.map(limit::network);
     // The limit comes first, because the check of a password needs much time.
-    if let Err(wait) = state.token_limit.count(request.client.to_count) {
+    if let Err(wait) = state.token_limit.count(client) {
         return Err(Failure::TooMany {
             wait: wait.as_secs() + 1,
         });
@@ -55,18 +56,20 @@ async fn create(request: ApiRequest, body: Body<Credentials>) -> Result<Json<Tok
     let (Some(username), Some(password)) = (input.username, input.password) else {
         return Err(refused("The user name or the password is missing."));
     };
-    let check = authentication::check_password(state, &username, &password, request.client).await?;
+    let check =
+        authentication::check_password(state, &username, &password, request.visit.client).await?;
     let actor = match (check, input.code) {
         (PasswordCheck::Right(actor), _) => actor,
         (PasswordCheck::NeedsCode(user), Some(code)) => {
             let actor =
-                authentication::check_code(state, user, &username, &code, request.client).await?;
+                authentication::check_code(state, user, &username, &code, request.visit.client)
+                    .await?;
             actor.ok_or_else(|| refused(WRONG_CODE))?
         }
         (PasswordCheck::NeedsCode(_), None) => {
             return Err(refused(MISSING_CODE));
         }
-        (PasswordCheck::Wrong, _) => {
+        (PasswordCheck::Wrong | PasswordCheck::Inactive, _) => {
             return Err(refused("The user name or the password is wrong."));
         }
     };

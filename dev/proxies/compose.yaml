@@ -1,0 +1,97 @@
+# Depaper behind three reverse proxies, for the tests in web/proxies. Start it
+# with dev/proxies/test.sh, which puts the program into target/proxies.
+#
+# Each proxy has three ports: the complete host, a path that the proxy keeps in
+# the request, and a path that it removes. docs/reverse-proxy.md explains the
+# settings.
+name: depaper-proxies
+
+x-depaper: &depaper
+  build:
+    context: ../../target/proxies
+    dockerfile_inline: |
+      FROM debian:trixie-slim
+      COPY . /opt/depaper/
+      USER nobody
+      CMD ["/opt/depaper/depaper", "serve"]
+  tmpfs: ["/data:mode=1777", "/media:mode=1777"]
+  healthcheck:
+    test:
+      - CMD
+      - bash
+      - -c
+      - |
+        exec 3<>/dev/tcp/127.0.0.1/8000
+        printf 'GET /healthz HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3
+        grep -q '200 OK' <&3
+    interval: 1s
+    retries: 60
+
+x-settings: &settings
+  DEPAPER_PTAH: /opt/depaper/ptah
+  PAPERLESS_DATA_DIR: /data
+  PAPERLESS_MEDIA_ROOT: /media
+  PAPERLESS_SECRET_KEY: ${DEPAPER_TEST_PASSWORD:?start dev/proxies/test.sh}
+  PAPERLESS_ADMIN_USER: admin
+  PAPERLESS_ADMIN_PASSWORD: ${DEPAPER_TEST_PASSWORD}
+  PAPERLESS_TOKEN_THROTTLE_RATE: 3/min
+  # Only the names of this computer are right.
+  PAPERLESS_ALLOWED_HOSTS: localhost
+  # The networks that Docker uses. A real installation names its proxy. The
+  # visitors come from the gateway, which is in the network of the proxy.
+  PAPERLESS_TRUSTED_PROXIES: 172.16.0.0/12,192.168.0.0/16,10.0.0.0/8
+  PAPERLESS_PROXY_SSL_HEADER: '["HTTP_X_FORWARDED_PROTO", "https"]'
+  PAPERLESS_USE_X_FORWARD_HOST: "true"
+
+services:
+  depaper:
+    <<: *depaper
+    environment:
+      <<: *settings
+    ports: ["127.0.0.1:9480:8000"]
+
+  depaper-path:
+    <<: *depaper
+    environment:
+      <<: *settings
+      PAPERLESS_FORCE_SCRIPT_NAME: /paperless
+      PAPERLESS_COOKIE_PREFIX: a_
+      PAPERLESS_COOKIE_SECURE: "true"
+    ports: ["127.0.0.1:9481:8000"]
+
+  nginx:
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM nginx:1.30
+        COPY nginx.conf /etc/nginx/conf.d/default.conf
+        RUN openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 30 \
+          -subj /CN=localhost -addext subjectAltName=DNS:localhost \
+          -keyout /etc/nginx/localhost.key -out /etc/nginx/localhost.crt
+    depends_on: &depaper-first
+      depaper: { condition: service_healthy }
+      depaper-path: { condition: service_healthy }
+    ports: ["127.0.0.1:9443:8443", "127.0.0.1:9444:8444", "127.0.0.1:9445:8445"]
+
+  traefik:
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM traefik:v3.8
+        COPY traefik.yaml /etc/traefik/routes.yaml
+    command:
+      - --providers.file.filename=/etc/traefik/routes.yaml
+      - --entrypoints.host.address=:8443
+      - --entrypoints.kept.address=:8444
+      - --entrypoints.removed.address=:8445
+    depends_on: *depaper-first
+    ports: ["127.0.0.1:9453:8443", "127.0.0.1:9454:8444", "127.0.0.1:9455:8445"]
+
+  caddy:
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM caddy:2.11
+        COPY Caddyfile /etc/caddy/Caddyfile
+    depends_on: *depaper-first
+    ports: ["127.0.0.1:9463:8443", "127.0.0.1:9464:8444", "127.0.0.1:9465:8445"]

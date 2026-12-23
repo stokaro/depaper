@@ -26,6 +26,7 @@ struct User {
     name: String,
     is_staff: bool,
     is_superuser: bool,
+    password_hash: String,
     codes: BTreeSet<String>,
 }
 
@@ -34,6 +35,7 @@ struct Account {
     username: String,
     is_staff: bool,
     is_superuser: bool,
+    password_hash: String,
 }
 
 impl Actor {
@@ -49,7 +51,7 @@ impl Actor {
         id: i64,
     ) -> Result<Option<Self>, Error> {
         let account = Query::select()
-            .columns(["username", "is_staff", "is_superuser"].map(Alias::new))
+            .columns(["username", "is_staff", "is_superuser", "password_hash"].map(Alias::new))
             .from(Alias::new("depaper_users"))
             .and_where(Expr::col(Alias::new("id")).eq(id))
             .and_where(Expr::col(Alias::new("is_active")).eq(true))
@@ -63,6 +65,7 @@ impl Actor {
             name: account.username,
             is_staff: account.is_staff,
             is_superuser: account.is_superuser,
+            password_hash: account.password_hash,
             codes: codes_of(connection, id).await?,
         }))))
     }
@@ -72,6 +75,15 @@ impl Actor {
         match &self.0 {
             Who::System => None,
             Who::User(user) => Some(user.id),
+        }
+    }
+
+    /// The ID of the user, and the hash of the password at the time of the
+    /// sign-in.
+    pub(crate) fn account(&self) -> Option<(i64, &str)> {
+        match &self.0 {
+            Who::System => None,
+            Who::User(user) => Some((user.id, &user.password_hash)),
         }
     }
 
@@ -117,16 +129,13 @@ impl Actor {
         self.user_id().filter(|_| !self.is_superuser())
     }
 
-    /// The codes of all global permissions, without the name of their part.
+    /// The codes of all global permissions, without the name of their part. For a
+    /// superuser, the list has some codes twice, because two parts of the
+    /// reference have a `logentry`.
     pub fn codes(&self) -> Vec<String> {
         match &self.0 {
             Who::User(user) if !user.is_superuser => right::in_order(&user.codes),
-            _ => {
-                let mut codes: Vec<_> = right::all().map(|(_, code)| code).collect();
-                codes.sort();
-                codes.dedup();
-                right::in_order(&codes.into_iter().collect())
-            }
+            _ => right::all().map(|(_, code)| code).collect(),
         }
     }
 }

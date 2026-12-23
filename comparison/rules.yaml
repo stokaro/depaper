@@ -55,6 +55,9 @@ shapes:
   number:
     like: '\d+(\.\d+)?(e-?\d+)?'
     sample: 1.5
+  version of Depaper:
+    like: '\d+\.\d+\.\d+'
+    sample: 0.1.0
   whole number:
     like: '\d+'
     sample: 7
@@ -233,6 +236,7 @@ fields:
   - {on: /api/search/, field: "mail_accounts[].id", id: mail_account}
   - {on: /api/search/, field: "mail_rules[].id", id: mail_rule}
   - {on: /api/tasks/, field: "**.id", is: whole number}
+  - {on: /api/ui_settings/, field: settings.depaper_version, is: version of Depaper}
   - {on: /api/ui_settings/, field: "user.id", id: user}
   - {on: /api/ui_settings/, field: "id", id: user}
 

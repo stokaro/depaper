@@ -3,6 +3,7 @@
 
 #![allow(dead_code, reason = "not every test file needs everything")]
 
+pub mod browser;
 #[path = "../../../core/tests/common/mod.rs"]
 mod core;
 mod schema;
@@ -21,28 +22,25 @@ use depaper_http::Settings;
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use tower::ServiceExt;
+use url::form_urlencoded;
 
 #[allow(unused_imports, reason = "not every test file needs everything")]
 pub use self::core::{Test, TestDatabase, app::App, owned_by, random_password};
 
 pub struct Server {
     pub test: Test,
+    secret_key: String,
     router: Router,
     schema: Value,
 }
 
 /// The settings of a server with these variables.
-fn settings(variables: &[(&str, &str)]) -> Settings {
-    let secret = ("PAPERLESS_SECRET_KEY".into(), random_password().into());
+fn settings(secret_key: &str, variables: &[(&str, &str)]) -> Settings {
+    let secret = ("PAPERLESS_SECRET_KEY".into(), secret_key.into());
     let variables = variables.iter();
     let variables = variables.map(|(name, value)| ((*name).into(), (*value).into()));
     let settings = depaper_config::load(variables.chain([secret])).settings;
-    let settings = settings.unwrap();
-    Settings {
-        proxy: settings.proxy,
-        sign_in: settings.sign_in,
-        time_zone: settings.time_zone,
-    }
+    Settings::new(&settings.unwrap()).unwrap()
 }
 
 impl Server {
@@ -51,14 +49,27 @@ impl Server {
     }
 
     pub async fn with(database: TestDatabase, variables: &[(&str, &str)]) -> Self {
-        let test = Test::new(database).await;
-        let router = depaper_http::router(test.archive.clone(), settings(variables));
-        let request = Request::get("/api/schema/?format=json");
+        Self::with_settings(database, variables, |_| ()).await
+    }
+
+    pub async fn with_settings(
+        database: TestDatabase,
+        variables: &[(&str, &str)],
+        change: impl FnOnce(&mut Settings),
+    ) -> Self {
+        let secret_key = random_password();
+        let mut test = Test::new(database).await;
+        test.archive = test.archive.with_secret_key(&secret_key);
+        let mut settings = settings(&secret_key, variables);
+        change(&mut settings);
+        let router = depaper_http::router(test.archive.clone(), settings);
+        let request = Request::get("/api/schema/?format=json").header("host", "localhost");
         let request = request.body(Body::empty()).unwrap();
         let answer = router.clone().oneshot(request).await.unwrap();
         let schema = answer.into_body().collect().await.unwrap().to_bytes();
         Self {
             test,
+            secret_key,
             router,
             schema: serde_json::from_slice(&schema).unwrap(),
         }
@@ -71,7 +82,8 @@ impl Server {
 
     /// The same database behind a server with other settings.
     pub fn restart(&mut self, variables: &[(&str, &str)]) {
-        self.router = depaper_http::router(self.test.archive.clone(), settings(variables));
+        let settings = settings(&self.secret_key, variables);
+        self.router = depaper_http::router(self.test.archive.clone(), settings);
     }
 
     /// A user with these permissions.
@@ -116,13 +128,17 @@ impl Server {
     }
 
     pub fn request(&self, method: &str, path: &str) -> Call<'_> {
+        self.request_to("depaper.test", method, path)
+    }
+
+    pub fn request_to(&self, host: &str, method: &str, path: &str) -> Call<'_> {
         Call {
             server: self,
             request: Request::builder().method(method).uri(path),
             address: "127.0.0.1".parse().unwrap(),
             body: Vec::new(),
         }
-        .header("host", "depaper.test")
+        .header("host", host)
     }
 
     pub fn get(&self, path: &str) -> Call<'_> {
@@ -193,6 +209,12 @@ impl Call<'_> {
 
     pub fn json(self, json: &Value) -> Self {
         self.content("application/json", &json.to_string())
+    }
+
+    pub fn form(self, fields: &[(&str, &str)]) -> Self {
+        let mut content = form_urlencoded::Serializer::new(String::new());
+        let content = content.extend_pairs(fields).finish();
+        self.content("application/x-www-form-urlencoded", &content)
     }
 
     pub fn content(self, content_type: &str, content: &str) -> Self {

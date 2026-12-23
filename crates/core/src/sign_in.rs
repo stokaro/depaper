@@ -6,6 +6,7 @@ use depaper_database::sea_query::{Alias, Condition, Expr, ExprTrait, OnConflict,
 use depaper_database::{Connection, FromRow, folded};
 
 use crate::random::random_text;
+use crate::user::LONGEST_NAME;
 use crate::{Actor, Archive, Error, now, second_factor};
 
 /// The result of a check of a name and a password.
@@ -14,8 +15,11 @@ pub enum PasswordCheck {
     Right(Actor),
     /// The password is right, but the user has an authenticator app too.
     NeedsCode(PasswordOnly),
-    /// There is no such account, the password is wrong, or the user is not
-    /// active. A client must not learn which one it is.
+    /// The password is right, but the user may not sign in. An app gets the same
+    /// answer as for a wrong password.
+    Inactive,
+    /// There is no such account, or the password is wrong. A client must not
+    /// learn which one it is.
     Wrong,
 }
 
@@ -50,11 +54,20 @@ impl Archive {
             .passwords()
             .matches(client, username, password.into(), stored)
             .await?;
-        let Some(account) = account.filter(|account| is_right && account.is_active) else {
+        let Some(account) = account.filter(|_| is_right) else {
             return Ok(PasswordCheck::Wrong);
         };
+        if !account.is_active {
+            return Ok(PasswordCheck::Inactive);
+        }
         let mut connection = self.database().connection().await?;
-        let Some(actor) = Actor::of_user(&mut connection, account.id).await? else {
+        // The account can change during the slow check.
+        let actor = Actor::of_user(&mut connection, account.id).await?;
+        let is_same = |actor: &Actor| {
+            let current = actor.account().map(|(_, hash)| hash);
+            current == Some(account.password_hash.as_str())
+        };
+        let Some(actor) = actor.filter(is_same) else {
             return Ok(PasswordCheck::Wrong);
         };
         match second_factor::is_required(&mut connection, account.id).await? {
@@ -114,6 +127,14 @@ impl Archive {
     }
 }
 
+/// Whatever a user can type for the name of one account has the same result. Use
+/// it to count something for an account that maybe does not exist. The result is
+/// short, also for a long text that somebody sends.
+pub fn same_account(username: &str) -> String {
+    let name: String = username.trim().chars().take(LONGEST_NAME + 1).collect();
+    folded(&name)
+}
+
 /// The account with this name. Phones begin a name with a capital letter, so
 /// another case is fine if only one account can be meant.
 async fn account(connection: &mut Connection, username: &str) -> Result<Option<Account>, Error> {
@@ -138,4 +159,18 @@ async fn account(connection: &mut Connection, username: &str) -> Result<Option<A
         return Ok(Some(accounts.swap_remove(exact)));
     }
     Ok(accounts.pop().filter(|_| accounts.is_empty()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_name_does_not_fill_the_memory() {
+        assert_eq!(same_account(" Anna "), same_account("anna"));
+        let longest = "a".repeat(LONGEST_NAME);
+        let longer = format!("{longest}b");
+        assert_ne!(same_account(&longest), same_account(&longer));
+        assert_eq!(same_account(&longer.repeat(1000)), same_account(&longer));
+    }
 }

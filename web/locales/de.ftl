@@ -2,10 +2,16 @@
 
 skip-to-content = Zum Inhalt springen
 navigation = Hauptnavigation
+dashboard = Übersicht
 documents = Dokumente
 page-title = { $page } – Depaper
 loading = Wird geladen
 back-to-documents = Zurück zu den Dokumenten
+
+## Dashboard
+
+signed-in-as = Angemeldet als { $name }.
+sign-out = Abmelden
 
 ## Document list
 

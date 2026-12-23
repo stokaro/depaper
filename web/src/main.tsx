@@ -7,14 +7,9 @@ import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router/dom';
 import { RequestError } from './api/client.ts';
 import { createRouter } from './router.tsx';
+import { loadMyself, wantedLanguages } from './session.ts';
 import { LanguageProvider } from './text/language.tsx';
 import { loadLanguage } from './text/load.ts';
-
-// VITE_LANGUAGE is for the work on the interface, see README.md.
-const { VITE_LANGUAGE } = import.meta.env;
-const language = await loadLanguage(VITE_LANGUAGE ? [VITE_LANGUAGE] : navigator.languages);
-document.documentElement.lang = language.code;
-document.documentElement.dir = language.direction;
 
 const queries = new QueryClient({
   defaultOptions: {
@@ -24,6 +19,14 @@ const queries = new QueryClient({
     },
   },
 });
+
+// VITE_LANGUAGE is for the work on the interface, see README.md.
+const { VITE_LANGUAGE } = import.meta.env;
+const myself = await loadMyself(queries);
+const wanted = wantedLanguages(myself?.settings.language, navigator.languages);
+const language = await loadLanguage(VITE_LANGUAGE ? [VITE_LANGUAGE] : wanted);
+document.documentElement.lang = language.code;
+document.documentElement.dir = language.direction;
 
 const root = document.getElementById('root');
 if (!root) throw new Error('index.html has no element with the ID root');

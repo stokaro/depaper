@@ -3,28 +3,38 @@
 mod address;
 mod api;
 mod authentication;
+mod cookies;
+mod front;
 mod limit;
+mod notices;
+mod pages;
+mod random;
 mod resources;
+mod sign_in;
+mod web;
 
 use std::io;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::extract::Request;
-use axum::http::StatusCode;
+use axum::extract::{Path, Request};
 use axum::http::header::{CONTENT_TYPE, LOCATION};
-use axum::http::uri::Uri;
+use axum::http::{Extensions, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get};
 use axum::{Json, Router};
-use depaper_config::{Proxy, SignIn, TimeZone};
+use depaper_config::{Problems, Proxy, SecretKey, SignIn, TimeZone};
 use depaper_core::Archive;
 use serde_json::json;
 use tokio::net::TcpListener;
 
-use address::Addresses;
+use address::{Addresses, Visit};
+use cookies::Cookies;
 use limit::Limit;
+use web::Web;
+pub use web::WebFiles;
 
 /// How long the database may take before the server calls itself unavailable.
 const HEALTH_TIMEOUT: Duration = Duration::from_secs(2);
@@ -36,9 +46,40 @@ const STOP_TIMEOUT: Duration = Duration::from_secs(8);
 /// The settings that the answers depend on.
 #[derive(Clone, Debug)]
 pub struct Settings {
+    pub secret_key: SecretKey,
     pub proxy: Proxy,
     pub sign_in: SignIn,
     pub time_zone: TimeZone,
+    /// The built web interface. Without it, the server has only the API and the
+    /// sign-in page.
+    pub web: Option<WebFiles>,
+    /// The folder with the logo of the installation.
+    pub logos: PathBuf,
+    pub app_title: Option<String>,
+    pub app_logo: Option<String>,
+    pub update_check: Option<bool>,
+    pub trash_delay: i64,
+    pub audit_log: bool,
+}
+
+impl Settings {
+    /// Takes over what the server needs. The files of the web interface are not
+    /// a setting, so the caller adds them.
+    pub fn new(settings: &depaper_config::Settings) -> Result<Self, Problems> {
+        Ok(Self {
+            secret_key: settings.secret_key()?.clone(),
+            proxy: settings.proxy.clone(),
+            sign_in: settings.sign_in.clone(),
+            time_zone: settings.time_zone.clone(),
+            web: None,
+            logos: settings.directories.media.join("logo"),
+            app_title: settings.app_title.clone(),
+            app_logo: settings.app_logo.clone(),
+            update_check: settings.update_check,
+            trash_delay: settings.trash_delay,
+            audit_log: settings.audit_log,
+        })
+    }
 }
 
 /// What all requests share.
@@ -46,7 +87,32 @@ pub(crate) struct State {
     archive: Archive,
     settings: Settings,
     addresses: Addresses,
-    token_limit: Limit,
+    cookies: Cookies,
+    web: Web,
+    token_limit: Limit<Option<IpAddr>>,
+    /// The failed attempts for each account on the sign-in page.
+    sign_in_limit: Limit<String>,
+}
+
+impl State {
+    /// The path in front of all addresses, empty or without a slash at its end.
+    fn base(&self) -> &str {
+        self.settings.proxy.base_path.as_str()
+    }
+
+    /// Who sends a request, and to which address. The front has found it out
+    /// already.
+    fn visit(&self, headers: &HeaderMap, extensions: &Extensions) -> Visit {
+        let known = extensions.get().cloned();
+        known.unwrap_or_else(|| self.addresses.visit(headers, extensions))
+    }
+
+    /// The address of the logo without the base path. `stored` is the path below
+    /// the media folder that an administrator has saved.
+    fn logo(&self, stored: Option<&str>) -> Option<String> {
+        let stored = stored.map(|path| format!("/{path}"));
+        stored.or(self.settings.app_logo.clone())
+    }
 }
 
 /// Answers requests until `stop` is ready. Then it finishes the running ones
@@ -85,17 +151,27 @@ pub async fn serve(
 }
 
 /// All paths of the server.
-pub fn router(archive: Archive, settings: Settings) -> Router {
+pub fn router(archive: Archive, mut settings: Settings) -> Router {
+    let archive = archive.with_secret_key(settings.secret_key.expose());
     let state = Arc::new(State {
         addresses: Addresses::new(&settings.proxy),
+        cookies: Cookies::new(&settings.proxy),
+        web: Web::new(settings.web.take(), &settings),
         token_limit: Limit::new(settings.sign_in.token_rate),
+        sign_in_limit: Limit::new(sign_in::ATTEMPTS),
         archive: archive.clone(),
         settings,
     });
-    Router::new()
+    let (for_logo, for_web) = (Arc::clone(&state), Arc::clone(&state));
+    let logo = move |Path(name): Path<String>| async move { web::logo(&for_logo, &name).await };
+    let others = move |request: Request| async move { web::answer(&for_web, request).await };
+    let server = Router::new()
         .route("/healthz", get(move || health(archive.clone())))
-        .merge(resources::router(state))
-        .fallback(any(web_interface))
+        .route("/logo/{name}", get(logo))
+        .merge(sign_in::router(&state))
+        .merge(resources::router(Arc::clone(&state)))
+        .fallback(any(others));
+    front::around(server, state)
 }
 
 /// Tells a container or a load balancer whether the server can do its work.
@@ -111,29 +187,14 @@ async fn health(archive: Archive) -> Response {
     (StatusCode::SERVICE_UNAVAILABLE, answer).into_response()
 }
 
-/// Leads a browser to another address with the status 302. A relative address
-/// works behind a proxy that adds a path too.
+/// Leads a browser to another address with the status 302. The address is
+/// relative, or it starts with the base path.
 pub(crate) fn redirect(address: &str) -> Response {
     let headers = [
         (LOCATION, address),
         (CONTENT_TYPE, "text/html; charset=utf-8"),
     ];
     (StatusCode::FOUND, headers).into_response()
-}
-
-/// Every other path belongs to the web interface, which this server does not
-/// have yet. The login page and the pages behind it come with #28.
-async fn web_interface(request: Request) -> Response {
-    const LOGIN: &str = "/accounts/login/";
-    let uri: &Uri = request.uri();
-    if uri.path().starts_with(LOGIN) {
-        let text = "This server has no web interface yet. The API is at /api/.";
-        return (StatusCode::NOT_FOUND, text).into_response();
-    }
-    let next = uri.path_and_query().map_or("/", |next| next.as_str());
-    let next: String = form_urlencoded::byte_serialize(next.as_bytes()).collect();
-    let next = next.replace("%2F", "/");
-    redirect(&format!("{LOGIN}?next={next}"))
 }
 
 #[cfg(test)]
@@ -154,16 +215,12 @@ mod tests {
     fn settings() -> Settings {
         let loaded =
             depaper_config::load([("PAPERLESS_SECRET_KEY".into(), random_password().into())]);
-        let settings = loaded.settings.unwrap();
-        Settings {
-            proxy: settings.proxy,
-            sign_in: settings.sign_in,
-            time_zone: settings.time_zone,
-        }
+        Settings::new(&loaded.settings.unwrap()).unwrap()
     }
 
     async fn health_of(database: Database) -> (StatusCode, String) {
-        let request = Request::get("/healthz").body(Body::empty()).unwrap();
+        let request = Request::get("/healthz").header("host", "localhost");
+        let request = request.body(Body::empty()).unwrap();
         let router = router(Archive::new(database), settings());
         let response = router.oneshot(request).await.unwrap();
         let status = response.status();

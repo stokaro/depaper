@@ -169,6 +169,103 @@ impl Value for Url {
     }
 }
 
+/// The path in front of all addresses of the server. It is empty, or it has a
+/// slash at the start and none at the end, for example `/paperless`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BasePath(String);
+
+/// The first parts of the addresses that Depaper has itself: the server, the
+/// interface, and what the open tasks add. If a proxy removes a base path with
+/// such a start, `/documents/5` has two meanings.
+const OWN_ADDRESSES: [&str; 36] = [
+    // The server.
+    "accounts",
+    "admin",
+    "api",
+    "assets",
+    "favicon.ico",
+    "healthz",
+    "icon.svg",
+    "index.html",
+    "licenses",
+    "logo",
+    "share",
+    "static",
+    "ws",
+    // The interface. #52 has the list.
+    "404",
+    "asn",
+    "attributes",
+    "config",
+    "correspondents",
+    "customfields",
+    "dashboard",
+    "documentproperties",
+    "documents",
+    "documenttypes",
+    "logs",
+    "mail",
+    "ocr-templates",
+    "savedviews",
+    "settings",
+    "share-links",
+    "storagepaths",
+    "tags",
+    "tasks",
+    "trash",
+    "usersgroups",
+    "view",
+    "workflows",
+];
+
+impl BasePath {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl Value for BasePath {
+    fn parse(text: &str) -> Result<Self, Refusal> {
+        let path = text.trim().trim_matches('/');
+        if path.is_empty() {
+            return Ok(Self::default());
+        }
+        // The path gets into pages and headers, so it needs no quoting.
+        let is_name = |name: &str| {
+            let mut characters = name.chars();
+            !["", ".", ".."].contains(&name)
+                && characters.all(|one| one.is_ascii_alphanumeric() || "-._~".contains(one))
+        };
+        if !path.split('/').all(is_name) {
+            return Refusal::expected(
+                "a path such as /paperless, with letters, digits and the characters - . _ ~",
+            );
+        }
+        let first = path.split('/').next().unwrap_or_default();
+        if OWN_ADDRESSES.contains(&first) {
+            return Refusal::expected(format!(
+                "another path, for example /paperless, because /{first} is already the address \
+                 of a part of Depaper"
+            ));
+        }
+        Ok(Self(format!("/{path}")))
+    }
+}
+
+/// The beginning of the names of all cookies.
+pub(crate) struct CookiePrefix(pub String);
+
+impl Value for CookiePrefix {
+    fn parse(text: &str) -> Result<Self, Refusal> {
+        let text = text.trim();
+        let is_name = |one: char| one.is_ascii_alphanumeric() || "-_.".contains(one);
+        match text.chars().all(is_name) {
+            true => Ok(Self(text.into())),
+            false => Refusal::expected("letters, digits and the characters - _ ."),
+        }
+    }
+}
+
 /// A text that is a JSON object.
 #[derive(Debug)]
 pub(crate) struct JsonObject;

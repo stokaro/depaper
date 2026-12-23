@@ -1,0 +1,36 @@
+# Traefik sets X-Forwarded-Host, -Proto and -For itself, and ignores the ones of
+# a visitor. Without the header Host of the visitor, Depaper needs
+# PAPERLESS_USE_X_FORWARD_HOST.
+http:
+  routers:
+    host:
+      entryPoints: [host]
+      rule: PathPrefix(`/`)
+      service: depaper
+      tls: {}
+    kept:
+      entryPoints: [kept]
+      rule: Path(`/paperless`) || PathPrefix(`/paperless/`)
+      service: depaper-path
+      tls: {}
+    removed:
+      entryPoints: [removed]
+      rule: Path(`/paperless`) || PathPrefix(`/paperless/`)
+      middlewares: [remove-path]
+      service: depaper-path
+      tls: {}
+  middlewares:
+    remove-path:
+      stripPrefix:
+        prefixes: [/paperless]
+  services:
+    depaper:
+      loadBalancer:
+        passHostHeader: false
+        servers:
+          - url: http://depaper:8000
+    depaper-path:
+      loadBalancer:
+        passHostHeader: false
+        servers:
+          - url: http://depaper-path:8000

@@ -1,3 +1,5 @@
+use jiff::ZonedDateTime;
+
 use crate::value::{Refusal, Value};
 
 const MONTHS: [&str; 12] = [
@@ -14,6 +16,10 @@ pub enum Schedule {
 
 /// The times of a cron expression. In each field, the bit `1 << n` stands for
 /// the number n. Sunday is 0.
+///
+/// A day counts when the day of the month and the day of the week both fit. The
+/// reference does the same. Many other programs take a day when one of the two
+/// fits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cron {
     pub minutes: u64,
@@ -21,6 +27,44 @@ pub struct Cron {
     pub days: u64,
     pub months: u64,
     pub weekdays: u64,
+}
+
+/// So many days have every combination of a date and a day of the week. The 29th
+/// of February needs the most.
+const DAYS: usize = 41 * 366;
+
+impl Cron {
+    /// The first time after `time`, in the time zone of `time`. It is nothing
+    /// for a day that never comes, such as the 30th of February.
+    ///
+    /// The clock on the wall decides. A time that a change to summer time leaves
+    /// out moves to the hour after it, and a time that comes twice in autumn
+    /// counts once.
+    pub fn next_after(&self, time: &ZonedDateTime) -> Option<ZonedDateTime> {
+        let has = |set: u64, number: i8| set >> number & 1 == 1;
+        let mut day = time.date();
+        for _ in 0..DAYS {
+            let is_day = has(self.days, day.day())
+                && has(self.months, day.month())
+                && has(self.weekdays, day.weekday().to_sunday_zero_offset());
+            if is_day {
+                let hours = (0..24).filter(|hour| has(self.hours, *hour));
+                let mut times = hours.flat_map(|hour| {
+                    let minutes = (0..60).filter(|minute| has(self.minutes, *minute));
+                    minutes.map(move |minute| day.at(hour, minute, 0, 0))
+                });
+                let next = times.find_map(|next| {
+                    let next = next.to_zoned_datetime(time.time_zone().clone()).ok()?;
+                    (next > *time).then_some(next)
+                });
+                if next.is_some() {
+                    return next;
+                }
+            }
+            day = day.tomorrow().ok()?;
+        }
+        None
+    }
 }
 
 impl Value for Schedule {
@@ -111,6 +155,39 @@ mod tests {
         assert_eq!(cron("0 0 * * 7"), cron("0 0 * * sun"));
         assert_eq!(cron("0 0 * * *"), cron("0 0 1-31/1 */1 0-6"));
         assert_eq!(Schedule::parse("disable"), Ok(Schedule::Disabled));
+    }
+
+    #[test]
+    fn the_next_time_follows_the_clock_on_the_wall() {
+        let next = |expression: &str, time: &str| {
+            let time: ZonedDateTime = format!("{time}[Europe/Berlin]").parse().unwrap();
+            let next = cron(expression).unwrap().next_after(&time);
+            next.map(|next| next.datetime().to_string())
+        };
+        let at = |text: &str| Some(text.to_owned());
+        // It is a Wednesday.
+        let day = "2026-12-23T03:00:00";
+        assert_eq!(next("0 3 * * *", day), at("2026-12-24T03:00:00"));
+        assert_eq!(
+            next("0 3 * * *", "2026-12-23T02:59:59"),
+            at("2026-12-23T03:00:00")
+        );
+        assert_eq!(next("*/20 3-4 * * *", day), at("2026-12-23T03:20:00"));
+        assert_eq!(next("5 4 1 jan *", day), at("2027-01-01T04:05:00"));
+        // Both fields of a day must fit.
+        assert_eq!(next("0 4 23 * wed", day), at("2026-12-23T04:00:00"));
+        assert_eq!(next("0 4 24 * wed", day), at("2027-02-24T04:00:00"));
+        assert_eq!(next("0 0 29 feb sun", day), at("2032-02-29T00:00:00"));
+        assert_eq!(next("0 0 30 feb *", day), None);
+        // 02:30 does not exist on the day when the summer time begins.
+        assert_eq!(
+            next("30 2 * * *", "2027-03-27T12:00:00"),
+            at("2027-03-28T03:30:00")
+        );
+        assert_eq!(
+            next("30 2 * * *", "2027-03-28T03:30:00"),
+            at("2027-03-29T02:30:00")
+        );
     }
 
     #[test]

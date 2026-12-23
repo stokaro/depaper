@@ -1,0 +1,106 @@
+/* The style of the pages that the server writes itself, below tokens.css. */
+*,
+::before,
+::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--steel);
+  color: var(--ink);
+  font-family: var(--font);
+  line-height: 1.4;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  display: grid;
+  min-block-size: 100vh;
+  margin: 0;
+  padding: var(--space-4);
+  font-size: var(--text-body);
+}
+
+main {
+  align-self: center;
+  justify-self: center;
+  inline-size: min(100%, 24rem);
+  padding: var(--space-6);
+  border-block-start: var(--space-1) solid var(--manila);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  box-shadow: 0 1px 3px var(--shadow);
+  overflow-wrap: anywhere;
+}
+
+p,
+h1 {
+  margin: 0 0 var(--space-4);
+}
+
+.name {
+  color: var(--ink-soft);
+  font-weight: var(--weight-strong);
+}
+
+.logo {
+  display: block;
+  max-inline-size: 100%;
+  max-block-size: 6rem;
+  margin-block-end: var(--space-4);
+}
+
+h1 {
+  font-size: var(--text-heading);
+  font-weight: var(--weight-strong);
+  line-height: 1.25;
+}
+
+.alarm {
+  color: var(--alarm);
+}
+
+form {
+  display: grid;
+}
+
+label {
+  margin-block-end: var(--space-1);
+}
+
+input,
+button {
+  min-block-size: var(--control);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  font: inherit;
+}
+
+input {
+  margin-block-end: var(--space-4);
+  padding-inline: var(--space-2);
+  background: var(--sheet);
+  color: inherit;
+}
+
+button {
+  border-color: transparent;
+  background: var(--petrol);
+  color: var(--on-petrol);
+  font-weight: var(--weight-strong);
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--petrol-deep);
+}
+
+a {
+  color: var(--petrol);
+}
+
+:focus-visible {
+  outline: var(--focus);
+  outline-offset: 1px;
+}

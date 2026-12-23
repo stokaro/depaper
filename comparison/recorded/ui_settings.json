@@ -1,4 +1,185 @@
 {
+  "ui_settings/content that is no object: POST /api/ui_settings/ []": {
+    "checksum": "cdd1e2e48b26e899",
+    "results": [
+      {
+        "for": [
+          "editor v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "non_field_errors": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "ui_settings/content that is no object: POST /api/ui_settings/ {\"settings\":\"x\"}": {
+    "checksum": "c0d8ecb17e78cf2a",
+    "results": [
+      {
+        "for": [
+          "editor v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "settings": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "ui_settings/content that is no object: POST /api/ui_settings/ {\"settings\":[]}": {
+    "checksum": "8c83fbb7908ab883",
+    "results": [
+      {
+        "for": [
+          "editor v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "settings": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "ui_settings/methods: DELETE /api/ui_settings/": {
+    "checksum": "8560311bdeb67859",
+    "results": [
+      {
+        "for": [
+          "editor v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "ui_settings/methods: OPTIONS /api/ui_settings/": {
+    "checksum": "93a3cd5a1f411fac",
+    "results": [
+      {
+        "for": [
+          "editor v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "actions": {
+                "POST": {
+                  "id": {
+                    "label": "ID",
+                    "read_only": true,
+                    "required": false,
+                    "type": "integer"
+                  },
+                  "settings": {
+                    "child": {
+                      "read_only": false,
+                      "required": true,
+                      "type": "field"
+                    },
+                    "label": "Settings",
+                    "read_only": false,
+                    "required": false,
+                    "type": "nested object"
+                  }
+                }
+              },
+              "description": "",
+              "name": "Ui Settings",
+              "parses": [
+                "application/json",
+                "application/x-www-form-urlencoded",
+                "multipart/form-data"
+              ],
+              "renders": [
+                "application/json",
+                "text/html"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "ui_settings/methods: PUT /api/ui_settings/": {
+    "checksum": "3c79ef2c258dd190",
+    "results": [
+      {
+        "for": [
+          "editor v10"
+        ],
+        "answers": [
+          {
+            "status": 405,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
   "ui_settings/read": {
     "checksum": "87db91bad2f5022f",
     "results": [
@@ -407,8 +588,51 @@
       }
     ]
   },
+  "ui_settings/without the permission": {
+    "checksum": "f71d6ea2fad0fd20",
+    "results": [
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "success": true
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
   "ui_settings/write": {
-    "checksum": "cce0958c1d3e777e",
+    "checksum": "370850f45291a76d",
     "results": [
       {
         "for": [
@@ -508,6 +732,107 @@
                 "trash_delay": 30,
                 "update_checking": {
                   "backend_setting": "default"
+                },
+                "version": "3.6.3"
+              },
+              "user": {
+                "first_name": "Ada",
+                "groups": [
+                  "{group.accounting}"
+                ],
+                "id": "{user.editor}",
+                "is_staff": false,
+                "is_superuser": false,
+                "last_name": "Brennan",
+                "username": "editor"
+              }
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "success": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "permissions": [
+                "add_correspondent",
+                "add_customfield",
+                "add_document",
+                "add_documenttype",
+                "add_note",
+                "add_savedview",
+                "add_sharelink",
+                "add_sharelinkbundle",
+                "add_storagepath",
+                "add_tag",
+                "add_uisettings",
+                "change_correspondent",
+                "change_customfield",
+                "change_document",
+                "change_documenttype",
+                "change_note",
+                "change_paperlesstask",
+                "change_savedview",
+                "change_sharelink",
+                "change_sharelinkbundle",
+                "change_storagepath",
+                "change_tag",
+                "change_uisettings",
+                "delete_correspondent",
+                "delete_customfield",
+                "delete_document",
+                "delete_documenttype",
+                "delete_note",
+                "delete_savedview",
+                "delete_sharelink",
+                "delete_sharelinkbundle",
+                "delete_storagepath",
+                "delete_tag",
+                "view_correspondent",
+                "view_customfield",
+                "view_document",
+                "view_documenttype",
+                "view_group",
+                "view_logentry",
+                "view_note",
+                "view_paperlesstask",
+                "view_savedview",
+                "view_sharelink",
+                "view_sharelinkbundle",
+                "view_storagepath",
+                "view_tag",
+                "view_uisettings",
+                "view_user"
+              ],
+              "settings": {
+                "ai_enabled": false,
+                "app_logo": null,
+                "app_title": null,
+                "auditlog_enabled": true,
+                "email_enabled": false,
+                "remote_ocr": {
+                  "configured": false,
+                  "mode": "always"
+                },
+                "trash_delay": 30,
+                "update_checking": {
+                  "backend_setting": "default",
+                  "enabled": true
                 },
                 "version": "3.6.3"
               },

@@ -64,6 +64,22 @@ impl Archive {
         }
     }
 
+    /// Whether nobody has an account and there is no document.
+    pub async fn is_new(&self) -> Result<bool, Error> {
+        let mut connection = self.database().connection().await?;
+        for table in ["depaper_users", "depaper_documents"] {
+            let first = Query::select()
+                .column(Alias::new("id"))
+                .from(Alias::new(table))
+                .limit(1)
+                .take();
+            if connection.fetch_optional::<(i64,)>(&first).await?.is_some() {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
     async fn reason_against(&self, username: &str) -> Result<Option<FirstAdministrator>, Error> {
         let mut connection = self.database().connection().await?;
         let accounts = Query::select()

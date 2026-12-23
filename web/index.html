@@ -6,6 +6,8 @@
     <base href="/">
     <!-- The server puts the nonce of its content security policy here, see dev/server.ts. -->
     <meta property="csp-nonce" content="">
+    <!-- The server puts the beginning of the names of its cookies here. -->
+    <meta name="cookie-prefix" content="">
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
     <meta name="robots" content="noindex" />
@@ -15,5 +17,9 @@
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <p>Depaper needs JavaScript. Turn it on for this page, and load the page again.</p>
+      <p><a href="./accounts/logout/">Sign out</a></p>
+    </noscript>
   </body>
 </html>

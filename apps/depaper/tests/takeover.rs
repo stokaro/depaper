@@ -195,11 +195,21 @@ async fn everybody_signs_in_and_gets_the_same_answers() {
     for (name, password, token) in credentials {
         for (request, expected) in &answers {
             let (user, path) = request.split_once(' ').unwrap();
-            let resources = ["/api/users/", "/api/groups/", "/api/document_types/"];
+            let resources = [
+                "/api/users/",
+                "/api/groups/",
+                "/api/document_types/",
+                "/api/ui_settings/",
+            ];
             if user != name || !resources.iter().any(|resource| path.starts_with(resource)) {
                 continue;
             }
-            let (status, content) = answer(&address, path, &token);
+            let (status, mut content) = answer(&address, path, &token);
+            if path == "/api/ui_settings/" {
+                let settings = content["settings"].as_object_mut().unwrap();
+                let own = settings.remove("depaper_version").unwrap();
+                assert_eq!(own, env!("CARGO_PKG_VERSION"));
+            }
             assert_eq!(expected["status"], status, "{request}");
             if status == 200 {
                 assert_eq!(content, expected["body"], "{request}");
@@ -210,5 +220,5 @@ async fn everybody_signs_in_and_gets_the_same_answers() {
         let wrong = basic(name, &random_password());
         assert_eq!(answer(&address, "/api/document_types/", &wrong).0, 401);
     }
-    assert!(compared >= 20, "{compared}");
+    assert!(compared >= 23, "{compared}");
 }

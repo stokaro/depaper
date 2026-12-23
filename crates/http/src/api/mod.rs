@@ -21,17 +21,19 @@ use std::sync::Arc;
 use axum::Router;
 use axum::extract::{RawPathParams, Request};
 use axum::http::header::{ALLOW, CONTENT_TYPE};
+use axum::http::{HeaderMap, HeaderName, HeaderValue};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::any;
 use serde_json::Value;
 
 pub(crate) use accept::Version;
-pub(crate) use endpoint::{Caller, Endpoint, Other};
+pub(crate) use endpoint::{Caller, Endpoint, Other, Permission};
 pub(crate) use failure::Failure;
 pub(crate) use fields::Fields;
 pub(crate) use filters::Filters;
 pub(crate) use request::{ApiRequest, Body, Call, Input, Query};
 pub(crate) use resource::Resource;
+pub(crate) use values::Values;
 
 use crate::{State, redirect};
 use endpoint::EndpointDescription;
@@ -39,7 +41,7 @@ use filters::Parameter;
 
 /// The version of the reference whose contract the API follows.
 /// `docs/decisions/reported-version.md` says when it changes.
-const REFERENCE_VERSION: &str = "3.6.3";
+pub(crate) const REFERENCE_VERSION: &str = "3.6.3";
 
 const YAML: &str = "application/vnd.oai.openapi";
 const PLAIN_YAML: &str = "application/yaml";
@@ -47,6 +49,19 @@ const YAML_AS_JSON: &str = "application/vnd.oai.openapi+json";
 /// The formats of the description. The first one is for a client without a
 /// wish.
 const DESCRIPTIONS: [&str; 4] = [YAML, PLAIN_YAML, YAML_AS_JSON, values::JSON];
+
+/// Tells a user who is signed in what the server is. A stranger does not learn
+/// the versions.
+pub(crate) fn add_versions(headers: &mut HeaderMap) {
+    for (name, value) in [
+        ("x-api-version", Version::NEWEST.number()),
+        ("x-version", REFERENCE_VERSION),
+        ("x-depaper-version", env!("CARGO_PKG_VERSION")),
+    ] {
+        let name = HeaderName::from_static(name);
+        headers.insert(name, HeaderValue::from_static(value));
+    }
+}
 
 /// Collects the paths of the API.
 pub(crate) struct Api {
@@ -88,7 +103,7 @@ impl Api {
                 let request = ApiRequest {
                     version: Version::NEWEST,
                     query: Query::parse(parts.uri.query().unwrap_or_default()),
-                    client: state.addresses.client(&parts.headers, &parts.extensions),
+                    visit: state.visit(&parts.headers, &parts.extensions),
                     is_signed_in: false,
                     state,
                     parts,

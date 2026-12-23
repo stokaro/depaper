@@ -9,6 +9,25 @@
   steps:
     - {request: POST /api/ui_settings/, json: {settings: {language: de-de, general-settings: {documentListSize: 25}, own_key: [1, null, "x"]}}}
     - GET /api/ui_settings/
+    # The values of the server win.
+    - {request: POST /api/ui_settings/, json: {settings: {version: "0", trash_delay: 1, update_checking: {enabled: true}}}}
+    - GET /api/ui_settings/
     - {request: POST /api/ui_settings/, json: {settings: {}}}
     - GET /api/ui_settings/
     - {request: POST /api/ui_settings/, json: {}}
+- case: content that is no object
+  version: 10
+  as: editor
+  each:
+    - {request: POST /api/ui_settings/, json: {settings: []}}
+    - {request: POST /api/ui_settings/, json: {settings: x}}
+    - {request: POST /api/ui_settings/, json: []}
+- case: without the permission
+  version: 10
+  as: [viewer, stranger]
+  steps:
+    - {request: POST /api/ui_settings/, json: {settings: {}}}
+- case: methods
+  version: 10
+  as: editor
+  each: [OPTIONS /api/ui_settings/, PUT /api/ui_settings/, DELETE /api/ui_settings/]

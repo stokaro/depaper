@@ -1,4 +1,5 @@
 use depaper_database::Database;
+use ring::hmac;
 
 use crate::Error;
 use crate::password::Passwords;
@@ -9,6 +10,7 @@ use crate::password::Passwords;
 pub struct Archive {
     database: Database,
     passwords: Passwords,
+    secret_key: hmac::Key,
 }
 
 impl Archive {
@@ -16,7 +18,16 @@ impl Archive {
         Self {
             database,
             passwords: Passwords::new(),
+            secret_key: hmac::Key::new(hmac::HMAC_SHA256, &[]),
         }
+    }
+
+    /// Ties the sessions to the key of the installation, so that another key
+    /// ends them. The server needs it. A command that starts no session does
+    /// not.
+    pub fn with_secret_key(mut self, key: &str) -> Self {
+        self.secret_key = hmac::Key::new(hmac::HMAC_SHA256, key.as_bytes());
+        self
     }
 
     /// Asks the database whether it answers.
@@ -35,5 +46,9 @@ impl Archive {
 
     pub(crate) fn passwords(&self) -> &Passwords {
         &self.passwords
+    }
+
+    pub(crate) fn secret_key(&self) -> &hmac::Key {
+        &self.secret_key
     }
 }

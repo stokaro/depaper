@@ -22,7 +22,11 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   projects: [
-    { name: 'chromium', testMatch: /desktop|languages|accessibility/, use: { ...devices['Desktop Chrome'] } },
+    {
+      name: 'chromium',
+      testMatch: /(desktop|languages|accessibility|session)\.spec/,
+      use: { ...devices['Desktop Chrome'] },
+    },
     { name: 'firefox', testMatch: /desktop/, use: { ...devices['Desktop Firefox'] } },
     { name: 'webkit', testMatch: /desktop/, use: { ...devices['Desktop Safari'] } },
     {

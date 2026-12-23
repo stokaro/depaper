@@ -137,6 +137,40 @@ async fn names_without_an_effect_are_in_the_log() {
     server.wait_for("listening on ");
 }
 
+#[tokio::test]
+async fn an_address_without_a_protocol_stops_the_start() {
+    let test = TestDatabase::create(System::Sqlite).await;
+    let log = failure(program("serve", &test.settings).env("PAPERLESS_URL", "docs.example.com"));
+    assert!(log.contains("PAPERLESS_URL must be an address"), "{log}");
+}
+
+#[tokio::test]
+async fn the_web_interface_comes_from_the_folder_of_the_setting() {
+    let test = TestDatabase::create(System::Sqlite).await;
+    let mut serve = program("serve", &test.settings);
+    serve.env(program::MEDIA, test.directory.path());
+    let server = Server::run(&mut serve);
+    server.wait_for("WARN depaper: there is no web interface in");
+    drop(server);
+
+    let folder = test.directory.path().join("web");
+    serve.env("DEPAPER_WEB_DIR", &folder);
+    let log = failure(&mut serve);
+    assert!(
+        log.contains("DEPAPER_WEB_DIR is not a built web interface"),
+        "{log}"
+    );
+
+    std::fs::create_dir(&folder).unwrap();
+    let index = include_str!("../../../web/index.html");
+    std::fs::write(folder.join("index.html"), index).unwrap();
+    std::fs::write(folder.join("icon.svg"), "<svg/>").unwrap();
+    let server = Server::run(&mut serve);
+    let address = server.wait_for("listening on ");
+    let answer = get(&address, "/icon.svg");
+    assert!(answer.ends_with("<svg/>"), "{answer}");
+}
+
 on_every_system! {
     async fn no_secret_is_in_the_most_detailed_log(test: TestDatabase) {
         let secret = random_password();

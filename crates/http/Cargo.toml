@@ -17,21 +17,22 @@ form_urlencoded = "1.2.2"
 http-body-util = "0.1.3"
 jiff = { version = "1.0.3", default-features = false, features = ["std"] }
 multer = "3.1.0"
+ring = "0.17.14"
 schemars = { version = "1.2.3", default-features = false, features = ["derive", "std"] }
 serde = { version = "1.0.228", features = ["derive"] }
 serde-saphyr = "3.1.0"
-serde_json = "1.0.145"
-tokio = { version = "1.55.0", features = ["net", "sync", "time"] }
+serde_json = { version = "1.0.145", features = ["float_roundtrip"] }
+tokio = { version = "1.55.0", features = ["fs", "net", "sync", "time"] }
+tower = { version = "0.5.2", features = ["util"] }
 tracing = "0.1.45"
+url = "2.5.9"
 
 [dev-dependencies]
 depaper-database = { path = "../database" }
 futures-util = { version = "0.3.34", default-features = false, features = ["alloc"] }
-ring = "0.17.14"
 sqlx = { version = "0.9.1", default-features = false, features = ["mysql", "postgres", "regexp", "runtime-tokio", "sqlite-bundled"] }
 tempfile = "3.23.0"
 tokio = { version = "1.55.0", features = ["macros", "rt-multi-thread"] }
-tower = { version = "0.5.2", features = ["util"] }
 uuid = { version = "1.29.3", features = ["v4"] }
 
 [lints]

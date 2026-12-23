@@ -89,10 +89,72 @@
     - {request: GET /api/documents/, headers: {Cookie: "{cookie.editor}", Authorization: Token 00}}
     - {request: GET /accounts/logout/, headers: {Cookie: "{cookie.editor}"}}
     - {request: GET /api/documents/, headers: {Cookie: "{cookie.editor}"}}
+- case: session for a list of labels
+  as: nobody
+  version: 10
+  steps:
+    - sign_in: editor
+    - {request: GET /api/document_types/, headers: {Cookie: "{cookie.editor}"}, only: [count]}
+    - {request: POST /api/document_types/, headers: {Cookie: "{cookie.editor}"}, json: {name: Without a token}}
+    - {request: POST /api/document_types/, headers: {Cookie: "{cookie.editor}", X-CSRFToken: "{csrf.editor}", Origin: "http://evil.test"}, json: {name: Foreign page}}
+    - request: POST /api/document_types/
+      headers: {Cookie: "{cookie.editor}", X-CSRFToken: "{csrf.editor}"}
+      json: {name: From a session}
+      name: document_type.session
+    - {request: "DELETE /api/document_types/{document_type.session}/", headers: {Cookie: "{cookie.editor}", X-CSRFToken: "{csrf.editor}"}}
+    - {request: GET /accounts/logout/, headers: {Cookie: "{cookie.editor}"}}
+    - {request: GET /api/document_types/, headers: {Cookie: "{cookie.editor}"}}
 - case: pages without a session
   as: nobody
   version: 10
-  each: [GET /, GET /documents, GET /accounts/login/?next=/documents, GET /api/auth/login/]
+  each:
+    - GET /
+    - GET /documents
+    - "GET /documents?query=a%20b&page=2"
+    - GET /no/such/page
+    - GET /accounts/login/?next=/documents
+    - GET /api/auth/login/
+    - GET /accounts/account_inactive/
+    - GET /accounts/logout/
+    - GET /api/auth/logout/
+# The page checks the form itself. The value of the token is free as long as the
+# cookie has the same one.
+- case: sign-in form
+  as: nobody
+  version: 10
+  each:
+    - {request: POST /accounts/login/, headers: {Cookie: csrftoken=abcdefghijklmnopqrstuvwxyz012345, X-CSRFToken: abcdefghijklmnopqrstuvwxyz012345}, form: {login: viewer, password: "{password.viewer}"}}
+    - {request: POST /api/auth/login/, headers: {Cookie: csrftoken=abcdefghijklmnopqrstuvwxyz012345, X-CSRFToken: abcdefghijklmnopqrstuvwxyz012345}, form: {login: viewer, password: "{password.viewer}"}}
+    - {request: POST /accounts/login/, headers: {Cookie: csrftoken=abcdefghijklmnopqrstuvwxyz012345, X-CSRFToken: abcdefghijklmnopqrstuvwxyz012345}, form: {login: viewer, password: "{password.viewer}", next: "/documents?page=2"}}
+    - {request: POST /accounts/login/?next=/documents, headers: {Cookie: csrftoken=abcdefghijklmnopqrstuvwxyz012345, X-CSRFToken: abcdefghijklmnopqrstuvwxyz012345}, form: {login: viewer, password: "{password.viewer}"}}
+    - {request: POST /accounts/login/, headers: {Cookie: csrftoken=abcdefghijklmnopqrstuvwxyz012345, X-CSRFToken: abcdefghijklmnopqrstuvwxyz012345}, form: {login: viewer, password: "{password.viewer}", next: "https://evil.test/"}}
+    - {request: POST /accounts/login/, headers: {Cookie: csrftoken=abcdefghijklmnopqrstuvwxyz012345, X-CSRFToken: abcdefghijklmnopqrstuvwxyz012345}, form: {login: viewer, password: "{password.viewer}", next: "//evil.test/"}}
+    - {request: POST /accounts/login/, headers: {Cookie: csrftoken=abcdefghijklmnopqrstuvwxyz012345, X-CSRFToken: abcdefghijklmnopqrstuvwxyz012345}, form: {login: viewer, password: wrong}}
+    - {request: POST /accounts/login/, headers: {Cookie: csrftoken=abcdefghijklmnopqrstuvwxyz012345, X-CSRFToken: abcdefghijklmnopqrstuvwxyz012345}, form: {login: nobody-at-all, password: wrong}}
+    - {request: POST /accounts/login/, headers: {Cookie: csrftoken=abcdefghijklmnopqrstuvwxyz012345, X-CSRFToken: abcdefghijklmnopqrstuvwxyz012345}, form: {login: viewer}}
+    - {request: POST /accounts/login/, headers: {Cookie: csrftoken=abcdefghijklmnopqrstuvwxyz012345, X-CSRFToken: abcdefghijklmnopqrstuvwxyz012345}, form: {login: inactive, password: "{password.inactive}"}}
+    - {request: POST /accounts/login/, form: {login: viewer, password: "{password.viewer}"}}
+    - {request: POST /accounts/login/, headers: {Cookie: csrftoken=abcdefghijklmnopqrstuvwxyz012345, X-CSRFToken: abcdefghijklmnopqrstuvwxyz012345, Origin: "http://evil.test"}, form: {login: viewer, password: "{password.viewer}"}}
+- case: pages of a user who is signed in
+  as: nobody
+  version: 10
+  steps:
+    - sign_in: viewer
+    - {request: GET /dashboard, headers: {Cookie: "{cookie.viewer}"}}
+    - {request: GET /no/such/page, headers: {Cookie: "{cookie.viewer}"}}
+    - {request: POST /dashboard, headers: {Cookie: "{cookie.viewer}", X-CSRFToken: "{csrf.viewer}"}}
+    - {request: GET /accounts/login/, headers: {Cookie: "{cookie.viewer}"}}
+    - {request: "GET /accounts/login/?next=/documents", headers: {Cookie: "{cookie.viewer}"}}
+    - {request: "GET /accounts/login/?next=https://evil.test/", headers: {Cookie: "{cookie.viewer}"}}
+    - {request: GET /api/auth/logout/, headers: {Cookie: "{cookie.viewer}"}}
+    - {request: GET /dashboard, headers: {Cookie: "{cookie.viewer}"}}
+- case: pages of other origins
+  as: viewer
+  version: 10
+  only: [count]
+  each:
+    - {request: GET /api/document_types/, headers: {Origin: "https://evil.test"}}
+    - {request: GET /api/document_types/, headers: {Origin: "http://localhost:8000"}}
 - case: permissions on lists
   as: [admin, editor, viewer, stranger]
   version: 10

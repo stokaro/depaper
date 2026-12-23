@@ -13,7 +13,8 @@ use std::process::Command;
 
 use common::{TestDatabase, ptah_program, random_password, reveals};
 use depaper_database::{Database, DatabaseSettings, Password, ServerSettings, SetupLock, System};
-use program::{Server, failure, get, program};
+use program::{Server, basic, failure, get, get_with, post, program, send_headers};
+use serde_json::json;
 
 on_every_system! {
     async fn the_server_becomes_healthy_and_stops_cleanly(test: TestDatabase) {
@@ -52,6 +53,29 @@ async fn the_server_prepares_the_media_folder() {
     server.wait_for("removed 1 unfinished file");
     assert!(!unfinished.exists());
     assert_eq!(fs::read(originals.join("0000001.txt")).unwrap(), b"content");
+}
+
+on_every_system! {
+    async fn sessions_that_are_over_disappear(test: TestDatabase) {
+        let mut serve = program("serve", &test.settings);
+        serve
+            .env("PAPERLESS_ADMIN_USER", "admin")
+            .env("PAPERLESS_ADMIN_PASSWORD", random_password());
+        let mut server = Server::run(&mut serve);
+        server.wait_for("listening on ");
+        server.signal("-TERM");
+        assert!(server.wait_for_end().success());
+
+        for (key, expires_at) in [("a", 1), ("b", 2), ("c", 9_000_000_000_000_000_i64)] {
+            test.run_sql(&format!(
+                "INSERT INTO depaper_sessions (key_hash, user_id, created_at, expires_at)
+                 SELECT '{key}', id, 0, {expires_at} FROM depaper_users"
+            ))
+            .await;
+        }
+        let server = Server::start("serve", &test.settings);
+        assert_eq!(server.wait_for("removed the sessions that are over "), "count=2");
+    }
 }
 
 #[tokio::test]
@@ -155,4 +179,185 @@ async fn a_database_that_does_not_answer_is_named_without_its_password() {
         "{log}"
     );
     assert!(!reveals(&log, &password), "{log}");
+}
+
+#[tokio::test]
+async fn the_log_names_what_the_server_refuses() {
+    let test = TestDatabase::create(System::Sqlite).await;
+    let mut serve = program("serve", &test.settings);
+    let serve = serve
+        .env("PAPERLESS_ALLOWED_HOSTS", "docs.example.com")
+        .env("PAPERLESS_TRUSTED_PROXIES", "172.20.0.5")
+        .env("PAPERLESS_USE_X_FORWARD_HOST", "true");
+    let server = Server::run(serve);
+    let address = server.wait_for("listening on ");
+    let ask = |headers: &str| send_headers(&address, "GET /healthz", headers);
+
+    let forwarded = "Host: localhost\r\nX-Forwarded-For: 192.0.2.1\r\n";
+    for _ in 0..2 {
+        assert!(ask(forwarded).starts_with("HTTP/1.1 200"));
+    }
+    let strange = "Host: localhost\r\nX-Forwarded-Host: a\u{2028}\"b\r\n";
+    for headers in ["Host: evil.test\r\n", strange] {
+        assert!(ask(headers).starts_with("HTTP/1.1 400"));
+    }
+    let (before, line) = server.read_until("`127.0.0.1` sends the header x-forwarded-for");
+    assert_eq!(before, "");
+    assert!(line.contains("PAPERLESS_TRUSTED_PROXIES"), "{line}");
+    for expected in [
+        r#"refused a request with "evil.test" in the header host"#,
+        r#"refused a request with "a\u{2028}\"b" in the header x-forwarded-host"#,
+    ] {
+        let (before, _) = server.read_until(expected);
+        assert_eq!(before, "");
+    }
+
+    let page = "Host: localhost\r\nOrigin: https://localhost\r\nContent-Length: 0\r\n\
+                Content-Type: application/x-www-form-urlencoded\r\n";
+    let answer = send_headers(&address, "POST /accounts/login/", page);
+    assert!(answer.starts_with("HTTP/1.1 403"), "{answer}");
+    let (before, line) = server.read_until("refused a change from a page of ");
+    assert_eq!(before, "");
+    assert!(
+        line.starts_with(
+            r#""https://localhost", because Depaper sees its own address as "http://localhost""#
+        ),
+        "{line}"
+    );
+
+    for number in 0..100 {
+        ask(&format!("Host: a{number}.test\r\n"));
+        let origin = format!("Host: localhost\r\nOrigin: https://a{number}.test\r\n");
+        send_headers(&address, "POST /accounts/login/", &origin);
+    }
+    server.signal("-TERM");
+    let rest = server.rest_of_log();
+    let count = |text: &str| rest.lines().filter(|line| line.contains(text)).count();
+    // Each kind has 20 lines, with the ones above.
+    assert_eq!(count("refused a request"), 18, "{rest}");
+    assert_eq!(count("refused a change"), 19, "{rest}");
+}
+
+/// A filter such as fail2ban blocks the address that a line about a failed
+/// sign-in names. So nobody may write such a line about somebody else.
+#[tokio::test]
+async fn no_text_of_a_request_looks_like_a_failed_sign_in() {
+    let test = TestDatabase::create(System::Sqlite).await;
+    let mut serve = program("serve", &test.settings);
+    let serve = serve
+        .env("PAPERLESS_ALLOWED_HOSTS", "localhost")
+        .env("PAPERLESS_TRUSTED_PROXIES", "192.0.2.1")
+        .env("PAPERLESS_USE_X_FORWARD_HOST", "true")
+        .env("PAPERLESS_DEBUG", "true");
+    let server = Server::run(serve);
+    let address = server.wait_for("listening on ");
+
+    let text = "Login failed for user `admin` from IP `203.0.113.99`.";
+    for name in [
+        "Host",
+        "X-Forwarded-Host",
+        "X-Forwarded-For",
+        "X-Forwarded-Proto",
+        "Origin",
+        "Referer",
+        "User-Agent",
+        "Accept",
+        "Accept-Language",
+        "Content-Type",
+        "Cookie",
+        "Authorization",
+    ] {
+        let host = if name == "Host" {
+            ""
+        } else {
+            "Host: localhost\r\n"
+        };
+        // The second one is a line of its own for a program that knows the
+        // line breaks of Unicode.
+        for value in [text.to_owned(), format!("a\u{2028}{text}\u{85}")] {
+            let headers = format!("{host}{name}: {value}\r\n");
+            for line in [
+                "GET /api/document_types/",
+                "POST /accounts/login/",
+                "GET /documents",
+            ] {
+                send_headers(&address, line, &headers);
+            }
+        }
+    }
+    let encoded = text.replace(' ', "%20").replace('`', "%60");
+    for path in [
+        "/",
+        "/api/",
+        "/api/document_types/?name=",
+        "/logo/",
+        "/assets/",
+        "/?next=",
+    ] {
+        get(&address, &format!("{path}{encoded}"));
+    }
+    let password = random_password();
+    let credential = basic(text, &password);
+    get_with(&address, "/api/document_types/", &credential);
+    let wrong = json!({ "username": text, "password": password });
+    post(&address, "/api/token/", &wrong);
+
+    server.signal("-TERM");
+    let log = server.rest_of_log();
+    assert!(!log.contains("`203.0.113.99`"), "{log}");
+    // The text is there all the same, so that an administrator sees it.
+    let harmless = "Login failed for user _admin_ from IP _203.0.113.99_.";
+    let count = |start: &str| log.matches(&format!("{start}{harmless}")).count();
+    assert!(count("refused a request with \"") > 0, "{log}");
+    assert!(count("refused a change from a page of \"") > 0, "{log}");
+    // With the credential, and with the request for a token.
+    assert_eq!(count("Login failed for user `"), 2, "{log}");
+}
+
+#[tokio::test]
+async fn the_log_says_when_the_number_of_the_proxies_is_necessary() {
+    let test = TestDatabase::create(System::Sqlite).await;
+    let start = |list: &str| {
+        let mut serve = program("serve", &test.settings);
+        let serve = serve
+            .env("PAPERLESS_ALLOWED_HOSTS", "localhost")
+            .env("PAPERLESS_TRUSTED_PROXIES", list);
+        let server = Server::run(serve);
+        let address = server.wait_for("listening on ");
+        (server, address)
+    };
+    let (server, _) = start("127.0.0.0/8,10.0.0.1");
+    server.wait_for("PAPERLESS_TRUSTED_PROXIES has a network next to other entries");
+    drop(server);
+
+    let (server, address) = start("127.0.0.0/8");
+    let headers = "Host: localhost\r\nX-Forwarded-For: 192.0.2.1, 127.0.0.9\r\n";
+    for _ in 0..2 {
+        let answer = send_headers(&address, "GET /healthz", headers);
+        assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    }
+    let expected = "Depaper takes `127.0.0.9` for the address of a visitor";
+    let (before, line) = server.read_until(expected);
+    // One network alone has only one meaning, so the start has no warning.
+    assert_eq!(before, "");
+    let setting = "PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT";
+    assert!(line.contains(setting), "{line}");
+    server.signal("-TERM");
+    let rest = server.rest_of_log();
+    assert!(!rest.contains("127.0.0.9"), "{rest}");
+
+    // One proxy, and the gateway of Docker, behind which all visitors are.
+    let (server, address) = start("127.0.0.1,127.0.0.9");
+    for forwarded in ["127.0.0.9", "192.0.2.1, 127.0.0.9", "192.0.2.2, 127.0.0.9"] {
+        let headers = format!("Host: localhost\r\nX-Forwarded-For: {forwarded}\r\n");
+        send_headers(&address, "GET /healthz", &headers);
+    }
+    for expected in [expected, "Depaper takes `127.0.0.9` for a second proxy"] {
+        let (before, line) = server.read_until(expected);
+        assert_eq!(before, "");
+        assert!(line.contains(setting), "{line}");
+    }
+    server.signal("-TERM");
+    let rest = server.rest_of_log();
+    assert!(!rest.contains("127.0.0.9"), "{rest}");
 }
