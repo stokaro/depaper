@@ -54,24 +54,30 @@ export function DocumentTable({
             <Column id="title" isRowHeader allowsSorting width="3fr" minWidth={220} className={styles.column}>
               {text('column-title')}
             </Column>
-            <Column
-              id="correspondent__name"
-              allowsSorting
-              width="2fr"
-              minWidth={150}
-              className={styles.column}
-            >
-              {text('column-correspondent')}
-            </Column>
+            {correspondents && (
+              <Column
+                id="correspondent__name"
+                allowsSorting
+                width="2fr"
+                minWidth={150}
+                className={styles.column}
+              >
+                {text('column-correspondent')}
+              </Column>
+            )}
             <Column id="created" allowsSorting width={112} className={styles.column}>
               {text('column-created')}
             </Column>
-            <Column id="document_type__name" allowsSorting width={136} className={styles.column}>
-              {text('column-type')}
-            </Column>
-            <Column id="tags" width="2fr" minWidth={180} className={styles.column}>
-              {text('column-tags')}
-            </Column>
+            {documentTypes && (
+              <Column id="document_type__name" allowsSorting width={136} className={styles.column}>
+                {text('column-type')}
+              </Column>
+            )}
+            {tags && (
+              <Column id="tags" width="2fr" minWidth={180} className={styles.column}>
+                {text('column-tags')}
+              </Column>
+            )}
             <Column id="archive_serial_number" allowsSorting width={104} className={styles.column}>
               {text('column-serial')}
             </Column>
@@ -95,16 +101,22 @@ export function DocumentTable({
                       <UserText>{title}</UserText>
                     </RowLink>
                   </Cell>
-                  <Cell className={styles.cell}>
-                    <UserText>{correspondents.get(document.correspondent ?? 0)?.name}</UserText>
-                  </Cell>
+                  {correspondents && (
+                    <Cell className={styles.cell}>
+                      <UserText>{correspondents.get(document.correspondent ?? 0)?.name}</UserText>
+                    </Cell>
+                  )}
                   <Cell className={styles.cell}>{formatDate(document.created, code)}</Cell>
-                  <Cell className={styles.cell}>
-                    <UserText>{documentTypes.get(document.document_type ?? 0)?.name}</UserText>
-                  </Cell>
-                  <Cell className={styles.cell}>
-                    <TagLabels ids={document.tags} tags={tags} limit={2} />
-                  </Cell>
+                  {documentTypes && (
+                    <Cell className={styles.cell}>
+                      <UserText>{documentTypes.get(document.document_type ?? 0)?.name}</UserText>
+                    </Cell>
+                  )}
+                  {tags && (
+                    <Cell className={styles.cell}>
+                      <TagLabels ids={document.tags} tags={tags} limit={2} />
+                    </Cell>
+                  )}
                   <Cell className={styles.cell}>
                     {document.archive_serial_number !== null && (
                       <span className={styles.serial}>{document.archive_serial_number}</span>

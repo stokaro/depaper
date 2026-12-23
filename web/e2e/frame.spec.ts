@@ -172,8 +172,30 @@ test.describe('documents', () => {
     await expect(page.getByRole('textbox', { name: 'Title' })).toBeVisible();
     await page.goBack();
     await endsAt(page, 'documents?tags__id__all=3&sort=title');
-    await expect(page.getByRole('status')).toHaveText(found ?? '');
+    // The address changes a moment before the page, so the other page can still be there.
+    await expect(page.getByRole('status').filter({ hasText: found ?? '' })).toBeVisible();
     await expect(page.getByRole('row').nth(1)).toBeVisible();
+  });
+
+  test('without the right to see correspondents and types have no such fields', async ({ page }) => {
+    await asUser(page, { permissions: ['view_uisettings', 'view_document', 'change_document', 'view_tag'] });
+    const asked: string[] = [];
+    page.on('request', (request) => {
+      if (/correspondents|document_types/.test(request.url())) asked.push(request.url());
+    });
+    await page.goto('documents');
+    await expect(page.getByRole('row').nth(1).getByRole('link')).toBeVisible();
+    await expect(page.getByRole('columnheader')).toHaveText(['Title', 'Date', 'Tags', 'Serial no.', 'Pages']);
+    await page.getByRole('row').nth(1).getByRole('link').click();
+    await expect(page.getByRole('textbox', { name: 'Title' })).toBeVisible();
+    await expect(page.getByRole('combobox')).toHaveCount(1);
+    await expect(page.getByRole('combobox', { name: 'Tags' })).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto('documents');
+    await page.getByRole('button', { name: 'Sort by' }).click();
+    await expect(page.getByRole('option')).toHaveText(['Date', 'Title', 'Serial no.', 'Pages']);
+    expect(asked).toEqual([]);
   });
 
   test('is loaded once when it opens', async ({ page }) => {

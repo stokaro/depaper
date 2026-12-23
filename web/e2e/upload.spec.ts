@@ -33,6 +33,14 @@ async function drag(target: Locator, types: string[], names: string[] = []) {
   for (const type of types) await target.dispatchEvent(type, { dataTransfer: data });
 }
 
+/** Holds files over the window. A browser repeats `dragover` all the time, and the sign goes away without it. */
+async function hover(page: Page, names: string[]) {
+  await expect(async () => {
+    await drag(page.locator('main'), ['dragenter', 'dragover'], names);
+    await expect(page.getByText('Drop the files to add them to the archive')).toBeVisible({ timeout: 500 });
+  }).toPass();
+}
+
 test.beforeEach(async ({ context }) => {
   await ownUser(context);
 });
@@ -132,8 +140,7 @@ for (const address of ['documents', 'documents/12/details', 'settings']) {
   test(`takes a file that is dropped on /${address}`, async ({ page }) => {
     await page.goto(address);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    await drag(page.locator('main'), ['dragenter', 'dragover'], ['dropped.pdf']);
-    await expect(page.getByText('Drop the files to add them to the archive')).toBeVisible();
+    await hover(page, ['dropped.pdf']);
     await drag(page.locator('main'), ['drop'], ['dropped.pdf', 'other.pdf']);
     await expect(page.getByText('Drop the files to add them to the archive')).toHaveCount(0);
     for (const name of ['dropped', 'other']) {

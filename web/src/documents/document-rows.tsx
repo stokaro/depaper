@@ -31,7 +31,14 @@ const orderNames: { id: OrderField; text: MessageId }[] = [
   { id: 'page_count', text: 'column-pages' },
 ];
 
-function OrderBar({ order, onOrder }: { order: Order; onOrder: (order: Order) => void }) {
+interface OrderBarProps {
+  order: Order;
+  onOrder: (order: Order) => void;
+  /** Orders by a name that the user may not view. */
+  hidden: OrderField[];
+}
+
+function OrderBar({ order, onOrder, hidden }: OrderBarProps) {
   const { text } = useLanguage();
   return (
     <div className={styles.order}>
@@ -46,7 +53,7 @@ function OrderBar({ order, onOrder }: { order: Order; onOrder: (order: Order) =>
           <DownIcon />
         </Button>
         <Popover className={styles.popover}>
-          <ListBox items={orderNames}>
+          <ListBox items={orderNames.filter(({ id }) => !hidden.includes(id))}>
             {(item) => (
               <ListBoxItem className={styles.choice} textValue={text(item.text as 'column-title')}>
                 {text(item.text as 'column-title')}
@@ -72,15 +79,19 @@ export function DocumentRows({
   documents,
   ordering,
   correspondents,
+  documentTypes,
   tags,
   order,
   onOrder,
   onOpen,
 }: ListProps) {
   const { text, code } = useLanguage();
+  const hidden: OrderField[] = [];
+  if (!correspondents) hidden.push('correspondent__name');
+  if (!documentTypes) hidden.push('document_type__name');
   return (
     <div className={styles.list}>
-      <OrderBar order={order} onOrder={onOrder} />
+      <OrderBar order={order} onOrder={onOrder} hidden={hidden} />
       <Virtualizer layout={ListLayout} layoutOptions={{ rowHeight: 64 }}>
         <GridList
           // As in the table: building new rows is faster than moving old ones.
@@ -94,7 +105,7 @@ export function DocumentRows({
         >
           {(document) => {
             const title = document.title || text('untitled', { id: document.id });
-            const correspondent = correspondents.get(document.correspondent ?? 0);
+            const correspondent = correspondents?.get(document.correspondent ?? 0);
             return (
               <GridListItem className={styles.row} textValue={title}>
                 <span className={styles.title}>
@@ -104,7 +115,7 @@ export function DocumentRows({
                 <span className={styles.correspondent}>
                   <UserText>{correspondent?.name}</UserText>
                 </span>
-                <TagLabels ids={document.tags} tags={tags} limit={1} />
+                {tags && <TagLabels ids={document.tags} tags={tags} limit={1} />}
               </GridListItem>
             );
           }}

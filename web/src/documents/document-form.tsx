@@ -27,9 +27,10 @@ const fieldsOf = (document: Document): Fields => ({
 
 interface DocumentFormProps {
   document: Document;
-  correspondents: Name[];
-  documentTypes: Name[];
-  tags: Tag[];
+  /** A list is undefined if the user may not view this type. The form has no field for it then. */
+  correspondents: Name[] | undefined;
+  documentTypes: Name[] | undefined;
+  tags: Tag[] | undefined;
 }
 
 export function DocumentForm({ document, correspondents, documentTypes, tags }: DocumentFormProps) {
@@ -84,9 +85,13 @@ export function DocumentForm({ document, correspondents, documentTypes, tags }: 
         {...field('archive_serial_number')}
       />
       <DateField label={text('field-created')} {...field('created')} />
-      <ChoiceField label={text('field-correspondent')} items={correspondents} {...field('correspondent')} />
-      <ChoiceField label={text('field-type')} items={documentTypes} {...field('document_type')} />
-      <TagsField label={text('field-tags')} items={tags} {...field('tags')} />
+      {correspondents && (
+        <ChoiceField label={text('field-correspondent')} items={correspondents} {...field('correspondent')} />
+      )}
+      {documentTypes && (
+        <ChoiceField label={text('field-type')} items={documentTypes} {...field('document_type')} />
+      )}
+      {tags && <TagsField label={text('field-tags')} items={tags} {...field('tags')} />}
       {mayChange && (
         <div className={styles.actions}>
           <ActionButton main type="submit" isDisabled={!changed || save.isPending}>

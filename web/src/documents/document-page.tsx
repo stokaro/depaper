@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { lazy, Suspense } from 'react';
 import { Link, NavLink, useParams } from 'react-router';
 import { apiAddress, issueAddress } from '../address.ts';
-import { correspondentsQuery, documentQuery, documentTypesQuery, tagsQuery } from '../api/queries.ts';
+import { documentQuery } from '../api/queries.ts';
 import { type SectionName, sections } from '../pages/documents.ts';
 import { Boundary } from '../parts/boundary.tsx';
 import { CopyId } from '../parts/copy-id.tsx';
@@ -16,19 +16,23 @@ import type { MessageId } from '../text/catalog.ts';
 import { useLanguage } from '../text/language.tsx';
 import { DocumentForm } from './document-form.tsx';
 import styles from './document-page.module.css';
+import { useNames } from './names.ts';
 
 // The viewer is large and only needed when a preview is visible.
 const PdfViewer = lazy(() => import('../viewer/pdf-viewer.tsx'));
+
+/** Undefined without the right to view this type. */
+function choices<Item>({ data, isEnabled }: { data: Map<number, Item> | undefined; isEnabled: boolean }) {
+  return isEnabled && data ? [...data.values()] : undefined;
+}
 
 export function DocumentPage() {
   const { text } = useLanguage();
   const { id = '', section } = useParams();
   const narrow = useNarrow('laptop');
   const document = useQuery(documentQuery(Number(id)));
-  const correspondents = useQuery(correspondentsQuery);
-  const documentTypes = useQuery(documentTypesQuery);
-  const tags = useQuery(tagsQuery);
-  const lists = [correspondents, documentTypes, tags];
+  const { correspondents, documentTypes, tags } = useNames();
+  const lists = [correspondents, documentTypes, tags].filter((query) => query.isEnabled);
   // A page that is already there stays when loading it again fails. It can have entries that are not saved.
   const failed = [document, ...lists].find((query) => query.isLoadingError);
 
@@ -40,7 +44,7 @@ export function DocumentPage() {
       </Page>
     );
   }
-  if (!document.data || !correspondents.data || !documentTypes.data || !tags.data) {
+  if (!document.data || lists.some((query) => !query.data)) {
     return <Loading />;
   }
 
@@ -90,9 +94,9 @@ export function DocumentPage() {
         <DocumentForm
           key={id}
           document={document.data}
-          correspondents={[...correspondents.data.values()]}
-          documentTypes={[...documentTypes.data.values()]}
-          tags={[...tags.data.values()]}
+          correspondents={choices(correspondents)}
+          documentTypes={choices(documentTypes)}
+          tags={choices(tags)}
         />
       </div>
       {(!narrow || preview) && (
