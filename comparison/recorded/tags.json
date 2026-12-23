@@ -1,6 +1,6 @@
 {
   "tags/color of the text": {
-    "checksum": "efebccc00588b696",
+    "checksum": "417ad4cad8b3adbc",
     "results": [
       {
         "for": [
@@ -107,6 +107,19 @@
             "body": {
               "color": "#00FF00",
               "text_color": "#000000"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "color": "#0000ff",
+              "text_color": "#ffffff"
             }
           },
           {
@@ -448,7 +461,7 @@
     ]
   },
   "tags/depth of the tree": {
-    "checksum": "42252adf284d9ef7",
+    "checksum": "ea11c66e73628623",
     "results": [
       {
         "for": [
@@ -722,6 +735,99 @@
               "parent": [
                 "<text>"
               ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "children": [
+                        {
+                          "children": [
+                            {
+                              "children": [],
+                              "color": "#a6cee3",
+                              "document_count": 0,
+                              "id": "{tag.level5}",
+                              "is_inbox_tag": false,
+                              "is_insensitive": true,
+                              "match": "",
+                              "matching_algorithm": 1,
+                              "name": "level 5",
+                              "owner": "{user.admin}",
+                              "parent": "{tag.level4}",
+                              "slug": "level-5",
+                              "text_color": "#000000",
+                              "user_can_change": true
+                            }
+                          ],
+                          "color": "#a6cee3",
+                          "document_count": 0,
+                          "id": "{tag.level4}",
+                          "is_inbox_tag": false,
+                          "is_insensitive": true,
+                          "match": "",
+                          "matching_algorithm": 1,
+                          "name": "level 4",
+                          "owner": "{user.admin}",
+                          "parent": "{tag.level3}",
+                          "slug": "level-4",
+                          "text_color": "#000000",
+                          "user_can_change": true
+                        }
+                      ],
+                      "color": "#a6cee3",
+                      "document_count": 0,
+                      "id": "{tag.level3}",
+                      "is_inbox_tag": false,
+                      "is_insensitive": true,
+                      "match": "",
+                      "matching_algorithm": 1,
+                      "name": "level 3",
+                      "owner": "{user.admin}",
+                      "parent": "{tag.level2}",
+                      "slug": "level-3",
+                      "text_color": "#000000",
+                      "user_can_change": true
+                    }
+                  ],
+                  "color": "#a6cee3",
+                  "document_count": 0,
+                  "id": "{tag.level2}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "level 2",
+                  "owner": "{user.admin}",
+                  "parent": "{tag.level1}",
+                  "slug": "level-2",
+                  "text_color": "#000000",
+                  "user_can_change": true
+                }
+              ],
+              "color": "#a6cee3",
+              "document_count": 0,
+              "id": "{tag.level1}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "level 1",
+              "owner": "{user.admin}",
+              "parent": null,
+              "slug": "level-1",
+              "text_color": "#000000",
+              "user_can_change": true
             }
           },
           {
@@ -2085,6 +2191,148 @@
       }
     ]
   },
+  "tags/hidden child": {
+    "checksum": "a6e54b60f3a5c4d4",
+    "results": [
+      {
+        "for": [
+          "editor v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "id": "{tag.mine}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "mine",
+              "owner": "{user.editor}",
+              "parent": null,
+              "slug": "mine",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "id": "{tag.hidden}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "hidden",
+              "owner": "{user.admin}",
+              "parent": "{tag.mine}",
+              "slug": "hidden",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "document_count": 0,
+              "id": "{tag.mine}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "mine",
+              "owner": "{user.editor}",
+              "parent": null,
+              "slug": "mine",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "document_count": 0,
+              "id": "{tag.hidden}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "hidden",
+              "owner": "{user.admin}",
+              "parent": "{tag.mine}",
+              "slug": "hidden",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
   "tags/list": {
     "checksum": "b710a2fb70ffa6a1",
     "results": [
@@ -2657,6 +2905,423 @@
       }
     ]
   },
+  "tags/move a branch": {
+    "checksum": "7f351a3ff7bb0493",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "id": "{tag.target1}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "target 1",
+              "owner": "{user.admin}",
+              "parent": null,
+              "slug": "target-1",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "id": "{tag.target2}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "target 2",
+              "owner": "{user.admin}",
+              "parent": "{tag.target1}",
+              "slug": "target-2",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "id": "{tag.target3}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "target 3",
+              "owner": "{user.admin}",
+              "parent": "{tag.target2}",
+              "slug": "target-3",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "id": "{tag.branch1}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "branch 1",
+              "owner": "{user.admin}",
+              "parent": null,
+              "slug": "branch-1",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "id": "{tag.branch2}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "branch 2",
+              "owner": "{user.admin}",
+              "parent": "{tag.branch1}",
+              "slug": "branch-2",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "id": "{tag.branch3}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "branch 3",
+              "owner": "{user.admin}",
+              "parent": "{tag.branch2}",
+              "slug": "branch-3",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "parent": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "children": [],
+                      "color": "#a6cee3",
+                      "document_count": 0,
+                      "id": "{tag.branch3}",
+                      "is_inbox_tag": false,
+                      "is_insensitive": true,
+                      "match": "",
+                      "matching_algorithm": 1,
+                      "name": "branch 3",
+                      "owner": "{user.admin}",
+                      "parent": "{tag.branch2}",
+                      "slug": "branch-3",
+                      "text_color": "#000000",
+                      "user_can_change": true
+                    }
+                  ],
+                  "color": "#a6cee3",
+                  "document_count": 0,
+                  "id": "{tag.branch2}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "branch 2",
+                  "owner": "{user.admin}",
+                  "parent": "{tag.branch1}",
+                  "slug": "branch-2",
+                  "text_color": "#000000",
+                  "user_can_change": true
+                }
+              ],
+              "color": "#a6cee3",
+              "document_count": 0,
+              "id": "{tag.branch1}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "branch 1",
+              "owner": "{user.admin}",
+              "parent": "{tag.target2}",
+              "slug": "branch-1",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "children": [],
+                      "color": "#a6cee3",
+                      "document_count": 0,
+                      "id": "{tag.branch3}",
+                      "is_inbox_tag": false,
+                      "is_insensitive": true,
+                      "match": "",
+                      "matching_algorithm": 1,
+                      "name": "branch 3",
+                      "owner": "{user.admin}",
+                      "parent": "{tag.branch2}",
+                      "slug": "branch-3",
+                      "text_color": "#000000",
+                      "user_can_change": true
+                    }
+                  ],
+                  "color": "#a6cee3",
+                  "document_count": 0,
+                  "id": "{tag.branch2}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "branch 2",
+                  "owner": "{user.admin}",
+                  "parent": "{tag.branch1}",
+                  "slug": "branch-2",
+                  "text_color": "#000000",
+                  "user_can_change": true
+                }
+              ],
+              "color": "#a6cee3",
+              "document_count": 0,
+              "id": "{tag.branch1}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "branch 1",
+              "owner": "{user.admin}",
+              "parent": "{tag.target2}",
+              "slug": "branch-1",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "children": [
+                        {
+                          "children": [
+                            {
+                              "children": [],
+                              "color": "#a6cee3",
+                              "document_count": 0,
+                              "id": "{tag.branch3}",
+                              "is_inbox_tag": false,
+                              "is_insensitive": true,
+                              "match": "",
+                              "matching_algorithm": 1,
+                              "name": "branch 3",
+                              "owner": "{user.admin}",
+                              "parent": "{tag.branch2}",
+                              "slug": "branch-3",
+                              "text_color": "#000000",
+                              "user_can_change": true
+                            }
+                          ],
+                          "color": "#a6cee3",
+                          "document_count": 0,
+                          "id": "{tag.branch2}",
+                          "is_inbox_tag": false,
+                          "is_insensitive": true,
+                          "match": "",
+                          "matching_algorithm": 1,
+                          "name": "branch 2",
+                          "owner": "{user.admin}",
+                          "parent": "{tag.branch1}",
+                          "slug": "branch-2",
+                          "text_color": "#000000",
+                          "user_can_change": true
+                        }
+                      ],
+                      "color": "#a6cee3",
+                      "document_count": 0,
+                      "id": "{tag.branch1}",
+                      "is_inbox_tag": false,
+                      "is_insensitive": true,
+                      "match": "",
+                      "matching_algorithm": 1,
+                      "name": "branch 1",
+                      "owner": "{user.admin}",
+                      "parent": "{tag.target2}",
+                      "slug": "branch-1",
+                      "text_color": "#000000",
+                      "user_can_change": true
+                    },
+                    {
+                      "children": [],
+                      "color": "#a6cee3",
+                      "document_count": 0,
+                      "id": "{tag.target3}",
+                      "is_inbox_tag": false,
+                      "is_insensitive": true,
+                      "match": "",
+                      "matching_algorithm": 1,
+                      "name": "target 3",
+                      "owner": "{user.admin}",
+                      "parent": "{tag.target2}",
+                      "slug": "target-3",
+                      "text_color": "#000000",
+                      "user_can_change": true
+                    }
+                  ],
+                  "color": "#a6cee3",
+                  "document_count": 0,
+                  "id": "{tag.target2}",
+                  "is_inbox_tag": false,
+                  "is_insensitive": true,
+                  "match": "",
+                  "matching_algorithm": 1,
+                  "name": "target 2",
+                  "owner": "{user.admin}",
+                  "parent": "{tag.target1}",
+                  "slug": "target-2",
+                  "text_color": "#000000",
+                  "user_can_change": true
+                }
+              ],
+              "color": "#a6cee3",
+              "document_count": 0,
+              "id": "{tag.target1}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "target 1",
+              "owner": "{user.admin}",
+              "parent": null,
+              "slug": "target-1",
+              "text_color": "#000000",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
   "tags/numbers of the tree in version 9: GET /api/tags/": {
     "checksum": "2015db3938b8de21",
     "results": [
@@ -2962,6 +3627,210 @@
       }
     ]
   },
+  "tags/order by color and rule": {
+    "checksum": "52191eafce2f388a",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#300000",
+              "id": "{tag.sort-a}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "m",
+              "matching_algorithm": 2,
+              "name": "sort a",
+              "owner": "{user.admin}",
+              "parent": null,
+              "slug": "sort-a",
+              "text_color": "#ffffff",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#100000",
+              "id": "{tag.sort-b}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "a",
+              "matching_algorithm": 3,
+              "name": "sort b",
+              "owner": "{user.admin}",
+              "parent": null,
+              "slug": "sort-b",
+              "text_color": "#ffffff",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#200000",
+              "id": "{tag.sort-c}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "z",
+              "matching_algorithm": 1,
+              "name": "sort c",
+              "owner": "{user.admin}",
+              "parent": null,
+              "slug": "sort-c",
+              "text_color": "#ffffff",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "sort b",
+                "sort c",
+                "sort a"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "sort a",
+                "sort c",
+                "sort b"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "sort c",
+                "sort a",
+                "sort b"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "sort b",
+                "sort a",
+                "sort c"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "sort b",
+                "sort a",
+                "sort c"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "sort c",
+                "sort a",
+                "sort b"
+              ]
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
   "tags/order: GET /api/tags/": {
     "checksum": "598deb6ba446f3e2",
     "results": [
@@ -2988,6 +3857,60 @@
                 "shared by the editor",
                 "Travel",
                 "Übersee"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/order: GET /api/tags/?id__in={tag.travel},{tag.paid}": {
+    "checksum": "ae5f51c71c3f018f",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "paid",
+                "Travel"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/order: GET /api/tags/?name__istartswith=i": {
+    "checksum": "38ac3a72675165fb",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Inbox",
+                "Invoice"
               ]
             }
           }
@@ -3061,8 +3984,8 @@
       }
     ]
   },
-  "tags/order: GET /api/tags/?ordering=-name": {
-    "checksum": "7001b423f3661d6a",
+  "tags/order: GET /api/tags/?ordering=-name&name__istartswith=i": {
+    "checksum": "82057043d3994c44",
     "results": [
       {
         "for": [
@@ -3079,14 +4002,8 @@
             },
             "body": {
               "results[].name": [
-                "Übersee",
-                "shared by the editor",
-                "private of the editor",
-                "paid",
-                "Travel",
                 "Invoice",
-                "Inbox",
-                "Hotel"
+                "Inbox"
               ]
             }
           }
@@ -3160,8 +4077,8 @@
       }
     ]
   },
-  "tags/order: GET /api/tags/?ordering=name": {
-    "checksum": "b8c6f0f167555e5f",
+  "tags/order: GET /api/tags/?ordering=name&id__in={tag.travel},{tag.paid}": {
+    "checksum": "7f36dc87232d3146",
     "results": [
       {
         "for": [
@@ -3178,14 +4095,35 @@
             },
             "body": {
               "results[].name": [
-                "Hotel",
-                "Inbox",
-                "Invoice",
                 "Travel",
-                "paid",
-                "private of the editor",
-                "shared by the editor",
-                "Übersee"
+                "paid"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/order: GET /api/tags/?ordering=name&name__istartswith=i": {
+    "checksum": "f90509ab5857e37b",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Inbox",
+                "Invoice"
               ]
             }
           }
@@ -3776,7 +4714,7 @@
     ]
   },
   "tags/permission to change and delete": {
-    "checksum": "729e09829ccb9073",
+    "checksum": "f4dce382b907c4bc",
     "results": [
       {
         "for": [
@@ -3806,6 +4744,31 @@
             },
             "body": {
               "detail": "<text>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "children": [],
+              "color": "#a6cee3",
+              "document_count": 2,
+              "id": "{tag.invoice}",
+              "is_inbox_tag": false,
+              "is_insensitive": true,
+              "match": "invoice",
+              "matching_algorithm": 1,
+              "name": "Invoice",
+              "owner": "{user.admin}",
+              "parent": null,
+              "slug": "invoice",
+              "text_color": "#000000",
+              "user_can_change": true
             }
           }
         ]

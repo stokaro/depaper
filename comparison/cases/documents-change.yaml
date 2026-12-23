@@ -6,6 +6,16 @@
     - {request: "GET /api/documents/{document.recipe}/", only: [title, created]}
     - {request: "PATCH /api/documents/{document.recipe}/", json: {title: Apple cake, created: "2015-10-04T10:00:00Z"}}
     - {request: "PATCH /api/documents/{document.recipe}/", json: {created: "2015-10-03"}}
+    - {request: "GET /api/documents/{document.recipe}/", only: [title, created, created_date]}
+- case: other fields
+  version: 10
+  steps:
+    - request: PATCH /api/documents/{document.recipe}/
+      json: {correspondent: "{correspondent.finch}", document_type: "{document_type.contract}", storage_path: "{storage_path.archive}", tags: ["{tag.paid}", "{tag.travel}"], archive_serial_number: 4294967295}
+    - GET /api/documents/{document.recipe}/
+    - request: PATCH /api/documents/{document.recipe}/
+      json: {correspondent: null, document_type: null, storage_path: null, tags: ["{tag.private}", "{tag.inbox}"], archive_serial_number: null}
+    - GET /api/documents/{document.recipe}/
 - case: metadata
   version: 10
   steps:
@@ -41,9 +51,11 @@
     - {request: "GET /api/documents/{document.recipe}/", only: [custom_fields]}
     - {request: "PATCH /api/documents/{document.manual}/", json: {custom_fields: [{field: "{custom_field.pages}", value: null}]}, only: [custom_fields]}
     - {request: "PATCH /api/documents/{document.manual}/", json: {custom_fields: []}, only: [custom_fields]}
+    - {request: "GET /api/documents/{document.manual}/", only: [custom_fields]}
     # The link in the other document stays, without a value.
     - {request: "GET /api/documents/{document.recipe}/", only: [custom_fields]}
     - {request: "PATCH /api/documents/{document.recipe}/", json: {custom_fields: []}, only: [custom_fields]}
+    - {request: "GET /api/documents/{document.recipe}/", only: [custom_fields]}
 - case: custom field values that are refused
   version: 10
   each:
@@ -74,6 +86,47 @@
     - {request: "PATCH /api/documents/{document.manual}/", json: {archive_serial_number: ""}}
     - {request: "PATCH /api/documents/{document.manual}/", json: {owner: 4711}}
     - {request: "PATCH /api/documents/{document.manual}/", json: {set_permissions: {view: null}}}
+- case: refused values change nothing
+  version: 10
+  steps:
+    # One value is right. The GET also shows that the cases above changed nothing.
+    - {request: "PATCH /api/documents/{document.manual}/", json: {title: Right, tags: [4711]}}
+    - {request: "PUT /api/documents/{document.manual}/", json: {title: Right, archive_serial_number: -1}}
+    - GET /api/documents/{document.manual}/
+- case: date with a time
+  version: 10
+  steps:
+    # It is the day in the time zone of the server.
+    - {request: "PATCH /api/documents/{document.recipe}/", json: {created: "2015-10-03T23:30:00Z"}, only: [created, created_date]}
+    - {request: "GET /api/documents/{document.recipe}/", only: [created, created_date]}
+    - {request: "PATCH /api/documents/{document.recipe}/", json: {created: "2015-10-03T23:30:00+05:30"}, only: [created, created_date]}
+    - {request: "GET /api/documents/{document.recipe}/", only: [created, created_date]}
+- case: objects that the user cannot see
+  as: editor
+  version: 10
+  steps:
+    - {request: "PATCH /api/documents/{document.letter}/", json: {correspondent: "{correspondent.employer}"}, only: [correspondent]}
+    - {request: "PATCH /api/documents/{document.letter}/", json: {correspondent: 4711}, only: [correspondent]}
+    - {request: "PATCH /api/documents/{document.letter}/", json: {tags: ["{tag.uebersee}", "{tag.inbox}", "{tag.travel}"]}, only: [tags]}
+    # The user does not know the other tags of the document.
+    - {request: "PATCH /api/documents/{document.letter}/", json: {tags: ["{tag.shared}"]}, only: [tags]}
+    - {request: "GET /api/documents/{document.letter}/", as: admin, only: [correspondent, tags]}
+    - request: PATCH /api/documents/{document.letter}/
+      as: admin
+      json: {correspondent: "{correspondent.uebersee}", tags: ["{tag.uebersee}", "{tag.inbox}"]}
+      only: [correspondent, tags]
+    - {request: "GET /api/documents/{document.letter}/", only: [correspondent, tags]}
+- case: owner in a change
+  as: editor
+  version: 10
+  steps:
+    - {request: "PATCH /api/documents/{document.payslip}/", as: admin, json: {set_permissions: {change: {users: ["{user.editor}"], groups: []}}}, only: [owner]}
+    - {request: "PATCH /api/documents/{document.payslip}/", json: {title: Payslip}, only: [title]}
+    - {request: "PATCH /api/documents/{document.payslip}/", json: {owner: "{user.editor}", title: Mine}, only: [title]}
+    - {request: "GET /api/documents/{document.payslip}/", as: admin, only: [title, owner]}
+    - {request: "PATCH /api/documents/{document.payslip}/", json: {owner: "{user.admin}", title: Payslip January 2021}, only: [title, owner]}
+    - {request: "PATCH /api/documents/{document.payslip}/", as: admin, json: {set_permissions: {view: {users: [], groups: []}, change: {users: [], groups: []}}}, only: [owner]}
+    - {request: "GET /api/documents/{document.payslip}/?full_perms=true", as: admin, only: [title, owner, permissions]}
 - case: rights to change
   version: 10
   steps:
@@ -83,21 +136,26 @@
     - {request: "PATCH /api/documents/{document.contract}/", json: {set_permissions: {change: {users: ["{user.viewer}"], groups: []}}}, only: [title]}
     - {request: "PATCH /api/documents/{document.contract}/", as: viewer, json: {title: No}}
     - {request: "PATCH /api/documents/{document.contract}/", json: {set_permissions: {change: {users: [], groups: []}}}, only: [title]}
-    # A tag that the user cannot see and one that does not exist look the same.
-    - {request: "PATCH /api/documents/{document.letter}/", as: editor, json: {correspondent: "{correspondent.employer}"}}
     - {request: "PATCH /api/documents/{document.letter}/", as: editor, json: {owner: "{user.viewer}"}}
     - {request: "PATCH /api/documents/{document.letter}/", as: editor, json: {owner: "{user.editor}", title: Zählerstand}, only: [title, owner]}
     - {request: "PATCH /api/documents/{document.letter}/", json: {owner: "{user.editor}", correspondent: "{correspondent.uebersee}"}, only: [owner, correspondent]}
+    - {request: "GET /api/documents/{document.contract}/?full_perms=true", only: [title, permissions]}
+    - {request: "GET /api/documents/{document.payslip}/", only: [title]}
+    - {request: "GET /api/documents/{document.letter}/", only: [title, owner, correspondent]}
 - case: inbox tags
   version: 10
   steps:
     - {request: "PATCH /api/documents/{document.tax}/", json: {remove_inbox_tags: true}, only: [tags]}
+    - {request: "GET /api/documents/{document.tax}/", only: [tags]}
     - {request: "PATCH /api/documents/{document.tax}/", json: {tags: ["{tag.paid}", "{tag.inbox}"]}, only: [tags]}
+    - {request: "GET /api/documents/{document.tax}/", only: [tags]}
 - case: child tag
   version: 10
   steps:
     - {request: "PATCH /api/documents/{document.manual}/", json: {tags: ["{tag.hotel}"]}, only: [tags]}
+    - {request: "GET /api/documents/{document.manual}/", only: [tags]}
     - {request: "PATCH /api/documents/{document.manual}/", json: {tags: ["{tag.inbox}"]}, only: [tags]}
+    - {request: "GET /api/documents/{document.manual}/", only: [tags]}
 - case: notes
   version: 10
   steps:

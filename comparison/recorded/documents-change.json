@@ -1,6 +1,6 @@
 {
   "documents-change/change and restore": {
-    "checksum": "d89e9e06da479a91",
+    "checksum": "47638aa917488311",
     "results": [
       {
         "for": [
@@ -188,13 +188,27 @@
                 }
               ]
             }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "created": "2015-10-03",
+              "created_date": "2015-10-03",
+              "title": "Apple cake"
+            }
           }
         ]
       }
     ]
   },
   "documents-change/child tag": {
-    "checksum": "eebc69c169085431",
+    "checksum": "7fd715025b046884",
     "results": [
       {
         "for": [
@@ -213,6 +227,35 @@
               "tags": [
                 "{tag.hotel}",
                 "{tag.travel}"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "tags": [
+                "{tag.hotel}",
+                "{tag.travel}"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "tags": [
+                "{tag.inbox}"
               ]
             }
           },
@@ -445,7 +488,7 @@
     ]
   },
   "documents-change/custom fields": {
-    "checksum": "13d0b8a8a7a417cd",
+    "checksum": "a3c7bbc744799fa5",
     "results": [
       {
         "for": [
@@ -536,6 +579,18 @@
               "x-version": "3.6.3"
             },
             "body": {
+              "custom_fields": []
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
               "custom_fields": [
                 {
                   "field": "{custom_field.related}",
@@ -554,6 +609,82 @@
             },
             "body": {
               "custom_fields": []
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "custom_fields": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-change/date with a time": {
+    "checksum": "54535c8aee4ddad6",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "created": "2015-10-04",
+              "created_date": "2015-10-04"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "created": "2015-10-04",
+              "created_date": "2015-10-04"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "created": "2015-10-03",
+              "created_date": "2015-10-03"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "created": "2015-10-03",
+              "created_date": "2015-10-03"
             }
           }
         ]
@@ -1075,7 +1206,7 @@
     ]
   },
   "documents-change/inbox tags": {
-    "checksum": "dc988993b1faeb35",
+    "checksum": "8ce24cda1de459c3",
     "results": [
       {
         "for": [
@@ -1092,6 +1223,35 @@
             },
             "body": {
               "tags": [
+                "{tag.paid}"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "tags": [
+                "{tag.paid}"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "tags": [
+                "{tag.inbox}",
                 "{tag.paid}"
               ]
             }
@@ -1483,6 +1643,561 @@
       }
     ]
   },
+  "documents-change/objects that the user cannot see": {
+    "checksum": "8a719fd4c8917a03",
+    "results": [
+      {
+        "for": [
+          "editor v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "correspondent": "{correspondent.employer}"
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "correspondent": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "tags": [
+                "{tag.inbox}",
+                "{tag.travel}",
+                "{tag.uebersee}"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "tags": [
+                "{tag.shared}"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "correspondent": "{correspondent.employer}",
+              "tags": [
+                "{tag.shared}"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "correspondent": "{correspondent.uebersee}",
+              "tags": [
+                "{tag.inbox}",
+                "{tag.uebersee}"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "correspondent": "{correspondent.uebersee}",
+              "tags": [
+                "{tag.inbox}",
+                "{tag.uebersee}"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-change/other fields": {
+    "checksum": "c84c81a385f3c14f",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<local time>",
+              "archive_serial_number": 4294967295,
+              "archived_file_name": null,
+              "content": "Apple cake\nFour apples, 200 g flour, 100 g sugar, two eggs.\nBake for 45 minutes at 180 degrees.\nPeel the apples, remove the core and cut them into thin slices.\nMix the soft butter with the sugar until the mixture is light and smooth.\nAdd the eggs one after the other, and then the flour with a spoon of baking powder.\nGrease a round tin of 26 cm, fill in the dough and spread it to the edge.\nLay the slices on the dough in circles, from the outside to the middle.\nMix two spoons of brown sugar with a little cinnamon and put it on the apples.\nThe cake is ready when a wooden stick comes out dry.\nLeave it in the tin for ten minutes, and then let it cool on a grid.\nIt tastes best on the second day. Whipped cream goes well with it.\n",
+              "correspondent": "{correspondent.finch}",
+              "created": "2015-10-03",
+              "created_date": "2015-10-03",
+              "custom_fields": [],
+              "deleted_at": null,
+              "document_type": "{document_type.contract}",
+              "duplicate_documents": [],
+              "id": "{document.recipe}",
+              "mime_type": "text/plain",
+              "modified": "<local time of this case>",
+              "notes": [],
+              "original_file_name": "recipe.txt",
+              "owner": "{user.editor}",
+              "page_count": null,
+              "permissions": {
+                "change": {
+                  "groups": [],
+                  "users": []
+                },
+                "view": {
+                  "groups": [],
+                  "users": []
+                }
+              },
+              "root_document": null,
+              "storage_path": "{storage_path.archive}",
+              "tags": [
+                "{tag.paid}",
+                "{tag.travel}"
+              ],
+              "title": "Apple cake",
+              "versions": [
+                {
+                  "added": "<time in UTC>",
+                  "checksum": "77e3534cbb6269052c76cba53cf3b3e16515219b457651d0daaf02fc962cc35c",
+                  "id": "{document.recipe}",
+                  "is_root": true,
+                  "version_index": null,
+                  "version_label": null
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<local time>",
+              "archive_serial_number": 4294967295,
+              "archived_file_name": null,
+              "content": "Apple cake\nFour apples, 200 g flour, 100 g sugar, two eggs.\nBake for 45 minutes at 180 degrees.\nPeel the apples, remove the core and cut them into thin slices.\nMix the soft butter with the sugar until the mixture is light and smooth.\nAdd the eggs one after the other, and then the flour with a spoon of baking powder.\nGrease a round tin of 26 cm, fill in the dough and spread it to the edge.\nLay the slices on the dough in circles, from the outside to the middle.\nMix two spoons of brown sugar with a little cinnamon and put it on the apples.\nThe cake is ready when a wooden stick comes out dry.\nLeave it in the tin for ten minutes, and then let it cool on a grid.\nIt tastes best on the second day. Whipped cream goes well with it.\n",
+              "correspondent": "{correspondent.finch}",
+              "created": "2015-10-03",
+              "created_date": "2015-10-03",
+              "custom_fields": [],
+              "deleted_at": null,
+              "document_type": "{document_type.contract}",
+              "duplicate_documents": [
+                {
+                  "deleted_at": null,
+                  "id": "{document.copy}",
+                  "title": "Cake for the party"
+                }
+              ],
+              "id": "{document.recipe}",
+              "is_shared_by_requester": false,
+              "mime_type": "text/plain",
+              "modified": "<local time of this case>",
+              "notes": [],
+              "original_file_name": "recipe.txt",
+              "owner": "{user.editor}",
+              "page_count": null,
+              "root_document": null,
+              "storage_path": "{storage_path.archive}",
+              "tags": [
+                "{tag.paid}",
+                "{tag.travel}"
+              ],
+              "title": "Apple cake",
+              "user_can_change": true,
+              "versions": [
+                {
+                  "added": "<time in UTC>",
+                  "checksum": "77e3534cbb6269052c76cba53cf3b3e16515219b457651d0daaf02fc962cc35c",
+                  "id": "{document.recipe}",
+                  "is_root": true,
+                  "version_index": null,
+                  "version_label": null
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<local time>",
+              "archive_serial_number": null,
+              "archived_file_name": null,
+              "content": "Apple cake\nFour apples, 200 g flour, 100 g sugar, two eggs.\nBake for 45 minutes at 180 degrees.\nPeel the apples, remove the core and cut them into thin slices.\nMix the soft butter with the sugar until the mixture is light and smooth.\nAdd the eggs one after the other, and then the flour with a spoon of baking powder.\nGrease a round tin of 26 cm, fill in the dough and spread it to the edge.\nLay the slices on the dough in circles, from the outside to the middle.\nMix two spoons of brown sugar with a little cinnamon and put it on the apples.\nThe cake is ready when a wooden stick comes out dry.\nLeave it in the tin for ten minutes, and then let it cool on a grid.\nIt tastes best on the second day. Whipped cream goes well with it.\n",
+              "correspondent": null,
+              "created": "2015-10-03",
+              "created_date": "2015-10-03",
+              "custom_fields": [],
+              "deleted_at": null,
+              "document_type": null,
+              "duplicate_documents": [],
+              "id": "{document.recipe}",
+              "mime_type": "text/plain",
+              "modified": "<local time of this case>",
+              "notes": [],
+              "original_file_name": "recipe.txt",
+              "owner": "{user.editor}",
+              "page_count": null,
+              "permissions": {
+                "change": {
+                  "groups": [],
+                  "users": []
+                },
+                "view": {
+                  "groups": [],
+                  "users": []
+                }
+              },
+              "root_document": null,
+              "storage_path": null,
+              "tags": [
+                "{tag.inbox}",
+                "{tag.private}"
+              ],
+              "title": "Apple cake",
+              "versions": [
+                {
+                  "added": "<time in UTC>",
+                  "checksum": "77e3534cbb6269052c76cba53cf3b3e16515219b457651d0daaf02fc962cc35c",
+                  "id": "{document.recipe}",
+                  "is_root": true,
+                  "version_index": null,
+                  "version_label": null
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<local time>",
+              "archive_serial_number": null,
+              "archived_file_name": null,
+              "content": "Apple cake\nFour apples, 200 g flour, 100 g sugar, two eggs.\nBake for 45 minutes at 180 degrees.\nPeel the apples, remove the core and cut them into thin slices.\nMix the soft butter with the sugar until the mixture is light and smooth.\nAdd the eggs one after the other, and then the flour with a spoon of baking powder.\nGrease a round tin of 26 cm, fill in the dough and spread it to the edge.\nLay the slices on the dough in circles, from the outside to the middle.\nMix two spoons of brown sugar with a little cinnamon and put it on the apples.\nThe cake is ready when a wooden stick comes out dry.\nLeave it in the tin for ten minutes, and then let it cool on a grid.\nIt tastes best on the second day. Whipped cream goes well with it.\n",
+              "correspondent": null,
+              "created": "2015-10-03",
+              "created_date": "2015-10-03",
+              "custom_fields": [],
+              "deleted_at": null,
+              "document_type": null,
+              "duplicate_documents": [
+                {
+                  "deleted_at": null,
+                  "id": "{document.copy}",
+                  "title": "Cake for the party"
+                }
+              ],
+              "id": "{document.recipe}",
+              "is_shared_by_requester": false,
+              "mime_type": "text/plain",
+              "modified": "<local time of this case>",
+              "notes": [],
+              "original_file_name": "recipe.txt",
+              "owner": "{user.editor}",
+              "page_count": null,
+              "root_document": null,
+              "storage_path": null,
+              "tags": [
+                "{tag.inbox}",
+                "{tag.private}"
+              ],
+              "title": "Apple cake",
+              "user_can_change": true,
+              "versions": [
+                {
+                  "added": "<time in UTC>",
+                  "checksum": "77e3534cbb6269052c76cba53cf3b3e16515219b457651d0daaf02fc962cc35c",
+                  "id": "{document.recipe}",
+                  "is_root": true,
+                  "version_index": null,
+                  "version_label": null
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-change/owner in a change": {
+    "checksum": "9b08ba88018c9721",
+    "results": [
+      {
+        "for": [
+          "editor v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "owner": "{user.admin}"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "title": "Payslip"
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "owner": "{user.admin}",
+              "title": "Payslip"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "owner": "{user.admin}",
+              "title": "Payslip January 2021"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "owner": "{user.admin}"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "owner": "{user.admin}",
+              "permissions": {
+                "change": {
+                  "groups": [],
+                  "users": []
+                },
+                "view": {
+                  "groups": [],
+                  "users": []
+                }
+              },
+              "title": "Payslip January 2021"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-change/refused values change nothing": {
+    "checksum": "ddad796453e1c95c",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "tags": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "archive_serial_number": [
+                "<text>"
+              ],
+              "correspondent": [
+                "<text>"
+              ],
+              "document_type": [
+                "<text>"
+              ],
+              "storage_path": [
+                "<text>"
+              ],
+              "tags": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<local time>",
+              "archive_serial_number": null,
+              "archived_file_name": null,
+              "content": "Washing machine WM-300, short manual\n1. Close the door.\n2. Fill in the detergent.\n3. Choose a program and press Start.\n",
+              "correspondent": null,
+              "created": "2016-11-02",
+              "created_date": "2016-11-02",
+              "custom_fields": [],
+              "deleted_at": null,
+              "document_type": null,
+              "duplicate_documents": [],
+              "id": "{document.manual}",
+              "is_shared_by_requester": false,
+              "mime_type": "text/plain",
+              "modified": "<local time>",
+              "notes": [],
+              "original_file_name": "washing machine.txt",
+              "owner": null,
+              "page_count": null,
+              "root_document": null,
+              "storage_path": null,
+              "tags": [
+                "{tag.inbox}"
+              ],
+              "title": "washing machine",
+              "user_can_change": true,
+              "versions": [
+                {
+                  "added": "<time in UTC>",
+                  "checksum": "42a05f8083c0b21f29df05e2e60c9685083bcd91ca9997597c3b1ca14919cf64",
+                  "id": "{document.manual}",
+                  "is_root": true,
+                  "version_index": null,
+                  "version_label": null
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
   "documents-change/replace": {
     "checksum": "b4503005bae54277",
     "results": [
@@ -1648,7 +2363,7 @@
     ]
   },
   "documents-change/rights to change": {
-    "checksum": "364280b7c79ec895",
+    "checksum": "eae14007d1d77535",
     "results": [
       {
         "for": [
@@ -1740,68 +2455,7 @@
               "archive_serial_number": null,
               "archived_file_name": null,
               "content": "Stadtwerke Übersee\nSehr geehrte Frau Müller,\nIhr Zähler wird am 5. Mai 2020 abgelesen.",
-              "correspondent": "{correspondent.employer}",
-              "created": "2020-05-05",
-              "created_date": "2020-05-05",
-              "custom_fields": [],
-              "deleted_at": null,
-              "document_type": null,
-              "duplicate_documents": [],
-              "id": "{document.letter}",
-              "mime_type": "application/pdf",
-              "modified": "<local time of this case>",
-              "notes": [],
-              "original_file_name": "Brief an Frau Müller.pdf",
-              "owner": "{user.editor}",
-              "page_count": 1,
-              "permissions": {
-                "change": {
-                  "groups": [
-                    "{group.accounting}"
-                  ],
-                  "users": []
-                },
-                "view": {
-                  "groups": [
-                    "{group.accounting}",
-                    "{group.garden}"
-                  ],
-                  "users": []
-                }
-              },
-              "root_document": null,
-              "storage_path": null,
-              "tags": [
-                "{tag.inbox}",
-                "{tag.uebersee}"
-              ],
-              "title": "Zählerstand",
-              "versions": [
-                {
-                  "added": "<time in UTC>",
-                  "checksum": "777b9dd77179b2ced6b98dadc8bee99eae6c0d58ffb25a3788c19f17d15356b3",
-                  "id": "{document.letter}",
-                  "is_root": true,
-                  "version_index": null,
-                  "version_label": null
-                }
-              ]
-            }
-          },
-          {
-            "status": 200,
-            "headers": {
-              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
-              "content-type": "application/json",
-              "x-api-version": "10",
-              "x-version": "3.6.3"
-            },
-            "body": {
-              "added": "<local time>",
-              "archive_serial_number": null,
-              "archived_file_name": null,
-              "content": "Stadtwerke Übersee\nSehr geehrte Frau Müller,\nIhr Zähler wird am 5. Mai 2020 abgelesen.",
-              "correspondent": "{correspondent.employer}",
+              "correspondent": "{correspondent.uebersee}",
               "created": "2020-05-05",
               "created_date": "2020-05-05",
               "custom_fields": [],
@@ -1872,6 +2526,56 @@
             "body": {
               "correspondent": "{correspondent.uebersee}",
               "owner": "{user.editor}"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "permissions": {
+                "change": {
+                  "groups": [],
+                  "users": []
+                },
+                "view": {
+                  "groups": [],
+                  "users": [
+                    "{user.viewer}"
+                  ]
+                }
+              },
+              "title": "Rental contract"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "title": "Payslip January 2021"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "correspondent": "{correspondent.uebersee}",
+              "owner": "{user.editor}",
+              "title": "Zählerstand"
             }
           }
         ]

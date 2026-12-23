@@ -12,11 +12,15 @@
   only: ["results[].name"]
   each:
     - GET /api/correspondents/
-    - GET /api/correspondents/?ordering=name
-    - GET /api/correspondents/?ordering=-name
+    - GET /api/correspondents/?name__icontains=e&id__in={correspondent.employer},{correspondent.energy},{correspondent.uebersee}
+    - GET /api/correspondents/?id__in={correspondent.employer},{correspondent.energy},{correspondent.uebersee}
+    - GET /api/correspondents/?ordering=name&name__icontains=e&id__in={correspondent.employer},{correspondent.energy},{correspondent.uebersee}
+    - GET /api/correspondents/?ordering=-name&id__in={correspondent.employer},{correspondent.energy},{correspondent.uebersee}
     - GET /api/correspondents/?ordering=document_count
     - GET /api/correspondents/?ordering=-document_count
     - GET /api/correspondents/?ordering=matching_algorithm
+    - GET /api/correspondents/?ordering=-matching_algorithm
+    - GET /api/correspondents/?ordering=match
     - GET /api/correspondents/?ordering=-match
     - GET /api/correspondents/?ordering=nonsense
 - case: filter
@@ -105,6 +109,7 @@
   steps:
     - {request: "PATCH /api/correspondents/{correspondent.energy}/", json: {name: No}}
     - DELETE /api/correspondents/{correspondent.energy}/
+    - {request: "GET /api/correspondents/{correspondent.energy}/", as: admin}
 - case: last correspondence
   as: [admin, viewer]
   version: 10

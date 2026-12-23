@@ -27,6 +27,10 @@ struct DocumentText {
 pub struct Document {
     pub file: String,
     pub content: Vec<u8>,
+    /// The text that an import finds.
+    pub text: String,
+    /// Only for a PDF.
+    pub page_count: Option<usize>,
 }
 
 pub type Documents = BTreeMap<String, Document>;
@@ -51,6 +55,11 @@ pub fn one(description: &Value) -> Result<Document> {
 
 impl DocumentText {
     fn make(self) -> Result<Document> {
+        let is_pdf = self.from.is_none() && self.file.ends_with(".pdf");
+        let text = match is_pdf {
+            true => self.pages.join("\n").replace("\n\n", "\n").trim().into(),
+            false => self.pages.concat(),
+        };
         let content = match (self.from, self.file.rsplit('.').next()) {
             (Some(name), _) => {
                 let made = depaper_test_documents::create(&name);
@@ -65,6 +74,8 @@ impl DocumentText {
         Ok(Document {
             file: self.file,
             content,
+            text,
+            page_count: is_pdf.then_some(self.pages.len()),
         })
     }
 }

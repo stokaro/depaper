@@ -13742,6 +13742,30 @@
       }
     ]
   },
+  "documents/unknown document: GET /api/documents/12345678901234567890123/": {
+    "checksum": "5716544962eb618f",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
   "documents/unknown document: GET /api/documents/4711/": {
     "checksum": "90a7154dde64aeff",
     "results": [

@@ -24,6 +24,7 @@ pub mod report;
 mod rules;
 pub mod run;
 pub mod search;
+mod stand_in;
 mod totp;
 mod traces;
 pub mod zip;

@@ -12,13 +12,33 @@
   only: ["results[].name"]
   each:
     - GET /api/tags/
-    - GET /api/tags/?ordering=name
-    - GET /api/tags/?ordering=-name
+    - GET /api/tags/?name__istartswith=i
+    - GET /api/tags/?ordering=name&name__istartswith=i
+    - GET /api/tags/?ordering=-name&name__istartswith=i
+    # The upper case of one name and the lower case of the other one.
+    - GET /api/tags/?id__in={tag.travel},{tag.paid}
+    - GET /api/tags/?ordering=name&id__in={tag.travel},{tag.paid}
     - GET /api/tags/?ordering=document_count
     - GET /api/tags/?ordering=-document_count
     - GET /api/tags/?ordering=matching_algorithm
     - GET /api/tags/?ordering=-match
     - GET /api/tags/?ordering=nonsense
+- case: order by color and rule
+  version: 10
+  steps:
+    # Each order of these three is another one, also than the one by name or ID.
+    - {request: POST /api/tags/, json: {name: sort a, color: "#300000", matching_algorithm: 2, match: m}, name: tag.sort-a}
+    - {request: POST /api/tags/, json: {name: sort b, color: "#100000", matching_algorithm: 3, match: a}, name: tag.sort-b}
+    - {request: POST /api/tags/, json: {name: sort c, color: "#200000", matching_algorithm: 1, match: z}, name: tag.sort-c}
+    - {request: GET /api/tags/?name__istartswith=sort&ordering=color, only: ["results[].name"]}
+    - {request: GET /api/tags/?name__istartswith=sort&ordering=-color, only: ["results[].name"]}
+    - {request: GET /api/tags/?name__istartswith=sort&ordering=matching_algorithm, only: ["results[].name"]}
+    - {request: GET /api/tags/?name__istartswith=sort&ordering=-matching_algorithm, only: ["results[].name"]}
+    - {request: GET /api/tags/?name__istartswith=sort&ordering=match, only: ["results[].name"]}
+    - {request: GET /api/tags/?name__istartswith=sort&ordering=-match, only: ["results[].name"]}
+    - DELETE /api/tags/{tag.sort-a}/
+    - DELETE /api/tags/{tag.sort-b}/
+    - DELETE /api/tags/{tag.sort-c}/
 - case: filter
   version: 10
   only: [count, "results[].name"]
@@ -104,6 +124,7 @@
   steps:
     - {request: "PATCH /api/tags/{tag.invoice}/", json: {name: No}}
     - DELETE /api/tags/{tag.invoice}/
+    - {request: "GET /api/tags/{tag.invoice}/", as: admin}
 - case: colors
   version: 10
   each:
@@ -123,6 +144,7 @@
     - {request: "PATCH /api/tags/{tag.colors}/", json: {color: "#ff0000"}, only: [color, text_color]}
     - {request: "PATCH /api/tags/{tag.colors}/", json: {color: "#00FF00"}, only: [color, text_color]}
     - {request: "PATCH /api/tags/{tag.colors}/", json: {color: "#0000ff"}, only: [color, text_color]}
+    - {request: "GET /api/tags/{tag.colors}/", only: [color, text_color]}
     - DELETE /api/tags/{tag.colors}/
 - case: tree
   as: [admin, viewer]
@@ -150,5 +172,32 @@
     - {request: "PATCH /api/tags/{tag.level1}/", json: {parent: "{tag.level1}"}}
     - {request: "PATCH /api/tags/{tag.level1}/", json: {parent: "{tag.level5}"}}
     - {request: "PATCH /api/tags/{tag.level1}/", json: {parent: 4711}}
+    - GET /api/tags/{tag.level1}/
     - DELETE /api/tags/{tag.level1}/
     - GET /api/tags/{tag.level5}/
+- case: move a branch
+  version: 10
+  steps:
+    - {request: POST /api/tags/, json: {name: target 1}, name: tag.target1}
+    - {request: POST /api/tags/, json: {name: target 2, parent: "{tag.target1}"}, name: tag.target2}
+    - {request: POST /api/tags/, json: {name: target 3, parent: "{tag.target2}"}, name: tag.target3}
+    - {request: POST /api/tags/, json: {name: branch 1}, name: tag.branch1}
+    - {request: POST /api/tags/, json: {name: branch 2, parent: "{tag.branch1}"}, name: tag.branch2}
+    - {request: POST /api/tags/, json: {name: branch 3, parent: "{tag.branch2}"}, name: tag.branch3}
+    - {request: "PATCH /api/tags/{tag.branch1}/", json: {parent: "{tag.target3}"}}
+    - {request: "PATCH /api/tags/{tag.branch1}/", json: {parent: "{tag.target2}"}}
+    - GET /api/tags/{tag.branch1}/
+    - GET /api/tags/{tag.target1}/
+    - DELETE /api/tags/{tag.target1}/
+    - GET /api/tags/{tag.branch3}/
+- case: hidden child
+  as: editor
+  version: 10
+  steps:
+    - {request: POST /api/tags/, json: {name: mine}, name: tag.mine}
+    - {request: POST /api/tags/, as: admin, json: {name: hidden, parent: "{tag.mine}"}, name: tag.hidden}
+    - "GET /api/tags/{tag.mine}/"
+    - "DELETE /api/tags/{tag.mine}/"
+    - {request: "GET /api/tags/{tag.hidden}/", as: admin}
+    - {request: "DELETE /api/tags/{tag.mine}/", as: admin}
+    - {request: "GET /api/tags/{tag.hidden}/", as: admin}

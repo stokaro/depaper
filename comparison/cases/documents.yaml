@@ -52,7 +52,7 @@
     - GET /api/documents/{document.report}/
 - case: unknown document
   version: 10
-  each: [GET /api/documents/4711/, "GET /api/documents/{document.old-offer}/", GET /api/documents/abc/, GET /api/documents/-1/]
+  each: [GET /api/documents/4711/, "GET /api/documents/{document.old-offer}/", GET /api/documents/abc/, GET /api/documents/-1/, GET /api/documents/12345678901234567890123/]
 - case: content of a version
   version: 10
   each:

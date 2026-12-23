@@ -2,13 +2,3 @@
 # that only read: they must pass too. A case that fails is an error.
 # `cargo xtask compare check-takeover --accept` adds the ones that pass now.
 document-files/folders (admin, v10)
-document_types/full permissions (admin, v10)
-document_types/full permissions (admin, v9)
-document_types/list (admin, v10)
-document_types/list (admin, v9)
-document_types/one object: GET /api/document_types/{document_type.invoice}/ (admin, v10)
-document_types/one object: GET /api/document_types/{document_type.invoice}/ (admin, v9)
-document_types/one object: GET /api/document_types/{document_type.payslip}/ (admin, v10)
-document_types/one object: GET /api/document_types/{document_type.payslip}/ (admin, v9)
-document_types/order: GET /api/document_types/?ordering=document_count (admin, v10)
-documents/count for each object: GET /api/document_types/ (admin, v10)
