@@ -14,11 +14,15 @@ export const test = base.extend<Checks>({
     async ({ page, baseURL, expectedMessages }, use) => {
       const problems: string[] = [];
       page.on('console', (message) => {
-        if (message.type() === 'error') problems.push(message.text());
+        if (message.type() !== 'error') return;
+        // Firefox shows an error object as the one word "Error".
+        const { url, lineNumber, columnNumber } = message.location();
+        problems.push(`${message.text()} (${url}:${lineNumber}:${columnNumber})`);
       });
       page.on('pageerror', (error) => {
         // WebKit reports it when a table measures itself again in the next frame. Nothing is lost.
-        if (!error.message.startsWith('ResizeObserver loop completed')) problems.push(error.message);
+        if (!error.message.startsWith('ResizeObserver loop completed'))
+          problems.push(error.stack || error.message);
       });
       page.on('request', (request) => {
         const { protocol, origin } = new URL(request.url());
