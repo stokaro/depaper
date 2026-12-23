@@ -8,7 +8,7 @@ use common::{TestDatabase, random_password, reveals};
 use depaper_database::sea_query::{
     Alias, Expr, ExprTrait, Iden, InsertStatement, OnConflict, Order, Query, SelectStatement,
 };
-use depaper_database::{Database, Error, FromRow};
+use depaper_database::{Database, Error, FromRow, System};
 use time::{Date, Month};
 
 #[derive(Clone, Copy, Iden)]
@@ -329,6 +329,18 @@ on_every_system! {
         assert_eq!(connection.execute(&update).await.unwrap(), 1);
     }
 
+    async fn each_connection_has_the_settings_of_depaper(test: TestDatabase) {
+        let database = test.with_model().await;
+        let mut connection = database.connection().await.unwrap();
+        let (setting, expected) = match connection.system() {
+            System::Sqlite => ("(SELECT CAST(foreign_keys AS TEXT) FROM pragma_foreign_keys)", "1"),
+            System::Postgres => ("current_setting('jit')", "off"),
+            System::MariaDb => ("@@SESSION.tx_isolation", "READ-COMMITTED"),
+        };
+        let setting = Query::select().expr(Expr::cust(setting)).take();
+        assert_eq!(connection.fetch_one::<(String,)>(&setting).await.unwrap().0, expected);
+    }
+
     async fn a_transaction_without_commit_changes_nothing(test: TestDatabase) {
         let database = test.with_model().await;
         let mut transaction = database.begin().await.unwrap();
@@ -340,18 +352,6 @@ on_every_system! {
         assert_eq!(count(&database, ModelDocuments::Table).await, 1);
     }
 
-    async fn simultaneous_transactions_that_read_first_all_succeed(test: TestDatabase) {
-        let database = test.with_model().await;
-        let id = database.connection().await.unwrap().insert(&new_document("counter")).await.unwrap();
-        let changes: Vec<_> = (0..20)
-            .map(|_| {
-                let database = database.clone();
-                tokio::spawn(async move {
-                    let mut transaction = database.begin().await?;
-                    transaction.fetch_one::<Document>(&select_document(id)).await?;
-                    let update = Query::update()
-                        .table(ModelDocuments::Table)
-                        .value(ModelDocuments::AddedAt, Expr::col(ModelDocuments::AddedAt).add(1))
     async fn a_row_that_changes_while_a_statement_waits_for_it_is_a_conflict(test: TestDatabase) {
         let database = test.with_model().await;
         let mut connection = database.connection().await.unwrap();
@@ -383,6 +383,18 @@ on_every_system! {
         assert_eq!(document.title, "second");
     }
 
+    async fn simultaneous_transactions_that_read_first_all_succeed(test: TestDatabase) {
+        let database = test.with_model().await;
+        let id = database.connection().await.unwrap().insert(&new_document("counter")).await.unwrap();
+        let changes: Vec<_> = (0..20)
+            .map(|_| {
+                let database = database.clone();
+                tokio::spawn(async move {
+                    let mut transaction = database.begin().await?;
+                    transaction.fetch_one::<Document>(&select_document(id)).await?;
+                    let update = Query::update()
+                        .table(ModelDocuments::Table)
+                        .value(ModelDocuments::AddedAt, Expr::col(ModelDocuments::AddedAt).add(1))
                         .and_where(Expr::col(ModelDocuments::Id).eq(id))
                         .take();
                     transaction.execute(&update).await?;

@@ -339,25 +339,26 @@ impl Archive {
             Page::Number(_) => return Err(Error::NotFound),
         };
 
-        sort::<T>(&mut all, actor, &selection.order);
-        let mut all_ids = None;
         let mut count_with_descendants = None;
-        if selection.with_all_ids || T::IS_TREE {
+        // The order of some lists is expensive, so nothing sorts without need.
+        let mut to_sort = all.clone();
+        let mut found = None;
+        if T::IS_TREE {
             let mut ids = ids::<T>(&mut connection, all.clone()).await?;
-            if T::IS_TREE {
-                let tree = Tree::read(&mut connection, visible::<T>(actor), T::KIND).await?;
-                tree.add_descendants(&mut ids);
-                count_with_descendants = Some(ids.len() as u64);
-                if selection.with_all_ids {
-                    let found: BTreeSet<_> = ids.into_iter().collect();
-                    let mut sorted = visible::<T>(actor);
-                    sort::<T>(&mut sorted, actor, &selection.order);
-                    ids = self::ids::<T>(&mut connection, sorted).await?;
-                    ids.retain(|id| found.contains(id));
-                }
-            }
-            all_ids = selection.with_all_ids.then_some(ids);
+            let tree = Tree::read(&mut connection, visible::<T>(actor), T::KIND).await?;
+            tree.add_descendants(&mut ids);
+            count_with_descendants = Some(ids.len() as u64);
+            to_sort = visible::<T>(actor);
+            found = Some(ids.into_iter().collect::<BTreeSet<_>>());
         }
+        let mut all_ids = None;
+        if selection.with_all_ids {
+            sort::<T>(&mut to_sort, actor, &selection.order);
+            let mut ids = ids::<T>(&mut connection, to_sort).await?;
+            ids.retain(|id| found.as_ref().is_none_or(|found| found.contains(id)));
+            all_ids = Some(ids);
+        }
+        sort::<T>(&mut all, actor, &selection.order);
         let mut rows = all;
         rows.limit(selection.page_size)
             .offset((page - 1) * selection.page_size);
