@@ -131,6 +131,20 @@ fn a_text_is_stored_as_it_is_and_never_gets_an_archive_file() {
     assert_eq!(processed.unwrap().text, "T\u{fffd}r;7\n");
 }
 
+/// Another attempt can work, so the error does not blame the document.
+#[test]
+fn a_file_that_cannot_be_opened_is_not_damaged() {
+    let file = folder("gone").join("gone");
+    for source in [Source::Text, Source::Pdf, Source::Picture] {
+        let processed = PROCESSING.process(&file, source, &settings(always), &Stop::default());
+        let error = processed.unwrap_err();
+        assert!(
+            matches!(error, Error::Installation(_)),
+            "{source:?}: {error}"
+        );
+    }
+}
+
 /// The reason names the program, and it does not blame the document.
 #[test]
 fn a_missing_program_is_not_the_fault_of_the_document() {

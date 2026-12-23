@@ -48,18 +48,19 @@ pub fn become_program(mut arguments: impl Iterator<Item = OsString>) -> ExitCode
 }
 
 fn set_limits(bounds: Bounds, seconds: u64, parent: u64) -> io::Result<()> {
-    let limit = |resource, most: u64| {
-        let most = Some(most);
+    let limit_with = |resource, current: u64, maximum: u64| {
         let limit = Rlimit {
-            current: most,
-            maximum: most,
+            current: Some(current),
+            maximum: Some(maximum),
         };
         setrlimit(resource, limit)
     };
+    let limit = |resource, most: u64| limit_with(resource, most, most);
     // A picture of the memory would contain the document.
     limit(Resource::Core, 0)?;
     limit(Resource::Fsize, bounds.file)?;
-    limit(Resource::Cpu, seconds)?;
+    // The first limit sends a signal of its own, and the second one kills.
+    limit_with(Resource::Cpu, seconds, seconds.saturating_add(5))?;
     // macOS does not know limits for the memory of a process.
     if cfg!(target_os = "linux") {
         limit(Resource::Data, bounds.memory)?;

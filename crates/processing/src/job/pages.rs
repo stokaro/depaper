@@ -15,7 +15,7 @@ use crate::report::PageReport;
 use crate::rules::Reading;
 use crate::settings::{Colors, Output};
 
-const PICTURE_DPI: f32 = 300.0;
+pub const PICTURE_DPI: f32 = 300.0;
 /// Pictures for the recognition that are in memory at the same time.
 const PIXELS_AT_ONCE: f32 = 36e6;
 

@@ -1,6 +1,7 @@
 //! The limits for the child processes, and what remains of them.
 
 use std::path::Path;
+#[cfg(target_os = "linux")]
 use std::process::Command;
 use std::time::{Duration, Instant};
 
@@ -32,25 +33,24 @@ fn a_call_can_be_canceled() {
     let processing = processing(|_, limits| limits.folder.clone_from(&place));
     let file = &sample("scan-long.pdf").file;
     let stop = Stop::default();
-    let start = Instant::now();
-    let error = std::thread::scope(|scope| {
-        scope.spawn(|| {
-            // Tesseract is at work then.
-            std::thread::sleep(Duration::from_millis(1200));
-            #[cfg(target_os = "linux")]
-            assert!(processes(&place) > 1);
+    let (error, stopped) = std::thread::scope(|scope| {
+        let stopping = scope.spawn(|| {
+            // Until a program works for the child process. Other systems than
+            // Linux do not show it.
+            let start = Instant::now();
+            let least = if cfg!(target_os = "linux") { 60 } else { 1 };
+            while processes(&place) < 2 && start.elapsed() < Duration::from_secs(least) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
             stop.stop();
+            Instant::now()
         });
-        processing
-            .process(file, Source::Pdf, &settings(always), &stop)
-            .unwrap_err()
+        let processed = processing.process(file, Source::Pdf, &settings(always), &stop);
+        (processed.unwrap_err(), stopping.join().unwrap())
     });
     assert_eq!(error, Error::Canceled);
-    assert!(
-        start.elapsed() < Duration::from_secs(3),
-        "{:?}",
-        start.elapsed()
-    );
+    let needed = stopped.elapsed();
+    assert!(needed < Duration::from_secs(2), "{needed:?}");
     // The last processes of the group end a moment later.
     std::thread::sleep(Duration::from_millis(300));
     assert_nothing_remains(&place);
@@ -127,6 +127,23 @@ fn a_program_starts_with_an_empty_environment() {
     names.sort_unstable();
     names.retain(|name| *name != "TESSDATA_PREFIX");
     assert_eq!(names, ["LC_ALL", "MALLOC_ARENA_MAX", "TMPDIR"], "{seen}");
+}
+
+/// Too much work and too little memory end a program with different signals. The
+/// reason in the error depends on it.
+#[cfg(target_os = "linux")]
+#[test]
+fn too_much_work_has_its_own_signal() {
+    use std::os::unix::process::ExitStatusExt;
+    const XCPU: i32 = 24;
+    let megabytes = (64 << 20).to_string();
+    let status = Command::new(env!("CARGO_BIN_EXE_depaper-processing"))
+        .args(["child-process", "limited", &megabytes, &megabytes, "1"])
+        .arg(std::process::id().to_string())
+        .args(["/bin/sh", "-c", "while :; do :; done"])
+        .status()
+        .unwrap();
+    assert_eq!(status.signal(), Some(XCPU), "{status}");
 }
 
 /// The server can be stopped at any time. Nothing works on without it.

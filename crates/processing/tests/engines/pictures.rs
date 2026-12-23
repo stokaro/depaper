@@ -273,6 +273,29 @@ fn a_preview_has_the_shape_of_the_page() {
 }
 
 /// A page with an extreme shape still has a picture.
+/// A business card does not become as wide as a letter.
+#[test]
+fn a_small_page_is_drawn_with_at_most_300_dpi() {
+    let file = folder("small").join("small.pdf");
+    let content = crate::archive::pdf_of(&[
+        "<</Type/Catalog/Pages 2 0 R>>",
+        "<</Type/Pages/Kids[3 0 R]/Count 1>>",
+        "<</Type/Page/Parent 2 0 R/MediaBox[0 0 72 100.8]>>",
+    ]);
+    std::fs::write(&file, content).unwrap();
+    let preview = Preview {
+        page: 0,
+        width: 500,
+        height: 5000,
+        pixels: None,
+    };
+    let picture = PROCESSING
+        .picture(&file, Source::Pdf, preview, &Stop::default())
+        .unwrap();
+    assert_eq!(picture.width, 300);
+    assert!(picture.height.abs_diff(420) <= 1, "{}", picture.height);
+}
+
 #[test]
 fn a_very_flat_page_has_a_preview() {
     let preview = Preview {

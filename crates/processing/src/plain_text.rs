@@ -4,15 +4,14 @@ use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 
-use crate::error::{Error, FileError, Result};
-use crate::processing::MOST_TEXT;
+use crate::error::{FileError, Result};
+use crate::processing::{MOST_TEXT, cannot_read};
 
 pub fn read(file: &Path) -> Result<String> {
-    let cannot_read = |error: std::io::Error| Error::damaged(format!("cannot read it: {error}"));
     let mut data = Vec::new();
     File::open(file)
         .and_then(|file| file.take(MOST_TEXT + 1).read_to_end(&mut data))
-        .map_err(cannot_read)?;
+        .map_err(|error| cannot_read(&error))?;
     if data.len() as u64 > MOST_TEXT {
         return Err(FileError::TextTooLong { limit: MOST_TEXT }.into());
     }

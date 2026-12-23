@@ -7,6 +7,7 @@ on:
     paths: &paths
       - .github/workflows/engines.yml
       - Cargo.lock
+      - Cargo.toml
       - crates/processing/**
       - crates/test-documents/**
       - tools/install-engine-packages.sh

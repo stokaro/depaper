@@ -89,7 +89,9 @@ pub struct PagePicture {
 pub struct Preview {
     /// Counted from 0.
     pub page: usize,
-    /// The largest size in pixels. The picture keeps the shape of the page.
+    /// The largest size in pixels. The picture keeps the shape of the page. A
+    /// small page is not drawn with more than 300 dpi, and a file that is itself
+    /// a picture does not get more pixels.
     pub width: u32,
     pub height: u32,
     /// The most pixels of a file that is itself a picture, for example the
@@ -409,7 +411,6 @@ impl Processing {
         stop: &Stop,
     ) -> Result<Answer> {
         let input = std::path::absolute(file)?;
-        // An unreadable file is not a damaged one.
         std::fs::File::open(&input).map_err(|error| cannot_read(&error))?;
         let request = Request {
             programs: self.programs.clone(),
@@ -471,6 +472,7 @@ fn unexpected() -> Error {
     Error::answer("Depaper", "it belongs to another question")
 }
 
-fn cannot_read(error: &std::io::Error) -> Error {
+/// An unreadable file is not a damaged one.
+pub(crate) fn cannot_read(error: &std::io::Error) -> Error {
     Error::answer("the folder of the document", error)
 }

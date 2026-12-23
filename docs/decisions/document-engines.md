@@ -389,7 +389,7 @@ Whoever publishes the image must:
 
 [`tools/install-pdfium.sh`](../../tools/install-pdfium.sh) downloads the build of the version in the table for Linux and macOS, amd64 and arm64, and compares it with a checksum in the script. It also installs the license texts. The builds come from the project pdfium-binaries and not from Google. An own build needs the build tools of Chromium and was not tried.
 
-- **The image** (#23) runs the script during its build, with a folder beside the program `depaper`, and Depaper finds the library there.
+- **The image** (#23) runs the script during its build and gives it the folder that has the program `depaper`. Depaper looks for the library in its own folder first, and then in the folders of `PATH`. For another place, `DEPAPER_PDFIUM` has the path of the library.
 - **A developer** runs `cargo xtask check --engines`, which installs it to `target/pdfium`. For another place, `DEPAPER_PDFIUM` has the path of the library.
 
 The binding `pdfium-render` contains `unsafe` code, but its interface does not, so `unsafe` stays forbidden in all crates of Depaper. Only the child process loads the library.

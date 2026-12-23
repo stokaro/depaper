@@ -19,7 +19,7 @@ use super::keep::Keeper;
 use super::links::{Goals, Link};
 use super::losses;
 use super::metadata::Metadata;
-use super::pages::{Page, check_size, recognize, whole_page};
+use super::pages::{PICTURE_DPI, Page, check_size, recognize, whole_page};
 use super::picture::Picture;
 use super::picture_file::{self, PictureFile};
 use super::profile;
@@ -443,7 +443,8 @@ fn draw_page(document: &Document<'_>, page: usize, (width, height): (u32, u32)) 
     }
     let (points_wide, points_high) = document.shown.size(page)?;
     let scale = (width as f32 / points_wide).min(height as f32 / points_high);
-    let dpi = scale * super::geometry::POINTS_PER_INCH;
+    // A small page does not become larger than on paper.
+    let dpi = (scale * super::geometry::POINTS_PER_INCH).min(PICTURE_DPI);
     // A very flat page would get a side without pixels.
     let least = super::geometry::POINTS_PER_INCH / points_wide.min(points_high);
     let highest = document.shown.highest_resolution(page)?;
