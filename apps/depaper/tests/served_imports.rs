@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 use common::{TestDatabase, random_password};
 use depaper_database::{DatabaseSettings, System};
-use program::{Server, exchange, program};
+use program::{Server, exchange, program, send_and_leave};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -306,6 +306,59 @@ on_every_system! {
         server.signal("-TERM");
         assert!(server.wait_for_end().success());
         assert_eq!(fs::read_dir(installation.folder.path().join("scratch")).unwrap().count(), 0);
+    }
+}
+
+on_every_system! {
+    /// A browser that leaves a page, or an app without a network, closes the
+    /// connection while the server writes.
+    async fn clients_that_leave_do_no_harm(database: TestDatabase) {
+        let mut installation = Installation::new(&database.settings);
+        // A lost connection to the database is a large part then.
+        installation.command.env("PAPERLESS_DB_POOLSIZE", "2");
+        let server = installation.start();
+        let ada = installation.client(&server);
+        let form = |name: &str| format!(
+            "--part\r\nContent-Disposition: form-data; name=\"document\"; \
+             filename=\"{name}.txt\"\r\n\r\nthe text of {name}\r\n--part--\r\n"
+        );
+        std::thread::scope(|scope| {
+            for thread in 0..4 {
+                let (ada, form) = (&ada, &form);
+                scope.spawn(move || for index in 0..100 {
+                    let name = format!("{thread}-{index}");
+                    let after = Duration::from_micros(index * 7919 % 20_000);
+                    let kind = |kind| [("Authorization", &*ada.token), ("Content-Type", kind)];
+                    let tag = json!({ "name": name }).to_string();
+                    let headers = kind("application/json");
+                    let line = "POST /api/tags/";
+                    send_and_leave(&ada.address, line, &headers, tag.as_bytes(), after);
+                    let headers = kind("multipart/form-data; boundary=part");
+                    send_and_leave(&ada.address, UPLOAD, &headers, form(&name).as_bytes(), after);
+                });
+            }
+        });
+        let limit = Instant::now() + Duration::from_secs(120);
+        let tasks = loop {
+            let tasks = ada.tasks();
+            if tasks.iter().all(|task| !task["date_done"].is_null()) {
+                break tasks;
+            }
+            assert!(Instant::now() < limit, "{tasks:?}");
+            std::thread::sleep(Duration::from_millis(200));
+        };
+        let tags = ada.json("/api/tags/?page_size=100000", &[]);
+        println!("{} tasks and {} tags of 400", tasks.len(), tags["count"]);
+        for task in &tasks {
+            assert_eq!(task["status"], "success", "{task}");
+        }
+        // More than the server has connections to the database.
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| ada.json("/api/tags/", &[]));
+            }
+        });
+        assert_eq!(ada.get("/healthz", &[]).0, 200);
     }
 }
 

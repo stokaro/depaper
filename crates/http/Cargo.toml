@@ -36,7 +36,7 @@ depaper-database = { path = "../database" }
 depaper-processing = { path = "../processing" }
 sqlx = { version = "0.9.1", default-features = false, features = ["mysql", "postgres", "regexp", "runtime-tokio", "sqlite-bundled"] }
 tempfile = "3.23.0"
-tokio = { version = "1.55.0", features = ["macros", "rt-multi-thread"] }
+tokio = { version = "1.55.0", features = ["macros", "rt-multi-thread", "test-util"] }
 uuid = { version = "1.29.3", features = ["v4"] }
 
 [lints]

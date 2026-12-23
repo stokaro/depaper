@@ -181,11 +181,13 @@ async fn run(command: &Command, settings: &Settings) -> anyhow::Result<()> {
             archive.close().await;
         }
         Command::CreateSuperuser(new) => {
-            // A command that waits for an answer ends with the signal.
-            tokio::select! {
-                result = administrator::create(&archive, new, &settings.administrator) => result?,
+            // A command that waits for an answer ends with the signal. After
+            // that, nobody could tell whether the account is there.
+            let new = tokio::select! {
+                new = administrator::answers(new, &settings.administrator) => new?,
                 () = stop => bail!("a signal ended the program, and no account was created"),
-            }
+            };
+            administrator::create(&archive, new).await?;
             archive.close().await;
         }
         Command::Migrate | Command::OldDatabase(_) => archive.close().await,

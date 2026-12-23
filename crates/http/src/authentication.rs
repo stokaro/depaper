@@ -6,12 +6,13 @@ use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use depaper_core::{Actor, PasswordCheck, PasswordOnly};
+use depaper_core::{Actor, Error, PasswordCheck, PasswordOnly};
 
 use crate::State;
 use crate::address::{Client, Visit, is_public};
 use crate::api::Failure;
 use crate::limit;
+use crate::requests::client_is_gone;
 
 const TOKEN_CHALLENGE: &str = "Token";
 const PASSWORD_CHALLENGE: &str = "Basic realm=\"api\"";
@@ -82,7 +83,12 @@ pub(crate) async fn check_password(
     let name = name.trim();
     let client_network = client.to_count.map(limit::network);
     let check = state.archive.check_password(name, password, client_network);
-    let result = check.await?;
+    // A check waits for its turn. Somebody who sends passwords and leaves must
+    // not fill the places of requests without a client.
+    let result = tokio::select! {
+        result = check => result?,
+        () = client_is_gone() => return Err(Error::Busy.into()),
+    };
     if let PasswordCheck::Wrong | PasswordCheck::Inactive = result {
         log_failure(name, client);
     }

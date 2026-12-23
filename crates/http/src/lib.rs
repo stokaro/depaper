@@ -9,6 +9,7 @@ mod limit;
 mod notices;
 mod pages;
 mod random;
+mod requests;
 mod resources;
 mod sign_in;
 mod web;
@@ -35,6 +36,7 @@ use tokio::sync::oneshot;
 use address::{Addresses, Visit};
 use cookies::Cookies;
 use limit::Limit;
+use requests::Requests;
 use resources::documents::files::from_old_address;
 use web::Web;
 pub use web::WebFiles;
@@ -121,8 +123,9 @@ impl State {
 }
 
 /// Answers requests until `stop` is ready. Then it finishes the running ones,
-/// waits for the end of the background work, and closes the database, but only
-/// within the time limit. `work` gets the same signal to stop.
+/// also those without a client. It waits for the end of the background work and
+/// closes the database, but only within the time limit. `work` gets the same
+/// signal to stop.
 pub async fn serve<W>(
     listener: TcpListener,
     imports: Imports,
@@ -137,7 +140,8 @@ where
     let (stop_work, work_stopped) = oneshot::channel();
     let work = tokio::spawn(work(work_stopped));
     let archive = imports.archive().clone();
-    let router = router(imports, settings);
+    let requests = Requests::default();
+    let router = router_for(imports, settings, &requests);
     let service = router.into_make_service_with_connect_info::<SocketAddr>();
     let server = axum::serve(listener, service).with_graceful_shutdown(async move {
         stop.await;
@@ -147,10 +151,10 @@ where
     });
     let end = async {
         server.await?;
+        requests.finished().await;
         if let Err(error) = work.await {
             tracing::error!("the background work ended with a defect: {error}");
         }
-        // A request can lose its client and still use a connection.
         archive.close().await;
         Ok(())
     };
@@ -171,7 +175,11 @@ where
 }
 
 /// All paths of the server.
-pub fn router(imports: Imports, mut settings: Settings) -> Router {
+pub fn router(imports: Imports, settings: Settings) -> Router {
+    router_for(imports, settings, &Requests::default())
+}
+
+fn router_for(imports: Imports, mut settings: Settings, requests: &Requests) -> Router {
     let archive = imports.archive().clone();
     let archive = archive.with_secret_key(settings.secret_key.expose());
     let state = Arc::new(State {
@@ -200,12 +208,14 @@ pub fn router(imports: Imports, mut settings: Settings) -> Router {
         .merge(sign_in::router(&state))
         .merge(resources::router(Arc::clone(&state)))
         .fallback(any(others));
-    front::around(server, state)
+    front::around(requests.around(server), state)
 }
 
 /// Tells a container or a load balancer whether the server can do its work.
 /// The reason for a failure is in the log, not in the answer.
 async fn health(archive: Archive) -> Response {
+    // This drops a statement, which other code must not do. But it changes
+    // nothing, and the pool checks the connection before somebody else gets it.
     let failure = match tokio::time::timeout(HEALTH_TIMEOUT, archive.ping()).await {
         Ok(Ok(())) => return Json(json!({ "status": "ok" })).into_response(),
         Ok(Err(error)) => format!("{error:?}"),

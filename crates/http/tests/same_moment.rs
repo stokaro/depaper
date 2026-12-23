@@ -3,9 +3,18 @@
 
 mod common;
 
+use std::io::Write;
+use std::net::TcpStream;
+use std::time::Duration;
+
 use common::{NewDocument, Server, TestDatabase, User};
+use depaper_database::sea_query::{Alias, Query};
+use depaper_database::{Database, System};
 use futures_util::future::join_all;
 use serde_json::{Value, json};
+use tokio::net::TcpListener;
+use tokio::sync::oneshot;
+use tokio::time::sleep;
 
 async fn document_with(server: &Server, tags: &[i64]) -> i64 {
     let tags = tags.into();
@@ -71,4 +80,48 @@ on_every_system! {
             }
         }
     }
+}
+
+#[tokio::test]
+async fn a_stop_waits_for_requests_whose_client_is_gone() {
+    let test = TestDatabase::create(System::Sqlite).await;
+    let settings = test.settings.clone();
+    let server = Server::new(test).await;
+    let admin = server.superuser("admin").await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let (stop, stopped) = oneshot::channel();
+    let clients = async {
+        // Nobody else can write now. There are more requests than connections to
+        // the database, so some of them still need one after the signal.
+        let lock = server.test.database.begin().await.unwrap();
+        let clients = (0..30).map(|index| {
+            let tag = json!({ "name": format!("tag {index}") }).to_string();
+            let mut stream = TcpStream::connect(address).unwrap();
+            let head = format!(
+                "POST /api/tags/ HTTP/1.1\r\nHost: {address}\r\nAuthorization: Token {}\r\n\
+                 Content-Type: application/json\r\nContent-Length: {}\r\n\r\n",
+                admin.token,
+                tag.len(),
+            );
+            stream.write_all((head + &tag).as_bytes()).unwrap();
+            stream
+        });
+        let clients: Vec<_> = clients.collect();
+        sleep(Duration::from_secs(1)).await;
+        drop(clients);
+        sleep(Duration::from_millis(500)).await;
+        stop.send(()).unwrap();
+        sleep(Duration::from_millis(500)).await;
+        drop(lock);
+    };
+    tokio::join!(server.listen(listener, stopped), clients);
+    let database = Database::connect(&settings).await.unwrap();
+    let mut connection = database.connection().await.unwrap();
+    let names = Query::select()
+        .column(Alias::new("name"))
+        .from(Alias::new("depaper_tags"))
+        .take();
+    let names: Vec<(String,)> = connection.fetch_all(&names).await.unwrap();
+    assert_eq!(names.len(), 30, "{names:?}");
 }

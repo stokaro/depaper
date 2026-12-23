@@ -25,6 +25,8 @@ use depaper_processing::{Processing, Programs, ThumbnailSettings};
 use depaper_storage::MediaStore;
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
+use tokio::net::TcpListener;
+use tokio::sync::oneshot;
 use tower::ServiceExt;
 use url::form_urlencoded;
 
@@ -123,6 +125,14 @@ impl Server {
     pub fn restart(&mut self, variables: &[(&str, &str)]) {
         let settings = settings(&self.secret_key, variables);
         self.router = depaper_http::router(self.imports.clone(), settings);
+    }
+
+    /// Answers requests over the network until the signal, without other work.
+    pub async fn listen(&self, listener: TcpListener, stop: oneshot::Receiver<()>) {
+        let settings = settings(&self.secret_key, &[]);
+        let stop = async { stop.await.unwrap() };
+        let end = depaper_http::serve(listener, self.imports.clone(), settings, async |_| (), stop);
+        end.await.unwrap();
     }
 
     /// The same server with a limit for the size of an upload.

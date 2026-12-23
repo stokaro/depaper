@@ -237,7 +237,7 @@ impl Incoming {
 
     /// Leaves the file alone, because nobody knows whether its task was
     /// committed. The next start finds out.
-    pub fn leave(mut self) {
+    pub fn leave(&mut self) {
         self.is_kept = true;
     }
 }
@@ -356,8 +356,9 @@ mod tests {
         let [waiting, dead, finished] = [(); 3].map(|()| area.create().unwrap());
         let [waiting_name, dead_name, finished_name] =
             [&waiting, &dead, &finished].map(|file| file.name().to_owned());
-        waiting.leave();
-        dead.leave();
+        for mut unfinished in [waiting, dead] {
+            unfinished.leave();
+        }
         finished.keep().unwrap();
         let needed = HashSet::from([waiting_name.clone()]);
         let contents = area.contents().unwrap();

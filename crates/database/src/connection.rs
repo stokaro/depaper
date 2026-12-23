@@ -13,7 +13,7 @@ use sqlx::postgres::{PgConnectOptions, PgRow, PgSslMode};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqliteRow, SqliteSynchronous};
 use sqlx::{
     AssertSqlSafe, Connection as _, FromRow, MySql, MySqlConnection, MySqlPool, PgConnection,
-    PgPool, Postgres, Sqlite, SqliteConnection, SqlitePool,
+    PgPool, Postgres, Row as _, Sqlite, SqliteConnection, SqlitePool,
 };
 
 use crate::file_identity::FileIdentity;
@@ -22,6 +22,9 @@ use crate::{ClientCertificate, Connections, DatabaseSettings, Encryption, Error,
 /// How long a query waits for a free connection, at least. The time for a new
 /// connection is a part of it.
 const ACQUIRE_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// How long MariaDB may take for the check of a connection that comes back.
+const RETURN_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// How long to wait before a second try with encryption.
 const PAUSE_AFTER_DROP: Duration = Duration::from_secs(1);
@@ -97,6 +100,11 @@ pub(crate) struct SqliteFile {
 
 /// One connection from the pool. Functions that query the database take
 /// `&mut Connection`, so that a caller can run them inside a transaction.
+///
+/// A caller may drop the future of a statement, for example with a time limit
+/// around it. A transaction is undone then. But nobody knows the end of a
+/// `commit` that was dropped, and MariaDB can need a new connection. So let a
+/// statement come to its end where you can.
 pub struct Connection(pub(crate) Link);
 
 pub(crate) enum Link {
@@ -242,6 +250,9 @@ impl Database {
                             .map(|_| ())
                     })
                 });
+                let pool = pool.after_release(|connection, _| {
+                    Box::pin(async move { Ok(is_in_order(connection).await) })
+                });
                 let options = mariadb_options(server);
                 Ok(Self(Pool::MariaDb(pool.connect_lazy_with(options))))
             }
@@ -332,6 +343,28 @@ impl Database {
             Pool::MariaDb(pool) => pool.close().await,
         }
     }
+}
+
+/// Whether a connection that comes back can serve the next caller. The pool
+/// closes the others.
+///
+/// `sqlx` 0.9.1 loses count of the answers of MariaDB when somebody drops the
+/// future of a statement. It expects one answer to a new statement, but there
+/// are two, to `PREPARE` and to `EXECUTE`. If a transaction ends between them,
+/// `sqlx` waits for an answer to `ROLLBACK` that it has read already. It has no
+/// limit for this, so the pool would lose the place of the connection for good.
+/// A dropped `ping` leaves an answer too many, and the next statement would get
+/// that one.
+async fn is_in_order(connection: &mut MySqlConnection) -> bool {
+    let check = sqlx::raw_sql("SELECT 1").fetch_one(connection);
+    let answer = match tokio::time::timeout(RETURN_TIMEOUT, check).await {
+        Ok(Ok(row)) => row.try_get::<i64, _>(0).ok(),
+        _ => None,
+    };
+    if answer.is_none() {
+        tracing::debug!("a connection to MariaDB is out of step, so the pool closes it");
+    }
+    answer == Some(1)
 }
 
 fn sqlite_file_gone(path: &Path, source: Option<io::Error>) -> Error {

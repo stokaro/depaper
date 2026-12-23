@@ -2,13 +2,16 @@
 
 mod common;
 
+use std::future::poll_fn;
+use std::pin::pin;
+use std::task::Poll;
 use std::time::{Duration, Instant};
 
 use common::{TestDatabase, random_password, reveals};
 use depaper_database::sea_query::{
     Alias, Expr, ExprTrait, Iden, InsertStatement, OnConflict, Order, Query, SelectStatement,
 };
-use depaper_database::{Database, Error, FromRow, System};
+use depaper_database::{Connections, Database, DatabaseSettings, Error, FromRow, System};
 use time::{Date, Month};
 
 #[derive(Clone, Copy, Iden)]
@@ -536,4 +539,70 @@ async fn a_server_that_does_not_answer_is_given_up_in_time() {
         assert!(result.is_err());
     }
     assert!(start.elapsed() >= Duration::from_secs(1));
+}
+
+/// Polls a future a few times and drops it, like a caller that goes away. The
+/// answers of the database arrive between two polls.
+async fn abandon(work: impl Future, polls: usize) {
+    let mut work = pin!(work);
+    for _ in 0..polls {
+        let poll = poll_fn(|context| Poll::Ready(work.as_mut().poll(context)));
+        if poll.await.is_ready() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+}
+
+on_every_system! {
+    /// A statement can be dropped at every moment of its way: when a request
+    /// loses its client, or when a time limit is around it.
+    async fn dropped_statements_cost_no_connection(test: TestDatabase) {
+        test.with_model().await.close().await;
+        let mut settings = test.settings.clone();
+        if let DatabaseSettings::Postgres(server) | DatabaseSettings::MariaDb(server) = &mut settings {
+            server.connections = Connections { min: 0, max: 1 };
+        }
+        let database = Database::connect(&settings).await.unwrap();
+        for polls in 1..=12 {
+            let title = format!("document {polls}");
+            let mut connection = database.connection().await.unwrap();
+            let id = connection.insert(&new_document(&title)).await.unwrap();
+            drop(connection);
+            // A new name makes it a statement that the connection has not
+            // prepared yet.
+            let find = |what: &str| {
+                Query::select()
+                    .expr_as(
+                        Expr::col(ModelDocuments::Id),
+                        Alias::new(format!("{what}_{polls}")),
+                    )
+                    .from(ModelDocuments::Table)
+                    .and_where(Expr::col(ModelDocuments::Title).eq(title.as_str()))
+                    .and_where(Expr::col(ModelDocuments::MimeType).eq("application/pdf"))
+                    .take()
+            };
+            let next_caller = async |after: &str| {
+                let mut connection = database.connection().await.unwrap();
+                let found = connection.fetch_all::<(i64,)>(&find(after)).await;
+                assert_eq!(found.unwrap(), [(id,)], "{after}, dropped after {polls} polls");
+            };
+            let in_transaction = async {
+                let mut transaction = database.begin().await.unwrap();
+                transaction.fetch_all::<(i64,)>(&find("first")).await.unwrap();
+                transaction.fetch_all::<(i64,)>(&find("second")).await.unwrap();
+                transaction.commit().await.unwrap();
+            };
+            abandon(in_transaction, polls).await;
+            next_caller("transaction").await;
+            let alone = async {
+                let mut connection = database.connection().await.unwrap();
+                connection.fetch_all::<(i64,)>(&find("alone")).await.unwrap();
+            };
+            abandon(alone, polls).await;
+            next_caller("statement").await;
+            abandon(database.ping(), polls).await;
+            next_caller("ping").await;
+        }
+    }
 }

@@ -192,7 +192,7 @@ impl Imports {
         } = import;
         let name = clean_name(&name);
         let is_upload = matches!(trigger, Trigger::ApiUpload | Trigger::WebUi);
-        let (place, path, received) = match file {
+        let (place, path, mut received) = match file {
             ImportFile::InPlace(path) if path.to_str().is_none() => {
                 let problem = "The path of the file is not a text in UTF-8.";
                 return Err(Problems::one("document", problem).into());
@@ -231,13 +231,13 @@ impl Imports {
             private_input: Some(place.to_json().to_string()),
         };
         let added = add(&mut transaction, &task).await?;
-        if let Err(error) = transaction.commit().await {
-            // Nobody knows whether the task is there. The next start finds out.
-            if let Some(file) = received {
-                file.leave();
-            }
-            return Err(error.into());
+        // From here on, the task can be there: after an error, and also when
+        // nobody waits for this function anymore. The next start removes a file
+        // without a task.
+        if let Some(file) = &mut received {
+            file.leave();
         }
+        transaction.commit().await?;
         if let Some(file) = received
             && let Err(error) = blocking(move || file.keep()).await
         {

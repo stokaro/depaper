@@ -139,6 +139,13 @@ Endpoint::new("statistics/", Permission::Always(Right::ViewGlobalStatistics)).ge
 
 A handler gets a `Call` with the actor. For `POST`, `PUT` and `PATCH` it also gets a `Body`, which is not read yet: check the rights for the object first, and then read it. The handler returns `Json`, `Created`, `Deleted`, or `Other` for a file. `Body::read_with_file` writes the file of a form to the disk while it arrives, so a large upload needs no memory. `upload.rs` shows it. The types of the content and of the answer are the description in the schema.
 
+## A client that leaves
+
+A client can close its connection at any moment. The request still comes to its end, because `crates/http/src/requests.rs` gives each one its own task. So a handler needs no protection between two steps. Two rules follow:
+
+- Do not put a time limit or a `tokio::select!` around a statement of the database, and do not abort a task that uses the database. All of them drop the statement in the middle. A transaction is undone then, but nobody knows the end of a commit. The pool finds out which MariaDB connections it cannot use anymore, and opens new ones.
+- Work that waits for a long time before it changes something can end with `requests::client_is_gone()`. The check of a password does this. At most 100 requests go on without a client, and new requests wait when there are more. So nothing that a visitor can start without an account may keep one of these places for long.
+
 ## The address of the server
 
 Links in answers need the address that the client uses. `call.request.origin()` gives it, and `call.request.visit.client` is the client, both after the check of the proxy headers. Never read `Host`, `X-Forwarded-*` or the address of the connection in a handler. A visitor can choose the address from `origin()`, so use it only in the answer to the same request, and never store it. An address that somebody else gets, for example in a mail or a webhook, starts with `PAPERLESS_URL`. [reverse-proxy.md](reverse-proxy.md) explains the rules.

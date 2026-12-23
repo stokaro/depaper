@@ -9,6 +9,9 @@ mod importer;
 
 use std::collections::BTreeSet;
 use std::fs;
+use std::future::poll_fn;
+use std::pin::pin;
+use std::task::Poll;
 use std::time::Duration;
 
 use common::{TestDatabase, named, owned_by};
@@ -30,6 +33,55 @@ const UPLOADER: [&str; 5] = [
 
 fn day(year: i32, month: Month, day: u8) -> Date {
     Date::from_calendar_date(year, month, day).unwrap()
+}
+
+/// Polls a future a few times and drops it, as the end of the server does.
+/// Returns whether it was ready before.
+async fn abandon(work: impl Future, polls: usize) -> bool {
+    let mut work = pin!(work);
+    for _ in 0..polls {
+        let poll = poll_fn(|context| Poll::Ready(work.as_mut().poll(context).is_ready()));
+        if poll.await {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    false
+}
+
+on_every_system! {
+    /// The client does not know whether the file has arrived. But if there is
+    /// a task, it has its file.
+    async fn an_upload_that_ends_in_the_middle_leaves_no_task_without_its_file(
+        database: TestDatabase
+    ) {
+        let importer = Importer::new(database).await;
+        let imports = importer.imports();
+        let (mut polls, mut complete) = (0, 0);
+        while complete < 3 {
+            polls += 1 + polls / 10;
+            let content = format!("the file after {polls} polls");
+            let name = format!("{polls}.txt");
+            let upload = async {
+                let (system, values) = (Actor::system(), ImportValues::default());
+                let task = upload(&imports, &system, &name, content.as_bytes(), values).await;
+                task.unwrap();
+            };
+            complete += i32::from(abandon(upload, polls).await);
+            // The connection to the database comes back.
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let working = importer.start().await;
+        let tasks = importer.records().await;
+        println!("{} tasks after at most {polls} polls", tasks.len());
+        for (task, _) in &tasks {
+            let record = importer.end_of(task).await;
+            assert_eq!(record.status, "success", "{record:?}");
+        }
+        assert!(importer.is_tidy().await);
+        working.stop().await;
+        assert_eq!(importer.files("data"), [""; 0]);
+    }
 }
 
 on_every_system! {

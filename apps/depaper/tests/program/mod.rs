@@ -231,6 +231,26 @@ pub fn exchange(
     Ok((status, content))
 }
 
+/// Sends a request and closes the connection soon after it, without an answer.
+pub fn send_and_leave(
+    address: &str,
+    line: &str,
+    headers: &[(&str, &str)],
+    content: &[u8],
+    after: Duration,
+) {
+    let mut stream = TcpStream::connect(address).unwrap();
+    let mut head = format!("{line} HTTP/1.1\r\nHost: {address}\r\n");
+    for (name, value) in headers {
+        head += &format!("{name}: {value}\r\n");
+    }
+    head += &format!("Content-Length: {}\r\n\r\n", content.len());
+    stream
+        .write_all(&[head.as_bytes(), content].concat())
+        .unwrap();
+    std::thread::sleep(after);
+}
+
 fn send(address: &str, line: &str, headers: &str, content: &str) -> String {
     let mut stream = TcpStream::connect(address).unwrap();
     write!(
