@@ -1,6 +1,6 @@
-//! The pool, the lock for the preparation and Ptah protect their connections
-//! in the same way, and none of them falls back to less than the settings
-//! demand.
+//! The pool, the lock for the preparation, the reader of old tables and Ptah
+//! protect their connections in the same way, and none of them falls back to
+//! less than the settings demand.
 
 #[allow(dead_code)]
 mod common;
@@ -14,13 +14,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use common::{Demand, TestDatabase, layout, ptah};
 use depaper_database::{
-    Database, DatabaseSettings, Encryption, Error, Password, ServerSettings, SetupLock, System,
+    Database, DatabaseSettings, Encryption, Error, Password, ServerSettings, SetupLock, Snapshot,
+    System,
 };
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use rustls::{ServerConfig, ServerConnection};
+use tokio::io::copy_bidirectional;
 
-const USERS: [&str; 3] = ["pool", "lock", "Ptah"];
+const USERS: [&str; 4] = ["pool", "lock", "reader", "Ptah"];
 
 async fn connect(user: &str, settings: &DatabaseSettings) -> Result<(), Error> {
     match user {
@@ -30,6 +32,7 @@ async fn connect(user: &str, settings: &DatabaseSettings) -> Result<(), Error> {
             database.close().await;
         }
         "lock" => drop(SetupLock::acquire(settings).await?),
+        "reader" => drop(Snapshot::open(settings).await?),
         _ => {
             let layout = layout("tests/model", settings.system());
             ptah().await.migrate(settings, &layout).await?;
@@ -104,7 +107,7 @@ async fn every_connection_to_mariadb_checks_what_the_settings_demand() {
 }
 
 /// Tries all users with a client certificate, on a server that demands one.
-async fn with_client_certificate(system: System) -> [Result<(), Error>; 3] {
+async fn with_client_certificate(system: System) -> [Result<(), Error>; 4] {
     let test = TestDatabase::create(system).await;
     test.demand(Demand::ClientCertificate).await;
     let files = test.certificates().await;
@@ -120,10 +123,11 @@ async fn with_client_certificate(system: System) -> [Result<(), Error>; 3] {
     if let DatabaseSettings::Postgres(server) | DatabaseSettings::MariaDb(server) = &mut with {
         server.client_certificate = Some(files.client);
     }
-    let [pool, lock, ptah] = USERS;
+    let [pool, lock, reader, ptah] = USERS;
     [
         connect(pool, &with).await,
         connect(lock, &with).await,
+        connect(reader, &with).await,
         connect(ptah, &with).await,
     ]
 }
@@ -141,9 +145,10 @@ async fn every_connection_to_postgresql_shows_the_client_certificate() {
 #[tokio::test]
 #[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
 async fn only_ptah_cannot_show_a_client_certificate_to_mariadb() {
-    let [pool, lock, ptah] = with_client_certificate(System::MariaDb).await;
-    pool.unwrap();
-    lock.unwrap();
+    let [pool, lock, reader, ptah] = with_client_certificate(System::MariaDb).await;
+    for result in [pool, lock, reader] {
+        result.unwrap();
+    }
     let error = text(&ptah.unwrap_err());
     assert!(
         error.contains("Ptah sends no client certificate"),
@@ -151,11 +156,54 @@ async fn only_ptah_cannot_show_a_client_certificate_to_mariadb() {
     );
 }
 
+/// The first connection ends before the server answers, for example because the
+/// server is not ready yet. The next ones work. The user can only sign in with
+/// encryption.
+async fn a_dropped_connection_does_not_turn_the_encryption_off(system: System) {
+    let test = TestDatabase::create(system).await;
+    test.demand(Demand::Encryption).await;
+    for user in USERS {
+        let listener = tokio::net::TcpListener::bind((ADDRESS, 0)).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = test.server();
+        let target = format!("{}:{}", server.host, server.port);
+        let relay = tokio::spawn(async move {
+            drop(listener.accept().await.unwrap());
+            loop {
+                let (mut client, _) = listener.accept().await.unwrap();
+                let mut server = tokio::net::TcpStream::connect(&target).await.unwrap();
+                tokio::spawn(async move { copy_bidirectional(&mut client, &mut server).await });
+            }
+        });
+        let settings = test.with_server(|server| {
+            server.host = ADDRESS.into();
+            server.port = port;
+            server.encryption = Encryption::Preferred;
+        });
+        let result = connect(user, &settings).await;
+        assert!(result.is_ok(), "{user}: {result:?}");
+        relay.abort();
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
+async fn a_dropped_connection_to_postgresql_does_not_turn_the_encryption_off() {
+    a_dropped_connection_does_not_turn_the_encryption_off(System::Postgres).await;
+}
+
+#[tokio::test]
+#[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+async fn a_dropped_connection_to_mariadb_does_not_turn_the_encryption_off() {
+    a_dropped_connection_does_not_turn_the_encryption_off(System::MariaDb).await;
+}
+
 /// How a server that is not a real one answers to a wish for encryption.
 #[derive(Clone, Debug)]
 enum Answer {
     NotOffered,
     Broken,
+    Dropped,
     Encrypted(Arc<ServerConfig>),
 }
 
@@ -225,6 +273,7 @@ fn fake_postgres(
                 client.read_exact(&mut start)?;
                 return Ok(());
             }
+            Answer::Dropped => return Ok(()),
             Answer::Encrypted(config) => {
                 client.write_all(b"S")?;
                 return encrypted_sign_in(client, config, sign_in);
@@ -245,7 +294,7 @@ fn fake_mariadb(
 ) -> std::io::Result<()> {
     let ssl = match answer {
         Answer::NotOffered => 0,
-        Answer::Broken | Answer::Encrypted(_) => 0x08,
+        Answer::Broken | Answer::Dropped | Answer::Encrypted(_) => 0x08,
     };
     let mut greeting = b"\x0a10.11.0-MariaDB\0\x01\0\0\x0012345678\0".to_vec();
     // The abilities of the server, the character set and the state.
@@ -259,10 +308,11 @@ fn fake_mariadb(
     // A wish for encryption is a sign-in that ends before the name.
     if header[0] == 32 {
         client.read_exact(&mut [0; 32])?;
-        if let Answer::Encrypted(config) = answer {
-            return encrypted_sign_in(client, config, sign_in);
-        }
-        return client.write_all(b"no encryption");
+        return match answer {
+            Answer::Encrypted(config) => encrypted_sign_in(client, config, sign_in),
+            Answer::Dropped => Ok(()),
+            _ => client.write_all(b"no encryption"),
+        };
     }
     let mut rest = vec![0; usize::from(header[0])];
     client.read_exact(&mut rest)?;
@@ -276,7 +326,7 @@ fn fake_mariadb(
 async fn nobody_signs_in_without_the_encryption_that_the_settings_demand() {
     let authority = PathBuf::from("/nonexistent/authority.crt");
     for system in [System::Postgres, System::MariaDb] {
-        for answer in [&Answer::NotOffered, &Answer::Broken] {
+        for answer in [&Answer::NotOffered, &Answer::Broken, &Answer::Dropped] {
             for (encryption, expected) in [
                 (Encryption::Preferred, true),
                 (Encryption::Required, false),

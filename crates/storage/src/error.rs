@@ -1,0 +1,158 @@
+use std::io;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use rustix::io::Errno;
+
+/// The texts are for the log and the administrator. They contain folder names,
+/// so they must not reach a client of the API.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error(
+        "the media folder {} is not there or is not a folder; create or mount it, or set \
+         PAPERLESS_MEDIA_ROOT to the right folder",
+        path.display()
+    )]
+    MediaRootMissing { path: PathBuf },
+
+    #[error("the file name {name:?} below {} is refused: {reason}", folder.display())]
+    NameRefused {
+        folder: PathBuf,
+        name: String,
+        reason: Refusal,
+    },
+
+    #[error(
+        "{} has a name that is too long for the file system; use a shorter filename format",
+        path.display()
+    )]
+    NameTooLong { path: PathBuf },
+
+    #[error(
+        "{} is missing; restore it from a backup, or check that the right folder is mounted",
+        path.display()
+    )]
+    Missing { path: PathBuf },
+
+    /// Depaper does not open the found file, because on a file system that
+    /// keeps both forms apart it can belong to another document.
+    #[error(
+        "{} is missing, but a name that looks the same is there in another Unicode form; a copy \
+         through macOS can cause this; rename it to the form in the database, for example with \
+         the program convmv",
+        path.display()
+    )]
+    OtherUnicodeForm { path: PathBuf, found: PathBuf },
+
+    #[error(
+        "{} is there already, and Depaper does not replace it; use another name",
+        path.display()
+    )]
+    AlreadyExists { path: PathBuf },
+
+    #[error("{} is not a regular file; move it away and restore the file", path.display())]
+    NotAFile { path: PathBuf },
+
+    #[error(
+        "{} is a file, but the name of the document needs a folder there; use another filename \
+         format, or move the file away",
+        path.display()
+    )]
+    NotAFolder { path: PathBuf },
+
+    #[error(
+        "Depaper has no permission for {}; give the user of the process access to it",
+        path.display()
+    )]
+    PermissionDenied { path: PathBuf },
+
+    #[error(
+        "{} is on a read-only file system; mount it with write access",
+        path.display()
+    )]
+    ReadOnly { path: PathBuf },
+
+    #[error(
+        "the disk or the quota is full, so {} cannot be written; free some space and try again",
+        path.display()
+    )]
+    DiskFull { path: PathBuf },
+
+    #[error(
+        "{} is damaged or was changed: its SHA-256 checksum is {found}, but the database has \
+         {expected}; compare it with a backup",
+        path.display()
+    )]
+    ChecksumMismatch {
+        path: PathBuf,
+        expected: String,
+        found: String,
+    },
+
+    #[error("cannot read the file that is to be stored")]
+    ReadSource(#[source] io::Error),
+
+    #[error(
+        "another process changes files in the media folder, and {} was still locked after {} \
+         seconds; wait for the end of the import or export that runs, and try again",
+        path.display(),
+        limit.as_secs()
+    )]
+    LockTimeout { path: PathBuf, limit: Duration },
+
+    #[error(
+        "cannot lock {}; the file system of the media folder must support file locks",
+        path.display()
+    )]
+    Lock {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+
+    #[error("cannot read or write {}", path.display())]
+    Io {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+}
+
+/// Why a name from the database is not used.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum Refusal {
+    #[error("it is empty")]
+    Empty,
+    #[error("it is an absolute path, but it must stay below the folder")]
+    Absolute,
+    #[error("it contains `..`, but it must stay below the folder")]
+    ParentFolder,
+    #[error("it contains a zero byte")]
+    ZeroByte,
+    #[error(
+        "{} is a symbolic link, which can lead out of the folder; put the real file or folder \
+         there",
+        .0.display()
+    )]
+    SymbolicLink(PathBuf),
+    #[error("Depaper uses names of this form for unfinished files and deletes them")]
+    Temporary,
+}
+
+impl Error {
+    /// Gives an error of the operating system its own type if the user can do
+    /// something about it.
+    pub(crate) fn at(path: impl Into<PathBuf>, source: impl Into<io::Error>) -> Self {
+        let path = path.into();
+        let source = source.into();
+        match Errno::from_io_error(&source) {
+            Some(Errno::NOENT) => Self::Missing { path },
+            Some(Errno::NAMETOOLONG) => Self::NameTooLong { path },
+            Some(Errno::EXIST) => Self::AlreadyExists { path },
+            Some(Errno::NOSPC | Errno::DQUOT) => Self::DiskFull { path },
+            Some(Errno::ACCESS | Errno::PERM) => Self::PermissionDenied { path },
+            Some(Errno::ROFS) => Self::ReadOnly { path },
+            _ => Self::Io { path, source },
+        }
+    }
+}

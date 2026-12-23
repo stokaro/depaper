@@ -1,0 +1,32 @@
+[package]
+name = "depaper-takeover"
+description = "Takes the database of a paperless-ngx installation over"
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+depaper-database = { path = "../database" }
+depaper-storage = { path = "../storage" }
+futures-util = { version = "0.3.34", default-features = false }
+rustix = { version = "1.1.6", features = ["process"] }
+serde = "1.0.230"
+serde_json = "1.0.145"
+sqlx = { version = "0.9.1", default-features = false, features = ["derive"] }
+thiserror = "2.0.21"
+time = { version = "0.3.55", features = ["macros", "parsing"] }
+tokio = { version = "1.55.0", features = ["rt", "time"] }
+tracing = "0.1.45"
+
+[dev-dependencies]
+sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "regexp", "runtime-tokio", "sqlite-bundled"] }
+tempfile = "3.23.0"
+tokio = { version = "1.55.0", features = ["macros", "rt-multi-thread"] }
+tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt"] }
+uuid = { version = "1.29.3", features = ["v4"] }
+
+[lints]
+workspace = true

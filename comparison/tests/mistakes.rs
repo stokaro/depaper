@@ -6,8 +6,9 @@ mod common;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{LazyLock, Mutex};
+use std::time::Instant;
 
-use depaper_comparison::check::Results;
+use depaper_comparison::check::{Problem, Results};
 use depaper_comparison::replay::{Mistake, Played};
 use depaper_comparison::run::Variant;
 use depaper_comparison::{Answer, Suite, zip};
@@ -56,7 +57,9 @@ struct Read {
     answer: Answer,
 }
 
-/// What a parameter is known by: the path and its name.
+/// What a parameter is known by: the path and its name. An order also has its
+/// value, for example `ordering=-name`, because a server can know one order and
+/// ignore another one.
 type Parameter = (String, String);
 
 impl Read {
@@ -91,6 +94,8 @@ impl Read {
     }
 
     fn parameter(&self, name: &str) -> Parameter {
+        let is_order = |part: &&String| name == "ordering" && name_of(part) == name;
+        let name = self.query.iter().find(is_order).map_or(name, |part| part);
         (self.path.clone(), name.into())
     }
 
@@ -119,7 +124,7 @@ fn name_of(part: &str) -> &str {
 }
 
 /// Parameters that these tests cannot show, and why. A `*` is any path.
-const EXEMPT: [(&str, &str, &str); 18] = [
+const EXEMPT: [(&str, &str, &str); 19] = [
     ("/api/correspondents/", "name", NOT_A_FILTER),
     ("/api/document_types/", "name", NOT_A_FILTER),
     ("/api/storage_paths/", "name", NOT_A_FILTER),
@@ -136,7 +141,8 @@ const EXEMPT: [(&str, &str, &str); 18] = [
     ),
     ("/api/processed_mail/", "rule", NO_MAIL),
     ("/api/processed_mail/", "status", NO_MAIL),
-    ("/api/processed_mail/", "ordering", NO_MAIL),
+    ("/api/processed_mail/", "ordering=-processed", NO_MAIL),
+    ("*", "ordering=nonsense", NOT_AN_ORDER),
     ("*", "full_perms", ONE_FIELD_MORE),
     ("*", "include_selection_data", ONE_FIELD_MORE),
     (
@@ -156,6 +162,7 @@ const EXEMPT: [(&str, &str, &str); 18] = [
     ),
 ];
 const NOT_A_FILTER: &str = "the reference has no such filter and ignores the parameter";
+const NOT_AN_ORDER: &str = "the reference ignores an order that it does not know";
 const NO_PAGES: &str = "the list has no pages";
 const NO_MAIL: &str = "the reference has no mail server, so the list is empty";
 const ONE_FIELD_MORE: &str = "the answer has a field that it does not have without the parameter";
@@ -227,6 +234,18 @@ fn a_parameter_that_the_server_ignores_is_found() {
         seen.extend(found(instead));
     }
     assert!(wanted.len() > 200, "{}", wanted.len());
+    // The list has one order without this parameter. Nobody sees whether a
+    // server ignores it, but the opposite order shows that the server knows it.
+    wanted.retain(|(path, name)| {
+        let Some(order) = name.strip_prefix("ordering=") else {
+            return true;
+        };
+        let opposite = match order.strip_prefix('-') {
+            Some(order) => order.into(),
+            None => format!("-{order}"),
+        };
+        !seen.contains(&(path.clone(), format!("ordering={opposite}")))
+    });
     let advice = "the answers are the same without these parameters. Choose a value that only a \
                   part of the objects has, and add the same request without the parameter";
     assert_all(wanted, &seen, advice);
@@ -235,6 +254,42 @@ fn a_parameter_that_the_server_ignores_is_found() {
         .filter(|(path, name, _)| seen.contains(&(String::from(*path), String::from(*name))));
     let unneeded: Vec<_> = unneeded.collect();
     assert!(unneeded.is_empty(), "remove them: {unneeded:?}");
+}
+
+#[test]
+fn a_change_that_the_server_does_not_keep_is_found() {
+    let mut wanted = BTreeSet::new();
+    let mut seen = BTreeSet::new();
+    for (_, case, answers) in SUITE.recorded_answers().unwrap() {
+        let steps = case.steps.iter().zip(&answers);
+        let requests = steps.filter_map(|(step, answer)| {
+            let (method, address) = step.request.as_ref()?.split_once(' ')?;
+            (answer.status < 300).then_some((method, address))
+        });
+        let requests: Vec<_> = requests.collect();
+        for (index, (method, address)) in requests.iter().enumerate() {
+            if !["PATCH", "PUT"].contains(method) {
+                continue;
+            }
+            let operation = SUITE.description.operation(method, address).to_string();
+            // The answer about a document has its versions too.
+            let shows = |method: &str, other: &str| match method {
+                "GET" => address.starts_with(other),
+                _ => other == *address,
+            };
+            let mut later = requests[index + 1..].iter().filter(|(m, a)| shows(m, a));
+            if later.next().is_some_and(|(method, _)| *method == "GET") {
+                seen.insert(operation.clone());
+            }
+            wanted.insert(operation);
+        }
+    }
+    assert!(wanted.len() > 20, "{}", wanted.len());
+    let missing: Vec<_> = wanted.difference(&seen).collect();
+    assert!(
+        missing.is_empty(),
+        "no case reads the object again after these requests: {missing:#?}"
+    );
 }
 
 /// The same list without its objects.
@@ -465,17 +520,24 @@ impl Mistake for SlowTasks {
     }
 }
 
-#[test]
-fn a_task_that_comes_late_is_no_mistake() {
+/// The cases that wait for a task, and their questions.
+fn waiting_for_tasks() -> (HashSet<String>, HashSet<String>) {
     let recorded = SUITE.recorded_answers().unwrap();
     let steps = recorded.iter().flat_map(|(variant, case, _)| {
         let steps = case.steps.iter().filter(|step| step.until.is_some());
         steps.map(move |step| (case, format!("{variant} {}", step.title())))
     });
     let steps = steps.filter(|(_, question)| question.contains("?task_id="));
-    let (cases, waiting): (HashSet<_>, HashSet<_>) =
-        steps.map(|(case, question)| (&case.id, question)).unzip();
-    assert!(waiting.len() > 15, "{waiting:#?}");
+    let (cases, waiting) = steps
+        .map(|(case, question)| (case.id.clone(), question))
+        .unzip();
+    assert!(HashSet::len(&waiting) > 15, "{waiting:#?}");
+    (cases, waiting)
+}
+
+#[test]
+fn a_task_that_comes_late_is_no_mistake() {
+    let (cases, waiting) = waiting_for_tasks();
     let mistake = SlowTasks {
         waiting,
         seen: Mutex::default(),
@@ -486,6 +548,35 @@ fn a_task_that_comes_late_is_no_mistake() {
         .map(|(variant, problems)| (variant.to_string(), problems[0].to_string()))
         .collect();
     assert!(problems.is_empty(), "{problems:#?}");
+}
+
+/// No task ever ends.
+struct HangingTasks(HashSet<String>);
+
+impl Mistake for HangingTasks {
+    fn answer(&self, played: &Played, answer: &mut Answer) {
+        let question = format!("{} {}", played.variant, played.step);
+        if self.0.contains(&question) {
+            let hang = |text: &str| (text == "success").then(|| String::from("started"));
+            Texts(hang).change(&mut answer.body);
+        }
+    }
+}
+
+#[test]
+fn tasks_that_never_end_do_not_stop_the_run() {
+    let (cases, waiting) = waiting_for_tasks();
+    let count = u32::try_from(waiting.len()).unwrap();
+    let start = Instant::now();
+    let results = run(&SUITE, HangingTasks(waiting), |case| {
+        cases.contains(&case.id)
+    });
+    let reason = |(_, problems): (_, &[Problem])| problems[0].to_string();
+    let reasons = results.failures().map(reason);
+    let late = reasons.filter(|reason| reason.contains("did not come within"));
+    assert!(late.count() > 15);
+    let whole = start.elapsed();
+    assert!(whole < common::LONGEST_WAIT * count / 3, "{whole:?}");
 }
 
 #[test]

@@ -1,6 +1,6 @@
 {
   "documents-upload/file versions": {
-    "checksum": "70e5a9aadecc4843",
+    "checksum": "235a50f1ded99883",
     "results": [
       {
         "for": [
@@ -244,6 +244,21 @@
               "is_root": false,
               "version_index": 1,
               "version_label": "renamed"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "versions[].version_label": [
+                "renamed",
+                null
+              ]
             }
           },
           {

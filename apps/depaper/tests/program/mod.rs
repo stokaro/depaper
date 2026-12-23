@@ -2,6 +2,7 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
+use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
@@ -13,12 +14,16 @@ use crate::common::{ptah_program, random_password};
 /// A command with everything that it needs to start. The server listens on a
 /// free port.
 pub fn program(command: &str, settings: &DatabaseSettings) -> Command {
+    // No test leaves a document here, so all of them can use the same folder.
+    let media = Path::new(env!("CARGO_TARGET_TMPDIR")).join("media");
+    std::fs::create_dir_all(&media).unwrap();
     let mut program = Command::new(env!("CARGO_BIN_EXE_depaper"));
     program
         .arg(command)
         .env_clear()
         .env("DEPAPER_PTAH", ptah_program())
         .env("PAPERLESS_SECRET_KEY", random_password())
+        .env("PAPERLESS_MEDIA_ROOT", media)
         .env("PAPERLESS_BIND_ADDR", "127.0.0.1")
         .env("PAPERLESS_PORT", "0");
     let server = match settings {

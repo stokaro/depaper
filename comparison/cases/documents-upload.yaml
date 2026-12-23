@@ -78,6 +78,7 @@
     - GET /api/documents/{document.upload}/download/
     - GET /api/documents/{document.upload}/download/?version={document.upload}
     - {request: "PATCH /api/documents/{document.upload}/versions/{document.version}/", json: {version_label: renamed}}
+    - {request: "GET /api/documents/{document.upload}/", only: ["versions[].version_label"]}
     - DELETE /api/documents/{document.upload}/versions/{document.upload}/
     - DELETE /api/documents/{document.upload}/versions/{document.version}/
     - DELETE /api/documents/{document.upload}/

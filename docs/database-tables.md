@@ -1,0 +1,167 @@
+# Tables of the database
+
+This page is for contributors who build a feature on the tables. It has one line for each table, the reasons for the main choices, and the rules that a change of the data has to follow. The columns are in [`schema.yaml`](../crates/database/layout/schema.yaml), with comments. The general rules for names and types are in [the decision about the database](decisions/database.md#rules-for-the-tables), and [Database changes](database-changes.md) explains how to change a table.
+
+Most tables have no code yet that writes them, except the takeover of an old installation. The layout holds everything that an installation of paperless-ngx v3.6.3 has, so that the takeover keeps the data of features that come later.
+
+## Tables
+
+The last column has the main issues that build on the table.
+
+| Table | Content | Issues |
+| --- | --- | --- |
+| `depaper_installation` | One row about this installation: its UUID, the state of the takeover, the last number of a document | #18, #19 |
+| **Accounts** | | |
+| `depaper_users` | Accounts of people, and the internal accounts of an old installation | #24, #28, #78 |
+| `depaper_groups` | Groups of users | #78 |
+| `depaper_user_groups` | Members of groups | #26, #78 |
+| `depaper_user_permissions` | Global permissions of a user, such as `view_document` | #26 |
+| `depaper_group_permissions` | Global permissions of the members of a group | #26 |
+| `depaper_user_preferences` | Settings of the web interface, one JSON object for each user | #29, #58 |
+| `depaper_user_email_addresses` | Addresses that a user has confirmed or has to confirm | #75, #79 |
+| `depaper_api_tokens` | The API token of a user | #24, #79 |
+| `depaper_second_factors` | Authenticator app and recovery codes | #76 |
+| `depaper_social_accounts` | Accounts at an identity provider that belong to a user | #77 |
+| `depaper_object_user_grants` | Rights of one user on one object | #27, #171 |
+| `depaper_object_group_grants` | Rights of a group on one object | #27, #171 |
+| **Labels** | | |
+| `depaper_tags` | Tags, with the tag above them | #38, #97 |
+| `depaper_correspondents` | People and organizations | #37 |
+| `depaper_document_types` | Types of documents | #37 |
+| `depaper_storage_paths` | Templates for file names | #98 |
+| `depaper_custom_fields` | Fields that users add to documents | #99 |
+| **Documents** | | |
+| `depaper_documents` | Documents, with everything that all versions have in common | #32, #33, #34, #86 |
+| `depaper_document_files` | The files of a document: the first one, and one for each added version | #36, #51, #87 |
+| `depaper_document_texts` | The text of a file | #43, #48 |
+| `depaper_document_barcodes` | Barcodes on the pages of a file | #196 |
+| `depaper_document_tags` | Tags of documents | #32, #33 |
+| `depaper_custom_field_values` | The value of a field on a document | #100, #190, #218 |
+| `depaper_document_links` | Links between documents, for fields of the type `documentlink` | #100 |
+| `depaper_notes` | Notes on documents | #88 |
+| `depaper_history_entries` | Who changed what | #89 |
+| `depaper_share_links` | Public links to one document | #96 |
+| `depaper_share_link_bundles` | Public links to a ZIP file with several documents | #188 |
+| `depaper_share_link_bundle_documents` | Documents of a bundle | #188 |
+| `depaper_saved_views` | Filters of the document list with a name | #101 |
+| `depaper_saved_view_rules` | The filter rules of a saved view | #102 |
+| `depaper_ocr_templates` | Templates that read zones of a page | #201 |
+| `depaper_ocr_zones` | Zones of a template | #201, #202 |
+| **Mail** | | |
+| `depaper_mail_accounts` | Mailboxes to import from | #119, #120, #205 |
+| `depaper_mail_rules` | What to do with the mails of an account | #121 |
+| `depaper_mail_rule_tags` | Tags that a rule assigns | #121 |
+| `depaper_processed_mails` | Mails that a rule must not handle again | #122, #124 |
+| **Workflows** | | |
+| `depaper_workflows` | Workflows and their order | #127 |
+| `depaper_workflow_triggers` | Events that start a workflow, with simple filters | #127, #128 |
+| `depaper_workflow_trigger_objects` | Tags, correspondents and other objects in the filters of a trigger | #127, #128 |
+| `depaper_workflow_actions` | What a workflow does | #127, #129 |
+| `depaper_workflow_action_objects` | Objects that an action assigns or removes | #127, #129 |
+| `depaper_workflow_emails` | The mail of an action | #131 |
+| `depaper_workflow_webhooks` | The web request of an action | #131 |
+| `depaper_workflow_runs` | Runs of workflows, so that a schedule acts once | #206 |
+| **Server** | | |
+| `depaper_tasks` | Records of work in the background | #40, #110, #111 |
+| `depaper_configuration` | Settings that an administrator saved in the web interface | #80 |
+
+## Main choices
+
+**A document and its files are two tables.** The API shows one document with a list of versions. So `depaper_documents` has what belongs to the document, such as title, tags and owner, and `depaper_document_files` has what belongs to one file, such as checksum and name. A list of documents never has to filter versions out. `current_file_id` names the newest file that is not in the trash, so a list needs no search for it.
+
+**Documents and files have one range of numbers.** A version has a number of its own in the API, and its thumbnail is named after it. The first file has the number of the document. The next number comes from `depaper_installation.last_document_id`: change this row first, in the same transaction, and use the result for both tables. A number is never used again, also not after the document was deleted for good, because old links and files can contain it.
+
+**The text is in a table of its own.** It is often larger than all other columns together, and most queries do not need it.
+
+**The database answers the filters for a part of the text, and not the search index.** This concerns the four filters of `content` in #33, and `search` and `title_content`, which look for the same characters in the title and the text. They use `content_fold`. An index (#48) knows words, so it cannot say whether a text ends with some characters or has them in the middle of a word, and it can be behind the database after a crash. The searches `text`, `query` and `title_search` belong to the index. We measured 100,000 texts of 2,800 characters each, 280 MB together, with a word that no text has:
+
+| | PostgreSQL 18 | MariaDB 12.3 | SQLite |
+| --- | --- | --- | --- |
+| `content_fold` | 0.4 s | 0.9 s | 0.8 s |
+| without the column, with the functions of the database | 1.4 s | 1.2 s | only ASCII letters |
+
+The price is space: the column is as large as the text itself.
+
+**A link, a bundle or a note can name one version.** The old API accepts the number of a version in place of a document. Such a link sends exactly this file, also when newer ones exist, and the user who made it meant this file. So these tables have a `file_id`. Without a value, a link or a bundle has the newest version (#96, #188). While the version is in the trash, its link is not valid and its note is hidden. When the version is deleted for good, the database deletes both.
+
+**Rights are in two tables for all kinds of objects.** One rule, in one place, decides about documents, tags, mail accounts and all others, so there is one form of the condition to test. `object_kind` says which table `object_id` belongs to. The database cannot check this reference: who deletes an object also deletes its grants in the same transaction.
+
+**An object without an owner is visible to everyone.** That is a rule of the contract. So a missing owner is never a harmless repair. Where the owner is a part of a unique name, the column has no `ON DELETE SET NULL`, and the server removes the owner itself before it deletes a user.
+
+**Values of custom fields have typed columns.** A number is compared as a number and a date as a date, and an index covers both. The text of a value is there as the user wrote it, folded for the search, and shortened for the order. `is_empty` tells a field without a value from a field that the document does not have.
+
+**A link between documents has a row for each direction.** The API shows both sides. With two rows, each document can be read alone, and deleting a document removes both by the foreign key.
+
+**A trigger and an action belong to one workflow.** The API writes them as parts of a workflow. An old installation can share one between several workflows. The takeover makes a copy for each, so a later change of one workflow does not change another one.
+
+**Objects in filters and actions of workflows are rows with a role.** The role is the name of the field in the API, such as `filter_has_tags`. One index answers the question "which workflow uses this tag", which the server has to ask before it deletes the tag. Without this check, a workflow would lose a filter and act on more documents than before.
+
+**The history keeps entries of deleted objects.** So the object and the document have no foreign key. `document_id` is also there for changes of notes and values, because the page of a document shows all of them.
+
+**JSON is text.** The three systems store and compare JSON in different ways. A query never looks into it. What a filter needs has a column.
+
+**A setting without a row has no saved value.** The environment or the default applies then. The takeover keeps each old value as it was, also an empty text or a zero. #80 says that these two count as missing, but `false` does not.
+
+## Rules for code that writes
+
+- A column that ends in `_sort` or `_fold` is written together with its source, with `sort_key` and `folded` of `depaper-database`. A filter sends the text of the user through `folded` too.
+- `modified_at` of a document changes when the API says so (#34), and the server writes it.
+- A row in the trash has `deleted_at`. A document in the trash keeps its files, notes and values as they are. `deleted_at` of a file means that this version alone was deleted.
+- `current_file_id` and `last_version_number` change in the transaction that adds, deletes or restores a version.
+- A file is stored before its row is committed, and a row is deleted before its file. The crate `depaper-storage` explains why.
+- The API shows `file_id` of a link or of a member of a bundle as `document`, if it has a value. The recorded answers of the reference have it like this.
+- `name_copy` of a new saved view is 0. Other values exist only for old views with the same name and owner. After a rename, the server sets it to 0.
+- `result` of a task has a reason that a user can read, never a trace of the program. `input` and `result` go to clients.
+- `private_input`, `claimed_by` and `attempt` of a task are for the queue (#40) and never go to a client. `private_input` has what the work needs, for example the place of an uploaded file. `claimed_by` is a random number that a process chooses at its start, so that the next start finds work whose process is gone. `attempt` counts the attempts of one import, up to three.
+- Before the server deletes a user, it removes the owner of the objects of this user, because the database refuses it. A name must stay unique among the objects without an owner. If the user has an object whose name exists there already, the server answers 400 with the kinds and names of these objects, and changes nothing. The administrator gives one of them another name or owner first. paperless-ngx v3.6.3 answers 500 here and also changes nothing. This concerns tags, correspondents, document types, storage paths, saved views, OCR templates and mail rules (#78).
+
+## Columns with secrets
+
+These values must not appear in a log, an error or the history. #132 decides how the API treats them, and whether they are encrypted.
+
+| Table | Columns |
+| --- | --- |
+| `depaper_users` | `password_hash` |
+| `depaper_api_tokens` | `token` |
+| `depaper_second_factors` | `secret` |
+| `depaper_mail_accounts` | `password`, `refresh_token` |
+| `depaper_workflow_actions` | `passwords` |
+| `depaper_workflow_webhooks` | `url`, `params`, `body`, `headers` |
+| `depaper_configuration` | `value`, for example an API key |
+| `depaper_share_links`, `depaper_share_link_bundles` | `slug`, because the link works without signing in |
+
+## What the takeover leaves out
+
+The log has a line with the number of rows for each of these cases:
+
+- Notes, share links, field values and workflow runs that a user had deleted one by one. A user cannot restore them in paperless-ngx either. Those of a document in the trash come back with the document.
+- Rows that point to an object that does not exist, for example a permission on a deleted document, a member of a bundle, or a workflow with a trigger that is gone. This includes permissions that the old database itself no longer knows. Such rows are left over from older versions.
+- Tags, field values and permissions of a single version. The reference gives a new version the inbox tags and does not show them, because the tags of the document count. So this line is normal in an installation with versions.
+- Second factors other than an authenticator app and recovery codes.
+- Identity providers that were added in the administration pages. Depaper reads them from `PAPERLESS_SOCIALACCOUNT_PROVIDERS`.
+- History entries that do not describe a change, or that are about objects without a table in Depaper.
+- Settings and lists that are not readable, such as a setting that is not JSON.
+
+The takeover does not read these, so the log does not count them:
+
+- Login sessions. Each user signs in once more.
+- Traces of the program in the results of failed tasks. The readable reason stays.
+- The log of the administration pages, and keys for the confirmation of a mail address.
+- The tokens that a user got from an identity provider. The account stays connected, and the provider gives a new token at the next sign-in.
+- Fields of the history that the API of v3.6.3 does not show: the mail address of the user at that time (`actor_email`), the port (`remote_port`), the number of the request (`cid`), copies of the object and of the change (`serialized_data`, `changes_text`), and a reason for changes of versions (`additional_data`), which the change itself also says. The name of the object at that time (`object_repr`) is read only for custom fields, because it has their value. The user, the time, the network address and the change stay.
+
+## What the takeover changes
+
+The log has a line with the number of rows for each of these cases:
+
+- A task that was waiting or running becomes a failed one with a reason, because nobody will finish it.
+- A trigger or an action that several workflows share becomes one for each of them.
+- A link of a custom field to a version becomes a link to its document.
+- An OCR template with a version as its sample gets the document of this version. Its zones can lie on another picture then, so check them.
+- Tags that are above each other in a circle become tags at the top.
+- Saved views of one owner with the same name stay, and `name_copy` keeps them apart.
+- Share links, bundles, mail accounts, mail rules, records of mails and tasks whose owner does not exist belong to the first active superuser. A mail rule gets its number behind its name if the superuser has a rule with this name, and a second number if this name is taken too.
+
+JSON and other text stay as they are written, also the order in an object. Only the result of a task is written again if a field had to be removed.
+
+The history of a field value has the full text in Depaper. In v3.6.3, the API answers only `https` for a link and `A` for a value `A ` with a space at the end, while the database has the full value (#89).

@@ -1,0 +1,92 @@
+# A paperless-ngx that fill.py fills with synthetic objects of every kind.
+# README.md in this directory explains how the test databases come from it.
+name: ${REFERENCE_PROJECT:?}
+
+services:
+  reference:
+    image: ghcr.io/paperless-ngx/paperless-ngx:${REFERENCE_VERSION:-3.6.3}
+    depends_on:
+      postgres: { condition: service_healthy }
+      broker: { condition: service_started }
+    environment:
+      PAPERLESS_REDIS: redis://broker:6379
+      PAPERLESS_DBENGINE: ${REFERENCE_ENGINE:-postgresql}
+      PAPERLESS_DBHOST: postgres
+      PAPERLESS_DBPASS: ${REFERENCE_PASSWORD:?}
+      PAPERLESS_SECRET_KEY: ${REFERENCE_PASSWORD:?}
+      PAPERLESS_ADMIN_USER: admin
+      PAPERLESS_ADMIN_PASSWORD: ${REFERENCE_PASSWORD:?}
+      PAPERLESS_TASK_WORKERS: 1
+      PAPERLESS_TOKEN_THROTTLE_RATE: 100000/day
+      PAPERLESS_FILENAME_FORMAT: "{{ created_year }}/{{ title }}"
+      PAPERLESS_CONSUMER_STORE_BARCODE_VALUES: "true"
+      # An identity provider that asks no questions.
+      PAPERLESS_APPS: allauth.socialaccount.providers.openid_connect
+      PAPERLESS_ACCOUNT_DEFAULT_HTTP_PROTOCOL: http
+      PAPERLESS_SOCIAL_AUTO_SIGNUP: "true"
+      PAPERLESS_SOCIALACCOUNT_PROVIDERS: >-
+        {"openid_connect": {"APPS": [{"provider_id": "test", "name": "Test",
+        "client_id": "reference", "secret": "reference",
+        "settings": {"server_url": "http://identity:5556/dex"}}]}}
+      # Nothing changes the database by the clock.
+      PAPERLESS_EMAIL_TASK_CRON: disable
+      PAPERLESS_TRAIN_TASK_CRON: disable
+      PAPERLESS_INDEX_TASK_CRON: disable
+      PAPERLESS_SANITY_TASK_CRON: disable
+      PAPERLESS_EMPTY_TRASH_TASK_CRON: disable
+      PAPERLESS_WORKFLOW_SCHEDULED_TASK_CRON: "${REFERENCE_WORKFLOW_CRON:-disable}"
+      PAPERLESS_LLM_INDEX_TASK_CRON: disable
+      PAPERLESS_SHARE_LINK_BUNDLE_CLEANUP_CRON: disable
+      PAPERLESS_SESSION_CLEANUP_TASK_CRON: disable
+    volumes: [data:/usr/src/paperless/data, media:/usr/src/paperless/media]
+
+  broker:
+    image: redis:8-alpine
+
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: paperless
+      POSTGRES_DB: paperless
+      POSTGRES_PASSWORD: ${REFERENCE_PASSWORD:?}
+    healthcheck:
+      test: [CMD, pg_isready, --host=127.0.0.1, --username=paperless]
+      interval: 1s
+      retries: 60
+
+  identity:
+    image: ghcr.io/dexidp/dex:v2.44.0
+    command: [dex, serve, /etc/dex.yaml]
+    configs: [{ source: identity, target: /etc/dex.yaml }]
+
+  mail:
+    image: greenmail/standalone:2.1.5
+    environment:
+      GREENMAIL_OPTS: -Dgreenmail.setup.test.all -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.auth.disabled
+
+  # Runs fill.py, and shows the volumes of the reference.
+  tools:
+    image: python:3.14-alpine
+    command: [sleep, infinity]
+    init: true
+    environment:
+      REFERENCE_PASSWORD: ${REFERENCE_PASSWORD:?}
+    volumes: [data:/data, media:/media:ro]
+
+configs:
+  identity:
+    content: |
+      issuer: http://identity:5556/dex
+      storage: { type: memory }
+      web: { http: 0.0.0.0:5556 }
+      oauth2: { skipApprovalScreen: true }
+      connectors: [{ type: mockCallback, id: mock, name: Mock }]
+      staticClients:
+        - id: reference
+          name: Reference
+          secret: reference
+          redirectURIs: ["http://reference:8000/accounts/oidc/test/login/callback/"]
+
+volumes:
+  data:
+  media:

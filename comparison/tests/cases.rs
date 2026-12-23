@@ -4,7 +4,7 @@
 
 mod common;
 
-use depaper_comparison::check::{Changes, PassedBefore, Results};
+use depaper_comparison::check::{Changes, List, PassedBefore, Results};
 use depaper_comparison::compare::DeliberateList;
 use depaper_comparison::replay::{NoMistake, Rename};
 use depaper_comparison::{Case, Suite, report};
@@ -90,7 +90,7 @@ fn a_deliberate_difference_passes_and_is_in_the_report() {
 fn a_case_that_passed_before_must_still_pass() {
     let suite = Suite::read().unwrap();
     let list = "# a comment\ntags/list (admin, v10)\nusers/other file (admin, v10)\n";
-    let before = PassedBefore::parse(list);
+    let before = PassedBefore::parse(List::New, list);
     let ran = |line: &str| line.starts_with("tags/list");
 
     let changes = before.compare(&run(&suite, "tags/list", None), ran);
@@ -105,8 +105,22 @@ fn a_case_that_passed_before_must_still_pass() {
 }
 
 #[test]
+fn a_case_that_passes_must_also_pass_after_a_takeover() {
+    let suite = Suite::read().unwrap();
+    let new = PassedBefore::parse(List::New, "tags/list (admin, v10)\n");
+    let taken_over = PassedBefore::parse(List::TakenOver, "tags/list (viewer, v10)\n");
+    let wrong = run(&suite, "tags/list", Some(("text_color", "textColor")));
+    let changes = taken_over.and(&new).compare(&wrong, |_| true);
+    assert_eq!(
+        changes.lost,
+        ["tags/list (admin, v10)", "tags/list (viewer, v10)"]
+    );
+}
+
+#[test]
 fn accepting_the_new_cases_does_not_remove_the_ones_that_fail() {
-    let mut list = PassedBefore::parse("tags/list (admin, v10)\ntags/tree (admin, v9)\n");
+    let mut list =
+        PassedBefore::parse(List::New, "tags/list (admin, v10)\ntags/tree (admin, v9)\n");
     let changes = Changes {
         lost: vec!["tags/list (admin, v10)".into()],
         won: vec!["tags/list (viewer, v10)".into()],

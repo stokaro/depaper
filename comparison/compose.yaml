@@ -53,6 +53,12 @@ services:
     init: true
     volumes: [media:/media:ro, export:/export:ro, scripts:/scripts]
 
+  # Reads the database file for `check-takeover`, and nothing else in `data`.
+  database-files:
+    image: alpine:3.23
+    profiles: [takeover]
+    volumes: [data:/data:ro]
+
 configs:
   # The text itself and not the path, so that it works with a remote Docker.
   script:

@@ -132,6 +132,10 @@ async fn relay(mut client: TcpStream, target: Target, _counted: Counted) {
     // With a slow server, a pool wants more connections.
     tokio::time::sleep(Duration::from_millis(50)).await;
     let mut server = TcpStream::connect(target.address).await.unwrap();
+    // Otherwise many small messages wait 40 milliseconds each for the other
+    // side, and a start with all migrations takes half a minute.
+    client.set_nodelay(true).unwrap();
+    server.set_nodelay(true).unwrap();
     let hidden = match target.hides_encryption_of {
         Some(System::Postgres) => refuse_encryption(&mut client).await,
         Some(_) => remove_encryption_from_greeting(&mut client, &mut server).await,

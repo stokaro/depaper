@@ -1,0 +1,183 @@
+use std::path::PathBuf;
+
+/// Why a start stops, or why a command does nothing. Each text says what the
+/// user can do. No text contains a value from the old database.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error(transparent)]
+    Database(#[from] depaper_database::Error),
+
+    #[error(transparent)]
+    Storage(#[from] depaper_storage::Error),
+
+    #[error("cannot read {}", path.display())]
+    Read {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+
+    #[error(
+        "{place} is older than paperless-ngx v3.6.3: its last change is \
+         \"{found}\", from {version}. Depaper has changed nothing. Start paperless-ngx v3.6.3 \
+         once with this database, so that it brings the database up to date, and then start \
+         Depaper again"
+    )]
+    OldVersion {
+        place: String,
+        found: String,
+        version: &'static str,
+    },
+
+    #[error(
+        "{place} is newer than paperless-ngx v3.6.3: Depaper does not know its \
+         change \"{found}\". Depaper has changed nothing. Use a version of Depaper that knows \
+         this database, or a backup from paperless-ngx v3.6.3"
+    )]
+    NewVersion { place: String, found: String },
+
+    #[error(
+        "{place} is incomplete: {missing} is missing. Depaper has changed \
+         nothing. If an update of paperless-ngx was interrupted, start paperless-ngx v3.6.3 once \
+         and then Depaper again. Otherwise restore a backup"
+    )]
+    Incomplete { place: String, missing: String },
+
+    #[error(
+        "{place} has objects whose owner does not exist: {objects}. Without an owner, everyone \
+         could see them, so Depaper has changed nothing. Start paperless-ngx v3.6.3 again, sign \
+         in as a superuser and give these objects another owner, in the web interface or with a \
+         PATCH request to the API that has the field \"owner\".{trash} Then start Depaper again"
+    )]
+    MissingOwner {
+        place: String,
+        objects: String,
+        /// How to restore those in the trash, or an empty text.
+        trash: String,
+    },
+
+    #[error(
+        "{place} has {count} share links, mail settings and records whose owner does not exist. \
+         Depaper gives them to a superuser, but there is no active one. Depaper has changed \
+         nothing. Start paperless-ngx v3.6.3 again, make a user a superuser, and start Depaper \
+         again"
+    )]
+    NoSuperuser { place: String, count: i64 },
+
+    #[error(
+        "{place} has the data of a paperless-ngx installation, and this version of Depaper cannot \
+         take data over from MariaDB. Depaper has changed nothing. Continue with paperless-ngx, or \
+         give Depaper an empty database"
+    )]
+    MariaDb { place: String },
+
+    #[error(
+        "{place} has {count} documents and versions, but none of their originals is in {}. \
+         Probably the volume with the documents is missing, or PAPERLESS_MEDIA_ROOT names another \
+         folder. Depaper has changed nothing. Correct the volumes or the setting and start Depaper \
+         again. If the files are lost, restore them from a backup before. To begin an empty archive \
+         instead, give Depaper an empty data folder or an empty database",
+        media.display()
+    )]
+    FilesMissing {
+        place: String,
+        count: usize,
+        media: PathBuf,
+    },
+
+    #[error(
+        "another program has {} open. Depaper has changed nothing. Stop the container of \
+         paperless-ngx and start Depaper again",
+        path.display()
+    )]
+    InUse { path: PathBuf },
+
+    #[error(
+        "the new database needs about {needed} MB, but {} has only {free} MB of free space. \
+         Depaper has changed nothing. Free some space and start Depaper again",
+        directory.display()
+    )]
+    NoSpace {
+        directory: PathBuf,
+        needed: u64,
+        free: u64,
+    },
+
+    #[error(
+        "{} has documents, but Depaper finds no data about them in {place}. Probably the volume \
+         with the database is missing, or a setting names another database. Depaper has changed \
+         nothing. Correct the volumes and the settings. For a new and empty archive, use an empty \
+         media directory",
+        media.display()
+    )]
+    DatabaseMissing { place: String, media: PathBuf },
+
+    #[error(
+        "{} has the files of documents, but the archive of Depaper never had a document, and \
+         there is no data about these files in {place}. Probably the volume with the old database \
+         is missing, or a setting names another database. Depaper has changed nothing. Correct \
+         the volumes and the settings. For an empty archive, use an empty media directory, or run \
+         \"{IGNORE}\" to leave these files where they are. {IN_CONTAINER}",
+        media.display()
+    )]
+    EmptyArchive { place: String, media: PathBuf },
+
+    #[error(
+        "the takeover of the old data has begun but not ended, and Depaper does not find the old \
+         data in {place} anymore. Make it reachable again and start Depaper again"
+    )]
+    OldDatabaseGone { place: String },
+
+    #[error(
+        "{place} has the data of a paperless-ngx installation, but Depaper has begun with an empty \
+         archive before. Depaper has changed nothing. To use the old data, run \"{TAKE_OVER}\" \
+         and start Depaper again. To keep the empty archive, run \"{IGNORE}\". {IN_CONTAINER}"
+    )]
+    TwoArchives { place: String },
+
+    #[error("there is no data of a paperless-ngx installation in {place}")]
+    NoOldDatabase { place: String },
+
+    #[error(
+        "Depaper has no data yet, so there is nothing to decide. The next start takes the old \
+         database over if there is one"
+    )]
+    NothingToDecide,
+
+    #[error("the takeover of the old database has begun but not ended. Start Depaper to finish it")]
+    Unfinished,
+
+    #[error(
+        "this would remove {documents} documents from the archive of Depaper. Their files stay in \
+         the media directory. Nothing has changed. To do it, add the option --delete-depaper-data"
+    )]
+    NotConfirmed { documents: i64 },
+
+    #[error(
+        "Depaper has taken this database over before. To do it again would remove everything that \
+         has changed in Depaper since then, also {added} documents that were added. Their files \
+         stay in the media directory, but files that Depaper has renamed or deleted since then \
+         are missing for the old data. Nothing has changed. To do it all the same, add the \
+         options --delete-depaper-data and --delete-changes-since-takeover"
+    )]
+    TakenOverBefore { added: i64 },
+
+    #[error(
+        "the old database has a value that Depaper cannot read: {what} in {place}. The old \
+         database has not changed. Correct the value with paperless-ngx v3.6.3 and start Depaper \
+         again"
+    )]
+    Value { what: String, place: String },
+
+    #[error(
+        "the table depaper_installation has an {0}. Use the version of Depaper that wrote it, or a \
+         later one"
+    )]
+    Mark(String),
+}
+
+/// The commands for the case that both archives exist.
+pub const IGNORE: &str = "depaper old-database ignore";
+pub const TAKE_OVER: &str = "depaper old-database take-over --delete-depaper-data";
+/// A container that does not start cannot run a command with `docker exec`.
+pub const IN_CONTAINER: &str = "In a container that does not start, put \"docker compose run --rm <service>\" before the command";

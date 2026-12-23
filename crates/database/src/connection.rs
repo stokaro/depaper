@@ -23,6 +23,9 @@ use crate::{ClientCertificate, Connections, DatabaseSettings, Encryption, Error,
 /// connection is a part of it.
 const ACQUIRE_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// How long to wait before a second try with encryption.
+const PAUSE_AFTER_DROP: Duration = Duration::from_secs(1);
+
 /// Depaper never holds a read lock on rows that it only looked at, so
 /// MariaDB gets the isolation level that PostgreSQL uses by default. Strict
 /// mode refuses a value that does not fit instead of cutting it.
@@ -85,21 +88,21 @@ struct SqliteFile {
 
 /// One connection from the pool. Functions that query the database take
 /// `&mut Connection`, so that a caller can run them inside a transaction.
-pub struct Connection(Link);
+pub struct Connection(pub(crate) Link);
 
-enum Link {
+pub(crate) enum Link {
     Sqlite(Held<Sqlite>),
     Postgres(Held<Postgres>),
     MariaDb(Held<MySql>),
 }
 
-enum Held<DB: sqlx::Database> {
+pub(crate) enum Held<DB: sqlx::Database> {
     Plain(PoolConnection<DB>),
     Transaction(sqlx::Transaction<'static, DB>),
 }
 
 impl<DB: sqlx::Database> Held<DB> {
-    fn raw(&mut self) -> &mut DB::Connection {
+    pub(crate) fn raw(&mut self) -> &mut DB::Connection {
         match self {
             Self::Plain(connection) => connection,
             Self::Transaction(transaction) => transaction,
@@ -340,7 +343,11 @@ async fn first_connection<DB: sqlx::Database>(
 /// `Encryption::Preferred` leaves the encryption to the server. This function
 /// tries it once and returns settings that say the result. All connections use
 /// them, so none of them is without encryption unless the log has a warning.
-pub(crate) async fn settle_encryption(
+///
+/// Every function of this crate that connects calls it. A caller of several
+/// functions calls it first, so that all of them use the same result and the
+/// warning is in the log once.
+pub async fn settle_encryption(
     settings: &DatabaseSettings,
 ) -> Result<Cow<'_, DatabaseSettings>, Error> {
     let mut settled = settings.clone();
@@ -352,18 +359,21 @@ pub(crate) async fn settle_encryption(
         return Ok(Cow::Borrowed(settings));
     }
     server.encryption = Encryption::Required;
-    let (result, demand) = if settings.system() == System::Postgres {
-        let options = postgres_options(server);
-        let first = first_connection::<Postgres>(server, &options).await;
-        (close(first).await, "sslmode=require")
-    } else {
-        let options = mariadb_options(server);
-        let first = first_connection::<MySql>(server, &options).await;
-        (close(first).await, "ssl_mode=REQUIRED")
-    };
+    let system = settings.system();
+    let mut result = try_connection(system, server).await;
+    // A restart of the server or a problem in the network ends a connection
+    // too. Only a second time says something about the encryption.
+    if result.as_ref().is_err_and(is_dropped) {
+        tokio::time::sleep(PAUSE_AFTER_DROP).await;
+        result = try_connection(system, server).await;
+    }
     match result {
         Ok(()) => {}
-        Err(error) if is_encryption_failure(&error) => {
+        Err(error) if is_dropped(&error) || is_encryption_failure(&error) => {
+            let demand = match system {
+                System::Postgres => "sslmode=require",
+                _ => "ssl_mode=REQUIRED",
+            };
             tracing::warn!(
                 "the connection to {settings} is not encrypted: {error}; {demand} in \
                  PAPERLESS_DB_OPTIONS refuses a server without encryption"
@@ -375,25 +385,36 @@ pub(crate) async fn settle_encryption(
     Ok(Cow::Owned(settled))
 }
 
-async fn close<C: sqlx::Connection>(first: Result<C, sqlx::Error>) -> Result<(), sqlx::Error> {
-    first?.close().await
+async fn try_connection(system: System, server: &ServerSettings) -> Result<(), sqlx::Error> {
+    if system == System::Postgres {
+        let options = postgres_options(server);
+        let first = first_connection::<Postgres>(server, &options).await?;
+        first.close().await
+    } else {
+        let options = mariadb_options(server);
+        let first = first_connection::<MySql>(server, &options).await?;
+        first.close().await
+    }
 }
 
 fn is_encryption_failure(error: &sqlx::Error) -> bool {
     match error {
         sqlx::Error::Tls(_) => true,
-        sqlx::Error::Io(error) => matches!(
-            error.kind(),
-            io::ErrorKind::InvalidData
-                | io::ErrorKind::UnexpectedEof
-                | io::ErrorKind::ConnectionReset
-                | io::ErrorKind::BrokenPipe
-        ),
+        sqlx::Error::Io(error) => error.kind() == io::ErrorKind::InvalidData,
         _ => false,
     }
 }
 
-fn connect_error(settings: &DatabaseSettings, source: sqlx::Error) -> Error {
+/// Whether the other side ended the connection without an answer.
+fn is_dropped(error: &sqlx::Error) -> bool {
+    use io::ErrorKind::{BrokenPipe, ConnectionReset, UnexpectedEof};
+    let sqlx::Error::Io(error) = error else {
+        return false;
+    };
+    matches!(error.kind(), BrokenPipe | ConnectionReset | UnexpectedEof)
+}
+
+pub(crate) fn connect_error(settings: &DatabaseSettings, source: sqlx::Error) -> Error {
     let target = settings.to_string();
     // The class of the SQL standard for a refused sign-in.
     let refused = |code: &str| code.starts_with("28");

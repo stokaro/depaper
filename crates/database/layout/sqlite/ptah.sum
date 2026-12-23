@@ -1,3 +1,5 @@
-h1:Y1hR8+NOwmOEfDYkNv7mXDdgYEjnYf6vNmaP8HD4SfY=
+h1:oYkZzhKTuTxAx1h7nQT4toMkqlftbg4B2z3wLLFbYLw=
 0000000001_installation.down.sql h1:8Ak34cQ/ZslTf4dH/pJB8dXjnciySD3rUvOEObcIxuo=
 0000000001_installation.up.sql h1:CUanKjRhc3dbZFzcTinv4T1E3aNBtJLtQ9ozwF4sPAs=
+0000000002_add_archive.down.sql h1:bbIsrCyR75fy1sW59ZBuHFtI8IFiev1D6FzvoNONfFc=
+0000000002_add_archive.up.sql h1:wisBXpqpaVZ7Q3iYI9B4hGXPMt4tap9lVQvho8rJuko=

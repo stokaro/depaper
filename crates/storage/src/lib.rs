@@ -1,0 +1,70 @@
+//! The files of the documents in the media folder.
+//!
+//! The names, folders and checksums are those of an existing installation of
+//! paperless-ngx v3.6.3, so that it can be used as it is, and so that a user can
+//! go back. The functions block. Asynchronous callers run them on a thread for
+//! blocking work. This crate does not know the database.
+//!
+//! [`MediaStore`] reads. Every change needs a [`MediaLock`].
+//!
+//! ```no_run
+//! # fn main() -> Result<(), depaper_storage::Error> {
+//! use depaper_storage::{Folder, LOCK_LIMIT, MediaStore, default_name, extension};
+//!
+//! let store = MediaStore::open("/usr/src/paperless/media".as_ref())?;
+//! let name = default_name(12, &extension("application/pdf", false));
+//! let lock = store.lock(LOCK_LIMIT)?;
+//! let stored = lock.store(Folder::Originals, &name, &mut &b"%PDF-"[..], None)?;
+//! drop(lock);
+//! store.verify(Folder::Originals, &name, &stored.sha256)?;
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! # What Depaper adds to the media folder
+//!
+//! - The folders of the contract, if they are missing.
+//! - `media.lock`, if it is missing. The file stays empty.
+//! - `.depaper-tmp-` and 32 characters, in the folder of a file that is being
+//!   stored. The name disappears when the file is complete. After a crash,
+//!   [`MediaLock::remove_leftovers`] deletes it.
+//!
+//! No existing file is renamed or written by opening the store.
+//!
+//! # Names
+//!
+//! A name from the database is opened byte for byte. If only a name in another
+//! Unicode form is there, the result is [`Error::OtherUnicodeForm`] and not the
+//! file: on most Linux file systems, both names can exist, so the found file can
+//! belong to another document.
+//!
+//! The folders of [`Folder`] and the media folder may be symbolic links of the
+//! administrator. Below them, every link is refused.
+//!
+//! # Changes
+//!
+//! A change never replaces an existing file, and a crash at any moment leaves a
+//! stored file under its old or its new name. The order of the writes is meant
+//! to keep this true after a power failure, as far as the disk obeys.
+//!
+//! The database is a second system. The caller stores a file first and commits
+//! its record then, and deletes a record first and its file then. A crash
+//! between the two leaves a file without a record, never the opposite.
+
+mod checksum;
+mod error;
+mod lock;
+mod media;
+mod names;
+mod place;
+mod rename;
+mod space;
+mod write;
+
+pub use checksum::StoredFile;
+pub use error::{Error, Refusal};
+pub use lock::{LOCK_LIMIT, MediaLock};
+pub use media::{Folder, MediaStore};
+pub use names::{bundle_name, default_name, extension, thumbnail_name};
+pub use space::free_space;
+pub use write::{Leftovers, is_temporary_name};

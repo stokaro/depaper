@@ -41,13 +41,13 @@ The layer has five operations, `fetch_all`, `fetch_optional`, `fetch_one`, `exec
 | MariaDB counts only rows with a new value as changed. | The driver counts all selected rows, like the other systems. |
 | MariaDB has no `RETURNING` in this builder. | `insert` returns the new number on every system, and an error when a conflict rule skipped the row. It is not for `ON CONFLICT DO UPDATE`. That statement needs `execute`, and a second statement reads the row. |
 | A statement can bind 32,766 values on SQLite and 65,535 on the servers. | `id_in_set` binds a set of IDs as one JSON text. On MariaDB the set is a derived table with `DISTINCT`, because version 10.11 otherwise reads the text again for each row that `UPDATE` or `DELETE` looks at. |
-| Each system sorts text in its own order. | Lists sort by a column with the folded name, see the rules below. |
+| Each system sorts text in its own order, and knows other capital letters. | Lists sort by a column with the ending `_sort`, and filters use one with the ending `_fold`, see the rules below. |
 
 ## Connections to a server
 
-Three users open connections: the pool, the lock for the preparation, and Ptah. All of them follow the same settings, and none may end with less protection than the settings demand. `sqlx` encrypts with `rustls` and the certificate authorities of the operating system. The alternative `native-tls` needs OpenSSL on Linux.
+Four users open connections: the pool, the lock for the preparation, the reader of old tables, and Ptah. All of them follow the same settings, and none may end with less protection than the settings demand. `sqlx` encrypts with `rustls` and the certificate authorities of the operating system. The alternative `native-tls` needs OpenSSL on Linux.
 
-| Setting | Pool and lock | Ptah 0.44.0 |
+| Setting | Pool, lock and reader | Ptah 0.44.0 |
 | --- | --- | --- |
 | PostgreSQL `prefer` | encrypted when the server can | the same |
 | PostgreSQL `require` | encrypted, the server is not checked | the same |
@@ -61,10 +61,10 @@ Three users open connections: the pool, the lock for the preparation, and Ptah. 
 `crates/database/tests/encryption.rs` tries each row with real servers, and with servers that only pretend to have no encryption. These rules follow:
 
 - **A client certificate for MariaDB stops the start** with a message. Without the migrations Depaper cannot run, and a connection without the certificate would be a surprise. A test fails as soon as Ptah can send one.
-- **`VERIFY_CA` with MariaDB also checks the host name** in all three users, because Ptah does.
+- **`VERIFY_CA` with MariaDB also checks the host name** for all users, because Ptah does.
 - **A certificate authority or a client certificate raises the mode.** With PostgreSQL's own library, `prefer` and an authority give a connection that can end without encryption. Depaper treats an authority as `verify-ca` and a client certificate as `require`.
 - **`verify-ca` with PostgreSQL gives a warning.** `sqlx` always adds the authorities of the operating system to the one in the settings. Without a check of the host name, the holder of any public certificate could pretend to be the server. `verify-full` does not have this problem.
-- **`prefer` goes on without encryption, with a warning, when the handshake fails.** `rustls` refuses certificates of X.509 version 1 and protocols before TLS 1.2, which old set-ups with their own certificates still have. Programs with OpenSSL accept such a certificate when they do not check the server. Without this rule, an installation with a server like that would not start with its unchanged settings.
+- **`prefer` goes on without encryption, with a warning, when the handshake fails.** `rustls` refuses certificates of X.509 version 1 and protocols before TLS 1.2, which old set-ups with their own certificates still have. Programs with OpenSSL accept such a certificate when they do not check the server. Without this rule, an installation with a server like that would not start with its unchanged settings. A connection that ends without an answer is no such sign, because a restart of the server looks the same. Depaper tries it a second time first.
 
 The pool has at most ten connections by default. A connection that the server closed is found by a short question before its next use, and replaced.
 
@@ -77,8 +77,9 @@ The pool has at most ten connections by default. A connection that the server cl
 - A filter for a part of a point in time without the year, such as `added__month=2` or `added__day=15`, has no single border. The server reads the oldest and the newest value, calculates one range for each matching month or day between them in its time zone, and joins the ranges with `OR`. For ten years these are 10 ranges for a month and 120 for a day.
 - A calendar date, such as the date of a document, is a `DATE`. It has no time zone, so a filter for its month or day uses the function of the system, `EXTRACT` or `strftime`.
 - A UUID is a `VARCHAR(36)`.
-- Text compares by its exact characters. MariaDB tables have the collation `utf8mb4_nopad_bin`, so that `a`, `A`, `ä` and `a` with a space at the end are four names on every system. SQLite knows upper and lower case only for ASCII letters, so a search without regard to case needs a second column with the folded text, which the server writes.
-- A name or title that sorts a list has a second column for the order, for example `name_sort`. The server writes it together with the name: lowercase, without accents, not longer than 255 characters. The column has the collation `C` on PostgreSQL, so all systems compare it character by character, and a list sorts by this column and then by the ID. #37 asks for the order by name without regard to case, and #33 sorts documents by title and by the names of other objects. Without this column, the names a, A, a b, ab, b, B, é, f, _x have this order on PostgreSQL, and the order A, B, _x, a, a b, ab, b, f, é on SQLite and MariaDB. A test compares the order on all systems.
+- Text compares by its exact characters. MariaDB tables have the collation `utf8mb4_nopad_bin`, so that `a`, `A`, `ä` and `a` with a space at the end are four names on every system.
+- A text that a filter searches without regard to case has a second column with the ending `_fold`, for example `name_fold`. SQLite knows upper and lower case only for ASCII letters, and PostgreSQL depends on the settings of the database, so the server writes this column. The function `folded` of `depaper-database` makes the value, and the text of the user goes through the same function: every character becomes lowercase by the rules of Unicode without regard to the language or the place in the word, and the result has the composed form NFC. Accents and `ß` stay. The result can be three times as long as the text, so the column is that much longer.
+- A name or title that sorts a list has another column with the ending `_sort`, for example `name_sort`. The function `sort_key` makes it from the folded text: without accents, not longer than 255 characters. The column has the collation `C` on PostgreSQL, so all systems compare it character by character, and a list sorts by this column and then by the ID. #37 asks for the order by name without regard to case, and #33 sorts documents by title and by the names of other objects. Without this column, the names a, A, a b, ab, b, B, é, f, _x have this order on PostgreSQL, and the order A, B, _x, a, a b, ab, b, f, é on SQLite and MariaDB. A test compares the order on all systems.
 - A condition with a list of IDs uses `id_in_set` when a client or the data decides how long the list is. A page can have 100,000 IDs (#25), and the result of a search is combined with all filters (#49). Tests read with 100,000 IDs, and change and delete 10,000 of 20,000 rows within a time limit, on all systems.
 - A name that is unique for each owner has a generated column `owner_key` with `COALESCE(owner_id, 0)`, and the unique index uses it. Without this column, two rows without an owner can have the same name. MariaDB 10.11 and 12.3 refuse `ON DELETE SET NULL` below a stored generated column, so the server removes the owner itself before it deletes a user.
 - Large text, such as the content of a document, has its own table.

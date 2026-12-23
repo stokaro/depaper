@@ -1,12 +1,13 @@
-use std::path::PathBuf;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::Result;
 use clap::{Args, Parser, Subcommand};
-use depaper_comparison::check::{Changes, PassedBefore, Results};
+use depaper_comparison::check::{Changes, List, PassedBefore, Results};
 use depaper_comparison::corpus::{self, Answers, Corpus};
-use depaper_comparison::depaper::Depaper;
-use depaper_comparison::reference::{self, Part, Reference};
+use depaper_comparison::depaper::{Depaper, Old};
+use depaper_comparison::reference::{self, Part, Reference, System};
 use depaper_comparison::replay::{Mistake, NoMistake, Rename, Replay};
 use depaper_comparison::run::Server;
 use depaper_comparison::{Case, Suite, report};
@@ -27,23 +28,23 @@ enum Command {
     Check {
         #[command(flatten)]
         filter: Filter,
-        /// The program of Depaper. The default is the one that Cargo built
-        /// beside this suite
+        #[command(flatten)]
+        programs: Programs,
+        #[command(flatten)]
+        listing: Listing,
+    },
+    /// Fill the reference, start Depaper on what it leaves, and run the cases
+    /// that only read
+    CheckTakeover {
+        /// Only the cases whose names begin like this, for example `tags/`
+        filter: Option<String>,
+        /// The database of the reference. The default is one after the other
         #[arg(long)]
-        program: Option<PathBuf>,
-        #[arg(long, default_value = "target/ptah/ptah")]
-        ptah: PathBuf,
-        /// Add the cases that pass now to passing.txt
-        #[arg(long)]
-        accept: bool,
-        /// Remove a case from passing.txt, for example `tags/list` or only
-        /// `tags/list (viewer, v9)`. It passed before, so say why in the pull
-        /// request
-        #[arg(long, value_name = "CASE")]
-        remove: Vec<String>,
-        /// Do not fail when a case passes that is not in passing.txt
-        #[arg(long)]
-        allow_unlisted: bool,
+        system: Option<System>,
+        #[command(flatten)]
+        programs: Programs,
+        #[command(flatten)]
+        listing: Listing,
     },
     /// Start the reference and compare it with its recorded answers
     CheckReference {
@@ -75,6 +76,42 @@ enum Command {
         #[arg(long, value_name = "OLD=NEW")]
         rename: Option<Rename>,
     },
+}
+
+#[derive(Args)]
+struct Programs {
+    /// The program of Depaper. The default is the one that Cargo built beside
+    /// this suite
+    #[arg(long)]
+    program: Option<PathBuf>,
+    #[arg(long, default_value = "target/ptah/ptah")]
+    ptah: PathBuf,
+}
+
+impl Programs {
+    fn start(&self, suite: &Suite, log: &Path, old: Old) -> Result<Depaper> {
+        let program = match &self.program {
+            Some(program) => program,
+            None => &std::env::current_exe()?.with_file_name("depaper"),
+        };
+        Depaper::start(suite, program, &self.ptah, log, old)
+    }
+}
+
+/// What to do with the list of the cases that pass.
+#[derive(Args)]
+struct Listing {
+    /// Add the cases that pass now to the list
+    #[arg(long)]
+    accept: bool,
+    /// Remove a case from the list, for example `tags/list` or only
+    /// `tags/list (viewer, v9)`. It passed before, so say why in the pull
+    /// request
+    #[arg(long, value_name = "CASE")]
+    remove: Vec<String>,
+    /// Do not fail when a case passes that is not in the list
+    #[arg(long)]
+    allow_unlisted: bool,
 }
 
 #[derive(Args)]
@@ -135,17 +172,11 @@ fn run(arguments: &Arguments) -> Result<bool> {
     match &arguments.command {
         Command::Check {
             filter,
-            program,
-            ptah,
-            accept,
-            remove,
-            allow_unlisted,
+            programs,
+            listing,
         } => {
-            let program = match program {
-                Some(program) => program,
-                None => &std::env::current_exe()?.with_file_name("depaper"),
-            };
-            let start = |log: &str| Depaper::start(&suite, program, ptah, &output.join(log));
+            let start =
+                |log: &str| programs.start(&suite, &output.join(log), Old::nothing(&suite)?);
             let mut results = Results::default();
             if filter.wants_cases() {
                 let depaper = start("depaper.log")?;
@@ -160,34 +191,46 @@ fn run(arguments: &Arguments) -> Result<bool> {
                 let answers = answers.and_then(|()| suite.corpus.ask(&server));
                 results.add_search(&suite, answers.map_err(|error| format!("{error:#}")))?;
             }
-            let text = report::write(&suite, &results, "Depaper");
-            let mut failures = String::new();
-            for (variant, problems) in results.failures() {
-                failures += &format!("{variant}\n");
-                for problem in problems {
-                    failures += &format!("    {problem}\n");
-                }
+            let ran = |line: &str| filter.ran(line);
+            conclude(&suite, output, &results, List::New, listing, ran)
+        }
+        Command::CheckTakeover {
+            filter,
+            system,
+            programs,
+            listing,
+        } => {
+            let wanted = |id: &str| filter.as_ref().is_none_or(|start| id.starts_with(start));
+            let cases = suite.cases.iter().flat_map(|(_, cases)| cases);
+            let changing: HashSet<_> = cases
+                .filter(|case| !case.only_reads())
+                .map(|case| case.id.as_str())
+                .collect();
+            let ran = |line: &str| {
+                let case = line.rsplit_once(" (").map_or(line, |(case, _)| case);
+                let is_data = ["data/", corpus::PREFIX]
+                    .iter()
+                    .any(|start| case.starts_with(start));
+                wanted(case) && !is_data && !changing.contains(case)
+            };
+            let systems = [System::Sqlite, System::Postgres].into_iter();
+            let mut is_good = true;
+            for system in systems.filter(|one| system.is_none_or(|system| system == *one)) {
+                println!("The reference has the database {system:?}.");
+                let output = &output.join(format!("takeover-{system:?}").to_lowercase());
+                let part = Part::Takeover(system);
+                let reference = Reference::start(&suite, output, part)?;
+                let mut server = reference.server()?;
+                server.fill(&suite, &mut |_, _, _| Ok(()))?;
+                let old = reference.leave(&server, part)?;
+                let depaper = programs.start(&suite, &output.join("depaper.log"), old)?;
+                let mut results = Results::default();
+                results.add_cases(&suite, &mut depaper.server(), false, |case| {
+                    wanted(&case.id) && case.only_reads()
+                })?;
+                is_good &= conclude(&suite, output, &results, List::TakenOver, listing, ran)?;
             }
-            std::fs::write(output.join("report.md"), &text)?;
-            std::fs::write(output.join("failures.txt"), failures)?;
-            println!("{}", text.split("<details>").next().unwrap_or_default());
-            println!(
-                "The whole report is in {0}/report.md, and all differences are in {0}/failures.txt.",
-                output.display()
-            );
-            let mut before = PassedBefore::read(&suite)?;
-            for case in remove {
-                before.remove(case)?;
-            }
-            let changes = before.compare(&results, |line| filter.ran(line));
-            if *accept {
-                before.accept(&changes);
-                println!("{} cases added to passing.txt", changes.won.len());
-            }
-            if *accept || !remove.is_empty() {
-                before.write(&suite)?;
-            }
-            Ok(judge(&results, &changes, *accept || *allow_unlisted))
+            Ok(is_good)
         }
         Command::CheckReference { filter, keep } => {
             let mut results = Results::default();
@@ -195,7 +238,7 @@ fn run(arguments: &Arguments) -> Result<bool> {
             if filter.wants_cases() {
                 let wanted = |case: &Case| filter.wants(&case.id);
                 let reference = Reference::start_for(&suite, output, wanted)?;
-                let mut server = reference.server(&suite)?;
+                let mut server = reference.server()?;
                 let fill = !reference.is_filled(&suite.checksum()?)?;
                 results.add_cases(&suite, &mut server, fill, wanted)?;
                 finish(reference, *keep, suite.checksum()?, &server)?;
@@ -203,7 +246,7 @@ fn run(arguments: &Arguments) -> Result<bool> {
             }
             if filter.wants_corpus() {
                 let reference = Reference::start(&suite, output, Part::Corpus)?;
-                let server = reference.server(&suite)?;
+                let server = reference.server()?;
                 let answers = corpus_answers(&suite, &reference, &server)?;
                 results.add_search(&suite, Ok(answers))?;
                 finish(reference, *keep, suite.corpus.checksum(), &server)?;
@@ -223,7 +266,7 @@ fn run(arguments: &Arguments) -> Result<bool> {
             let mut cases = suite.cases.iter().flat_map(|(_, cases)| cases);
             if filter.wants_cases() && (!changed || cases.any(wanted)) {
                 let reference = Reference::start_for(&suite, output, wanted)?;
-                let mut server = reference.server(&suite)?;
+                let mut server = reference.server()?;
                 suite.description = reference::record_operations(
                     &server,
                     &suite.directory.join("operations.json"),
@@ -236,7 +279,7 @@ fn run(arguments: &Arguments) -> Result<bool> {
             if filter.wants_corpus() && (!changed || !suite.corpus.is_current(&suite.corpus_file()))
             {
                 let reference = Reference::start(&suite, output, Part::Corpus)?;
-                let server = reference.server(&suite)?;
+                let server = reference.server()?;
                 let answers = corpus_answers(&suite, &reference, &server)?;
                 finish(reference, *keep, suite.corpus.checksum(), &server)?;
                 suite.corpus.write(&suite.corpus_file(), answers)?;
@@ -278,6 +321,49 @@ fn finish(reference: Reference, keep: bool, data: String, server: &Server) -> Re
     }
 }
 
+/// Writes the report and compares the results with the list of cases that
+/// passed before. `ran` says whether the case of a line ran.
+fn conclude(
+    suite: &Suite,
+    output: &Path,
+    results: &Results,
+    list: List,
+    listing: &Listing,
+    ran: impl Fn(&str) -> bool,
+) -> Result<bool> {
+    let text = report::write(suite, results, "Depaper");
+    let mut failures = String::new();
+    for (variant, problems) in results.failures() {
+        failures += &format!("{variant}\n");
+        for problem in problems {
+            failures += &format!("    {problem}\n");
+        }
+    }
+    std::fs::write(output.join("report.md"), &text)?;
+    std::fs::write(output.join("failures.txt"), failures)?;
+    println!("{}", text.split("<details>").next().unwrap_or_default());
+    println!(
+        "The whole report is in {0}/report.md, and all differences are in {0}/failures.txt.",
+        output.display()
+    );
+    let mut before = PassedBefore::read(suite, list)?;
+    for case in &listing.remove {
+        before.remove(case)?;
+    }
+    // A case must not depend on who created the data.
+    let both = before.and(&PassedBefore::read(suite, List::New)?);
+    let changes = if list == List::New { &before } else { &both }.compare(results, ran);
+    if listing.accept {
+        before.accept(&changes);
+        println!("{} cases added to {}", changes.won.len(), list.file());
+    }
+    if listing.accept || !listing.remove.is_empty() {
+        before.write(suite)?;
+    }
+    let allow_unlisted = listing.accept || listing.allow_unlisted;
+    Ok(judge(results, &changes, list, allow_unlisted))
+}
+
 fn show(results: &Results) {
     for (variant, problems) in results.failures() {
         println!("{variant}");
@@ -294,7 +380,8 @@ fn show(results: &Results) {
 
 /// A case that passed before must pass now, and a new one must be in the list.
 /// Otherwise nobody would see when it fails later.
-fn judge(results: &Results, changes: &Changes, allow_unlisted: bool) -> bool {
+fn judge(results: &Results, changes: &Changes, list: List, allow_unlisted: bool) -> bool {
+    let (file, command) = (list.file(), list.command());
     for line in &changes.lost {
         let mut failures = results.failures();
         match failures.find(|(variant, _)| variant.to_string() == *line) {
@@ -304,20 +391,19 @@ fn judge(results: &Results, changes: &Changes, allow_unlisted: bool) -> bool {
                     println!("    {problem}");
                 }
             }
-            None => println!("is in passing.txt, but there is no such case: {line}"),
+            None => println!("is in {file}, but there is no such case: {line}"),
         }
     }
     if !changes.lost.is_empty() {
         println!(
-            "If this is right, run `cargo xtask compare check --remove <case>` and say why in the \
-             pull request."
+            "If this is right, run `{command} --remove <case>` and say why in the pull request."
         );
     }
     if !allow_unlisted && !changes.won.is_empty() {
         for line in &changes.won {
-            println!("passes now, but is not in passing.txt: {line}");
+            println!("passes now, but is not in {file}: {line}");
         }
-        println!("Run `cargo xtask compare check --accept` and commit passing.txt.");
+        println!("Run `{command} --accept` and commit {file}.");
     }
     changes.lost.is_empty() && (allow_unlisted || changes.won.is_empty())
 }

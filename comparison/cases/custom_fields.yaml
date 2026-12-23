@@ -29,8 +29,10 @@
     - {request: POST /api/custom_fields/, json: {name: New field, data_type: string}, name: custom_field.new}
     - {request: POST /api/custom_fields/, json: {name: New field, data_type: string}}
     - {request: "PATCH /api/custom_fields/{custom_field.new}/", json: {name: Renamed}}
+    - GET /api/custom_fields/{custom_field.new}/
     - {request: "PATCH /api/custom_fields/{custom_field.new}/", json: {data_type: integer}}
     - {request: "PUT /api/custom_fields/{custom_field.new}/", json: {name: Replaced, data_type: string}}
+    - GET /api/custom_fields/{custom_field.new}/
     - {request: "PATCH /api/custom_fields/{custom_field.new}/", as: viewer, json: {name: No}}
     - DELETE /api/custom_fields/{custom_field.new}/
     - GET /api/custom_fields/{custom_field.new}/

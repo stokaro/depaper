@@ -1,0 +1,254 @@
+//! The change from paperless-ngx v3.6.3 to Depaper: the first start on an old
+//! database reads it once and writes the tables of Depaper.
+//!
+//! docs/decisions/takeover.md has the rules, and docs/database-tables.md
+//! explains where the data goes.
+
+mod check;
+mod copy;
+mod error;
+mod files;
+mod old;
+mod portion;
+
+use std::path::PathBuf;
+
+use depaper_database::{
+    Attempt, Database, DatabaseSettings, Ptah, SetupLock, Snapshot, Takeover, migrate, register,
+    settle_encryption,
+};
+
+use check::{OldDatabase, place, wait_until_unused};
+pub use error::Error;
+use error::{IGNORE, TAKE_OVER};
+use portion::Writer;
+
+/// Where an installation has its data. The old and the new one use the same
+/// places.
+#[derive(Clone, Debug)]
+pub struct Places {
+    pub database: DatabaseSettings,
+    /// An old SQLite database is here, with the name `db.sqlite3`.
+    pub data_directory: PathBuf,
+    /// The directory `documents` with all files is here.
+    pub media_directory: PathBuf,
+}
+
+impl Places {
+    /// All connections of a start follow one decision about the encryption.
+    async fn settled(&self) -> Result<Self, Error> {
+        let database = settle_encryption(&self.database).await?.into_owned();
+        Ok(Self {
+            database,
+            ..self.clone()
+        })
+    }
+}
+
+/// Brings the database to the state that the server needs. On an old
+/// installation, this takes the data over. The server may accept requests and
+/// start jobs only after it.
+pub async fn prepare(places: &Places, ptah: &Ptah, version: &str) -> Result<Database, Error> {
+    // Without this folder, a first start would leave an empty archive, and the
+    // next one would find the documents.
+    if !files::is_directory(&places.media_directory).await? {
+        return Err(Error::Storage(depaper_storage::Error::MediaRootMissing {
+            path: places.media_directory.clone(),
+        }));
+    }
+    let places = &places.settled().await?;
+    let mut lock = SetupLock::acquire(&places.database).await?;
+    let old = match old_database_to_take(places).await? {
+        Some(old) => Some(old.check(places).await?),
+        None => None,
+    };
+    // Nothing has changed before this line.
+    let database = migrate(&places.database, ptah).await?;
+    lock.check().await?;
+    let Some(old) = old else {
+        register(&mut database.connection().await?, version).await?;
+        return Ok(database);
+    };
+
+    tracing::info!(
+        "taking the data over from {}, which stays unchanged",
+        place(places)
+    );
+    let mut transaction = database.begin().await?;
+    register(&mut transaction, version).await?;
+    let attempt = Attempt::begin(&mut transaction).await?;
+    transaction.commit().await?;
+
+    let mut writer = Writer::new(&database, lock, attempt);
+    let mut transaction = writer.begin().await?;
+    transaction.empty_all_tables().await?;
+    transaction.commit().await?;
+    copy::copy(old, &mut writer).await?;
+    writer.finish().await?;
+    Ok(database)
+}
+
+/// Looks at the marks of an earlier start and at the old database. The table in
+/// docs/decisions/takeover.md has all cases.
+async fn old_database_to_take(places: &Places) -> Result<Option<OldDatabase>, Error> {
+    let state = State::read(&places.database).await?;
+    match state.mark {
+        Some(Takeover::Finished | Takeover::Declined) => Ok(None),
+        None => {
+            wait_until_unused(places).await?;
+            let old = OldDatabase::find(places).await?;
+            if old.is_none() && files::has_documents(&places.media_directory).await? {
+                return Err(Error::DatabaseMissing {
+                    place: place(places),
+                    media: places.media_directory.clone(),
+                });
+            }
+            Ok(old)
+        }
+        Some(Takeover::Started) => {
+            wait_until_unused(places).await?;
+            match OldDatabase::find(places).await? {
+                Some(old) => Ok(Some(old)),
+                None => Err(Error::OldDatabaseGone {
+                    place: place(places),
+                }),
+            }
+        }
+        Some(Takeover::None) => {
+            if OldDatabase::find(places).await?.is_none() {
+                // The files are not from Depaper if it never had a document.
+                if state.last_document == 0 && files::has_documents(&places.media_directory).await?
+                {
+                    return Err(Error::EmptyArchive {
+                        place: place(places),
+                        media: places.media_directory.clone(),
+                    });
+                }
+                return Ok(None);
+            }
+            let place = place(places);
+            if state.documents == 0 {
+                return Err(Error::TwoArchives { place });
+            }
+            tracing::warn!(
+                "{place} has the database of a paperless-ngx installation. Depaper goes on with \
+                 its own data and does not use it. To stop this message, run \"{IGNORE}\". To \
+                 remove the documents of Depaper and take the old data over, run \"{TAKE_OVER}\""
+            );
+            Ok(None)
+        }
+    }
+}
+
+/// Writes the mark that Depaper keeps its data and does not look at the old
+/// database again.
+pub async fn ignore(places: &Places) -> Result<(), Error> {
+    let places = &places.settled().await?;
+    let _lock = SetupLock::acquire(&places.database).await?;
+    let state = State::read(&places.database).await?;
+    state.can_decide()?;
+    // After a takeover, no start reads the old database anyway.
+    if state.mark != Some(Takeover::Finished) {
+        let database = Database::connect(&places.database).await?;
+        Takeover::decline(&mut database.connection().await?).await?;
+        database.close().await;
+    }
+    Ok(())
+}
+
+/// What the user agrees to lose when the old database is taken over although
+/// Depaper has begun.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Confirmed {
+    pub delete_depaper_data: bool,
+    /// Also needed if Depaper took the old database over before.
+    pub delete_changes_since_takeover: bool,
+}
+
+/// Writes the mark that the next start removes the data of Depaper and takes
+/// the old database over.
+pub async fn take_over(places: &Places, confirmed: Confirmed) -> Result<(), Error> {
+    let places = &places.settled().await?;
+    let _lock = SetupLock::acquire(&places.database).await?;
+    let state = State::read(&places.database).await?;
+    state.can_decide()?;
+    wait_until_unused(places).await?;
+    let Some(old) = OldDatabase::find(places).await? else {
+        return Err(Error::NoOldDatabase {
+            place: place(places),
+        });
+    };
+    old.check(places).await?;
+    if state.mark == Some(Takeover::Finished) {
+        if !(confirmed.delete_depaper_data && confirmed.delete_changes_since_takeover) {
+            return Err(Error::TakenOverBefore { added: state.added });
+        }
+    } else if !confirmed.delete_depaper_data {
+        return Err(Error::NotConfirmed {
+            documents: state.documents,
+        });
+    }
+    let database = Database::connect(&places.database).await?;
+    Attempt::begin(&mut database.connection().await?).await?;
+    database.close().await;
+    Ok(())
+}
+
+/// What earlier starts left in the tables of Depaper.
+struct State {
+    /// `None` if there is no row about the installation.
+    mark: Option<Takeover>,
+    /// The highest number that a document or a version ever had.
+    last_document: i64,
+    documents: i64,
+    /// The documents that are newer than the takeover.
+    added: i64,
+}
+
+impl State {
+    /// Reads without changing or creating anything.
+    async fn read(settings: &DatabaseSettings) -> Result<Self, Error> {
+        let mut state = Self {
+            mark: None,
+            last_document: 0,
+            documents: 0,
+            added: 0,
+        };
+        let mut last_old = None;
+        if let DatabaseSettings::Sqlite { file, .. } = settings
+            && !files::exists(file).await?
+        {
+            return Ok(state);
+        }
+        let mut snapshot = Snapshot::open(settings).await?;
+        let columns = snapshot.columns().await?;
+        let has = |table: &str, name: &str| columns.iter().any(|(t, c)| t == table && c == name);
+        if has("depaper_installation", "takeover") {
+            let sql = "SELECT takeover, last_document_id, takeover_last_document_id \
+                       FROM depaper_installation";
+            let rows: Vec<(Option<String>, i64, Option<i64>)> = snapshot.all(sql.into()).await?;
+            if let Some((mark, last, last_of_takeover)) = rows.into_iter().next() {
+                state.mark = Some(Takeover::try_from(mark).map_err(Error::Mark)?);
+                state.last_document = last;
+                last_old = last_of_takeover;
+            }
+        }
+        if has("depaper_documents", "id") {
+            let sql = "SELECT count(*) FROM depaper_documents".to_owned();
+            state.documents = snapshot.all::<(i64,)>(sql).await?[0].0;
+            if let Some(last) = last_old {
+                let sql = format!("SELECT count(*) FROM depaper_documents WHERE id > {last}");
+                state.added = snapshot.all::<(i64,)>(sql).await?[0].0;
+            }
+        }
+        Ok(state)
+    }
+
+    fn can_decide(&self) -> Result<(), Error> {
+        match self.mark {
+            None => Err(Error::NothingToDecide),
+            Some(Takeover::Started) => Err(Error::Unfinished),
+            Some(_) => Ok(()),
+        }
+    }
+}

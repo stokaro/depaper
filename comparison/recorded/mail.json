@@ -1,6 +1,6 @@
 {
   "mail/account": {
-    "checksum": "5b4e713e83add69f",
+    "checksum": "faaa607ab80f6228",
     "results": [
       {
         "for": [
@@ -49,6 +49,54 @@
               "imap_server": "mail.invalid",
               "is_token": false,
               "name": "Renamed",
+              "owner": "{user.admin}",
+              "password": "**********",
+              "user_can_change": true,
+              "username": "tom"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account_type": 1,
+              "character_set": "UTF-8",
+              "expiration": null,
+              "id": "{mail_account.new}",
+              "imap_port": 143,
+              "imap_security": 1,
+              "imap_server": "mail.invalid",
+              "is_token": false,
+              "name": "Renamed",
+              "owner": "{user.admin}",
+              "password": "**********",
+              "user_can_change": true,
+              "username": "tom"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account_type": 1,
+              "character_set": "UTF-8",
+              "expiration": null,
+              "id": "{mail_account.new}",
+              "imap_port": 993,
+              "imap_security": 1,
+              "imap_server": "mail.invalid",
+              "is_token": false,
+              "name": "Replaced",
               "owner": "{user.admin}",
               "password": "**********",
               "user_can_change": true,
@@ -705,7 +753,7 @@
     ]
   },
   "mail/rule": {
-    "checksum": "03d3df18ec03385b",
+    "checksum": "76ff4212b9f6133d",
     "results": [
       {
         "for": [
@@ -789,6 +837,88 @@
               "name": "Renamed",
               "order": 2,
               "owner": "{user.admin}",
+              "pdf_layout": 2,
+              "stop_processing": true,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.box}",
+              "action": 2,
+              "action_parameter": "Done",
+              "assign_correspondent": "{correspondent.finch}",
+              "assign_correspondent_from": 4,
+              "assign_document_type": "{document_type.contract}",
+              "assign_owner_from_rule": true,
+              "assign_tags": [
+                "{tag.paid}",
+                "{tag.travel}"
+              ],
+              "assign_title_from": 2,
+              "attachment_type": 2,
+              "consumption_scope": 3,
+              "enabled": false,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": "*.pdf",
+              "filter_body": null,
+              "filter_from": null,
+              "filter_subject": null,
+              "filter_to": null,
+              "folder": "INBOX",
+              "id": "{mail_rule.new}",
+              "maximum_age": 10,
+              "name": "Renamed",
+              "order": 2,
+              "owner": "{user.admin}",
+              "pdf_layout": 2,
+              "stop_processing": true,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.box}",
+              "action": 2,
+              "action_parameter": "",
+              "assign_correspondent": "{correspondent.finch}",
+              "assign_correspondent_from": 4,
+              "assign_document_type": "{document_type.contract}",
+              "assign_owner_from_rule": true,
+              "assign_tags": [
+                "{tag.paid}",
+                "{tag.travel}"
+              ],
+              "assign_title_from": 2,
+              "attachment_type": 2,
+              "consumption_scope": 3,
+              "enabled": false,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": "*.pdf",
+              "filter_body": null,
+              "filter_from": null,
+              "filter_subject": null,
+              "filter_to": null,
+              "folder": "INBOX",
+              "id": "{mail_rule.new}",
+              "maximum_age": 10,
+              "name": "Replaced",
+              "order": 2,
+              "owner": null,
               "pdf_layout": 2,
               "stop_processing": true,
               "user_can_change": true

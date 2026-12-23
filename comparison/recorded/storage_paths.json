@@ -104,7 +104,7 @@
     ]
   },
   "storage_paths/create, change and delete": {
-    "checksum": "49713a1cb07d7e59",
+    "checksum": "2e24d5ad35c666c4",
     "results": [
       {
         "for": [
@@ -171,6 +171,27 @@
               "owner": "{user.admin}",
               "path": "x/{{ title }}",
               "slug": "another-name",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document_count": 0,
+              "id": "{storage_path.new}",
+              "is_insensitive": false,
+              "match": "one two",
+              "matching_algorithm": 2,
+              "name": "Only a name",
+              "owner": null,
+              "path": "x/{{ title }}",
+              "slug": "only-a-name",
               "user_can_change": true
             }
           },
@@ -1507,62 +1528,118 @@
       }
     ]
   },
+  "storage_paths/order by rule and by number of documents": {
+    "checksum": "76323d3cac271d85",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": "{storage_path.middle}",
+              "is_insensitive": true,
+              "match": "zebra",
+              "matching_algorithm": 0,
+              "name": "Middle",
+              "owner": "{user.admin}",
+              "path": "middle/{{ title }}",
+              "slug": "middle",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[1].name": [
+                "Middle"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[0].name": [
+                "Middle"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[2].name": [
+                "Middle"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[0].name": [
+                "Middle"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[0].name": [
+                "Middle"
+              ]
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
   "storage_paths/order: GET /api/storage_paths/": {
     "checksum": "2c44d4a3c8723e09",
-    "results": [
-      {
-        "for": [
-          "admin v10"
-        ],
-        "answers": [
-          {
-            "status": 200,
-            "headers": {
-              "allow": "GET, POST, HEAD, OPTIONS",
-              "content-type": "application/json",
-              "x-api-version": "10",
-              "x-version": "3.6.3"
-            },
-            "body": {
-              "results[].name": [
-                "Archive by year",
-                "Private"
-              ]
-            }
-          }
-        ]
-      }
-    ]
-  },
-  "storage_paths/order: GET /api/storage_paths/?ordering=-document_count": {
-    "checksum": "34a1be4570d6ab77",
-    "results": [
-      {
-        "for": [
-          "admin v10"
-        ],
-        "answers": [
-          {
-            "status": 200,
-            "headers": {
-              "allow": "GET, POST, HEAD, OPTIONS",
-              "content-type": "application/json",
-              "x-api-version": "10",
-              "x-version": "3.6.3"
-            },
-            "body": {
-              "results[].name": [
-                "Archive by year",
-                "Private"
-              ]
-            }
-          }
-        ]
-      }
-    ]
-  },
-  "storage_paths/order: GET /api/storage_paths/?ordering=-match": {
-    "checksum": "132354efc57ce1c8",
     "results": [
       {
         "for": [
@@ -1608,60 +1685,6 @@
               "results[].name": [
                 "Private",
                 "Archive by year"
-              ]
-            }
-          }
-        ]
-      }
-    ]
-  },
-  "storage_paths/order: GET /api/storage_paths/?ordering=document_count": {
-    "checksum": "025ead798496647c",
-    "results": [
-      {
-        "for": [
-          "admin v10"
-        ],
-        "answers": [
-          {
-            "status": 200,
-            "headers": {
-              "allow": "GET, POST, HEAD, OPTIONS",
-              "content-type": "application/json",
-              "x-api-version": "10",
-              "x-version": "3.6.3"
-            },
-            "body": {
-              "results[].name": [
-                "Archive by year",
-                "Private"
-              ]
-            }
-          }
-        ]
-      }
-    ]
-  },
-  "storage_paths/order: GET /api/storage_paths/?ordering=matching_algorithm": {
-    "checksum": "253736942c70c748",
-    "results": [
-      {
-        "for": [
-          "admin v10"
-        ],
-        "answers": [
-          {
-            "status": 200,
-            "headers": {
-              "allow": "GET, POST, HEAD, OPTIONS",
-              "content-type": "application/json",
-              "x-api-version": "10",
-              "x-version": "3.6.3"
-            },
-            "body": {
-              "results[].name": [
-                "Archive by year",
-                "Private"
               ]
             }
           }

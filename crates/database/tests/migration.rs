@@ -7,10 +7,10 @@ use std::path::Path;
 use std::time::Duration;
 use std::{fs, io};
 
-use common::{TestDatabase, layout, ptah, ptah_program, run_ptah};
+use common::{TestDatabase, layout, prepare, ptah, ptah_program, run_ptah};
 use depaper_database::{
     Database, DatabaseSettings, Encryption, Error, Outcome, Ptah, ServerSettings, SetupLock,
-    System, installation, prepare,
+    System, installation,
 };
 use sqlx::{AssertSqlSafe, Connection, MySqlConnection, PgConnection};
 use tokio::io::copy_bidirectional;
@@ -203,6 +203,26 @@ on_every_system! {
 }
 
 #[test]
+fn the_document_about_the_tables_is_complete() {
+    let read =
+        |path: &str| fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(path)).unwrap();
+    let schema = read("layout/schema.yaml");
+    let tables: BTreeSet<_> = schema
+        .lines()
+        .filter_map(|line| line.strip_prefix("  depaper_")?.strip_suffix(':'))
+        .collect();
+    let document = read("../../docs/database-tables.md");
+    let described: BTreeSet<_> = document
+        .lines()
+        .filter_map(|line| line.strip_prefix("| `depaper_")?.split_once("` | "))
+        .filter(|(_, rest)| rest.contains(" | #"))
+        .map(|(table, _)| table)
+        .collect();
+    assert!(tables.len() > 40);
+    assert_eq!(tables, described);
+}
+
+#[test]
 fn migrations_do_not_name_a_postgresql_schema() {
     for entry in fs::read_dir(layout("layout", System::Postgres)).unwrap() {
         let file = entry.unwrap().path();
@@ -287,7 +307,7 @@ async fn fill_empty_tables(connection: &mut MySqlConnection) {
         let row = |number: u8| {
             let values = columns.iter().map(|(_, kind)| match kind.as_str() {
                 "tinyint" | "int" | "bigint" | "double" => number.to_string(),
-                "varchar" | "longtext" => format!("'{number}'"),
+                "varchar" | "text" | "longtext" => format!("'{number}'"),
                 "date" => format!("'2020-01-0{number}'"),
                 other => panic!("add a value for the type {other} of the table {table}"),
             });

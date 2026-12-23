@@ -13,6 +13,7 @@ Usage: cargo xtask <command>
 
   check                  Run formatting, the skill checks, Clippy and the tests
   check --databases      The same, with the tests for PostgreSQL and MariaDB
+                         and for a full and a read-only disk
   compare                Compare Depaper with the recorded answers of
                          paperless-ngx. docs/comparison.md has the other
                          commands, `compare --help` lists them.
@@ -22,7 +23,8 @@ Usage: cargo xtask <command>
   skills                 Check the agent skills and their generated entry points
   skills-sync            Write the generated entry points from the canonical skills
 
-`check --databases` and `migration` need the servers of dev/compose.yaml.";
+`check --databases` and `migration` need the servers of dev/compose.yaml.
+`check --databases` also needs the disks of `tools/test-disks.sh mount`.";
 
 fn main() -> ExitCode {
     let arguments: Vec<_> = std::env::args().skip(1).collect();
@@ -76,7 +78,7 @@ fn check(root: &Path, databases: bool) -> Result<()> {
 }
 
 fn compare(root: &Path, arguments: &[&str]) -> Result<()> {
-    if arguments.contains(&"check") {
+    if arguments.contains(&"check") || arguments.contains(&"check-takeover") {
         install_ptah(root)?;
         cargo(root, &["build", "--locked", "--package", "depaper"])?;
     }

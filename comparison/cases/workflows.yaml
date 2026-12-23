@@ -29,7 +29,9 @@
         actions: [{type: 1, assign_owner: "{user.editor}", assign_view_groups: ["{group.garden}"], assign_custom_fields: ["{custom_field.pages}"], assign_custom_fields_values: {"{custom_field.pages}": 1}}, {type: 2, remove_all_tags: true, remove_correspondents: ["{correspondent.finch}"]}, {type: 4, webhook: {url: "https://example.org/hook", as_json: true, use_params: false, body: "{}", include_document: false}}]
       name: {workflow.new: id, workflow_trigger.new: "triggers[0].id", workflow_trigger.time: "triggers[1].id", workflow_action.new: "actions[0].id", workflow_action.remove: "actions[1].id", workflow_action.hook: "actions[2].id"}
     - {request: "PATCH /api/workflows/{workflow.new}/", json: {name: Renamed, order: 1}, only: [name, order, enabled]}
+    - GET /api/workflows/{workflow.new}/
     - {request: "PUT /api/workflows/{workflow.new}/", json: {name: Replaced, triggers: [{type: 5}], actions: []}, name: {workflow_trigger.last: "triggers[0].id"}}
+    - GET /api/workflows/{workflow.new}/
     - DELETE /api/workflows/{workflow.new}/
     - GET /api/workflows/{workflow.new}/
     # Its trigger is still there.
@@ -39,11 +41,15 @@
   steps:
     - {request: POST /api/workflow_triggers/, json: {type: 3, filter_filename: "*.pdf"}, name: workflow_trigger.alone}
     - {request: "PATCH /api/workflow_triggers/{workflow_trigger.alone}/", json: {type: 3, filter_filename: "*.txt"}}
+    - GET /api/workflow_triggers/{workflow_trigger.alone}/
     - {request: "PUT /api/workflow_triggers/{workflow_trigger.alone}/", json: {type: 2}}
+    - GET /api/workflow_triggers/{workflow_trigger.alone}/
     - DELETE /api/workflow_triggers/{workflow_trigger.alone}/
     - {request: POST /api/workflow_actions/, json: {type: 1, assign_title: x}, name: workflow_action.alone}
     - {request: "PATCH /api/workflow_actions/{workflow_action.alone}/", json: {type: 1, assign_title: y}}
+    - GET /api/workflow_actions/{workflow_action.alone}/
     - {request: "PUT /api/workflow_actions/{workflow_action.alone}/", json: {type: 6}}
+    - GET /api/workflow_actions/{workflow_action.alone}/
     - DELETE /api/workflow_actions/{workflow_action.alone}/
 - case: values that are refused
   version: 10

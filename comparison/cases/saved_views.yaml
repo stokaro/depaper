@@ -20,7 +20,9 @@
       json: {name: New view, sort_field: added, sort_reverse: true, filter_rules: [{rule_type: 3, value: "{correspondent.energy}"}], page_size: 50, display_mode: smallCards, display_fields: [title, tag]}
       name: saved_view.new
     - {request: "PATCH /api/saved_views/{saved_view.new}/", json: {name: Renamed, filter_rules: [{rule_type: 0, value: x}, {rule_type: 1, value: null}]}}
+    - GET /api/saved_views/{saved_view.new}/
     - {request: "PUT /api/saved_views/{saved_view.new}/", json: {name: Replaced, sort_field: title, sort_reverse: false, filter_rules: []}}
+    - GET /api/saved_views/{saved_view.new}/
     - DELETE /api/saved_views/{saved_view.new}/
     - GET /api/saved_views/{saved_view.new}/
 - case: values that are refused

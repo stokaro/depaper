@@ -2,7 +2,6 @@
 //! the list of cases that Depaper passes.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
 
 use anyhow::{Context, Result, ensure};
 
@@ -151,9 +150,52 @@ fn check(
     Ok(Checked { used, state })
 }
 
+/// The two lists of cases that Depaper passes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum List {
+    /// With an installation that began empty.
+    New,
+    /// With one that Depaper took over, apart from the cases of the other list.
+    TakenOver,
+}
+
+impl List {
+    pub fn file(self) -> &'static str {
+        match self {
+            Self::New => "passing.txt",
+            Self::TakenOver => "passing-takeover.txt",
+        }
+    }
+
+    pub fn command(self) -> &'static str {
+        match self {
+            Self::New => "cargo xtask compare check",
+            Self::TakenOver => "cargo xtask compare check-takeover",
+        }
+    }
+
+    fn head(self) -> String {
+        let cases = match self {
+            Self::New => {
+                "# The cases that Depaper passes. A case in this list that fails is an error."
+            }
+            Self::TakenOver => {
+                "# The cases that Depaper passes after a takeover, without those in passing.txt\n\
+                 # that only read: they must pass too. A case that fails is an error."
+            }
+        };
+        let command = self.command();
+        format!("{cases}\n# `{command} --accept` adds the ones that pass now.\n")
+    }
+}
+
 /// The cases that Depaper passed before. The file has one line for each, so
 /// that two branches can both add lines.
-pub struct PassedBefore(BTreeSet<String>);
+#[derive(Clone)]
+pub struct PassedBefore {
+    list: List,
+    lines: BTreeSet<String>,
+}
 
 /// What changed since the list was written.
 pub struct Changes {
@@ -163,26 +205,27 @@ pub struct Changes {
     pub won: Vec<String>,
 }
 
-const HEAD: &str = "\
-# The cases that Depaper passes. A case in this list that fails is an error.
-# `cargo xtask compare check --accept` adds the ones that pass now.
-";
-
 impl PassedBefore {
-    pub fn read(suite: &Suite) -> Result<Self> {
-        let file = Self::file(suite);
+    pub fn read(suite: &Suite, list: List) -> Result<Self> {
+        let file = suite.directory.join(list.file());
         let text = std::fs::read_to_string(&file).with_context(|| file.display().to_string())?;
-        Ok(Self::parse(&text))
+        Ok(Self::parse(list, &text))
     }
 
-    pub fn parse(text: &str) -> Self {
+    pub fn parse(list: List, text: &str) -> Self {
         let lines = text.lines();
         let cases = lines.filter(|line| !line.starts_with('#') && !line.is_empty());
-        Self(cases.map(String::from).collect())
+        Self {
+            list,
+            lines: cases.map(String::from).collect(),
+        }
     }
 
-    fn file(suite: &Suite) -> PathBuf {
-        suite.directory.join("passing.txt")
+    /// The cases of both lists.
+    pub fn and(&self, other: &Self) -> Self {
+        let mut both = self.clone();
+        both.lines.extend(other.lines.iter().cloned());
+        both
     }
 
     /// `wanted` tells whether the case of a line had to run.
@@ -194,45 +237,46 @@ impl PassedBefore {
             .map(|(variant, _)| variant.to_string())
             .collect();
         let lost = self
-            .0
+            .lines
             .iter()
             .filter(|line| wanted(line) && !passed.contains(*line));
         Changes {
             lost: lost.cloned().collect(),
-            won: passed.difference(&self.0).cloned().collect(),
+            won: passed.difference(&self.lines).cloned().collect(),
         }
     }
 
     /// Adds the cases that pass now. The ones that fail stay in the list, so
     /// that nobody accepts a mistake by accident.
     pub fn accept(&mut self, changes: &Changes) {
-        self.0.extend(changes.won.iter().cloned());
+        self.lines.extend(changes.won.iter().cloned());
     }
 
     /// Removes a case, or one line of it. Its name must be complete.
     pub fn remove(&mut self, name: &str) -> Result<()> {
-        let before = self.0.len();
-        self.0.retain(|line| {
+        let before = self.lines.len();
+        self.lines.retain(|line| {
             let case = line
                 .rsplit_once(" (")
                 .map_or(line.as_str(), |(case, _)| case);
             line != name && case != name
         });
         ensure!(
-            self.0.len() < before,
-            "passing.txt has no case with the name \"{name}\""
+            self.lines.len() < before,
+            "{} has no case with the name \"{name}\"",
+            self.list.file()
         );
         Ok(())
     }
 
     /// The content of the file.
     pub fn text(&self) -> String {
-        let lines = self.0.iter().flat_map(|line| [line.as_str(), "\n"]);
-        HEAD.to_owned() + &lines.collect::<String>()
+        let lines = self.lines.iter().flat_map(|line| [line.as_str(), "\n"]);
+        self.list.head() + &lines.collect::<String>()
     }
 
     pub fn write(&self, suite: &Suite) -> Result<()> {
-        let file = Self::file(suite);
+        let file = suite.directory.join(self.list.file());
         std::fs::write(&file, self.text()).with_context(|| file.display().to_string())
     }
 }

@@ -1,5 +1,6 @@
 //! Runs cases against one server.
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
@@ -18,9 +19,6 @@ use crate::recording::checksum;
 use crate::rules::{self, Answer, RawAnswer};
 use crate::totp;
 
-/// How long `until` waits, for example for an import.
-const LONGEST_WAIT: Duration = Duration::from_secs(120);
-
 /// How long it waits for the first entry of a list. An import is in the list of
 /// tasks soon after the upload. A server without tasks must not stop the run for
 /// minutes.
@@ -36,14 +34,56 @@ const SILENCE: Duration = Duration::from_secs(2);
 /// The folder where the script in `data/script.sh` writes.
 pub const SCRIPTS: &str = "scripts";
 
+/// How long `until` and `heard` wait, for example for an import. The tasks of a
+/// broken server never end. With the full time for each of them, a run would
+/// last longer than its job, and nobody would get the report.
+pub struct Patience {
+    longest: Duration,
+    /// How many waits in a row had no result.
+    in_vain: Cell<u32>,
+}
+
+impl Patience {
+    pub fn new(longest: Duration) -> Self {
+        Self {
+            longest,
+            in_vain: Cell::new(0),
+        }
+    }
+
+    fn longest(&self) -> Duration {
+        if self.in_vain.get() < 2 {
+            self.longest
+        } else {
+            self.longest / 100
+        }
+    }
+
+    fn note(&self, has_result: bool) {
+        let in_vain = if has_result {
+            0
+        } else {
+            self.in_vain.get() + 1
+        };
+        self.in_vain.set(in_vain);
+    }
+}
+
+impl Default for Patience {
+    fn default() -> Self {
+        Self::new(Duration::from_secs(120))
+    }
+}
+
 /// The computer or the container of a server.
 pub trait Host {
     /// The files below a folder.
     fn files(&self, folder: &str) -> Result<BTreeMap<String, Vec<u8>>>;
 
-    /// Runs a maintenance command and returns its exit code. Nobody sees what
-    /// it prints, because the reference can print an error trace.
-    fn run(&self, command: &str) -> Result<i32>;
+    /// Runs a maintenance command with additional settings, and returns its exit
+    /// code. Nobody sees what it prints, because the reference can print an
+    /// error trace.
+    fn run(&self, command: &str, settings: &BTreeMap<String, String>) -> Result<i32>;
 
     /// The path of the media folder in settings and variables.
     fn media(&self) -> String;
@@ -60,6 +100,7 @@ pub struct Server {
     /// The cases that did not undo what they changed. `None` does not look for
     /// them.
     pub leftovers: Option<Vec<String>>,
+    pub patience: Patience,
 }
 
 /// Takes the results of one variant.
@@ -108,6 +149,7 @@ impl Server {
             clock: Clock::own(),
             host: None,
             leftovers: None,
+            patience: Patience::default(),
         })
     }
 
@@ -197,6 +239,7 @@ impl Server {
             suite,
             client: &self.client,
             host: self.host.as_deref(),
+            patience: &self.patience,
             names: self.names.clone(),
             live: BTreeMap::new(),
             today: [rules::today(), rules::today()],
@@ -234,6 +277,7 @@ struct Scene<'a> {
     suite: &'a Suite,
     client: &'a Client,
     host: Option<&'a dyn Host>,
+    patience: &'a Patience,
     names: Names,
     live: BTreeMap<String, Live>,
     clock: Clock,
@@ -296,7 +340,8 @@ impl Scene<'_> {
         } else if let Some(folder) = &step.files {
             return self.stored_files(folder, operation);
         } else if let Some(command) = &step.run {
-            let code = self.host()?.run(&self.names.fill(command)?)?;
+            let command = self.names.fill(command)?;
+            let code = self.host()?.run(&command, &step.settings)?;
             return Ok(Answer {
                 status: 200,
                 body: json!({ "exit code": code }),
@@ -386,14 +431,17 @@ impl Scene<'_> {
                 return Ok(answer);
             };
             let longest = match wait(conditions, &answer)? {
-                Wait::Done => return Ok(answer),
-                Wait::ForEntry => LONGEST_WAIT_FOR_ENTRY,
-                Wait::ForValue => LONGEST_WAIT,
+                Wait::Done => {
+                    self.patience.note(true);
+                    return Ok(answer);
+                }
+                Wait::ForEntry => LONGEST_WAIT_FOR_ENTRY.min(self.patience.longest()),
+                Wait::ForValue => self.patience.longest(),
             };
-            ensure!(
-                start.elapsed() < longest,
-                "the wanted value did not come within {longest:?}"
-            );
+            if start.elapsed() >= longest {
+                self.patience.note(false);
+                bail!("the wanted value did not come within {longest:?}");
+            }
             std::thread::sleep(Duration::from_millis(100));
         }
     }
@@ -474,7 +522,7 @@ impl Scene<'_> {
         let wait = if last.is_empty() {
             SILENCE
         } else {
-            LONGEST_WAIT
+            self.patience.longest()
         };
         let messages = live.messages(wait, |message| {
             let is_wanted = |(path, wanted): &(Pattern, &Vec<Value>)| {

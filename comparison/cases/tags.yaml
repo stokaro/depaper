@@ -52,6 +52,7 @@
     - GET /api/tags/{tag.new}/
     - {request: "PATCH /api/tags/{tag.new}/", json: {name: Another name}}
     - {request: "PUT /api/tags/{tag.new}/", json: {name: Only a name}}
+    - GET /api/tags/{tag.new}/
     - {request: "PUT /api/tags/{tag.new}/", json: {match: no name}}
     - DELETE /api/tags/{tag.new}/
     - GET /api/tags/{tag.new}/

@@ -8,9 +8,12 @@ use anyhow::{Context, bail};
 use clap::{Parser, Subcommand};
 use depaper_config::{Listen, Loaded, Settings};
 use depaper_database::{Database, Ptah};
+use depaper_storage::{LOCK_LIMIT, MediaStore};
+use depaper_takeover::{Confirmed, Places};
 use tokio::net::TcpListener;
 use tokio::runtime::Runtime;
 use tokio::signal::unix::{SignalKind, signal};
+use tokio::task::spawn_blocking;
 use tracing::Level;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -28,6 +31,28 @@ enum Command {
     Serve,
     /// Prepare the database and exit
     Migrate,
+    /// Decide about the database of a paperless-ngx installation that Depaper
+    /// found after it had begun with an empty archive
+    #[command(subcommand)]
+    OldDatabase(OldDatabase),
+}
+
+/// Each one writes the decision, and the next start of the server follows it.
+#[derive(Subcommand)]
+enum OldDatabase {
+    /// Keep the data of Depaper and do not look at the old database again
+    Ignore,
+    /// Remove the data of Depaper and take the old database over
+    TakeOver {
+        /// Confirm that all documents leave the archive of Depaper. Their files
+        /// stay in the media directory
+        #[arg(long)]
+        delete_depaper_data: bool,
+        /// Confirm that everything is lost that has changed in Depaper since it
+        /// took the old database over
+        #[arg(long, requires = "delete_depaper_data")]
+        delete_changes_since_takeover: bool,
+    },
 }
 
 fn main() -> ExitCode {
@@ -81,8 +106,10 @@ fn block_on<T>(future: impl Future<Output = anyhow::Result<T>>) -> anyhow::Resul
 }
 
 async fn run(command: &Command, settings: &Settings) -> anyhow::Result<()> {
-    if let Command::Serve = command {
-        settings.secret_key()?;
+    match command {
+        Command::OldDatabase(decision) => return decide(decision, &places(settings)).await,
+        Command::Serve => _ = settings.secret_key()?,
+        Command::Migrate => {}
     }
     let mut stop = stop_signal().context("cannot receive signals")?;
     // A stop is safe at every moment of the preparation: the next start
@@ -92,11 +119,14 @@ async fn run(command: &Command, settings: &Settings) -> anyhow::Result<()> {
         () = &mut stop => match command {
             Command::Serve => return Ok(()),
             // The next step of the caller needs the database.
-            Command::Migrate => bail!("a signal ended the program before the database was ready"),
+            _ => bail!("a signal ended the program before the database was ready"),
         },
     };
     match command {
         Command::Serve => {
+            let media = settings.directories.media.clone();
+            let media = spawn_blocking(move || MediaStore::open(&media)).await??;
+            spawn_blocking(move || remove_unfinished_files(&media));
             let Listen { address, port } = settings.listen;
             let listener = TcpListener::bind((address, port))
                 .await
@@ -104,14 +134,64 @@ async fn run(command: &Command, settings: &Settings) -> anyhow::Result<()> {
             tracing::info!("listening on {}", listener.local_addr()?);
             depaper_http::serve(listener, database, stop).await?;
         }
-        Command::Migrate => database.close().await,
+        _ => database.close().await,
     }
     Ok(())
 }
 
 async fn prepare(settings: &Settings) -> anyhow::Result<Database> {
     let ptah = Ptah::find(settings.ptah.clone()).await?;
-    Ok(depaper_database::prepare(&settings.database, &ptah, VERSION).await?)
+    Ok(depaper_takeover::prepare(&places(settings), &ptah, VERSION).await?)
+}
+
+fn places(settings: &Settings) -> Places {
+    Places {
+        database: settings.database.clone(),
+        data_directory: settings.directories.data.clone(),
+        media_directory: settings.directories.media.clone(),
+    }
+}
+
+/// This can take a while in a large archive, so requests do not wait for it.
+fn remove_unfinished_files(media: &MediaStore) {
+    let leftovers = match media.lock(LOCK_LIMIT) {
+        Ok(lock) => lock.remove_leftovers(),
+        Err(error) => {
+            tracing::warn!("cannot look for unfinished files: {error}");
+            return;
+        }
+    };
+    match leftovers.removed {
+        0 => {}
+        1 => tracing::info!("removed 1 unfinished file of an interrupted process"),
+        count => tracing::info!("removed {count} unfinished files of interrupted processes"),
+    }
+    for error in leftovers.skipped {
+        tracing::warn!("cannot look for unfinished files in one place: {error}");
+    }
+}
+
+async fn decide(decision: &OldDatabase, places: &Places) -> anyhow::Result<()> {
+    match decision {
+        OldDatabase::Ignore => {
+            depaper_takeover::ignore(places).await?;
+            tracing::info!("Depaper keeps its data and does not look at the old database again");
+        }
+        OldDatabase::TakeOver {
+            delete_depaper_data,
+            delete_changes_since_takeover,
+        } => {
+            let confirmed = Confirmed {
+                delete_depaper_data: *delete_depaper_data,
+                delete_changes_since_takeover: *delete_changes_since_takeover,
+            };
+            depaper_takeover::take_over(places, confirmed).await?;
+            tracing::info!(
+                "the next start removes the data of Depaper and takes the old database over"
+            );
+        }
+    }
+    Ok(())
 }
 
 /// Is ready after the signal of a container runtime or of Ctrl+C. The signals

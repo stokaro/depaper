@@ -1,4 +1,4 @@
-//! Starts Depaper with an empty SQLite database.
+//! Starts Depaper with an empty SQLite database, or on what the reference left.
 
 use std::collections::BTreeMap;
 use std::fs::Permissions;
@@ -16,7 +16,7 @@ use crate::Suite;
 use crate::client::Client;
 use crate::clock::Clock;
 use crate::names::Names;
-use crate::run::{Host, SCRIPTS, Server};
+use crate::run::{Host, Patience, SCRIPTS, Server};
 
 /// A running Depaper. It ends with this value, and its files are removed.
 pub struct Depaper {
@@ -25,6 +25,26 @@ pub struct Depaper {
     names: Names,
     clock: Clock,
     installation: Rc<Installation>,
+}
+
+/// What Depaper finds at its first start.
+pub struct Old {
+    /// The files by their paths, for example `data/db.sqlite3`.
+    pub files: BTreeMap<String, Vec<u8>>,
+    pub settings: Vec<(&'static str, String)>,
+    pub names: Names,
+    pub clock: Clock,
+}
+
+impl Old {
+    pub fn nothing(suite: &Suite) -> Result<Self> {
+        Ok(Self {
+            files: BTreeMap::new(),
+            settings: vec![("PAPERLESS_SECRET_KEY", Uuid::new_v4().simple().to_string())],
+            names: suite.passwords()?,
+            clock: Clock::own(),
+        })
+    }
 }
 
 /// The files and the settings of Depaper.
@@ -50,12 +70,16 @@ impl Installation {
 }
 
 impl Depaper {
-    /// The first start creates the user `admin`.
-    pub fn start(suite: &Suite, program: &Path, ptah: &Path, log: &Path) -> Result<Self> {
-        let names = suite.passwords()?;
+    /// The first start creates the user `admin` if there are no users.
+    pub fn start(suite: &Suite, program: &Path, ptah: &Path, log: &Path, old: Old) -> Result<Self> {
         let directory = tempfile::tempdir()?;
         for folder in FOLDERS {
             std::fs::create_dir(directory.path().join(folder))?;
+        }
+        for (name, content) in &old.files {
+            let file = directory.path().join(name);
+            std::fs::create_dir_all(file.parent().context("a file is in a folder")?)?;
+            std::fs::write(file, content)?;
         }
         for script in ["before-import", "after-import"] {
             let file = directory.path().join(script);
@@ -67,12 +91,14 @@ impl Depaper {
             Ok(std::path::absolute(path)?.to_string_lossy().into_owned())
         };
         // The settings are the ones of the reference in compose.yaml.
-        let settings = vec![
+        let mut settings = vec![
             ("PATH", std::env::var("PATH").unwrap_or_default()),
             ("DEPAPER_PTAH", absolute(ptah)?),
-            ("PAPERLESS_SECRET_KEY", Uuid::new_v4().simple().to_string()),
             ("PAPERLESS_ADMIN_USER", "admin".into()),
-            ("PAPERLESS_ADMIN_PASSWORD", names.fill("{password.admin}")?),
+            (
+                "PAPERLESS_ADMIN_PASSWORD",
+                old.names.fill("{password.admin}")?,
+            ),
             ("PAPERLESS_BIND_ADDR", "127.0.0.1".into()),
             ("PAPERLESS_PORT", "0".into()),
             ("PAPERLESS_DATA_DIR", path("data")),
@@ -85,12 +111,12 @@ impl Depaper {
             ("PAPERLESS_POST_CONSUME_SCRIPT", path("after-import")),
             ("COMPARISON_SCRIPTS", path(SCRIPTS)),
         ];
+        settings.extend(old.settings);
         let installation = Installation {
             program: absolute(program)?.into(),
             directory,
             settings,
         };
-        let clock = Clock::own();
         let mut process = installation
             .command()
             .arg("serve")
@@ -119,8 +145,8 @@ impl Depaper {
         Ok(Self {
             process,
             url,
-            names,
-            clock,
+            names: old.names,
+            clock: old.clock,
             installation: Rc::new(installation),
         })
     }
@@ -132,6 +158,7 @@ impl Depaper {
             clock: self.clock,
             host: Some(Box::new(self.installation.clone())),
             leftovers: None,
+            patience: Patience::default(),
         }
     }
 }
@@ -156,10 +183,11 @@ impl Host for Rc<Installation> {
         Ok(found)
     }
 
-    fn run(&self, command: &str) -> Result<i32> {
+    fn run(&self, command: &str, settings: &BTreeMap<String, String>) -> Result<i32> {
         let status = self
             .command()
             .args(command.split_whitespace())
+            .envs(settings)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
