@@ -2,8 +2,10 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { api, body, type Document, type Name, RequestError, type Tag } from '../api/client.ts';
 import { documentQuery } from '../api/queries.ts';
+import { may } from '../pages/table.ts';
 import { ActionButton } from '../parts/button.tsx';
 import { ChoiceField, DateField, TagsField, TextInputField, WholeNumberField } from '../parts/fields.tsx';
+import { useMyself } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import styles from './document-form.module.css';
 import { afterSave, type Draft, edit, shown } from './draft.ts';
@@ -39,6 +41,7 @@ export function DocumentForm({ document, correspondents, documentTypes, tags }: 
     setLoaded(document);
     setDraft(afterSave(draft, {}, fieldsOf(document)));
   }
+  const mayChange = may(useMyself(), 'change_document');
   const values = shown(draft);
   const changed = Object.keys(draft.edits).length > 0;
 
@@ -55,11 +58,13 @@ export function DocumentForm({ document, correspondents, documentTypes, tags }: 
     },
   });
   const reasons = save.error instanceof RequestError ? save.error.reasons : {};
+  const isForbidden = save.error instanceof RequestError && save.error.kind === 'forbidden';
 
   const field = <FieldName extends keyof Fields>(name: FieldName) => ({
     value: values[name],
     onChange: (value: Fields[FieldName]) => setDraft((current) => edit(current, name, value)),
     error: reasons[name],
+    isReadOnly: !mayChange,
   });
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -78,24 +83,26 @@ export function DocumentForm({ document, correspondents, documentTypes, tags }: 
       <ChoiceField label={text('field-correspondent')} items={correspondents} {...field('correspondent')} />
       <ChoiceField label={text('field-type')} items={documentTypes} {...field('document_type')} />
       <TagsField label={text('field-tags')} items={tags} {...field('tags')} />
-      <div className={styles.actions}>
-        <ActionButton main type="submit" isDisabled={!changed || save.isPending}>
-          {text(save.isPending ? 'saving' : 'save')}
-        </ActionButton>
-        <ActionButton
-          isDisabled={!changed}
-          onPress={() => {
-            save.reset();
-            setDraft((current) => ({ ...current, edits: {} }));
-          }}
-        >
-          {text('discard')}
-        </ActionButton>
-        <p role="status">{save.isSuccess && !changed && text('saved')}</p>
-      </div>
+      {mayChange && (
+        <div className={styles.actions}>
+          <ActionButton main type="submit" isDisabled={!changed || save.isPending}>
+            {text(save.isPending ? 'saving' : 'save')}
+          </ActionButton>
+          <ActionButton
+            isDisabled={!changed}
+            onPress={() => {
+              save.reset();
+              setDraft((current) => ({ ...current, edits: {} }));
+            }}
+          >
+            {text('discard')}
+          </ActionButton>
+          <p role="status">{save.isSuccess && !changed && text('saved')}</p>
+        </div>
+      )}
       {save.isError && (
         <p role="alert" className={styles.failure}>
-          {Object.values(reasons).join(' ') || text('request-failed')}
+          {Object.values(reasons).join(' ') || text(isForbidden ? 'failure-forbidden' : 'request-failed')}
         </p>
       )}
     </form>

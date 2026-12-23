@@ -87,8 +87,8 @@
 
 .segment[data-focused] {
   outline: none;
-  background: var(--petrol);
-  color: var(--on-petrol);
+  background: var(--press);
+  color: var(--on-press);
 }
 
 .popover {
@@ -168,8 +168,8 @@
 }
 
 .choice[data-focused] {
-  background: var(--petrol);
-  color: var(--on-petrol);
+  background: var(--press);
+  color: var(--on-press);
 }
 
 /* The mark at the end tells the chosen entries apart without color. */
@@ -223,4 +223,10 @@
     min-width: 2rem;
     min-height: 2rem;
   }
+}
+
+/* A value that the user may not change. */
+.input:is([readonly], :has([readonly], [aria-readonly="true"])) {
+  border-color: var(--line);
+  background: var(--well);
 }

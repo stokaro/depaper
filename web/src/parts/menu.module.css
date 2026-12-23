@@ -1,0 +1,44 @@
+.popover {
+  min-width: 13rem;
+  max-width: min(24rem, 100vw - 2rem);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  box-shadow: 0 6px 20px var(--shadow);
+  overflow: auto;
+}
+
+.menu {
+  padding: var(--space-1);
+  outline: none;
+}
+
+.item {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  min-height: var(--control);
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-control);
+  color: var(--ink);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.item[data-focused] {
+  outline: none;
+  background: var(--press);
+  color: var(--on-press);
+}
+
+.item[data-disabled] {
+  color: var(--ink-soft);
+  cursor: default;
+}
+
+.line {
+  height: 1px;
+  margin: var(--space-1) 0;
+  border: 0;
+  background: var(--line);
+}

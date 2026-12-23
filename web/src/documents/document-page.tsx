@@ -1,15 +1,18 @@
 import { useQuery } from '@tanstack/react-query';
 import { lazy, Suspense } from 'react';
 import { Link, NavLink, useParams } from 'react-router';
-import { apiAddress } from '../address.ts';
-import { RequestError } from '../api/client.ts';
+import { apiAddress, issueAddress } from '../address.ts';
 import { correspondentsQuery, documentQuery, documentTypesQuery, tagsQuery } from '../api/queries.ts';
+import { type SectionName, sections } from '../pages/documents.ts';
 import { Boundary } from '../parts/boundary.tsx';
-import { ActionButton } from '../parts/button.tsx';
+import { CopyId } from '../parts/copy-id.tsx';
 import { BackIcon } from '../parts/icons.tsx';
 import { Loading } from '../parts/loading.tsx';
 import { useNarrow } from '../parts/media.ts';
+import { Failure, Message } from '../parts/message.tsx';
+import { Page } from '../parts/page.tsx';
 import { PageTitle } from '../parts/page-title.tsx';
+import type { MessageId } from '../text/catalog.ts';
 import { useLanguage } from '../text/language.tsx';
 import { DocumentForm } from './document-form.tsx';
 import styles from './document-page.module.css';
@@ -20,7 +23,7 @@ const PdfViewer = lazy(() => import('../viewer/pdf-viewer.tsx'));
 export function DocumentPage() {
   const { text } = useLanguage();
   const { id = '', section } = useParams();
-  const narrow = useNarrow('tablet');
+  const narrow = useNarrow('laptop');
   const document = useQuery(documentQuery(Number(id)));
   const correspondents = useQuery(correspondentsQuery);
   const documentTypes = useQuery(documentTypesQuery);
@@ -30,14 +33,11 @@ export function DocumentPage() {
   const failed = [document, ...lists].find((query) => query.isLoadingError);
 
   if (failed) {
-    const missing = failed.error instanceof RequestError && failed.error.status === 404;
     return (
-      <div className={styles.message} role="alert">
-        <PageTitle page={text('documents')} />
-        <p>{text(missing ? 'document-missing' : 'load-failed')}</p>
-        {!missing && <ActionButton onPress={() => failed.refetch()}>{text('try-again')}</ActionButton>}
+      <Page title={text('title-documents')}>
+        <Failure error={failed.error} onRetry={() => failed.refetch()} />
         <Link to="/documents">{text('back-to-documents')}</Link>
-      </div>
+      </Page>
     );
   }
   if (!document.data || !correspondents.data || !documentTypes.data || !tags.data) {
@@ -46,25 +46,45 @@ export function DocumentPage() {
 
   const title = document.data.title || text('untitled', { id });
   const preview = section === 'preview';
+  const { name, planned }: { name: MessageId; planned?: number } = sections[section as SectionName];
   return (
     <div className={styles.page}>
       <PageTitle page={title} />
-      <header className={styles.heading}>
-        <Link to="/documents" className={styles.back} aria-label={text('back-to-documents')}>
-          <BackIcon />
-        </Link>
-        <h1>{title}</h1>
-      </header>
-      {narrow && (
-        <nav className={styles.sections} aria-label={text('document-sections')}>
-          <NavLink to={`/documents/${id}/details`} replace>
-            {text('section-details')}
-          </NavLink>
-          <NavLink to={`/documents/${id}/preview`} replace>
-            {text('section-preview')}
-          </NavLink>
-        </nav>
-      )}
+      <div className={styles.top}>
+        <header className={styles.heading}>
+          <Link to="/documents" className={styles.back} aria-label={text('back-to-documents')}>
+            <BackIcon />
+          </Link>
+          <h1>
+            <bdi>{title}</bdi>
+          </h1>
+          <CopyId id={document.data.id} />
+        </header>
+        {planned && (
+          <div className={styles.planned}>
+            <Message
+              kind="info"
+              actions={
+                <a href={issueAddress(planned)} target="_blank" rel="noreferrer">
+                  {text('planned-page-task', { number: String(planned) })}
+                </a>
+              }
+            >
+              <p>{text('section-planned', { section: text(name) })}</p>
+            </Message>
+          </div>
+        )}
+        {narrow && (
+          <nav className={styles.sections} aria-label={text('document-sections')}>
+            <NavLink to={`/documents/${id}/details`} replace>
+              {text('section-details')}
+            </NavLink>
+            <NavLink to={`/documents/${id}/preview`} replace>
+              {text('section-preview')}
+            </NavLink>
+          </nav>
+        )}
+      </div>
       {/* The form stays in the page while the preview is open, so that no entry is lost. */}
       <div className={styles.form} hidden={narrow && preview}>
         <DocumentForm

@@ -1,0 +1,110 @@
+.frame {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
+  height: 100dvh;
+}
+
+.skip {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: var(--space-2);
+  inset-inline-start: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  background: var(--press);
+  color: var(--on-press);
+}
+
+.skip:not(:focus) {
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.content {
+  position: relative;
+  display: grid;
+  grid-column: -2 / -1;
+  grid-row: 3;
+  overflow: auto;
+  min-width: 0;
+  min-height: 0;
+  background: var(--sheet);
+  border-start-start-radius: var(--radius-control);
+}
+
+.content:focus {
+  outline: none;
+}
+
+/* A thin line at the edge of the sheet while the next page loads. */
+.progress {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  height: 2px;
+  background: var(--press);
+  animation: wait var(--pulse) ease-in-out infinite alternate;
+}
+
+.progress[hidden] {
+  display: none;
+}
+
+@keyframes wait {
+  from {
+    opacity: 0.2;
+  }
+}
+
+.veil {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: var(--veil);
+}
+
+.drawer {
+  width: min(18rem, 100vw - 3rem);
+  height: 100%;
+  background: var(--steel);
+  box-shadow: 0 0 20px var(--shadow);
+  animation: show var(--quick) ease-out;
+}
+
+@keyframes show {
+  from {
+    opacity: 0;
+  }
+}
+
+.drawerContent {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--space-2);
+  justify-items: start;
+  height: 100%;
+  padding: var(--space-2) 0;
+  outline: none;
+}
+
+.drawerContent > nav {
+  width: 100%;
+  height: 100%;
+}
+
+.drawerContent > button {
+  margin-inline-start: var(--space-2);
+}
+
+@media (width < 64rem) {
+  .frame {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .content {
+    border-radius: 0;
+  }
+}

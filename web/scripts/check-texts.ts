@@ -41,6 +41,8 @@ export function check(): { problems: string[]; notes: string[] } {
 
   const code = files.map((file) => ({ file, content: readFileSync(join(root, file), 'utf8') }));
   for (const { file, content } of code) {
+    // Its texts are examples for contributors. No release has this page.
+    if (file.endsWith('gallery-page.tsx')) continue;
     for (const found of textsInCode(content)) problems.push(`${file}: ${found} is not in the catalog`);
   }
   for (const id of english.keys()) {

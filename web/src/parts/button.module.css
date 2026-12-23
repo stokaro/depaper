@@ -16,14 +16,14 @@
 }
 
 .main {
-  border-color: var(--petrol);
-  background: var(--petrol);
-  color: var(--on-petrol);
+  border-color: var(--press);
+  background: var(--press);
+  color: var(--on-press);
   font-weight: var(--weight-strong);
 }
 
 .main[data-hovered] {
-  background: var(--petrol-deep);
+  background: var(--press-strong);
 }
 
 .button[data-disabled] {
@@ -31,4 +31,26 @@
   background: none;
   color: var(--ink-soft);
   font-weight: 400;
+}
+
+.icon {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--control);
+  height: var(--control);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--ink);
+}
+
+.icon[data-hovered],
+.icon[data-pressed] {
+  background: var(--well);
+}
+
+.icon[data-disabled] {
+  color: var(--ink-soft);
 }

@@ -11,6 +11,8 @@ const folder = join(root, '../screenshots/web-interface');
 
 const pages = [
   { name: 'dashboard', address: 'dashboard', ready: 'main h1' },
+  { name: 'navigation', address: 'attributes/tags', ready: 'main h1' },
+  { name: 'parts', address: 'parts', ready: 'table' },
   { name: 'list', address: 'documents', ready: '[aria-rowindex="3"]' },
   { name: 'document', address: 'documents/12/details', ready: 'form' },
   { name: 'preview', address: 'documents/12/preview', ready: '.textLayer span' },
@@ -43,11 +45,13 @@ try {
     const page = await context.newPage();
     for (const { name, address, ready } of pages) {
       // On a wide window the preview stands next to the fields already.
-      if (name === 'preview' && !window.isMobile) continue;
+      if ((name === 'preview' || name === 'navigation') && !window.isMobile) continue;
       await page.goto(`http://127.0.0.1:4322/${address}`);
       await page.locator(ready).first().waitFor();
       if (name === 'document' && !window.isMobile) await page.locator('.textLayer span').first().waitFor();
+      if (name === 'navigation') await page.locator('header button').first().click();
       await page.evaluate(() => document.fonts.ready);
+      await page.evaluate(() => Promise.all(document.getAnimations().map(({ finished }) => finished)));
       await page.screenshot({ path: join(folder, `${name}-${window.name}-${suffix}.png`) });
     }
     await context.close();

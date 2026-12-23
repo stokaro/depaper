@@ -1,49 +1,49 @@
 import createClient from 'openapi-fetch';
 import { basePath, readCookie } from '../address.ts';
+import { RequestError } from './failure.ts';
 import type { components, paths } from './schema.ts';
+import { report } from './server-state.ts';
+
+export { RequestError } from './failure.ts';
 
 export type Document = components['schemas']['Document'];
 export type Name = components['schemas']['Name'];
 export type Tag = components['schemas']['Tag'];
 export type Myself = components['schemas']['UiSettings'];
-type Refusal = components['schemas']['Refusal'];
-
-/** An answer other than success. `reasons` has the texts of the server for each wrong field. */
-export class RequestError extends Error {
-  readonly status: number;
-  readonly reasons: Record<string, string>;
-
-  constructor(status: number, refusal: Refusal | undefined) {
-    super(`The server answered with status ${status}`);
-    this.status = status;
-    this.reasons = Object.fromEntries(
-      Object.entries(refusal && typeof refusal === 'object' ? refusal : {}).map(([field, reason]) => [
-        field,
-        Array.isArray(reason) ? reason.join(' ') : String(reason),
-      ]),
-    );
-  }
-}
 
 export const api = createClient<paths>({
   baseUrl: basePath.replace(/\/$/, ''),
   headers: { Accept: 'application/json; version=10' },
 });
 
-// The server wants this proof that a change comes from its own page. The token
-// can be a new one at any time, so each request reads it.
+/**
+ * The proof that a change comes from a page of the server. The token can be a
+ * new one at any time, for example after a sign-in, so each request reads it.
+ */
+export function changeHeaders(): Record<string, string> {
+  const token = readCookie('csrftoken');
+  return token ? { 'X-CSRFToken': token } : {};
+}
+
 api.use({
   onRequest({ request }) {
-    const token = readCookie('csrftoken');
-    if (token && !['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
-      request.headers.set('X-CSRFToken', token);
-    }
+    if (['GET', 'HEAD', 'OPTIONS'].includes(request.method)) return;
+    for (const [name, value] of Object.entries(changeHeaders())) request.headers.set(name, value);
     return request;
+  },
+  onResponse({ response }) {
+    report(response.ok ? undefined : new RequestError(response.status).kind);
+  },
+  onError({ error }) {
+    // The page has left before the answer came.
+    if (error instanceof DOMException && error.name === 'AbortError') return;
+    report('away');
+    return new RequestError(undefined);
   },
 });
 
 /** Returns the body of a successful answer and throws a RequestError for any other. */
 export function body<Data>(answer: { data?: Data; error?: unknown; response: Response }): Data {
-  if (answer.data === undefined) throw new RequestError(answer.response.status, answer.error as Refusal);
-  return answer.data;
+  if (!answer.response.ok) throw new RequestError(answer.response.status, answer.error);
+  return answer.data as Data;
 }

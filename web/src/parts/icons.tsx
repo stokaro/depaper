@@ -61,3 +61,134 @@ export const CalendarIcon = () => (
     <path d="M2.5 4h11v9.5h-11zM2.5 7h11M5.5 2.5V4M10.5 2.5V4" />
   </Icon>
 );
+export const MenuIcon = () => (
+  <Icon>
+    <path d="M2.5 4h11M2.5 8h11M2.5 12h11" />
+  </Icon>
+);
+export const BellIcon = () => (
+  <Icon>
+    <path d="M3 11.5h10l-1.25-2V7a3.75 3.75 0 0 0-7.5 0v2.5zM6.75 13.75h2.5" />
+  </Icon>
+);
+export const UploadIcon = () => (
+  <Icon>
+    <path d="M8 10.5V2.75M4.75 5.75L8 2.5l3.25 3.25M2.5 10.5v3h11v-3" />
+  </Icon>
+);
+export const PersonIcon = () => (
+  <Icon>
+    <path d="M8 8a2.75 2.75 0 1 0 0-5.5A2.75 2.75 0 0 0 8 8zM2.75 13.5c.5-2.25 2.5-3.25 5.25-3.25s4.75 1 5.25 3.25" />
+  </Icon>
+);
+export const PeopleIcon = () => (
+  <Icon>
+    <path d="M6 7.75a2.25 2.25 0 1 0 0-4.5 2.25 2.25 0 0 0 0 4.5zM1.75 13c.35-2 1.85-3 4.25-3s3.9 1 4.25 3M10.5 3.5a2.1 2.1 0 0 1 0 4M12.25 10.25c1.15.45 1.8 1.35 2 2.75" />
+  </Icon>
+);
+export const CheckIcon = () => (
+  <Icon>
+    <path d="M3 8.5l3.25 3.25L13 4.75" />
+  </Icon>
+);
+export const AlarmIcon = () => (
+  <Icon>
+    <path d="M8 2.25L14.5 13.5h-13zM8 6.5v3.25M8 11.5v.25" />
+  </Icon>
+);
+export const InfoIcon = () => (
+  <Icon>
+    <path d="M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12zM8 7.5V11M8 5v.25" />
+  </Icon>
+);
+export const CopyIcon = () => (
+  <Icon>
+    <path d="M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3" />
+  </Icon>
+);
+export const DashboardIcon = () => (
+  <Icon>
+    <path d="M2.5 2.5h4.5v6H2.5zM9.5 2.5h4v3h-4zM9.5 8h4v5.5h-4zM2.5 11h4.5v2.5H2.5z" />
+  </Icon>
+);
+export const DocumentsIcon = () => (
+  <Icon>
+    <path d="M5 2.5h8.5v9H5zM5 4.5H2.5v9H11v-2M7.5 5.5H11M7.5 8.25H11" />
+  </Icon>
+);
+export const TagIcon = () => (
+  <Icon>
+    <path d="M2.5 2.5h5.75l5.25 5.25-5.75 5.75L2.5 8.25zM5.5 5.5v.1" />
+  </Icon>
+);
+export const ViewIcon = () => (
+  <Icon>
+    <path d="M2.5 3.5h11M2.5 8h7M2.5 12.5h4M10.75 11l1.5 1.5 2.5-3" />
+  </Icon>
+);
+export const LinkIcon = () => (
+  <Icon>
+    <path d="M6.75 9.25l2.5-2.5M7.5 4.75l1.75-1.75a2.65 2.65 0 0 1 3.75 3.75L11.25 8.5M8.5 11.25L6.75 13A2.65 2.65 0 0 1 3 9.25L4.75 7.5" />
+  </Icon>
+);
+export const WorkflowIcon = () => (
+  <Icon>
+    <path d="M2.5 2.5h4v4h-4zM9.5 9.5h4v4h-4zM4.5 6.5V11.5h5" />
+  </Icon>
+);
+export const ZoneIcon = () => (
+  <Icon>
+    <path d="M2.5 5.5v-3h3M10.5 2.5h3v3M13.5 10.5v3h-3M5.5 13.5h-3v-3M5.5 6.5h5M5.5 9.5h3" />
+  </Icon>
+);
+export const MailIcon = () => (
+  <Icon>
+    <path d="M2 3.5h12v9H2zM2.25 4l5.75 4.75L13.75 4" />
+  </Icon>
+);
+export const TrashIcon = () => (
+  <Icon>
+    <path d="M2.5 4.5h11M6 4.25V2.5h4v1.75M4 4.5l.6 9h6.8l.6-9M6.75 7v4M9.25 7v4" />
+  </Icon>
+);
+export const SettingsIcon = () => (
+  <Icon>
+    <path d="M2.5 4.5h5M11.5 4.5h2M2.5 11.5h2M8.5 11.5h5M9.5 2.75v3.5M6.5 9.75v3.5" />
+  </Icon>
+);
+export const ServerIcon = () => (
+  <Icon>
+    <path d="M2.5 2.5h11v4.5h-11zM2.5 9h11v4.5h-11zM5 4.75v.1M5 11.25v.1" />
+  </Icon>
+);
+export const TasksIcon = () => (
+  <Icon>
+    <path d="M2.25 4l1.25 1.25 2-2.25M8 4.25h5.5M2.25 11l1.25 1.25 2-2.25M8 11.25h5.5" />
+  </Icon>
+);
+export const LogIcon = () => (
+  <Icon>
+    <path d="M3 2.5h10v11H3zM5.5 5.5h5M5.5 8h5M5.5 10.5h2.5" />
+  </Icon>
+);
+export const BookIcon = () => (
+  <Icon>
+    <path d="M8 4.25C6.5 3 4.5 2.75 2.25 2.75v9.5c2.25 0 4.25.25 5.75 1.5 1.5-1.25 3.5-1.5 5.75-1.5v-9.5C11.5 2.75 9.5 3 8 4.25zM8 4.25v9.5" />
+  </Icon>
+);
+export const KeyboardIcon = () => (
+  <Icon>
+    <path d="M1.75 4h12.5v8H1.75zM4.5 6.5v.1M7 6.5v.1M9.5 6.5v.1M12 6.5v.1M5 9.5h6" />
+  </Icon>
+);
+export const SignOutIcon = () => (
+  <Icon mirrored>
+    <path d="M6.5 2.5h-4v11h4M6 8h7.5M10.5 5l3 3-3 3" />
+  </Icon>
+);
+/** A page whose navigation gets narrow or wide. */
+export const NarrowIcon = () => (
+  <Icon mirrored>
+    <path d="M2.5 2.5h11v11h-11zM6 2.5v11" />
+  </Icon>
+);

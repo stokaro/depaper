@@ -1,0 +1,84 @@
+import { MutationCache, type Query, QueryCache, QueryClient } from '@tanstack/react-query';
+import { pageAddress, readCookie } from '../address.ts';
+import { api, body, type Myself, RequestError } from '../api/client.ts';
+import { myselfQuery } from '../api/queries.ts';
+import { PreferenceStore } from '../preferences/store.ts';
+import { readPreference } from '../preferences/table.ts';
+import { loadLanguage } from '../text/load.ts';
+import type { App } from './app.tsx';
+import { wantedLanguages } from './languages.ts';
+
+/** The user while the server has not said who it is. Nothing is allowed. */
+const nobody: Myself = { user: { id: 0, username: '' }, settings: {}, permissions: [] };
+
+export function createQueries(): QueryClient {
+  // After a refusal, the rights of the user can be other ones, and the controls must follow.
+  const readRights = (error: Error, query?: Query<unknown, unknown, unknown>) => {
+    if (query?.queryKey[0] === myselfQuery.queryKey[0]) return;
+    if (error instanceof RequestError && error.kind === 'forbidden')
+      queries.invalidateQueries({ queryKey: myselfQuery.queryKey });
+  };
+  const queries: QueryClient = new QueryClient({
+    queryCache: new QueryCache({ onError: readRights }),
+    mutationCache: new MutationCache({ onError: (error) => readRights(error) }),
+    defaultOptions: {
+      queries: {
+        // An answer that names a reason does not change when it is asked for again.
+        retry: (attempts, error) =>
+          error instanceof RequestError && ['away', 'broken'].includes(error.kind) && attempts < 2,
+        // The browser can call itself offline and still reach a server in the same house.
+        networkMode: 'always',
+      },
+      mutations: { networkMode: 'always' },
+    },
+  });
+  return queries;
+}
+
+/** One tab at a time. Browsers know locks only on pages with HTTPS and on localhost. */
+const lock = <Result>(step: () => Promise<Result>): Promise<Result> =>
+  navigator.locks ? navigator.locks.request('depaper-preferences', step) : step();
+
+/** Tells the other tabs of this browser what they cannot see themselves. */
+export const tabs = new BroadcastChannel(`depaper ${pageAddress('')}`);
+export type TabMessage = 'preferences-changed' | 'signed-in';
+
+function leaveForSignIn(): Promise<never> {
+  const here = `${location.pathname}${location.search}${location.hash}`;
+  location.replace(pageAddress(`accounts/login/?next=${encodeURIComponent(here)}`));
+  return new Promise(() => {});
+}
+
+/**
+ * Asks who the user is, before anything is visible, because the language, the
+ * colors and the rights are part of the answer. Without a session it leaves
+ * the interface.
+ */
+export async function loadApp(queries: QueryClient): Promise<App> {
+  let myself = nobody;
+  let failure: RequestError | undefined;
+  try {
+    myself = await queries.fetchQuery(myselfQuery);
+  } catch (error) {
+    failure = error instanceof RequestError ? error : new RequestError(undefined);
+    if (failure.kind === 'signed-out') return leaveForSignIn();
+  }
+  const canSave = !failure && myself.permissions.includes('add_uisettings');
+  const preferences = new PreferenceStore(
+    myself.settings,
+    canSave,
+    {
+      read: async () => (await queries.fetchQuery({ ...myselfQuery, staleTime: 0 })).settings,
+      write: async (settings) => {
+        body(await api.POST('/api/ui_settings/', { body: { settings } }));
+        tabs.postMessage('preferences-changed' satisfies TabMessage);
+      },
+    },
+    lock,
+  );
+  // VITE_LANGUAGE is for the work on the interface, see README.md.
+  const { VITE_LANGUAGE } = import.meta.env;
+  const chosen = VITE_LANGUAGE ?? readPreference(myself.settings, 'language');
+  const wanted = wantedLanguages(chosen, readCookie('django_language'), navigator.languages);
+  return { myself, failure, preferences, language: await loadLanguage(wanted), queries };
+}

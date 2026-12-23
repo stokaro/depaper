@@ -15,6 +15,7 @@ export interface paths {
                     page_size?: number;
                     ordering?: string;
                     truncate_content?: boolean;
+                    archive_serial_number?: number;
                 };
                 header?: never;
                 path?: never;
@@ -106,6 +107,47 @@ export interface paths {
                 404: components["responses"]["Refused"];
             };
         };
+        trace?: never;
+    };
+    "/api/documents/{id}/root/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The document that the version belongs to */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            root_id: number;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/correspondents/": {
@@ -248,7 +290,32 @@ export interface paths {
             };
         };
         put?: never;
-        post?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        settings: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description Saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -259,13 +326,17 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        Refusal: {
+        Problem: {
             [key: string]: string | string[];
         };
         UiSettings: {
             user: {
                 id: number;
                 username: string;
+                first_name?: string;
+                last_name?: string;
+                is_staff?: boolean;
+                is_superuser?: boolean;
             };
             /** @description Clients keep their own keys here, so no value has a sure type. */
             settings: {
@@ -324,7 +395,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["Refusal"];
+                "application/json": components["schemas"]["Problem"];
             };
         };
     };

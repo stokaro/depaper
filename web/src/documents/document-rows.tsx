@@ -13,6 +13,7 @@ import {
   Virtualizer,
 } from 'react-aria-components';
 import { DownIcon } from '../parts/icons.tsx';
+import { UserText } from '../parts/user-text.tsx';
 import type { MessageId } from '../text/catalog.ts';
 import { useLanguage } from '../text/language.tsx';
 import styles from './document-rows.module.css';
@@ -84,7 +85,7 @@ export function DocumentRows({
         <GridList
           // As in the table: building new rows is faster than moving old ones.
           key={ordering}
-          aria-label={text('documents')}
+          aria-label={text('title-documents')}
           className={styles.rows}
           items={documents}
           dependencies={[correspondents, tags]}
@@ -96,9 +97,13 @@ export function DocumentRows({
             const correspondent = correspondents.get(document.correspondent ?? 0);
             return (
               <GridListItem className={styles.row} textValue={title}>
-                <span className={styles.title}>{title}</span>
+                <span className={styles.title}>
+                  <UserText>{title}</UserText>
+                </span>
                 <span className={styles.date}>{formatDate(document.created, code)}</span>
-                <span className={styles.correspondent}>{correspondent?.name}</span>
+                <span className={styles.correspondent}>
+                  <UserText>{correspondent?.name}</UserText>
+                </span>
                 <TagLabels ids={document.tags} tags={tags} limit={1} />
               </GridListItem>
             );

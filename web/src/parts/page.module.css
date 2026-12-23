@@ -1,0 +1,24 @@
+.page {
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+  padding: var(--space-4) var(--space-6) var(--space-6);
+}
+
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  min-height: var(--control);
+}
+
+.page > p {
+  max-width: 40rem;
+}
+
+@media (width < 48rem) {
+  .page {
+    padding: var(--space-3);
+  }
+}

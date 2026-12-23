@@ -1,0 +1,75 @@
+import type { ReactNode } from 'react';
+import { RequestError } from '../api/failure.ts';
+import type { MessageId } from '../text/catalog.ts';
+import { useLanguage } from '../text/language.tsx';
+import { ActionButton } from './button.tsx';
+import { AlarmIcon, CheckIcon, InfoIcon } from './icons.tsx';
+import styles from './message.module.css';
+
+const icons = { good: CheckIcon, info: InfoIcon, alarm: AlarmIcon };
+
+interface MessageProps {
+  kind: keyof typeof icons;
+  children: ReactNode;
+  /** Buttons or links after the text. */
+  actions?: ReactNode;
+}
+
+/** Tells something at the place on the page that it is about. A screen reader reads it when it appears. */
+export function Message({ kind, children, actions }: MessageProps) {
+  const Icon = icons[kind];
+  return (
+    <div className={`${styles.message} ${styles[kind]}`} role={kind === 'alarm' ? 'alert' : 'status'}>
+      <Icon />
+      <div className={styles.text}>{children}</div>
+      {actions && <div className={styles.actions}>{actions}</div>}
+    </div>
+  );
+}
+
+const texts = {
+  away: 'failure-away',
+  'signed-out': 'failure-signed-out',
+  forbidden: 'failure-forbidden',
+  missing: 'failure-missing',
+  refused: 'failure-refused',
+  busy: 'failure-busy',
+  broken: 'failure-broken',
+} as const satisfies Record<string, MessageId>;
+
+/** What went wrong, and what the user can do. */
+export function useFailureText(): (error: unknown) => string {
+  const { text } = useLanguage();
+  return (error) => text(error instanceof RequestError ? texts[error.kind] : 'failure-here');
+}
+
+/** The words of the server about an error, in English. */
+export function serverWords(error: unknown): string | undefined {
+  return (error instanceof RequestError && Object.values(error.reasons).join(' ')) || undefined;
+}
+
+/** Stands where a part of the page failed. Trying again must not lose anything. */
+export function Failure({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
+  const { text } = useLanguage();
+  const failureText = useFailureText();
+  const words = serverWords(error);
+  return (
+    <Message
+      kind="alarm"
+      actions={onRetry && <ActionButton onPress={onRetry}>{text('try-again')}</ActionButton>}
+    >
+      <p>{failureText(error)}</p>
+      {words && <p className={styles.words}>{words}</p>}
+    </Message>
+  );
+}
+
+/** Stands in the place of a list without entries. It says why the list is empty and what to do. */
+export function EmptyState({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <div className={styles.empty}>
+      <p className={styles.emptyTitle}>{title}</p>
+      {children}
+    </div>
+  );
+}

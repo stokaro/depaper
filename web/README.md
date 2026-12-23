@@ -2,7 +2,7 @@
 
 The interface is TypeScript with React. It is one application that is loaded once and talks to the HTTP API. [The decision record](../docs/decisions/web-stack.md) explains the choice of the libraries.
 
-It is a start, not a product. It shows the document list, one document with its fields, and the PDF preview. The Depaper server delivers the interface and signs users in, but it has no functions for documents yet. So the pages for documents run only against synthetic documents from `dev/`. With the server you see the first page with your name.
+It has the frame around all pages: navigation, user menu, notifications, preferences and messages. Every address of paperless-ngx has a page, but most of them only say that their function is planned, and link to its task. The document list, the page of a document and the PDF preview are a first version.
 
 ## Work on it
 
@@ -31,15 +31,47 @@ pnpm e2e                       # browser and accessibility tests
 
 ## Rules
 
-- The colors, sizes and fonts are in `src/styles/tokens.css`. Use them, not own values. The yellow of a manila folder has one meaning: here you are. Petrol means that something can be pressed.
+- The colors, sizes and fonts are in `src/styles/tokens.css`. Use them, not own values. The yellow of a manila folder has one meaning: here you are. The color of the tokens `--press…` means that something can be pressed. It is petrol, or the color that the user has chosen.
 - Use logical CSS properties such as `margin-inline-start`, never `left` and `right`. Languages from right to left then need no second style sheet.
-- Take fields, menus, lists and dialogs from React Aria Components. They bring the keyboard and the names for screen readers.
+- Take buttons, fields, menus, dialogs, messages, tables and empty states from `src/parts/`. `pnpm dev` shows all of them at `/parts`. They are built on React Aria Components, which brings the keyboard and the names for screen readers. A new common part also gets a place on this page, because the accessibility tests run there.
+- Show titles and names from the archive with `UserText` or in `<bdi>`. They can run in the other direction than the page.
+- Animations take their time from `--quick` or `--pulse`. Both are 0 for a user who does not want movements.
 - Each text comes from `locales/en.ftl`. `pnpm generate` turns the file into types, so an unknown name or a missing value does not compile.
 - `src/api/schema.ts` is generated from `api/openapi.yaml`. When #25 delivers the description of the real API, that one takes its place.
 
 ### A new language
 
 Copy `locales/en.ftl` to `locales/<code>.ftl` and translate the texts. `pnpm check` names texts that are unknown or have a wrong placeholder. A text that is missing appears in English. A language is loaded only when a user needs it.
+
+### A new page
+
+`src/pages/table.ts` has all addresses, with the rights that they need and the task of a planned page. The navigation, the guards and the redirects of older addresses come from this table.
+
+1. Remove `planned` from the entry of the page.
+2. Add the page to `ready` in `src/pages/router.tsx`, with `lazy`, so that nobody loads it who does not open it.
+3. Begin the page with `Page` from `src/parts/page.tsx`. It sets the heading and the name of the browser tab.
+
+### Requests
+
+`src/api/client.ts` is the only way to the API. It is typed from `api/openapi.yaml`, and it sends the CSRF token. `body()` returns the answer or throws a `RequestError`, whose `kind` says what went wrong:
+
+| `kind`       | What happens without any code on the page                                                                       |
+| ------------ | --------------------------------------------------------------------------------------------------------------- |
+| `signed-out` | A dialog opens the sign-in in another window. The page stays as it is, with everything that the user has typed. |
+| `away`       | A message stands above the page, and the interface asks until the server is back. Then it loads its data again. |
+| `forbidden`  | The interface reads the rights again, so that a control that is not allowed goes away.                          |
+
+A page itself shows only that its own request failed: with `Failure` in the place of missing data, with the texts of `reasons` at the fields of a form, or with `notify()` for something without a place. It keeps what the user has typed.
+
+`may(myself, 'change_document')` says whether the user has a right. Do not show a control that the server would refuse. The server checks each request in any case.
+
+### Preferences
+
+`src/preferences/table.ts` has the names, types and defaults of all preferences of a user. `usePreference()` reads one, and `useApp().preferences.change()` saves it. A change is visible at once. The store reads the newest object before it writes, so another tab and another program do not lose their changes.
+
+### Notifications
+
+`notify()` shows a short message that goes away. An alarm also stays in the list behind the bell. Use it only for something that has no place on the page.
 
 ## How the server delivers the interface
 
@@ -56,13 +88,17 @@ Copy `locales/en.ftl` to `locales/<code>.ftl` and translate the texts. `pnpm che
 
 A change of one of these places in `index.html` needs the same change in `web.rs`. `dev/server.ts` does the same for the tests, except for the session and the caching.
 
-At the start, `src/session.ts` asks the server who the user is. Without a session the browser goes to the sign-in page and comes back afterwards. A session that ends while the interface is open is the work of #52.
+At the start, `src/start/load.ts` asks the server who the user is, before anything is visible. Without a session the browser goes to the sign-in page and comes back afterwards.
 
 ### Tests with the real server
 
 `../dev/proxies/test.sh` starts Depaper behind nginx, Traefik and Caddy and runs `proxies/sign-in.spec.ts` in three browsers. [docs/reverse-proxy.md](../docs/reverse-proxy.md) has the configurations.
 
 `dist/licenses/` has the license texts of everything that is part of the build. It must stay in each package of Depaper.
+
+## Size
+
+`pnpm build` fails when the interface becomes too large. The limits and their reasons are at `sizeLimits` in `vite.config.ts`.
 
 ## Dependencies
 

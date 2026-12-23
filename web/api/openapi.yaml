@@ -11,6 +11,7 @@ paths:
         - { name: page_size, in: query, schema: { type: integer } }
         - { name: ordering, in: query, schema: { type: string } }
         - { name: truncate_content, in: query, schema: { type: boolean } }
+        - { name: archive_serial_number, in: query, schema: { type: integer } }
       responses:
         "200":
           {
@@ -40,6 +41,16 @@ paths:
           }
         "400": { $ref: "#/components/responses/Refused" }
         "404": { $ref: "#/components/responses/Refused" }
+  /api/documents/{id}/root/:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      responses:
+        "200":
+          description: The document that the version belongs to
+          content:
+            application/json:
+              schema: { type: object, required: [root_id], properties: { root_id: { type: integer } } }
   /api/correspondents/:
     get:
       parameters: [{ name: page_size, in: query, schema: { type: integer } }]
@@ -76,13 +87,24 @@ paths:
             content: { application/json: { schema: { $ref: "#/components/schemas/UiSettings" } } },
           }
         "401": { $ref: "#/components/responses/Refused" }
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [settings]
+              properties: { settings: { type: object, additionalProperties: true } }
+      responses:
+        "200": { description: Saved }
 components:
   responses:
     Refused:
       description: "One key for each wrong field, or `detail`"
-      content: { application/json: { schema: { $ref: "#/components/schemas/Refusal" } } }
+      content: { application/json: { schema: { $ref: "#/components/schemas/Problem" } } }
   schemas:
-    Refusal:
+    Problem:
       type: object
       additionalProperties: { oneOf: [{ type: string }, { type: array, items: { type: string } }] }
     UiSettings:
@@ -95,6 +117,10 @@ components:
           properties:
             id: { type: integer }
             username: { type: string }
+            first_name: { type: string }
+            last_name: { type: string }
+            is_staff: { type: boolean }
+            is_superuser: { type: boolean }
         settings:
           type: object
           description: Clients keep their own keys here, so no value has a sure type.

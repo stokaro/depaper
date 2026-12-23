@@ -1,0 +1,54 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  background: var(--veil);
+}
+
+.sheet {
+  display: grid;
+  width: min(100%, 30rem);
+  max-height: 100%;
+  border-block-start: var(--space-1) solid var(--manila);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  box-shadow: 0 6px 20px var(--shadow);
+  animation: appear var(--quick) ease-out;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
+.dialog {
+  display: grid;
+  gap: var(--space-4);
+  overflow: auto;
+  max-height: 100%;
+  padding: var(--space-6);
+  outline: none;
+  overflow-wrap: anywhere;
+}
+
+.title {
+  font-size: var(--text-heading);
+  font-weight: var(--weight-strong);
+  line-height: 1.25;
+}
+
+.content {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

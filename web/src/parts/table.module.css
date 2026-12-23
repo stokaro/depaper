@@ -1,0 +1,34 @@
+.area {
+  overflow-x: auto;
+  outline-offset: -2px;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-table);
+}
+
+.table th,
+.table td {
+  height: calc(var(--control) + var(--space-1));
+  padding-inline: var(--space-3);
+  border-block-end: 1px solid var(--line);
+  font-weight: inherit;
+  text-align: start;
+  white-space: nowrap;
+}
+
+.table thead th {
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+.table tbody th {
+  font-weight: 550;
+}
+
+.table .number {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}

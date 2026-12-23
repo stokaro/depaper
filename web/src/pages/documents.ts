@@ -1,0 +1,67 @@
+import type { QueryClient } from '@tanstack/react-query';
+import { type LoaderFunctionArgs, replace } from 'react-router';
+import { api, body, RequestError } from '../api/client.ts';
+import { documentQuery } from '../api/queries.ts';
+import type { MessageId } from '../text/catalog.ts';
+
+/** The parts of the document page, by their names in the address. The number is the task of a planned one. */
+export const sections = {
+  details: { name: 'section-details' },
+  content: { name: 'section-content', planned: 56 },
+  metadata: { name: 'section-metadata', planned: 160 },
+  preview: { name: 'section-preview' },
+  notes: { name: 'section-notes', planned: 160 },
+  permissions: { name: 'section-permissions', planned: 160 },
+  history: { name: 'section-history', planned: 160 },
+  duplicates: { name: 'section-duplicates', planned: 160 },
+} as const satisfies Record<string, { name: MessageId; planned?: number }>;
+
+export type SectionName = keyof typeof sections;
+
+const isSection = (name = ''): name is SectionName => Object.hasOwn(sections, name);
+
+const missing = () => replace('/404');
+
+const isMissing = (error: unknown) => error instanceof RequestError && error.kind === 'missing';
+
+function wholeNumber(text: string | undefined): number | undefined {
+  const number = /^\d{1,15}$/.test(text ?? '') ? Number(text) : 0;
+  return number || undefined;
+}
+
+/**
+ * Finds the right address of a document. An old version leads to the document
+ * that it belongs to. Whether a document does not exist or is hidden from the
+ * user looks the same.
+ */
+export async function findDocument(queries: QueryClient, { params, request }: LoaderFunctionArgs) {
+  const id = wholeNumber(params.id);
+  if (!id) return missing();
+  const { search } = new URL(request.url);
+  const { section } = params;
+  if (!isSection(section)) return replace(`/documents/${id}/details${search}`);
+  try {
+    await queries.ensureQueryData(documentQuery(id));
+    return null;
+  } catch (error) {
+    // The page itself tells about every other failure, and offers to try again.
+    if (!isMissing(error)) return null;
+  }
+  try {
+    const answer = await api.GET('/api/documents/{id}/root/', { params: { path: { id } } });
+    const { root_id: root } = body(answer);
+    return root === id ? missing() : replace(`/documents/${root}/${section}${search}`);
+  } catch (error) {
+    if (isMissing(error)) return missing();
+    throw error;
+  }
+}
+
+/** The address on a printed label with an archive serial number. */
+export async function findSerialNumber({ params }: LoaderFunctionArgs) {
+  const number = wholeNumber(params.number);
+  if (!number) return missing();
+  const query = { archive_serial_number: number, page_size: 1 };
+  const { results } = body(await api.GET('/api/documents/', { params: { query } }));
+  return results[0] ? replace(`/documents/${results[0].id}/details`) : missing();
+}

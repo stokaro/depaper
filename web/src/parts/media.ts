@@ -2,10 +2,12 @@ import { useSyncExternalStore } from 'react';
 
 /** The limits of the layout. The same ones are in the style sheets. */
 const limits = {
-  /** A phone: the tabs stand above the page, and the list has two lines for a document. */
+  /** A phone: the list has two lines for a document. */
   phone: window.matchMedia('(width < 48rem)'),
-  /** Also a tablet and half of a screen: the fields and the preview have no room beside each other. */
+  /** Also a tablet and half of a screen: the navigation opens above the page. */
   tablet: window.matchMedia('(width < 64rem)'),
+  /** Also a small laptop: next to the navigation, the fields and the preview have no room beside each other. */
+  laptop: window.matchMedia('(width < 72rem)'),
 };
 
 /** True if the window is not wider than this device. */

@@ -37,6 +37,8 @@ interface FieldProps<Value> {
   /** Reason why the server refused the value. */
   error?: string | undefined;
   hint?: string;
+  /** The user may see the value, but not change it. It stays readable and can be copied. */
+  isReadOnly?: boolean | undefined;
 }
 
 function Notes({ hint, error }: { hint?: string | undefined; error?: string | undefined }) {
@@ -52,18 +54,38 @@ function Notes({ hint, error }: { hint?: string | undefined; error?: string | un
   );
 }
 
-export function TextInputField({ label, value, onChange, error, hint }: FieldProps<string>) {
+export function TextInputField({
+  label,
+  value,
+  onChange,
+  error,
+  hint,
+  isReadOnly = false,
+}: FieldProps<string>) {
   return (
-    <TextField className={styles.field} value={value} onChange={onChange} isInvalid={!!error}>
+    <TextField
+      className={styles.field}
+      value={value}
+      onChange={onChange}
+      isInvalid={!!error}
+      isReadOnly={isReadOnly}
+    >
       <Label className={styles.label}>{label}</Label>
-      <Input className={styles.input} autoComplete="off" />
+      <Input className={styles.input} autoComplete="off" {...(value && { dir: 'auto' })} />
       <Notes hint={hint} error={error} />
     </TextField>
   );
 }
 
 /** Takes digits only. The value changes with each key, so that Save is ready at once. */
-export function WholeNumberField({ label, value, onChange, error, hint }: FieldProps<number | null>) {
+export function WholeNumberField({
+  label,
+  value,
+  onChange,
+  error,
+  hint,
+  isReadOnly = false,
+}: FieldProps<number | null>) {
   return (
     <TextField
       className={styles.field}
@@ -75,6 +97,7 @@ export function WholeNumberField({ label, value, onChange, error, hint }: FieldP
       inputMode="numeric"
       maxLength={10}
       isInvalid={!!error}
+      isReadOnly={isReadOnly}
     >
       <Label className={styles.label}>{label}</Label>
       <Input className={`${styles.input} ${styles.number}`} autoComplete="off" />
@@ -84,7 +107,7 @@ export function WholeNumberField({ label, value, onChange, error, hint }: FieldP
 }
 
 /** A date without a time zone, stored as YYYY-MM-DD. */
-export function DateField({ label, value, onChange, error, hint }: FieldProps<string>) {
+export function DateField({ label, value, onChange, error, hint, isReadOnly = false }: FieldProps<string>) {
   const { text } = useLanguage();
   const date = useMemo(() => parseDate(value), [value]);
   return (
@@ -93,6 +116,7 @@ export function DateField({ label, value, onChange, error, hint }: FieldProps<st
       value={date}
       onChange={(next: CalendarDate | null) => next && onChange(next.toString())}
       isInvalid={!!error}
+      isReadOnly={isReadOnly}
       shouldForceLeadingZeros
     >
       <Label className={styles.label}>{label}</Label>
@@ -100,9 +124,11 @@ export function DateField({ label, value, onChange, error, hint }: FieldProps<st
         <DateInput className={styles.date}>
           {(segment) => <DateSegment segment={segment} className={styles.segment ?? ''} />}
         </DateInput>
-        <Button className={styles.inner} aria-label={text('show-calendar')}>
-          <CalendarIcon />
-        </Button>
+        {!isReadOnly && (
+          <Button className={styles.inner} aria-label={text('show-calendar')}>
+            <CalendarIcon />
+          </Button>
+        )}
       </Group>
       <Notes hint={hint} error={error} />
       <Popover className={styles.popover}>
@@ -143,14 +169,16 @@ function Choices<Item extends Name>({ children }: { children?: (item: Item) => R
   );
 }
 
-function ChoiceInput() {
+function ChoiceInput({ isReadOnly }: { isReadOnly: boolean }) {
   const { text } = useLanguage();
   return (
     <div className={styles.input}>
       <Input />
-      <Button className={styles.inner} aria-label={text('show-choices')}>
-        <DownIcon />
-      </Button>
+      {!isReadOnly && (
+        <Button className={styles.inner} aria-label={text('show-choices')}>
+          <DownIcon />
+        </Button>
+      )}
     </div>
   );
 }
@@ -167,6 +195,7 @@ export function ChoiceField({
   error,
   hint,
   items,
+  isReadOnly = false,
 }: FieldProps<number | null> & { items: Name[] }) {
   const clear = () => items.some(({ id }) => id === value) && onChange(null);
   return (
@@ -177,10 +206,11 @@ export function ChoiceField({
       onChange={(key) => (typeof key === 'number' ? onChange(key) : clear())}
       onInputChange={(typed) => typed === '' && clear()}
       isInvalid={!!error}
+      isReadOnly={isReadOnly}
       allowsEmptyCollection
     >
       <Label className={styles.label}>{label}</Label>
-      <ChoiceInput />
+      <ChoiceInput isReadOnly={isReadOnly} />
       <Notes hint={hint} error={error} />
       <Choices />
     </ComboBox>
@@ -195,6 +225,7 @@ export function TagsField({
   error,
   hint,
   items,
+  isReadOnly = false,
 }: FieldProps<number[]> & { items: DocumentTag[] }) {
   const { text } = useLanguage();
   return (
@@ -205,13 +236,19 @@ export function TagsField({
       value={value}
       onChange={(keys) => onChange(keys.map(Number))}
       isInvalid={!!error}
+      isReadOnly={isReadOnly}
       allowsEmptyCollection
     >
       <Label className={styles.label}>{label}</Label>
-      <ChoiceInput />
+      <ChoiceInput isReadOnly={isReadOnly} />
       <ComboBoxValue<DocumentTag> className={styles.chosen ?? ''}>
         {({ selectedItems }) => (
-          <TagGroup aria-label={label} onRemove={(keys) => onChange(value.filter((id) => !keys.has(id)))}>
+          <TagGroup
+            aria-label={label}
+            {...(!isReadOnly && {
+              onRemove: (keys) => onChange(value.filter((id) => !keys.has(id))),
+            })}
+          >
             <TagList
               className={styles.tags}
               items={selectedItems.filter((item) => item !== null)}
@@ -224,9 +261,11 @@ export function TagsField({
                   style={{ backgroundColor: tag.color, color: tag.text_color }}
                 >
                   {tag.name}
-                  <Button slot="remove" aria-label={text('remove')}>
-                    <CrossIcon />
-                  </Button>
+                  {!isReadOnly && (
+                    <Button slot="remove" aria-label={text('remove')}>
+                      <CrossIcon />
+                    </Button>
+                  )}
                 </Tag>
               )}
             </TagList>

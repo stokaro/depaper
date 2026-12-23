@@ -10,6 +10,7 @@ import {
   Virtualizer,
 } from 'react-aria-components';
 import { Link } from 'react-router';
+import { UserText } from '../parts/user-text.tsx';
 import { useLanguage } from '../text/language.tsx';
 import styles from './document-table.module.css';
 import { formatDate } from './format.ts';
@@ -39,7 +40,7 @@ export function DocumentTable({
     >
       <Virtualizer layout={TableLayout} layoutOptions={{ rowHeight, headingHeight: rowHeight }}>
         <Table
-          aria-label={text('documents')}
+          aria-label={text('title-documents')}
           className={styles.table}
           selectionMode="single"
           selectionBehavior="replace"
@@ -90,11 +91,17 @@ export function DocumentTable({
               return (
                 <Row className={styles.row} textValue={title}>
                   <Cell className={styles.cell}>
-                    <Link to={`/documents/${document.id}/details`}>{title}</Link>
+                    <Link to={`/documents/${document.id}/details`}>
+                      <UserText>{title}</UserText>
+                    </Link>
                   </Cell>
-                  <Cell className={styles.cell}>{correspondents.get(document.correspondent ?? 0)?.name}</Cell>
+                  <Cell className={styles.cell}>
+                    <UserText>{correspondents.get(document.correspondent ?? 0)?.name}</UserText>
+                  </Cell>
                   <Cell className={styles.cell}>{formatDate(document.created, code)}</Cell>
-                  <Cell className={styles.cell}>{documentTypes.get(document.document_type ?? 0)?.name}</Cell>
+                  <Cell className={styles.cell}>
+                    <UserText>{documentTypes.get(document.document_type ?? 0)?.name}</UserText>
+                  </Cell>
                   <Cell className={styles.cell}>
                     <TagLabels ids={document.tags} tags={tags} limit={2} />
                   </Cell>

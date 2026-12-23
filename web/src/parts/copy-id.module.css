@@ -1,0 +1,19 @@
+.id {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: var(--space-1);
+  align-items: center;
+  min-height: var(--control);
+  padding-inline: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+.id[data-hovered],
+.id[data-pressed] {
+  background: var(--well);
+  color: var(--ink);
+}

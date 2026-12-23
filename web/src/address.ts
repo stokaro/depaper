@@ -9,13 +9,15 @@ export function pageAddress(path: string): string {
   return `${basePath.replace(/\/$/, '')}/${path}`;
 }
 
+const cookiePrefix = () =>
+  document.querySelector('meta[name="cookie-prefix"]')?.getAttribute('content') ?? '';
+
 /**
  * Value of a cookie of the server. PAPERLESS_COOKIE_PREFIX stands in front of
  * the names, so that two installations on one host do not disturb each other.
  */
 export function readCookie(name: string): string | undefined {
-  const prefix = document.querySelector('meta[name="cookie-prefix"]')?.getAttribute('content') ?? '';
-  const start = `${prefix}${name}=`;
+  const start = `${cookiePrefix()}${name}=`;
   const cookie = document.cookie.split('; ').find((candidate) => candidate.startsWith(start));
   return cookie?.slice(start.length);
 }
@@ -23,3 +25,18 @@ export function readCookie(name: string): string | undefined {
 export function apiAddress(path: `/api/${string}`): string {
   return `${basePath.replace(/\/$/, '')}${path}`;
 }
+
+/** Reads the cookie with which the server says something once, and removes it. */
+export function takeServerNotice(): string | undefined {
+  const name = 'depaper_notice';
+  const notice = readCookie(name);
+  // biome-ignore lint/suspicious/noDocumentCookie: the other way needs a page with HTTPS
+  if (notice) document.cookie = `${cookiePrefix()}${name}=; Path=/; Max-Age=0; SameSite=Lax`;
+  return notice;
+}
+
+/** The documentation of Depaper for its users. It gets its own place with #65. */
+export const documentation = 'https://github.com/stokaro/depaper#readme';
+
+/** The task that builds a planned function. */
+export const issueAddress = (number: number) => `https://github.com/stokaro/depaper/issues/${number}`;

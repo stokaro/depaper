@@ -1,4 +1,4 @@
-/** The order of the document list, as it stands in the address (#53). */
+/** The order and the filters of the document list, as they stand in the address (#53, #54). */
 
 export const orderFields = [
   'title',
@@ -30,4 +30,12 @@ export function orderParameters(address: URLSearchParams, { field, descending }:
   if (descending) next.set('reverse', '1');
   else next.delete('reverse');
   return next;
+}
+
+/** Parameters of the address that are not filters. */
+const others = ['sort', 'reverse', 'page', 'view'];
+
+/** Every other parameter has the name and the value that the API takes, for example `tags__id__all=3`. */
+export function filtersFrom(address: URLSearchParams): Record<string, string> {
+  return Object.fromEntries([...address].filter(([name]) => !others.includes(name)));
 }

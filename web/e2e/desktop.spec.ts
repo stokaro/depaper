@@ -38,7 +38,7 @@ test.describe('the document list', () => {
       fail ? route.fulfill({ status: 400, json: {} }) : route.continue(),
     );
     await page.goto('documents');
-    await expect(page.getByRole('alert')).toContainText('The server did not answer as expected.');
+    await expect(page.getByRole('alert')).toContainText('The server does not accept this.');
     fail = false;
     await page.getByRole('button', { name: 'Try again' }).click();
     await expect(page.getByRole('status')).toHaveText(allDocuments);
@@ -48,7 +48,7 @@ test.describe('the document list', () => {
     await page.route('**/api/correspondents/*', (route) => route.fulfill({ status: 400, json: {} }));
     await page.goto('documents');
     await expect(page.getByRole('status')).toHaveText(allDocuments);
-    await expect(page.getByRole('alert')).toContainText('The server did not answer as expected.');
+    await expect(page.getByRole('alert')).toContainText('The server does not accept this.');
     await page.unroute('**/api/correspondents/*');
     await page.getByRole('button', { name: 'Try again' }).click();
     await expect(page.getByRole('alert')).toHaveCount(0);
@@ -152,7 +152,7 @@ test.describe('a document', () => {
     await title.fill('Filed without a network');
     await page.route('**/api/documents/*/', (route) => route.abort());
     await page.getByRole('button', { name: 'Save' }).click();
-    await expect(page.getByRole('alert')).toContainText('Your entries are still here.');
+    await expect(page.getByRole('alert').filter({ hasText: 'Your entries are still here.' })).toBeVisible();
     await expect(title).toHaveValue('Filed without a network');
     await page.unroute('**/api/documents/*/');
     await page.getByRole('button', { name: 'Save' }).click();
@@ -248,8 +248,8 @@ test.describe('a document', () => {
 
   test('that does not exist says so', async ({ page }) => {
     await page.goto('documents/999999');
-    await expect(page.getByRole('alert')).toContainText('This document does not exist');
-    await expect(page.getByRole('link', { name: 'Back to the documents' })).toBeVisible();
+    await expect(page).toHaveURL(/\/paperless\/404$/);
+    await expect(page.getByRole('heading', { name: 'Nothing is here' })).toBeVisible();
   });
   test.use({
     expectedMessages: [/400|404|Failed to load|access control|Failed to fetch|Load failed|NetworkError/],
@@ -261,14 +261,15 @@ test.describe('a window between phone and desktop', () => {
   const cutCells = (page: Page) =>
     page
       .getByRole('gridcell')
+      .locator('[dir=auto]')
       .evaluateAll((cells) => cells.filter((cell) => cell.scrollWidth > cell.clientWidth).length);
   const staysInWidth = (page: Page) =>
     expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
   for (const { width, sideBySide } of [
     { width: 768, sideBySide: false },
-    { width: 1023, sideBySide: false },
-    { width: 1024, sideBySide: true },
+    { width: 1151, sideBySide: false },
+    { width: 1152, sideBySide: true },
   ]) {
     test(`shows a document at ${width} pixels`, async ({ page }) => {
       await page.setViewportSize({ width, height: 1024 });
@@ -300,6 +301,7 @@ test.describe('a window between phone and desktop', () => {
       expect(await cutCells(page)).toBeGreaterThan(0);
       const styles = await page
         .getByRole('gridcell')
+        .locator('[dir=auto]')
         .evaluateAll((cells) =>
           cells.map((cell) => getComputedStyle(cell)).map((s) => `${s.display} ${s.textOverflow}`),
         );
@@ -444,15 +446,15 @@ test.describe('an address without a page', () => {
 
   test('says so and leads back', async ({ page }) => {
     await page.goto('no/such/page');
-    await expect(page.getByRole('alert')).toContainText('There is no page at this address.');
-    await page.getByRole('link', { name: 'Back to the documents' }).click();
-    await expect(page.getByRole('status')).toHaveText(allDocuments);
+    await expect(page).toHaveURL(/\/paperless\/404$/);
+    await page.getByRole('link', { name: 'Go to the dashboard' }).click();
+    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
   });
 
   test('or whose script cannot be loaded offers to load it again', async ({ page }) => {
     await page.route('**/assets/document-page-*.js', (route) => route.abort());
     await page.goto('documents/12/details');
-    await expect(page.getByRole('alert')).toContainText('This page could not be loaded.');
+    await expect(page.getByRole('alert')).toContainText('The connection may be down');
     await page.unroute('**/assets/document-page-*.js');
     await page.getByRole('button', { name: 'Load again' }).click();
     await expect(page.getByRole('textbox', { name: 'Title' })).toBeVisible();

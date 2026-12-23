@@ -1,4 +1,4 @@
-import { test as base, expect, type Page } from '@playwright/test';
+import { type BrowserContext, test as base, expect, type Page } from '@playwright/test';
 
 interface Checks {
   /** Messages in the console that a test expects, for example after a refused request. */
@@ -56,6 +56,40 @@ export function sentChanges(page: Page): unknown[] {
     if (request.method() === 'PATCH') changes.push(request.postDataJSON());
   });
   return changes;
+}
+
+interface Account {
+  id?: number;
+  username?: string;
+  first_name?: string;
+  permissions?: string[];
+  settings?: Record<string, unknown>;
+}
+
+/**
+ * Lets the tests of this page be another user than the administrator of
+ * dev/api.ts. The preferences of this user are kept here, in `settings`, and
+ * the server of the other tests does not change.
+ */
+export async function asUser(page: Page | BrowserContext, account: Account) {
+  const { permissions, settings = {}, ...user } = account;
+  const stored = { settings, writes: 0 };
+  await page.route('**/api/ui_settings/', async (route) => {
+    if (route.request().method() === 'POST') {
+      stored.settings = route.request().postDataJSON().settings;
+      stored.writes += 1;
+      return route.fulfill({ json: { success: true } });
+    }
+    const answer = await (await route.fetch()).json();
+    await route.fulfill({
+      json: {
+        user: { ...answer.user, ...(permissions && { is_staff: false, is_superuser: false }), ...user },
+        permissions: permissions ?? answer.permissions,
+        settings: stored.settings,
+      },
+    });
+  });
+  return stored;
 }
 
 /** Tells the page that the user looks at it again. It then asks the server for news. */

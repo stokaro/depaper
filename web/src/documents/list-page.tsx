@@ -2,14 +2,14 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router';
 import type { Document, Name, Tag } from '../api/client.ts';
 import { correspondentsQuery, documentsQuery, documentTypesQuery, tagsQuery } from '../api/queries.ts';
-import { ActionButton } from '../parts/button.tsx';
 import { useNarrow } from '../parts/media.ts';
+import { Failure, Message } from '../parts/message.tsx';
 import { PageTitle } from '../parts/page-title.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { DocumentRows } from './document-rows.tsx';
 import { DocumentTable } from './document-table.tsx';
 import styles from './list-page.module.css';
-import { type Order, orderFrom, orderParameters } from './order.ts';
+import { filtersFrom, type Order, orderFrom, orderParameters } from './order.ts';
 
 export interface ListProps {
   documents: Document[];
@@ -31,7 +31,9 @@ export function DocumentListPage() {
   const navigate = useNavigate();
   const narrow = useNarrow('phone');
   const order = orderFrom(address);
-  const documents = useQuery(documentsQuery(`${order.descending ? '-' : ''}${order.field}`));
+  const documents = useQuery(
+    documentsQuery(`${order.descending ? '-' : ''}${order.field}`, filtersFrom(address)),
+  );
   const correspondents = useQuery(correspondentsQuery);
   const documentTypes = useQuery(documentTypesQuery);
   const tags = useQuery(tagsQuery);
@@ -40,9 +42,9 @@ export function DocumentListPage() {
 
   return (
     <div className={styles.page}>
-      <PageTitle page={text('documents')} />
+      <PageTitle page={text('title-documents')} />
       <header className={styles.heading}>
-        <h1>{text('documents')}</h1>
+        <h1>{text('title-documents')}</h1>
         <p role="status">
           {documents.isFetching
             ? text('loading')
@@ -50,11 +52,13 @@ export function DocumentListPage() {
         </p>
       </header>
       {failed.length > 0 && (
-        <div role="alert" className={styles.failure}>
-          <p>{text('load-failed')}</p>
-          <ActionButton onPress={() => failed.forEach((query) => void query.refetch())}>
-            {text('try-again')}
-          </ActionButton>
+        <div className={styles.failure}>
+          <Failure error={failed[0]?.error} onRetry={() => failed.forEach((query) => void query.refetch())} />
+        </div>
+      )}
+      {address.has('view') && (
+        <div className={styles.failure}>
+          <Message kind="info">{text('saved-view-planned')}</Message>
         </div>
       )}
       {documents.data && (

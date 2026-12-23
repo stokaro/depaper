@@ -71,7 +71,39 @@ function change(archive: Archive, document: Document, body: Record<string, unkno
   return json(document);
 }
 
+/** Everything that an administrator may do. A test that needs less replaces the answer. */
+const permissions = [
+  'document',
+  'tag',
+  'correspondent',
+  'documenttype',
+  'storagepath',
+  'customfield',
+  'savedview',
+  'sharelink',
+  'sharelinkbundle',
+  'workflow',
+  'ocrtemplate',
+  'mailaccount',
+  'mailrule',
+  'user',
+  'group',
+  'paperlesstask',
+  'uisettings',
+  'applicationconfiguration',
+].flatMap((kind) => ['view', 'add', 'change', 'delete'].map((action) => `${action}_${kind}`));
+
+const user = {
+  id: 1,
+  username: 'anna',
+  first_name: 'Anna',
+  last_name: 'Example',
+  is_staff: true,
+  is_superuser: true,
+};
+
 export function createApi(archive = createArchive()): (request: Request) => Promise<Response> {
+  let settings: Record<string, unknown> = {};
   return async (request) => {
     const url = new URL(request.url);
     const [, , resource, id, action] = url.pathname.split('/');
@@ -79,14 +111,24 @@ export function createApi(archive = createArchive()): (request: Request) => Prom
     if (resource === 'document_types') return listAnswer(archive.documentTypes, url);
     if (resource === 'tags') return listAnswer(archive.tags, url);
     if (resource === 'ui_settings') {
-      const user = { id: 1, username: 'anna' };
-      return json({ user, settings: {}, permissions: ['view_document', 'change_document'] });
+      if (request.method === 'POST') {
+        ({ settings } = (await request.json()) as { settings: Record<string, unknown> });
+        return json({ success: true });
+      }
+      return json({ user, settings, permissions });
     }
     if (resource !== 'documents') return missing();
-    if (!id) return listAnswer(sorted(archive, url.searchParams.get('ordering') ?? '-created'), url);
+    if (!id) {
+      const serial = url.searchParams.get('archive_serial_number');
+      const found = sorted(archive, url.searchParams.get('ordering') ?? '-created').filter(
+        (document) => serial === null || String(document.archive_serial_number) === serial,
+      );
+      return listAnswer(found, url);
+    }
 
     const document = archive.documents.find((candidate) => String(candidate.id) === id);
     if (!document) return missing();
+    if (action === 'root') return json({ root_id: document.id });
     if (action === 'preview') {
       const sender = archive.correspondents.find(({ id: key }) => key === document.correspondent)?.name ?? '';
       const file = createPdf(document.title || `Document ${id}`, sender, document.page_count ?? 1);

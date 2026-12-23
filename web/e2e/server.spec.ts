@@ -1,0 +1,87 @@
+import type { Page } from '@playwright/test';
+import { asUser, expect, ownDocument, test } from './test.ts';
+
+test.use({
+  expectedMessages: [/401|403|502|Failed to load|access control|Failed to fetch|Load failed|NetworkError/],
+});
+
+const title = (page: Page) => page.getByRole('textbox', { name: 'Title' });
+
+/** Ends the session of the page. Every answer of the API is then 401. */
+async function endSession(page: Page) {
+  await page.route('**/api/**', (route) => route.fulfill({ status: 401, json: { detail: 'No session' } }));
+  return () => page.unroute('**/api/**');
+}
+
+test('after the end of the session, the user signs in again and loses nothing', async ({ page }) => {
+  await page.goto(`documents/${ownDocument(40)}/details`);
+  await title(page).fill('Typed before the session ended');
+  const beginSession = await endSession(page);
+  await page.getByRole('button', { name: 'Save' }).click();
+  const dialog = page.getByRole('alertdialog', { name: 'You are signed out' });
+  await expect(dialog).toContainText('Your last change was not saved.');
+  // It is no question that Escape can answer.
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+
+  const opened = page.waitForEvent('popup');
+  await dialog.getByRole('button', { name: 'Sign in' }).click();
+  const signIn = await opened;
+  await expect(signIn).toHaveURL(/\/paperless\/accounts\/login\/\?next=%2Fpaperless%2Fsigned-in$/);
+  await beginSession();
+  const closed = signIn.waitForEvent('close');
+  await signIn.getByRole('link', { name: 'Sign in' }).click();
+  await closed;
+
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText(/You are signed in again. Your last change was not saved/)).toBeVisible();
+  await expect(title(page)).toHaveValue('Typed before the session ended');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+});
+
+test('when another user signs in, nothing of the first one stays', async ({ page }) => {
+  await page.goto(`documents/${ownDocument(41)}/details`);
+  await title(page).fill('Private');
+  const beginSession = await endSession(page);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('alertdialog')).toBeVisible();
+  await beginSession();
+  await asUser(page, { id: 2, username: 'ben', first_name: 'Ben' });
+  const loaded = page.waitForEvent('load');
+  // The window gets the focus when the user comes back to it.
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await loaded;
+  await expect(page.getByRole('button', { name: /^.Ben/ })).toBeVisible();
+  await expect(title(page)).not.toHaveValue('Private');
+});
+
+test('a server that is away is noticed, and the page goes on when it is back', async ({ page }) => {
+  await page.goto(`documents/${ownDocument(42)}/details`);
+  await title(page).fill('Typed while the server is away');
+  await page.route(/\/(api|healthz)/, (route) => route.fulfill({ status: 502, body: 'Bad gateway' }));
+  await page.getByRole('button', { name: 'Save' }).click();
+  const notice = page.getByText('The server does not answer. Depaper tries again by itself.');
+  await expect(notice).toBeVisible();
+  await page.getByRole('button', { name: 'Try now' }).click();
+  await expect(notice).toBeVisible();
+  await page.unroute(/\/(api|healthz)/);
+  await expect(notice).toHaveCount(0);
+  await expect(title(page)).toHaveValue('Typed while the server is away');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+});
+
+test('after a refusal, the controls follow the new rights', async ({ page }) => {
+  await page.goto(`documents/${ownDocument(43)}/details`);
+  await title(page).fill('Not allowed any more');
+  await asUser(page, { permissions: ['view_uisettings', 'view_document'] });
+  await page.route('**/api/documents/*/', (route) =>
+    route.request().method() === 'PATCH' ? route.fulfill({ status: 403, json: {} }) : route.fallback(),
+  );
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('You do not have the right to do this.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0);
+  await expect(title(page)).toHaveValue('Not allowed any more');
+  await expect(page.getByRole('navigation').getByRole('link', { name: /Trash/ })).toHaveCount(0);
+});
