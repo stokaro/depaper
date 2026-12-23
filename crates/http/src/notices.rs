@@ -9,6 +9,8 @@ use std::time::Duration;
 
 use axum::http::HeaderValue;
 use depaper_config::Rate;
+/// A text from a request, for the log.
+pub(crate) use depaper_core::escaped;
 
 use crate::limit::{self, Limit};
 
@@ -152,13 +154,6 @@ fn quoted(value: &[u8]) -> String {
     let text = String::from_utf8_lossy(value);
     let start: String = text.chars().take(LONGEST).collect();
     escaped(&start)
-}
-
-/// Escapes line breaks and everything else that a terminal does not show as it
-/// is. The backtick becomes `_`, because a filter such as fail2ban finds a
-/// failed sign-in by its backticks, and blocks the address between them.
-pub(crate) fn escaped(text: &str) -> String {
-    format!("{:?}", text.replace('`', "_"))
 }
 
 #[cfg(test)]

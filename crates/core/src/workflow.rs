@@ -2,7 +2,7 @@ use depaper_database::FromRow;
 use depaper_database::sea_query::{Alias, Condition, Expr, ExprTrait, Query};
 
 use crate::object::Change;
-use crate::{Error, Kind};
+use crate::{Error, Kind, escaped};
 
 #[derive(FromRow)]
 struct Workflow {
@@ -60,8 +60,9 @@ pub(crate) async fn before_deletion(
         connection.execute(&disable).await?;
         tracing::warn!(
             workflow = id,
-            "the workflow \"{name}\" is turned off now, because {:?} deleted a {} that one of its \
-             filters needs",
+            "the workflow {} is turned off now, because {:?} deleted a {} that one of its filters \
+             needs",
+            escaped(&name),
             change.actor,
             kind.in_words(),
         );

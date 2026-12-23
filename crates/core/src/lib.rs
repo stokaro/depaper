@@ -58,6 +58,14 @@ pub use tag::{Tag, TagInput};
 pub use time::{Date, Month};
 pub use user::{NewPassword, User, UserInput, is_username};
 
+/// Makes a text from a request or from the database safe for a line of the log.
+/// It escapes line breaks and everything else that a terminal does not show as it
+/// is. The backtick becomes `_`, because a filter such as fail2ban finds a
+/// failed sign-in by its backticks, and blocks the address between them.
+pub fn escaped(text: &str) -> String {
+    format!("{:?}", text.replace('`', "_"))
+}
+
 /// The current time in microseconds since 1970.
 pub(crate) fn now() -> i64 {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);

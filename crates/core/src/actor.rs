@@ -5,7 +5,7 @@ use std::net::IpAddr;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query, UnionType};
 use depaper_database::{Connection, FromRow};
 
-use crate::{Error, Right, right};
+use crate::{Error, Right, escaped, right};
 
 /// Who asks for something. Each function that reads or changes objects takes an
 /// actor.
@@ -189,7 +189,7 @@ impl fmt::Debug for Actor {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.who {
             Who::System => formatter.write_str("system"),
-            Who::User(user) => write!(formatter, "user {} ({:?})", user.id, user.name),
+            Who::User(user) => write!(formatter, "user {} ({})", user.id, escaped(&user.name)),
         }
     }
 }

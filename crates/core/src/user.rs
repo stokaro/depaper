@@ -407,8 +407,9 @@ impl Editable for User {
     }
 
     async fn before_deletion(&self, change: &mut Change<'_>) -> Result<(), Error> {
-        workflow::before_deletion(change, Self::KIND, vec![self.id]).await?;
+        // This one can refuse, and the next one tells the log what it did.
         sharing::before_deletion_of_user(change.connection, self.id).await?;
+        workflow::before_deletion(change, Self::KIND, vec![self.id]).await?;
         preferences::forget(change.connection, Holder::User, self.id).await
     }
 }

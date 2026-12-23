@@ -25,6 +25,7 @@ unicode-normalization = "0.1.26"
 sqlx = { version = "0.9.1", default-features = false, features = ["mysql", "postgres", "runtime-tokio", "sqlite-bundled"] }
 tempfile = "3.23.0"
 tokio = { version = "1.55.0", features = ["macros", "rt-multi-thread", "test-util"] }
+tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt"] }
 uuid = { version = "1.29.3", features = ["v4"] }
 
 [lints]

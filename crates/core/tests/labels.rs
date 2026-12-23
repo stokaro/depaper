@@ -1,14 +1,17 @@
 //! What the deletion of a correspondent, a type or a tag means for the rest.
 
 mod common;
+#[path = "common/log.rs"]
+mod log;
 
 use common::documents::insert;
 use common::{NewDocument, Test, TestDatabase, holders, named, owned_by};
 use depaper_core::{
-    Correspondent, Date, Document, DocumentType, Editable, GrantsInput, LabelInput, Month,
-    SharingInput, Tag,
+    Correspondent, Date, Document, DocumentType, Editable, GrantsInput, Group, LabelInput, Month,
+    SharingInput, Tag, User,
 };
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, Query};
+use log::Log;
 use serde_json::json;
 
 on_every_system! {
@@ -77,6 +80,10 @@ on_every_system! {
         let parent = test.tag("parent", None).await;
         let child = test.tag("child", Some(parent)).await;
         let kind = test.document_type("Invoice", owned_by(None)).await;
+        let (anna, _) = test.user("anna", &[]).await;
+        let of_anna = test.document_type("Letter", owned_by(Some(anna))).await;
+        let team = test.group("team", &[]).await;
+        let log = Log::start();
         let mut connection = test.database.connection().await.unwrap();
         // The tag and the type have different kinds of objects, but one can
         // have the ID of the other.
@@ -84,8 +91,11 @@ on_every_system! {
             (1, "tag", child, kind),
             (2, "document_type", kind, child),
             (3, "tag", 999, child),
+            (4, "user", anna, child),
+            (5, "group", team, child),
         ] {
-            let name = format!("workflow {id}");
+            // A name cannot look like the line of a failed sign-in.
+            let name = format!("workflow\n`{id}`");
             let values = [
                 ("id", id.into()),
                 ("name", name.as_str().into()),
@@ -158,12 +168,23 @@ on_every_system! {
             connection.fetch_all::<(i64,)>(&read).await.unwrap()
         };
         test.archive.delete::<Tag>(&test.system, parent).await.unwrap();
-        assert_eq!(enabled().await, [(2,), (3,)]);
+        assert_eq!(enabled().await, [(2,), (3,), (4,), (5,)]);
         // The filter still shows what is missing.
-        assert_eq!(column("trigger_id", "depaper_workflow_trigger_objects").await.len(), 3);
+        assert_eq!(column("trigger_id", "depaper_workflow_trigger_objects").await.len(), 5);
         assert_eq!(column("action_id", "depaper_workflow_action_objects").await, [(1,), (3,)]);
         test.archive.delete::<DocumentType>(&test.system, kind).await.unwrap();
+        assert_eq!(enabled().await, [(3,), (4,), (5,)]);
+        test.archive.delete::<Group>(&test.system, team).await.unwrap();
+        assert_eq!(enabled().await, [(3,), (4,)]);
+
+        // Somebody who owns objects stays, and so does the workflow.
+        test.archive.delete::<User>(&test.system, anna).await.unwrap_err();
+        assert_eq!(enabled().await, [(3,), (4,)]);
+        assert_eq!(log.lines("is turned off now").len(), 3);
+        test.archive.delete::<DocumentType>(&test.system, of_anna).await.unwrap();
+        test.archive.delete::<User>(&test.system, anna).await.unwrap();
         assert_eq!(enabled().await, [(3,)]);
+        assert_eq!(log.lines(r#"the workflow "workflow\n_4_" is turned off now"#).len(), 1);
     }
 }
 
