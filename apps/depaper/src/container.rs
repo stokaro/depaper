@@ -9,14 +9,20 @@ use std::os::fd::OwnedFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use depaper_config::{ContainerUser, Directories, Settings};
+use depaper_database::DatabaseSettings;
 use rustix::fs::{
     AtFlags, CWD, Dir, FileType, Gid, Mode, OFlags, Stat, Uid, chownat, fchown, fstat, openat,
     statat,
 };
 use rustix::io::Errno;
 use rustix::process::geteuid;
+use tokio::net::TcpStream;
+
+/// How long the container waits for the server of its database.
+const DATABASE_LIMIT: Duration = Duration::from_secs(60);
 
 const FOLDER: OFlags = OFlags::RDONLY
     .union(OFlags::DIRECTORY)
@@ -71,6 +77,35 @@ pub fn leave_root(settings: &Settings) -> anyhow::Result<()> {
 #[cfg(not(target_os = "linux"))]
 pub fn leave_root(_: &Settings) -> anyhow::Result<()> {
     Ok(())
+}
+
+/// The container of the database often starts at the same time and needs a while
+/// for its first start. If the server does not come, the start goes on, and the
+/// first connection gives the reason.
+pub async fn wait_for_database(database: &DatabaseSettings) {
+    let (DatabaseSettings::Postgres(server) | DatabaseSettings::MariaDb(server)) = database else {
+        return;
+    };
+    // PostgreSQL can have the folder of a socket in place of a name.
+    if server.host.starts_with('/') {
+        return;
+    }
+    let address = (server.host.as_str(), server.port);
+    let answer = async {
+        let mut is_first = true;
+        while let Err(error) = TcpStream::connect(address).await {
+            if is_first {
+                let (host, port) = address;
+                tracing::info!(
+                    "waiting up to {DATABASE_LIMIT:?} for the database at {host}:{port}: {error}"
+                );
+            }
+            is_first = false;
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+    };
+    // The result does not matter, see above.
+    let _ = tokio::time::timeout(DATABASE_LIMIT, answer).await;
 }
 
 /// Creates the folders that are missing. As root, it also gives everything in

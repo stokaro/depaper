@@ -13,6 +13,8 @@ if [ "$(id -u)" = 0 ]; then
     if [ -w /etc ] && [ -w /etc/passwd ]; then
         sed -i "s/^paperless:x:[0-9]*:/paperless:x:${user#*:}:/" /etc/group
         sed -i "s/^paperless:x:[0-9]*:[0-9]*:/paperless:x:${user}:/" /etc/passwd
+        # Only the two folders. The program looks at the ones inside.
+        chown "$user" /usr/src/paperless /usr/src/paperless/src
     fi
 fi
 "$program" prepare-folders

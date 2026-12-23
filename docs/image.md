@@ -36,6 +36,8 @@ The container starts as root. Before the server starts, it creates the folders t
 
 Then the program reads the settings and gives up root for good. So a secret file can belong to root and have the mode 0400.
 
+The start waits up to 60 seconds for the server of the database, because Compose often starts both at the same time.
+
 A container with `user:` in the compose file, or with `--user`, starts without root. The folders must belong to this user already. `USERMAP_UID` and `USERMAP_GID` have no effect there. `--cap-drop ALL` and `no-new-privileges` work with it.
 
 A read-only root file system works with and without root. It needs a writable `/tmp`:

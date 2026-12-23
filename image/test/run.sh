@@ -21,7 +21,13 @@ home=/usr/src/paperless
 password=$(openssl rand -hex 20)
 secret=$(openssl rand -hex 32)
 
+compose() {
+    DEPAPER_IMAGE=$image SECRET=$secret PASSWORD=$password \
+        docker compose --file compose.yaml --project-name "$run-compose" --progress quiet "$@"
+}
+
 cleanup() {
+    compose down --volumes 2>&1
     docker ps --all --quiet --filter "label=run=$run" | while read -r id; do
         docker rm --force --volumes "$id"
     done
@@ -273,6 +279,23 @@ test_runs_commands() {
     # A command of root leaves no file that the server cannot write to.
     inside commands manage_superuser 2>/dev/null
     equal "the files of root" "" "$(inside commands find $home -user root)"
+}
+
+test_takes_the_place_in_a_compose_file() {
+    # The databases start at the same time as Depaper, which waits for them.
+    compose up --detach --wait --wait-timeout 180 || {
+        compose logs --no-color sqlite postgres mariadb >&2
+        fail "an installation is not healthy"
+    }
+    local name code
+    for name in sqlite postgres mariadb; do
+        code=$(compose exec --no-TTY "$name" curl --silent --output /dev/null \
+            --write-out '%{http_code}' --user "admin:$password" \
+            http://localhost:8000/api/documents/)
+        equal "the API with $name" 200 "$code"
+    done
+    equal "the owner of the volume" 1001:1001 \
+        "$(compose exec --no-TTY sqlite stat --format %u:%g $home/data/depaper.sqlite3)"
 }
 
 test_tells_what_is_wrong() {

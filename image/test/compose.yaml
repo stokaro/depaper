@@ -1,0 +1,80 @@
+# Three installations of the kind that people run with paperless-ngx: the same
+# volumes, settings and helpers, with another image. run.sh starts them.
+x-webserver: &webserver
+  image: ${DEPAPER_IMAGE:?}
+  restart: "no"
+x-settings: &settings
+  PAPERLESS_SECRET_KEY: ${SECRET:?}
+  PAPERLESS_ADMIN_USER: admin
+  PAPERLESS_ADMIN_PASSWORD: ${PASSWORD:?}
+  PAPERLESS_URL: https://documents.example.com
+  PAPERLESS_TIME_ZONE: Europe/Berlin
+  PAPERLESS_OCR_LANGUAGE: deu
+  USERMAP_UID: 1001
+  USERMAP_GID: 1001
+  # Depaper needs no broker, and it does not use Tika yet. An installation has
+  # these settings all the same, and the servers may be away.
+  PAPERLESS_REDIS: redis://broker:6379
+  PAPERLESS_TIKA_ENABLED: 1
+  PAPERLESS_TIKA_ENDPOINT: http://tika:9998
+  PAPERLESS_TIKA_GOTENBERG_ENDPOINT: http://gotenberg:3000
+
+services:
+  sqlite:
+    <<: *webserver
+    environment:
+      <<: *settings
+    volumes:
+      - sqlite-data:/usr/src/paperless/data
+      - sqlite-media:/usr/src/paperless/media
+
+  postgres:
+    <<: *webserver
+    depends_on: [postgres-db]
+    environment:
+      <<: *settings
+      PAPERLESS_DBHOST: postgres-db
+      PAPERLESS_DBPASS_FILE: /run/secrets/database
+    secrets: [database]
+    volumes:
+      - postgres-data:/usr/src/paperless/data
+      - postgres-media:/usr/src/paperless/media
+  postgres-db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: paperless
+      POSTGRES_USER: paperless
+      POSTGRES_PASSWORD: ${PASSWORD}
+
+  mariadb:
+    <<: *webserver
+    depends_on: [mariadb-db]
+    environment:
+      <<: *settings
+      PAPERLESS_DBENGINE: mariadb
+      PAPERLESS_DBHOST: mariadb-db
+      PAPERLESS_DBPORT: 3306
+      PAPERLESS_DBUSER: paperless
+      PAPERLESS_DBPASS: ${PASSWORD}
+    volumes:
+      - mariadb-data:/usr/src/paperless/data
+      - mariadb-media:/usr/src/paperless/media
+  mariadb-db:
+    image: mariadb:12.3
+    environment:
+      MARIADB_DATABASE: paperless
+      MARIADB_USER: paperless
+      MARIADB_PASSWORD: ${PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${PASSWORD}
+
+secrets:
+  database:
+    environment: PASSWORD
+
+volumes:
+  sqlite-data:
+  sqlite-media:
+  postgres-data:
+  postgres-media:
+  mariadb-data:
+  mariadb-media:

@@ -291,6 +291,9 @@ fn is_without_ipv6(error: &io::Error) -> bool {
 
 async fn prepare(settings: &Settings) -> anyhow::Result<Database> {
     tracing::info!("the archive is in {}", settings.database);
+    if settings.is_container {
+        container::wait_for_database(&settings.database).await;
+    }
     let ptah = Ptah::find(settings.ptah.clone()).await?;
     Ok(depaper_takeover::prepare(&places(settings), &ptah, VERSION).await?)
 }
