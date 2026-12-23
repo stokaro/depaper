@@ -121,6 +121,20 @@ tables:
     indexes:
       depaper_api_tokens_token: { fields: [token], unique: true }
 
+  # Users who are signed in with a browser.
+  depaper_sessions:
+    platform: *table
+    columns:
+      # The SHA-256 of the value in the cookie, as hexadecimal text. A copy of
+      # the database does not let anybody use a session.
+      key_hash: { type: VARCHAR(64), primary: true }
+      user_id: { type: BIGINT, not_null: true, foreign: depaper_users(id), on_delete: CASCADE }
+      created_at: { type: BIGINT, not_null: true }
+      expires_at: { type: BIGINT, not_null: true }
+    indexes:
+      depaper_sessions_user: { fields: [user_id] }
+      depaper_sessions_expiry: { fields: [expires_at] }
+
   # The authenticator app and the recovery codes of a user.
   depaper_second_factors:
     platform: *table
