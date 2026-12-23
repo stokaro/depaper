@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use super::context::Context;
+use super::encode::Pictures;
 use super::geometry::Frame;
 use super::loops;
 use super::named_fonts::{Explained, UNKNOWN, explain};
@@ -33,6 +34,8 @@ pub struct Document<'a> {
     /// The fonts that a picture can show with wrong letters.
     doubtful: HashSet<String>,
     pub warnings: Vec<String>,
+    /// The pages that became pictures.
+    pub pictures: Pictures,
 }
 
 struct Structure {
@@ -233,6 +236,7 @@ impl<'a> Document<'a> {
     }
 
     /// The file whose pages contain all text.
+            pictures: Pictures::new(context.folder)?,
     pub fn texts(&self) -> &OpenFile<'a> {
         self.flat.as_ref().unwrap_or(&self.shown)
     }

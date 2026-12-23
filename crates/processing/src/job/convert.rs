@@ -13,7 +13,7 @@ use super::check::Pair;
 use super::context::{Context, Wishes, in_parallel};
 use super::document::{self, Document};
 use super::edit;
-use super::encode::{Loss, encode, from_jpeg};
+use super::encode::{Loss, Pictures, encode, from_jpeg};
 use super::geometry::Frame;
 use super::keep::Keeper;
 use super::links::{Goals, Link};
@@ -92,11 +92,11 @@ fn convert(
     let mut is_right = !wishes.archive;
     while !is_right {
         if wishes.is_pdf_a() {
-            pdf_a(context, document, &mut pages, output, wishes, &mut report)?;
+            pdf_a(document, &mut pages, output, wishes, &mut report)?;
         } else {
-            edit::write(context, document, input, &mut pages, output, wishes)?;
+            edit::write(document, input, &mut pages, output, wishes)?;
         }
-        is_right = pages_are_right(viewer, context, document, &mut pages, output, wishes)?;
+        is_right = pages_are_right(viewer, document, &mut pages, output, wishes)?;
         // The archive file would show less than the original.
         if pages.iter().any(|page| page.missing_letters().is_some()) {
             has_archive = false;
@@ -127,7 +127,6 @@ fn convert(
 /// Compares all pages that were kept. The other ones become pictures.
 fn pages_are_right(
     viewer: &Viewer,
-    context: &Context<'_>,
     document: &Document<'_>,
     pages: &mut [Page],
     output: &Path,
@@ -158,7 +157,7 @@ fn pages_are_right(
             is_bare: !wishes.is_pdf_a(),
         };
         if let Some(reason) = pair.difference()? {
-            page.draw(context, document, wishes, reason)?;
+            page.draw(document, wishes, reason)?;
             is_right = false;
         }
     }
@@ -166,7 +165,6 @@ fn pages_are_right(
 }
 
 fn pdf_a(
-    context: &Context<'_>,
     document: &Document<'_>,
     pages: &mut [Page],
     output: &Path,
@@ -189,14 +187,14 @@ fn pdf_a(
     for page in pages.iter_mut() {
         let index = page.index;
         if settings.colors == Colors::Gray && page.picture.is_none() {
-            page.draw(context, document, wishes, "it is turned gray".into())?;
+            page.draw(document, wishes, "it is turned gray".into())?;
         }
         let links = goals.links(whole_pages[index]);
         let mut kept = None;
         if page.picture.is_none() {
             match keeper.page(flat_pages[index], &mut archive.target)? {
                 Ok(page) => kept = Some(page),
-                Err(reason) => page.draw(context, document, wishes, reason)?,
+                Err(reason) => page.draw(document, wishes, reason)?,
             }
         }
         let had_hidden_text = kept.as_ref().is_some_and(|kept| kept.had_hidden_text);
@@ -404,7 +402,9 @@ fn add_picture(
                 (_, true) => Loss::Small,
                 (_, false) => Loss::None,
             };
-            let encoded = encode(context, &picture, loss, own_profile.as_deref())?;
+            // The archive file has the picture at the end of this step.
+            let pictures = Pictures::new(context.folder)?;
+            let encoded = encode(&pictures, &picture, loss, own_profile.as_deref())?;
             (encoded, [1.0, 0.0, 0.0, 1.0, 0.0, 0.0])
         }
     };

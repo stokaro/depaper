@@ -151,19 +151,17 @@ impl Page {
     /// Turns the page into a picture.
     pub fn draw(
         &mut self,
-        context: &Context<'_>,
         document: &Document<'_>,
         wishes: &Wishes<'_>,
         reason: String,
     ) -> Result<()> {
         // In a normal PDF, the notes stay above the page.
         let picture = self.render(document, wishes.is_pdf_a())?;
-        self.set_picture(context, document, picture, wishes, reason)
+        self.set_picture(document, picture, wishes, reason)
     }
 
     fn set_picture(
         &mut self,
-        context: &Context<'_>,
         document: &Document<'_>,
         picture: Picture,
         wishes: &Wishes<'_>,
@@ -200,7 +198,7 @@ impl Page {
         } else {
             Loss::Small
         };
-        self.picture = Some((reason, encode(context, &picture, loss, None)?));
+        self.picture = Some((reason, encode(&document.pictures, &picture, loss, None)?));
         Ok(())
     }
 
@@ -377,7 +375,7 @@ pub fn recognize(
                 } else {
                     page.render(document, false)?
                 };
-                page.set_picture(context, document, picture, wishes, reason.into())?;
+                page.set_picture(document, picture, wishes, reason.into())?;
             }
         }
     }

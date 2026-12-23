@@ -1,7 +1,9 @@
 //! Pictures as streams of a PDF.
 
+use std::cell::Cell;
 use std::fs::File;
-use std::io::{BufWriter, Seek, Write};
+use std::io::{self, BufWriter, Seek, SeekFrom, Write};
+use std::path::Path;
 use std::rc::Rc;
 
 use fax::encoder::Encoder;
@@ -10,7 +12,6 @@ use flate2::Compression;
 use flate2::write::ZlibEncoder;
 use image::GrayImage;
 
-use super::context::Context;
 use super::picture::{Picture, Pixels};
 use super::picture_file::Jpeg;
 use crate::error::{Error, Result};
@@ -26,6 +27,47 @@ pub enum Loss {
     Visible,
 }
 
+/// The pictures of a document. The pages of a scan do not fit into the memory
+/// together, and one file for each of them would be too many open files.
+pub struct Pictures {
+    file: Rc<File>,
+    end: Cell<u64>,
+}
+
+impl Pictures {
+    /// The file has no name, so it is gone with this process.
+    pub fn new(folder: &Path) -> io::Result<Self> {
+        Ok(Self {
+            file: Rc::new(tempfile::tempfile_in(folder)?),
+            end: Cell::new(0),
+        })
+    }
+
+    /// Writes at the end. What a former call left there does not count.
+    fn write(
+        &self,
+        write: impl FnOnce(&mut BufWriter<&File>) -> io::Result<()>,
+    ) -> io::Result<Data> {
+        let start = self.end.get();
+        let mut file = &*self.file;
+        file.seek(SeekFrom::Start(start))?;
+        let mut target = BufWriter::new(file);
+        write(&mut target)?;
+        target.flush()?;
+        drop(target);
+        Ok(Data::Part {
+            file: Rc::clone(&self.file),
+            start,
+            length: file.stream_position()? - start,
+        })
+    }
+
+    /// The next picture comes after this one.
+    fn keep(&self, data: &Data) {
+        self.end.set(self.end.get() + data.length());
+    }
+}
+
 /// A picture for a page. The color profile is a stream of its own, because
 /// each picture refers to it.
 pub struct Encoded {
@@ -34,10 +76,9 @@ pub struct Encoded {
 }
 
 /// Black and white uses fax compression. Other pictures use JPEG, unless they
-/// are smaller without loss. The result is in a file, because all pages of a
-/// scan do not fit into the memory.
+/// are smaller without loss.
 pub fn encode(
-    context: &Context<'_>,
+    pictures: &Pictures,
     picture: &Picture,
     loss: Loss,
     profile: Option<&[u8]>,
@@ -73,9 +114,8 @@ pub fn encode(
             (image.as_raw(), 3, "DeviceRGB", kind)
         }
     };
-    let mut file = tempfile::tempfile_in(context.folder)?;
-    let exact = compress(&mut file, raw, width as usize * channels)?;
-    let mut length = exact;
+    let line = width as usize * channels;
+    let mut data = pictures.write(|file| compress(file, raw, line))?;
     let quality = match loss {
         Loss::None => None,
         Loss::Small => Some(85),
@@ -87,14 +127,12 @@ pub fn encode(
         image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, quality)
             .encode(raw, width, height, kind)
             .map_err(|error| Error::answer("the JPEG writer", error))?;
-        is_jpeg = (jpeg.len() as u64) < exact;
+        is_jpeg = (jpeg.len() as u64) < data.length();
         if is_jpeg {
-            file.set_len(0)?;
-            file.rewind()?;
-            file.write_all(&jpeg)?;
-            length = jpeg.len() as u64;
+            data = pictures.write(|file| file.write_all(&jpeg))?;
         }
     }
+    pictures.keep(&data);
     if is_jpeg {
         entries.set("Filter", Object::name("DCTDecode"));
     } else {
@@ -111,11 +149,6 @@ pub fn encode(
     if profile.is_none() {
         entries.set("ColorSpace", Object::name(space));
     }
-    let data = Data::Part {
-        file: Rc::new(file),
-        start: 0,
-        length,
-    };
     Ok(Encoded {
         image: Stream {
             dictionary: entries,
@@ -169,10 +202,9 @@ fn profile_stream(data: &[u8], channels: usize) -> Result<Stream> {
 }
 
 /// Each line holds the difference to the line above, which compresses better.
-/// Returns the number of bytes.
-fn compress(file: &mut File, raw: &[u8], line: usize) -> Result<u64> {
+fn compress(file: &mut impl Write, raw: &[u8], line: usize) -> io::Result<()> {
     const UP: u8 = 2;
-    let mut encoder = ZlibEncoder::new(BufWriter::new(&mut *file), Compression::default());
+    let mut encoder = ZlibEncoder::new(file, Compression::default());
     let mut above = vec![0; line];
     let mut difference = vec![UP; line + 1];
     for current in raw.chunks_exact(line) {
@@ -182,8 +214,8 @@ fn compress(file: &mut File, raw: &[u8], line: usize) -> Result<u64> {
         encoder.write_all(&difference)?;
         above.copy_from_slice(current);
     }
-    encoder.finish()?.flush()?;
-    Ok(file.stream_position()?)
+    encoder.finish()?;
+    Ok(())
 }
 
 fn fax(image: &GrayImage) -> Vec<u8> {

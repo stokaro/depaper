@@ -6,7 +6,7 @@ use std::path::Path;
 
 use super::archive::{add_image, picture_content};
 use super::content::{INVISIBLE, Operations, without_hidden_text};
-use super::context::{Context, Wishes};
+use super::context::Wishes;
 use super::document::Document;
 use super::keep::{LARGEST_CONTENT, page_content};
 use super::layer::{LayerFont, free_name};
@@ -31,7 +31,6 @@ struct Editor<'a> {
 /// A page becomes a picture if it cannot be changed safely. Then the caller
 /// tries again.
 pub fn write(
-    context: &Context<'_>,
     document: &Document<'_>,
     input: &Path,
     pages: &mut [Page],
@@ -75,7 +74,7 @@ pub fn write(
         let entries = match entries {
             Ok(entries) => entries,
             Err(reason) => {
-                page.draw(context, document, wishes, reason)?;
+                page.draw(document, wishes, reason)?;
                 let entries = editor.page(document, page, id)?;
                 entries.map_err(Error::damaged)?
             }

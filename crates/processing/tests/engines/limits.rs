@@ -391,3 +391,51 @@ fn the_child_processes_end_with_the_server() {
     std::thread::sleep(Duration::from_millis(500));
     assert_eq!(processes(&temporary), 0);
 }
+
+/// Each page of this document becomes a picture. All of them together must not
+/// need more open files than a few.
+#[cfg(unix)]
+#[test]
+fn a_long_document_does_not_need_many_open_files() {
+    const PAGES: usize = 120;
+    let folder = folder("open-files");
+    let mut kids = String::new();
+    let mut objects = vec!["<</Type/Catalog/Pages 2 0 R>>".to_owned(), String::new()];
+    objects.push("<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>".into());
+    for page in 1..=PAGES {
+        let content = format!("BT /F 8 Tf 5 20 Td (Sheet {page}) Tj ET");
+        let length = content.len();
+        objects.push(format!("<</Length {length}>>stream\n{content}\nendstream"));
+        let content = objects.len();
+        objects.push(format!(
+            "<</Type/Page/Parent 2 0 R/Contents {content} 0 R/Resources<</Font<</F 3 0 R>>>>>>"
+        ));
+        kids += &format!("{} 0 R ", objects.len());
+    }
+    objects[1] = format!("<</Type/Pages/Kids[{kids}]/Count {PAGES}/MediaBox[0 0 60 40]>>");
+    let file = folder.join("sheets.pdf");
+    std::fs::write(&file, crate::archive::pdf_of(&objects)).unwrap();
+    let status = Command::new("sh")
+        .args(["-c", "ulimit -n 64; exec \"$0\" \"$@\""])
+        .arg(env!("CARGO_BIN_EXE_depaper-processing"))
+        .arg(folder.join("out"))
+        .arg(r#"{"archive_files":"Always"}"#)
+        .arg(&file)
+        .env("DEPAPER_PDFIUM", pdfium())
+        .status();
+    assert!(status.unwrap().success());
+    let out = folder.join("out/sheets.pdf");
+    let text = std::fs::read_to_string(out.join("text.txt")).unwrap();
+    assert!(
+        text.trim_end().ends_with(&format!("Sheet {PAGES}")),
+        "{text}"
+    );
+    let seen = see(&out.join("archive.pdf")).text;
+    assert!(seen.contains("Sheet 1\n") && seen.contains(&format!("Sheet {PAGES}")));
+    let report = std::fs::read_to_string(out.join("report.txt")).unwrap();
+    assert_eq!(
+        report.matches("became a picture").count(),
+        PAGES,
+        "{report}"
+    );
+}
