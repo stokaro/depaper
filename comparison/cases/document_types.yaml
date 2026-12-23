@@ -104,3 +104,44 @@
   steps:
     - {request: "PATCH /api/document_types/{document_type.invoice}/", json: {name: No}}
     - DELETE /api/document_types/{document_type.invoice}/
+- case: hidden object
+  as: editor
+  version: 10
+  each:
+    - {request: "PATCH /api/document_types/{document_type.payslip}/", json: {name: Found}}
+    - {request: "PUT /api/document_types/{document_type.payslip}/", json: {}}
+    - DELETE /api/document_types/{document_type.payslip}/
+    - GET /api/document_types/?id={document_type.payslip}
+    - GET /api/document_types/?id__in={document_type.payslip},4711
+- case: shared access of a group
+  version: 10
+  steps:
+    - {request: POST /api/document_types/, json: {name: For a group, owner: "{user.admin}", set_permissions: {view: {users: [], groups: ["{group.accounting}"]}, change: {users: [], groups: []}}}, name: document_type.group}
+    - {request: "GET /api/document_types/{document_type.group}/", as: viewer}
+    - {request: "PATCH /api/document_types/{document_type.group}/", as: editor, json: {match: No}}
+    - {request: "PATCH /api/document_types/{document_type.group}/", json: {set_permissions: {change: {groups: ["{group.accounting}"]}}}}
+    - {request: "PATCH /api/document_types/{document_type.group}/", as: editor, json: {match: Yes}}
+    - {request: "PATCH /api/document_types/{document_type.group}/", as: viewer, json: {match: No}}
+    - {request: "PATCH /api/document_types/{document_type.group}/", as: editor, json: {owner: "{user.editor}"}}
+    - {request: "DELETE /api/document_types/{document_type.group}/", as: editor}
+    - {request: "PATCH /api/document_types/{document_type.group}/", json: {set_permissions: {view: {groups: []}, change: {groups: []}}}}
+    - {request: "GET /api/document_types/{document_type.group}/", as: viewer}
+    - {request: "GET /api/document_types/?name__iexact=for a group", as: viewer, only: [count, "all[]"]}
+    - DELETE /api/document_types/{document_type.group}/
+- case: forms of set_permissions
+  version: 10
+  steps:
+    - {request: POST /api/document_types/, json: {name: Forms}, name: document_type.forms}
+    - {request: "PATCH /api/document_types/{document_type.forms}/", json: {set_permissions: {}}}
+    - {request: "PATCH /api/document_types/{document_type.forms}/", json: {set_permissions: []}}
+    - {request: "PATCH /api/document_types/{document_type.forms}/", json: {set_permissions: {view: null}}}
+    - {request: "PATCH /api/document_types/{document_type.forms}/", json: {set_permissions: {view: {users: null}}}}
+    - {request: "PATCH /api/document_types/{document_type.forms}/", json: {set_permissions: {view: {users: ["{user.viewer}"]}}}}
+    - {request: "PATCH /api/document_types/{document_type.forms}/", json: {set_permissions: {view: {groups: ["{group.garden}"]}}}}
+    - GET /api/document_types/{document_type.forms}/?full_perms=true
+    - {request: "PATCH /api/document_types/{document_type.forms}/", json: {set_permissions: {view: {users: null, groups: null}}}}
+    - GET /api/document_types/{document_type.forms}/?full_perms=true
+    - {request: "PATCH /api/document_types/{document_type.forms}/", json: {set_permissions: {view: {users: ["{user.viewer}", 4711]}}}}
+    - {request: "PATCH /api/document_types/{document_type.forms}/", json: {set_permissions: {view: {groups: [x]}}}}
+    - GET /api/document_types/{document_type.forms}/?full_perms=true
+    - DELETE /api/document_types/{document_type.forms}/

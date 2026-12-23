@@ -92,4 +92,54 @@
 - case: description
   as: nobody
   version: 10
-  each: [GET /api/, GET /api/schema/view/]
+  each:
+    - GET /api/
+    - GET /api/schema/view/
+    - {request: GET /api/schema/view/, headers: {Accept: text/html}}
+
+# The same rules with a kind of object that needs no other one.
+- case: labels, version
+  version: 10
+  only: [count]
+  each:
+    - {request: GET /api/document_types/, headers: {Accept: application/json; version=8}}
+    - {request: GET /api/document_types/, headers: {Accept: application/json; version=11}}
+    - {request: GET /api/document_types/, headers: {Accept: application/json; version=x}}
+    - {request: GET /api/document_types/, headers: {Accept: application/json}}
+    - {request: GET /api/document_types/, headers: {Accept: "*/*"}}
+    - {request: GET /api/document_types/, headers: {Accept: application/xml}}
+- case: labels, methods
+  each:
+    - DELETE /api/document_types/
+    - POST /api/document_types/{document_type.invoice}/
+    - HEAD /api/document_types/
+    - GET /api/document_types/4711/
+    - GET /api/document_types/nope/
+- case: labels, content
+  version: 10
+  steps:
+    - {request: POST /api/document_types/, headers: {Content-Type: application/json}, text: '{"name": '}
+    - {request: POST /api/document_types/, headers: {Content-Type: application/xml}, text: <name>x</name>}
+    - {request: POST /api/document_types/, headers: {Content-Type: application/json}, text: '[1]'}
+    - {request: POST /api/document_types/, headers: {Content-Type: application/json}, text: ''}
+    - {request: POST /api/document_types/, form: {name: From a form, match: a b, is_insensitive: "false"}, name: document_type.form}
+    - DELETE /api/document_types/{document_type.form}/
+    - {request: POST /api/document_types/, multipart: {name: From a multipart form, is_insensitive: "true"}, name: document_type.form}
+    - DELETE /api/document_types/{document_type.form}/
+    - {request: POST /api/document_types/, json: {name: "  Extra  ", id: 4711, slug: x, document_count: 5, unknown: 1}, name: document_type.extra}
+    - DELETE /api/document_types/{document_type.extra}/
+- case: labels, pages
+  only: [count, next, previous, "results[].name", "all[]"]
+  each:
+    - GET /api/document_types/?page_size=2
+    - GET /api/document_types/?page_size=2&page=2
+    - GET /api/document_types/?page_size=2&page=last
+    - GET /api/document_types/?page_size=2&page=3
+    - GET /api/document_types/?page=0
+    - GET /api/document_types/?page=x
+    - GET /api/document_types/?page=
+    - GET /api/document_types/?page_size=0
+    - GET /api/document_types/?page_size=x
+    - GET /api/document_types/?page_size=-1
+    - GET /api/document_types/?page_size=200000
+    - GET /api/document_types/?page_size=1&page=2&name__icontains=i&ordering=-name

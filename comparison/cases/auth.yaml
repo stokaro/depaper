@@ -24,6 +24,23 @@
     - {request: GET /api/documents/, headers: {Authorization: Token a b}}
     - {request: GET /api/documents/, headers: {Authorization: "Bearer {token.viewer}"}}
     - {request: GET /api/documents/, headers: {Authorization: "Basic {basic.inactive}"}}
+- case: methods for a list of labels
+  as: nobody
+  version: 10
+  only: [count]
+  each:
+    - {request: GET /api/document_types/, headers: {Authorization: "Basic {basic.viewer}"}}
+    - {request: GET /api/document_types/, headers: {Authorization: "Token {token.viewer}"}}
+    - {request: GET /api/document_types/, headers: {Authorization: "token {token.viewer}"}}
+    - {request: GET /api/document_types/, headers: {Authorization: "Basic {basic.inactive}"}}
+    - {request: GET /api/document_types/, headers: {Authorization: Basic a b}}
+    - {request: GET /api/document_types/, headers: {Authorization: "Basic !!!"}}
+    - {request: GET /api/document_types/, headers: {Authorization: Token}}
+    - {request: GET /api/document_types/, headers: {Authorization: Token a b}}
+    - {request: GET /api/document_types/, headers: {Authorization: Token 0000000000000000000000000000000000000000}}
+    - {request: GET /api/document_types/, headers: {Authorization: "Bearer {token.viewer}"}}
+    - {request: GET /api/document_types/, headers: {Cookie: sessionid=unknown}}
+    - {request: POST /api/document_types/, headers: {Cookie: sessionid=unknown}, json: {name: x}}
 - case: token
   as: nobody
   version: 10

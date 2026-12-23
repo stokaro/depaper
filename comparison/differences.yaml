@@ -7,3 +7,53 @@
   reference: <error trace>
   issue: 110
   reason: A failed task has no error trace, because a trace shows the inside of the program.
+
+- case: accounts/administrator who is no superuser
+  field: body
+  reference: <page>
+  depaper: {detail: <text>}
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: accounts/administrator who is no superuser
+  field: headers.content-type
+  reference: text/html; charset=utf-8
+  depaper: application/json
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: "common/description: GET /api/schema/view/"
+  field: body
+  reference: <page>
+  depaper: {detail: <text>}
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: "common/description: GET /api/schema/view/"
+  field: headers.content-type
+  reference: text/html; charset=utf-8
+  depaper: application/json
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: "common/description: GET /api/schema/view/ {*"
+  field: headers.set-cookie
+  reference: csrftoken; Expires; Max-Age=31449600; Path=/; SameSite=Lax
+  issue: 28
+  reason: Only the sign-in sets the cookie for the protection of a session. A page for everybody needs none.
+- case: "common/labels, version: *"
+  field: headers.x-api-version
+  depaper: "10"
+  issue: 25
+  reason: A client that asks for an unknown version learns the newest one.
+- case: "common/labels, version: *"
+  field: headers.x-version
+  depaper: 3.6.3
+  issue: 25
+  reason: A client that asks for an unknown version learns the newest one.
+- case: "common/method that is not allowed: PATCH /api/token/"
+  field: headers.x-api-version
+  reference: "10"
+  issue: 25
+  reason: A path that is open to everybody does not check a credential, so its answers have no versions.
+- case: "common/method that is not allowed: PATCH /api/token/"
+  field: headers.x-version
+  reference: 3.6.3
+  issue: 25
+  reason: A path that is open to everybody does not check a credential, so its answers have no versions.

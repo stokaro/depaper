@@ -64,6 +64,30 @@
     - {request: POST /api/users/, json: {username: x, email: no address}}
     - {request: POST /api/users/, json: {username: x, user_permissions: [fly]}}
     - {request: POST /api/users/, json: {username: x, groups: [4711]}}
+- case: administrator who is no superuser
+  version: 10
+  steps:
+    - request: POST /api/users/
+      json: {username: manager, password: "{password.manager}", user_permissions: [view_user, add_user, change_user, delete_user]}
+      name: user.manager
+    - {request: POST /api/token/, as: nobody, json: {username: manager, password: "{password.manager}"}, name: {token.manager: token}}
+    - {request: POST /api/users/, as: manager, json: {username: helper}, name: user.helper}
+    - {request: "PATCH /api/users/{user.helper}/", as: manager, json: {is_superuser: true}}
+    - {request: "PATCH /api/users/{user.helper}/", as: manager, json: {is_staff: true}}
+    - {request: "PATCH /api/users/{user.helper}/", as: manager, json: {last_name: Changed, is_superuser: false}}
+    - {request: "PATCH /api/users/{user.admin}/", as: manager, json: {first_name: Other}}
+    - {request: "DELETE /api/users/{user.admin}/", as: manager}
+    - {request: GET /api/groups/, as: manager}
+    - {request: "DELETE /api/users/{user.helper}/", as: manager}
+    - DELETE /api/users/{user.manager}/
+- case: objects of a user who is deleted
+  version: 10
+  steps:
+    - {request: POST /api/users/, json: {username: leaver}, name: user.leaver}
+    - {request: POST /api/document_types/, json: {name: Left alone, owner: "{user.leaver}"}, name: document_type.left}
+    - DELETE /api/users/{user.leaver}/
+    - GET /api/document_types/{document_type.left}/
+    - DELETE /api/document_types/{document_type.left}/
 - case: create, change and delete a group
   version: 10
   steps:
