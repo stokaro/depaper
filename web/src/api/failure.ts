@@ -8,12 +8,14 @@ import type { components } from './schema.ts';
  * - `forbidden`: the user has not the right.
  * - `missing`: there is no such object, or the user may not see it.
  * - `refused`: a value is wrong. The reasons belong to the fields of the form.
- * - `busy`: too many requests. The same one can succeed later.
+ * - `busy`: too much to do. The same request can succeed later.
  * - `broken`: an error of the server.
  */
 export type FailureKind = 'away' | 'signed-out' | 'forbidden' | 'missing' | 'refused' | 'busy' | 'broken';
 
-function kindOf(status: number): FailureKind {
+function kindOf(status: number, wait?: number): FailureKind {
+  // A server that names a time is there. Without it, the answer comes from a proxy.
+  if (status === 503 && wait) return 'busy';
   if ([502, 503, 504].includes(status)) return 'away';
   if (status === 401) return 'signed-out';
   if (status === 403) return 'forbidden';
@@ -30,13 +32,20 @@ export class RequestError extends Error {
   readonly kind: FailureKind;
   /** It is missing when no answer came. */
   readonly status: number | undefined;
+  /** The seconds after which the server wants to be asked again, if it has said so. */
+  readonly wait: number | undefined;
   /** The texts of the server for each wrong field. */
   readonly reasons: Record<string, string>;
 
-  constructor(status: number | undefined, answer?: components['schemas']['Problem'] | unknown) {
+  constructor(
+    status: number | undefined,
+    answer?: components['schemas']['Problem'] | unknown,
+    headers?: Headers,
+  ) {
     super(status ? `The server answered with status ${status}` : 'The server did not answer');
     this.status = status;
-    this.kind = status ? kindOf(status) : 'away';
+    this.wait = Number(headers?.get('Retry-After')) || undefined;
+    this.kind = status ? kindOf(status, this.wait) : 'away';
     this.reasons = Object.fromEntries(
       Object.entries(answer && typeof answer === 'object' ? answer : {}).flatMap(([field, reason]) => {
         const text = textOf(reason);

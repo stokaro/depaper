@@ -35,7 +35,7 @@ api.use({
     return request;
   },
   onResponse({ response }) {
-    report(response.ok ? undefined : new RequestError(response.status).kind);
+    report(response.ok ? undefined : new RequestError(response.status, undefined, response.headers).kind);
   },
   onError({ error }) {
     // The page has left before the answer came.
@@ -47,6 +47,7 @@ api.use({
 
 /** Returns the body of a successful answer and throws a RequestError for any other. */
 export function body<Data>(answer: { data?: Data; error?: unknown; response: Response }): Data {
-  if (!answer.response.ok) throw new RequestError(answer.response.status, answer.error);
+  const { ok, status, headers } = answer.response;
+  if (!ok) throw new RequestError(status, answer.error, headers);
   return answer.data as Data;
 }

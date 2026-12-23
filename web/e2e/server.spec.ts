@@ -1,8 +1,10 @@
 import type { Page } from '@playwright/test';
-import { asUser, expect, ownDocument, test } from './test.ts';
+import { allDocuments, asUser, expect, ownDocument, test } from './test.ts';
 
 test.use({
-  expectedMessages: [/401|403|502|Failed to load|access control|Failed to fetch|Load failed|NetworkError/],
+  expectedMessages: [
+    /401|403|502|503|Failed to load|access control|Failed to fetch|Load failed|NetworkError/,
+  ],
 });
 
 const title = (page: Page) => page.getByRole('textbox', { name: 'Title' });
@@ -95,6 +97,34 @@ test('a server that is away is noticed, and the page goes on when it is back', a
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
 });
+
+for (const [name, refusals] of [
+  ['a busy server is asked once more', 1],
+  ['a server that stays busy says so, and the user can try again', 2],
+] as const) {
+  test(name, async ({ page }) => {
+    let requests = 0;
+    await page.route('**/api/documents/?*', (route) => {
+      requests += 1;
+      if (requests > refusals) return route.continue();
+      const json = { detail: 'Too many slow searches run at the moment.' };
+      return route.fulfill({ status: 503, headers: { 'Retry-After': '1' }, json });
+    });
+    await page.goto('documents');
+    const notice = page.getByRole('alert');
+    if (refusals > 1) {
+      await expect(notice).toContainText('The server has too much to do. Try again in a moment.');
+      await expect(notice).toContainText('Too many slow searches run at the moment.');
+      expect(requests).toBe(2);
+      await notice.getByRole('button', { name: 'Try again' }).click();
+    }
+    await expect(page.getByRole('status')).toHaveText(allDocuments);
+    expect(requests).toBe(refusals + 1);
+    // It has answered, so it is not away.
+    await expect(page.getByText('The server does not answer.')).toHaveCount(0);
+    await expect(notice).toHaveCount(0);
+  });
+}
 
 test('after a refusal, the controls follow the new rights', async ({ page }) => {
   await page.goto(`documents/${ownDocument(43)}/details`);

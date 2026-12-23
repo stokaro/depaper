@@ -15,6 +15,13 @@ const nobody: Myself = {
   permissions: [],
 };
 
+/** How often a question is repeated. */
+function attemptsFor({ kind, wait }: RequestError): number {
+  if (kind === 'away' || kind === 'broken') return 2;
+  // Nobody waits longer without a word, and more questions make a busy server slower.
+  return kind === 'busy' && wait && wait <= 10 ? 1 : 0;
+}
+
 export function createQueries(): QueryClient {
   // After a refusal, the rights of the user can be other ones, and the controls must follow.
   const readRights = (error: Error, query?: Query<unknown, unknown, unknown>) => {
@@ -28,8 +35,9 @@ export function createQueries(): QueryClient {
     defaultOptions: {
       queries: {
         // An answer that names a reason does not change when it is asked for again.
-        retry: (attempts, error) =>
-          error instanceof RequestError && ['away', 'broken'].includes(error.kind) && attempts < 2,
+        retry: (attempts, error) => error instanceof RequestError && attempts < attemptsFor(error),
+        retryDelay: (attempts, error) =>
+          1000 * ((error instanceof RequestError && error.wait) || 2 ** attempts),
         // The browser can call itself offline and still reach a server in the same house.
         networkMode: 'always',
       },
