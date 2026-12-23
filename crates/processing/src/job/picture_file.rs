@@ -4,10 +4,11 @@ use std::io::Cursor;
 use std::path::Path;
 
 use image::metadata::Orientation;
-use image::{AnimationDecoder, DynamicImage, GrayImage, ImageDecoder, ImageFormat, ImageReader};
-use image::{Limits, RgbImage};
+use image::{AnimationDecoder, DynamicImage, GrayImage, ImageDecoder, ImageError, ImageFormat};
+use image::{ImageReader, Limits, RgbImage};
 use tiff::decoder::{Decoder, DecodingResult};
-use tiff::tags::{PhotometricInterpretation, Tag};
+use tiff::tags::{CompressionMethod, PhotometricInterpretation, Tag};
+use tiff::{TiffError, TiffUnsupportedError};
 
 use super::picture::{Picture, Pixels};
 use super::profile;
@@ -19,6 +20,7 @@ const PAGE_WIDTH: f32 = 595.276 / 72.0;
 /// A picture with more pixels does not fit into the memory of one process, also
 /// if the settings have no limit.
 const MOST_BYTES: u64 = 4 << 30;
+const RARE_JPEG: &str = "it is a JPEG of a rare kind";
 
 pub struct PictureFile {
     data: Vec<u8>,
@@ -72,6 +74,54 @@ fn unreadable(error: impl std::fmt::Display) -> Error {
     Error::damaged(format!("the picture cannot be read: {reason}"))
 }
 
+fn not_supported(reason: impl std::fmt::Display) -> Error {
+    let reason = crate::child::plain(&reason.to_string());
+    FileError::PictureNotSupported { reason }.into()
+}
+
+/// The libraries tell a file with a mistake from one that they cannot read.
+fn image_error(error: ImageError) -> Error {
+    match error {
+        ImageError::Unsupported(error) => not_supported(error),
+        error => unreadable(error),
+    }
+}
+
+fn tiff_error(error: TiffError) -> Error {
+    match error {
+        TiffError::UnsupportedError(TiffUnsupportedError::UnsupportedCompressionMethod(method)) => {
+            not_supported(compression(method))
+        }
+        TiffError::UnsupportedError(error) => not_supported(error),
+        error => unreadable(error),
+    }
+}
+
+/// The numbers are those of libtiff, which most programs use for TIFF files.
+fn compression(method: CompressionMethod) -> String {
+    let name = match method.to_u16() {
+        3 => "fax group 3",
+        6 => "an old kind of JPEG",
+        34661 => "JBIG",
+        34712 => "JPEG 2000",
+        34887 => "LERC",
+        34925 => "LZMA",
+        50000 => "Zstandard",
+        50001 => "WebP",
+        number => return format!("its compression has the number {number}"),
+    };
+    format!("its compression is {name}")
+}
+
+#[cfg(feature = "heic")]
+fn heic_error(error: heif_oxide::HeifError) -> Error {
+    use heif_oxide::HeifError::{Unsupported, UnsupportedCodec};
+    match error {
+        Unsupported(_) | UnsupportedCodec(_) => not_supported(error),
+        error => unreadable(error),
+    }
+}
+
 impl PictureFile {
     pub fn open(path: &Path) -> Result<Self> {
         let data = std::fs::read(path).map_err(|error| cannot_read(&error))?;
@@ -81,7 +131,9 @@ impl PictureFile {
         let kind = if data.get(4..8) == Some(b"ftyp") {
             Kind::Heic
         } else {
-            match image::guess_format(&data).map_err(unreadable)? {
+            match image::guess_format(&data)
+                .map_err(|_| not_supported("its format is not known"))?
+            {
                 ImageFormat::Tiff => Kind::Tiff,
                 format => Kind::Other(format),
             }
@@ -105,10 +157,10 @@ impl PictureFile {
         if self.kind != Kind::Tiff {
             return Ok(1);
         }
-        let mut decoder = Decoder::new(Cursor::new(&self.data)).map_err(unreadable)?;
+        let mut decoder = Decoder::new(Cursor::new(&self.data)).map_err(tiff_error)?;
         let mut count = 1;
         while decoder.more_images() {
-            decoder.next_image().map_err(unreadable)?;
+            decoder.next_image().map_err(tiff_error)?;
             count += 1;
             // The list of the frames can run in a circle.
             if count > MOST_FRAMES {
@@ -127,14 +179,22 @@ impl PictureFile {
     }
 
     fn other(&self, format: ImageFormat, rules: &Rules) -> Result<Frame> {
+        let is_jpeg = format == ImageFormat::Jpeg;
+        // The library calls some rare kinds damaged.
+        let is_rare = is_jpeg && is_rare_jpeg(&self.data);
+        let problem = |error| match error {
+            ImageError::Unsupported(_) if is_jpeg => not_supported(RARE_JPEG),
+            ImageError::Decoding(_) if is_rare => not_supported(RARE_JPEG),
+            error => image_error(error),
+        };
         let reader = ImageReader::with_format(Cursor::new(&self.data), format);
-        let mut decoder = reader.into_decoder().map_err(unreadable)?;
+        let mut decoder = reader.into_decoder().map_err(problem)?;
         let (width, height) = decoder.dimensions();
         let mut notes = rules.check(width, height)?;
         let mut limits = Limits::no_limits();
         limits.max_alloc = Some(MOST_BYTES);
-        decoder.set_limits(limits).map_err(unreadable)?;
-        let orientation = decoder.orientation().map_err(unreadable)?;
+        decoder.set_limits(limits).map_err(problem)?;
+        let orientation = decoder.orientation().map_err(problem)?;
         let profile = decoder.icc_profile().ok().flatten();
         let exif = decoder.exif_metadata().ok().flatten();
         let head = match format {
@@ -149,7 +209,7 @@ impl PictureFile {
         {
             return Err(FileError::ColorsNotKnown.into());
         }
-        let mut image = DynamicImage::from_decoder(decoder).map_err(unreadable)?;
+        let mut image = DynamicImage::from_decoder(decoder).map_err(problem)?;
         image.apply_orientation(orientation);
         let own = match format {
             ImageFormat::Png => png_resolution(&self.data),
@@ -199,12 +259,12 @@ impl PictureFile {
     #[cfg(feature = "heic")]
     fn heic(&self, rules: &Rules) -> Result<Frame> {
         use heif_oxide::Pixels as Heic;
-        let head = heif_oxide::read_metadata(&self.data).map_err(unreadable)?;
+        let head = heif_oxide::read_metadata(&self.data).map_err(heic_error)?;
         let notes = rules.check(head.width, head.height)?;
         // The size was checked with the limit of the settings.
         let mut limits = heif_oxide::Limits::default();
         limits.max_pixels = usize::MAX;
-        let image = heif_oxide::decode_bytes_with(&self.data, &limits).map_err(unreadable)?;
+        let image = heif_oxide::decode_bytes_with(&self.data, &limits).map_err(heic_error)?;
         let (width, height) = (image.width, image.height);
         let narrow = |values: Vec<u16>| values.iter().map(|value| (value >> 8) as u8).collect();
         let image = match image.pixels {
@@ -230,11 +290,11 @@ impl PictureFile {
     }
 
     fn tiff(&self, index: usize, rules: &Rules) -> Result<Frame> {
-        let mut decoder = Decoder::new(Cursor::new(&self.data)).map_err(unreadable)?;
+        let mut decoder = Decoder::new(Cursor::new(&self.data)).map_err(tiff_error)?;
         for _ in 0..index {
-            decoder.next_image().map_err(unreadable)?;
+            decoder.next_image().map_err(tiff_error)?;
         }
-        let (width, height) = decoder.dimensions().map_err(unreadable)?;
+        let (width, height) = decoder.dimensions().map_err(tiff_error)?;
         let notes = rules.check(width, height)?;
         let number =
             |decoder: &mut Decoder<_>, tag| decoder.find_tag_unsigned::<u16>(tag).ok().flatten();
@@ -254,9 +314,9 @@ impl PictureFile {
             let palette = palette.ok_or_else(|| unreadable("its palette is missing"))?;
             let changed =
                 without_palette(&self.data, index).ok_or_else(|| unreadable("palette"))?;
-            let mut decoder = Decoder::new(Cursor::new(&changed)).map_err(unreadable)?;
+            let mut decoder = Decoder::new(Cursor::new(&changed)).map_err(tiff_error)?;
             for _ in 0..index {
-                decoder.next_image().map_err(unreadable)?;
+                decoder.next_image().map_err(tiff_error)?;
             }
             tiff_image(decoder, Some(&palette), None)?
         } else {
@@ -443,19 +503,19 @@ fn tiff_image(
     profile: Option<&[u8]>,
 ) -> Result<DynamicImage> {
     use tiff::ColorType::{CMYK, Gray, GrayA, RGB, RGBA, YCbCr};
-    let unknown = || unreadable("Depaper does not know the colors of this TIFF file");
+    let unknown = || not_supported("its colors are stored in a rare way");
     let mut limits = tiff::decoder::Limits::default();
     limits.decoding_buffer_size = MOST_BYTES as usize;
     limits.intermediate_buffer_size = MOST_BYTES as usize;
     decoder = decoder.with_limits(limits);
-    let (width, height) = decoder.dimensions().map_err(unreadable)?;
-    let kind = decoder.colortype().map_err(unreadable)?;
+    let (width, height) = decoder.dimensions().map_err(tiff_error)?;
+    let kind = decoder.colortype().map_err(tiff_error)?;
     let mut buffer = DecodingResult::U8(Vec::new());
     let layout = decoder
         .read_image_to_buffer(&mut buffer)
-        .map_err(unreadable)?;
+        .map_err(tiff_error)?;
     if layout.planes > 1 {
-        return Err(unreadable("each color of this TIFF file is stored alone"));
+        return Err(not_supported("each of its colors is stored alone"));
     }
     let pixels: Vec<u8> = match buffer {
         DecodingResult::U8(values) => values,
@@ -707,6 +767,16 @@ fn jpeg_resolution(data: &[u8]) -> Option<(f32, f32)> {
     in_inches((x, y), Some(usize::from(unit) + 1))
 }
 
+/// More than 8 bits for each color, or several pictures of different sizes that
+/// belong together.
+fn is_rare_jpeg(data: &[u8]) -> bool {
+    jpeg_parts(data).any(|(mark, content)| match mark {
+        0xc0..=0xc3 | 0xc9..=0xcb => content.first().is_some_and(|&bits| bits != 8),
+        0xc5..=0xc7 | 0xcd..=0xcf => true,
+        _ => false,
+    })
+}
+
 /// Nothing if a PDF cannot have the bytes of this file as they are.
 fn jpeg_head(data: &[u8]) -> Option<Jpeg> {
     let mut is_inverted = false;
@@ -735,7 +805,127 @@ fn jpeg_head(data: &[u8]) -> Option<Jpeg> {
 
 #[cfg(test)]
 mod tests {
+    use tiff::encoder::{TiffEncoder, colortype};
+
     use super::*;
+
+    const RULES: Rules = Rules {
+        pixels: None,
+        dpi: None,
+        dpi_wins: false,
+    };
+
+    fn error(data: &[u8]) -> Error {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(file.path(), data).unwrap();
+        let frame = PictureFile::open(file.path()).and_then(|file| file.frame(0, &RULES));
+        frame.err().expect("the picture has an error")
+    }
+
+    fn tiff() -> Vec<u8> {
+        let mut data = Cursor::new(Vec::new());
+        let mut encoder = TiffEncoder::new(&mut data).unwrap();
+        let mut image = encoder.new_image::<colortype::RGB8>(2, 3).unwrap();
+        image.rows_per_strip(1).unwrap();
+        let entries = image.encoder();
+        entries.write_tag(Tag::PlanarConfiguration, 1_u16).unwrap();
+        image.write_data(&[255; 18]).unwrap();
+        data.into_inner()
+    }
+
+    /// Changes an entry with one number.
+    fn with_entry(mut data: Vec<u8>, tag: Tag, value: u16) -> Vec<u8> {
+        let [low, high] = tag.to_u16().to_le_bytes();
+        let is_entry =
+            |part: &[u8]| matches!(part, [a, b, 3 | 4, 0, 1, 0, 0, 0] if (*a, *b) == (low, high));
+        let at = data.windows(8).position(is_entry).unwrap() + 8;
+        data[at..at + 2].copy_from_slice(&value.to_le_bytes());
+        data
+    }
+
+    fn encoded(format: ImageFormat) -> Vec<u8> {
+        let image = DynamicImage::from(RgbImage::from_pixel(8, 8, image::Rgb([200, 0, 0])));
+        let mut data = Cursor::new(Vec::new());
+        image.write_to(&mut data, format).unwrap();
+        data.into_inner()
+    }
+
+    /// Changes the part of a JPEG that has the size and the kind.
+    fn jpeg_with(change: impl FnOnce(&mut [u8])) -> Vec<u8> {
+        let mut data = encoded(ImageFormat::Jpeg);
+        let is_head = |part: &[u8]| part == [0xff, 0xc0, 0, 17, 8];
+        let at = data.windows(5).position(is_head).unwrap();
+        change(&mut data[at..at + 5]);
+        data
+    }
+
+    #[test]
+    fn a_kind_that_depaper_does_not_support_is_not_called_damaged() {
+        let compressed = |number| with_entry(tiff(), Tag::Compression, number);
+        let planes = with_entry(tiff(), Tag::PlanarConfiguration, 2);
+        let planes = with_entry(planes, Tag::RowsPerStrip, 3);
+        let mut bmp = encoded(ImageFormat::Bmp);
+        // The compression, which stands for a JPEG inside.
+        bmp[30] = 4;
+        let mut large = tiff();
+        large[..4].copy_from_slice(b"II+\0");
+        let files = [
+            (compressed(3), "its compression is fax group 3"),
+            (compressed(6), "an old kind of JPEG"),
+            (compressed(34661), "JBIG"),
+            (compressed(34712), "JPEG 2000"),
+            (compressed(34887), "LERC"),
+            (compressed(34925), "LZMA"),
+            (compressed(50000), "Zstandard"),
+            (compressed(50001), "WebP"),
+            (compressed(60000), "the number 60000"),
+            (
+                with_entry(tiff(), Tag::PhotometricInterpretation, 8),
+                "CIELab",
+            ),
+            (planes, "each of its colors is stored alone"),
+            (large, "its format is not known"),
+            (bmp, "JPEG compression"),
+            (jpeg_with(|head| head[4] = 12), "a rare kind"),
+            (jpeg_with(|head| head[1] = 0xc5), "a rare kind"),
+            (jpeg_with(|head| head[1] = 0xc9), "a rare kind"),
+        ];
+        for (data, part) in files {
+            let error = error(&data);
+            let Error::File(FileError::PictureNotSupported { reason }) = &error else {
+                panic!("{part}: {error}");
+            };
+            assert!(reason.contains(part), "{part}: {reason}");
+            assert!(error.to_string().contains("another format"), "{error}");
+        }
+    }
+
+    #[cfg(feature = "heic")]
+    #[test]
+    fn a_heic_file_with_another_codec_is_not_called_damaged() {
+        let mut data = include_bytes!("../../../test-documents/files/page.heic").to_vec();
+        // The page consists of several pictures. This says how they belong together.
+        let at = data.windows(4).position(|part| part == b"grid").unwrap();
+        data[at..at + 4].copy_from_slice(b"av01");
+        let error = error(&data);
+        assert!(
+            matches!(error, Error::File(FileError::PictureNotSupported { .. })),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_picture_that_ends_too_early_is_damaged() {
+        let mut files = vec![tiff()];
+        files.extend([ImageFormat::Png, ImageFormat::Bmp, ImageFormat::Jpeg].map(encoded));
+        for data in files {
+            let error = error(&data[..data.len() / 4]);
+            assert!(
+                matches!(error, Error::File(FileError::Damaged { .. })),
+                "{error}"
+            );
+        }
+    }
 
     #[test]
     fn all_orientations_lead_to_the_same_upright_picture() {

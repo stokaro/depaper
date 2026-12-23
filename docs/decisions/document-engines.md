@@ -50,9 +50,11 @@ An **error** has a type, so that the caller can tell the person what to do:
 
 | Error | Example |
 | --- | --- |
-| about the file | damaged and not to repair, an unsupported type, a page that PDF/A does not allow, over a limit |
+| about the file | damaged and not to repair, an unsupported type or kind of picture, a page that PDF/A does not allow, over a limit |
 | about the settings | a value that is not supported, a language without data |
 | about the installation | a program is missing, was stopped by the system, needed too much memory or time, may not use a file, or the disk is full |
+
+A picture of an unsupported kind is not a damaged one. The libraries tell the two apart, and the error does too: the person can save the picture in another format. Such kinds are TIFF files with rare compressions or colors, BigTIFF, and JPEG files with 12 bits for each color.
 
 The third kind says nothing about the file. An import must not call a file damaged because qpdf or Tesseract did not start. The exit code shows the difference: qpdf ends with 0, with 3 if it repaired something, and with 2 if it could not read the file. No exit code, or 126 and 127 from a shell, means that it did not run. Two exit codes do not say enough: qpdf also ends with 2 if the system refuses it a file, and Tesseract ends with 1 then, as for a page without readable text. There Depaper looks at the message.
 
