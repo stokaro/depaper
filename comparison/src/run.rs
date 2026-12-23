@@ -103,7 +103,6 @@ pub struct Missing<'a> {
     pub user: &'a str,
     /// The JSON, or the parts of the form.
     pub body: Value,
-    pub suite: &'a Suite,
 }
 
 /// A running server with the synthetic data.
@@ -497,7 +496,6 @@ impl Scene<'_> {
             address: &self.names.fill(address)?,
             user: step.user.as_ref().unwrap_or(&variant.user),
             body: self.names.fill_json(&body)?,
-            suite: self.suite,
         })?;
         if let Some(answer) = &answer {
             self.keep_names(step, &json_answer(answer)?)?;

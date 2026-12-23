@@ -160,7 +160,7 @@ Passwords are new for each run. `{code.<name>}` is the code of an authenticator 
 
 ### Endpoints that do not exist yet
 
-Many cases need synthetic objects whose endpoint Depaper does not have yet. So `comparison/src/stand_in.rs` writes the rows of these objects into the database of Depaper: storage paths (#98), custom fields (#99) and notes (#88). The case in `data/objects.yaml` still fails, but the later cases find the objects.
+Many cases need synthetic objects whose endpoint Depaper does not have yet. So `comparison/src/stand_in.rs` writes the rows of these objects into the database of Depaper: storage paths (#98), custom fields (#99) and notes (#88). The case in `data/objects.yaml` still fails, but the later cases find the objects. The [search part](#search) uses the same functions.
 
 When the endpoint exists, the suite uses it and never calls the function for it. The pull request that adds the endpoint removes this function. The last one removes the file.
 
@@ -201,7 +201,7 @@ The suite keeps lines of the source of the reference away from everybody who wor
 
 Two search engines cannot give the same scores. `data/corpus.yaml` describes 614 documents and more than 200 queries, and the names of these cases begin with `corpus/`. This part has its own server, because the documents would change the other cases. [search-engine.md](decisions/search-engine.md) has the rules for an equal result. Add a query to the group that fits, and run `cargo xtask compare record corpus/`.
 
-This part imports all documents each time, and its CI job ends after 15 minutes. The suite gives the import eight minutes and then fails with a message. That is less than a second for each of these short texts. Until Depaper has storage paths (#98), custom fields (#99) and a search, the job ends at once. The imports of the other cases took between 0.06 and 3.1 seconds in a debug build, with a median of 0.08 seconds. Most of them are short texts, and the slow ones are scans. If Depaper cannot keep this time one day, move the job from `ci.yml` to `comparison.yml`, which runs every week.
+This part imports all documents each time, and its CI job ends after 15 minutes. The suite gives the import eight minutes and then fails with a message. That is less than a second for each of these short texts. The imports of the other cases took between 0.06 and 3.1 seconds in a debug build, with a median of 0.08 seconds. Most of them are short texts, and the slow ones are scans. If Depaper cannot keep this time one day, move the job from `ci.yml` to `comparison.yml`, which runs every week.
 
 ## Docker on another computer
 

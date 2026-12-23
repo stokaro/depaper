@@ -14,7 +14,7 @@ use time::{Date, Month};
 use crate::client::{Body, Client, Part, multipart_body};
 use crate::recording::{checksum, write_json};
 use crate::rules::{RawAnswer, plain};
-use crate::run::Server;
+use crate::run::{Host, Missing, Server};
 
 /// The names of all cases of this part begin like this.
 pub const PREFIX: &str = "corpus/";
@@ -252,14 +252,13 @@ impl Corpus {
         api.wait_for("consume_file", self.documents.len())?;
         for (name, id) in api.documents()? {
             if let Some(note) = &self.documents[&name].note {
-                api.send_json(
-                    "POST",
+                api.post(
                     &format!("/api/documents/{id}/notes/"),
                     &json!({"note": note}),
                 )?;
             }
         }
-        Ok(())
+        api.wait_for_search()
     }
 
     /// Saves documents again until the server finds similar ones. The reference
@@ -272,7 +271,8 @@ impl Corpus {
             .next()
             .context("there are no documents")?;
         for id in documents.values().take(LONGEST_WAIT_FOR_SIMILAR) {
-            if !api.find(&format!("more_like_id={any}"))?.is_empty() {
+            let found = api.find(&format!("more_like_id={any}"))?;
+            if found.is_some_and(|found| !found.is_empty()) {
                 return Ok(());
             }
             let address = format!("/api/documents/{id}/");
@@ -283,19 +283,20 @@ impl Corpus {
         bail!("the server finds no similar documents")
     }
 
-    /// Sends all queries.
+    /// Sends all queries. A query that the server refuses has no answer.
     pub fn ask(&self, server: &Server) -> Result<Answers> {
         let api = Api::new(server)?;
         let ids = api.documents()?;
         let mut answers = Answers::new();
         for ask in self.asks() {
-            answers.insert(ask.into(), api.find(ask)?);
+            answers.extend(api.find(ask)?.map(|found| (ask.into(), found)));
         }
         for name in &self.text.queries.similar {
             let id = ids
                 .get(name)
                 .with_context(|| format!("the server has no {name}"))?;
-            answers.insert(similar(name), api.find(&format!("more_like_id={id}"))?);
+            let found = api.find(&format!("more_like_id={id}"))?;
+            answers.extend(found.map(|found| (similar(name), found)));
         }
         Ok(answers)
     }
@@ -315,6 +316,9 @@ impl Corpus {
     }
 
     pub fn write(&self, file: &Path, answers: Answers) -> Result<()> {
+        for ask in self.asks() {
+            ensure!(answers.contains_key(ask), "the reference refuses {ask}");
+        }
         let few = self.text.queries.order.iter().filter_map(|ask| {
             let found = names(&answers[ask]).len();
             (found <= TEN).then(|| format!("{ask} finds {found}"))
@@ -385,6 +389,7 @@ pub fn names(answer: &str) -> Vec<&str> {
 /// Requests of the user `admin`.
 struct Api<'a> {
     client: &'a Client,
+    host: Option<&'a dyn Host>,
     headers: BTreeMap<String, String>,
 }
 
@@ -393,6 +398,7 @@ impl<'a> Api<'a> {
         let headers = [("Accept".into(), "application/json; version=10".into())].into();
         let mut api = Self {
             client: &server.client,
+            host: server.host.as_deref(),
             headers,
         };
         let user = json!({"username": "admin", "password": server.names.fill("{password.admin}")?});
@@ -404,7 +410,11 @@ impl<'a> Api<'a> {
     }
 
     fn send(&self, method: &str, address: &str, body: Body) -> Result<Value> {
-        let answer: RawAnswer = self.client.send(method, address, &self.headers, body)?;
+        let answer = self.client.send(method, address, &self.headers, body)?;
+        Self::content(method, address, &answer)
+    }
+
+    fn content(method: &str, address: &str, answer: &RawAnswer) -> Result<Value> {
         ensure!(
             (200..300).contains(&answer.status),
             "{method} {address} has the status {}",
@@ -420,8 +430,28 @@ impl<'a> Api<'a> {
         self.send(method, address, Some(body))
     }
 
+    /// Creates something. If Depaper has no such endpoint yet, `stand_in.rs`
+    /// does it.
+    fn post(&self, address: &str, object: &Value) -> Result<Value> {
+        let body = ("application/json".into(), object.to_string().into_bytes());
+        let headers = &self.headers;
+        let answer = self.client.send("POST", address, headers, Some(body))?;
+        if let (404 | 405, Some(host)) = (answer.status, self.host) {
+            let missing = Missing {
+                method: "POST",
+                address,
+                user: "admin",
+                body: object.clone(),
+            };
+            if let Some(answer) = host.stand_in(&missing)? {
+                return Ok(answer);
+            }
+        }
+        Self::content("POST", address, &answer)
+    }
+
     fn create(&mut self, kind: &str, object: &Value) -> Result<i64> {
-        let object = self.send_json("POST", &format!("/api/{kind}/"), object)?;
+        let object = self.post(&format!("/api/{kind}/"), object)?;
         object["id"].as_i64().context("the new object has no id")
     }
 
@@ -448,6 +478,22 @@ impl<'a> Api<'a> {
         Ok(())
     }
 
+    /// Waits until the search has all changes. Only Depaper says that it does
+    /// not have them.
+    fn wait_for_search(&self) -> Result<()> {
+        let start = Instant::now();
+        while !self.send("GET", "/api/documents/?query=*&page_size=1", None)?["search_warning"]
+            .is_null()
+        {
+            ensure!(
+                start.elapsed() < LONGEST_IMPORT,
+                "the search does not have all documents in time"
+            );
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        Ok(())
+    }
+
     /// The numbers of all documents by the names of their files.
     fn documents(&self) -> Result<BTreeMap<String, i64>> {
         let answer = self.send(
@@ -465,12 +511,14 @@ impl<'a> Api<'a> {
             .collect()
     }
 
-    fn find(&self, ask: &str) -> Result<String> {
-        let answer = self.send(
-            "GET",
-            &format!("/api/documents/?{ask}&page_size=100000&truncate_content=true"),
-            None,
-        )?;
+    /// The found documents, or nothing if the server refuses the query.
+    fn find(&self, ask: &str) -> Result<Option<String>> {
+        let address = format!("/api/documents/?{ask}&page_size=100000&truncate_content=true");
+        let answer = self.client.send("GET", &address, &self.headers, None)?;
+        if answer.status == 400 {
+            return Ok(None);
+        }
+        let answer = Self::content("GET", &address, &answer)?;
         let results = answer["results"]
             .as_array()
             .context("there are no results")?;
@@ -490,7 +538,7 @@ impl<'a> Api<'a> {
             names.sort();
             names.join("=")
         });
-        Ok(groups.collect::<Vec<_>>().join(" "))
+        Ok(Some(groups.collect::<Vec<_>>().join(" ")))
     }
 }
 
