@@ -1,0 +1,110 @@
+# Add a resource to the REST API
+
+A resource is a kind of objects with two paths, for example `/api/document_types/` and `/api/document_types/{id}/`. This guide shows what you write for a new one, and what you get without writing it. `document_types` is the complete example.
+
+The rules are in `crates/core`, and it knows nothing about HTTP. `crates/http` translates between requests and rules. It has no access to the database, so it cannot go around a rule.
+
+## What you get for free
+
+**Access**, from `Archive` in `crates/core/src/object.rs`:
+
+- Each function takes the acting user (`Actor`). The server itself is `Actor::system()`.
+- The global permission of the kind is checked first, and then the rights for the single object. The method of the request selects the permission.
+- The rule for single objects is a part of each query. So a list, its count, its pages, `all` and a single object always agree.
+- An object that the user cannot see gives the same answer as a missing one, for each method.
+- `owner`, `set_permissions`, `permissions`, `user_can_change` and `full_perms` work for each kind that has an owner in `Kind::place`. So do the unique names of an owner.
+- A change locks the row and repeats all checks in its transaction. A refused request changes nothing. A transaction that the database stopped because of another one runs again.
+- Rows that exist for nobody, such as documents in the trash, are missing everywhere. `Kind::exists` has the condition.
+- The grants of an object disappear with the object. The objects of a deleted user lose their owner.
+
+**HTTP**, from `crates/http/src/api`:
+
+- The order of the checks: unknown path, version and format, credential, CSRF token, global permission, method, object, content.
+- The versions 9 and 10, the version headers, `Allow`, and JSON for every error.
+- Pages with links, `page_size`, `ordering`, and the filters that you name.
+- JSON, forms and forms in several parts. All wrong fields come in one answer. Unknown and read-only fields are ignored.
+- `PATCH` changes only the fields that it has. `PUT` needs the required fields and removes a missing owner. Other missing fields keep their value.
+- `HEAD`, `OPTIONS` with a description of the fields, and the schema at `/api/schema/`.
+
+## Steps
+
+### 1. The object, in `crates/core`
+
+Look at `document_type.rs` for a label with a name and a matching rule, and at `group.rs` for an object without an owner.
+
+1. Write a type with the values of the object and derive `FromRow`. It holds what the database has, not what the API shows.
+2. Write the type for the input. Each field is an `Option`, and `None` means that the field keeps its value. A new object gets the default.
+3. Implement `Object`:
+
+   | Item | Content |
+   | --- | --- |
+   | `KIND` | names the table, the permissions and the grants. All kinds exist already in `right.rs` and `access.rs`. |
+   | `TAKEN` | the field and the text when a unique value is taken |
+   | `columns` | the columns to read. A computed one gets the reader. A count of other objects must use `reader.visible(kind)`. |
+   | `changed` | puts the input on the old object and checks all values |
+   | `values` | the columns to write |
+
+   The other functions have an empty default. `complete` and `save_parts` read and write other tables, `prepare` does slow work before the transaction, `check` holds rules for who may do what, and `before_deletion` does what a foreign key cannot do.
+4. Give the type its orders (`Order::by`) and filters (`Filter::text`, `Filter::new`) as constants and functions.
+5. Export the types in `lib.rs`.
+
+Some objects are connected with others. The base cannot know these cases, so take care of them yourself:
+
+- The input names other objects, for example the tags of a document. Call `Actor::check_references` in `check`. A hidden object gives the same problem as a missing one, and a reference that is there already stays allowed.
+- A bulk action changes a list of objects. Call `Actor::require_all` with all IDs first. One hidden object in the list is an error like a missing one, and then nothing changes.
+- A filter or an order uses values of another object, for example the name of the correspondent. Build it from `reader.visible(kind)`. Without that, a user can find out a hidden name letter by letter.
+- The object contains other objects, for example the children of a tag. `complete` gets the reader for this.
+- A rule is about more than one row, for example that a tree has no loops. The base locks only the row of the object, so `check` must lock the others.
+- The database deletes more rows together with the object. Remove their grants with `sharing::remove` in `before_deletion`.
+
+### 2. The JSON, in `crates/http/src/resources`
+
+1. Write a type with the fields of the contract, and derive `Serialize` and `JsonSchema`. Its name in the schema comes from `#[schemars(rename = "...")]`. Leave out `owner`, `user_can_change` and `permissions`.
+2. Implement `Resource` for the type from `crates/core`: the two paths, the names of the orders, the translation to the JSON, the fields of the input, and the filters.
+3. Add one line to `router` in `resources/mod.rs`.
+
+The code that reads fields and filters also describes them:
+
+```rust
+fn input(fields: &mut Fields<'_>) -> GroupInput {
+    GroupInput {
+        name: fields.field("name").required().text(150),
+        permissions: fields.field("permissions").required().texts(),
+    }
+}
+```
+
+`Field` has `text`, `text_or_empty`, `secret`, `email_or_empty`, `boolean`, `choice`, `id`, `ids`, `texts`, `time` and `object`. `or_null` accepts `null` as a value of its own. If a type is missing, add it there and not in your resource, so that its errors and its description are the same everywhere.
+
+A field that only one version has is an `Option` with `skip_serializing_if`. Compare with `call.request.version`.
+
+### 3. Tests
+
+- `crates/core/tests`: the rules of your kind, with `on_every_system!`. The common rights have their tests in `permissions.rs`, so do not repeat them.
+- `crates/http/tests`: the fields and their errors. `Server` in `tests/common` runs the whole HTTP part, and compares each answer with the schema. A field without a description fails the test.
+- `cargo xtask compare check <resource>/ --accept`: the same requests as to the reference. See [comparison.md](comparison.md).
+
+## Other paths
+
+A path that is not a resource is an `Endpoint`. It must say who may use it:
+
+```rust
+Endpoint::new("statistics/", Permission::Always(Right::ViewGlobalStatistics)).get("retrieve", statistics)
+```
+
+| Permission | Who may use the path |
+| --- | --- |
+| `ByMethod(kind)` | users with the permission of the method for this kind |
+| `Always(right)` | users with this right, for each method |
+| `SignedIn` | each user |
+
+`Endpoint::open` is for everybody. Its handler gets no actor, so it cannot read an object by mistake.
+
+A handler gets a `Call` with the actor. For `POST`, `PUT` and `PATCH` it also gets a `Body`, which is not read yet: check the rights for the object first, and then read it. The handler returns `Json`, `Created`, `Deleted`, or `Other` for a file. The types of the content and of the answer are the description in the schema.
+
+## Texts and errors
+
+- A wrong value is `Error::Invalid` with the name of the field in the API. The field `error` is for a name that is taken.
+- `Error::Forbidden` tells the user what is missing. Do not use it for an object that the user cannot see.
+- Any other error becomes the status 500. Its reason is only in the log.
+- Write the texts yourself. Clients read the status and the key, not the words. An exception must stand in the task, as for the code of the second factor (#24).

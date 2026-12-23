@@ -1,0 +1,29 @@
+# The form of stored passwords
+
+Issue: [#24](https://github.com/stokaro/depaper/issues/24). Date: 2026-12-23.
+
+Approval: open. The issue leaves the form of new passwords to the implementer. The pull request that adds this record asks for the approval.
+
+## Decision
+
+Depaper stores a new password in the form of the reference, `pbkdf2_sha256$1000000$<salt>$<hash>`. This is PBKDF2 with HMAC-SHA-256 and the number of rounds of v3.6.3. It checks old passwords in the same form with any number of rounds.
+
+| | A: the form of the reference | B: Argon2id for new passwords |
+| --- | --- | --- |
+| Old passwords work | yes | yes |
+| The way back to the reference | works for each user | users with a new password have to reset it |
+| Attack with a stolen database | more rounds than the usual recommendation of 600,000, but graphics cards make the attack faster | graphics cards help less |
+| Cost of a sign-in | 0.2 to 0.4 seconds of one processor, no memory | similar time, and memory for each check |
+| Code | one algorithm of `ring` | a second algorithm and a rule for the change between them |
+
+The way back decides. A person who tries Depaper on an existing archive must not lose accounts when they return.
+
+The name of the algorithm is a part of the stored text. So a later version can add another algorithm and store a password in the new form at the next sign-in, without a migration.
+
+## Rules that come with it
+
+- An unknown name costs the same time as a wrong password, and so does an old password with fewer rounds.
+- A check runs outside of the threads that answer requests, on at most half of the processors. A limited number of checks waits. The answer to the next one is 503 with `Retry-After`.
+- New passwords have at least 8 characters, are not only digits, are not in a list of common passwords, and are not close to the name or the mail address of the user.
+
+The list has the entries of the first 20,000 in `xato-net-10-million-passwords` of [SecLists](https://github.com/danielmiessler/SecLists) that keep the other rules. SecLists has the MIT License, see [licenses/seclists-MIT.txt](../../licenses/seclists-MIT.txt).

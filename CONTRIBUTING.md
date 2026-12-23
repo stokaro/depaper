@@ -55,7 +55,7 @@ curl http://localhost:8000/healthz
 
 A change of the API also needs `cargo xtask compare`. It sends requests to Depaper and compares the answers with recorded ones of paperless-ngx. [Comparison with paperless-ngx](docs/comparison.md) explains how to add a case.
 
-[Settings](docs/settings.md) explains the variables, and `crates/config/src/names.rs` how to add one.
+[Add a resource to the REST API](docs/api-resources.md) shows how to build on the rules for access, pages and errors. [Settings](docs/settings.md) explains the variables, and `crates/config/src/names.rs` how to add one.
 
 [Tables of the database](docs/database-tables.md) lists the tables, and [Database changes](docs/database-changes.md) explains how to change them. A new dependency needs a license from the list in `deny.toml`.
 
