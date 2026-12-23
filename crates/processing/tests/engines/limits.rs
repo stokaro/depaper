@@ -149,6 +149,34 @@ fn a_call_can_be_canceled() {
     assert_nothing_remains(&place);
 }
 
+/// A killed server cannot remove its private folder, so the next one does.
+#[cfg(target_os = "linux")]
+#[test]
+fn what_a_killed_server_leaves_is_removed() {
+    let (place, results) = (folder("killed"), folder("killed-results"));
+    let mut server = Command::new(env!("CARGO_BIN_EXE_depaper-processing"))
+        .args([&results, Path::new(r#"{"archive_files":"Always"}"#)])
+        .arg(&sample("scan-long.pdf").file)
+        .env("TMPDIR", &place)
+        .env("DEPAPER_PDFIUM", pdfium())
+        .spawn()
+        .unwrap();
+    let start = Instant::now();
+    while running(&place, "tesseract") == 0 {
+        assert!(start.elapsed() < Duration::from_secs(60));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    // It belongs to a server that runs.
+    assert_eq!(depaper_processing::remove_leftovers(&place).unwrap(), 0);
+    server.kill().unwrap();
+    server.wait().unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(processes(&place), 0);
+    assert_eq!(std::fs::read_dir(&place).unwrap().count(), 1);
+    assert_eq!(depaper_processing::remove_leftovers(&place).unwrap(), 1);
+    assert_nothing_remains(&place);
+}
+
 #[test]
 fn a_call_ends_when_its_time_is_over() {
     let place = folder("time");

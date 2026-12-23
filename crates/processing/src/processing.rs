@@ -3,10 +3,9 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use tempfile::{TempDir, TempPath};
-
 use crate::child::{self, Bounds, Call, DOCUMENT, Ended, Gate, Places, Stop, plain};
 use crate::error::{Error, FileError, InstallationError, Result, SettingsError};
+use crate::folder::{ArchiveFile, PrivateFolder};
 use crate::job::{self, Answer, Converted, Request, Task};
 use crate::media_type::{self, Identified, PDF, Source};
 use crate::plain_text;
@@ -40,8 +39,8 @@ pub struct Limits {
     pub memory: u64,
     /// For one written file, in bytes.
     pub file: u64,
-    /// Where the private folders are created, for example the value of
-    /// `PAPERLESS_SCRATCH_DIR`. It must exist.
+    /// Where the private folders are created, the value of
+    /// `PAPERLESS_SCRATCH_DIR`. It is created if it is missing.
     pub folder: PathBuf,
 }
 
@@ -82,9 +81,8 @@ pub struct Processed {
     /// can count the pages of a PDF that needs a password.
     pub page_count: Option<usize>,
     /// The archive file, always a PDF. There can be none although the settings
-    /// ask for it: then the report has the reason. The caller moves it to its place. A file
-    /// that nobody moves is removed.
-    pub archive: Option<TempPath>,
+    /// ask for it: then the report has the reason.
+    pub archive: Option<ArchiveFile>,
     /// For the log. It contains no text of the document.
     pub report: Report,
 }
@@ -294,14 +292,7 @@ impl Processing {
             if !std::fs::symlink_metadata(&made)?.is_file() {
                 return Err(unexpected());
             }
-            let mut place = tempfile::Builder::new();
-            let place = place
-                .prefix("depaper-")
-                .suffix(".pdf")
-                .tempfile_in(&self.limits.folder)?;
-            let place = place.into_temp_path();
-            std::fs::rename(made, &place)?;
-            Some(place)
+            Some(ArchiveFile::new(folder, job::ARCHIVE))
         } else {
             None
         };
@@ -394,9 +385,8 @@ impl Processing {
         Instant::now() + self.limits.short_time
     }
 
-    fn folder(&self) -> Result<TempDir> {
-        let mut folder = tempfile::Builder::new();
-        Ok(folder.prefix("depaper-").tempdir_in(&self.limits.folder)?)
+    fn folder(&self) -> Result<PrivateFolder> {
+        Ok(PrivateFolder::create(&self.limits.folder)?)
     }
 
     fn detect(&self, file: &Path, folder: &Path, end: Instant, stop: &Stop) -> Result<String> {

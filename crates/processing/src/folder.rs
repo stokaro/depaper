@@ -1,0 +1,168 @@
+//! The private folder of a call.
+//!
+//! It has parts of the document while the call runs. If the server is killed,
+//! nobody removes it, so the next start does. A lock says that a server still
+//! needs the folder, because several of them can share the place for temporary
+//! files. The system removes the lock at the end of the process.
+
+use std::fs::{File, TryLockError};
+use std::io;
+use std::ops::Deref;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+
+use tempfile::TempDir;
+
+/// A folder has this name and six letters or digits.
+const NAME: &str = "depaper-work-";
+
+/// Is removed when it goes out of scope.
+#[derive(Debug)]
+pub struct PrivateFolder {
+    // The folder goes before its lock.
+    folder: TempDir,
+    _lock: File,
+}
+
+impl PrivateFolder {
+    /// `place` is created if it is missing.
+    pub fn create(place: &Path) -> io::Result<Self> {
+        std::fs::create_dir_all(place)?;
+        loop {
+            let folder = tempfile::Builder::new().prefix(NAME).tempdir_in(place)?;
+            let lock = File::open(&folder)?;
+            match lock.try_lock() {
+                // Without locks, nobody can lock the folder to remove it.
+                Ok(()) | Err(TryLockError::Error(_)) => {}
+                // Another server took it for one without an owner.
+                Err(TryLockError::WouldBlock) => continue,
+            }
+            let is_there = std::fs::symlink_metadata(&folder)
+                .is_ok_and(|now| lock.metadata().is_ok_and(|own| now.ino() == own.ino()));
+            if is_there {
+                return Ok(Self {
+                    folder,
+                    _lock: lock,
+                });
+            }
+        }
+    }
+
+    pub fn path(&self) -> &Path {
+        self.folder.path()
+    }
+}
+
+/// An archive file in its private folder. The caller moves it to its place.
+/// What is not moved is removed when this value goes out of scope.
+#[derive(Debug)]
+pub struct ArchiveFile {
+    path: PathBuf,
+    _folder: PrivateFolder,
+}
+
+impl ArchiveFile {
+    pub(crate) fn new(folder: PrivateFolder, name: &str) -> Self {
+        Self {
+            path: folder.path().join(name),
+            _folder: folder,
+        }
+    }
+}
+
+impl Deref for ArchiveFile {
+    type Target = Path;
+
+    fn deref(&self) -> &Path {
+        &self.path
+    }
+}
+
+impl AsRef<Path> for ArchiveFile {
+    fn as_ref(&self) -> &Path {
+        &self.path
+    }
+}
+
+/// Removes the private folders of servers that were killed, and returns their
+/// number. The server calls it at its start. Folders of servers that run stay,
+/// also of those in another container.
+///
+/// # Errors
+///
+/// The folders cannot be listed. One that cannot be removed is no error.
+pub fn remove_leftovers(place: &Path) -> io::Result<usize> {
+    let entries = match std::fs::read_dir(place) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(0),
+        entries => entries?,
+    };
+    let own = rustix::process::geteuid().as_raw();
+    let mut count = 0;
+    for entry in entries {
+        let entry = entry?;
+        let name = entry.file_name();
+        let sign = name.to_str().and_then(|name| name.strip_prefix(NAME));
+        let is_named = sign
+            .is_some_and(|sign| sign.len() == 6 && sign.bytes().all(|b| b.is_ascii_alphanumeric()));
+        // The place can be `/tmp`, where everybody can create such a name.
+        let is_own = entry
+            .metadata()
+            .is_ok_and(|entry| entry.is_dir() && entry.uid() == own);
+        if !is_named || !is_own {
+            continue;
+        }
+        let Ok(lock) = File::open(entry.path()) else {
+            continue;
+        };
+        if lock.try_lock().is_ok() && std::fs::remove_dir_all(entry.path()).is_ok() {
+            count += 1;
+        }
+    }
+    Ok(count)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_folders_without_an_owner_are_removed() {
+        let place = tempfile::tempdir().unwrap();
+        let place = place.path().join("new");
+        assert_eq!(remove_leftovers(&place).unwrap(), 0);
+        let used = PrivateFolder::create(&place).unwrap();
+        std::fs::write(used.path().join("page.png"), "a").unwrap();
+        // Names of somebody else, and a file.
+        for name in [
+            "depaper-work",
+            "depaper-work-backup1",
+            "depaper-export-abc123",
+        ] {
+            std::fs::create_dir(place.join(name)).unwrap();
+        }
+        std::fs::write(place.join("depaper-work-aaaaaa"), "a").unwrap();
+        std::fs::create_dir_all(place.join("depaper-work-bbbbbb/more")).unwrap();
+        std::fs::write(place.join("depaper-work-bbbbbb/more/a"), "a").unwrap();
+
+        assert_eq!(remove_leftovers(&place).unwrap(), 1);
+        assert!(used.path().join("page.png").exists());
+        assert!(!place.join("depaper-work-bbbbbb").exists());
+        assert_eq!(std::fs::read_dir(&place).unwrap().count(), 5);
+
+        let path = used.path().to_owned();
+        drop(used);
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn an_archive_file_keeps_its_folder_until_it_is_moved() {
+        let place = tempfile::tempdir().unwrap();
+        let folder = PrivateFolder::create(place.path()).unwrap();
+        std::fs::write(folder.path().join("archive.pdf"), "a").unwrap();
+        let archive = ArchiveFile::new(folder, "archive.pdf");
+        assert_eq!(remove_leftovers(place.path()).unwrap(), 0);
+        std::fs::rename(&archive, place.path().join("moved")).unwrap();
+        drop(archive);
+        assert_eq!(std::fs::read_dir(place.path()).unwrap().count(), 1);
+    }
+}
