@@ -44,6 +44,26 @@ test('after the end of the session, the user signs in again and loses nothing', 
   await expect(save).toBeFocused();
 });
 
+test('a refused window leads to a link, and nothing gets lost', async ({ page, context }) => {
+  await page.addInitScript(() => {
+    window.open = () => null;
+  });
+  await page.goto(`documents/${ownDocument(44)}/details`);
+  await title(page).fill('Typed before the session ended');
+  const beginSession = await endSession(page);
+  await page.getByRole('button', { name: 'Save' }).click();
+  const dialog = page.getByRole('alertdialog', { name: 'You are signed out' });
+  await dialog.getByRole('button', { name: 'Sign in' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Your browser did not open a new window.');
+  const opened = context.waitForEvent('page');
+  await dialog.getByRole('link', { name: 'Sign in in a new tab' }).click();
+  await beginSession();
+  await (await opened).getByRole('link', { name: 'Sign in' }).click();
+  await expect((await opened).getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await expect(title(page)).toHaveValue('Typed before the session ended');
+});
+
 test('when another user signs in, nothing of the first one stays', async ({ page }) => {
   await page.goto(`documents/${ownDocument(41)}/details`);
   await title(page).fill('Private');

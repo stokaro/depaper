@@ -6,6 +6,7 @@ import { Popups } from '../notices/popups.tsx';
 import { IconButton } from '../parts/button.tsx';
 import { CrossIcon } from '../parts/icons.tsx';
 import { useNarrow } from '../parts/media.ts';
+import { UnsavedQuestion } from '../parts/unsaved.tsx';
 import { useApp } from '../start/app.tsx';
 import { StartFailed } from '../start/start-failed.tsx';
 import { useLanguage } from '../text/language.tsx';
@@ -107,6 +108,7 @@ export function Frame() {
       {isPanelOpen && hasUploads && <UploadPanel onClose={foldPanel} />}
       <DropArea />
       <Popups />
+      <UnsavedQuestion />
       <SignedOutDialog />
     </RouterProvider>
   );

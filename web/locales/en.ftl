@@ -112,6 +112,15 @@ signed-out-reason = Your session has ended. Your last change was not saved.
 signed-out-help = Everything that you have typed is still on this page. Sign in, and save it again.
 sign-in = Sign in
 leave-page = Leave this page
+# The browser did not open the window for the sign-in. A link follows.
+sign-in-refused = Your browser did not open a new window. Use this link. Your entries stay here.
+sign-in-new-tab = Sign in in a new tab
+
+# A question before the user leaves a page with a form.
+unsaved-title = Leave without saving?
+unsaved-reason = This page has entries that are not saved. They get lost when you leave.
+unsaved-stay = Stay here
+unsaved-leave = Leave and discard
 signed-in-again = You are signed in again. Your last change was not saved. Save it now.
 title-signed-in = You are signed in
 signed-in-page = You can close this window and go on in the other one.

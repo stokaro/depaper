@@ -77,6 +77,12 @@ export interface Messages {
   'signed-out-help': undefined;
   'sign-in': undefined;
   'leave-page': undefined;
+  'sign-in-refused': undefined;
+  'sign-in-new-tab': undefined;
+  'unsaved-title': undefined;
+  'unsaved-reason': undefined;
+  'unsaved-stay': undefined;
+  'unsaved-leave': undefined;
   'signed-in-again': undefined;
   'title-signed-in': undefined;
   'signed-in-page': undefined;

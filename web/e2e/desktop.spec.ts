@@ -120,6 +120,54 @@ test.describe('a document', () => {
     expect(changes[0]).toMatchObject({ correspondent: 3 });
   });
 
+  test('asks before entries get lost, whatever way the user leaves', async ({ page }) => {
+    await page.goto('documents?sort=title');
+    const titles = page.getByRole('row').getByRole('link');
+    await titles.nth(0).click();
+    const title = page.getByRole('textbox', { name: 'Title' });
+    await expect(title).toBeVisible();
+    await page.getByRole('navigation').getByRole('link', { name: 'Documents' }).click();
+    await titles.nth(1).click();
+    await expect(title).toBeVisible();
+    const here = page.url();
+    await title.fill('Not saved');
+
+    const question = page.getByRole('alertdialog', { name: 'Leave without saving?' });
+    const stays = async () => {
+      await expect(question).toBeVisible();
+      await question.getByRole('button', { name: 'Stay here' }).click();
+      await expect(question).toHaveCount(0);
+      await expect(page).toHaveURL(here);
+      await expect(title).toHaveValue('Not saved');
+    };
+    await page.getByRole('navigation').getByRole('link', { name: 'Dashboard' }).click();
+    await stays();
+    await page.evaluate(() => history.back());
+    await stays();
+    // The first document opens in the same page.
+    await page.evaluate(() => history.go(-2));
+    await stays();
+
+    const browserAsks = async (leave: () => void) => {
+      const dialog = page.waitForEvent('dialog');
+      await page.evaluate(leave);
+      expect((await dialog).type()).toBe('beforeunload');
+      await (await dialog).dismiss();
+      await expect(title).toHaveValue('Not saved');
+    };
+    await browserAsks(() => void setTimeout(() => location.reload()));
+    await browserAsks(() => void setTimeout(() => location.assign('about:blank')));
+
+    await page.getByRole('navigation').getByRole('link', { name: 'Dashboard' }).click();
+    await question.getByRole('button', { name: 'Leave and discard' }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await page.goBack();
+    await expect(title).not.toHaveValue('Not saved');
+    // Nothing is unsaved now, so nobody asks.
+    await page.getByRole('navigation').getByRole('link', { name: 'Dashboard' }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+  });
+
   test('keeps its date in every time zone', async ({ page, request }) => {
     const id = ownDocument(2);
     const { created }: Document = await (await request.get(`api/documents/${id}/`)).json();

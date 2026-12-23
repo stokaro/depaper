@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { pageAddress } from '../address.ts';
 import { askNow, serverState, subscribeToServer } from '../api/server-state.ts';
 import { ActionButton } from '../parts/button.tsx';
@@ -49,12 +49,12 @@ export function SignedOutDialog() {
     };
   }, [isSignedOut, app]);
 
+  const [isRefused, setIsRefused] = useState(false);
   const leave = () => location.assign(signInAddress(`${location.pathname}${location.search}`));
-  const signIn = () => {
-    const address = signInAddress(pageAddress('signed-in'));
-    // A browser can refuse a new window. The user then signs in here.
-    if (!window.open(address, 'depaper-sign-in', 'popup,width=520,height=720')) leave();
-  };
+  const signInHere = signInAddress(pageAddress('signed-in'));
+  // A browser can refuse a new window, but not a link that the user follows.
+  const signIn = () =>
+    setIsRefused(!window.open(signInHere, 'depaper-sign-in', 'popup,width=520,height=720'));
 
   return (
     <Dialog
@@ -72,6 +72,14 @@ export function SignedOutDialog() {
     >
       <p>{text('signed-out-reason')}</p>
       <p>{text('signed-out-help')}</p>
+      {isRefused && (
+        <p role="alert">
+          {text('sign-in-refused')}{' '}
+          <a href={signInHere} target="_blank" rel="noreferrer">
+            {text('sign-in-new-tab')}
+          </a>
+        </p>
+      )}
     </Dialog>
   );
 }

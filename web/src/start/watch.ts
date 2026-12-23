@@ -3,6 +3,7 @@ import { RequestError } from '../api/client.ts';
 import { myselfQuery } from '../api/queries.ts';
 import { serverState, signedIn, subscribeToServer } from '../api/server-state.ts';
 import { notify } from '../notices/store.ts';
+import { forgetUnsaved } from '../parts/unsaved.tsx';
 import type { App } from './app.tsx';
 import { type TabMessage, tabs } from './load.ts';
 
@@ -13,7 +14,10 @@ import { type TabMessage, tabs } from './load.ts';
 export async function checkSession({ queries, myself, language }: App): Promise<void> {
   try {
     const { user } = await queries.fetchQuery({ ...myselfQuery, staleTime: 0 });
-    if (user.id !== myself.user.id) return location.reload();
+    if (user.id !== myself.user.id) {
+      forgetUnsaved();
+      return location.reload();
+    }
   } catch (error) {
     // Still no session, or no answer. The dialog stays.
     if (error instanceof RequestError) return;

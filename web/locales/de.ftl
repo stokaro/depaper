@@ -92,6 +92,13 @@ signed-out-reason = Ihre Sitzung ist beendet. Ihre letzte Änderung wurde nicht 
 signed-out-help = Alles, was Sie eingegeben haben, steht noch auf dieser Seite. Melden Sie sich an, und speichern Sie es erneut.
 sign-in = Anmelden
 leave-page = Diese Seite verlassen
+sign-in-refused = Ihr Browser hat kein neues Fenster geöffnet. Benutzen Sie diesen Link. Ihre Eingaben bleiben hier.
+sign-in-new-tab = In einem neuen Tab anmelden
+
+unsaved-title = Ohne Speichern verlassen?
+unsaved-reason = Diese Seite hat Eingaben, die nicht gespeichert sind. Sie gehen verloren, wenn Sie die Seite verlassen.
+unsaved-stay = Hier bleiben
+unsaved-leave = Verlassen und verwerfen
 signed-in-again = Sie sind wieder angemeldet. Ihre letzte Änderung wurde nicht gespeichert. Speichern Sie sie jetzt.
 title-signed-in = Sie sind angemeldet
 signed-in-page = Sie können dieses Fenster schließen und im anderen weiterarbeiten.

@@ -5,6 +5,7 @@ import { documentQuery } from '../api/queries.ts';
 import { may } from '../pages/table.ts';
 import { ActionButton } from '../parts/button.tsx';
 import { ChoiceField, DateField, TagsField, TextInputField, WholeNumberField } from '../parts/fields.tsx';
+import { useUnsaved } from '../parts/unsaved.tsx';
 import { useMyself } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import styles from './document-form.module.css';
@@ -44,6 +45,7 @@ export function DocumentForm({ document, correspondents, documentTypes, tags }: 
   const mayChange = may(useMyself(), 'change_document');
   const values = shown(draft);
   const changed = Object.keys(draft.edits).length > 0;
+  useUnsaved(changed, `/documents/${document.id}`);
 
   const save = useMutation({
     mutationFn: async (changes: Partial<Fields>) =>
