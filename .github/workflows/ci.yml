@@ -84,13 +84,6 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       # The cases import scans and PDF files.
       - run: sudo tools/install-engine-packages.sh
-      # AppArmor of Ubuntu lets qpdf open only files with certain names. The
-      # files of the cases are in /tmp, and an upload that waits has no ending.
-      - run: |
-          if [ -e /etc/apparmor.d/qpdf ]; then
-            echo 'owner /tmp/** rw,' | sudo tee /etc/apparmor.d/local/qpdf
-            sudo apparmor_parser --replace /etc/apparmor.d/qpdf
-          fi
       # Two pull requests can each pass, and make one more case pass together.
       # That is no reason to fail on main.
       - run: >-
