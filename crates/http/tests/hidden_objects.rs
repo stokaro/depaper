@@ -60,7 +60,10 @@ const EXCEPTIONS: [Exception; 5] = [
         tells: "a document or a version with this ID exists",
         because: "The task asks for 403 in place of 404 for the main document of a hidden file \
                   (#32), like v3.6.3. The answer does not have the ID of the document.",
-        is: |request| request.path.contains("/root/"),
+        is: |request| {
+            let files = ["/root/", "/download/", "/preview/", "/thumb/"];
+            files.iter().any(|name| request.path.contains(name))
+        },
     },
     Exception {
         tells: "a document that a client names for a selection exists",

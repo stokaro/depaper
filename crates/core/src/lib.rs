@@ -40,7 +40,8 @@ pub use correspondent::Correspondent;
 pub use depaper_database::DatePart;
 pub use document::{
     CustomValue, Document, DocumentCounts, DocumentDetails, DocumentInput, DocumentSelection,
-    Duplicate, FieldValue, Note, NoteAuthor, Offsets, Related, Text, TimeOf, Version,
+    Duplicate, FieldValue, Note, NoteAuthor, Offsets, Related, StoredVersion, Text, TimeOf,
+    Version,
 };
 pub use document_type::DocumentType;
 pub use error::{Error, Problem, Problems};

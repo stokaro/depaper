@@ -5,6 +5,7 @@ mod change;
 mod filter;
 mod parts;
 mod selection;
+mod stored;
 mod tags;
 
 use depaper_database::sea_query::{Expr, ExprTrait};
@@ -14,11 +15,9 @@ pub use change::DocumentInput;
 pub use filter::{Offsets, Related, TimeOf};
 pub use parts::{CustomValue, Duplicate, FieldValue, Note, NoteAuthor, Version};
 pub use selection::{DocumentCounts, DocumentSelection};
+pub use stored::StoredVersion;
 
 use crate::{Actor, Column, Date, Error, Kind, Object, Order, Reading, sharing};
-
-/// In bytes, because file systems count them.
-const LONGEST_FILE_NAME: usize = 255;
 
 /// A document with everything that belongs to it.
 #[derive(Clone, Debug, PartialEq, FromRow)]
@@ -130,15 +129,8 @@ impl Document {
     /// The name for a client who saves a file of this document: the date, the
     /// correspondent and the title. It is not the name in the media folder.
     pub fn file_name(&self, extension: &str) -> String {
-        let created = self.created.to_string();
-        let correspondent = self.correspondent_name.as_deref().unwrap_or_default();
-        let parts = [&*created, correspondent, &*self.title];
-        let parts: Vec<_> = parts.into_iter().filter(|part| !part.is_empty()).collect();
-        let is_bad = |c: char| c.is_control() || r#"/\:*?"<>|"#.contains(c);
-        let mut name = parts.join(" ").replace(is_bad, "-");
-        let longest = LONGEST_FILE_NAME.saturating_sub(extension.len() + 1);
-        name.truncate(name.floor_char_boundary(longest));
-        format!("{name}.{extension}")
+        let correspondent = self.correspondent_name.as_deref();
+        stored::file_name(self.created, correspondent, &self.title, extension)
     }
 }
 

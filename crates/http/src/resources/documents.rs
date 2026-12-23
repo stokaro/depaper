@@ -1,5 +1,6 @@
 //! Documents. `docs/documents.md` explains the rules behind a change.
 
+pub(crate) mod files;
 mod filters;
 mod selection;
 
@@ -153,7 +154,7 @@ struct RootJson {
     root_id: i64,
 }
 
-pub(super) fn endpoints() -> [Endpoint<Call>; 4] {
+pub(super) fn endpoints() -> [Endpoint<Call>; 7] {
     let permission = Permission::ByMethod(Kind::Document);
     let list = Endpoint::new(Document::PATHS[0], permission)
         .get("list", selection::list)
@@ -167,7 +168,9 @@ pub(super) fn endpoints() -> [Endpoint<Call>; 4] {
         .parameters(parameters())
         .delete("destroy", trash);
     let root = Endpoint::new("documents/{id}/root/", permission).get("retrieve", root);
-    [list, one, root, selection::endpoint()]
+    let [download, preview, thumbnail] = files::endpoints();
+    let counts = selection::endpoint();
+    [list, one, root, download, preview, thumbnail, counts]
 }
 
 async fn update(

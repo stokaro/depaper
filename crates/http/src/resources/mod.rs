@@ -2,7 +2,7 @@
 
 mod correspondents;
 mod document_types;
-mod documents;
+pub(crate) mod documents;
 mod groups;
 mod label;
 mod tags;

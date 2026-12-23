@@ -1213,9 +1213,11 @@ dependencies = [
  "depaper-config",
  "depaper-core",
  "depaper-database",
+ "depaper-storage",
  "form_urlencoded",
  "futures-util",
  "http-body-util",
+ "httpdate",
  "jiff",
  "multer",
  "ring",
@@ -1229,6 +1231,7 @@ dependencies = [
  "tower",
  "tracing",
  "url",
+ "unicode-normalization",
  "uuid",
 ]
 
