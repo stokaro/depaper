@@ -1,26 +1,28 @@
 //! Limits how often one client can do something.
 
 use std::collections::{HashMap, VecDeque};
+use std::hash::Hash;
 use std::net::{IpAddr, Ipv6Addr};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use depaper_config::Rate;
 
-/// Remembers the times of the last requests of each address.
+/// Remembers the times of the last requests for each key, such as the network
+/// of a client.
 #[derive(Debug)]
-pub(crate) struct Limit {
+pub(crate) struct Limit<K> {
     rate: Rate,
-    log: Mutex<Log>,
+    log: Mutex<Log<K>>,
 }
 
 #[derive(Debug)]
-struct Log {
-    requests: HashMap<Option<IpAddr>, VecDeque<Instant>>,
+struct Log<K> {
+    requests: HashMap<K, VecDeque<Instant>>,
     next_cleaning: Instant,
 }
 
-impl Limit {
+impl<K: Eq + Hash> Limit<K> {
     pub fn new(rate: Rate) -> Self {
         Self {
             rate,
@@ -33,11 +35,17 @@ impl Limit {
 
     /// Counts a request. If there are too many, the error is the time until
     /// the next one is possible.
-    pub fn count(&self, address: Option<IpAddr>) -> Result<(), Duration> {
-        self.count_at(address, Instant::now())
+    pub fn count(&self, key: K) -> Result<(), Duration> {
+        self.count_at(key, Instant::now())
     }
 
-    fn count_at(&self, address: Option<IpAddr>, now: Instant) -> Result<(), Duration> {
+    /// Starts from zero for this key.
+    pub fn forget(&self, key: &K) {
+        let mut log = self.log.lock().unwrap_or_else(PoisonError::into_inner);
+        log.requests.remove(key);
+    }
+
+    fn count_at(&self, key: K, now: Instant) -> Result<(), Duration> {
         let is_old = |time: &Instant| now.duration_since(*time) >= self.rate.period;
         let mut log = self.log.lock().unwrap_or_else(PoisonError::into_inner);
         if now >= log.next_cleaning {
@@ -45,7 +53,7 @@ impl Limit {
             log.requests
                 .retain(|_, times| times.back().is_some_and(|time| !is_old(time)));
         }
-        let times = log.requests.entry(address.map(network)).or_default();
+        let times = log.requests.entry(key).or_default();
         while times.front().is_some_and(is_old) {
             times.pop_front();
         }
@@ -82,7 +90,7 @@ mod tests {
             count: 2,
             period: 10 * SECOND,
         });
-        let ip = |text: &str| Some(text.parse().unwrap());
+        let ip = |text: &str| Some(network(text.parse().unwrap()));
         let start = Instant::now();
         let one = ip("192.0.2.1");
         limit.count_at(one, start).unwrap();
@@ -93,6 +101,8 @@ mod tests {
         // A refused request does not make the wait longer.
         limit.count_at(one, start + 10 * SECOND).unwrap();
         assert!(limit.count_at(one, start + 11 * SECOND).is_err());
+        limit.forget(&one);
+        limit.count_at(one, start + 11 * SECOND).unwrap();
 
         limit.count_at(ip("2001:db8::1"), start).unwrap();
         limit.count_at(ip("2001:db8::2"), start).unwrap();

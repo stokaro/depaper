@@ -1,7 +1,7 @@
 //! Finds out who sends a request: by name and password, by API token, or by
 //! the session of a browser.
 
-use axum::http::header::{AUTHORIZATION, COOKIE, ORIGIN};
+use axum::http::header::{AUTHORIZATION, ORIGIN};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use base64::Engine;
@@ -9,22 +9,19 @@ use base64::engine::general_purpose::STANDARD;
 use depaper_core::{Actor, PasswordCheck, PasswordOnly};
 
 use crate::State;
-use crate::address::{Client, is_public};
+use crate::address::{Client, Visit, is_public};
 use crate::api::Failure;
 use crate::limit;
 
 const TOKEN_CHALLENGE: &str = "Token";
 const PASSWORD_CHALLENGE: &str = "Basic realm=\"api\"";
 
-/// Shorter values are not from the server.
-const SHORTEST_CSRF_TOKEN: usize = 32;
-
 /// The actor of a request, or nothing if the request has no credential. The
 /// first kind of credential decides, and a wrong one is an error.
 pub(crate) async fn actor(
     state: &State,
     request: &Parts,
-    client: Client,
+    visit: &Visit,
 ) -> Result<Option<Actor>, Failure> {
     // Several headers are one with a comma, as in RFC 9110. No credential has a
     // comma, so together they are wrong. It must not depend on their order who
@@ -41,11 +38,13 @@ pub(crate) async fn actor(
         .unwrap_or((credential, ""));
     // Any other scheme counts as no credential.
     if scheme.eq_ignore_ascii_case("basic") {
-        by_password(state, value.trim(), client).await.map(Some)
+        by_password(state, value.trim(), visit.client)
+            .await
+            .map(Some)
     } else if scheme.eq_ignore_ascii_case("token") {
         by_token(state, value.trim()).await.map(Some)
     } else {
-        by_session(state, request).await
+        by_session(state, request, visit).await
     }
 }
 
@@ -66,7 +65,9 @@ async fn by_password(state: &State, value: &str, client: Client) -> Result<Actor
         PasswordCheck::NeedsCode(_) => Err(wrong(
             "This account needs a second factor. Use an API token.",
         )),
-        PasswordCheck::Wrong => Err(wrong("The user name or the password is wrong.")),
+        PasswordCheck::Wrong | PasswordCheck::Inactive => {
+            Err(wrong("The user name or the password is wrong."))
+        }
     }
 }
 
@@ -82,7 +83,7 @@ pub(crate) async fn check_password(
     let client_network = client.to_count.map(limit::network);
     let check = state.archive.check_password(name, password, client_network);
     let result = check.await?;
-    if let PasswordCheck::Wrong = result {
+    if let PasswordCheck::Wrong | PasswordCheck::Inactive = result {
         log_failure(name, client);
     }
     Ok(result)
@@ -136,59 +137,76 @@ async fn by_token(state: &State, token: &str) -> Result<Actor, Failure> {
     })
 }
 
-/// The answer to a request without a credential where one is necessary.
-pub(crate) fn missing() -> Failure {
-    Failure::NoCredential {
+/// The answer to a request without a credential where one is necessary. The
+/// browser can forget the key of a session that has ended.
+pub(crate) fn missing(state: &State, headers: &HeaderMap) -> Failure {
+    let missing = Failure::NoCredential {
         challenge: TOKEN_CHALLENGE,
         detail: "This request needs a credential, for example an API token.".into(),
+    };
+    match state.cookies.session(headers) {
+        None => missing,
+        Some(_) => Failure::EndedSession {
+            failure: Box::new(missing),
+            cookie: state.cookies.no_session(),
+        },
     }
 }
 
 /// The cookie of a session that has ended is no credential.
-async fn by_session(state: &State, request: &Parts) -> Result<Option<Actor>, Failure> {
-    let name = format!("{}sessionid", state.settings.proxy.cookie_prefix);
-    let Some(key) = cookie(&request.headers, &name) else {
-        return Ok(None);
-    };
-    let Some(actor) = state.archive.by_session(key).await? else {
+async fn by_session(
+    state: &State,
+    request: &Parts,
+    visit: &Visit,
+) -> Result<Option<Actor>, Failure> {
+    let headers = &request.headers;
+    let Some(actor) = session(state, headers).await? else {
         return Ok(None);
     };
     let is_safe = [Method::GET, Method::HEAD, Method::OPTIONS].contains(&request.method);
     if !is_safe {
-        check_origin(state, &request.headers)
+        check_origin(state, headers, visit, None)
             .map_err(|detail| Failure::Refused(StatusCode::FORBIDDEN, detail.into()))?;
     }
     Ok(Some(actor))
 }
 
-/// A page of another origin can make the browser send the session, but it
-/// cannot read the cookie with the CSRF token.
-fn check_origin(state: &State, headers: &HeaderMap) -> Result<(), &'static str> {
-    if let Some(origin) = headers.get(ORIGIN)
-        && !state.addresses.is_trusted_origin(origin, headers)
-    {
-        return Err(
-            "This origin may not change anything. An administrator can add it to \
-             PAPERLESS_CSRF_TRUSTED_ORIGINS.",
-        );
-    }
-    let name = format!("{}csrftoken", state.settings.proxy.cookie_prefix);
-    let expected = cookie(headers, &name).filter(|token| token.len() >= SHORTEST_CSRF_TOKEN);
-    let given = headers.get("x-csrftoken");
-    match expected {
-        Some(expected) if given.is_some_and(|given| given == expected) => Ok(()),
-        _ => Err("The header X-CSRFToken must have the value of the CSRF cookie."),
+/// The user of the session that a browser sends. Before a change, `check_origin`
+/// must follow.
+pub(crate) async fn session(state: &State, headers: &HeaderMap) -> Result<Option<Actor>, Failure> {
+    match state.cookies.session(headers) {
+        Some(key) => Ok(state.archive.by_session(key).await?),
+        None => Ok(None),
     }
 }
 
-fn cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
-    let cookies = headers.get_all(COOKIE).iter();
-    let mut cookies = cookies
-        .filter_map(|header| header.to_str().ok())
-        .flat_map(|header| header.split(';'))
-        .filter_map(|cookie| cookie.split_once('='));
-    let (_, value) = cookies.find(|(given, _)| given.trim() == name)?;
-    Some(value.trim().trim_matches('"'))
+/// A page of another origin can make the browser send the session, but it
+/// cannot read the cookie with the CSRF token. The interface sends the token in
+/// a header, and a form in a field.
+pub(crate) fn check_origin(
+    state: &State,
+    headers: &HeaderMap,
+    visit: &Visit,
+    field: Option<&str>,
+) -> Result<(), &'static str> {
+    if let Some(origin) = headers.get(ORIGIN)
+        && !state.addresses.is_trusted_origin(origin, visit)
+    {
+        return Err(
+            "This page has another address than the server knows. An administrator can set the \
+             public address in PAPERLESS_URL, or add this origin to \
+             PAPERLESS_CSRF_TRUSTED_ORIGINS.",
+        );
+    }
+    let header = headers.get("x-csrftoken");
+    let header = header.and_then(|given| given.to_str().ok());
+    match state.cookies.csrf_token(headers) {
+        Some(expected) if [header, field].contains(&Some(expected)) => Ok(()),
+        _ if field.is_some() => {
+            Err("Your browser did not send the cookie of this page. Allow cookies and try again.")
+        }
+        _ => Err("The header X-CSRFToken must have the value of the CSRF cookie."),
+    }
 }
 
 #[cfg(test)]

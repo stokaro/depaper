@@ -1,0 +1,259 @@
+//! Delivers the built web interface, and the logo of the installation.
+//! `web/README.md` lists what the interface expects from a server.
+
+use std::collections::HashMap;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use axum::extract::Request;
+use axum::http::header::{ALLOW, CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, SET_COOKIE};
+use axum::http::uri::PathAndQuery;
+use axum::http::{HeaderValue, Method, StatusCode};
+use axum::response::{IntoResponse, Response};
+
+use crate::pages::{self, server_problem};
+use crate::random::random_text;
+use crate::{State, api, authentication, redirect, sign_in};
+
+const INDEX: &str = "index.html";
+const BASE: &str = r#"<base href="/">"#;
+const NONCE: &str = r#"<meta property="csp-nonce" content="">"#;
+const COOKIE_PREFIX: &str = r#"<meta name="cookie-prefix" content="">"#;
+
+/// Browsers keep these files for a year, because a changed file has another
+/// name.
+const ASSETS: &str = "assets/";
+
+/// The folder with the built interface.
+#[derive(Clone, Debug)]
+pub struct WebFiles {
+    index: String,
+    /// The addresses below the folder, with a slash between the parts. Nothing
+    /// outside of this list can be read.
+    files: HashMap<String, PathBuf>,
+}
+
+impl WebFiles {
+    /// Reads the list of the files. Later changes in the folder do not count.
+    pub fn open(folder: &Path) -> io::Result<Self> {
+        let index = std::fs::read_to_string(folder.join(INDEX))?;
+        for place in [BASE, NONCE, COOKIE_PREFIX] {
+            if index.matches(place).count() != 1 {
+                let text = format!("{INDEX} does not have {place} exactly once");
+                return Err(io::Error::new(io::ErrorKind::InvalidData, text));
+            }
+        }
+        let mut files = HashMap::new();
+        let mut folders = vec![(String::new(), folder.to_owned())];
+        while let Some((address, folder)) = folders.pop() {
+            for entry in std::fs::read_dir(folder)? {
+                let entry = entry?;
+                // The build has no other names.
+                let Ok(name) = entry.file_name().into_string() else {
+                    continue;
+                };
+                let kind = entry.file_type()?;
+                if kind.is_dir() {
+                    folders.push((format!("{address}{name}/"), entry.path()));
+                } else if kind.is_file() {
+                    files.insert(format!("{address}{name}"), entry.path());
+                }
+            }
+        }
+        files.remove(INDEX);
+        Ok(Self { index, files })
+    }
+}
+
+/// The interface with the addresses of this installation.
+#[derive(Debug)]
+pub(crate) struct Web {
+    files: Option<WebFiles>,
+    /// `PAPERLESS_STATIC_URL` as a path of the server, without the base path.
+    static_path: Option<String>,
+}
+
+impl Web {
+    pub fn new(files: Option<WebFiles>, state: &crate::Settings) -> Self {
+        let base = state.proxy.base_path.as_str();
+        let static_url = state.proxy.static_url.as_deref().and_then(static_url);
+        let files = files.map(|mut files| {
+            let index = &files.index;
+            let index = index.replace(BASE, &format!(r#"<base href="{base}/">"#));
+            let prefix = &state.proxy.cookie_prefix;
+            let prefix = format!(r#"<meta name="cookie-prefix" content="{prefix}">"#);
+            let index = index.replace(COOKIE_PREFIX, &prefix);
+            files.index = match &static_url {
+                Some(url) => index.replace(&format!("\"./{ASSETS}"), &format!("\"{url}{ASSETS}")),
+                None => index,
+            };
+            files
+        });
+        Self {
+            files,
+            static_path: static_url.map(|url| {
+                let path = url.strip_prefix(base);
+                path.filter(|path| path.starts_with('/'))
+                    .unwrap_or(&url)
+                    .to_owned()
+            }),
+        }
+    }
+
+    /// The name of the file that the path means, if it can only be a file.
+    fn file_name<'a>(&self, path: &'a str) -> Option<&'a str> {
+        let is_known = |name: &str| {
+            let files = self.files.as_ref();
+            name.starts_with(ASSETS) || files.is_some_and(|files| files.files.contains_key(name))
+        };
+        // An address of the reference. A browser that finds the interface there
+        // would take a page for a script.
+        let in_static = path.strip_prefix("/static/");
+        let in_own = self
+            .static_path
+            .as_deref()
+            .and_then(|own| path.strip_prefix(own));
+        in_own
+            .or(in_static)
+            .or(path.strip_prefix('/').filter(|name| is_known(name)))
+    }
+}
+
+/// The address goes into a page as it is.
+fn static_url(url: &str) -> Option<String> {
+    let is_plain = |one: char| one.is_ascii_alphanumeric() || "/-._~".contains(one);
+    let is_path = url.starts_with('/') && !url.starts_with("//") && url.chars().all(is_plain);
+    if !is_path {
+        tracing::warn!(
+            "PAPERLESS_STATIC_URL has no effect, because it is not a path such as \
+             /paperless/static/; Depaper delivers the files itself"
+        );
+        return None;
+    }
+    let url = url.trim_end_matches('/');
+    (!url.is_empty()).then(|| format!("{url}/"))
+}
+
+/// Nothing from another place and no inline script. React Aria adds one style
+/// element and gives it the nonce. PDF.js decodes images with WebAssembly.
+fn content_policy(nonce: &str) -> String {
+    format!(
+        "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; \
+         style-src 'self' 'nonce-{nonce}'; img-src 'self' blob: data:; font-src 'self' data:; \
+         connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+    )
+}
+
+/// Answers every path that belongs to nothing else.
+pub(crate) async fn answer(state: &State, request: Request) -> Response {
+    let methods = [(ALLOW, "GET, HEAD, OPTIONS")];
+    match *request.method() {
+        Method::GET | Method::HEAD => {}
+        Method::OPTIONS => return methods.into_response(),
+        _ => return (StatusCode::METHOD_NOT_ALLOWED, methods).into_response(),
+    }
+    let uri = request.uri();
+    if let Some(name) = state.web.file_name(uri.path()) {
+        return file(&state.web, name).await;
+    }
+    match authentication::session(state, request.headers()).await {
+        Ok(Some(_)) => {}
+        Ok(None) => {
+            let path = uri.path_and_query().map_or("/", PathAndQuery::as_str);
+            let next = format!("{}{path}", state.base());
+            return redirect(&sign_in::address(state, &next));
+        }
+        Err(error) => return server_problem(error),
+    }
+    let Some(files) = &state.web.files else {
+        let text = "This server has no files of the web interface. The API is at /api/.";
+        return (StatusCode::NOT_FOUND, text).into_response();
+    };
+    let token = state.cookies.csrf_token(request.headers());
+    let (Some(nonce), Some(token)) = (random_text(), token.map(str::to_owned).or_else(random_text))
+    else {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    };
+    let with_nonce = format!(r#"<meta property="csp-nonce" content="{nonce}">"#);
+    let page = files.index.replace(NONCE, &with_nonce);
+    let mut answer = pages::html(StatusCode::OK, &content_policy(&nonce), page);
+    let headers = answer.headers_mut();
+    api::add_versions(headers);
+    // The page keeps private data on the screen. A browser that stores it would
+    // show it again after the sign-out.
+    let nowhere = HeaderValue::from_static("private, no-store");
+    headers.insert(CACHE_CONTROL, nowhere);
+    headers.append(SET_COOKIE, state.cookies.new_csrf_token(&token));
+    answer
+}
+
+async fn file(web: &Web, name: &str) -> Response {
+    let path = web.files.as_ref().and_then(|web| web.files.get(name));
+    let content = match path {
+        Some(path) => tokio::fs::read(path).await,
+        None => return (StatusCode::NOT_FOUND, "There is no such file.").into_response(),
+    };
+    let content = match content {
+        Ok(content) => content,
+        Err(error) => {
+            tracing::error!(%error, name, "a file of the web interface cannot be read");
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
+    };
+    let caching = match name.starts_with(ASSETS) {
+        true => "public, max-age=31536000, immutable",
+        false => "public, max-age=3600",
+    };
+    let headers = [(CONTENT_TYPE, content_type(name)), (CACHE_CONTROL, caching)];
+    (headers, content).into_response()
+}
+
+fn content_type(name: &str) -> &'static str {
+    let ending = name.rsplit_once('.').map_or("", |(_, ending)| ending);
+    match ending.to_ascii_lowercase().as_str() {
+        "css" => "text/css; charset=utf-8",
+        "js" | "mjs" => "text/javascript; charset=utf-8",
+        "md" | "txt" => "text/plain; charset=utf-8",
+        "wasm" => "application/wasm",
+        "woff2" => "font/woff2",
+        ending => image_type(ending).unwrap_or("application/octet-stream"),
+    }
+}
+
+fn image_type(ending: &str) -> Option<&'static str> {
+    Some(match ending.to_ascii_lowercase().as_str() {
+        "gif" => "image/gif",
+        "ico" => "image/x-icon",
+        "jpg" | "jpeg" => "image/jpeg",
+        "png" => "image/png",
+        "svg" => "image/svg+xml",
+        "webp" => "image/webp",
+        _ => return None,
+    })
+}
+
+/// The logo is for everybody, because the sign-in page shows it.
+pub(crate) async fn logo(state: &State, name: &str) -> Response {
+    let missing = || (StatusCode::NOT_FOUND, "There is no such file.").into_response();
+    let ending = name.rsplit_once('.').map(|(_, ending)| ending);
+    let Some(content_type) = ending.and_then(image_type) else {
+        return missing();
+    };
+    // Only a file directly in the folder, and no hidden one.
+    if name.starts_with('.') || name.contains(['/', '\\', '\0']) {
+        return missing();
+    }
+    let Ok(content) = tokio::fs::read(state.settings.logos.join(name)).await else {
+        return missing();
+    };
+    let headers = [
+        (CONTENT_TYPE, content_type),
+        (CACHE_CONTROL, "no-cache"),
+        // A picture in the format SVG can have scripts.
+        (
+            CONTENT_SECURITY_POLICY,
+            "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+        ),
+    ];
+    (headers, content).into_response()
+}

@@ -1,0 +1,247 @@
+//! How the server delivers the built interface. `web/README.md` has the duties.
+
+mod common;
+
+use common::browser::{Browser, LOGIN, web_folder};
+use common::{Answer, Server, TestDatabase};
+use depaper_database::System;
+use depaper_http::WebFiles;
+
+const FILE: &str = "/assets/index-a1.js";
+
+struct Installation {
+    server: Server,
+    /// The end of this value deletes the files.
+    folder: tempfile::TempDir,
+}
+
+async fn installation(variables: &[(&str, &str)]) -> Installation {
+    let folder = tempfile::tempdir().unwrap();
+    let web = folder.path().join("web");
+    std::fs::create_dir(&web).unwrap();
+    let logos = folder.path().join("logo");
+    std::fs::create_dir(&logos).unwrap();
+    let database = TestDatabase::create(System::Sqlite).await;
+    let server = Server::with_settings(database, variables, |settings| {
+        settings.web = Some(web_folder(&web));
+        settings.logos = logos;
+    });
+    Installation {
+        server: server.await,
+        folder,
+    }
+}
+
+async fn signed_in(server: &Server) -> Browser<'_> {
+    let user = server.user("anna", &[]).await;
+    let browser = Browser::new(server);
+    let answer = browser.sign_in(LOGIN, "anna", &user.password).await;
+    answer.leads_to();
+    browser
+}
+
+/// The nonce in the policy, which must be the one in the page.
+fn nonce(page: &Answer) -> String {
+    let policy = page.header("content-security-policy");
+    let (_, nonce) = policy.split_once("'nonce-").unwrap();
+    let (nonce, _) = nonce.split_once('\'').unwrap();
+    let meta = format!(r#"<meta property="csp-nonce" content="{nonce}">"#);
+    assert!(page.text.contains(&meta), "{}", page.text);
+    nonce.into()
+}
+
+#[tokio::test]
+async fn a_page_is_for_users_who_are_signed_in() {
+    let Installation {
+        server,
+        folder: _folder,
+    } = installation(&[]).await;
+    for path in ["/", "/documents", "/no/such/page", "/index.html"] {
+        let answer = server.get(path).send().await;
+        assert!(answer.leads_to().starts_with("/accounts/login/?next=/"));
+        assert_eq!(answer.header("x-version"), "");
+    }
+    let browser = signed_in(&server).await;
+    let page = browser.get("/documents").await;
+    assert_eq!(page.status, 200);
+    assert_eq!(page.header("content-type"), "text/html; charset=utf-8");
+    assert_eq!(page.header("cache-control"), "private, no-store");
+    assert_eq!(page.header("x-version"), "3.6.3");
+    assert!(page.text.contains(r#"<base href="/">"#));
+    let policy = page.header("content-security-policy");
+    for part in [
+        "default-src 'none'",
+        "script-src 'self'",
+        "frame-ancestors 'self'",
+    ] {
+        assert!(policy.contains(part), "{policy}");
+    }
+    assert!(!policy.contains("unsafe-inline"), "{policy}");
+
+    let nonces = [nonce(&page), nonce(&browser.get("/documents").await)];
+    assert_ne!(nonces[0], nonces[1]);
+    assert!(nonces[0].len() >= 32);
+
+    let answer = browser.request("POST", "/dashboard").send().await;
+    assert_eq!(answer.status, 405);
+    assert_eq!(answer.header("allow"), "GET, HEAD, OPTIONS");
+}
+
+/// A browser can lose the cookie, and the interface needs it for each change.
+#[tokio::test]
+async fn a_page_gives_a_csrf_token() {
+    let Installation {
+        server,
+        folder: _folder,
+    } = installation(&[]).await;
+    let browser = signed_in(&server).await;
+    let token = browser.cookie("csrftoken").unwrap();
+    browser.get("/").await;
+    assert_eq!(browser.cookie("csrftoken").unwrap(), token);
+    browser.set_cookie("csrftoken", "short");
+    browser.get("/").await;
+    assert!(browser.cookie("csrftoken").unwrap().len() >= 32);
+}
+
+#[tokio::test]
+async fn files_are_for_everybody() {
+    let Installation {
+        server,
+        folder: _folder,
+    } = installation(&[]).await;
+    let long = "public, max-age=31536000, immutable";
+    let short = "public, max-age=3600";
+    for (path, content_type, caching) in [
+        (FILE, "text/javascript; charset=utf-8", long),
+        ("/assets/pdf/6/openjpeg.wasm", "application/wasm", long),
+        ("/assets/pdf/6/LICENSE", "application/octet-stream", long),
+        ("/licenses/font.txt", "text/plain; charset=utf-8", short),
+        ("/icon.svg", "image/svg+xml", short),
+        (
+            "/static/assets/index-a1.js",
+            "text/javascript; charset=utf-8",
+            long,
+        ),
+    ] {
+        let answer = server.get(path).send().await;
+        assert_eq!(answer.status, 200, "{path}");
+        assert_eq!(answer.header("content-type"), content_type);
+        assert_eq!(answer.header("cache-control"), caching);
+        assert!(answer.cookies().is_empty());
+    }
+}
+
+/// A browser must not take a page for a missing script, and nothing outside of
+/// the folder can be read.
+#[tokio::test]
+async fn a_missing_file_is_not_a_page() {
+    let Installation { server, folder } = installation(&[]).await;
+    std::fs::write(folder.path().join("secret.txt"), "secret").unwrap();
+    let browser = signed_in(&server).await;
+    for path in [
+        "/assets/none.js",
+        "/assets/",
+        "/static/none.js",
+        "/assets/../../secret.txt",
+        "/assets/%2e%2e/%2e%2e/secret.txt",
+        "/assets/..%2f..%2fsecret.txt",
+        "/static/../secret.txt",
+        "/static//etc/passwd",
+    ] {
+        let answer = browser.get(path).await;
+        assert_eq!(answer.status, 404, "{path}");
+        assert!(!answer.text.contains("secret"));
+    }
+}
+
+#[tokio::test]
+async fn the_page_knows_its_place() {
+    let Installation {
+        server,
+        folder: _folder,
+    } = installation(&[
+        ("PAPERLESS_FORCE_SCRIPT_NAME", "/paperless"),
+        ("PAPERLESS_COOKIE_PREFIX", "a_"),
+    ])
+    .await;
+    let browser = signed_in(&server).await;
+    for path in ["/documents", "/paperless/documents"] {
+        let page = browser.get(path).await;
+        assert!(page.text.contains(r#"<base href="/paperless/">"#));
+        assert!(
+            page.text
+                .contains(r#"<meta name="cookie-prefix" content="a_">"#)
+        );
+        assert!(page.text.contains(r#"src="./assets/index-a1.js""#));
+        nonce(&page);
+    }
+    for path in [FILE.to_owned(), format!("/paperless{FILE}")] {
+        assert_eq!(server.get(&path).send().await.status, 200, "{path}");
+    }
+}
+
+#[tokio::test]
+async fn the_files_can_have_another_address() {
+    for (address, start) in [
+        ("/files/", "/files/"),
+        ("/paperless/files", "/paperless/files/"),
+        // It would need another server.
+        ("https://cdn.example.com/", "./"),
+        ("\"><script>", "./"),
+    ] {
+        let Installation {
+            server,
+            folder: _folder,
+        } = installation(&[
+            ("PAPERLESS_FORCE_SCRIPT_NAME", "/paperless"),
+            ("PAPERLESS_STATIC_URL", address),
+        ])
+        .await;
+        let page = signed_in(&server).await.get("/").await;
+        let script = format!(r#"src="{start}assets/index-a1.js""#);
+        assert!(page.text.contains(&script), "{address} {}", page.text);
+        if let Some(start) = start.strip_suffix('/').filter(|start| *start != ".") {
+            let answer = server.get(&format!("{start}{FILE}")).send().await;
+            assert_eq!(answer.status, 200, "{address}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn the_logo_is_for_everybody_and_harmless() {
+    let Installation { server, folder } = installation(&[]).await;
+    let logos = folder.path().join("logo");
+    std::fs::write(logos.join("a.svg"), "<svg/>").unwrap();
+    std::fs::write(logos.join("a.html"), "<html>").unwrap();
+    std::fs::write(folder.path().join("b.png"), "secret").unwrap();
+    let answer = server.get("/logo/a.svg").send().await;
+    assert_eq!(answer.status, 200);
+    assert_eq!(answer.header("content-type"), "image/svg+xml");
+    assert!(answer.header("content-security-policy").contains("sandbox"));
+    for path in [
+        "/logo/a.html",
+        "/logo/..%2Fb.png",
+        "/logo/none.png",
+        "/logo/.a.png",
+    ] {
+        assert_eq!(server.get(path).send().await.status, 404, "{path}");
+    }
+}
+
+#[tokio::test]
+async fn a_server_without_the_files_says_so() {
+    let database = TestDatabase::create(System::Sqlite).await;
+    let server = Server::new(database).await;
+    let answer = signed_in(&server).await.get("/documents").await;
+    assert_eq!(answer.status, 404);
+    assert!(answer.text.contains("no files"), "{}", answer.text);
+}
+
+#[test]
+fn a_folder_with_another_content_is_refused() {
+    let folder = tempfile::tempdir().unwrap();
+    assert!(WebFiles::open(folder.path()).is_err());
+    std::fs::write(folder.path().join("index.html"), "<html>").unwrap();
+    let error = WebFiles::open(folder.path()).unwrap_err().to_string();
+    assert!(error.contains("index.html"), "{error}");
+}

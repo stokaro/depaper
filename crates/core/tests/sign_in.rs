@@ -8,7 +8,8 @@ use std::time::Duration;
 use common::app::App;
 use common::{Test, TestDatabase, random_password};
 use depaper_core::{
-    Actor, Archive, FirstAdministrator, NewAdministrator, NewPassword, PasswordCheck, User, UserInput,
+    Actor, Archive, FirstAdministrator, NewAdministrator, NewPassword, PasswordCheck, User,
+    UserInput,
 };
 
 async fn check(test: &Test, name: &str, password: &str) -> PasswordCheck {
@@ -24,7 +25,9 @@ const HOUR: Duration = Duration::from_secs(60 * 60);
 
 async fn start_session(test: &Test, user: i64, seconds: u64) -> String {
     let actor = test.actor(user).await;
-    let session = test.archive.start_session(&actor, Duration::from_secs(seconds));
+    let session = test
+        .archive
+        .start_session(&actor, Duration::from_secs(seconds));
     session.await.unwrap().unwrap()
 }
 

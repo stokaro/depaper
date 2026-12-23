@@ -15,14 +15,14 @@ use super::fields::{Description, Fields};
 use super::values::Values;
 use super::{Failure, Version};
 use crate::State;
-use crate::address::Client;
+use crate::address::Visit;
 
 /// A request to a path of the API.
 pub struct ApiRequest {
     pub(crate) state: Arc<State>,
     pub version: Version,
     pub query: Query,
-    pub(crate) client: Client,
+    pub(crate) visit: Visit,
     /// Whether the request has a right credential.
     pub(super) is_signed_in: bool,
     pub(super) parts: Parts,
@@ -69,10 +69,13 @@ impl ApiRequest {
         id.ok_or_else(Failure::not_found)
     }
 
-    /// The address of this server as the client sees it.
+    /// The address of this server as the client sees it, with the base path. A
+    /// path such as `/api/tags/` can follow.
     pub fn origin(&self) -> Result<String, Failure> {
-        let origin = self.state.addresses.origin(&self.parts.headers);
-        origin.ok_or_else(|| Failure::bad_request("The header Host is not correct."))
+        match self.visit.origin() {
+            Some(origin) => Ok(origin + self.state.base()),
+            None => Err(Failure::bad_request("The header Host is not correct.")),
+        }
     }
 }
 
@@ -81,7 +84,7 @@ impl ApiRequest {
 pub struct Query(pub(super) Vec<(String, String)>);
 
 impl Query {
-    pub(super) fn parse(query: &str) -> Self {
+    pub fn parse(query: &str) -> Self {
         let pairs = form_urlencoded::parse(query.as_bytes());
         Self(pairs.into_owned().collect())
     }

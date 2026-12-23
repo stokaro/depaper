@@ -3,7 +3,7 @@
 use std::borrow::Cow;
 
 use axum::Json;
-use axum::http::header::{RETRY_AFTER, WWW_AUTHENTICATE};
+use axum::http::header::{RETRY_AFTER, SET_COOKIE, WWW_AUTHENTICATE};
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde_json::{Map, Value, json};
@@ -20,6 +20,11 @@ pub enum Failure {
     NoCredential {
         challenge: &'static str,
         detail: Text,
+    },
+    /// 401 for a session that is over. The browser gets a cookie that removes it.
+    EndedSession {
+        failure: Box<Failure>,
+        cookie: HeaderValue,
     },
     /// 429 with the seconds until the next try.
     TooMany { wait: u64 },
@@ -81,6 +86,11 @@ impl IntoResponse for Failure {
                 let challenge = HeaderValue::from_static(challenge);
                 let headers = [(WWW_AUTHENTICATE, challenge)];
                 (StatusCode::UNAUTHORIZED, headers, detail(text)).into_response()
+            }
+            Self::EndedSession { failure, cookie } => {
+                let mut answer = failure.into_response();
+                answer.headers_mut().append(SET_COOKIE, cookie);
+                answer
             }
             Self::TooMany { wait } => {
                 let text = format!("Too many requests. Try again in {wait} seconds.");

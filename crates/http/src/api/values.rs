@@ -19,7 +19,7 @@ pub(super) const JSON: &str = "application/json";
 
 /// The fields of a request, as a client sent them.
 #[derive(Debug, Default)]
-pub(super) struct Values {
+pub(crate) struct Values {
     fields: Map<String, Value>,
     /// A form repeats a field to send a list.
     repeated: Option<BTreeMap<String, Vec<Value>>>,
@@ -27,6 +27,15 @@ pub(super) struct Values {
 
 impl Values {
     pub async fn read(headers: &HeaderMap, body: Body) -> Result<Self, Failure> {
+        Self::read_up_to(LARGEST, headers, body).await
+    }
+
+    /// Refuses a content with more bytes than `largest`.
+    pub async fn read_up_to(
+        largest: usize,
+        headers: &HeaderMap,
+        body: Body,
+    ) -> Result<Self, Failure> {
         // Without any content, the type does not matter.
         if body.is_end_stream() {
             return Ok(Self::default());
@@ -42,10 +51,10 @@ impl Values {
                 detail.into(),
             ));
         }
-        let bytes = match Limited::new(body, LARGEST).collect().await {
+        let bytes = match Limited::new(body, largest).collect().await {
             Ok(bytes) => bytes.to_bytes(),
             Err(error) if error.is::<LengthLimitError>() => {
-                let detail = format!("The content is larger than {LARGEST} bytes.");
+                let detail = format!("The content is larger than {largest} bytes.");
                 return Err(Failure::Refused(
                     StatusCode::PAYLOAD_TOO_LARGE,
                     detail.into(),
