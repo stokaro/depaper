@@ -2,7 +2,7 @@
 
 The interface is TypeScript with React. It is one application that is loaded once and talks to the HTTP API. [The decision record](../docs/decisions/web-stack.md) explains the choice of the libraries.
 
-It has the frame around all pages: navigation, user menu, notifications, preferences and messages. Every address of paperless-ngx has a page, but most of them only say that their function is planned, and link to its task. The document list, the page of a document and the PDF preview are a first version.
+It has the frame around all pages: navigation, user menu, notifications, preferences and messages. Every address of paperless-ngx has a page, but most of them only say that their function is planned, and link to its task. Built are the document list with its filters, and the page of a document with its fields, its text and its file.
 
 ## Work on it
 
@@ -36,7 +36,7 @@ pnpm e2e                       # browser and accessibility tests
 - Take buttons, fields, menus, dialogs, messages, tables and empty states from `src/parts/`. `pnpm dev` shows all of them at `/parts`. They are built on React Aria Components, which brings the keyboard and the names for screen readers. A new common part also gets a place on this page, because the accessibility tests run there.
 - Show titles and names from the archive with `UserText` or in `<bdi>`. They can run in the other direction than the page.
 - Animations take their time from `--quick` or `--pulse`. Both are 0 for a user who does not want movements.
-- Each text comes from `locales/en.ftl`. `pnpm generate` turns the file into types, so an unknown name or a missing value does not compile.
+- Each text comes from `locales/en.ftl`. `pnpm generate` turns the file into types, so an unknown name or a missing value does not compile. The comments there are for translators, and the build leaves them out.
 - `src/api/schema.ts` and `src/api/parameters.ts` are generated from `api/description.json`. A test of the server compares this file with the description at `/api/schema/`. After a change of the API, run `DEPAPER_UPDATE_DESCRIPTION=1 cargo test -p depaper-http --test description` and then `pnpm generate`.
 
 ### A new language
@@ -53,8 +53,10 @@ Copy `locales/en.ftl` to `locales/<code>.ftl` and translate the texts. `pnpm che
 
 ### A form
 
-`src/documents/document-form.tsx` is the example.
+`src/documents/document-form.tsx` is the example. Its rules are in two files without markup, so that another form can follow them: `draft.ts` knows what the user has changed, and `use-document-form.ts` saves it.
 
+- **A save sends only the changed fields.** The page asks for the object again before the save. If somebody else has saved the same field, nothing is sent, and the field shows the other value. The next save is then a decision of the user. A list such as the tags is put together from both changes.
+- **An entry stays until the server has it.** A newer state of the object changes only the fields that the user has not touched. What is typed while a save is running stays too.
 - **`useUnsaved(changed, path)`** from `src/parts/unsaved.tsx` asks before entries get lost: after a link, the back button, a reload, a closed tab, and another object in the same page. `path` is the address of the form. Nobody is asked while the address stays the same or goes below it. A page that leaves by itself after a save calls `forgetUnsaved()` first.
 - **`ActionButton` and `IconButton` keep the focus while they are disabled**, and they do nothing then. So a save with the keyboard does not send the user to the top of the page. Do not use the plain `Button` of React Aria for something that can be disabled. The Enter key in a field sends a form also without its button, so `onSubmit` must check again whether it may save.
 - **`Dialog` gives the focus back**, and `useFocusStays()` from `src/parts/focus.ts` does the same for a list whose entries can be removed.
@@ -75,22 +77,25 @@ A page itself shows only that its own request failed: with `Failure` in the plac
 
 ### A long list
 
-`src/documents/list-page.tsx` is the example. #53, #54 and #150 build on it. These points are decided:
+`src/documents/list-page.tsx` is the example. #150 builds on it. These points are decided:
 
-- **The address has the state.** Order, page and filters are in the address, so a bookmark, a shared link and the back button work without more code. `sort`, `reverse`, `page` and `view` belong to the interface. Every filter that the API description names goes to the API with its name and value unchanged (`filtersFrom()` in `src/documents/order.ts`), also when no control of the page shows it. The page names every other parameter in a message, because the server ignores it without a word. A new parameter of the interface must be in the list `own` there.
-- **A control changes only its own parameters.** Write a function like `orderParameters()`, which copies the address and leaves the rest alone. Each choice is a step for the back button. Typing is not: use `setAddress(next, { replace: true })` there. A new filter also deletes `page`.
-- **The key of the query has the order and the filters.** So an answer that arrives late never replaces a newer one, and TanStack Query cancels the request that nobody needs. `keepPreviousData` shows the old rows until the new ones are there.
-- **Only visible rows are in the page.** `Virtualizer` does this for the table, the rows of a phone and the choice fields. A test shows that a list of 10,000 documents and a field with 5,000 tags stay fast. With `aria-setsize`, a screen reader still hears the real length. A row needs a known height, or `estimatedRowHeight` if a name can have several lines.
-- **A link in a row is a `RowLink`.** The row has an action itself, and React Aria takes a press of half a second for a long one. A normal link then does nothing after a slow click.
-- **Names come from maps.** A document has only the IDs of its tags, correspondent and type. `tagsQuery` and its neighbors load all names once and keep them for a minute. Look a name up in the map, and never search the whole list for each row. An ID that is not in the map is private or deleted.
+- **The address has the state.** Order, page and filters are in the address, so a bookmark, a shared link and the back button work without more code. `sort`, `reverse`, `page` and `view` belong to the interface. Every filter that the API description names goes to the API with its name (`filtersFrom()` in `src/documents/list-address.ts`), also when no menu shows it. The filter bar then has an entry for it that can be removed. The page names every other parameter in a message, because the server ignores it without a word. A new parameter of the interface must be in the list `own` there.
+- **A filter is never shown when the server does not apply it.** `src/documents/filters/choices.ts` reads what a menu shows from the address, and writes it back. No component keeps a filter in its own state. The exception is a text that the user is typing, until it is long enough.
+- **A control changes only its own parameters.** Use the functions `with…()` of `list-address.ts`, which copy the address and leave the rest alone. A new filter also deletes `page`. Each choice is a step for the back button. A word that the user types is one step, and not one for each letter.
+- **The key of the query has the order, the page and the filters.** So an answer that arrives late never replaces a newer one, and TanStack Query cancels the request that nobody needs. `keepPreviousData` shows the old rows until the new ones are there.
+- **The server cuts the list into pages** of 100 documents at most. The page has all rows of one page. A list that comes as a whole, for example the names in a menu, uses `Virtualizer`: a test shows that the menu stays fast with 5,000 tags.
+- **A link in a row is a `RowLink`, a button is a `RowButton`.** The row has an action itself, and React Aria takes a press of half a second for a long one. A normal link then does nothing after a slow click.
+- **Names come from maps.** A document has only the IDs of its tags, correspondent and type. `useNames()` loads all names once and keeps them for a minute. Look a name up in the map, and never search the whole list for each row. An ID that is not in the map is private or deleted, and the page says "Private". A map is `null` when the user has no right to see the names.
+- **A change of somebody else appears by itself.** `useFreshList()` asks every 20 seconds how many documents the filtered list has and which one changed last, and loads the page again after a difference. The live connection (#113) will replace the questions.
+- **The way back leads to the same place.** `src/documents/place.ts` keeps the scroll position for each address, and the document that was open. The links to a document carry the query of the list in the state of the history, so "previous", "next" and "back to the list" also work after a reload.
 
-A selection over several pages is not decided by the frame. Three facts matter for #150:
+What the list looks like (`src/documents/display.ts`) is no part of the address: the form, the visible fields and the last filters stay in the browser, for each user. A new field of a document needs an entry in `fields` there, and its place in `list/table.tsx` and `list/parts.tsx`.
 
-- The table selects one row at the moment, and only to show where the keyboard is.
-- React Aria takes the selection as a set of IDs. With `selectionBehavior="toggle"` it keeps an ID whose row is not loaded. With `"replace"`, a plain click removes all others. The page must own this set, outside of the table, because the table is built anew after each change of the order. Store the object that `onSelectionChange` gives, not a copy: it also knows where a range with Shift begins. A range reaches only over loaded rows.
+A selection over several pages is not decided yet. Three facts matter for #150:
+
+- The list selects one row at the moment, and only to show which document was open.
+- React Aria takes the selection as a set of IDs. With `selectionBehavior="toggle"` it keeps an ID whose row is not loaded. With `"replace"`, a plain click removes all others. The page must own this set, outside of the table. Store the object that `onSelectionChange` gives, not a copy: it also knows where a range with Shift begins. A range reaches only over loaded rows.
 - Its value `"all"` means "every loaded row" to the table. "All documents of the filter" needs its own state: the filter, and the IDs that the user has removed from it.
-
-The place in the list after the way back from a document, and "previous" and "next" on the document page, are not solved yet. They belong to #53 and #56.
 
 ### Preferences
 
@@ -135,6 +140,8 @@ At the start, `src/start/load.ts` asks the server who the user is, before anythi
 `../dev/proxies/test.sh` starts Depaper behind nginx, Traefik and Caddy and runs the tests of `proxies/`. `sign-in.spec.ts` is about the cookies and addresses behind each proxy. `interface.spec.ts` shows that the interface and the real server agree, in three browsers. [docs/reverse-proxy.md](../docs/reverse-proxy.md) has the configurations.
 
 `dist/licenses/` has the license texts of everything that is part of the build. It must stay in each package of Depaper.
+
+`DEPAPER_E2E_PORT=4322 pnpm e2e` uses another port, for example while another working copy runs its tests.
 
 ## Size
 
