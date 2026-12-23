@@ -203,6 +203,41 @@ fn two_settings_end_in_file_and_name_no_secret_file() {
     assert!(planned.ends_with(": PAPERLESS_MODEL_FILE"), "{planned}");
 }
 
+/// All forms of an address that an installation can have. None is an error, and
+/// none is in the log.
+#[test]
+fn a_message_broker_is_not_needed() {
+    let password = random_password();
+    for address in [
+        "redis://localhost:6379".to_owned(),
+        format!("redis://user:{password}@broker:6379/1"),
+        format!("rediss://:{password}@broker:6380"),
+        "unix:///run/broker.sock?db=2".into(),
+        "redis+socket:///run/broker.sock?virtual_host=2".into(),
+        password.clone(),
+        String::new(),
+    ] {
+        let loaded = load_text(&[
+            ("PAPERLESS_REDIS", &address),
+            ("PAPERLESS_REDIS_PREFIX", &password),
+            ("PAPERLESS_CHANNELS_BACKEND", "some.module"),
+            ("PAPERLESS_CACHE_BACKEND", "some.module"),
+        ]);
+        loaded.settings.unwrap();
+        assert_eq!(loaded.warnings, [""; 0]);
+        let [note] = &loaded.notes[..] else {
+            panic!("{:?}", loaded.notes)
+        };
+        assert!(
+            note.starts_with("Depaper works without a message broker"),
+            "{note}"
+        );
+        assert!(note.contains(": PAPERLESS_CACHE_BACKEND, PAPERLESS_CHANNELS_BACKEND, PAPERLESS_REDIS, PAPERLESS_REDIS_PREFIX;"), "{note}");
+        assert!(!note.contains(&password), "{note}");
+    }
+    assert_eq!(load_text(&[]).notes, [""; 0]);
+}
+
 /// The program brings its web interface. The folder belongs to the old
 /// installation, and nothing reads or changes it.
 #[test]

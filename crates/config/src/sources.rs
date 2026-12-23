@@ -187,7 +187,8 @@ impl Values {
     /// Checks the values that have no field in `Settings`, and tells the user
     /// about names without an effect.
     pub fn check_names(&mut self) {
-        let (mut unknown, mut planned, mut not_needed) = (vec![], vec![], vec![]);
+        let (mut unknown, mut planned) = (vec![], vec![]);
+        let (mut of_broker, mut not_needed) = (vec![], vec![]);
         for (name, text) in &self.values {
             let Some(setting) = names::find(name) else {
                 if name.starts_with("PAPERLESS_") && !names::is_from_kubernetes(name) {
@@ -199,6 +200,7 @@ impl Values {
                 State::Used => {}
                 State::Planned(_) => planned.push(setting.name),
                 State::NotNeeded => not_needed.push(setting.name),
+                State::OfBroker => of_broker.push(setting.name),
                 State::Replaced(advice) => {
                     self.warnings
                         .push(format!("{name} has no effect, {advice}"));
@@ -227,6 +229,14 @@ impl Values {
             self.warnings.push(format!(
                 "this version of Depaper does not use these settings yet: {}",
                 planned.join(", ")
+            ));
+        }
+        if !of_broker.is_empty() {
+            self.notes.push(format!(
+                "Depaper works without a message broker and connects to none, so these settings \
+                 have no effect: {}; if no other program uses the broker, you can remove its \
+                 service and the settings",
+                of_broker.join(", ")
             ));
         }
         if !not_needed.is_empty() {

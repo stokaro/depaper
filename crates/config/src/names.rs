@@ -30,6 +30,9 @@ pub(crate) enum State {
     Planned(#[allow(dead_code, reason = "it is for the reader of this file")] u16),
     /// The setting never has an effect, because Depaper has no such part.
     NotNeeded,
+    /// The same. The setting is about the message broker, which is a service of
+    /// its own, so the log says more about it.
+    OfBroker,
     /// The setting never has an effect, and this text tells what to do.
     Replaced(&'static str),
 }
@@ -90,6 +93,10 @@ const fn planned(name: &'static str, issue: u16) -> Setting {
 
 const fn not_needed(name: &'static str) -> Setting {
     Setting::new(name, State::NotNeeded)
+}
+
+const fn of_broker(name: &'static str) -> Setting {
+    Setting::new(name, State::OfBroker)
 }
 
 const fn replaced(name: &'static str, advice: &'static str) -> Setting {
@@ -156,10 +163,10 @@ pub(crate) static SETTINGS: &[Setting] = &[
     planned("PAPERLESS_READ_CACHE_TTL", 222).checked::<i64>(),
     planned("PAPERLESS_READ_CACHE_REDIS_URL", 222),
     // Message broker
-    not_needed("PAPERLESS_REDIS"),
-    not_needed("PAPERLESS_REDIS_PREFIX"),
-    not_needed("PAPERLESS_CHANNELS_BACKEND"),
-    not_needed("PAPERLESS_CACHE_BACKEND"),
+    of_broker("PAPERLESS_REDIS"),
+    of_broker("PAPERLESS_REDIS_PREFIX"),
+    of_broker("PAPERLESS_CHANNELS_BACKEND"),
+    of_broker("PAPERLESS_CACHE_BACKEND"),
     // Folders and files
     used("PAPERLESS_DATA_DIR"),
     used("PAPERLESS_MEDIA_ROOT"),
