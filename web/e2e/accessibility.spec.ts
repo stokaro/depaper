@@ -1,40 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import type { Page } from '@playwright/test';
 import { allDocuments, expect, test } from './test.ts';
-
-/** The rules of the IBM Equal Access checker for WCAG 2.2, level A and AA. */
-const checker = readFileSync(
-  createRequire(import.meta.url).resolve('accessibility-checker-engine/ace.js'),
-  'utf8',
-);
-
-interface Finding {
-  ruleId: string;
-  message: string;
-  snippet: string;
-  value: [string, string];
-}
-
-/**
- * Returns the certain violations. The checker also lists things that a person
- * has to look at.
- */
-async function violations(page: Page, accepted: string[] = []): Promise<string[]> {
-  await page.evaluate(checker);
-  return page.evaluate(async (acceptedRules) => {
-    // Nobody can see or hear a template, but the checker stumbles over its content.
-    for (const template of document.querySelectorAll('template')) template.remove();
-    const { ace } = globalThis as unknown as {
-      ace: { Checker: new () => { check(page: Document, rules: string[]): Promise<{ results: Finding[] }> } };
-    };
-    const { results } = await new ace.Checker().check(document, ['WCAG_2_2']);
-    return results
-      .filter(({ value: [kind, certainty] }) => kind === 'VIOLATION' && certainty === 'FAIL')
-      .filter(({ ruleId }) => !acceptedRules.includes(ruleId))
-      .map(({ ruleId, message, snippet }) => `${ruleId}: ${message} ${snippet}`);
-  }, accepted);
-}
+import { violations } from './violations.ts';
 
 /**
  * While a list or a calendar is open, React Aria hides the rest of the page
@@ -44,6 +10,13 @@ async function violations(page: Page, accepted: string[] = []): Promise<string[]
 const behindOpenChoices = ['aria_hidden_nontabbable'];
 
 const views: { name: string; prepare: (page: Page) => Promise<void>; accepted?: string[] }[] = [
+  {
+    name: 'the first page',
+    prepare: async (page) => {
+      await page.goto('dashboard');
+      await expect(page.getByRole('link', { name: 'Sign out' })).toBeVisible();
+    },
+  },
   {
     name: 'the document list',
     prepare: async (page) => {

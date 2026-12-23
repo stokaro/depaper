@@ -1,0 +1,29 @@
+# Caddy sets X-Forwarded-Host, -Proto and -For itself, and ignores the ones of a
+# visitor.
+{
+	skip_install_trust
+	auto_https disable_redirects
+}
+
+https://localhost:8443 {
+	tls internal
+	reverse_proxy depaper:8000
+}
+
+# A path that stays in the request.
+https://localhost:8444 {
+	tls internal
+	redir /paperless /paperless/
+	handle /paperless/* {
+		reverse_proxy depaper-path:8000
+	}
+}
+
+# A path that Caddy removes.
+https://localhost:8445 {
+	tls internal
+	redir /paperless /paperless/
+	handle_path /paperless/* {
+		reverse_proxy depaper-path:8000
+	}
+}
