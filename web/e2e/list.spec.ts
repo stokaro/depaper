@@ -258,7 +258,7 @@ test.describe('the way to a document and back', () => {
 });
 
 test.describe('the answers of the server', () => {
-  test.use({ expectedMessages: [/400|500/] });
+  test.use({ expectedMessages: [/400|500|503/] });
 
   test('come late: the last filter wins', async ({ page, request }) => {
     let answered = false;
@@ -291,6 +291,22 @@ test.describe('the answers of the server', () => {
     await page.getByRole('button', { name: 'Remove all filters' }).click();
     await expect(documentCount(page)).toHaveText(allDocuments);
     await expect(page.getByRole('alert')).toHaveCount(0);
+  });
+
+  test('ask for patience when a search takes too long', async ({ page }) => {
+    const headers = { 'Retry-After': '5' };
+    const json = { detail: 'The server has too many slow searches.' };
+    await page.route(/api\/documents\/\?.*title_content/, (route) =>
+      route.fulfill({ status: 503, headers, json }),
+    );
+    await page.goto('documents?title_content=piano');
+    await expect(page.getByRole('alert')).toContainText('The server has too much to do.');
+    // The server has answered, so it is not away.
+    await expect(page.getByText('The server does not answer.')).toHaveCount(0);
+    await page.unroute(/api\/documents\/\?.*title_content/);
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(page.locator('[data-document]').first()).toContainText('Piano tuning');
   });
 
   test('can miss only the names, and the page says so', async ({ page }) => {

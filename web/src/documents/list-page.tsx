@@ -44,7 +44,7 @@ import {
 } from './list-address.ts';
 import styles from './list-page.module.css';
 import { tagsBelow, useNames } from './names.ts';
-import { noteScroll, restoreScroll, takeOpened } from './place.ts';
+import { forgetOpened, lastOpened, noteScroll, restoreScroll } from './place.ts';
 
 /** A list with more documents than this has the pages at its end too. */
 const longList = 10;
@@ -85,7 +85,8 @@ export function DocumentListPage() {
   }, [isBeyond, setAddress]);
 
   const area = useRef<HTMLDivElement>(null);
-  const [returned] = useState(takeOpened);
+  const [returned] = useState(lastOpened);
+  useEffect(forgetOpened, []);
   const [selected, setSelected] = useState<Selection>(() => new Set(returned ? [returned] : []));
   const isBack = useRef(false);
   const showAgain = (row: HTMLElement | null) => {

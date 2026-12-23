@@ -8,11 +8,12 @@ export function noteOpened(id: number): void {
   opened = id;
 }
 
-/** The document that the user comes back from, once. */
-export function takeOpened(): number | undefined {
-  const id = opened;
+/** The document that the user comes back from. React can begin a page twice, so reading must not change it. */
+export const lastOpened = (): number | undefined => opened;
+
+/** The list has shown it, and the next visit begins at the top. */
+export function forgetOpened(): void {
   opened = undefined;
-  return id;
 }
 
 /** Depending on the window, the list scrolls in its own area or with the page. */

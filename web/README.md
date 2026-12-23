@@ -65,11 +65,12 @@ Copy `locales/en.ftl` to `locales/<code>.ftl` and translate the texts. `pnpm che
 
 `src/api/client.ts` is the only way to the API. It is typed from the files in `api/`, and it sends the CSRF token. `body()` returns the answer or throws a `RequestError`, whose `kind` says what went wrong:
 
-| `kind`       | What happens without any code on the page                                                                       |
-| ------------ | --------------------------------------------------------------------------------------------------------------- |
-| `signed-out` | A dialog opens the sign-in in another window. The page stays as it is, with everything that the user has typed. |
-| `away`       | A message stands above the page, and the interface asks until the server is back. Then it loads its data again. |
-| `forbidden`  | The interface reads the rights again, so that a control that is not allowed goes away.                          |
+| `kind`       | What happens without any code on the page                                                                                                |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `signed-out` | A dialog opens the sign-in in another window. The page stays as it is, with everything that the user has typed.                          |
+| `away`       | A message stands above the page, and the interface asks until the server is back. Then it loads its data again.                          |
+| `busy`       | Nothing. The page shows the failure, and the user can try again. A 503 with JSON is this kind too: a proxy would send a page of its own. |
+| `forbidden`  | The interface reads the rights again, so that a control that is not allowed goes away.                                                   |
 
 A page itself shows only that its own request failed: with `Failure` in the place of missing data, with the texts of `reasons` at the fields of a form, or with `notify()` for something without a place. It keeps what the user has typed.
 

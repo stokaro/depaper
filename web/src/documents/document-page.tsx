@@ -152,7 +152,8 @@ function DocumentView({ document, isGone }: { document: Document; isGone: boolea
           {tab('content')}
           {isNarrow && tab('preview')}
         </nav>
-        <div className={styles.form} hidden={isNarrow && isPreview}>
+        {/* Firefox stops with Tab at each area that scrolls. The fields take the keyboard here. */}
+        <div className={styles.form} hidden={isNarrow && isPreview} tabIndex={-1}>
           <DocumentForm form={form}>
             {section === 'content' ? (
               <ContentSection document={document} form={form} names={names} mayChange={mayChange} />

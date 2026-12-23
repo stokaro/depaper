@@ -37,6 +37,8 @@ test.describe('a document', () => {
       step += 1
     ) {
       await page.keyboard.press(tab);
+      // Firefox also stops at an area that scrolls, and nobody would know what that is.
+      expect(await page.evaluate(() => document.activeElement?.tagName)).toMatch(/^(A|BUTTON|INPUT)$/);
     }
     await expect(title).toBeFocused();
     await page.keyboard.press('ControlOrMeta+a');
@@ -209,7 +211,9 @@ test.describe('a document', () => {
     const changes = sentChanges(page);
     await page.goto(`documents/${id}/details`);
     const date = page.getByRole('group', { name: 'Date' });
-    await date.getByRole('spinbutton', { name: /year/ }).fill('2001');
+    // In Firefox, fill() does nothing in a part of a date. Real keys work.
+    await date.getByRole('spinbutton', { name: /year/ }).click();
+    await page.keyboard.type('2001');
     // The page does not know this title when it saves.
     await request.patch(`api/documents/${id}/`, { data: { title: 'Title of somebody else' } });
     await page.getByRole('button', { name: 'Save', exact: true }).click();
