@@ -49,8 +49,10 @@ export function DocumentForm({ document, correspondents, documentTypes, tags }: 
     mutationFn: async (changes: Partial<Fields>) =>
       body(await api.PATCH('/api/documents/{id}/', { params: { path: { id: document.id } }, body: changes })),
     onSuccess: async (answer, sent) => {
-      setDraft((current) => afterSave(current, sent, fieldsOf(answer)));
       const { queryKey } = documentQuery(document.id);
+      // Somebody has taken the right to view documents away. The page asks again and shows the reason.
+      if (!('title' in answer)) return queries.invalidateQueries({ queryKey });
+      setDraft((current) => afterSave(current, sent, fieldsOf(answer)));
       // An answer that is still on its way can be older than this one.
       await queries.cancelQueries({ queryKey });
       queries.setQueryData(queryKey, answer);

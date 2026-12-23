@@ -67,10 +67,54 @@ function textColorOn(background: string): string {
 
 export interface Archive {
   documents: Schemas['Document'][];
-  correspondents: Schemas['Name'][];
-  documentTypes: Schemas['Name'][];
+  correspondents: Schemas['Correspondent'][];
+  documentTypes: Schemas['DocumentType'][];
   tags: Schemas['Tag'][];
 }
+
+type Named = Pick<Schemas['Document'], 'id' | 'title' | 'created'>;
+
+/** Fills in what the server also sends and what the interface does not show yet. */
+export function completeDocument(fields: Named & Partial<Schemas['Document']>): Schemas['Document'] {
+  const added = `${fields.created}T12:00:00Z`;
+  return {
+    content: '',
+    correspondent: null,
+    document_type: null,
+    storage_path: null,
+    tags: [],
+    created_date: fields.created,
+    added,
+    modified: added,
+    deleted_at: null,
+    archive_serial_number: null,
+    original_file_name: `${fields.title}.pdf`,
+    archived_file_name: null,
+    mime_type: 'application/pdf',
+    page_count: 1,
+    root_document: null,
+    is_shared_by_requester: false,
+    notes: [],
+    custom_fields: [],
+    duplicate_documents: [],
+    versions: [],
+    owner: null,
+    user_can_change: true,
+    ...fields,
+  };
+}
+
+const completeLabel = (name: string, index: number) => ({
+  id: index + 1,
+  name,
+  slug: name.toLowerCase().replace(/\W+/g, '-'),
+  match: '',
+  matching_algorithm: 6,
+  is_insensitive: true,
+  document_count: 0,
+  owner: null,
+  user_can_change: true,
+});
 
 export function createArchive(count = 10_000): Archive {
   const random = randomNumbers(20261222);
@@ -78,13 +122,13 @@ export function createArchive(count = 10_000): Archive {
   const firstDay = Date.UTC(2012, 0, 2);
   const days = 5400;
 
-  const documents = Array.from({ length: count }, (_, index): Schemas['Document'] => {
+  const documents = Array.from({ length: count }, (_, index) => {
     const id = index + 1;
     const typeIndex = Math.floor(random() * typeNames.length);
     const subject = pick(subjects[typeNames[typeIndex] as string] ?? []);
     const created = new Date(firstDay + Math.floor(random() * days) * 86_400_000).toISOString().slice(0, 10);
     const tags = tagDefinitions.flatMap((_tag, position) => (random() < 0.16 ? [position + 1] : []));
-    return {
+    return completeDocument({
       id,
       title: id % 997 === 0 ? '' : `${subject} ${created.slice(0, 4)}`,
       created,
@@ -93,17 +137,18 @@ export function createArchive(count = 10_000): Archive {
       tags,
       archive_serial_number: random() < 0.3 ? id + 1000 : null,
       page_count: 1 + Math.floor(random() ** 3 * 24),
-      mime_type: 'application/pdf',
-    };
+    });
   });
 
   return {
     documents,
-    correspondents: correspondentNames.map((name, index) => ({ id: index + 1, name })),
-    documentTypes: typeNames.map((name, index) => ({ id: index + 1, name })),
+    correspondents: correspondentNames.map(completeLabel),
+    documentTypes: typeNames.map(completeLabel),
     tags: tagDefinitions.map(([name, color], index) => ({
-      id: index + 1,
-      name,
+      ...completeLabel(name, index),
+      is_inbox_tag: index === 0,
+      parent: null,
+      children: [],
       color,
       text_color: textColorOn(color),
     })),

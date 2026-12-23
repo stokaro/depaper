@@ -111,6 +111,7 @@ planned-page-task = Zum Plan (Aufgabe { $number })
 open-documents = Dokumente öffnen
 dashboard-planned = Für diese Seite sind gespeicherte Ansichten und Statistiken geplant.
 saved-view-planned = Depaper kann gespeicherte Ansichten noch nicht zeigen. Das ist die Liste aller Dokumente.
+unknown-filters = Depaper kennt diese Filter der Adresse nicht: { $names }. Die Liste zeigt die Dokumente ohne sie.
 title-missing = Hier ist nichts
 missing-page = Diese Adresse gibt es nicht, oder Sie dürfen nicht sehen, was dort ist.
 title-failed = Diese Seite konnte nicht geladen werden

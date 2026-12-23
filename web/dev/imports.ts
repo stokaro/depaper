@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { components } from '../src/api/schema.ts';
+import { completeDocument } from './archive.ts';
 
 type Document = components['schemas']['Document'];
 type Task = components['schemas']['Task'];
@@ -12,13 +13,15 @@ const endsAfter = 1200;
 const isRefused = (name: string) => name.endsWith('.bin');
 const isDamaged = (name: string) => name.startsWith('damaged');
 
+const titleOf = (name: string) => name.replace(/\.[^.]*$/, '');
+
 /**
  * Takes files and works on them like the server. The new documents have an
  * address but are not in the list, because its tests count the documents.
  */
 export function createImports() {
   const tasks: { task: Task; owner: number; time: number; document: Document }[] = [];
-  const contents = new Map<string, number>();
+  const contents = new Map<string, Document['duplicate_documents'][number]>();
 
   const now = ({ task, time, document }: (typeof tasks)[number]): Task => {
     const age = Date.now() - time;
@@ -43,7 +46,7 @@ export function createImports() {
         .digest('hex');
       const copy = contents.get(hash);
       const id = 20_001 + tasks.length;
-      contents.set(hash, id);
+      contents.set(hash, { id, title: titleOf(file.name), deleted_at: null });
       const task_id = randomUUID();
       tasks.push({
         owner,
@@ -55,18 +58,14 @@ export function createImports() {
           input_data: { filename: file.name },
           result_data: null,
         },
-        document: {
+        document: completeDocument({
           id,
-          title: file.name.replace(/\.[^.]*$/, ''),
+          title: titleOf(file.name),
           created: '2026-10-12',
-          correspondent: null,
-          document_type: null,
-          tags: [],
-          archive_serial_number: null,
-          page_count: 1,
+          original_file_name: file.name,
           mime_type: file.type,
-          duplicate_documents: copy === undefined ? [] : [{ id: copy }],
-        },
+          duplicate_documents: copy ? [copy] : [],
+        }),
       });
       return Response.json(task_id);
     },

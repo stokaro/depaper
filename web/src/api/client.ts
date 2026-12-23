@@ -6,11 +6,13 @@ import { report } from './server-state.ts';
 
 export { RequestError } from './failure.ts';
 
-export type Document = components['schemas']['Document'];
-export type Name = components['schemas']['Name'];
-export type Tag = components['schemas']['Tag'];
-export type Task = components['schemas']['Task'];
-export type Myself = components['schemas']['UiSettings'];
+type Schemas = components['schemas'];
+export type Document = Schemas['Document'];
+/** What a field with choices needs from a correspondent, a document type or a tag. */
+export type Name = Pick<Schemas['Correspondent'], 'id' | 'name'>;
+export type Tag = Name & Pick<Schemas['Tag'], 'color' | 'text_color'>;
+export type Task = Schemas['Task'];
+export type Myself = Schemas['UiSettings'];
 
 export const api = createClient<paths>({
   baseUrl: basePath.replace(/\/$/, ''),

@@ -9,7 +9,7 @@ import { useLanguage } from '../text/language.tsx';
 import { DocumentRows } from './document-rows.tsx';
 import { DocumentTable } from './document-table.tsx';
 import styles from './list-page.module.css';
-import { filtersFrom, type Order, orderFrom, orderParameters } from './order.ts';
+import { filtersFrom, type Order, orderFrom, orderParameters, unknownFilters } from './order.ts';
 
 export interface ListProps {
   documents: Document[];
@@ -38,6 +38,7 @@ export function DocumentListPage() {
   const documentTypes = useQuery(documentTypesQuery);
   const tags = useQuery(tagsQuery);
   const failed = [documents, correspondents, documentTypes, tags].filter((query) => query.isError);
+  const unknown = unknownFilters(address);
   const Form = narrow ? DocumentRows : DocumentTable;
 
   return (
@@ -59,6 +60,11 @@ export function DocumentListPage() {
       {address.has('view') && (
         <div className={styles.failure}>
           <Message kind="info">{text('saved-view-planned')}</Message>
+        </div>
+      )}
+      {unknown.length > 0 && (
+        <div className={styles.failure}>
+          <Message kind="info">{text('unknown-filters', { names: unknown.join(', ') })}</Message>
         </div>
       )}
       {documents.data && (

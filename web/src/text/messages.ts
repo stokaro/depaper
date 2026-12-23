@@ -93,6 +93,7 @@ export interface Messages {
   'open-documents': undefined;
   'dashboard-planned': undefined;
   'saved-view-planned': undefined;
+  'unknown-filters': { names: string | number };
   'title-missing': undefined;
   'missing-page': undefined;
   'title-failed': undefined;

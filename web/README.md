@@ -19,15 +19,15 @@ pnpm e2e                       # browser and accessibility tests
 
 `pnpm format` repairs the format. The interface takes the language of the browser. To see another one, start it with `VITE_LANGUAGE=de pnpm dev`. Two languages exist for the work only: `ar-XB` shows the interface from right to left, and `en-XA` makes texts stand out that are not in the catalog.
 
-| Folder             | Content                                                             |
-| ------------------ | ------------------------------------------------------------------- |
-| `src/`             | the interface                                                       |
-| `locales/`         | the texts, one Fluent file for each language                        |
-| `api/openapi.yaml` | the part of the API that the interface uses                         |
-| `dev/`             | the synthetic archive, a synthetic API and a small server for tests |
-| `e2e/`             | browser and accessibility tests                                     |
-| `proxies/`         | browser tests of the sign-in with the real server                   |
-| `scripts/`         | generated files and checks                                          |
+| Folder     | Content                                                                             |
+| ---------- | ----------------------------------------------------------------------------------- |
+| `src/`     | the interface                                                                       |
+| `locales/` | the texts, one Fluent file for each language                                        |
+| `api/`     | the description of the API that the server writes, and what the server does not have yet |
+| `dev/`     | the synthetic archive, a synthetic API and a small server for tests                 |
+| `e2e/`     | browser and accessibility tests                                                     |
+| `proxies/` | browser tests with the real server                                                  |
+| `scripts/` | generated files and checks                                                          |
 
 ## Rules
 
@@ -37,7 +37,7 @@ pnpm e2e                       # browser and accessibility tests
 - Show titles and names from the archive with `UserText` or in `<bdi>`. They can run in the other direction than the page.
 - Animations take their time from `--quick` or `--pulse`. Both are 0 for a user who does not want movements.
 - Each text comes from `locales/en.ftl`. `pnpm generate` turns the file into types, so an unknown name or a missing value does not compile.
-- `src/api/schema.ts` is generated from `api/openapi.yaml`. When #25 delivers the description of the real API, that one takes its place.
+- `src/api/schema.ts` and `src/api/parameters.ts` are generated from `api/description.json`. A test of the server compares this file with the description at `/api/schema/`. After a change of the API, run `DEPAPER_UPDATE_DESCRIPTION=1 cargo test -p depaper-http --test description` and then `pnpm generate`. `api/upcoming.json` has what the interface already uses before the server has it. The pull request that brings such a part to the server removes it there.
 
 ### A new language
 
@@ -53,7 +53,7 @@ Copy `locales/en.ftl` to `locales/<code>.ftl` and translate the texts. `pnpm che
 
 ### Requests
 
-`src/api/client.ts` is the only way to the API. It is typed from `api/openapi.yaml`, and it sends the CSRF token. `body()` returns the answer or throws a `RequestError`, whose `kind` says what went wrong:
+`src/api/client.ts` is the only way to the API. It is typed from the files in `api/`, and it sends the CSRF token. `body()` returns the answer or throws a `RequestError`, whose `kind` says what went wrong:
 
 | `kind`       | What happens without any code on the page                                                                       |
 | ------------ | --------------------------------------------------------------------------------------------------------------- |
@@ -69,7 +69,7 @@ A page itself shows only that its own request failed: with `Failure` in the plac
 
 `src/documents/list-page.tsx` is the example. #53, #54 and #150 build on it. These points are decided:
 
-- **The address has the state.** Order, page and filters are in the address, so a bookmark, a shared link and the back button work without more code. `sort`, `reverse`, `page` and `view` belong to the interface. Every other parameter goes to the API with its name and value unchanged (`filtersFrom()` in `src/documents/order.ts`), also when no control of the page shows it. A new name that is not for the API must be in the list `others` there.
+- **The address has the state.** Order, page and filters are in the address, so a bookmark, a shared link and the back button work without more code. `sort`, `reverse`, `page` and `view` belong to the interface. Every filter that the API description names goes to the API with its name and value unchanged (`filtersFrom()` in `src/documents/order.ts`), also when no control of the page shows it. The page names every other parameter in a message, because the server ignores it without a word. A new parameter of the interface must be in the list `own` there.
 - **A control changes only its own parameters.** Write a function like `orderParameters()`, which copies the address and leaves the rest alone. Each choice is a step for the back button. Typing is not: use `setAddress(next, { replace: true })` there. A new filter also deletes `page`.
 - **The key of the query has the order and the filters.** So an answer that arrives late never replaces a newer one, and TanStack Query cancels the request that nobody needs. `keepPreviousData` shows the old rows until the new ones are there.
 - **Only visible rows are in the page.** `Virtualizer` does this for the table, the rows of a phone and the choice fields. A test shows that a list of 10,000 documents and a field with 5,000 tags stay fast. With `aria-setsize`, a screen reader still hears the real length. A row needs a known height, or `estimatedRowHeight` if a name can have several lines.

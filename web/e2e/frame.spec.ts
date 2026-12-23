@@ -133,6 +133,17 @@ test.describe('documents', () => {
     await endsAt(page, 'documents/12/notes');
   });
 
+  test('the list names each filter of its address that does nothing', async ({ page }) => {
+    const unknown = page.getByText('Depaper does not know these filters of the address');
+    await page.goto('documents?nope=1&fields=id&sort=title');
+    await expect(unknown).toContainText('nope, fields');
+    await expect(unknown).not.toContainText('sort');
+    await expect(page.getByRole('row').nth(1).getByRole('link')).toBeVisible();
+    await page.goto('documents?sort=title');
+    await expect(page.getByRole('row').nth(1).getByRole('link')).toBeVisible();
+    await expect(unknown).toHaveCount(0);
+  });
+
   test('a slow click on a title opens the document', async ({ page }) => {
     await page.goto('documents');
     await page.getByRole('row').nth(1).getByRole('link').hover();
@@ -143,9 +154,7 @@ test.describe('documents', () => {
   });
 
   test('the back button returns to the list with its filter', async ({ page }) => {
-    const asked = page.waitForRequest(/api\/documents\/\?.*tags__id__all=3/);
     await page.goto('documents?tags__id__all=3&sort=title');
-    await asked;
     await page.getByRole('row').nth(1).getByRole('link').click();
     await expect(page.getByRole('textbox', { name: 'Title' })).toBeVisible();
     await page.goBack();

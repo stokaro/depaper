@@ -198,7 +198,11 @@ describe('the import', () => {
     await start('a', 1);
     await start('b', 2);
     await start('c', 3);
-    documents.set(5, { id: 5, title: 'Bill', duplicate_documents: [{ id: 4 }] });
+    documents.set(5, {
+      id: 5,
+      title: 'Bill',
+      duplicate_documents: [{ id: 4, title: 'Old bill', deleted_at: null }],
+    });
     documents.set(4, { id: 4, title: 'Old bill' });
     const failure = (result_data: Task['result_data']) => ({ status: 'failure' as const, result_data });
     tasks = [

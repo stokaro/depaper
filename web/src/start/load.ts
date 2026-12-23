@@ -9,7 +9,11 @@ import type { App } from './app.tsx';
 import { wantedLanguages } from './languages.ts';
 
 /** The user while the server has not said who it is. Nothing is allowed. */
-const nobody: Myself = { user: { id: 0, username: '' }, settings: {}, permissions: [] };
+const nobody: Myself = {
+  user: { id: 0, username: '', groups: [], is_staff: false, is_superuser: false },
+  settings: {},
+  permissions: [],
+};
 
 export function createQueries(): QueryClient {
   // After a refusal, the rights of the user can be other ones, and the controls must follow.
