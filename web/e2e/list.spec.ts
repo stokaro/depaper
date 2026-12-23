@@ -104,6 +104,18 @@ test.describe('the table', () => {
   });
 });
 
+/** The links and buttons that are wider than their place, so that a part of them is hidden. */
+const cutControls = (page: Page) =>
+  page.locator('[data-document]:nth-child(-n + 5) :is(a, button)').evaluateAll((controls) =>
+    controls
+      .filter((control) => {
+        const place = control.closest('td, [data-document]')?.getBoundingClientRect();
+        const { left, right } = control.getBoundingClientRect();
+        return !place || left < place.left - 1 || right > place.right + 1;
+      })
+      .map((control) => control.outerHTML.slice(0, 200)),
+  );
+
 test.describe('the form of the list', () => {
   test('stays after a reload, with the fields that the user has chosen', async ({ page }) => {
     await page.goto('documents');
@@ -133,6 +145,7 @@ test.describe('the form of the list', () => {
         await expect(form(page, name)).toBeChecked();
         await expect(page.locator('[data-document]').first()).toBeVisible();
         await staysInWidth(page);
+        expect(await cutControls(page), name).toEqual([]);
       }
     });
   }

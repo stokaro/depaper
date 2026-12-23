@@ -21,3 +21,6 @@ export function useNarrow(device: keyof typeof limits): boolean {
     () => limit.matches,
   );
 }
+
+/** False on a phone, where the focus in a text field opens a keyboard that covers half of the page. */
+export const hasMouse = (): boolean => window.matchMedia('(pointer: fine)').matches;

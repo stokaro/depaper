@@ -85,7 +85,9 @@ export function DocumentTable({
     <Table
       aria-label={text('title-documents')}
       className={styles.table ?? ''}
-      style={{ '--columns': ['auto', ...visible.map((id) => fields[id].width)].join(' ') } as CSSProperties}
+      style={
+        { '--columns': ['max-content', ...visible.map((id) => fields[id].width)].join(' ') } as CSSProperties
+      }
       selectionMode="single"
       selectionBehavior="replace"
       selectedKeys={selected}

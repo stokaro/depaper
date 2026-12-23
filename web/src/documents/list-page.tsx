@@ -5,6 +5,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { RequestError } from '../api/client.ts';
 import { documentsQuery } from '../api/queries.ts';
 import { ActionButton } from '../parts/button.tsx';
+import { hasMouse } from '../parts/media.ts';
 import { EmptyState, Failure, Message } from '../parts/message.tsx';
 import { PageTitle } from '../parts/page-title.tsx';
 import { usePreference } from '../start/app.tsx';
@@ -177,7 +178,7 @@ export function DocumentListPage() {
           counts={data?.selection_data ?? undefined}
           onChange={changeFilters}
           onRemoveAll={removeAll}
-          hasFocus={!returned && matchMedia('(pointer: fine)').matches}
+          hasFocus={!returned && hasMouse()}
         />
         {address.has('view') && <Message kind="info">{text('saved-view-planned')}</Message>}
         {unused.length > 0 && (

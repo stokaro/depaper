@@ -14,6 +14,7 @@ import {
 } from 'react-aria-components';
 import { IconButton } from '../../parts/button.tsx';
 import { CrossIcon, DownIcon, MinusIcon } from '../../parts/icons.tsx';
+import { hasMouse } from '../../parts/media.ts';
 import { useLanguage } from '../../text/language.tsx';
 import styles from './choice-menu.module.css';
 import { type Entry, findEntries, onlyEntry, sortEntries } from './entries.ts';
@@ -89,7 +90,7 @@ function Entries({
     <Autocomplete inputValue={typed} onInputChange={setTyped} disableAutoFocusFirst>
       <SearchField
         aria-label={text('search-in', { name: label })}
-        autoFocus
+        autoFocus={hasMouse()}
         className={styles.search ?? ''}
         onKeyDown={(event) => {
           const only = onlyEntry(found, typed);

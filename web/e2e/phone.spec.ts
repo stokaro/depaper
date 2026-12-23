@@ -30,9 +30,13 @@ test('the list has cards, sorts and opens a document with a tap', async ({ page,
 
 test('a filter is chosen with a tap', async ({ page }) => {
   await page.goto('documents');
-  await page.getByRole('region', { name: 'Filters' }).getByRole('button', { name: /^Tags/ }).tap();
+  const filters = page.getByRole('region', { name: 'Filters' });
+  await filters.getByRole('button', { name: 'More filters' }).tap();
+  await filters.getByRole('button', { name: /^Tags/ }).tap();
   const menu = page.getByRole('dialog', { name: /Tags/ });
   await expect(menu).toBeInViewport({ ratio: 1 });
+  // The keyboard of the phone must not cover the entries.
+  await expect(menu.getByRole('searchbox')).not.toBeFocused();
   await menu.getByRole('searchbox').fill('warr');
   await menu.getByRole('option', { name: 'Warranty' }).tap();
   await expect(page).toHaveURL(/\?tags__id__all=8$/);
