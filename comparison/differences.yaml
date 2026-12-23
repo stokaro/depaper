@@ -8,6 +8,11 @@
   issue: 110
   reason: A failed task has no error trace, because a trace shows the inside of the program.
 
+- case: accounts/add without the permission to view
+  field: body.name
+  reference: Added
+  issue: 26
+  reason: Somebody who may add these objects but not see them gets only the ID in the answer.
 - case: accounts/administrator who is no superuser
   field: body
   reference: <page>
@@ -35,6 +40,49 @@
   reference: changer
   issue: 26
   reason: Somebody who may change these objects but not see them gets only the ID in the answer to a change.
+- case: accounts/objects of a user who is deleted
+  field: status
+  reference: 204
+  depaper: 400
+  issue: 78
+  reason: Somebody who still owns objects cannot be deleted. Without an owner, everybody could see them. Give them to somebody else first, or set the account inactive.
+- case: accounts/objects of a user who is deleted
+  field: body
+  depaper: {error: <text>}
+  issue: 78
+  reason: Somebody who still owns objects cannot be deleted. Without an owner, everybody could see them. Give them to somebody else first, or set the account inactive.
+- case: accounts/objects of a user who is deleted
+  field: headers.content-type
+  depaper: application/json
+  issue: 78
+  reason: Somebody who still owns objects cannot be deleted. Without an owner, everybody could see them. Give them to somebody else first, or set the account inactive.
+- case: accounts/objects of a user who is deleted
+  field: body.owner
+  reference: null
+  depaper: "{user.leaver}"
+  issue: 78
+  reason: Somebody who still owns objects cannot be deleted. Without an owner, everybody could see them. Give them to somebody else first, or set the account inactive.
+- case: accounts/objects of a user who is deleted
+  field: status
+  reference: 404
+  depaper: 204
+  issue: 78
+  reason: The user has no objects any more, so the second request deletes the account.
+- case: accounts/objects of a user who is deleted
+  field: body
+  reference: {detail: <text>}
+  issue: 78
+  reason: The user has no objects any more, so the second request deletes the account.
+- case: accounts/objects of a user who is deleted
+  field: headers.content-type
+  reference: application/json
+  issue: 78
+  reason: The user has no objects any more, so the second request deletes the account.
+- case: "auth/credential on an open path: GET /api/schema/*"
+  field: headers.content-disposition
+  reference: 'inline; filename="Paperless-ngx REST API (10).json"'
+  issue: 25
+  reason: The description has no name for a file, because no client uses it.
 - case: "common/description: GET /api/schema/view/"
   field: body
   reference: <page>
@@ -62,13 +110,3 @@
   depaper: 3.6.3
   issue: 25
   reason: A client that asks for an unknown version learns the newest one.
-- case: "common/method that is not allowed: PATCH /api/token/"
-  field: headers.x-api-version
-  reference: "10"
-  issue: 25
-  reason: A path that is open to everybody does not check a credential, so its answers have no versions.
-- case: "common/method that is not allowed: PATCH /api/token/"
-  field: headers.x-version
-  reference: 3.6.3
-  issue: 25
-  reason: A path that is open to everybody does not check a credential, so its answers have no versions.

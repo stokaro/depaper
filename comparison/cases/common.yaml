@@ -27,6 +27,12 @@
     - {request: POST /api/tags/, headers: {Content-Type: application/xml}, text: <name>x</name>}
     - {request: POST /api/tags/, headers: {Content-Type: application/json}, text: '[1]'}
     - {request: POST /api/tags/, headers: {Content-Type: application/json}, text: ''}
+- case: body without a type
+  version: 10
+  steps:
+    - {request: POST /api/document_types/, text: '{"name": "x"}'}
+    - {request: POST /api/document_types/, text: ''}
+    - {request: POST /api/document_types/, headers: {Content-Type: text/plain}, text: ''}
 - case: pages
   version: 10
   only: [count, next, previous, "results[].name"]
@@ -128,9 +134,17 @@
     - DELETE /api/document_types/{document_type.form}/
     - {request: POST /api/document_types/, json: {name: "  Extra  ", id: 4711, slug: x, document_count: 5, unknown: 1}, name: document_type.extra}
     - DELETE /api/document_types/{document_type.extra}/
-- case: labels, pages
-  only: [count, next, previous, "results[].name", "all[]"]
+- case: labels, all IDs
+  version: 9
+  only: [count, "results[].id", "all[]"]
   each:
+    - GET /api/document_types/?page_size=1
+    - GET /api/document_types/?page_size=1&page=2&name__icontains=i
+- case: labels, pages
+  version: 10
+  only: [count, next, previous, "results[].name"]
+  each:
+    - GET /api/document_types/
     - GET /api/document_types/?page_size=2
     - GET /api/document_types/?page_size=2&page=2
     - GET /api/document_types/?page_size=2&page=last

@@ -16,6 +16,7 @@
     - GET /api/users/?username__istartswith=v
     - GET /api/users/?username__iendswith=er
     - GET /api/users/?username__iexact=ADMIN
+    - GET /api/users/?ordering=username
     - GET /api/users/?ordering=-username
 - case: filter of groups
   version: 10
@@ -29,6 +30,7 @@
     - GET /api/groups/?name__icontains=ACC
     - GET /api/groups/?name__iendswith=n
     - GET /api/groups/?name__iexact=garden
+    - GET /api/groups/?ordering=name
     - GET /api/groups/?ordering=-name
 - case: one user and one group
   as: [admin, viewer, stranger]
@@ -75,6 +77,7 @@
     - {request: "PATCH /api/users/{user.helper}/", as: manager, json: {is_superuser: true}}
     - {request: "PATCH /api/users/{user.helper}/", as: manager, json: {is_staff: true}}
     - {request: "PATCH /api/users/{user.helper}/", as: manager, json: {last_name: Changed, is_superuser: false}}
+    - {request: "GET /api/users/{user.helper}/", as: manager}
     - {request: "PATCH /api/users/{user.admin}/", as: manager, json: {first_name: Other}}
     - {request: "DELETE /api/users/{user.admin}/", as: manager}
     - {request: GET /api/groups/, as: manager}
@@ -90,13 +93,25 @@
     - {request: POST /api/document_types/, json: {name: Unseen, owner: null}, name: document_type.unseen}
     - {request: "GET /api/document_types/{document_type.unseen}/", as: changer}
     - {request: "PATCH /api/document_types/{document_type.unseen}/?full_perms=true", as: changer, json: {match: new}, only: [id, name, permissions]}
-    - {request: "PUT /api/document_types/{document_type.unseen}/", as: changer, json: {name: Unseen}, only: [id, name, permissions]}
+    - {request: "GET /api/document_types/{document_type.unseen}/", only: [name, match]}
+    - {request: "PUT /api/document_types/{document_type.unseen}/", as: changer, json: {name: Unseen}, only: [id, name]}
     - {request: "GET /api/users/{user.changer}/", as: changer}
     - {request: "PATCH /api/users/{user.changer}/", as: changer, json: {first_name: Changed}, only: [id, username]}
     - {request: "GET /api/document_types/{document_type.unseen}/", only: [name, match]}
     - {request: "GET /api/users/{user.changer}/", only: [first_name]}
     - DELETE /api/document_types/{document_type.unseen}/
     - DELETE /api/users/{user.changer}/
+- case: add without the permission to view
+  version: 10
+  steps:
+    - request: POST /api/users/
+      json: {username: adder, password: "{password.adder}", user_permissions: [add_documenttype]}
+      name: user.adder
+    - {request: POST /api/token/, as: nobody, json: {username: adder, password: "{password.adder}"}, name: {token.adder: token}}
+    - {request: POST /api/document_types/, as: adder, json: {name: Added}, name: document_type.added, only: [id, name]}
+    - {request: "GET /api/document_types/{document_type.added}/", as: adder}
+    - DELETE /api/document_types/{document_type.added}/
+    - DELETE /api/users/{user.adder}/
 - case: objects of a user who is deleted
   version: 10
   steps:
@@ -105,6 +120,7 @@
     - DELETE /api/users/{user.leaver}/
     - GET /api/document_types/{document_type.left}/
     - DELETE /api/document_types/{document_type.left}/
+    - DELETE /api/users/{user.leaver}/
 - case: create, change and delete a group
   version: 10
   steps:

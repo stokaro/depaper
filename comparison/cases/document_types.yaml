@@ -17,6 +17,8 @@
     - GET /api/document_types/?ordering=document_count
     - GET /api/document_types/?ordering=-document_count
     - GET /api/document_types/?ordering=matching_algorithm
+    - GET /api/document_types/?ordering=-matching_algorithm
+    - GET /api/document_types/?ordering=match
     - GET /api/document_types/?ordering=-match
     - GET /api/document_types/?ordering=nonsense
 - case: filter
@@ -121,12 +123,14 @@
     - {request: "PATCH /api/document_types/{document_type.group}/", as: editor, json: {match: No}}
     - {request: "PATCH /api/document_types/{document_type.group}/", json: {set_permissions: {change: {groups: ["{group.accounting}"]}}}}
     - {request: "PATCH /api/document_types/{document_type.group}/", as: editor, json: {match: Yes}}
+    - {request: "GET /api/document_types/{document_type.group}/", as: editor}
     - {request: "PATCH /api/document_types/{document_type.group}/", as: viewer, json: {match: No}}
     - {request: "PATCH /api/document_types/{document_type.group}/", as: editor, json: {owner: "{user.editor}"}}
     - {request: "DELETE /api/document_types/{document_type.group}/", as: editor}
     - {request: "PATCH /api/document_types/{document_type.group}/", json: {set_permissions: {view: {groups: []}, change: {groups: []}}}}
+    - GET /api/document_types/{document_type.group}/?full_perms=true
     - {request: "GET /api/document_types/{document_type.group}/", as: viewer}
-    - {request: "GET /api/document_types/?name__iexact=for a group", as: viewer, only: [count, "all[]"]}
+    - {request: "GET /api/document_types/?name__iexact=for a group", as: viewer, only: [count]}
     - DELETE /api/document_types/{document_type.group}/
 - case: forms of set_permissions
   version: 10
@@ -145,3 +149,9 @@
     - {request: "PATCH /api/document_types/{document_type.forms}/", json: {set_permissions: {view: {groups: [x]}}}}
     - GET /api/document_types/{document_type.forms}/?full_perms=true
     - DELETE /api/document_types/{document_type.forms}/
+- case: permissions as a text
+  version: 10
+  steps:
+    - {request: POST /api/document_types/, json: {name: From JSON, set_permissions: '{"view": {"users": [], "groups": []}}'}}
+    - {request: POST /api/document_types/, form: {name: From a form, set_permissions: '{"view": {"users": [], "groups": []}, "change": {"users": [], "groups": []}}'}, name: document_type.form}
+    - DELETE /api/document_types/{document_type.form}/
