@@ -52,13 +52,13 @@ An **error** has a type, so that the caller can tell the person what to do:
 | --- | --- |
 | about the file | damaged and not to repair, an unsupported type, a page that PDF/A does not allow, over a limit |
 | about the settings | a value that is not supported, a language without data |
-| about the installation | a program is missing, was stopped by the system, or took too long |
+| about the installation | a program is missing, was stopped by the system, needed too much memory or time, or the disk is full |
 
 The third kind says nothing about the file. An import must not call a file damaged because qpdf or Tesseract did not start. The exit code shows the difference: qpdf ends with 0, with 3 if it repaired something, and with 2 if it could not read the file. No exit code, or 126 and 127 from a shell, means that it did not run.
 
 A signed PDF, or one that needs a password, is not an error. It is stored with what can be read, without an archive file, and the report says why (#115).
 
-If a process needs more than its limit of memory, or if the system stops it, the error is about the installation too. It names the program and the limit. Depaper does not know then whether the file or the limit is the reason. PDFium cannot continue after a failed request for memory: it keeps a lock, and each later call waits for ever. So Depaper ends the process at the first failure.
+If a process needs more than its limit of memory, or if the system stops it, the error is about the installation too. It names the program and the limit. Depaper does not know then whether the file or the limit is the reason. PDFium cannot continue after a failed request for memory: it keeps a lock, and each later call waits forever. So Depaper ends the process at the first failure.
 
 A full disk is named as such. The programs cannot write their messages then, so Depaper looks at the free space when one of them fails.
 
@@ -133,7 +133,7 @@ Then Depaper checks each visible letter of such a font: is it in the font that t
 
 The check does not look for ink at the place of each letter, although this sounds simpler. A white letter, one below a picture and one outside of the visible area leave no ink and are not lost. A box in place of an unknown letter leaves ink and is a loss. The tests compare the ink of each word with the same page with embedded fonts.
 
-The same decision holds for a short text. The reference reads a PDF with 50 characters or fewer again and stores the result, and in a language that is not configured the result is wrong: "částka" became "castka". Depaper stores the own text of a page that has no pictures. On a page with a picture the recognition reads both, as in the reference.
+The same decision holds for a short text. The reference reads a PDF with 50 characters or fewer again and stores the result. In `named-czech-short.pdf`, "částka za běžné zboží" became "astkazab zné zbozi" this way. Depaper stores the own text of a page that has no pictures. On a page with a picture the recognition reads both, as in the reference.
 
 ### Text of a PDF
 

@@ -20,7 +20,7 @@ pub struct Gate {
 struct State {
     used: usize,
     /// The first one is served first, so that a call which needs many places
-    /// is not overtaken for ever by calls that need one.
+    /// is not overtaken forever by calls that need one.
     waiting: VecDeque<u64>,
     next: u64,
 }
