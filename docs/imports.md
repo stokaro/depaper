@@ -153,6 +153,8 @@ One user cannot fill the disk or the queue for all others, and a large file does
 | Time of one import | 30 minutes. `PAPERLESS_WORKER_TIMEOUT` sets another number of seconds, and 0 is no limit | the task fails |
 | Imports at the same time | 1, until `PAPERLESS_TASK_WORKERS` works ([#182](https://github.com/stokaro/depaper/issues/182)) | |
 
+A change of a document, a tag or another object also gets the answer 507 when the disk of the database or of the documents is full. Nothing is changed then, and the log names the reason.
+
 An upload is written to the disk while it arrives. The answer comes after the file and the task are safe on the disk. The recognition of text never delays an answer of the API.
 
 ## A stop at any moment

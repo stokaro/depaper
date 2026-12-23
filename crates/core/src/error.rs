@@ -147,6 +147,18 @@ impl IntoIterator for Problems {
     }
 }
 
+impl Error {
+    /// Whether nothing is wrong but a full disk, also the one of a database
+    /// server.
+    pub fn is_disk_full(&self) -> bool {
+        match self {
+            Self::NoSpace | Self::Storage(depaper_storage::Error::DiskFull { .. }) => true,
+            Self::Database(error) => error.is_disk_full(),
+            _ => false,
+        }
+    }
+}
+
 impl From<Problems> for Error {
     fn from(problems: Problems) -> Self {
         Self::Invalid(problems)

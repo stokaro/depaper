@@ -101,6 +101,11 @@ impl From<depaper_core::Error> for Failure {
                 let detail = "The server has no space left for this file.";
                 Self::Refused(StatusCode::INSUFFICIENT_STORAGE, detail.into())
             }
+            error if error.is_disk_full() => {
+                tracing::error!("the disk is too full for a change: {}", reasons(&error));
+                let detail = "The server has no space left for this change.";
+                Self::Refused(StatusCode::INSUFFICIENT_STORAGE, detail.into())
+            }
             error => Self::Broken(error),
         }
     }
