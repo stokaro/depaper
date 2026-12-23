@@ -2,6 +2,7 @@
 
 mod common;
 
+use std::cell::RefCell;
 use std::time::Duration;
 
 use axum::http::StatusCode;
@@ -184,6 +185,54 @@ async fn a_session_changes_something_only_with_the_csrf_token() {
 }
 
 #[tokio::test]
+async fn an_open_path_refuses_a_wrong_credential() {
+    let server = server().await;
+    let user = server.user("anna", &[]).await;
+    let login = json!({ "username": "anna", "password": user.password });
+    let paths = [
+        ("GET", "/api/schema/"),
+        ("GET", "/api/schema/view/"),
+        ("POST", TOKEN),
+        ("OPTIONS", TOKEN),
+    ];
+    for (method, path) in paths {
+        let request = || server.request(method, path).json(&login);
+        let stranger = request().send().await;
+        stranger.ok();
+        assert_eq!(stranger.header("x-version"), "", "{path}");
+
+        // Clients read the versions here at the start.
+        let token = format!("Token {}", user.token);
+        let known = [
+            request().header("authorization", &token),
+            request().basic("anna", &user.password),
+        ];
+        for request in known {
+            let answer = request.send().await;
+            answer.ok();
+            assert_eq!(answer.header("x-version"), "3.6.3", "{path}");
+            assert_eq!(answer.header("x-api-version"), "10", "{path}");
+        }
+        let wrong = request().header("authorization", "Token 0").send().await;
+        challenged(&wrong, "Token");
+        let wrong = request().basic("anna", "x").send().await;
+        challenged(&wrong, "Basic realm=\"api\"");
+
+        // An old cookie or another scheme is no credential.
+        for (name, value) in [("cookie", "sessionid=x"), ("authorization", "Bearer x")] {
+            request().header(name, value).send().await.ok();
+        }
+    }
+    let answer = user.send("PATCH", TOKEN, json!({})).await;
+    answer.refused(405);
+    assert_eq!(answer.header("x-version"), "3.6.3");
+    // A page of another origin cannot get the token with the session.
+    let cookie = session(&server, &user).await;
+    let request = server.post(TOKEN, &login).header("cookie", &cookie);
+    request.send().await.refused(403);
+}
+
+#[tokio::test]
 async fn an_app_gets_the_token_of_the_user() {
     let server = server().await;
     let user = server.user("anna", &RIGHTS).await;
@@ -363,9 +412,34 @@ async fn token_requests_have_a_limit_for_each_address() {
         StatusCode::TOO_MANY_REQUESTS
     );
 
+    // The proxy writes the address into another header.
+    server.restart(&[
+        ("PAPERLESS_TOKEN_THROTTLE_RATE", "1/hour"),
+        ("PAPERLESS_TRUSTED_PROXIES", "10.0.0.1"),
+        ("PAPERLESS_ALLAUTH_TRUSTED_CLIENT_IP_HEADER", "X-Real-IP"),
+    ]);
+    for (connection, header, expected) in [
+        ("10.0.0.1", "192.0.2.1", 200),
+        ("10.0.0.1", "192.0.2.2", 200),
+        ("10.0.0.1", "192.0.2.2", 429),
+        // Everybody else can write such a header.
+        ("10.0.0.2", "192.0.2.3", 200),
+        ("10.0.0.2", "192.0.2.4", 429),
+        ("10.0.0.1", "", 200),
+        ("10.0.0.1", "", 429),
+    ] {
+        let request = server.post(TOKEN, &json).from(connection);
+        let answer = request.header("x-real-ip", header).send().await;
+        assert_eq!(answer.status, expected, "{connection} {header}");
+    }
+
     // No setting names the IP address of a proxy.
     for (name, value) in [
         ("PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT", "1"),
+        (
+            "PAPERLESS_ALLAUTH_TRUSTED_CLIENT_IP_HEADER",
+            "X-Forwarded-For",
+        ),
         ("PAPERLESS_TRUSTED_PROXIES", "traefik"),
         ("PAPERLESS_TRUSTED_PROXIES", "172.16.0.0/12"),
     ] {
@@ -388,9 +462,13 @@ async fn token_requests_have_a_limit_for_each_address() {
 async fn many_wrong_passwords_of_one_client_do_not_stop_the_others() {
     let server = server().await;
     let user = server.user("anna", &RIGHTS).await;
-    let wrong = (0..200).map(|_| {
-        let request = server.get(TYPES).basic("anna", "x");
-        request.from("192.0.2.1").send()
+    let answers = RefCell::new(Vec::new());
+    // More than the queue holds.
+    let processors = std::thread::available_parallelism().unwrap().get();
+    let wrong = (0..100 * processors).map(async |_| {
+        let request = server.get(TYPES).basic("admin", "x");
+        let answer = request.from("192.0.2.1").send().await;
+        answers.borrow_mut().push(answer);
     });
     let others = async {
         // Afterward, the wrong ones wait for a check or are refused.
@@ -399,13 +477,19 @@ async fn many_wrong_passwords_of_one_client_do_not_stop_the_others() {
         user.get(TYPES).await.ok();
         let time = start.elapsed();
         assert!(time < Duration::from_secs(2), "{time:?}");
-        let request = server.get(TYPES).basic("anna", &user.password);
-        request.from("192.0.2.2").send().await.ok();
+        // The second address belongs to a proxy with many users.
+        for address in ["192.0.2.2", "192.0.2.1"] {
+            let request = server.get(TYPES).basic("anna", &user.password);
+            request.from(address).send().await.ok();
+        }
     };
-    let (wrong, ()) = tokio::join!(join_all(wrong), others);
+    tokio::select! {
+        _ = join_all(wrong) => panic!("the flood ends before the right passwords get in"),
+        () = others => {}
+    }
 
     let mut refused = 0;
-    for answer in wrong {
+    for answer in answers.into_inner() {
         if answer.status == StatusCode::SERVICE_UNAVAILABLE {
             assert_ne!(answer.header("retry-after"), "");
             refused += 1;
@@ -413,7 +497,7 @@ async fn many_wrong_passwords_of_one_client_do_not_stop_the_others() {
             answer.refused(401);
         }
     }
-    assert!((1..200).contains(&refused), "{refused}");
+    assert_ne!(refused, 0);
 }
 
 #[tokio::test]
@@ -438,6 +522,19 @@ async fn a_strange_header_is_a_wrong_credential() {
     ] {
         let request = server.get(TYPES).header("authorization", &header);
         request.send().await.ok();
+    }
+    // Two headers are never right together, in any order.
+    let token = format!("Token {}", user.token);
+    for (first, second, challenge) in [
+        (token.as_str(), "Basic eDp4", "Token"),
+        ("Basic eDp4", &token, "Basic realm=\"api\""),
+        (&token, &token, "Token"),
+        (&token, "", "Token"),
+        ("Bearer x", &token, "Token"),
+    ] {
+        let request = server.get(TYPES).header("authorization", first);
+        let answer = request.header("authorization", second).send().await;
+        challenged(&answer, challenge);
     }
     // Another scheme is not for Depaper.
     let request = server.get(TYPES).header("cookie", &cookie);

@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use axum::body::{Body, Bytes};
+use axum::body::{Body, Bytes, HttpBody};
 use axum::http::header::CONTENT_TYPE;
 use axum::http::{HeaderMap, StatusCode};
 use http_body_util::{BodyExt, Full, LengthLimitError, Limited};
@@ -27,10 +27,12 @@ pub(super) struct Values {
 
 impl Values {
     pub async fn read(headers: &HeaderMap, body: Body) -> Result<Self, Failure> {
-        let content_type = match headers.get(CONTENT_TYPE) {
-            Some(value) => value.to_str().unwrap_or_default(),
-            None => JSON,
-        };
+        // Without any content, the type does not matter.
+        if body.is_end_stream() {
+            return Ok(Self::default());
+        }
+        let content_type = headers.get(CONTENT_TYPE);
+        let content_type = content_type.map_or("", |value| value.to_str().unwrap_or_default());
         let essence = content_type.split(';').next().unwrap_or_default().trim();
         let is = |other: &str| essence.eq_ignore_ascii_case(other);
         if !is(JSON) && !is(FORM) && !is(PARTS) {

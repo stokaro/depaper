@@ -310,6 +310,12 @@ async fn a_wrong_content_has_a_reason() {
         send(json, content).await.wrong(fields);
     }
     send("text/plain", "a").await.refused(415);
+    send("", r#"{"name": "a"}"#).await.refused(415);
+    let without_type = user.request("POST", TYPES).body(r#"{"name": "a"}"#);
+    without_type.send().await.refused(415);
+    // Without any content, only the fields are missing.
+    user.request("POST", TYPES).send().await.wrong(&["name"]);
+    send("text/plain", "").await.wrong(&["name"]);
     send("application/xml", "<name>a</name>").await.refused(415);
     send("multipart/form-data", "a").await.refused(400);
     let much = format!(r#"{{"name": "{}"}}"#, "x".repeat(17 * 1024 * 1024));
@@ -368,6 +374,16 @@ async fn a_form_is_as_good_as_json() {
         (&new["name"], &new["match"]),
         (&json!("Two"), &json!("a b"))
     );
+    // A page leaves out a box that is not checked.
+    assert_eq!(new["is_insensitive"], false);
+    let path = format!("{TYPES}{}/", new["id"]);
+    user.send("PATCH", &path, json!({ "is_insensitive": true }))
+        .await
+        .ok();
+    for (method, expected) in [("PATCH", true), ("PUT", false)] {
+        let answer = user.request(method, &path).content(form, "name=Two");
+        assert_eq!(answer.send().await.ok()["is_insensitive"], expected);
+    }
 }
 
 #[tokio::test]
@@ -443,20 +459,26 @@ async fn the_description_is_open_and_complete() {
     );
     assert!(yaml.text.contains("\nopenapi: ") || yaml.text.starts_with("openapi: "));
     let from_yaml: Value = serde_saphyr::from_str(&yaml.text).unwrap();
-    for request in [
-        server
-            .get("/api/schema/")
-            .header("accept", "application/json"),
-        server.get("/api/schema/?format=json"),
+    let json = "application/json";
+    for (format, accept, expected) in [
+        ("", json, json),
+        ("?format=json", json, json),
+        ("?format=json", "*/*", "application/vnd.oai.openapi+json"),
     ] {
-        assert_eq!(request.send().await.ok(), &from_yaml);
+        let request = server.get(&format!("/api/schema/{format}"));
+        let answer = request.header("accept", accept).send().await;
+        assert_eq!(answer.ok(), &from_yaml);
+        assert_eq!(answer.header("content-type"), expected);
     }
-    server
-        .get("/api/schema/")
-        .header("accept", "text/html")
-        .send()
-        .await
-        .refused(406);
+    for (format, accept, status) in [
+        ("", "text/html", 406),
+        ("?format=yaml", json, 406),
+        ("?format=xml", json, 404),
+    ] {
+        let request = server.get(&format!("/api/schema/{format}"));
+        let answer = request.header("accept", accept).send().await;
+        answer.refused(status);
+    }
 
     let paths = from_yaml["paths"].as_object().unwrap();
     let paths: Vec<_> = paths.keys().collect();

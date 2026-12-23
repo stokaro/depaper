@@ -59,7 +59,8 @@ async fn create(request: ApiRequest, body: Body<Credentials>) -> Result<Json<Tok
     let actor = match (check, input.code) {
         (PasswordCheck::Right(actor), _) => actor,
         (PasswordCheck::NeedsCode(user), Some(code)) => {
-            let actor = state.archive.check_code(user, &code).await?;
+            let actor =
+                authentication::check_code(state, user, &username, &code, request.client).await?;
             actor.ok_or_else(|| refused(WRONG_CODE))?
         }
         (PasswordCheck::NeedsCode(_), None) => {

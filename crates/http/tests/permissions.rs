@@ -221,6 +221,8 @@ async fn wrong_grants_change_nothing() {
         json!(null),
         json!([]),
         json!("x"),
+        // Only a form has the object as a text.
+        json!(grants(&[], &[]).to_string()),
         json!({ "view": null }),
         json!({ "view": [] }),
         json!({ "view": { "users": bert.id } }),
@@ -238,6 +240,15 @@ async fn wrong_grants_change_nothing() {
         assert_eq!(current.ok()["permissions"], grants(&[bert.id], &[]));
         assert_eq!(current.json["name"], "Invoice");
     }
+    let form = |grants: Value| {
+        let form = form_urlencoded::Serializer::new(String::new())
+            .append_pair("set_permissions", &grants.to_string())
+            .finish();
+        let request = anna.request("PATCH", &object);
+        request.content("application/x-www-form-urlencoded", &form)
+    };
+    form(json!([])).send().await.wrong(&["set_permissions"]);
+    form(grants(&[bert.id], &[])).send().await.ok();
     // The answer to a long wrong list is short.
     let many: Vec<_> = (1000..100_000).collect();
     let json = json!({ "set_permissions": grants(&many, &many) });

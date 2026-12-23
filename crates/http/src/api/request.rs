@@ -17,12 +17,14 @@ use super::{Failure, Version};
 use crate::State;
 use crate::address::Client;
 
-/// A request to a path of the API. Nobody knows yet who sends it.
+/// A request to a path of the API.
 pub struct ApiRequest {
     pub(crate) state: Arc<State>,
     pub version: Version,
     pub query: Query,
     pub(crate) client: Client,
+    /// Whether the request has a right credential.
+    pub(super) is_signed_in: bool,
     pub(super) parts: Parts,
     /// The texts in the place of `{name}` in the path.
     pub(super) path: HashMap<String, String>,

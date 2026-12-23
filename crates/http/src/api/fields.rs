@@ -197,8 +197,16 @@ impl Field<'_, '_> {
         })
     }
 
+    /// A form leaves out the name of an empty box. So a missing field of a form
+    /// is `false`, but not for `PATCH`.
     pub fn boolean(self) -> Option<bool> {
-        self.read(Kind::Boolean, |value| {
+        let name = self.name;
+        let is_empty_box = matches!(
+            self.fields.source,
+            Source::Request { values, is_partial: false }
+                if values.is_form() && values.get(name).is_none()
+        );
+        let value = self.read(Kind::Boolean, |value| {
             let word = match value {
                 Value::Bool(value) => return Ok(*value),
                 Value::Number(number) => number.to_string(),
@@ -210,7 +218,8 @@ impl Field<'_, '_> {
                 "false" | "f" | "no" | "n" | "off" | "0" => Ok(false),
                 _ => problem("This must be true or false."),
             }
-        })
+        });
+        value.or(is_empty_box.then_some(false))
     }
 
     /// One of a few numbers. Each choice has the number, a name for people,
@@ -272,10 +281,12 @@ impl Field<'_, '_> {
             return self.read(kind, |_| problem(""));
         }
         let zone = self.fields.zone;
+        let is_form =
+            matches!(self.fields.source, Source::Request { values, .. } if values.is_form());
         self.read(Kind::Object(Vec::new()), |value| {
             let object = match value {
                 Value::Object(object) => Some(object.clone()),
-                Value::String(text) => serde_json::from_str(text).ok(),
+                Value::String(text) if is_form => serde_json::from_str(text).ok(),
                 _ => None,
             };
             let Some(object) = object else {
@@ -565,6 +576,7 @@ mod tests {
             (
                 fields.field("a").boolean(),
                 fields.field("b").boolean(),
+                fields.field("missing").boolean(),
                 fields.field("c").text_or_empty(5),
                 fields.field("d").ids(),
                 fields.field("e").object(|fields| fields.field("x").id()),
@@ -573,6 +585,7 @@ mod tests {
         let expected = (
             Some(false),
             None,
+            Some(false),
             Some(String::new()),
             Some(vec![1, 2]),
             Some(Some(5)),

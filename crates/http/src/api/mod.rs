@@ -85,6 +85,7 @@ impl Api {
                     version: Version::NEWEST,
                     query: Query::parse(parts.uri.query().unwrap_or_default()),
                     client: state.addresses.client(&parts.headers, &parts.extensions),
+                    is_signed_in: false,
                     state,
                     parts,
                     path,
@@ -125,12 +126,13 @@ async fn unknown() -> Response {
 
 /// The description in the format that the client wants.
 fn description(request: &ApiRequest, document: &Value) -> Result<Response, Failure> {
-    let format = match request.query.get("format") {
-        Some("json") => YAML_AS_JSON,
-        Some("yaml") => YAML,
+    let formats = match request.query.get("format") {
+        Some("json") => &[YAML_AS_JSON, values::JSON][..],
+        Some("yaml") => &[YAML],
         Some(_) => return Err(Failure::not_found()),
-        None => accept::choose(&request.parts.headers, &[YAML, YAML_AS_JSON, values::JSON])?.0,
+        None => &[YAML, YAML_AS_JSON, values::JSON],
     };
+    let (format, _) = accept::choose(&request.parts.headers, formats)?;
     let (content_type, text) = match format {
         YAML => {
             let text = serde_saphyr::to_string(document).map_err(|error| {

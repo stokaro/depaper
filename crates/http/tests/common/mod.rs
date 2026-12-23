@@ -175,9 +175,13 @@ impl Call<'_> {
         self.content("application/json", &json.to_string())
     }
 
-    pub fn content(mut self, content_type: &str, content: &str) -> Self {
+    pub fn content(self, content_type: &str, content: &str) -> Self {
+        self.body(content).header("content-type", content_type)
+    }
+
+    pub fn body(mut self, content: &str) -> Self {
         self.body = content.into();
-        self.header("content-type", content_type)
+        self
     }
 
     pub fn from(mut self, address: &str) -> Self {

@@ -91,15 +91,21 @@ impl Addresses {
             address: connection,
             to_count: connection,
         };
-        // Without a list, the setting of the header is the only word about the
-        // proxies. So the address from it is good enough for the log alone.
+        // Without a list, nobody knows whether the connection comes from the
+        // proxy. So the address from the header is good enough for the log alone.
         if let Some(name) = &self.client_header
             && (is_proxy || !self.has_list)
         {
-            let address = headers
-                .get(name)
-                .and_then(|value| address(value.to_str().ok()?));
-            return Client { address, ..direct };
+            // A proxy that keeps the header of the client next to its own does
+            // not tell the address.
+            let mut values = headers.get_all(name).iter();
+            let value = values.next().filter(|_| values.next().is_none());
+            let address = value.and_then(|value| address(value.to_str().ok()?));
+            let trusted = address.filter(|_| is_proxy);
+            return Client {
+                address,
+                to_count: trusted.or(connection),
+            };
         }
         if !is_proxy || self.count == 0 || self.client_header.is_some() {
             return direct;
@@ -303,9 +309,21 @@ mod tests {
             ..direct
         };
         assert_eq!(client(&named, "10.0.0.1", &header), from_header);
-        for (list, expected) in [("10.0.0.1", from_header), ("cdn", direct)] {
+        let trusted = Client {
+            address: ip("8.8.8.8"),
+            to_count: ip("8.8.8.8"),
+        };
+        for (list, expected) in [("cdn", direct), ("10.0.0.2", direct), ("10.0.0.1", trusted)] {
             named.trusted_proxies = vec![list.into()];
             assert_eq!(client(&named, "10.0.0.1", &header), expected, "{list}");
+        }
+        let forged = [("cf-connecting-ip", "9.9.9.9"), header[0]];
+        let unknown = Client {
+            address: None,
+            to_count: ip("10.0.0.1"),
+        };
+        for useless in [&[][..], &forged] {
+            assert_eq!(client(&named, "10.0.0.1", useless), unknown);
         }
     }
 

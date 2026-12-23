@@ -6,7 +6,7 @@ use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use depaper_core::{Actor, PasswordCheck};
+use depaper_core::{Actor, PasswordCheck, PasswordOnly};
 
 use crate::State;
 use crate::address::{Client, is_public};
@@ -19,26 +19,31 @@ const PASSWORD_CHALLENGE: &str = "Basic realm=\"api\"";
 /// Shorter values are not from the server.
 const SHORTEST_CSRF_TOKEN: usize = 32;
 
-/// The actor of a request. The first kind of credential that the request has
-/// decides, also when it is wrong.
+/// The actor of a request, or nothing if the request has no credential. The
+/// first kind of credential decides, and a wrong one is an error.
 pub(crate) async fn actor(
     state: &State,
     request: &Parts,
     client: Client,
-) -> Result<Actor, Failure> {
-    let header = request.headers.get(AUTHORIZATION);
+) -> Result<Option<Actor>, Failure> {
+    // Several headers are one with a comma, as in RFC 9110. No credential has a
+    // comma, so together they are wrong. It must not depend on their order who
+    // sends the request.
+    let headers = request.headers.get_all(AUTHORIZATION).iter();
+    let header = headers.map(HeaderValue::as_bytes).collect::<Vec<_>>();
+    let header = header.join(&b","[..]);
     // A character that is not possible becomes another one. So the credential
     // stays, and is wrong.
-    let credential = String::from_utf8_lossy(header.map_or(&[], HeaderValue::as_bytes));
+    let credential = String::from_utf8_lossy(&header);
     let credential = credential.trim();
     let (scheme, value) = credential
         .split_once(|character: char| character.is_ascii_whitespace())
         .unwrap_or((credential, ""));
     // Any other scheme counts as no credential.
     if scheme.eq_ignore_ascii_case("basic") {
-        by_password(state, value.trim(), client).await
+        by_password(state, value.trim(), client).await.map(Some)
     } else if scheme.eq_ignore_ascii_case("token") {
-        by_token(state, value.trim()).await
+        by_token(state, value.trim()).await.map(Some)
     } else {
         by_session(state, request).await
     }
@@ -78,9 +83,29 @@ pub(crate) async fn check_password(
     let check = state.archive.check_password(name, password, client_network);
     let result = check.await?;
     if let PasswordCheck::Wrong = result {
-        tracing::info!(target: "paperless.auth", "{}", failed_sign_in(name, client));
+        log_failure(name, client);
     }
     Ok(result)
+}
+
+/// Checks the code of an authenticator app after a right password. A wrong one
+/// writes the same line, because somebody can guess codes too.
+pub(crate) async fn check_code(
+    state: &State,
+    user: PasswordOnly,
+    name: &str,
+    code: &str,
+    client: Client,
+) -> Result<Option<Actor>, Failure> {
+    let actor = state.archive.check_code(user, code).await?;
+    if actor.is_none() {
+        log_failure(name.trim(), client);
+    }
+    Ok(actor)
+}
+
+fn log_failure(name: &str, client: Client) {
+    tracing::info!(target: "paperless.auth", "{}", failed_sign_in(name, client));
 }
 
 /// The published filters for fail2ban match this text to its end.
@@ -111,20 +136,29 @@ async fn by_token(state: &State, token: &str) -> Result<Actor, Failure> {
     })
 }
 
-async fn by_session(state: &State, request: &Parts) -> Result<Actor, Failure> {
-    let missing = || Failure::NoCredential {
+/// The answer to a request without a credential where one is necessary.
+pub(crate) fn missing() -> Failure {
+    Failure::NoCredential {
         challenge: TOKEN_CHALLENGE,
         detail: "This request needs a credential, for example an API token.".into(),
-    };
+    }
+}
+
+/// The cookie of a session that has ended is no credential.
+async fn by_session(state: &State, request: &Parts) -> Result<Option<Actor>, Failure> {
     let name = format!("{}sessionid", state.settings.proxy.cookie_prefix);
-    let key = cookie(&request.headers, &name).ok_or_else(missing)?;
-    let actor = state.archive.by_session(key).await?.ok_or_else(missing)?;
+    let Some(key) = cookie(&request.headers, &name) else {
+        return Ok(None);
+    };
+    let Some(actor) = state.archive.by_session(key).await? else {
+        return Ok(None);
+    };
     let is_safe = [Method::GET, Method::HEAD, Method::OPTIONS].contains(&request.method);
     if !is_safe {
         check_origin(state, &request.headers)
             .map_err(|detail| Failure::Refused(StatusCode::FORBIDDEN, detail.into()))?;
     }
-    Ok(actor)
+    Ok(Some(actor))
 }
 
 /// A page of another origin can make the browser send the session, but it

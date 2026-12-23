@@ -47,7 +47,12 @@ impl Caller for ApiRequest {
     type Permission = ();
     const IS_USER: bool = false;
 
-    async fn identify(request: ApiRequest) -> Result<Self, Failure> {
+    /// Nobody needs a credential here. But if there is one, it must be right,
+    /// so that a client learns about a wrong token.
+    async fn identify(mut request: ApiRequest) -> Result<Self, Failure> {
+        let state = Arc::clone(&request.state);
+        let actor = authentication::actor(&state, &request.parts, request.client).await?;
+        request.is_signed_in = actor.is_some();
         Ok(request)
     }
 
@@ -64,9 +69,11 @@ impl Caller for Call {
     type Permission = Permission;
     const IS_USER: bool = true;
 
-    async fn identify(request: ApiRequest) -> Result<Self, Failure> {
+    async fn identify(mut request: ApiRequest) -> Result<Self, Failure> {
         let state = Arc::clone(&request.state);
         let actor = authentication::actor(&state, &request.parts, request.client).await?;
+        let actor = actor.ok_or_else(authentication::missing)?;
+        request.is_signed_in = true;
         Ok(Self { actor, request })
     }
 
@@ -415,12 +422,15 @@ impl<C: Caller> Endpoint<C> {
         let refused = accepted.err();
         let caller = match (C::identify(request).await, refused) {
             (Ok(caller), None) => caller,
-            (Ok(_), Some(failure)) => return self.finish(Err(failure)),
+            (Ok(caller), Some(failure)) => {
+                return self.finish(Err(failure), caller.request().is_signed_in);
+            }
             (Err(_), Some(failure)) | (Err(failure), None) => {
                 return self.with_methods(failure.into_response());
             }
         };
-        self.finish(self.run(caller, content).await)
+        let is_signed_in = caller.request().is_signed_in;
+        self.finish(self.run(caller, content).await, is_signed_in)
     }
 
     async fn run(&self, caller: C, content: Content) -> Result<Response, Failure> {
@@ -449,11 +459,11 @@ impl<C: Caller> Endpoint<C> {
         response
     }
 
-    /// Completes an answer to a caller who may use the API. A stranger does not
-    /// learn the versions.
-    fn finish(&self, result: Result<Response, Failure>) -> Response {
+    /// Completes an answer to a caller who may use the path. A stranger does
+    /// not learn the versions.
+    fn finish(&self, result: Result<Response, Failure>, is_signed_in: bool) -> Response {
         let mut response = self.with_methods(result.unwrap_or_else(Failure::into_response));
-        if C::IS_USER {
+        if is_signed_in {
             let headers = response.headers_mut();
             for (name, value) in [
                 ("x-api-version", Version::NEWEST.number()),
