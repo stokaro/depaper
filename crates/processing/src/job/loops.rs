@@ -12,7 +12,7 @@ use super::content::Operations;
 use super::edit::{copy_objects, keep_numbers};
 use super::keep::{LARGEST_CONTENT, page_content};
 use super::source::{inherited, pages};
-use crate::error::{Error, Result};
+use crate::error::Result;
 use crate::pdf::{Dictionary, Object, PdfFile, Stream, Writer, compressed};
 
 /// About how many drawings one page has at most. A drawing counts each time that it
@@ -23,7 +23,7 @@ const DEEPEST: usize = 40;
 /// Leaves out the drawings above these limits. `file` is one that qpdf wrote,
 /// and the new one takes its place. Returns how many places were changed.
 pub fn cut(file: &Path) -> Result<usize> {
-    let source = PdfFile::open(file).map_err(Error::damaged)?;
+    let source = PdfFile::open(file)?;
     let mut search = Search {
         file: &source,
         counts: HashMap::new(),

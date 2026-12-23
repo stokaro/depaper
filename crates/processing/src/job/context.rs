@@ -1,11 +1,13 @@
 //! What each step of the work in the child process needs.
 
 use std::ffi::OsString;
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use crate::child::{Bounds, Call, Ended, Stop, run};
 use crate::error::{Error, Result};
+use crate::processing::cannot_read;
 use crate::programs::Programs;
 use crate::rules::Reading;
 use crate::settings::{Output, Settings};
@@ -49,6 +51,35 @@ impl Context<'_> {
     pub fn file(&self, name: &str) -> PathBuf {
         self.folder.join(name)
     }
+
+    /// Another name for a PDF, in the own folder. The system can have a profile
+    /// for a program that allows only some names. The one of Ubuntu for qpdf
+    /// allows files of the same user with names that end in `.pdf`, and an
+    /// upload has no such name.
+    pub fn as_pdf(&self, input: &Path) -> Result<PathBuf> {
+        if input.starts_with(self.folder) {
+            return Ok(input.into());
+        }
+        let named = self.file("original.pdf");
+        if named.exists() {
+            return Ok(named);
+        }
+        // A link to a link would lead to the wrong place.
+        let input = input.canonicalize().map_err(|error| cannot_read(&error))?;
+        let is_linked =
+            has_same_owner(&input, self.folder) && std::fs::hard_link(&input, &named).is_ok();
+        if !is_linked {
+            let mut input = File::open(input).map_err(|error| cannot_read(&error))?;
+            std::io::copy(&mut input, &mut File::create(&named)?)?;
+        }
+        Ok(named)
+    }
+}
+
+fn has_same_owner(one: &Path, other: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let owner = |path: &Path| path.metadata().map(|metadata| metadata.uid()).ok();
+    owner(one).is_some_and(|user| owner(other) == Some(user))
 }
 
 /// The settings of a conversion with what follows from them.

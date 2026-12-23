@@ -52,9 +52,11 @@ An **error** has a type, so that the caller can tell the person what to do:
 | --- | --- |
 | about the file | damaged and not to repair, an unsupported type, a page that PDF/A does not allow, over a limit |
 | about the settings | a value that is not supported, a language without data |
-| about the installation | a program is missing, was stopped by the system, needed too much memory or time, or the disk is full |
+| about the installation | a program is missing, was stopped by the system, needed too much memory or time, may not use a file, or the disk is full |
 
-The third kind says nothing about the file. An import must not call a file damaged because qpdf or Tesseract did not start. The exit code shows the difference: qpdf ends with 0, with 3 if it repaired something, and with 2 if it could not read the file. No exit code, or 126 and 127 from a shell, means that it did not run.
+The third kind says nothing about the file. An import must not call a file damaged because qpdf or Tesseract did not start. The exit code shows the difference: qpdf ends with 0, with 3 if it repaired something, and with 2 if it could not read the file. No exit code, or 126 and 127 from a shell, means that it did not run. Two exit codes do not say enough: qpdf also ends with 2 if the system refuses it a file, and Tesseract ends with 1 then, as for a page without readable text. There Depaper looks at the message.
+
+A Linux system can have a security profile for each of these programs. The AppArmor profile of Ubuntu 26.04 lets qpdf open only files of the same user whose names end in `.pdf` or `.json`, below the home folders, `/tmp`, `/var/tmp`, `/mnt` and `/media`. The files of an upload have other names. So qpdf gets the original under the name `original.pdf` in the private folder, as a hard link, or as a copy if a link is not possible. With `PAPERLESS_SCRATCH_DIR` in another place, such a system needs a change of the profile, and the error says so.
 
 A signed PDF, or one that needs a password, is not an error. It is stored with what can be read, without an archive file, and the report says why (#115).
 

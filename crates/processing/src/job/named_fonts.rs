@@ -17,7 +17,7 @@ use super::fonts::{child, composite_widths, differences, simple_widths};
 use super::glyph_names::{Named, dingbat, name_of, named_letter, symbol, usual_letter};
 use super::pieces::{self, Meaning, Meanings, Pieces, pieces};
 use super::source::pages;
-use crate::error::{Error, Result};
+use crate::error::Result;
 use crate::pdf::{Dictionary, Object, Parser, PdfFile, Stream, Token, Writer, compressed};
 
 /// PDFium takes its own font `Symbol` for this name too. A font for codes of
@@ -47,7 +47,7 @@ pub struct Explained {
 /// Writes a copy of `file`, one that qpdf wrote, in which the codes of all
 /// fonts have a meaning. There is no copy if all fonts are in the file.
 pub fn explain(file: &Path, copy: &Path) -> Result<Explained> {
-    let source = PdfFile::open(file).map_err(Error::damaged)?;
+    let source = PdfFile::open(file)?;
     let mut search = Search {
         file: &source,
         first: source.ids().max().map_or(1, |last| last + 1),

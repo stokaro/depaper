@@ -13,6 +13,7 @@ use super::source;
 use super::viewer::{NotOpened, OpenFile, Undrawn, Viewer};
 use crate::error::{Error, FileError, Result};
 use crate::pdf::{Object, PdfFile};
+use crate::processing::cannot_read;
 use crate::rules::{Facts, Protection};
 
 pub struct Document<'a> {
@@ -47,7 +48,7 @@ struct Structure {
 }
 
 fn open_objects(path: &Path) -> Result<(PdfFile, Vec<u32>)> {
-    let file = PdfFile::open(path).map_err(Error::damaged)?;
+    let file = PdfFile::open(path)?;
     let pages = source::pages(&file)?;
     Ok((file, pages))
 }
@@ -93,7 +94,11 @@ impl<'a> Document<'a> {
             _ if way.is_repaired => None,
             Err(NotOpened::NeedsPassword) => return Err(FileError::NeedsPassword.into()),
             Ok(file) => Some(file),
-            Err(NotOpened::Damaged) => None,
+            Err(NotOpened::Damaged) => {
+                // PDFium says the same if it may not read the file.
+                std::fs::File::open(input).map_err(|error| cannot_read(&error))?;
+                None
+            }
         };
         let was_damaged = opened.is_none();
         let is_repaired = needs_structure || was_damaged;

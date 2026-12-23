@@ -8,6 +8,7 @@ use image::GrayImage;
 
 use super::context::Context;
 use super::geometry::{POINTS_PER_INCH, Word};
+use crate::child::plain;
 use crate::error::{Error, InstallationError, Result, SettingsError};
 
 /// A page with text takes seconds. A page with a pattern can keep Tesseract
@@ -129,6 +130,11 @@ impl Scanned<'_> {
         if ended.messages.contains("Error opening data file") {
             let language = missing_language(&ended.messages, arguments[1]);
             return Err(SettingsError::MissingLanguage { language }.into());
+        }
+        const NOT_OPENED: &str = "cannot read input file ";
+        if let Some((_, reason)) = ended.messages.split_once(NOT_OPENED) {
+            let reason = plain(reason.lines().next().unwrap_or("no reason"));
+            return Err(Error::no_access("tesseract", reason));
         }
         match ended.code {
             0 => {

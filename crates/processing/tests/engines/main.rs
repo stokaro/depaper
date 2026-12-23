@@ -2,6 +2,7 @@
 //! `tools/install-engine-packages.sh` installs, so `cargo test` leaves them out.
 //! Run them with `cargo xtask check --engines`.
 
+mod access;
 mod archive;
 mod common;
 mod corpus;

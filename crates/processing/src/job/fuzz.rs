@@ -109,8 +109,8 @@ fn change(content: &mut [u8], random: &mut Random) {
 
 /// The way of a file through the own code. An error is a good result.
 fn read_and_write(input: &Path, output: &Path, part: Output) -> Result<usize, String> {
-    let file = PdfFile::open(input)?;
     let text = |error: crate::error::Error| error.to_string();
+    let file = PdfFile::open(input).map_err(text)?;
     let pages = source::pages(&file).map_err(text)?;
     if pages.len() > 100 {
         return Err("too many pages for a test".into());

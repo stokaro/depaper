@@ -12,6 +12,7 @@ use tiff::tags::{PhotometricInterpretation, Tag};
 use super::picture::{Picture, Pixels};
 use super::profile;
 use crate::error::{Error, FileError, Result};
+use crate::processing::cannot_read;
 
 /// Width of an A4 page in inches.
 const PAGE_WIDTH: f32 = 595.276 / 72.0;
@@ -73,7 +74,7 @@ fn unreadable(error: impl std::fmt::Display) -> Error {
 
 impl PictureFile {
     pub fn open(path: &Path) -> Result<Self> {
-        let data = std::fs::read(path).map_err(unreadable)?;
+        let data = std::fs::read(path).map_err(|error| cannot_read(&error))?;
         if data.is_empty() {
             return Err(FileError::Empty.into());
         }

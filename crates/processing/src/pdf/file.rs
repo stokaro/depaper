@@ -9,6 +9,8 @@ use std::rc::Rc;
 
 use flate2::read::ZlibDecoder;
 
+use crate::error::{Error, Result};
+
 use super::{Checked, Data, Dictionary, Object, Parser, Stream, Token};
 
 /// The largest object without its stream. Real ones have some kilobytes.
@@ -50,10 +52,16 @@ fn damaged() -> String {
 }
 
 impl PdfFile {
-    pub fn open(path: &Path) -> Checked<Self> {
-        let cannot_read = |error: io::Error| format!("the file cannot be read: {error}");
-        let file = File::open(path).map_err(cannot_read)?;
-        let length = file.metadata().map_err(cannot_read)?.len();
+    /// # Errors
+    ///
+    /// A file that cannot be opened is not a damaged one.
+    pub fn open(path: &Path) -> Result<Self> {
+        let file = File::open(path)?;
+        let length = file.metadata()?.len();
+        Self::with_table(file, length).map_err(Error::damaged)
+    }
+
+    fn with_table(file: File, length: u64) -> Checked<Self> {
         let mut result = Self {
             file: Rc::new(file),
             length,

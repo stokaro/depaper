@@ -32,14 +32,26 @@ pub fn flatten(context: &Context<'_>, input: &Path, output: &Path) -> Result<()>
 
 /// Tells whether the file has a protection, also when PDFium cannot read it.
 pub fn is_encrypted(context: &Context<'_>, input: &Path) -> Result<bool> {
+    let input = context.as_pdf(input)?;
     let arguments = vec!["--is-encrypted".into(), input.into()];
     let program = &context.programs.qpdf;
     let ended = context.run("qpdf", program, arguments, Vec::new(), context.end)?;
+    check_access(&ended.messages)?;
     match ended.code {
         0 => Ok(true),
         2 => Ok(false),
         code => Err(Error::answer("qpdf", format!("exit code {code}"))),
     }
+}
+
+/// qpdf ends with the same code if a file is damaged and if it cannot open one
+/// of the files. Messages about the content begin with the name of the file.
+fn check_access(messages: &str) -> Result<()> {
+    let mut lines = messages.lines();
+    let reason = lines.find_map(|line| line.strip_prefix("qpdf: open "));
+    reason.map_or(Ok(()), |reason| {
+        Err(Error::no_access("qpdf", plain(reason)))
+    })
 }
 
 fn run(
@@ -49,6 +61,7 @@ fn run(
     output: &Path,
 ) -> Result<Vec<String>> {
     let arguments = arguments.iter().map(Into::into);
+    let input = &*context.as_pdf(input)?;
     let files = [input, output].map(Into::into);
     let program = &context.programs.qpdf;
     let arguments = arguments.chain(files).collect();
@@ -79,6 +92,7 @@ fn run(
             Err(FileError::NeedsPassword.into())
         }
         2 => {
+            check_access(&ended.messages)?;
             let first = messages.first().map_or("no reason", String::as_str);
             Err(Error::damaged(format!("qpdf: {first}")))
         }

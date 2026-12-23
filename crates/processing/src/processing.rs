@@ -550,5 +550,5 @@ fn unexpected() -> Error {
 
 /// An unreadable file is not a damaged one.
 pub(crate) fn cannot_read(error: &std::io::Error) -> Error {
-    Error::answer("the folder of the document", error)
+    Error::no_access(DEPAPER, error)
 }

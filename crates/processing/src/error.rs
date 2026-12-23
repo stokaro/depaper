@@ -86,6 +86,12 @@ pub enum InstallationError {
     Answer { program: String, reason: String },
     #[error("cannot use the folder for temporary files: {reason}")]
     Folder { reason: String },
+    /// The file is there, but the system does not give it to the program.
+    #[error(
+        "{program} cannot use a file: {reason}. The reason can be the permissions of the file, \
+         or a security profile of the system for this program"
+    )]
+    NoAccess { program: String, reason: String },
 }
 
 fn work(seconds: Option<u64>, was_idle: bool) -> String {
@@ -110,6 +116,14 @@ impl Error {
     pub(crate) fn no_space() -> Self {
         let reason = "there is no space left".into();
         InstallationError::Folder { reason }.into()
+    }
+
+    pub(crate) fn no_access(program: &str, reason: impl ToString) -> Self {
+        let error = InstallationError::NoAccess {
+            program: program.into(),
+            reason: reason.to_string(),
+        };
+        error.into()
     }
 
     pub(crate) fn answer(program: &str, reason: impl ToString) -> Self {
