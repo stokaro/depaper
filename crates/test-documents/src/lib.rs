@@ -16,17 +16,24 @@
 
 mod images;
 mod pdf;
+mod profile;
 mod raster;
 mod sheet;
 mod text;
 
+use pdf_writer::{Date, Rect};
 use serde::{Serialize, Serializer};
 
-use crate::images::{bmp, gif, jpeg_on_its_side, png, tiff, transparent_png, webp};
-use crate::pdf::{Compression, File, Style, words_of_value};
+use crate::images::{
+    bmp, boat, deep_png, fax_tiff, gif, jpeg_on_its_side, jpeg_with_profile, palette_png, png,
+    tiff, transparent_png, webp,
+};
+use crate::pdf::{Compression, File, Information, Naming, Photo, Style, words_of_value};
 use crate::raster::{Picture, Random};
 use crate::sheet::{A4, Run, Sheet, Typeface};
-use crate::text::Language::{Ara, Deu, Eng, Fra, Ita, Rus, Spa};
+use crate::text::Language::{
+    Ara, Ces, ChiSim, Deu, Ell, Eng, Fra, Heb, Ita, Jpn, Kat, Pol, Rus, Spa,
+};
 
 pub use crate::sheet::Word;
 pub use crate::text::Language;
@@ -57,6 +64,10 @@ pub struct Page {
     /// The language of the text. An empty page has none.
     pub language: Option<Language>,
     pub words: Vec<Word>,
+    /// Invisible words of an earlier recognition that are not on the page. A
+    /// program that trusts them returns a wrong text.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub wrong_words: Vec<Word>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -66,6 +77,8 @@ pub enum PageKind {
     Text,
     /// The page is only a picture.
     Picture,
+    /// The file has a part of the text. The other part is only in a picture.
+    Both,
 }
 
 /// Places and sizes are exact to a hundredth of a point in the list of facts.
@@ -123,6 +136,16 @@ const RECIPES: &[Recipe] = &[
     recipe("text-transparent.pdf", PDF, text_transparent, "A half transparent bar over the text."),
     recipe("text-page-sizes.pdf", PDF, text_page_sizes, "A5 across, a page with a mark to turn it, and a page with a crop box."),
     recipe("text-script.pdf", PDF, text_script, "A script that runs on opening, and an attached file."),
+    recipe("text-links.pdf", PDF, text_links, "Five kinds of links, bookmarks in three levels, page labels, and names with rare letters."),
+    recipe("text-tagged.pdf", PDF, text_tagged, "A tagged page with the constructs of Microsoft Word. The word Łódź changes the font in its middle."),
+    recipe("text-50-letters.pdf", PDF, text_50_letters, "One line. The text of the file has 50 characters."),
+    recipe("text-51-letters.pdf", PDF, text_51_letters, "One line. The text of the file has 51 characters."),
+    recipe("named-cyrillic.pdf", PDF, named_cyrillic, "Arial and Times New Roman by name, not embedded: a page with a list of the letters, a page without one, and the same page with embedded fonts."),
+    recipe("named-polish.pdf", PDF, named_polish, "Helvetica and Times by name, with the names of Polish letters, and the same page with embedded fonts."),
+    recipe("named-greek.pdf", PDF, named_greek, "Helvetica and Times by name, with the names of Greek letters, and the same page with embedded fonts."),
+    recipe("named-czech-short.pdf", PDF, named_czech_short, "One line of Czech in Helvetica, not embedded. The text of the file has fewer than 50 characters."),
+    recipe("named-japanese.pdf", PDF, named_japanese, "MS Mincho by name, with codes from a public list. Each line is one word."),
+    recipe("named-georgian.pdf", PDF, named_georgian, "A line of Georgian in Sylfaen, not embedded, over a scan in English. No free font of Depaper has these letters."),
     recipe("form.pdf", PDF, form, "A form with filled fields. The values are only in the fields."),
     recipe("mixed.pdf", PDF, mixed, "One page of text, then two scans."),
     recipe("scan-gray.pdf", PDF, scan_gray, "A clean scan, 300 dpi, gray, JPEG."),
@@ -132,13 +155,17 @@ const RECIPES: &[Recipe] = &[
     recipe("scan-tilted.pdf", PDF, scan_tilted, "A scan that is turned clockwise by three degrees."),
     recipe("scan-turned.pdf", PDF, scan_turned, "Four scans: upright, and turned clockwise by 90, 180 and 270 degrees."),
     recipe("scan-with-text.pdf", PDF, scan_with_text, "A scan with the invisible text of an earlier recognition, in a font that is not embedded."),
+    recipe("scan-old-text.pdf", PDF, scan_old_text, "A line of text, and a scan below it with the invisible and wrong text of an earlier recognition."),
+    recipe("scan-tagged.pdf", PDF, scan_tagged, "The scan of scan-gray.pdf. The file says that it is tagged, but the structure is empty."),
     recipe("scan-long.pdf", PDF, scan_long, "Twenty scans, 200 dpi, black and white."),
     recipe("scan-empty.pdf", PDF, scan_empty, "A scan of an empty sheet."),
     recipe("producer-chrome.pdf", PDF, producer_chrome, "Printed by Chrome: TrueType fonts with Identity-H, and a sign as Type 3."),
     recipe("producer-chrome-arabic.pdf", PDF, producer_chrome_arabic, "Arabic and Hebrew, printed by Chrome. Marks in the file give the text of single letters."),
+    recipe("producer-chrome-hebrew.pdf", PDF, producer_chrome_hebrew, "Hebrew, printed by Chromium. Each line has numbers, brackets or a Latin name inside."),
     recipe("producer-macos.pdf", PDF, producer_macos, "Printed by a program on macOS: TrueType fonts with MacRomanEncoding."),
     recipe("producer-libreoffice.pdf", PDF, producer_libreoffice, "Exported by LibreOffice: TrueType fonts, and on the second page a Type 1 font."),
     recipe("producer-latex.pdf", PDF, producer_latex, "Made by pdfTeX: Type 1 fonts with own encodings, and a formula."),
+    recipe("producer-xelatex.pdf", PDF, producer_xelatex, "Made by XeTeX: OpenType fonts with CFF outlines and Identity-H, and ligatures."),
     recipe("producer-cairo.pdf", PDF, producer_cairo, "Drawn by cairo: TrueType fonts, and on the second page a Type 1C font."),
     recipe("odd-hidden-text.pdf", PDF, odd_hidden_text, "Invisible text stands before visible text and moves it."),
     recipe("odd-page-size.pdf", PDF, odd_page_size, "A page with a unit of two points, and a page with its size in the list of pages."),
@@ -147,6 +174,7 @@ const RECIPES: &[Recipe] = &[
     recipe("odd-default-color.pdf", PDF, odd_default_color, "The page says that its red is green."),
     recipe("odd-annotations.pdf", PDF, odd_annotations, "A note, a highlight and a free text without a drawing, and a stamp with one."),
     recipe("odd-plan.pdf", PDF, odd_plan, "An A0 plan with a font that is not embedded."),
+    recipe("odd-huge-page.pdf", PDF, odd_huge_page, "A page of 20,000 x 600 points. Some viewers stop at 14,400."),
     recipe("odd-pattern.pdf", PDF, odd_pattern, "No text, only small shapes that look like letters on their head."),
     recipe("damaged-table.pdf", PDF, damaged_table, "The table of objects at the end is wrong."),
     recipe("damaged-start.pdf", "application/octet-stream", damaged_start, "3,000 random bytes stand before the PDF."),
@@ -154,12 +182,21 @@ const RECIPES: &[Recipe] = &[
     recipe("page.png", "image/png", page_png, "A page with 150 dpi."),
     recipe("page-no-resolution.png", "image/png", page_no_resolution, "The same page without a resolution in the file."),
     recipe("page-transparent.png", "image/png", page_transparent, "Black letters on a transparent background."),
+    recipe("page-palette.png", "image/png", page_palette, "Sixteen colors. The background is transparent, and its color in the file is black."),
+    recipe("page-16-bit.png", "image/png", page_16_bit, "Gray with 16 bits for each pixel."),
+    recipe("page-arabic.png", "image/png", page_arabic, "Arabic, 200 dpi. This file is not made by code of this crate."),
+    recipe("page-hebrew.png", "image/png", page_hebrew, "Hebrew, 200 dpi. This file is not made by code of this crate."),
+    recipe("page-chinese.png", "image/png", page_chinese, "Simplified Chinese, 200 dpi. Each line is one word. This file is not made by code of this crate."),
+    recipe("page-japanese.png", "image/png", page_japanese, "Japanese, 200 dpi. Each line is one word. This file is not made by code of this crate."),
     recipe("page.bmp", "image/bmp", page_bmp, "A page without a resolution in the file."),
     recipe("page.gif", "image/gif", page_gif, "A page without a resolution in the file."),
     recipe("page.webp", "image/webp", page_webp, "A page without a resolution in the file."),
     recipe("page.heic", "image/heic", page_heic, "The same page as a phone stores it. This file is not made by code."),
     recipe("pages.tif", "image/tiff", pages_tif, "Three frames in English, German and French, 200 dpi."),
+    recipe("pages-fax.tif", "image/tiff", pages_fax, "Two frames in English and German, black and white, fax compression, with a resolution in centimeters."),
     recipe("photo-turned.jpg", "image/jpeg", photo_turned, "Stored on its side, with the mark of a camera."),
+    recipe("photo-profile.jpg", "image/jpeg", photo_profile, "200 dpi, with a color profile that shows a red box in green."),
+    recipe("picture-cmyk.jpg", "image/jpeg", picture_cmyk, "The page of page.png and a red box in the colors of a printing press, without a color profile. This file is not made by code of this crate."),
 ];
 
 fn page(sheet: &Sheet, kind: PageKind, language: Option<Language>) -> Page {
@@ -169,6 +206,7 @@ fn page(sheet: &Sheet, kind: PageKind, language: Option<Language>) -> Page {
         kind,
         language,
         words: sheet.words(),
+        wrong_words: Vec::new(),
     }
 }
 
@@ -247,6 +285,188 @@ fn text_page_sizes() -> (Vec<Page>, Vec<u8>) {
         page(&cropped, PageKind::Text, Some(Spa)),
     ];
     (pages, file.finish())
+}
+
+fn text_links() -> (Vec<Page>, Vec<u8>) {
+    let sheets = [
+        lines(&[
+            "Handbook of the rowing club",
+            "The price list is on the web.",
+            "The rules are on the next page.",
+            "Look up the opening hours.",
+            "Say hello to the reader.",
+            "See which boats we have.",
+        ]),
+        lines(&[
+            "Always wear a life jacket on the water.",
+            "The boathouse is open from 9:00 to 18:30.",
+            "We have four canoes and two sailing boats.",
+        ]),
+    ];
+    let mut file = File::new("Handbook of the Żuraw rowing club");
+    file.information = Some(Information {
+        author: "Zdzisława Wieśniak",
+        subject: "Rules, prices and boats",
+        keywords: "rowing, boats, Łódź",
+        creator: "Depaper test documents",
+        created: Date::new(2025)
+            .month(4)
+            .day(17)
+            .hour(8)
+            .minute(30)
+            .second(15)
+            .utc_offset_hour(2)
+            .utc_offset_minute(0),
+    });
+    file.linked_pages(sheets.each_ref());
+    let pages = sheets.map(|sheet| page(&sheet, PageKind::Text, Some(Eng)));
+    (pages.into(), file.finish())
+}
+
+fn text_tagged() -> (Vec<Page>, Vec<u8>) {
+    const LEFT: f32 = 72.0;
+    let mut sheet = Sheet::blank(A4);
+    for (size, baseline, text) in [
+        (16.0, 90.0, "The green boat"),
+        (
+            11.0,
+            130.0,
+            "Mrs Wieśniak’s boat was built in Łódź in 1987 – it cost 4,350 €.",
+        ),
+        (
+            11.0,
+            330.0,
+            "It needs new paint before the summer, and the left oar is too short.",
+        ),
+        (9.0, 800.0, "Page 1 of 1"),
+    ] {
+        sheet.add(Typeface::Sans, size, LEFT, baseline, text);
+    }
+    sheet.bars.push([LEFT, 98.0, A4.0 - 2.0 * LEFT, 0.8]);
+    let (width, height) = (320, 200);
+    let photo = Photo {
+        data: boat(width, height),
+        width,
+        height,
+        place: Rect::new(LEFT, 542.0, LEFT + 240.0, 692.0),
+        description: "A green boat on a river",
+    };
+    let mut file = File::new("The green boat");
+    file.information = Some(Information {
+        author: "Rosamund Fennimore",
+        subject: "Repairs",
+        keywords: "boat, paint",
+        creator: "Depaper test documents",
+        created: Date::new(2025).month(2).day(3).hour(14).minute(5).second(9),
+    });
+    file.word_page(&sheet, &photo);
+    (vec![page(&sheet, PageKind::Text, Some(Eng))], file.finish())
+}
+
+/// A page across with one line of large letters.
+fn one_line(text: &str) -> (Vec<Page>, Vec<u8>) {
+    let mut sheet = Sheet::blank((A4.1, A4.0));
+    sheet.add(Typeface::Sans, 26.0, 60.0, 200.0, text);
+    let mut file = File::new("One line");
+    file.text_page(&sheet, Style::Embedded);
+    (vec![page(&sheet, PageKind::Text, Some(Eng))], file.finish())
+}
+
+fn text_50_letters() -> (Vec<Page>, Vec<u8>) {
+    one_line("The ferry to Hollow Garden leaves at seven in May.")
+}
+
+fn text_51_letters() -> (Vec<Page>, Vec<u8>) {
+    one_line("The ferry to Hollow Garden leaves at seven in June.")
+}
+
+/// The last page shows the same with embedded fonts, so a test can compare.
+fn named(language: Language, namings: &[Naming]) -> (Vec<Page>, Vec<u8>) {
+    let sheet = letter(language);
+    let mut file = File::new("Letters");
+    let mut pages = Vec::new();
+    for naming in namings {
+        file.named_page(&sheet, *naming);
+        pages.push(page(&sheet, PageKind::Text, Some(language)));
+    }
+    file.text_page(&sheet, Style::Embedded);
+    pages.push(page(&sheet, PageKind::Text, Some(language)));
+    (pages, file.finish())
+}
+
+fn named_cyrillic() -> (Vec<Page>, Vec<u8>) {
+    named(Rus, &[Naming::TrueType, Naming::Symbolic])
+}
+
+fn named_polish() -> (Vec<Page>, Vec<u8>) {
+    named(Pol, &[Naming::Type1])
+}
+
+fn named_greek() -> (Vec<Page>, Vec<u8>) {
+    named(Ell, &[Naming::Type1])
+}
+
+fn named_czech_short() -> (Vec<Page>, Vec<u8>) {
+    let sheet = lines(&["Příloha č. 7, částka za běžné zboží"]);
+    let mut file = File::new("Attachment");
+    file.named_page(&sheet, Naming::Type1);
+    (vec![page(&sheet, PageKind::Text, Some(Ces))], file.finish())
+}
+
+/// The facts of a page whose letters all have the same width, in thousandths
+/// of the size of the font.
+fn page_of_equal_letters(sheet: &Sheet, language: Language, width: f32) -> Page {
+    let mut facts = page(sheet, PageKind::Text, Some(language));
+    let places = sheet.runs.iter().flat_map(|run| {
+        let mut left = run.left;
+        run.text.split(' ').map(move |word| {
+            let start = left;
+            let letter = run.size * width / 1000.0;
+            left += letter * (word.chars().count() + 1) as f32;
+            (start, left - letter)
+        })
+    });
+    for (word, (left, right)) in facts.words.iter_mut().zip(places) {
+        (word.left, word.right) = (left, right);
+    }
+    facts
+}
+
+fn named_japanese() -> (Vec<Page>, Vec<u8>) {
+    let sheet = lines(&[
+        "修理のお知らせ",
+        "時計の修理が終わりました。",
+        "料金は八千円です。",
+        "金曜日までに店へ来てください。",
+        "受付は二階にあります。",
+        "ご利用ありがとうございます。",
+    ]);
+    let mut file = File::new("Repair");
+    file.japanese_page(&sheet);
+    let facts = page_of_equal_letters(&sheet, Jpn, 1000.0);
+    (vec![facts], file.finish())
+}
+
+fn named_georgian() -> (Vec<Page>, Vec<u8>) {
+    const TOP: f32 = 140.0;
+    let sheet = lines(&["მიღებულია ხუთშაბათს"]);
+    let mut scanned = Sheet::blank((A4.0, 160.0));
+    for (index, line) in [
+        "We return the two lamps that you lent us in spring.",
+        "One shade has a scratch, and we pay 18.40 for it.",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let baseline = 40.0 + 24.0 * index as f32;
+        scanned.add(Typeface::Serif, 14.0, 60.0, baseline, line);
+    }
+    let mut file = File::new("Lamps");
+    file.georgian_page(&sheet, &Picture::of(&scanned, 300).scanned(), TOP);
+    let mut facts = page_of_equal_letters(&sheet, Kat, 500.0);
+    facts.kind = PageKind::Both;
+    facts.words.extend(scanned.lowered(TOP).words());
+    (vec![facts], file.finish())
 }
 
 fn form() -> (Vec<Page>, Vec<u8>) {
@@ -368,6 +588,55 @@ fn scan_with_text() -> (Vec<Page>, Vec<u8>) {
     (vec![page(&sheet, PageKind::Text, Some(Eng))], file.finish())
 }
 
+fn scan_old_text() -> (Vec<Page>, Vec<u8>) {
+    /// Where the scan begins.
+    const TOP: f32 = 110.0;
+    const SCAN: (f32, f32) = (A4.0, 200.0);
+    let paragraph = |lines: [&str; 3]| {
+        let mut sheet = Sheet::blank(SCAN);
+        for (index, line) in lines.into_iter().enumerate() {
+            let baseline = 40.0 + 24.0 * index as f32;
+            sheet.add(Typeface::Serif, 14.0, 60.0, baseline, line);
+        }
+        sheet
+    };
+    let scanned = paragraph([
+        "The roof of the boathouse leaks near the east window.",
+        "Two planks and nine meters of rope are missing.",
+        "The repair costs 276.30 and starts on 5 May.",
+    ]);
+    // Each word differs from all words of the page.
+    let mut recognized = paragraph([
+        "Tbc rocf cf tbc bcatbouse lcaks ncar tbc cast wlndcw.",
+        "Twc plarks ard nlne rneters cf rcpe arc rnissing.",
+        "Tbc repalr ccsts 2T6.3O ard slarts cn S Nay.",
+    ])
+    .lowered(TOP);
+    recognized.height = A4.1;
+    let mut visible = Sheet::blank(A4);
+    let line = "Report of the harbor master, 21 April 2025";
+    visible.add(Typeface::Sans, 14.0, 60.0, 80.0, line);
+    let mut file = File::new("Report");
+    let picture = Picture::of(&scanned, 300).scanned();
+    file.partly_scanned_page(&visible, &picture, TOP, &recognized);
+    let mut facts = page(&visible, PageKind::Both, Some(Eng));
+    facts.words.extend(scanned.lowered(TOP).words());
+    facts.wrong_words = recognized.words();
+    (vec![facts], file.finish())
+}
+
+fn scan_tagged() -> (Vec<Page>, Vec<u8>) {
+    let sheet = letter(Eng);
+    let mut file = File::new("Scan");
+    let picture = Picture::of(&sheet, 300).scanned();
+    file.scanned_page(&picture, Compression::Jpeg);
+    file.claim_tags();
+    (
+        vec![page(&sheet, PageKind::Picture, Some(Eng))],
+        file.finish(),
+    )
+}
+
 fn scan_long() -> (Vec<Page>, Vec<u8>) {
     let mut file = File::new("Twenty scans");
     let mut pages = Vec::new();
@@ -437,7 +706,12 @@ fn damaged_end() -> (Vec<Page>, Vec<u8>) {
 
 /// A file that another program made once. `words` has the size of each page,
 /// and each word after its place.
-fn produced(content: &[u8], words: &'static str, language: Language) -> (Vec<Page>, Vec<u8>) {
+fn produced(
+    content: &[u8],
+    words: &'static str,
+    kind: PageKind,
+    language: Language,
+) -> (Vec<Page>, Vec<u8>) {
     let mut pages: Vec<Page> = Vec::new();
     for line in words.lines() {
         let mut parts = line.splitn(5, ' ');
@@ -448,9 +722,10 @@ fn produced(content: &[u8], words: &'static str, language: Language) -> (Vec<Pag
             pages.push(Page {
                 width: number(next()),
                 height: number(next()),
-                kind: PageKind::Text,
+                kind,
                 language: Some(language),
                 words: Vec::new(),
+                wrong_words: Vec::new(),
             });
             continue;
         }
@@ -472,6 +747,18 @@ macro_rules! produced {
         produced(
             include_bytes!(concat!("../files/producers/", $name, ".pdf")),
             include_str!(concat!("../files/producers/", $name, ".words")),
+            PageKind::Text,
+            $language,
+        )
+    };
+}
+
+macro_rules! drawn {
+    ($name:literal, $language:expr) => {
+        produced(
+            include_bytes!(concat!("../files/recognition/", $name, ".png")),
+            include_str!(concat!("../files/recognition/", $name, ".words")),
+            PageKind::Picture,
             $language,
         )
     };
@@ -485,6 +772,10 @@ fn producer_chrome_arabic() -> (Vec<Page>, Vec<u8>) {
     produced!("chrome-arabic", Ara)
 }
 
+fn producer_chrome_hebrew() -> (Vec<Page>, Vec<u8>) {
+    produced!("chrome-hebrew", Heb)
+}
+
 fn producer_macos() -> (Vec<Page>, Vec<u8>) {
     produced!("macos", Eng)
 }
@@ -495,6 +786,10 @@ fn producer_libreoffice() -> (Vec<Page>, Vec<u8>) {
 
 fn producer_latex() -> (Vec<Page>, Vec<u8>) {
     produced!("latex", Eng)
+}
+
+fn producer_xelatex() -> (Vec<Page>, Vec<u8>) {
+    produced!("xelatex", Eng)
 }
 
 fn producer_cairo() -> (Vec<Page>, Vec<u8>) {
@@ -597,6 +892,20 @@ fn odd_plan() -> (Vec<Page>, Vec<u8>) {
     (vec![page(&sheet, PageKind::Text, Some(Eng))], file.finish())
 }
 
+fn odd_huge_page() -> (Vec<Page>, Vec<u8>) {
+    let mut sheet = Sheet::blank((20_000.0, 600.0));
+    for (left, text) in [
+        (100.0, "The river from the spring"),
+        (9_800.0, "past the old mill"),
+        (19_300.0, "to the lighthouse"),
+    ] {
+        sheet.add(Typeface::Sans, 48.0, left, 300.0, text);
+    }
+    let mut file = File::new("Map of the river");
+    file.text_page(&sheet, Style::Embedded);
+    (vec![page(&sheet, PageKind::Text, Some(Eng))], file.finish())
+}
+
 fn odd_pattern() -> (Vec<Page>, Vec<u8>) {
     let sheet = Sheet::blank(A4);
     let mut file = File::new("Pattern");
@@ -622,6 +931,30 @@ fn page_transparent() -> (Vec<Page>, Vec<u8>) {
     one_picture(transparent_png)
 }
 
+fn page_palette() -> (Vec<Page>, Vec<u8>) {
+    one_picture(palette_png)
+}
+
+fn page_16_bit() -> (Vec<Page>, Vec<u8>) {
+    one_picture(deep_png)
+}
+
+fn page_arabic() -> (Vec<Page>, Vec<u8>) {
+    drawn!("arabic", Ara)
+}
+
+fn page_hebrew() -> (Vec<Page>, Vec<u8>) {
+    drawn!("hebrew", Heb)
+}
+
+fn page_chinese() -> (Vec<Page>, Vec<u8>) {
+    drawn!("chinese", ChiSim)
+}
+
+fn page_japanese() -> (Vec<Page>, Vec<u8>) {
+    drawn!("japanese", Jpn)
+}
+
 fn page_bmp() -> (Vec<Page>, Vec<u8>) {
     one_picture(bmp)
 }
@@ -640,17 +973,39 @@ fn page_heic() -> (Vec<Page>, Vec<u8>) {
     one_picture(|_| include_bytes!("../files/page.heic").to_vec())
 }
 
+fn frames(languages: &[Language], encode: fn(&[Picture]) -> Vec<u8>) -> (Vec<Page>, Vec<u8>) {
+    let (pages, pictures): (Vec<_>, Vec<_>) = languages
+        .iter()
+        .map(|language| {
+            let sheet = letter(*language);
+            let facts = page(&sheet, PageKind::Picture, Some(*language));
+            (facts, Picture::of(&sheet, 200))
+        })
+        .unzip();
+    (pages, encode(&pictures))
+}
+
 fn pages_tif() -> (Vec<Page>, Vec<u8>) {
-    let languages = [Eng, Deu, Fra];
-    let sheets = languages.map(letter);
-    let pictures = sheets.each_ref().map(|sheet| Picture::of(sheet, 200));
-    let pages = sheets.iter().zip(languages);
-    let pages = pages.map(|(sheet, language)| page(sheet, PageKind::Picture, Some(language)));
-    (pages.collect(), tiff(&pictures))
+    frames(&[Eng, Deu, Fra], tiff)
+}
+
+fn pages_fax() -> (Vec<Page>, Vec<u8>) {
+    frames(&[Eng, Deu], fax_tiff)
 }
 
 fn photo_turned() -> (Vec<Page>, Vec<u8>) {
     let sheet = letter(Eng);
     let content = jpeg_on_its_side(&Picture::of(&sheet, 200).scanned());
     (vec![page(&sheet, PageKind::Picture, Some(Eng))], content)
+}
+
+fn photo_profile() -> (Vec<Page>, Vec<u8>) {
+    let sheet = letter(Eng);
+    let content = jpeg_with_profile(&Picture::of(&sheet, 200).scanned());
+    (vec![page(&sheet, PageKind::Picture, Some(Eng))], content)
+}
+
+/// `files/picture-cmyk.py` made it from `page.png`.
+fn picture_cmyk() -> (Vec<Page>, Vec<u8>) {
+    one_picture(|_| include_bytes!("../files/picture-cmyk.jpg").to_vec())
 }

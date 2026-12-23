@@ -1,0 +1,554 @@
+//! The entrance: what the rest of Depaper calls.
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use crate::child::{self, Bounds, Call, DOCUMENT, Ended, Gate, Places, Stop, plain};
+use crate::error::{Error, FileError, InstallationError, Result, SettingsError};
+use crate::folder::{ArchiveFile, PrivateFolder, is_full};
+use crate::job::{self, Answer, Converted, Request, Task};
+use crate::media_type::{self, Identified, PDF, Source};
+use crate::plain_text;
+use crate::programs::Programs;
+use crate::report::Report;
+use crate::rules::{self, Facts, Protection, Reading};
+use crate::settings::{Languages, Settings};
+
+/// The largest text of one document, in bytes. The database and the search
+/// index get it as a whole.
+pub(crate) const MOST_TEXT: u64 = 64 << 20;
+
+/// The name of the own child process in messages.
+const DEPAPER: &str = "Depaper";
+
+/// What the child processes may use.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Limits {
+    /// How many documents are in work at the same time. A document whose pages
+    /// are recognized in parallel counts once for each of these pages.
+    pub at_once: usize,
+    /// How many short calls run beside these documents: facts, languages and
+    /// pictures of pages. As many calls for the type of a file run beside them,
+    /// so an upload waits neither for the text recognition of another document
+    /// nor for the pictures of a list.
+    pub short_at_once: usize,
+    /// For one document. The time in the queue does not count.
+    pub time: Duration,
+    /// For one short call.
+    pub short_time: Duration,
+    /// For one process, in bytes. Below 1 GB, large pages fail.
+    pub memory: u64,
+    /// For one written file, in bytes.
+    pub file: u64,
+    /// Where the private folders are created, the value of
+    /// `PAPERLESS_SCRATCH_DIR`. It is created if it is missing.
+    pub folder: PathBuf,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            at_once: 1,
+            short_at_once: 2,
+            time: Duration::from_secs(1800),
+            short_time: Duration::from_secs(300),
+            memory: 1 << 30,
+            file: 4 << 30,
+            folder: std::env::temp_dir(),
+        }
+    }
+}
+
+/// Reads documents and makes archive files. One value serves the whole
+/// server, because its limit is for all calls together.
+///
+/// All functions wait for child processes, so async code calls them on a
+/// thread for blocking work. They only read the file. What they write is in a
+/// private folder, which is gone when the call ends, also after an error.
+#[derive(Debug)]
+pub struct Processing {
+    programs: Programs,
+    limits: Limits,
+    gate: Gate,
+    short_gate: Gate,
+    type_gate: Gate,
+}
+
+/// The result for a document.
+#[derive(Debug)]
+pub struct Processed {
+    /// The text for the search. It can be empty.
+    pub text: String,
+    /// The number of pages of a PDF. Pictures and texts have none, and nobody
+    /// can count the pages of a PDF that needs a password.
+    pub page_count: Option<usize>,
+    /// The archive file, always a PDF. There can be none although the settings
+    /// ask for it: then the report has the reason.
+    pub archive: Option<ArchiveFile>,
+    /// For the log. It contains no text of the document.
+    pub report: Report,
+}
+
+/// A picture of one page, as WebP without loss.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PagePicture {
+    pub width: u32,
+    pub height: u32,
+    pub webp: Vec<u8>,
+}
+
+/// What a caller wants to see of a page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Preview {
+    /// Counted from 0.
+    pub page: usize,
+    /// The largest size in pixels. The picture keeps the shape of the page. A
+    /// small page is not drawn with more than 300 dpi, and a file that is itself
+    /// a picture does not get more pixels.
+    pub width: u32,
+    pub height: u32,
+    /// The most pixels of a file that is itself a picture, for example the
+    /// value of `PAPERLESS_MAX_IMAGE_PIXELS`. More than twice as many are an
+    /// error.
+    pub pixels: Option<u64>,
+}
+
+impl Processing {
+    pub fn new(programs: Programs, limits: Limits) -> Self {
+        Self {
+            programs,
+            gate: Gate::new(limits.at_once),
+            short_gate: Gate::new(limits.short_at_once),
+            type_gate: Gate::new(limits.short_at_once),
+            limits,
+        }
+    }
+
+    /// The media type of the content. The name of the file does not matter.
+    pub fn media_type(&self, file: &Path, stop: &Stop) -> Result<String> {
+        let _place = enter(&self.type_gate, 1, stop)?;
+        let folder = self.folder()?;
+        self.detect(file, folder.path(), self.short_end(), stop)
+    }
+
+    /// Says who processes the file, and with which type it is stored.
+    ///
+    /// `name` is the one from the upload. It matters only for a PDF whose start
+    /// is damaged: its content has no known type. Then the answer is a PDF, if
+    /// a repair works. The caller goes on with the file as it is.
+    ///
+    /// # Errors
+    ///
+    /// [`FileError::Unsupported`] if nobody processes this type. `office` says
+    /// whether the services for office files are active.
+    pub fn identify(
+        &self,
+        file: &Path,
+        name: &str,
+        office: bool,
+        stop: &Stop,
+    ) -> Result<Identified> {
+        let mut media_type = self.media_type(file, stop)?;
+        if media_type::can_be_damaged_pdf(&media_type, name) {
+            let facts = {
+                let _place = enter(&self.type_gate, 1, stop)?;
+                self.facts_until(file, self.short_end(), stop)
+            };
+            match facts {
+                Ok(_) => media_type = PDF.into(),
+                Err(Error::File(FileError::Damaged { .. })) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        match media_type::processor(&media_type, office) {
+            Some(processor) => Ok(Identified {
+                media_type,
+                processor,
+            }),
+            None => Err(FileError::Unsupported { media_type }.into()),
+        }
+    }
+
+    /// What a PDF says about itself. No text recognition runs.
+    pub fn facts(&self, file: &Path, stop: &Stop) -> Result<Facts> {
+        let _place = enter(&self.short_gate, 1, stop)?;
+        self.facts_until(file, self.short_end(), stop)
+    }
+
+    fn facts_until(&self, file: &Path, end: Instant, stop: &Stop) -> Result<Facts> {
+        let folder = self.folder()?;
+        match self.work(file, folder.path(), Task::Facts, 1, end, stop)? {
+            Answer::Facts(facts) => Ok(facts),
+            _ => Err(unexpected()),
+        }
+    }
+
+    /// Does everything that the settings ask for: the text, and the archive
+    /// file if there should be one.
+    pub fn process(
+        &self,
+        file: &Path,
+        source: Source,
+        settings: &Settings,
+        stop: &Stop,
+    ) -> Result<Processed> {
+        let mut processed = match source {
+            Source::Pdf => self.pdf(file, settings, stop)?,
+            Source::Picture => self.picture_file(file, settings, stop)?,
+            // The content is stored as it is, so nothing is cleaned.
+            Source::Text => {
+                return Ok(Processed {
+                    text: plain_text::read(file)?,
+                    page_count: None,
+                    archive: None,
+                    report: Report::default(),
+                });
+            }
+        };
+        if processed.text.len() as u64 > MOST_TEXT {
+            return Err(FileError::TextTooLong { limit: MOST_TEXT }.into());
+        }
+        if processed.text.is_empty() {
+            let warning = "the document has no text, so a search finds only its other fields";
+            processed.report.warnings.push(warning.into());
+        }
+        Ok(processed)
+    }
+
+    fn pdf(&self, file: &Path, settings: &Settings, stop: &Stop) -> Result<Processed> {
+        let facts = {
+            let _place = enter(&self.gate, 1, stop)?;
+            self.facts_until(file, self.end(), stop)?
+        };
+        let plan = rules::plan_pdf(&facts, settings);
+        let mut processed = match plan.conversion {
+            Some(reading) => {
+                self.converted(file, Source::Pdf, reading, plan.archive, settings, stop)?
+            }
+            None => Processed {
+                // A few letters are not a text, but they are better than none.
+                text: facts.text(),
+                page_count: None,
+                archive: None,
+                report: Report {
+                    warnings: facts.warnings.clone(),
+                    ..Report::default()
+                },
+            },
+        };
+        processed.page_count = Some(facts.pages.len());
+        let reason = match facts.protection {
+            Protection::Password => {
+                processed.page_count = None;
+                Some("the PDF needs a password, so it has no text and no archive file")
+            }
+            Protection::Restricted => Some("the PDF is protected, so it has no archive file"),
+            Protection::None if facts.is_signed && !settings.ignore_signatures => {
+                Some("the PDF is signed, so it has no archive file")
+            }
+            Protection::None => None,
+        };
+        processed.report.warnings.extend(reason.map(str::to_owned));
+        Ok(processed)
+    }
+
+    fn picture_file(&self, file: &Path, settings: &Settings, stop: &Stop) -> Result<Processed> {
+        let plan = rules::plan_picture(settings);
+        let Some(reading) = plan.conversion else {
+            return Ok(Processed {
+                text: String::new(),
+                page_count: None,
+                archive: None,
+                report: Report::default(),
+            });
+        };
+        self.converted(file, Source::Picture, reading, plan.archive, settings, stop)
+    }
+
+    fn converted(
+        &self,
+        file: &Path,
+        source: Source,
+        reading: Reading,
+        archive: bool,
+        settings: &Settings,
+        stop: &Stop,
+    ) -> Result<Processed> {
+        let places = enter(&self.gate, settings.pages_at_once, stop)?;
+        let at_once = places.count();
+        let task = Task::Convert {
+            source,
+            reading,
+            archive,
+            // More pages at the same time would be more processes than allowed.
+            settings: Box::new(Settings {
+                pages_at_once: at_once,
+                ..settings.clone()
+            }),
+        };
+        let folder = self.folder()?;
+        let end = self.end();
+        let answer = self.work(file, folder.path(), task, at_once as u64, end, stop)?;
+        let Answer::Converted(Converted {
+            pages,
+            report,
+            has_archive,
+        }) = answer
+        else {
+            return Err(unexpected());
+        };
+        let archive = if has_archive {
+            let made = folder.path().join(job::ARCHIVE);
+            if !std::fs::symlink_metadata(&made)?.is_file() {
+                return Err(unexpected());
+            }
+            Some(ArchiveFile::new(folder, job::ARCHIVE))
+        } else {
+            None
+        };
+        Ok(Processed {
+            text: rules::join(&pages),
+            page_count: None,
+            archive,
+            report,
+        })
+    }
+
+    /// Draws a page of a PDF or of a picture as a person sees it, on white.
+    pub fn picture(
+        &self,
+        file: &Path,
+        source: Source,
+        preview: Preview,
+        stop: &Stop,
+    ) -> Result<PagePicture> {
+        let _place = enter(&self.short_gate, 1, stop)?;
+        let folder = self.folder()?;
+        let task = Task::Picture {
+            source,
+            page: preview.page,
+            size: (preview.width.max(1), preview.height.max(1)),
+            pixels: preview.pixels,
+        };
+        let end = self.short_end();
+        let answer = self.work(file, folder.path(), task, 1, end, stop)?;
+        let Answer::Picture(width, height) = answer else {
+            return Err(unexpected());
+        };
+        Ok(PagePicture {
+            width,
+            height,
+            webp: std::fs::read(folder.path().join(job::PICTURE))?,
+        })
+    }
+
+    /// The languages with data for the text recognition.
+    pub fn languages(&self, stop: &Stop) -> Result<Vec<String>> {
+        let _place = enter(&self.short_gate, 1, stop)?;
+        let folder = self.folder()?;
+        let program = &self.programs.tesseract;
+        let ended = self.run(
+            "tesseract",
+            program,
+            vec!["--list-langs".into()],
+            folder.path(),
+            self.short_end(),
+            1,
+            stop,
+        )?;
+        if ended.code != 0 {
+            let reason = plain(ended.messages.lines().next().unwrap_or("no reason"));
+            return Err(Error::answer("tesseract", reason));
+        }
+        let list = String::from_utf8_lossy(&ended.output);
+        // The first line is a title.
+        Ok(list
+            .lines()
+            .skip(1)
+            .map(|line| line.trim().to_owned())
+            .collect())
+    }
+
+    /// Checks that all languages are installed. The start of the server does it
+    /// for the languages of the environment.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::MissingLanguage`] names the first one without data.
+    pub fn check_languages(&self, languages: &Languages, stop: &Stop) -> Result<()> {
+        let installed = self.languages(stop)?;
+        let mut codes = languages.codes();
+        match codes.find(|code| !installed.iter().any(|installed| installed == code)) {
+            Some(language) => {
+                let language = language.into();
+                Err(SettingsError::MissingLanguage { language }.into())
+            }
+            None => Ok(()),
+        }
+    }
+
+    fn end(&self) -> Instant {
+        Instant::now() + self.limits.time
+    }
+
+    fn short_end(&self) -> Instant {
+        Instant::now() + self.limits.short_time
+    }
+
+    fn folder(&self) -> Result<PrivateFolder> {
+        Ok(PrivateFolder::create(&self.limits.folder)?)
+    }
+
+    fn detect(&self, file: &Path, folder: &Path, end: Instant, stop: &Stop) -> Result<String> {
+        let file = std::path::absolute(file)?;
+        let size = std::fs::metadata(&file)
+            .map_err(|error| cannot_read(&error))?
+            .len();
+        if size == 0 {
+            return Err(FileError::Empty.into());
+        }
+        let arguments = ["--brief", "--mime-type", "--dereference"].map(Into::into);
+        let arguments = arguments.into_iter().chain([file.into()]).collect();
+        let program = &self.programs.file;
+        let ended = self.run("file", program, arguments, folder, end, 1, stop)?;
+        let answer = String::from_utf8_lossy(&ended.output);
+        let answer = answer.trim();
+        // The program also ends with 0 when it cannot read the file, and then
+        // its answer is a sentence.
+        let is_type = answer.split_once('/').is_some_and(|(group, kind)| {
+            let is_part = |part: &str| {
+                let mut signs = part.bytes();
+                !part.is_empty() && signs.all(|sign| sign.is_ascii_graphic() && sign != b'/')
+            };
+            is_part(group) && is_part(kind)
+        });
+        if ended.code == 0 && is_type {
+            Ok(answer.into())
+        } else {
+            Err(Error::answer("file", plain(answer)))
+        }
+    }
+
+    /// Runs a task in a child process of Depaper.
+    fn work(
+        &self,
+        file: &Path,
+        folder: &Path,
+        task: Task,
+        threads: u64,
+        end: Instant,
+        stop: &Stop,
+    ) -> Result<Answer> {
+        let input = std::path::absolute(file)?;
+        std::fs::File::open(&input).map_err(|error| cannot_read(&error))?;
+        let is_pdf = task.is_for_a_pdf();
+        let mut request = Request {
+            programs: self.programs.clone(),
+            bounds: self.bounds(),
+            seconds: seconds_until(end),
+            input,
+            is_second_try: false,
+            task,
+        };
+        let attempt = |request: &Request| {
+            request.write(folder)?;
+            let arguments = [child::CHILD_PROCESS, DOCUMENT].map(Into::into).to_vec();
+            let own = &self.programs.own;
+            let ended = self.run(DEPAPER, own, arguments, folder, end, threads, stop)?;
+            if ended.code != 0 {
+                if is_full(folder) {
+                    return Err(Error::no_space());
+                }
+                let reason = plain(ended.messages.lines().next().unwrap_or("no reason"));
+                return Err(Error::answer(DEPAPER, reason));
+            }
+            job::read_answer(folder)
+        };
+        match attempt(&request) {
+            // PDFium ended the process. If the reason is a drawing that
+            // contains itself, the document can be read without it.
+            Err(first) if is_pdf && is_end_of_depaper(&first) => {
+                empty(folder)?;
+                request.is_second_try = true;
+                request.seconds = seconds_until(end);
+                match attempt(&request) {
+                    Err(second) if is_end_of_depaper(&second) => Err(first),
+                    other => other,
+                }
+            }
+            other => other,
+        }
+    }
+
+    #[expect(clippy::too_many_arguments, reason = "each caller has other values")]
+    fn run(
+        &self,
+        name: &str,
+        program: &Path,
+        arguments: Vec<std::ffi::OsString>,
+        folder: &Path,
+        end: Instant,
+        threads: u64,
+        stop: &Stop,
+    ) -> Result<Ended> {
+        let mut environment = Vec::new();
+        if let Some(data) = &self.programs.language_data {
+            environment.push(("TESSDATA_PREFIX", data.into()));
+        }
+        let call = Call {
+            name,
+            own: &self.programs.own,
+            program,
+            arguments,
+            environment,
+            folder,
+            bounds: self.bounds(),
+            end,
+            threads,
+            leads_group: true,
+        };
+        child::run(call, stop)
+    }
+
+    fn bounds(&self) -> Bounds {
+        Bounds {
+            memory: self.limits.memory,
+            file: self.limits.file,
+        }
+    }
+}
+
+fn enter<'a>(gate: &'a Gate, count: usize, stop: &Stop) -> Result<Places<'a>> {
+    gate.enter(count, stop).map_err(|_| Error::Canceled)
+}
+
+fn seconds_until(end: Instant) -> f64 {
+    end.saturating_duration_since(Instant::now()).as_secs_f64()
+}
+
+/// Tells whether the child process of Depaper did not come to its end, and not
+/// a program that it started.
+fn is_end_of_depaper(error: &Error) -> bool {
+    use InstallationError::{OutOfMemory, Stopped};
+    let Error::Installation(OutOfMemory { program, .. } | Stopped { program, .. }) = error else {
+        return false;
+    };
+    program == DEPAPER
+}
+
+/// Removes what a process left that did not come to its end.
+fn empty(folder: &Path) -> Result<()> {
+    for entry in std::fs::read_dir(folder)? {
+        std::fs::remove_file(entry?.path())?;
+    }
+    Ok(())
+}
+
+fn unexpected() -> Error {
+    Error::answer("Depaper", "it belongs to another question")
+}
+
+/// An unreadable file is not a damaged one.
+pub(crate) fn cannot_read(error: &std::io::Error) -> Error {
+    Error::no_access(DEPAPER, error)
+}

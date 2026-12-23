@@ -4,6 +4,8 @@ Depaper reads the settings of paperless-ngx v3.6.3 under their existing names, w
 
 **Most settings have no effect yet, because Depaper is in early development.** The log of each start lists the ones that you have set and that this version does not use, see [messages at the start](#messages-at-the-start).
 
+The settings for OCR and archive files are not on this list. The code that reads documents uses them, and the start checks them. But no function imports a document yet ([#39](https://github.com/stokaro/depaper/issues/39)), so you see no effect.
+
 One setting is required: `PAPERLESS_SECRET_KEY`. The server signs data with it that leaves the server. Use a long random text, for example the output of `openssl rand -hex 32`. `depaper migrate` only prepares the database and works without the key.
 
 ## Sources
@@ -47,16 +49,23 @@ A line that Depaper cannot read has no effect. The log has its number.
 | Type | Syntax |
 | --- | --- |
 | Truth value | `true`, `1`, `t`, `y`, `yes`, or `false`, `0`, `f`, `n`, `no`, in upper or lower case |
-| Number | digits, for some settings with a decimal point |
+| Number | digits, for some settings with a decimal point. A single underscore can stand between two digits, as in `1_000`. |
 | List | items with commas between them |
 | Choice | one of the listed values, in exactly this spelling |
 | Path | absolute, or relative to the working directory of the program |
 | Schedule | a cron expression with five fields, or `disable` |
-| JSON | an object or an array |
+| JSON | an object or an array, or for `PAPERLESS_OCR_USER_ARGS` any JSON text |
 
 A wrong value stops the start, also for a setting without an effect yet. The log names each variable with a wrong value. For JSON it gives the line and the column. It never shows a value that can be a secret.
 
 An empty value is a wrong truth value, number, choice or JSON text, except for `PAPERLESS_OCR_USER_ARGS`. For addresses, ports, paths and texts it means that the setting is not set.
+
+Some wrong values for the text recognition give only a warning, because paperless-ngx starts with them too. Then the default counts:
+
+- `PAPERLESS_OCR_IMAGE_DPI`: a whole number below 1
+- `PAPERLESS_OCR_ROTATE_PAGES_THRESHOLD`: `nan`, `inf` or a number below 0
+- `PAPERLESS_OCR_COLOR_CONVERSION_STRATEGY`: an empty or unknown value
+- `PAPERLESS_OCR_USER_ARGS`: JSON that is not an object, an unknown option, or an option with a wrong value. The other options keep their effect.
 
 ## Database
 

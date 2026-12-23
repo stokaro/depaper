@@ -1,6 +1,7 @@
 //! The one program of Depaper: the server and its maintenance commands.
 
 mod administrator;
+mod processing;
 mod sessions;
 
 use std::io::IsTerminal;
@@ -14,6 +15,7 @@ use depaper_config::{Listen, Loaded, Settings};
 use depaper_core::Archive;
 use depaper_database::{Database, Ptah};
 use depaper_http::WebFiles;
+use depaper_processing::{CHILD_PROCESS, child_process, remove_leftovers};
 use depaper_storage::{LOCK_LIMIT, MediaStore};
 use depaper_takeover::{Confirmed, Places};
 use tokio::net::TcpListener;
@@ -70,6 +72,12 @@ enum OldDatabase {
 }
 
 fn main() -> ExitCode {
+    // Depaper starts itself to process documents. These processes have no
+    // settings, and nobody else needs the command.
+    let mut arguments = std::env::args_os().skip(1).peekable();
+    if arguments.next_if(|first| first == CHILD_PROCESS).is_some() {
+        return child_process(arguments);
+    }
     let arguments = Arguments::parse();
     let Loaded {
         settings,
@@ -124,6 +132,7 @@ async fn run(command: &Command, settings: &Settings) -> anyhow::Result<()> {
         Command::OldDatabase(decision) => return decide(decision, &places(settings)).await,
         Command::Serve => {
             settings.secret_key()?;
+            check_processing(settings)?;
             web_files(settings)?
         }
         Command::Migrate | Command::ManageSuperuser | Command::CreateSuperuser(_) => None,
@@ -148,6 +157,8 @@ async fn run(command: &Command, settings: &Settings) -> anyhow::Result<()> {
             let media = settings.directories.media.clone();
             let media = spawn_blocking(move || MediaStore::open(&media)).await??;
             spawn_blocking(move || remove_unfinished_files(&media));
+            let folder = processing::limits(settings).folder;
+            spawn_blocking(move || remove_unfinished_work(&folder));
             let Listen { address, port } = settings.listen;
             let listener = TcpListener::bind((address, port))
                 .await
@@ -210,6 +221,29 @@ fn places(settings: &Settings) -> Places {
         database: settings.database.clone(),
         data_directory: settings.directories.data.clone(),
         media_directory: settings.directories.media.clone(),
+    }
+}
+
+/// No import calls the processing yet (#39). A setting that cannot work stops
+/// the start already now.
+fn check_processing(settings: &Settings) -> anyhow::Result<()> {
+    let (reading, warnings) = processing::settings(settings)?;
+    for warning in warnings {
+        tracing::warn!("{warning}");
+    }
+    tracing::debug!(?reading, "the settings for reading documents");
+    Ok(())
+}
+
+/// The private folders of a server that was killed have parts of documents.
+fn remove_unfinished_work(folder: &std::path::Path) {
+    match remove_leftovers(folder) {
+        Ok(0) => {}
+        Ok(1) => tracing::info!("removed 1 temporary folder of an interrupted process"),
+        Ok(count) => {
+            tracing::info!("removed {count} temporary folders of interrupted processes");
+        }
+        Err(error) => tracing::warn!("cannot look for old temporary folders: {error}"),
     }
 }
 

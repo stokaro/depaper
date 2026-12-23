@@ -111,6 +111,17 @@ impl Sheet {
         });
     }
 
+    /// Moves everything down.
+    pub fn lowered(mut self, distance: f32) -> Self {
+        for run in &mut self.runs {
+            run.baseline += distance;
+        }
+        for [_, top, _, _] in &mut self.bars {
+            *top += distance;
+        }
+        self
+    }
+
     pub fn words(&self) -> Vec<Word> {
         let mut words = Vec::new();
         for run in &self.runs {

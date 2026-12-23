@@ -42,6 +42,17 @@ tools/test-disks.sh unmount
 docker compose -f dev/compose.yaml down
 ```
 
+The tests that read documents need Tesseract, qpdf, `file`, Poppler and Java. `tools/install-engine-packages.sh` installs them on Debian 13. On other systems, a container is the easiest way:
+
+```sh
+docker run --rm -it -v "$PWD":/work -w /work \
+    --tmpfs /small-disk:size=30m,mode=1777 -e DEPAPER_SMALL_DISK=/small-disk \
+    rust:1.100.1-trixie \
+    sh -c 'tools/install-engine-packages.sh && CARGO_TARGET_DIR=/tmp/target cargo xtask check --engines'
+```
+
+The small disk is for the test of a full disk, which does not run without `DEPAPER_SMALL_DISK`. The command downloads the pinned versions of PDFium and [veraPDF](https://verapdf.org/). `cargo xtask corpus 2` converts the public test files of veraPDF to PDF/A-2 in the same way. CI runs both when `crates/processing` changes.
+
 Run the tests as a normal user, because `root` ignores the rights of files.
 
 CI runs the same checks at the same time in several jobs: `cargo xtask check --part rules`, and `--part postgres` and `--part mariadb` for each supported version. So a test that needs a server must have `postgres` or `mariadb` in its name. A test without one fails in the job `check`, which has no server.

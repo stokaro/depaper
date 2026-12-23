@@ -31,6 +31,27 @@ on_every_system! {
 }
 
 #[tokio::test]
+async fn the_start_removes_what_a_killed_server_left() {
+    let test = TestDatabase::create(System::Sqlite).await;
+    let scratch = test.directory.path().join("scratch");
+    let old = scratch.join("depaper-work-aB3dE6");
+    fs::create_dir_all(&old).unwrap();
+    fs::write(old.join("repaired.pdf"), "a part of a document").unwrap();
+    let mut start = program("serve", &test.settings);
+    let server = Server::run(start.env("PAPERLESS_SCRATCH_DIR", &scratch));
+    server.wait_for("removed 1 temporary folder");
+    assert_eq!(fs::read_dir(&scratch).unwrap().count(), 0);
+}
+
+#[tokio::test]
+async fn a_wrong_language_stops_the_start() {
+    let test = TestDatabase::create(System::Sqlite).await;
+    let mut start = program("serve", &test.settings);
+    let log = failure(start.env("PAPERLESS_OCR_LANGUAGE", "../eng"));
+    assert!(log.contains("PAPERLESS_OCR_LANGUAGE"), "{log}");
+}
+
+#[tokio::test]
 async fn the_server_prepares_the_media_folder() {
     let test = TestDatabase::create(System::Sqlite).await;
     let media = test.directory.path().join("media");
@@ -360,4 +381,17 @@ async fn the_log_says_when_the_number_of_the_proxies_is_necessary() {
     server.signal("-TERM");
     let rest = server.rest_of_log();
     assert!(!rest.contains("127.0.0.9"), "{rest}");
+}
+
+#[test]
+fn a_child_process_reads_no_settings() {
+    let ended = Command::new(env!("CARGO_BIN_EXE_depaper"))
+        .arg(depaper_processing::CHILD_PROCESS)
+        .env_clear()
+        .env("PAPERLESS_PORT", "not a port")
+        .output()
+        .unwrap();
+    // The part for child processes answered, not the one for commands.
+    let answer = String::from_utf8(ended.stderr).unwrap();
+    assert_eq!(answer, "this command is only for Depaper itself\n");
 }

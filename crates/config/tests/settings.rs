@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use depaper_config::{
-    ArchiveFileGeneration, ColorConversion, HttpsHeader, Loaded, OcrMode, OutputType, Password,
-    Rate, Settings, load,
+    ArchiveFileGeneration, Cleaning, ColorConversion, HttpsHeader, Loaded, OcrMode, OutputType,
+    Password, Rate, Settings, load,
 };
 use depaper_database::{DatabaseSettings, ServerSettings};
 use password::random_password;
@@ -85,6 +85,27 @@ fn defaults_are_the_ones_of_the_container() {
     assert_eq!(settings.ocr.archive_files, ArchiveFileGeneration::Auto);
     assert_eq!(settings.ocr.output_type, OutputType::PdfA);
     assert_eq!(settings.ocr.colors, ColorConversion::Rgb);
+    assert_eq!(settings.ocr.cleaning, Cleaning::Clean);
+    assert!(settings.ocr.deskew && settings.ocr.rotate);
+}
+
+#[test]
+fn an_old_mode_works_and_the_log_names_the_new_one() {
+    for (old, advice) in [
+        ("skip", "write auto"),
+        ("skip_noarchive", "PAPERLESS_ARCHIVE_FILE_GENERATION=never"),
+    ] {
+        let loaded = depaper_config::load([("PAPERLESS_OCR_MODE".into(), old.into())]);
+        assert_eq!(loaded.settings.unwrap().ocr.mode, OcrMode::Auto);
+        let [warning] = &loaded.warnings[..] else {
+            panic!("{:?}", loaded.warnings);
+        };
+        assert!(
+            warning.starts_with(&format!("PAPERLESS_OCR_MODE={old} is"))
+                && warning.contains(advice),
+            "{warning}"
+        );
+    }
 }
 
 #[test]
@@ -298,10 +319,14 @@ fn a_wrong_value_names_the_variable() {
         ("PAPERLESS_FORCE_SCRIPT_NAME", "/a/../b"),
         ("PAPERLESS_FORCE_SCRIPT_NAME", "/a\"b"),
         ("PAPERLESS_FORCE_SCRIPT_NAME", "/documents"),
+        ("PAPERLESS_OCR_CLEAN", "yes"),
+        ("PAPERLESS_OCR_DESKEW", "maybe"),
         ("PAPERLESS_OCR_IMAGE_DPI", ""),
-        ("PAPERLESS_OCR_IMAGE_DPI", "0"),
+        ("PAPERLESS_OCR_IMAGE_DPI", "abc"),
+        ("PAPERLESS_OCR_MAX_IMAGE_PIXELS", "nan"),
+        ("PAPERLESS_OCR_PAGES", "1.5"),
+        ("PAPERLESS_OCR_ROTATE_PAGES_THRESHOLD", "high"),
         ("PAPERLESS_OCR_USER_ARGS", "{bad"),
-        ("PAPERLESS_OCR_USER_ARGS", "[1]"),
         ("PAPERLESS_SANITY_TASK_CRON", "nonsense"),
         ("PAPERLESS_SEARCH_LANGUAGE", "German"),
         ("PAPERLESS_TIME_ZONE", "Europe/Atlantis"),
@@ -315,6 +340,42 @@ fn a_wrong_value_names_the_variable() {
             "{error}"
         );
     }
+}
+
+/// The reference starts with these values, so an installation that has them
+/// must start with Depaper too.
+#[test]
+fn a_value_that_cannot_be_used_is_only_a_warning_if_the_reference_starts_with_it() {
+    let defaults = settings(&[]).ocr;
+    for (name, value) in [
+        ("PAPERLESS_OCR_COLOR_CONVERSION_STRATEGY", ""),
+        ("PAPERLESS_OCR_COLOR_CONVERSION_STRATEGY", "gray"),
+        ("PAPERLESS_OCR_IMAGE_DPI", "0"),
+        ("PAPERLESS_OCR_IMAGE_DPI", "-5"),
+        ("PAPERLESS_OCR_IMAGE_DPI", "5000000000"),
+        ("PAPERLESS_OCR_ROTATE_PAGES_THRESHOLD", "-1"),
+        ("PAPERLESS_OCR_ROTATE_PAGES_THRESHOLD", "nan"),
+    ] {
+        let loaded = load_text(&[(name, value)]);
+        let [warning] = &loaded.warnings[..] else {
+            panic!("{name}={value}: {:?}", loaded.warnings);
+        };
+        let start = format!("{name} has no effect, because it must be ");
+        assert!(warning.starts_with(&start), "{warning}");
+        assert_eq!(loaded.settings.unwrap().ocr, defaults, "{name}={value}");
+    }
+}
+
+#[test]
+fn a_number_can_have_underscores_between_its_digits() {
+    let settings = settings(&[
+        ("PAPERLESS_OCR_IMAGE_DPI", "1_50"),
+        ("PAPERLESS_OCR_MAX_IMAGE_PIXELS", "1_000_000"),
+    ]);
+    assert_eq!(settings.ocr.image_dpi, NonZeroU32::new(150));
+    assert_eq!(settings.ocr.max_image_pixels, Some(1e6));
+    problem(&[("PAPERLESS_OCR_IMAGE_DPI", "1__50")]);
+    problem(&[("PAPERLESS_OCR_IMAGE_DPI", "_150")]);
 }
 
 /// Compose files pass on variables that the user did not fill in. The

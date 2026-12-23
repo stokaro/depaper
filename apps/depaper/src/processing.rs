@@ -1,0 +1,209 @@
+//! How the settings of an installation become those of the crate that reads
+//! documents.
+
+use depaper_config::{ArchiveFileGeneration, Cleaning, ColorConversion, OcrMode, OutputType};
+use depaper_processing::{
+    ArchiveFiles, Clean, Colors, Languages, Limits, Mode, Output, Pages, Settings, SettingsError,
+    UserArguments,
+};
+
+/// What the processing of documents may use.
+pub fn limits(settings: &depaper_config::Settings) -> Limits {
+    Limits {
+        // One document at a time, until PAPERLESS_TASK_WORKERS works (#182).
+        at_once: pages_at_once(settings),
+        folder: settings.directories.scratch.clone(),
+        ..Limits::default()
+    }
+}
+
+/// How documents are read, and the texts of warnings for the log.
+///
+/// # Errors
+///
+/// A value has the right form and still cannot be used. The start ends, as with
+/// every wrong value.
+pub fn settings(
+    settings: &depaper_config::Settings,
+) -> Result<(Settings, Vec<String>), SettingsError> {
+    let ocr = &settings.ocr;
+    let mut warnings = Vec::new();
+    if ocr.language.trim().is_empty() {
+        warnings.push("PAPERLESS_OCR_LANGUAGE is empty, so documents are read in English".into());
+    }
+    let languages = Languages::parse(&ocr.language).map_err(|error| match error {
+        SettingsError::Value { reason, .. } => SettingsError::Value {
+            name: "PAPERLESS_OCR_LANGUAGE".into(),
+            reason,
+        },
+        other => other,
+    })?;
+    let (arguments, refusals) = UserArguments::read(&ocr.user_arguments);
+    warnings.extend(refusals.into_iter().map(|refusal| {
+        let option = refusal.option.unwrap_or_else(|| "the text".into());
+        let reason = refusal.reason;
+        format!("{option} in PAPERLESS_OCR_USER_ARGS has no effect: {reason}")
+    }));
+    let settings = Settings {
+        mode: match ocr.mode {
+            OcrMode::Auto => Mode::Auto,
+            OcrMode::Redo => Mode::Redo,
+            OcrMode::Force => Mode::Force,
+            OcrMode::Off => Mode::Off,
+        },
+        languages,
+        archive_files: match ocr.archive_files {
+            ArchiveFileGeneration::Auto => ArchiveFiles::Auto,
+            ArchiveFileGeneration::Always => ArchiveFiles::Always,
+            ArchiveFileGeneration::Never => ArchiveFiles::Never,
+        },
+        output: match ocr.output_type {
+            OutputType::Pdf => Output::Pdf,
+            OutputType::PdfA1 => Output::PdfA1,
+            OutputType::PdfA | OutputType::PdfA2 => Output::PdfA2,
+            OutputType::PdfA3 => Output::PdfA3,
+        },
+        colors: match ocr.colors {
+            ColorConversion::Gray => Colors::Gray,
+            ColorConversion::Rgb
+            | ColorConversion::LeaveUnchanged
+            | ColorConversion::DeviceIndependent
+            | ColorConversion::Cmyk => Colors::Unchanged,
+        },
+        image_dpi: ocr.image_dpi.map(Into::into),
+        max_image_pixels: ocr.max_image_pixels,
+        clean: match ocr.cleaning {
+            Cleaning::None => Clean::None,
+            Cleaning::Clean => Clean::Input,
+            Cleaning::CleanFinal => Clean::Final,
+        },
+        deskew: ocr.deskew,
+        rotate: ocr.rotate,
+        rotate_threshold: ocr.rotate_threshold,
+        pages: Pages::first(ocr.pages),
+        pages_at_once: pages_at_once(settings),
+        ..Settings::default()
+    };
+    Ok((arguments.apply(&settings), warnings))
+}
+
+fn pages_at_once(settings: &depaper_config::Settings) -> usize {
+    match settings.threads_per_worker {
+        Some(count) if count > 0 => count as usize,
+        _ => std::thread::available_parallelism().map_or(1, usize::from),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(variables: &[(&str, &str)]) -> Result<(Settings, Vec<String>), SettingsError> {
+        let variables = variables
+            .iter()
+            .map(|(name, value)| (name.into(), value.into()));
+        settings(&depaper_config::load(variables).settings.unwrap())
+    }
+
+    #[test]
+    fn an_installation_without_settings_reads_documents_with_the_defaults() {
+        let (settings, warnings) = read(&[]).unwrap();
+        let expected = Settings {
+            pages_at_once: settings.pages_at_once,
+            ..Settings::default()
+        };
+        assert_eq!(settings, expected);
+        assert_eq!(warnings, [""; 0]);
+    }
+
+    #[test]
+    fn each_setting_arrives() {
+        let (settings, warnings) = read(&[
+            ("PAPERLESS_OCR_MODE", "redo"),
+            ("PAPERLESS_OCR_LANGUAGE", "deu+chi_sim"),
+            ("PAPERLESS_ARCHIVE_FILE_GENERATION", "never"),
+            ("PAPERLESS_OCR_OUTPUT_TYPE", "pdfa-3"),
+            ("PAPERLESS_OCR_COLOR_CONVERSION_STRATEGY", "Gray"),
+            ("PAPERLESS_OCR_IMAGE_DPI", "150"),
+            ("PAPERLESS_OCR_MAX_IMAGE_PIXELS", "5e6"),
+            ("PAPERLESS_OCR_CLEAN", "clean-final"),
+            ("PAPERLESS_OCR_DESKEW", "no"),
+            ("PAPERLESS_OCR_ROTATE_PAGES", "false"),
+            ("PAPERLESS_OCR_ROTATE_PAGES_THRESHOLD", "2.5"),
+            ("PAPERLESS_OCR_PAGES", "3"),
+            ("PAPERLESS_THREADS_PER_WORKER", "4"),
+        ])
+        .unwrap();
+        let expected = Settings {
+            mode: Mode::Redo,
+            languages: Languages::parse("deu+chi_sim").unwrap(),
+            archive_files: ArchiveFiles::Never,
+            output: Output::PdfA3,
+            colors: Colors::Gray,
+            image_dpi: Some(150),
+            max_image_pixels: Some(5e6),
+            clean: Clean::Final,
+            deskew: false,
+            rotate: false,
+            rotate_threshold: 2.5,
+            pages: Pages::first(3),
+            pages_at_once: 4,
+            ..Settings::default()
+        };
+        assert_eq!(settings, expected);
+        assert_eq!(warnings, [""; 0]);
+    }
+
+    #[test]
+    fn more_options_win_and_an_unknown_one_is_a_warning() {
+        let (settings, warnings) = read(&[
+            ("PAPERLESS_OCR_DESKEW", "true"),
+            (
+                "PAPERLESS_OCR_USER_ARGS",
+                r#"{"deskew": false, "title": "A", "output_file": "/tmp/x"}"#,
+            ),
+        ])
+        .unwrap();
+        assert!(!settings.deskew);
+        assert_eq!(settings.title.as_deref(), Some("A"));
+        assert_eq!(
+            warnings,
+            ["output_file in PAPERLESS_OCR_USER_ARGS has no effect: the server chooses the files"]
+        );
+    }
+
+    /// The reference starts with these values.
+    #[test]
+    fn a_wrong_value_of_an_option_is_a_warning() {
+        for (text, start) in [
+            (
+                r#"{"deskew": "maybe", "title": "A"}"#,
+                "deskew in PAPERLESS_OCR_USER_ARGS has no effect: ",
+            ),
+            (
+                "[1]",
+                "the text in PAPERLESS_OCR_USER_ARGS has no effect: it must be a JSON object",
+            ),
+        ] {
+            let (settings, warnings) = read(&[("PAPERLESS_OCR_USER_ARGS", text)]).unwrap();
+            let [warning] = &warnings[..] else {
+                panic!("{warnings:?}");
+            };
+            assert!(warning.starts_with(start), "{warning}");
+            assert!(settings.deskew);
+            assert_eq!(settings.title.is_some(), text.contains("title"));
+        }
+    }
+
+    #[test]
+    fn a_language_that_cannot_exist_is_an_error_and_an_empty_one_a_warning() {
+        let error = read(&[("PAPERLESS_OCR_LANGUAGE", "../eng")]).unwrap_err();
+        assert!(
+            error.to_string().starts_with("PAPERLESS_OCR_LANGUAGE: "),
+            "{error}"
+        );
+        let (settings, warnings) = read(&[("PAPERLESS_OCR_LANGUAGE", "")]).unwrap();
+        assert_eq!(settings.languages, Languages::default());
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+    }
+}

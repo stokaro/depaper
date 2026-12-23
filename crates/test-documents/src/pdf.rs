@@ -1,6 +1,9 @@
 //! PDF files with real text, with scans, and with both.
 
+mod links;
+mod named;
 mod odd;
+mod tagged;
 
 use std::collections::VecDeque;
 
@@ -18,6 +21,10 @@ use subsetter::GlyphRemapper;
 use crate::images::jpeg;
 use crate::raster::Picture;
 use crate::sheet::{Run, Sheet, Typeface, Word, width_of};
+
+pub(crate) use self::links::Information;
+pub(crate) use self::named::Naming;
+pub(crate) use self::tagged::Photo;
 
 const TYPEFACES: [Typeface; 2] = [Typeface::Sans, Typeface::Serif];
 
@@ -52,6 +59,8 @@ struct Parts {
     crop: Option<Rect>,
     rotation: i32,
     pictures: Vec<(&'static str, Ref)>,
+    /// Fonts that are not in the file.
+    named: Vec<(&'static str, Ref)>,
     transparency: Option<Ref>,
     annotations: Vec<Ref>,
     /// The length of a unit in points.
@@ -81,6 +90,11 @@ pub(crate) struct File {
     layers: Option<[Ref; 2]>,
     /// The names of pages that a list at the start already has.
     reserved: VecDeque<Ref>,
+    /// More entries of the catalog, and the object of each.
+    entries: Vec<(&'static [u8], Ref)>,
+    is_tagged: bool,
+    language: Option<&'static str>,
+    pub information: Option<Information>,
 }
 
 impl File {
@@ -112,6 +126,10 @@ impl File {
             common_size: None,
             layers: None,
             reserved: VecDeque::new(),
+            entries: Vec::new(),
+            is_tagged: false,
+            language: None,
+            information: None,
         }
     }
 
@@ -138,7 +156,52 @@ impl File {
         self.scan(picture, Compression::Jpeg, Some(sheet));
     }
 
+    /// Adds a page with a line of visible text, a picture below `top`, and the
+    /// invisible text of an earlier recognition over the picture.
+    pub fn partly_scanned_page(
+        &mut self,
+        visible: &Sheet,
+        picture: &Picture,
+        top: f32,
+        recognized: &Sheet,
+    ) {
+        let image = self.scan_object(picture, Compression::Jpeg);
+        let (width, height) = picture.size_in_points();
+        let above = visible.height - top;
+        let mut content = Content::new();
+        self.draw(&mut content, visible, Style::Embedded);
+        show_picture(
+            &mut content,
+            "Scan",
+            Rect::new(0.0, above - height, width, above),
+        );
+        content.set_text_rendering_mode(TextRenderingMode::Invisible);
+        self.draw_text(&mut content, recognized, Style::BaseFonts);
+        let parts = Parts {
+            pictures: vec![("Scan", image)],
+            ..Parts::default()
+        };
+        self.page(area(visible), content, parts);
+    }
+
     fn scan(&mut self, picture: &Picture, compression: Compression, text: Option<&Sheet>) {
+        let image = self.scan_object(picture, compression);
+        let (width, height) = picture.size_in_points();
+        let mut content = Content::new();
+        show_picture(&mut content, "Scan", Rect::new(0.0, 0.0, width, height));
+        if let Some(sheet) = text {
+            content.set_text_rendering_mode(TextRenderingMode::Invisible);
+            self.draw_text(&mut content, sheet, Style::BaseFonts);
+        }
+        let parts = Parts {
+            pictures: vec![("Scan", image)],
+            ..Parts::default()
+        };
+        self.page(Rect::new(0.0, 0.0, width, height), content, parts);
+    }
+
+    /// Writes the picture without a page that shows it.
+    fn scan_object(&mut self, picture: &Picture, compression: Compression) -> Ref {
         let image = self.id();
         let data = match compression {
             Compression::Jpeg => jpeg(picture),
@@ -164,18 +227,7 @@ impl File {
             }
         }
         writer.finish();
-        let (width, height) = picture.size_in_points();
-        let mut content = Content::new();
-        show_picture(&mut content, "Scan", Rect::new(0.0, 0.0, width, height));
-        if let Some(sheet) = text {
-            content.set_text_rendering_mode(TextRenderingMode::Invisible);
-            self.draw_text(&mut content, sheet, Style::BaseFonts);
-        }
-        let parts = Parts {
-            pictures: vec![("Scan", image)],
-            ..Parts::default()
-        };
-        self.page(Rect::new(0.0, 0.0, width, height), content, parts);
+        image
     }
 
     /// Adds a page that is stored on its side and has a mark to turn it.
@@ -339,6 +391,12 @@ impl File {
     }
 
     fn draw(&mut self, content: &mut Content, sheet: &Sheet, style: Style) {
+        self.draw_bars(content, sheet, style);
+        self.draw_text(content, sheet, style);
+    }
+
+    /// Leaves the color for the text behind.
+    fn draw_bars(&self, content: &mut Content, sheet: &Sheet, style: Style) {
         match style {
             Style::Cmyk => content.set_fill_cmyk(0.9, 0.3, 0.0, 0.2),
             _ => content.set_fill_rgb(0.1, 0.35, 0.4),
@@ -351,7 +409,6 @@ impl File {
             Style::Cmyk => content.set_fill_cmyk(0.0, 0.0, 0.0, 1.0),
             _ => content.set_fill_gray(0.0),
         };
-        self.draw_text(content, sheet, style);
     }
 
     fn draw_text(&mut self, content: &mut Content, sheet: &Sheet, style: Style) {
@@ -402,6 +459,9 @@ impl File {
         fonts.pair(Name(b"Serif"), self.embedded[1].id);
         fonts.pair(Name(b"BaseSans"), self.base_fonts[0]);
         fonts.pair(Name(b"BaseSerif"), self.base_fonts[1]);
+        for (name, font) in parts.named {
+            fonts.pair(Name(name.as_bytes()), font);
+        }
         fonts.finish();
         if !parts.pictures.is_empty() {
             let mut pictures = resources.x_objects();
@@ -495,12 +555,29 @@ impl File {
                 .names()
                 .insert(Str(b"readings.csv"), attachment);
         }
+        for (name, object) in &self.entries {
+            catalog.pair(Name(name), *object);
+        }
+        if self.is_tagged {
+            catalog.mark_info().marked(true);
+        }
+        if let Some(language) = self.language {
+            catalog.lang(TextStr(language));
+        }
         catalog.finish();
         let info = self.id();
-        self.pdf
-            .document_info(info)
-            .title(TextStr(self.title))
-            .author(TextStr("Depaper test documents"));
+        let mut info = self.pdf.document_info(info);
+        info.title(TextStr(self.title));
+        if let Some(known) = &self.information {
+            info.author(TextStr(known.author));
+            info.subject(TextStr(known.subject));
+            info.keywords(TextStr(known.keywords));
+            info.creator(TextStr(known.creator));
+            info.creation_date(known.created);
+        } else {
+            info.author(TextStr("Depaper test documents"));
+        }
+        info.finish();
         let id = self.title.as_bytes().to_vec();
         self.pdf.set_file_id((id.clone(), id));
         self.pdf.finish()
@@ -628,7 +705,8 @@ fn latin(text: &str) -> Vec<u8> {
         .collect()
 }
 
-fn fax(picture: &Picture) -> Vec<u8> {
+/// The picture in the compression CCITT group 4.
+pub(crate) fn fax(picture: &Picture) -> Vec<u8> {
     let mut encoder = Encoder::new(VecWriter::new());
     for line in picture.pixels.chunks_exact(picture.width as usize) {
         let colors = line.iter().map(|pixel| {

@@ -1,0 +1,14 @@
+//! Tests with the real engines. They need the programs that
+//! `tools/install-engine-packages.sh` installs, so `cargo test` leaves them out.
+//! Run them with `cargo xtask check --engines`.
+
+mod access;
+mod archive;
+mod common;
+mod corpus;
+mod files;
+mod fonts;
+mod hostile;
+mod limits;
+mod pictures;
+mod text;

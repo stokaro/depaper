@@ -1,0 +1,418 @@
+//! Starts a program, waits for its end, and says how it ended.
+
+use std::ffi::OsString;
+use std::fs::File;
+use std::io::{self, Read};
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
+
+use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, kill_process_group, waitid};
+use serde::{Deserialize, Serialize};
+
+use super::{CHILD_PROCESS, LIMITED, OUT_OF_MEMORY, Stop, limited};
+use crate::error::{Error, InstallationError, Result};
+
+/// The most output that is read. The list of words of a page has less than one
+/// megabyte.
+const MOST_OUTPUT: u64 = 64 << 20;
+const MOST_MESSAGES: u64 = 64 << 10;
+
+/// What one process may use, in bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Bounds {
+    pub memory: u64,
+    /// For each file that it writes.
+    pub file: u64,
+}
+
+pub struct Call<'a> {
+    /// The name for messages.
+    pub name: &'a str,
+    /// Depaper itself, see the documentation of the module.
+    pub own: &'a Path,
+    pub program: &'a Path,
+    pub arguments: Vec<OsString>,
+    pub environment: Vec<(&'static str, OsString)>,
+    /// The working directory. Output goes there too.
+    pub folder: &'a Path,
+    pub bounds: Bounds,
+    pub end: Instant,
+    /// How many threads can use a processor at the same time.
+    pub threads: u64,
+    /// Whether the program gets a process group of its own. A program that a
+    /// child process starts belongs to the group of this process.
+    pub leads_group: bool,
+}
+
+#[derive(Debug)]
+pub struct Ended {
+    pub code: i32,
+    pub output: Vec<u8>,
+    pub messages: String,
+}
+
+pub fn run(call: Call<'_>, stop: &Stop) -> Result<Ended> {
+    let Call { name, folder, .. } = call;
+    let started = Instant::now();
+    let too_long = |work: Option<Work>| InstallationError::TookTooLong {
+        program: name.into(),
+        seconds: started.elapsed().as_secs(),
+        worked: work.as_ref().map(|work| work.seconds),
+        was_idle: work.is_some_and(|work| work.is_idle),
+    };
+    let left = call.end.saturating_duration_since(started);
+    if left.is_zero() {
+        return Err(too_long(None).into());
+    }
+    let output = OutputFile::new(folder, "out");
+    let messages = OutputFile::new(folder, "messages");
+    let mut command = Command::new(call.own);
+    command
+        .args([CHILD_PROCESS, LIMITED])
+        .args(limited::arguments(
+            call.bounds,
+            (left.as_secs() + 1).saturating_mul(call.threads),
+            call.program.as_os_str(),
+        ))
+        .args(call.arguments)
+        .env_clear()
+        .env("LC_ALL", "C.UTF-8")
+        .env("TMPDIR", folder)
+        // Each thread would otherwise reserve an area of its own.
+        .env("MALLOC_ARENA_MAX", "2")
+        .envs(call.environment)
+        .current_dir(folder)
+        .stdin(Stdio::null())
+        .stdout(output.create()?)
+        .stderr(messages.create()?);
+    if call.leads_group {
+        command.process_group(0);
+    }
+    let child = command.spawn().map_err(|error| {
+        Error::from(InstallationError::NotStarted {
+            program: name.into(),
+            reason: error.to_string(),
+        })
+    })?;
+    let mut child = Running {
+        child,
+        leads_group: call.leads_group,
+        is_finished: false,
+    };
+    let mut pause = Duration::from_millis(1);
+    while !child.has_ended()? {
+        if stop.is_stopped() {
+            return Err(Error::Canceled);
+        }
+        if Instant::now() >= call.end {
+            return Err(too_long(child.work()).into());
+        }
+        std::thread::sleep(pause);
+        pause = (pause * 2).min(Duration::from_millis(20));
+    }
+    let status = child.finish()?;
+    let messages = messages.text()?;
+    let stopped = |reason: String| -> Error {
+        let program = name.into();
+        InstallationError::Stopped { program, reason }.into()
+    };
+    match status.code() {
+        // The codes of a program that is not there, that may not be started, or
+        // that misses one of its libraries.
+        Some(126 | 127) => {
+            let error = InstallationError::NotStarted {
+                program: name.into(),
+                reason: plain(messages.lines().next().unwrap_or("no reason")),
+            };
+            Err(error.into())
+        }
+        Some(code) => Ok(Ended {
+            code,
+            output: output.bytes(name)?,
+            messages,
+        }),
+        None => {
+            use std::os::unix::process::ExitStatusExt;
+            let signal = status.signal().unwrap_or(0);
+            Err(match Signal::from_named_raw(signal) {
+                Some(Signal::XCPU) => too_long(Some(Work {
+                    seconds: started.elapsed().as_secs(),
+                    is_idle: false,
+                }))
+                .into(),
+                Some(Signal::XFSZ) => {
+                    let most = call.bounds.file;
+                    stopped(format!("it wrote more than {most} bytes into a file"))
+                }
+                Some(Signal::KILL) => {
+                    stopped("signal 9, for example because the machine ran out of memory".into())
+                }
+                _ if is_out_of_memory(&messages) => InstallationError::OutOfMemory {
+                    program: name.into(),
+                    megabytes: call.bounds.memory >> 20,
+                }
+                .into(),
+                _ => {
+                    let megabytes = call.bounds.memory >> 20;
+                    stopped(format!(
+                        "signal {signal}, for example because it needed more than its limit of \
+                         {megabytes} MB of memory"
+                    ))
+                }
+            })
+        }
+    }
+}
+
+/// What a program says before it ends itself: Depaper, the standard library of
+/// Rust, and the one of C++.
+fn is_out_of_memory(messages: &str) -> bool {
+    let signs = [OUT_OF_MEMORY, "memory allocation of", "std::bad_alloc"];
+    signs.iter().any(|sign| messages.contains(sign))
+}
+
+/// What a process did until its time was over.
+struct Work {
+    /// How long a processor worked for it. On a busy machine this can be much
+    /// less than the time since its start.
+    seconds: u64,
+    /// No part of it was ready to run. It waited for something, so more time
+    /// would not have helped.
+    is_idle: bool,
+}
+
+/// The file `stat` of a process or a thread, as Linux writes it.
+struct Status {
+    group: u64,
+    /// The own time, and the one of processes that have ended.
+    ticks: u64,
+    /// It runs, waits for a processor, or waits for the disk.
+    is_busy: bool,
+}
+
+impl Status {
+    fn read(folder: &Path) -> Option<Self> {
+        let text = std::fs::read_to_string(folder.join("stat")).ok()?;
+        // The name of the program can contain spaces. The fields behind it
+        // start with the third one.
+        let fields: Vec<_> = text.rsplit_once(')')?.1.split_whitespace().collect();
+        let number = |field: usize| fields.get(field - 3)?.parse::<u64>().ok();
+        Some(Self {
+            group: number(5)?,
+            ticks: (14..=17).map(number).sum::<Option<u64>>()?,
+            is_busy: matches!(*fields.first()?, "R" | "D"),
+        })
+    }
+}
+
+/// Ends the process and its group when it goes out of scope.
+struct Running {
+    child: Child,
+    leads_group: bool,
+    /// `finish` was successful. The numbers of the process and of its group can
+    /// belong to others since then.
+    is_finished: bool,
+}
+
+impl Running {
+    /// Looks for the end without a removal from the table of processes. The
+    /// number of the group stays valid until then.
+    fn has_ended(&self) -> io::Result<bool> {
+        let options = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
+        loop {
+            match waitid(WaitId::Pid(Pid::from_child(&self.child)), options) {
+                Ok(status) => return Ok(status.is_some()),
+                Err(rustix::io::Errno::INTR) => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+    }
+
+    /// What the process did until now, with its group if it leads one. Nothing
+    /// if the system does not tell it.
+    fn work(&self) -> Option<Work> {
+        let own = self.child.id();
+        let (mut ticks, mut is_idle, mut is_found) = (0, true, false);
+        for process in std::fs::read_dir("/proc").ok()?.flatten() {
+            let folder = process.path();
+            let is_own = process.file_name() == *own.to_string();
+            // A program that Depaper's child process starts is in the group of
+            // that process.
+            let belongs =
+                |status: &Status| is_own || (self.leads_group && status.group == u64::from(own));
+            let Some(status) = Status::read(&folder).filter(belongs) else {
+                continue;
+            };
+            is_found = true;
+            ticks += status.ticks;
+            // The process itself only shows what its first thread does.
+            let threads = std::fs::read_dir(folder.join("task")).into_iter().flatten();
+            let mut threads = threads.flatten().filter_map(|it| Status::read(&it.path()));
+            is_idle &= threads.all(|thread| !thread.is_busy);
+        }
+        is_found.then(|| Work {
+            seconds: ticks / rustix::param::clock_ticks_per_second(),
+            is_idle,
+        })
+    }
+
+    fn finish(&mut self) -> io::Result<std::process::ExitStatus> {
+        self.end_group();
+        let status = self.child.wait()?;
+        self.is_finished = true;
+        Ok(status)
+    }
+
+    fn end_group(&self) {
+        if self.leads_group {
+            // It fails only when nothing is left of the group.
+            let _ = kill_process_group(Pid::from_child(&self.child), Signal::KILL);
+        }
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        if self.is_finished {
+            return;
+        }
+        // The process itself can be dead already, and the others in its group
+        // still run. The number of the group is valid until the wait.
+        self.end_group();
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// A file for the output of a program. A file needs no thread that reads, and
+/// the limit for written files holds for it too.
+struct OutputFile(PathBuf);
+
+impl OutputFile {
+    fn new(folder: &Path, kind: &str) -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let number = NEXT.fetch_add(1, Ordering::Relaxed);
+        // A child process has files in the same folder.
+        let process = std::process::id();
+        Self(folder.join(format!("{process}-{number}.{kind}")))
+    }
+
+    fn create(&self) -> io::Result<File> {
+        File::options().write(true).create_new(true).open(&self.0)
+    }
+
+    fn bytes(&self, name: &str) -> Result<Vec<u8>> {
+        let mut data = Vec::new();
+        File::open(&self.0)?
+            .take(MOST_OUTPUT + 1)
+            .read_to_end(&mut data)?;
+        if data.len() as u64 > MOST_OUTPUT {
+            return Err(Error::answer(name, "it is too long"));
+        }
+        Ok(data)
+    }
+
+    fn text(&self) -> io::Result<String> {
+        let mut data = Vec::new();
+        File::open(&self.0)?
+            .take(MOST_MESSAGES)
+            .read_to_end(&mut data)?;
+        Ok(String::from_utf8_lossy(&data).into_owned())
+    }
+}
+
+impl Drop for OutputFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+/// A text of a program or of a file for one line of the log: short, and without
+/// signs that would change how the log looks.
+pub fn plain(text: &str) -> String {
+    const LONGEST: usize = 200;
+    let is_shown = |sign: char| {
+        !sign.is_control() && !matches!(sign, '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+    };
+    let text = text.trim();
+    let mut short: String = text
+        .chars()
+        .map(|sign| if is_shown(sign) { sign } else { '\u{fffd}' })
+        .take(LONGEST)
+        .collect();
+    if text.chars().nth(LONGEST).is_some() {
+        short.push_str("...");
+    }
+    short
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    fn start(line: &str, leads_group: bool) -> Running {
+        let mut command = Command::new("sh");
+        command
+            .args(["-c", line])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        if leads_group {
+            command.process_group(0);
+        }
+        Running {
+            child: command.spawn().unwrap(),
+            leads_group,
+            is_finished: false,
+        }
+    }
+
+    /// The first process of a group can die alone, for example when the system
+    /// has no memory left. The others would go on forever.
+    #[test]
+    fn the_group_ends_also_when_its_first_process_is_dead() {
+        let mut running = start("sleep 600 & echo $!; wait", true);
+        let mut output = std::io::BufReader::new(running.child.stdout.take().unwrap());
+        let mut other = String::new();
+        std::io::BufRead::read_line(&mut output, &mut other).unwrap();
+        let other = Path::new("/proc").join(other.trim());
+        running.child.kill().unwrap();
+        while !running.has_ended().unwrap() {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(Status::read(&other).is_some());
+        drop(running);
+        // Its new parent can need a moment to remove it from the table.
+        let is_running = || {
+            let text = std::fs::read_to_string(other.join("stat"));
+            text.is_ok_and(|text| !text.contains(") Z "))
+        };
+        let start = Instant::now();
+        while is_running() {
+            assert!(start.elapsed() < Duration::from_secs(5), "{other:?} runs");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// In the second and the last line, the shell itself only waits.
+    #[test]
+    fn a_process_that_hangs_is_told_apart_from_a_busy_one() {
+        for (line, leads_group, is_idle) in [
+            ("exec sleep 5", true, true),
+            ("sleep 5 & wait", true, true),
+            ("while :; do :; done", true, false),
+            ("(while :; do :; done) & wait", true, false),
+            // A program in the group of the process that started it.
+            ("exec sleep 5", false, true),
+            ("while :; do :; done", false, false),
+        ] {
+            let running = start(line, leads_group);
+            std::thread::sleep(Duration::from_millis(1500));
+            let work = running.work().expect(line);
+            assert_eq!(work.is_idle, is_idle, "{line}, {leads_group}");
+            assert!(work.seconds <= 1, "{line}, {leads_group}");
+        }
+    }
+}
