@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 
 use super::known;
+use super::source::all_resources;
 use crate::pdf::{Dictionary, Object, PdfFile};
 
 /// Losses that belong to no page.
@@ -33,6 +34,15 @@ pub fn of_document(file: &PdfFile) -> Vec<String> {
     }
     if catalog.has("Threads") {
         losses.push("the order of articles".into());
+    }
+    let intents = file.array(catalog, "OutputIntents").unwrap_or_default();
+    let is_for_print = |intent: &Object| {
+        let intent = file.resolve(intent).as_dictionary();
+        let kind = intent.and_then(|intent| file.entry(intent, "S")?.as_name());
+        !kind.is_some_and(|kind| kind.starts_with(b"GTS_PDFA"))
+    };
+    if intents.iter().any(is_for_print) {
+        losses.push("the colors of the printing press for which it was made (PDF/X)".into());
     }
     if form.has("XFA") {
         losses.push("a form of the kind XFA".into());
@@ -100,6 +110,30 @@ pub fn of_page(file: &PdfFile, page: u32) -> Vec<String> {
     };
     if entries.has("AA") {
         count("action that runs by itself");
+    }
+    if ["TrimBox", "BleedBox", "ArtBox"]
+        .iter()
+        .any(|key| entries.has(key))
+    {
+        count("mark where a printing press cuts the paper");
+    }
+    if ["Trans", "Dur", "PresSteps"]
+        .iter()
+        .any(|key| entries.has(key))
+    {
+        count("effect for a presentation");
+    }
+    let resources = all_resources(file, page).into_iter();
+    let drawings = resources.filter_map(|resources| file.dictionary(resources, "XObject"));
+    let drawings = drawings.flat_map(Dictionary::iter);
+    let drawings = drawings.filter_map(|(_, drawing)| Some(file.stream(drawing)?.dictionary));
+    for part in drawings.chain([entries]) {
+        if part.has("AF") {
+            count("attached file");
+        }
+        if ["VP", "Measure", "PtData"].iter().any(|key| part.has(key)) {
+            count("scale of a map or a plan");
+        }
     }
     for note in file.array(entries, "Annots").unwrap_or_default() {
         let Some(note) = file.resolve(note).as_dictionary() else {

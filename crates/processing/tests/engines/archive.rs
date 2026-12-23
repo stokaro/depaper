@@ -327,6 +327,58 @@ fn gray_removes_the_colors_only_from_pdf_a() {
     }
 }
 
+/// Entries that are rare in documents for a reader.
+#[test]
+fn a_rare_loss_has_a_line_in_the_report_too() {
+    let xml = "<x:xmpmeta><rdf:RDF><rdf:Description><dc:title>A</dc:title><acme:Number>1\
+               </acme:Number></rdf:Description></rdf:RDF></x:xmpmeta>";
+    let stream = |entries: &str, content: &str| {
+        let length = content.len();
+        format!("<<{entries}/Length {length}>>stream\n{content}\nendstream")
+    };
+    let content = "q 100 0 0 100 0 0 cm /X Do Q";
+    let file = write(
+        "rare-losses",
+        "rare.pdf",
+        &pdf_of(&[
+            "<</Type/Catalog/Pages 2 0 R/Metadata 5 0 R/OutputIntents[<</Type/OutputIntent\
+             /S/GTS_PDFX/OutputConditionIdentifier(CGATS TR 001)>>]>>"
+                .to_owned(),
+            "<</Type/Pages/Kids[3 0 R]/Count 1/MediaBox[0 0 200 200]>>".to_owned(),
+            "<</Type/Page/Parent 2 0 R/Contents 4 0 R/TrimBox[9 9 190 190]/Trans<</S/Dissolve>>\
+             /AF[7 0 R]/VP[<</Type/Viewport/BBox[0 0 100 100]>>]\
+             /Resources<</XObject<</X 6 0 R>>>>>>"
+                .to_owned(),
+            stream("", content),
+            stream("/Type/Metadata/Subtype/XML", xml),
+            stream(
+                "/Type/XObject/Subtype/Image/Width 1/Height 1/BitsPerComponent 8\
+                 /ColorSpace/DeviceGray/AF[7 0 R]",
+                "0",
+            ),
+            "<</Type/Filespec/F(a.csv)/UF(a.csv)/EF<</F 8 0 R>>>>".to_owned(),
+            stream("/Type/EmbeddedFile", "1;2"),
+        ]),
+    );
+    let settings = settings(always);
+    let processed = PROCESSING.process(&file, Source::Pdf, &settings, &Stop::default());
+    let report = processed.unwrap().report.to_string();
+    for part in [
+        "PDF/X",
+        "the title, which stands only in the XMP metadata",
+        "1 x own property in the XMP metadata",
+        "2 x attached file",
+        "1 x scale of a map",
+        "a printing press cuts",
+        "effect for a presentation",
+    ] {
+        let mut lines = report.lines();
+        let is_named =
+            lines.any(|line| line.starts_with("not in the archive") && line.contains(part));
+        assert!(is_named, "{part}: {report}");
+    }
+}
+
 /// Each document, with all that must stand in the report.
 #[test]
 fn each_loss_has_a_line_in_the_report() {

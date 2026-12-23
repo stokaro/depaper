@@ -57,6 +57,25 @@ pub fn inherited<'a>(file: &'a PdfFile, page: u32, key: &str) -> Option<&'a Obje
     None
 }
 
+/// The resources of a page and of the drawings on it.
+pub fn all_resources(file: &PdfFile, page: u32) -> Vec<&Dictionary> {
+    let resources = inherited(file, page, "Resources").and_then(Object::as_dictionary);
+    let mut all: Vec<_> = resources.into_iter().collect();
+    let mut seen = HashSet::new();
+    let mut next = 0;
+    while let Some(resources) = all.get(next).copied() {
+        next += 1;
+        let drawings = file.dictionary(resources, "XObject").into_iter();
+        for (_, drawing) in drawings.flat_map(Dictionary::iter) {
+            let is_new = drawing.as_reference().is_some_and(|id| seen.insert(id));
+            if let Some(drawing) = file.stream(drawing).filter(|_| is_new) {
+                all.extend(file.dictionary(drawing.dictionary, "Resources"));
+            }
+        }
+    }
+    all
+}
+
 /// The corners of an area: left, bottom, right, top.
 pub fn area(file: &PdfFile, object: &Object) -> Option<[f32; 4]> {
     let numbers = file.resolve(object).as_array()?.iter();

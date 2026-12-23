@@ -1,8 +1,12 @@
 //! What a reader finds in the properties of a file.
 
+use std::collections::BTreeSet;
+
 use crate::pdf::{Dictionary, Object, PdfFile, decode_text, encode_text};
 use crate::settings::{Output, Settings};
 
+/// Real ones have some kilobytes.
+const LARGEST_XMP: usize = 4 << 20;
 const PRODUCER: &str = concat!("Depaper ", env!("CARGO_PKG_VERSION"));
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -78,7 +82,61 @@ impl Metadata {
         if others > 0 {
             lost.push(format!("{others} x own property of the document"));
         }
+        let xml = catalog.get("Metadata").and_then(|xml| source.stream(xml));
+        if let Some(xml) = xml {
+            match xml.decoded(LARGEST_XMP).map(String::from_utf8) {
+                Ok(Ok(xml)) => lost.extend(metadata.missing_in(&xml)),
+                _ => lost.push("the metadata as XML (XMP), which cannot be read".into()),
+            }
+        }
         (metadata, lost)
+    }
+
+    /// What only the XML of the source has.
+    fn missing_in(&self, xml: &str) -> Vec<String> {
+        let names = xmp_names(xml);
+        let created = self.created.map(Moment::for_pdf);
+        let mut missing = Vec::new();
+        for (name, value, what) in [
+            ("dc:title", &self.title, "the title"),
+            ("dc:creator", &self.author, "the author"),
+            ("dc:description", &self.subject, "the subject"),
+            ("pdf:Keywords", &self.keywords, "the keywords"),
+            ("xmp:CreatorTool", &self.creator, "the program that made it"),
+            ("xmp:CreateDate", &created, "the creation date"),
+        ] {
+            if names.contains(name) && value.is_none() {
+                missing.push(format!("{what}, which stands only in the XMP metadata"));
+            }
+        }
+        // The structure of the XML, the history of the file, and what the
+        // archive file says about itself.
+        const OTHERS: [&str; 14] = [
+            "dc:creator",
+            "dc:date",
+            "dc:description",
+            "dc:format",
+            "dc:title",
+            "pdf:Keywords",
+            "pdf:PDFVersion",
+            "pdf:Producer",
+            "pdf:Trapped",
+            "xmp:CreateDate",
+            "xmp:CreatorTool",
+            "xmp:MetadataDate",
+            "xmp:ModifyDate",
+            "dc:language",
+        ];
+        const GROUPS: [&str; 7] = ["rdf", "x", "xml", "xmlns", "xmpMM", "stEvt", "pdfaid"];
+        let own = names.iter().filter(|name| {
+            let group = name.split(':').next().unwrap_or_default();
+            !OTHERS.contains(name) && !GROUPS.contains(&group)
+        });
+        match own.count() {
+            0 => {}
+            count => missing.push(format!("{count} x own property in the XMP metadata")),
+        }
+        missing
     }
 
     /// The settings win over the source.
@@ -167,6 +225,28 @@ impl Metadata {
         )
         .into_bytes()
     }
+}
+
+/// The names of all elements and attributes with a namespace.
+fn xmp_names(xml: &str) -> BTreeSet<&str> {
+    let is_name = |name: &&str| {
+        let is_sign = |sign: char| sign.is_alphanumeric() || matches!(sign, ':' | '_' | '-' | '.');
+        name.contains(':') && name.chars().all(is_sign)
+    };
+    let tags = xml
+        .split('<')
+        .skip(1)
+        .filter_map(|part| part.split('>').next());
+    let tags = tags.filter(|tag| !tag.starts_with(['/', '?', '!']));
+    let names = tags.flat_map(|tag| {
+        let element = tag.split([' ', '\t', '\r', '\n', '/']).next();
+        // Before each `=` stands the name of an attribute.
+        let attributes = tag
+            .match_indices('=')
+            .filter_map(|(at, _)| tag[..at].trim_end().rsplit(char::is_whitespace).next());
+        element.into_iter().chain(attributes)
+    });
+    names.filter(is_name).collect()
 }
 
 /// XML 1.0 has no place for some signs, and PDF/A limits the length.
@@ -265,6 +345,28 @@ fn read_zone(zone: &str) -> Option<i16> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_only_the_xml_has_is_named() {
+        let xml = r#"<?xpacket begin=""?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF>
+            <rdf:Description rdf:about="" xmlns:dc="a" xmp:CreatorTool = "A tool"
+                photoshop:City="Bonn"><dc:title><rdf:Alt><rdf:li xml:lang="de">A</rdf:li>
+            </rdf:Alt></dc:title><dc:creator>B</dc:creator><xmpMM:DocumentID>1</xmpMM:DocumentID>
+            <pdfaid:part>2</pdfaid:part><acme:Number/></rdf:Description></rdf:RDF></x:xmpmeta>"#;
+        let metadata = Metadata {
+            author: Some("B".into()),
+            ..Metadata::default()
+        };
+        assert_eq!(
+            metadata.missing_in(xml),
+            [
+                "the title, which stands only in the XMP metadata",
+                "the program that made it, which stands only in the XMP metadata",
+                "2 x own property in the XMP metadata",
+            ]
+        );
+        assert!(metadata.missing_in("no XML = a:b").is_empty());
+    }
 
     #[test]
     fn a_date_has_two_forms() {

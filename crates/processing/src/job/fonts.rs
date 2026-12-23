@@ -322,35 +322,16 @@ impl Encoding {
 /// look, and a viewer draws other ones.
 pub fn with_private_codes(file: &PdfFile, page: u32) -> HashSet<String> {
     let mut names = HashSet::new();
-    let mut seen = HashSet::new();
-    let resources = super::source::inherited(file, page, "Resources");
-    let mut waiting: Vec<_> = resources
-        .and_then(Object::as_dictionary)
-        .into_iter()
-        .collect();
-    while let Some(resources) = waiting.pop() {
-        for (_, font) in file
-            .dictionary(resources, "Font")
-            .iter()
-            .flat_map(|fonts| fonts.iter())
-        {
+    for resources in super::source::all_resources(file, page) {
+        let fonts = file.dictionary(resources, "Font").into_iter();
+        for (_, font) in fonts.flat_map(Dictionary::iter) {
             let Some(font) = file.resolve(font).as_dictionary() else {
                 continue;
             };
-            let name = file.entry(font, "BaseFont").and_then(Object::as_name);
             if has_private_codes(file, font) {
-                let name = name.unwrap_or_default();
-                names.insert(String::from_utf8_lossy(name).into_owned());
-            }
-        }
-        for (_, form) in file
-            .dictionary(resources, "XObject")
-            .iter()
-            .flat_map(|forms| forms.iter())
-        {
-            let is_new = form.as_reference().is_some_and(|id| seen.insert(id));
-            if let Some(form) = file.stream(form).filter(|_| is_new) {
-                waiting.extend(file.dictionary(form.dictionary, "Resources"));
+                let name = file.entry(font, "BaseFont").and_then(Object::as_name);
+                let name = String::from_utf8_lossy(name.unwrap_or_default());
+                names.insert(name.into_owned());
             }
         }
     }
