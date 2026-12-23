@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use crate::child::{self, Bounds, Call, DOCUMENT, Ended, Gate, Places, Stop, plain};
 use crate::error::{Error, FileError, InstallationError, Result, SettingsError};
-use crate::folder::{ArchiveFile, PrivateFolder};
+use crate::folder::{ArchiveFile, PrivateFolder, is_full};
 use crate::job::{self, Answer, Converted, Request, Task};
 use crate::media_type::{self, Identified, PDF, Source};
 use crate::plain_text;
@@ -446,6 +446,9 @@ impl Processing {
             let own = &self.programs.own;
             let ended = self.run(DEPAPER, own, arguments, folder, end, threads, stop)?;
             if ended.code != 0 {
+                if is_full(folder) {
+                    return Err(Error::no_space());
+                }
                 let reason = plain(ended.messages.lines().next().unwrap_or("no reason"));
                 return Err(Error::answer(DEPAPER, reason));
             }

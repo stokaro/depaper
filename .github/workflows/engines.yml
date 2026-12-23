@@ -30,8 +30,13 @@ jobs:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.runner }}
     # Debian 13 has the versions that docs/decisions/document-engines.md names.
-    container: rust:1.100.1-trixie
-    timeout-minutes: 15
+    container:
+      image: rust:1.100.1-trixie
+      # For the test of a full disk.
+      options: --tmpfs /small-disk:size=30m,mode=1777
+    # The slowest job needs about 10 minutes. The limit is only there to end a
+    # job that hangs, so it has room for a slow runner and an empty cache.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -43,6 +48,7 @@ jobs:
           - { name: "files of veraPDF to PDF/A-3", runner: ubuntu-latest, command: "corpus 3" }
     env:
       CARGO_INCREMENTAL: "0"
+      DEPAPER_SMALL_DISK: /small-disk
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

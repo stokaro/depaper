@@ -23,7 +23,7 @@ heif-oxide = { version = "0.4.0", optional = true }
 image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 pdfium-render = { version = "0.9.8", default-features = false, features = ["pdfium_latest", "thread_safe"] }
 read-fonts = { version = "0.47.0", features = ["agl", "type1"] }
-rustix = { version = "1.1.6", features = ["param", "process"] }
+rustix = { version = "1.1.6", features = ["fs", "param", "process"] }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.145"
 sha2 = "0.11.0"

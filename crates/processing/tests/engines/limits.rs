@@ -221,6 +221,41 @@ fn a_file_that_grows_too_large_ends_the_call() {
     assert!(matches!(error, Error::Installation(_)), "{error}");
 }
 
+/// `DEPAPER_SMALL_DISK` is a folder on a disk with at most 200 MB, where the
+/// test writes until it is full.
+#[test]
+#[ignore = "needs a small disk, set DEPAPER_SMALL_DISK"]
+fn a_full_disk_is_the_reason_and_not_the_file() {
+    let disk = std::env::var_os("DEPAPER_SMALL_DISK").expect("DEPAPER_SMALL_DISK is a folder");
+    let place = tempfile::tempdir_in(disk).unwrap();
+    let filler = place.path().join("filler");
+    let processing = processing(|_, limits| limits.folder = place.path().join("work"));
+    let mut failed = 0;
+    for free in [0, 100, 1000, 3000, 10_000] {
+        let block = vec![0; 1 << 10];
+        let mut file = std::fs::File::create(&filler).unwrap();
+        let mut size = 0;
+        while std::io::Write::write_all(&mut file, &block).is_ok() {
+            size += block.len() as u64;
+            assert!(size < 200 << 20, "the disk is too large");
+        }
+        file.set_len(size.saturating_sub(free << 10)).unwrap();
+        for name in ["scan-long.pdf", "damaged-end.pdf", "pages.tif"] {
+            let (file, stop) = (&sample(name).file, Stop::default());
+            let processed = processing.process(file, source(name), &settings(always), &stop);
+            if let Err(error) = processed {
+                failed += 1;
+                let message = error.to_string();
+                assert!(
+                    message.contains("space left"),
+                    "{name}, {free} kB: {message}"
+                );
+            }
+        }
+    }
+    assert!(failed >= 5, "{failed}");
+}
+
 /// The programs get no secrets of the server, and they see no other folder as
 /// their own.
 #[test]

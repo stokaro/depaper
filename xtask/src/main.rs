@@ -115,7 +115,12 @@ fn check_engines(root: &Path) -> Result<()> {
     let clippy = "clippy --package depaper-processing --all-targets --all-features --locked \
                   -- -D warnings";
     cargo(root, &clippy.split(' ').collect::<Vec<_>>())?;
-    engine_tests(root, &[], &[])
+    engine_tests(root, &[], &[])?;
+    if std::env::var_os("DEPAPER_SMALL_DISK").is_none() {
+        println!("not tested: a full disk, because DEPAPER_SMALL_DISK is not set");
+        return Ok(());
+    }
+    engine_tests(root, &["full_disk", "--", "--ignored"], &[])
 }
 
 /// Most of these files have one deliberate error, so they show what must not
@@ -124,7 +129,8 @@ fn convert_corpus(root: &Path, part: &str) -> Result<()> {
     let folder = install(root, "verapdf-corpus")?;
     let folder = folder.to_str().ok_or("the path is not UTF-8")?;
     let environment = [("DEPAPER_CORPUS", folder), ("DEPAPER_CORPUS_PART", part)];
-    engine_tests(root, &["--", "--ignored", "--nocapture"], &environment)
+    let arguments = ["all_files_of_verapdf", "--", "--ignored", "--nocapture"];
+    engine_tests(root, &arguments, &environment)
 }
 
 fn engine_tests(root: &Path, arguments: &[&str], environment: &[(&str, &str)]) -> Result<()> {

@@ -84,6 +84,16 @@ impl AsRef<Path> for ArchiveFile {
     }
 }
 
+/// Tells whether nothing more fits into a folder. Programs that fail for this
+/// reason often do not say so, because there is no place for their message.
+pub fn is_full(folder: &Path) -> bool {
+    const LEAST: u64 = 1 << 20;
+    rustix::fs::statvfs(folder).is_ok_and(|disk| {
+        let has_no_files_left = disk.f_files > 0 && disk.f_favail == 0;
+        disk.f_bavail.saturating_mul(disk.f_frsize) < LEAST || has_no_files_left
+    })
+}
+
 /// Removes the private folders of servers that were killed, and returns their
 /// number. The server calls it at its start. Folders of servers that run stay,
 /// also of those in another container.

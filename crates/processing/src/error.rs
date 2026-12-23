@@ -99,6 +99,11 @@ impl Error {
         FileError::Damaged { reason }.into()
     }
 
+    pub(crate) fn no_space() -> Self {
+        let reason = "there is no space left".into();
+        InstallationError::Folder { reason }.into()
+    }
+
     pub(crate) fn answer(program: &str, reason: impl ToString) -> Self {
         let error = InstallationError::Answer {
             program: program.into(),

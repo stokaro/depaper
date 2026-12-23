@@ -49,6 +49,7 @@ pub use self::convert::Converted;
 use self::viewer::Viewer;
 use crate::child::Bounds;
 use crate::error::{Error, FileError, InstallationError, Result};
+use crate::folder::is_full;
 use crate::media_type::Source;
 use crate::programs::Programs;
 use crate::rules::{Facts, Reading};
@@ -139,14 +140,51 @@ pub fn run() -> ExitCode {
     let answer = catch_unwind(AssertUnwindSafe(work));
     // The same file would lead to the same error again.
     let answer = answer.unwrap_or_else(|_| Err(FileError::Defect.into()));
-    let answer = answer.map_err(not_the_file_if_memory_was_short);
-    match write(Path::new(ANSWER), &answer) {
+    let answer = answer
+        .map_err(not_the_file_if_memory_was_short)
+        .map_err(not_the_file_if_the_disk_is_full);
+    let written = write(Path::new(ANSWER), &answer).or_else(|error| {
+        if !is_full(Path::new(".")) {
+            return Err(error);
+        }
+        make_room()?;
+        let answer: Result<Answer> = Err(Error::no_space());
+        write(Path::new(ANSWER), &answer)
+    });
+    match written {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("{error}");
             ExitCode::FAILURE
         }
     }
+}
+
+/// A program that cannot write its result often calls the file damaged.
+fn not_the_file_if_the_disk_is_full(error: Error) -> Error {
+    let can_be_the_reason = matches!(
+        error,
+        Error::Installation(_) | Error::File(FileError::Damaged { .. } | FileError::Defect)
+    );
+    if can_be_the_reason && is_full(Path::new(".")) {
+        Error::no_space()
+    } else {
+        error
+    }
+}
+
+/// Removes everything but the output of this process, for a short answer.
+fn make_room() -> Result<()> {
+    for file in std::fs::read_dir(".")? {
+        let path = file?.path();
+        let is_output = path
+            .extension()
+            .is_some_and(|kind| kind == "out" || kind == "messages");
+        if !is_output {
+            std::fs::remove_file(path)?;
+        }
+    }
+    Ok(())
 }
 
 fn request() -> Result<Request> {
