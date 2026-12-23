@@ -60,6 +60,25 @@ impl Programs {
             own,
         }
     }
+
+    /// The programs and libraries that are not there, and what does not work
+    /// without them.
+    pub fn missing(&self) -> Vec<(&Path, &'static str)> {
+        let all = [
+            (&self.file, "no document can be imported"),
+            (
+                &self.qpdf,
+                "damaged PDF files and some forms cannot be imported",
+            ),
+            (&self.tesseract, "scans and pictures cannot be imported"),
+            (
+                &self.pdfium,
+                "PDF files cannot be imported and have no thumbnails",
+            ),
+        ];
+        let missing = all.into_iter().filter(|(program, _)| !program.is_file());
+        missing.map(|(program, loss)| (&**program, loss)).collect()
+    }
 }
 
 fn font_folders() -> Vec<PathBuf> {

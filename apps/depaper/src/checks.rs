@@ -1,0 +1,162 @@
+//! The checks of the installation. The start, the commands and `check` run
+//! them. They go on after a mistake, so that nobody has to repair an
+//! installation one mistake at a time.
+
+use std::io::{self, ErrorKind};
+use std::path::Path;
+
+use depaper_config::Settings;
+use depaper_http::WebFiles;
+use rustix::fs::{StatVfsMountFlags, statvfs};
+
+use crate::container::{self, Owner, Step};
+use crate::imports::{self, Engines};
+use crate::{places, web_files};
+
+/// What the log says before the program goes on, or ends.
+#[derive(Default)]
+pub struct Findings {
+    /// With one of these, nothing starts.
+    pub errors: Vec<String>,
+    pub warnings: Vec<String>,
+}
+
+impl Findings {
+    /// Remembers the error, so that the next check can run.
+    pub fn keep<T, E: Into<anyhow::Error>>(&mut self, result: Result<T, E>) -> Option<T> {
+        let error = |error: E| self.errors.push(format!("{:#}", error.into()));
+        result.map_err(error).ok()
+    }
+}
+
+/// Who is responsible for the folders.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Folders {
+    /// They must be ready.
+    Ready,
+    /// The container creates the missing ones later.
+    CreatedLater,
+    /// The container also corrects the owners later.
+    RepairedLater,
+}
+
+/// What the checks have opened for the server.
+pub struct Parts {
+    /// They are there if the checks found no error.
+    pub engines: Option<Engines>,
+    pub web: Option<WebFiles>,
+}
+
+/// Checks everything but the database, and changes nothing. A command signs
+/// nothing and shows no pages, so it does not need everything that the server
+/// needs.
+pub fn installation(
+    settings: &Settings,
+    is_container: bool,
+    folders: Folders,
+    is_server: bool,
+    findings: &mut Findings,
+) -> Parts {
+    check_folders(settings, folders, findings);
+    let engines = imports::check(settings, is_container, findings);
+    let mut web = None;
+    if is_server {
+        findings.keep(settings.secret_key());
+        let files = web_files(settings, &mut findings.warnings);
+        web = findings.keep(files).flatten();
+    }
+    Parts { engines, web }
+}
+
+/// Fails if the database cannot be reached or does not belong to this version.
+/// The container waits for a server that starts at the same time.
+pub async fn database(settings: &Settings, step: Step) -> anyhow::Result<()> {
+    if step == Step::Check {
+        container::wait_for_database(&settings.database).await;
+    }
+    let check = depaper_takeover::check(&places(settings)).await;
+    check.map_err(container::explain)
+}
+
+/// Says that the history of the documents has an end, if somebody turned it off
+/// later.
+pub async fn history(settings: &Settings) -> anyhow::Result<()> {
+    if !settings.keeps_history && depaper_takeover::has_history(&places(settings)).await? {
+        tracing::warn!(
+            "PAPERLESS_AUDIT_LOG_ENABLED is off, but the archive has a history of its documents; \
+             the old entries stay, and new changes are not recorded"
+        );
+    }
+    Ok(())
+}
+
+fn check_folders(settings: &Settings, responsible: Folders, findings: &mut Findings) {
+    let directories = &settings.directories;
+    let mut needed = directories.needed.clone();
+    // Outside of a container, the usual folder often does not exist.
+    let usual = ("PAPERLESS_CONSUMPTION_DIR", directories.consumption.clone());
+    if !needed.contains(&usual) && usual.1.exists() {
+        needed.push(usual);
+    }
+    for (setting, folder) in needed {
+        let result = match responsible {
+            Folders::Ready => is_writable(&folder),
+            Folders::CreatedLater if folder.exists() => is_writable(&folder),
+            Folders::CreatedLater | Folders::RepairedLater => is_not_read_only(&folder),
+        };
+        if let Err(error) = result {
+            findings.errors.push(explain(setting, &folder, &error));
+        }
+    }
+}
+
+/// Creates a file and removes it. On most systems it never has a name, so no
+/// other program sees it.
+fn is_writable(folder: &Path) -> io::Result<()> {
+    tempfile::tempfile_in(folder).map(drop)
+}
+
+/// Asks the file system, because root cannot change this and the user of the
+/// server cannot either. If the folder is missing, its place counts.
+fn is_not_read_only(folder: &Path) -> io::Result<()> {
+    let place = folder.ancestors().find(|place| place.exists());
+    let flags = statvfs(place.unwrap_or(folder))?.f_flag;
+    match flags.contains(StatVfsMountFlags::RDONLY) {
+        true => Err(ErrorKind::ReadOnlyFilesystem.into()),
+        false => Ok(()),
+    }
+}
+
+fn explain(setting: &str, folder: &Path, error: &io::Error) -> String {
+    let (problem, remedy) = match error.kind() {
+        ErrorKind::NotFound => (
+            format!("the folder {folder:?} does not exist"),
+            "create it, or mount it there,".to_owned(),
+        ),
+        ErrorKind::NotADirectory => (
+            format!("{folder:?} is not a folder"),
+            "move it away and create a folder,".to_owned(),
+        ),
+        ErrorKind::ReadOnlyFilesystem => (
+            format!("the folder {folder:?} is read-only"),
+            "mount it with write access,".to_owned(),
+        ),
+        ErrorKind::PermissionDenied => {
+            let user = Owner::of_this_process();
+            (
+                format!("Depaper cannot write to the folder {folder:?}"),
+                format!("give it to the user {user}, who runs Depaper,"),
+            )
+        }
+        _ => (
+            format!("Depaper cannot write to the folder {folder:?}: {error}"),
+            "repair it,".to_owned(),
+        ),
+    };
+    format!("{problem}; {remedy} or correct {setting}")
+}
+
+/// The settings for a check that may not leave a folder behind.
+pub fn without_traces(settings: &mut Settings) {
+    settings.directories.scratch = std::env::temp_dir();
+}

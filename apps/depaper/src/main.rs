@@ -1,6 +1,7 @@
 //! The one program of Depaper: the server and its maintenance commands.
 
 mod administrator;
+mod checks;
 mod commands;
 mod container;
 mod health;
@@ -16,6 +17,7 @@ use std::net::{Ipv4Addr, Ipv6Addr};
 use std::process::ExitCode;
 
 use anyhow::{Context, bail};
+use checks::{Findings, Folders, Parts};
 use clap::error::ErrorKind;
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use commands::{Chosen, StopSignal, Work};
@@ -48,6 +50,9 @@ enum Command {
     Serve,
     /// Prepare the database and exit
     Migrate,
+    /// Look for mistakes in the settings and in the installation, and change
+    /// nothing. The exit code is 0 if the server can start
+    Check,
     /// Decide about the database of a paperless-ngx installation that Depaper
     /// found after it had begun with an empty archive
     #[command(subcommand)]
@@ -59,10 +64,14 @@ enum Command {
     /// Print the user and the group that run Depaper in the container
     #[command(hide = true)]
     ContainerUser,
-    /// Fail if the server would refuse the data that it finds. This changes
+    /// Fail if the server or a command would refuse what it finds. This changes
     /// nothing
     #[command(hide = true)]
-    CheckStart,
+    CheckStart {
+        /// The container starts the server and not another command
+        #[arg(long)]
+        server: bool,
+    },
     /// Create the folders, and give the files in them to the user of the
     /// container
     #[command(hide = true)]
@@ -93,7 +102,27 @@ impl Command {
     fn is_part_of_the_image(&self) -> bool {
         matches!(
             self,
-            Self::Health | Self::ContainerUser | Self::CheckStart | Self::PrepareFolders
+            Self::Health | Self::ContainerUser | Self::CheckStart { .. } | Self::PrepareFolders
+        )
+    }
+
+    /// Whether the checks of the installation come first. `old-database` is a
+    /// way out when something is wrong.
+    fn needs_installation(&self) -> bool {
+        matches!(
+            self,
+            Self::Serve
+                | Self::Migrate
+                | Self::Check
+                | Self::CheckStart { .. }
+                | Self::Maintenance(_)
+        )
+    }
+
+    fn is_about_the_server(&self) -> bool {
+        matches!(
+            self,
+            Self::Serve | Self::Check | Self::CheckStart { server: true }
         )
     }
 }
@@ -133,7 +162,7 @@ fn main() -> ExitCode {
         _ => {}
     }
     let step = match command {
-        Command::CheckStart => Step::Check,
+        Command::CheckStart { .. } => Step::Check,
         Command::PrepareFolders => Step::Folders,
         _ => Step::Work,
     };
@@ -170,44 +199,66 @@ fn main() -> ExitCode {
         }
     };
     let Loaded {
-        settings,
+        settings: result,
+        usable: mut settings,
         warnings,
         notes,
     } = loaded;
     if step == Step::Work {
-        start_log(settings.as_ref().is_ok_and(|settings| settings.debug));
+        start_log(result.is_ok() && settings.debug);
     }
     if !command.is_part_of_the_image() {
         for note in notes {
             tracing::info!("{note}");
         }
+    }
+    // Both can have the same problem.
+    let problems = [result.as_ref().err(), container.as_ref().err()];
+    let problems = problems.into_iter().flatten();
+    let problems: BTreeSet<_> = problems.flat_map(|Problems(texts)| texts).collect();
+    let has_right_settings = problems.is_empty();
+    let mut findings = Findings {
+        errors: problems.into_iter().cloned().collect(),
+        warnings,
+    };
+    let is_container = container.as_ref().is_ok_and(|one| one.is_container);
+    let parts = command.needs_installation().then(|| {
+        if step == Step::Check || matches!(command, Command::Check) {
+            checks::without_traces(&mut settings);
+        }
+        let folders = match step {
+            Step::Check if was_root => Folders::RepairedLater,
+            Step::Check => Folders::CreatedLater,
+            _ => Folders::Ready,
+        };
+        let is_server = command.is_about_the_server();
+        checks::installation(&settings, is_container, folders, is_server, &mut findings)
+    });
+    let Findings { errors, warnings } = findings;
+    // The server says the warnings after the scripts of the image. If it will
+    // not start, it cannot say them. A spelling mistake can be the reason.
+    if !command.is_part_of_the_image() || step == Step::Check && !errors.is_empty() {
         warn(&warnings);
     }
-    // Both lists can have the same problem.
-    let (settings, container) = match (settings, container) {
-        (Ok(settings), Ok(container)) => (settings, container),
-        (settings, container) => {
-            if step == Step::Check {
-                warn(&warnings);
-            }
-            let problems = [settings.err(), container.err()].into_iter().flatten();
-            let problems: BTreeSet<_> = problems.flat_map(|Problems(texts)| texts).collect();
-            for problem in problems {
-                tracing::error!("{problem}");
+    for error in &errors {
+        tracing::error!("{error}");
+    }
+    let result = match (command, container) {
+        (command, _) if !errors.is_empty() => {
+            // This can take a minute, so the other errors come first.
+            if has_right_settings && command.needs_installation() {
+                let result = block_on(checks::database(&settings, step));
+                return result.map_or_else(|error| end(Err(error)), |()| ExitCode::FAILURE);
             }
             return ExitCode::FAILURE;
         }
-    };
-    let result = match command {
-        Command::PrepareFolders => {
+        (Command::PrepareFolders, Ok(container)) => {
             container::prepare_folders(&settings, &container, was_root);
             Ok(())
         }
-        command => block_on(run(command, &settings, container.is_container)),
+        (command, _) => block_on(run(command, &settings, step, parts)),
     };
     if step == Step::Check && result.is_err() {
-        // The server will not start, so it cannot say this. A spelling mistake
-        // can be the reason.
         warn(&warnings);
     }
     end(result)
@@ -254,23 +305,24 @@ fn block_on<T>(future: impl Future<Output = anyhow::Result<T>>) -> anyhow::Resul
     result
 }
 
-async fn run(command: Command, settings: &Settings, is_container: bool) -> anyhow::Result<()> {
-    let ready = match &command {
+/// `parts` is there for every command that needs the installation.
+async fn run(
+    command: Command,
+    settings: &Settings,
+    step: Step,
+    parts: Option<Parts>,
+) -> anyhow::Result<()> {
+    match &command {
         Command::OldDatabase(decision) => return decide(decision, &places(settings)).await,
-        Command::CheckStart => {
-            container::wait_for_database(&settings.database).await;
-            let check = depaper_takeover::check(&places(settings)).await;
-            return check.map_err(container::explain);
+        Command::CheckStart { .. } => return checks::database(settings, step).await,
+        Command::Check => {
+            checks::database(settings, step).await?;
+            checks::history(settings).await?;
+            tracing::info!("the checks found no error");
+            return Ok(());
         }
-        Command::Serve => {
-            settings.secret_key()?;
-            Some((
-                imports::check(settings, is_container)?,
-                web_files(settings)?,
-            ))
-        }
-        _ => None,
-    };
+        _ => {}
+    }
     let mut stop = stop_signal().context("cannot receive signals")?;
     // A stop is safe at every moment of the preparation: the next start
     // continues a migration that did not end.
@@ -287,10 +339,12 @@ async fn run(command: Command, settings: &Settings, is_container: bool) -> anyho
         .with_search(search::index(settings));
     match command {
         Command::Serve => {
+            checks::history(settings).await?;
             if settings.administrator.name.is_some() {
                 administrator::from_settings(&archive, &settings.administrator).await?;
             }
-            let (engines, web) = ready.expect("the server has checked them");
+            let Parts { engines, web } = parts.expect("the server needs the installation");
+            let engines = engines.expect("the checks found no error");
             let imports = engines.imports(archive, settings).await?;
             let queue = imports.queue(imports::limits(settings)).await?;
             let listener = listen(settings.listen).await?;
@@ -349,7 +403,7 @@ async fn prepare(settings: &Settings) -> anyhow::Result<Database> {
 
 /// The built web interface: the folder of the setting, or the folder `web` next
 /// to the program.
-fn web_files(settings: &Settings) -> anyhow::Result<Option<WebFiles>> {
+fn web_files(settings: &Settings, warnings: &mut Vec<String>) -> anyhow::Result<Option<WebFiles>> {
     if let Some(folder) = &settings.web {
         let files = WebFiles::open(folder);
         let problem = || format!("DEPAPER_WEB_DIR is not a built web interface: {folder:?}");
@@ -358,10 +412,10 @@ fn web_files(settings: &Settings) -> anyhow::Result<Option<WebFiles>> {
     let program = std::env::current_exe().context("cannot find the folder of the program")?;
     let folder = program.with_file_name("web");
     if !folder.exists() {
-        tracing::warn!(
+        warnings.push(format!(
             "there is no web interface in {folder:?}, so browsers can only sign in; \
              DEPAPER_WEB_DIR can name another folder"
-        );
+        ));
         return Ok(None);
     }
     let files = WebFiles::open(&folder);

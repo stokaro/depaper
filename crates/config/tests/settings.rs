@@ -90,6 +90,41 @@ fn defaults_are_the_ones_of_the_container() {
     assert!(settings.ocr.deskew && settings.ocr.rotate);
 }
 
+/// Outside of the container, an installation does not have all usual folders.
+#[test]
+fn only_some_folders_must_exist() {
+    let needed = |variables: &[_]| -> Vec<(&str, String)> {
+        let needed = settings(variables).directories.needed.into_iter();
+        let needed = needed.map(|(name, path)| (name, path.to_str().unwrap().to_owned()));
+        // Every installation has the first two.
+        needed.skip(2).collect()
+    };
+    assert_eq!(needed(&[]), []);
+    let (consumption, trash) = ("PAPERLESS_CONSUMPTION_DIR", "PAPERLESS_TRASH_DIR");
+    let old_trash = "PAPERLESS_EMPTY_TRASH_DIR";
+    assert_eq!(needed(&[(consumption, ""), (trash, "")]), []);
+    let folders = [
+        (consumption, "/new"),
+        (trash, "/old"),
+        (old_trash, "/older"),
+    ];
+    let expected = [(consumption, "/new".into()), (trash, "/old".into())];
+    assert_eq!(needed(&folders), expected);
+    assert_eq!(needed(&folders[2..]), [(old_trash, "/older".into())]);
+}
+
+/// So that the program can look for more problems.
+#[test]
+fn a_wrong_value_leaves_the_others_usable() {
+    let loaded = load_text(&[
+        ("PAPERLESS_TIME_ZONE", "Mars/Olympus"),
+        ("PAPERLESS_OCR_LANGUAGE", "deu"),
+    ]);
+    loaded.settings.unwrap_err();
+    assert_eq!(loaded.usable.ocr.language, "deu");
+    assert_eq!(loaded.usable.time_zone.iana_name(), Some("UTC"));
+}
+
 #[test]
 fn an_old_mode_works_and_the_log_names_the_new_one() {
     for (old, advice) in [

@@ -36,8 +36,9 @@ const SHORT_NAMES: [&str; 16] = [
 ];
 
 /// These work only behind `python3 manage.py`.
-const LONG_NAMES: [&str; 4] = [
+const LONG_NAMES: [&str; 5] = [
     "changepassword",
+    "check",
     "document_consumer",
     "invalidate_cachalot",
     "migrate",
@@ -110,6 +111,7 @@ async fn other_names_and_wrong_options_change_nothing() {
     }
     for arguments in [
         &["migrate", "--bogus"][..],
+        &["check", "--bogus"],
         &["changepassword", "anna", "--bogus"],
         &["changepassword"],
         &["createsuperuser", "--bogus"],
@@ -131,6 +133,7 @@ async fn a_command_without_a_terminal_writes_plain_lines() {
         &["migrate"],
         &["manage_superuser"],
         &["document_index", "reindex"],
+        &["check"],
     ] {
         let (code, text) = output(&mut command(&test, arguments));
         assert_eq!(code, Some(0), "{arguments:?} {text}");

@@ -2,13 +2,13 @@
 
 use std::path::Path;
 
-use anyhow::bail;
 use depaper_core::{Archive, ImportSettings, Imports};
 use depaper_processing::{Processing, Programs, Stop, remove_leftovers};
 use depaper_storage::{LOCK_LIMIT, MediaStore};
 use depaper_tasks::{Limits, Patience};
 use tokio::task::spawn_blocking;
 
+use crate::checks::Findings;
 use crate::processing;
 
 /// The programs that read documents, and their settings.
@@ -17,28 +17,42 @@ pub struct Engines {
     settings: ImportSettings,
 }
 
-/// Checks what can be checked before the database is touched. The texts of
-/// warnings go to the log.
-///
-/// # Errors
-///
-/// No document could be read with these settings.
-pub fn check(settings: &depaper_config::Settings, is_container: bool) -> anyhow::Result<Engines> {
-    let (reading, warnings) = processing::settings(settings)?;
+/// Checks what the import of documents needs. The result is nothing if no
+/// document could be read with these settings.
+pub fn check(
+    settings: &depaper_config::Settings,
+    is_container: bool,
+    findings: &mut Findings,
+) -> Option<Engines> {
     let (thumbnails, warning) = processing::thumbnails(settings);
-    for warning in warnings.into_iter().chain(warning) {
-        tracing::warn!("{warning}");
+    findings.warnings.extend(warning);
+    let programs = Programs::find();
+    // Texts need no program but one, and the documents are still there to read.
+    // An import that needs a missing program fails with the reason.
+    for (program, loss) in programs.missing() {
+        let program = program.display();
+        let warning = format!("{program} is not installed, so {loss}");
+        findings.warnings.push(warning);
     }
+    let has_recognition = programs.tesseract.is_file();
+    let (reading, warnings) = findings.keep(processing::settings(settings))?;
+    findings.warnings.extend(warnings);
     tracing::debug!(?reading, "the settings for reading documents");
-    let processing = Processing::new(Programs::find(), processing::limits(settings));
-    match processing.missing_languages(&reading.languages, &Stop::default()) {
-        Ok(missing) if missing.is_empty() => {}
-        Ok(missing) => bail!(explain_missing(&missing, is_container)),
-        // Texts need no text recognition, and the documents are still there to
-        // read. The import of a scan fails with the same message.
-        Err(error) => tracing::warn!("the text recognition does not work: {error}"),
+    let processing = Processing::new(programs, processing::limits(settings));
+    if has_recognition {
+        match processing.missing_languages(&reading.languages, &Stop::default()) {
+            Ok(missing) if missing.is_empty() => {}
+            Ok(missing) => {
+                let error = explain_missing(&missing, is_container);
+                findings.errors.push(error);
+            }
+            Err(error) => {
+                let warning = format!("the text recognition does not work: {error}");
+                findings.warnings.push(warning);
+            }
+        }
     }
-    Ok(Engines {
+    Some(Engines {
         processing,
         settings: ImportSettings {
             processing: reading,

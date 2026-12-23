@@ -48,6 +48,9 @@ const FILES: [&str; 3] = [
 #[derive(Debug)]
 pub struct Loaded {
     pub settings: Result<Settings, Problems>,
+    /// The same settings, with the default in the place of each wrong value.
+    /// They are only for more checks, so that all problems come at once.
+    pub usable: Settings,
     pub warnings: Vec<String>,
     pub notes: Vec<String>,
 }
@@ -128,9 +131,10 @@ impl Environment {
         let settings = Settings::read(&mut values);
         Loaded {
             settings: match values.problems.is_empty() {
-                true => Ok(settings),
+                true => Ok(settings.clone()),
                 false => Err(Problems(values.problems)),
             },
+            usable: settings,
             warnings: values.warnings,
             notes: values.notes,
         }

@@ -37,6 +37,15 @@ pub struct Owner {
     gid: u32,
 }
 
+impl Owner {
+    pub fn of_this_process() -> Self {
+        Self {
+            uid: geteuid().as_raw(),
+            gid: getegid().as_raw(),
+        }
+    }
+}
+
 impl From<ContainerUser> for Owner {
     fn from(user: ContainerUser) -> Self {
         Self {
@@ -178,10 +187,7 @@ pub async fn wait_for_database(database: &DatabaseSettings) {
 /// The error of the check, with the way out if it is about the rights. The
 /// check comes before the owners of the files are corrected.
 pub fn explain(error: TakeoverError) -> anyhow::Error {
-    let user = Owner {
-        uid: geteuid().as_raw(),
-        gid: getegid().as_raw(),
-    };
+    let user = Owner::of_this_process();
     let is_sqlite = matches!(&error, TakeoverError::Database(error) if error.is_closed_file());
     let error = anyhow::Error::new(error);
     let is_denied = |cause: &(dyn std::error::Error + 'static)| {

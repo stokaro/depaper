@@ -61,6 +61,23 @@ pub async fn check(places: &Places) -> Result<(), Error> {
     }
 }
 
+/// Whether Depaper has a history of its documents. This changes nothing.
+pub async fn has_history(places: &Places) -> Result<bool, Error> {
+    if let DatabaseSettings::Sqlite { file, .. } = &places.database
+        && !files::exists(file).await?
+    {
+        return Ok(false);
+    }
+    let table = "depaper_history_entries";
+    let mut snapshot = Snapshot::open(&places.database).await?;
+    let columns = snapshot.columns().await?;
+    if !columns.iter().any(|(name, _)| name == table) {
+        return Ok(false);
+    }
+    let first = format!("SELECT id FROM {table} LIMIT 1");
+    Ok(!snapshot.all::<(i64,)>(first).await?.is_empty())
+}
+
 /// Brings the database to the state that the server needs. On an old
 /// installation, this takes the data over. The server may accept requests and
 /// start jobs only after it.

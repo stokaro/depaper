@@ -312,6 +312,10 @@ fn sqlite_has_its_own_options() {
     assert_eq!(database, with_timeout(60.0));
     assert_eq!(
         warnings,
-        ["PAPERLESS_DB_TIMEOUT is deprecated, write timeout=... in PAPERLESS_DB_OPTIONS instead"]
+        [
+            "PAPERLESS_DB_TIMEOUT is deprecated, write timeout=... in PAPERLESS_DB_OPTIONS instead",
+            "PAPERLESS_DBSSLMODE is deprecated and has no effect on SQLite, so remove it; \
+             PAPERLESS_DB_OPTIONS has its meaning for a database server",
+        ]
     );
 }

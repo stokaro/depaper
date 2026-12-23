@@ -13,6 +13,15 @@ use crate::value::{Engine, ExistingFile, Port, Refusal, Value, choice};
 
 const OPTIONS: &str = "PAPERLESS_DB_OPTIONS";
 
+/// The older variables that only a server needs.
+const OF_A_SERVER: [&str; 5] = [
+    "PAPERLESS_DB_POOLSIZE",
+    "PAPERLESS_DBSSLMODE",
+    "PAPERLESS_DBSSLROOTCERT",
+    "PAPERLESS_DBSSLCERT",
+    "PAPERLESS_DBSSLKEY",
+];
+
 pub(crate) fn read(values: &mut Values, data: &Path) -> DatabaseSettings {
     let engine = values.get("PAPERLESS_DBENGINE").unwrap_or_else(|| {
         // The old form without an engine.
@@ -38,6 +47,14 @@ fn sqlite(options: &mut Options, data: &Path) -> DatabaseSettings {
         if options.pairs.remove(name).is_some() {
             options.values.warnings.push(format!(
                 "{name} in {OPTIONS} has no effect, because Depaper sets up SQLite itself"
+            ));
+        }
+    }
+    for name in OF_A_SERVER {
+        if options.values.is_filled(name) {
+            options.values.warnings.push(format!(
+                "{name} is deprecated and has no effect on SQLite, so remove it; {OPTIONS} has \
+                 its meaning for a database server"
             ));
         }
     }
