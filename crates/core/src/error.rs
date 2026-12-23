@@ -1,0 +1,105 @@
+use std::borrow::Cow;
+
+/// Why the archive did not do what an actor asked for.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The object does not exist, or the actor may not see it. The caller cannot
+    /// tell the two cases apart, and must not try to.
+    #[error("the object does not exist")]
+    NotFound,
+
+    #[error("{0}")]
+    Forbidden(Cow<'static, str>),
+
+    /// The user can correct this.
+    #[error("the input is wrong: {0}")]
+    Invalid(Problems),
+
+    #[error("too many sign-ins wait for the check of their password")]
+    Busy,
+
+    #[error(transparent)]
+    Database(#[from] depaper_database::Error),
+
+    #[error("the operating system has no random numbers")]
+    NoRandomNumbers,
+
+    #[error("a check of a password ended without a result")]
+    PasswordCheck(#[source] tokio::task::JoinError),
+}
+
+/// The most messages for one field.
+const MOST_OF_FIELD: usize = 20;
+
+/// What is wrong with an input, for each field.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Problems(Vec<Problem>);
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Problem {
+    /// The name of the field in the API, or `error` for a name that is taken.
+    pub field: &'static str,
+    pub message: Cow<'static, str>,
+}
+
+impl Problems {
+    pub fn one(field: &'static str, message: impl Into<Cow<'static, str>>) -> Self {
+        let mut problems = Self::default();
+        problems.add(field, message);
+        problems
+    }
+
+    /// After the first messages for a field, the others do not help anybody.
+    /// Without this limit, a long wrong list has a very long answer.
+    pub fn add(&mut self, field: &'static str, message: impl Into<Cow<'static, str>>) {
+        let of_field = self.0.iter().filter(|problem| problem.field == field);
+        if of_field.count() < MOST_OF_FIELD {
+            self.0.push(Problem {
+                field,
+                message: message.into(),
+            });
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn extend(&mut self, others: Self) {
+        for Problem { field, message } in others {
+            self.add(field, message);
+        }
+    }
+
+    pub(crate) fn into_result<T>(self, value: T) -> Result<T, Self> {
+        match self.is_empty() {
+            true => Ok(value),
+            false => Err(self),
+        }
+    }
+}
+
+impl IntoIterator for Problems {
+    type Item = Problem;
+    type IntoIter = std::vec::IntoIter<Problem>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.into_iter()
+    }
+}
+
+impl From<Problems> for Error {
+    fn from(problems: Problems) -> Self {
+        Self::Invalid(problems)
+    }
+}
+
+impl std::fmt::Display for Problems {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        for (index, Problem { field, message }) in self.0.iter().enumerate() {
+            let separator = if index == 0 { "" } else { " " };
+            write!(formatter, "{separator}{field}: {message}")?;
+        }
+        Ok(())
+    }
+}

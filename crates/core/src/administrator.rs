@@ -1,0 +1,77 @@
+//! Administrators that no other administrator creates.
+
+use depaper_database::sea_query::{Alias, Condition, Expr, ExprTrait, Query};
+
+use crate::{Actor, Archive, Error, NewPassword, SharingInput, User, UserInput};
+
+/// An account with all rights. Somebody with access to the server asks for it.
+pub struct NewAdministrator {
+    pub username: String,
+    pub email: String,
+    /// It does not have to follow the rules for passwords. Without one, nobody
+    /// can sign in with a password.
+    pub password: Option<String>,
+}
+
+/// What happened to the administrator from the settings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FirstAdministrator {
+    Created,
+    /// An account with this name exists. It stays as it is.
+    NameExists,
+    SuperuserExists,
+}
+
+impl Archive {
+    pub async fn create_administrator(&self, new: NewAdministrator) -> Result<(), Error> {
+        let input = UserInput {
+            username: Some(new.username),
+            email: Some(new.email),
+            is_staff: Some(true),
+            is_superuser: Some(true),
+            password: new.password.map(NewPassword::without_rules),
+            ..Default::default()
+        };
+        self.create::<User>(&Actor::system(), input, SharingInput::default())
+            .await?;
+        Ok(())
+    }
+
+    /// Creates the administrator only in an archive that has none, and never
+    /// changes an existing account.
+    pub async fn create_first_administrator(
+        &self,
+        new: NewAdministrator,
+    ) -> Result<FirstAdministrator, Error> {
+        let username = new.username.clone();
+        if let Some(reason) = self.reason_against(&username).await? {
+            return Ok(reason);
+        }
+        match self.create_administrator(new).await {
+            Ok(()) => Ok(FirstAdministrator::Created),
+            // Another process can have done the same at this moment.
+            Err(error) => self.reason_against(&username).await?.ok_or(error),
+        }
+    }
+
+    async fn reason_against(&self, username: &str) -> Result<Option<FirstAdministrator>, Error> {
+        let mut connection = self.database().connection().await?;
+        let accounts = Query::select()
+            .column(Alias::new("username"))
+            .from(Alias::new("depaper_users"))
+            .cond_where(
+                Condition::any()
+                    .add(Expr::col(Alias::new("username")).eq(username))
+                    .add(Expr::col(Alias::new("is_superuser")).eq(true)),
+            )
+            .take();
+        let accounts: Vec<(String,)> = connection.fetch_all(&accounts).await?;
+        Ok(if accounts.iter().any(|(name,)| name == username) {
+            Some(FirstAdministrator::NameExists)
+        } else if accounts.is_empty() {
+            None
+        } else {
+            Some(FirstAdministrator::SuperuserExists)
+        })
+    }
+}

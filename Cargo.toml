@@ -15,3 +15,7 @@ unsafe_code = "forbid"
 # It draws and compresses pages. Without optimization, its tests take minutes.
 [profile.dev.package.depaper-test-documents]
 opt-level = 3
+
+# A check of a password takes several seconds without this.
+[profile.dev.package.ring]
+opt-level = 3
