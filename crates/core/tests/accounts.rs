@@ -28,7 +28,8 @@ async fn save<T: Object>(
     input: T::Input,
 ) -> Result<Found<T>, Error> {
     let opened = test.archive.open::<T>(actor, id).await?;
-    opened.save(input, Default::default(), false).await
+    let saved = opened.save(input, Default::default(), false).await?;
+    Ok(saved.expect("the actor may see accounts"))
 }
 
 fn codes(codes: &[&str]) -> Option<Vec<String>> {
@@ -134,7 +135,8 @@ on_every_system! {
         assert!(test.password_is_right("anna", &old).await);
         // Without a password, nobody can sign in with one.
         test.create::<User>(name("carl")).await;
-        assert!(!test.password_is_right("carl", &old[..0]).await);
+        let empty = String::new();
+        assert!(!test.password_is_right("carl", &empty).await);
         assert!(!test.password_is_right("carl", &old).await);
         assert!(anna > 0);
     }

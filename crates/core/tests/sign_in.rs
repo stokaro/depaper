@@ -29,9 +29,10 @@ on_every_system! {
         };
         assert_eq!((actor.user_id(), actor.is_superuser()), (Some(anna), false));
         assert!(is_right(&test, "Anna", &password).await);
+        let empty = String::new();
         for (name, password) in [
             ("anna", &password[1..]),
-            ("anna", &password[..0]),
+            ("anna", &empty),
             ("nobody", &password),
             ("", &password),
             ("an\0na", &password),

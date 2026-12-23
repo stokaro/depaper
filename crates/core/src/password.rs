@@ -257,7 +257,8 @@ mod tests {
         let hash = Hash::of(&password).unwrap();
         assert!(matches(&password, Some(hash.as_str())));
         assert!(!matches(&password[1..], Some(hash.as_str())));
-        assert!(!matches(&password[..0], Some(hash.as_str())));
+        let empty = String::new();
+        assert!(!matches(&empty, Some(hash.as_str())));
         let other = Hash::of(&password).unwrap();
         assert!(hash != other, "the salt is always the same");
     }
@@ -277,7 +278,7 @@ mod tests {
 
     #[test]
     fn a_text_that_is_no_hash_matches_nothing() {
-        let text = random_text().unwrap();
+        let (empty, text) = (String::new(), random_text().unwrap());
         for stored in [
             "",
             "!",
@@ -286,11 +287,11 @@ mod tests {
             &format!("pbkdf2_sha256$0${text}$aaaa"),
             &format!("md5$1${text}${text}"),
         ] {
-            for password in [&text[..0], &text, stored] {
+            for password in [empty.as_str(), &text, stored] {
                 assert!(!matches(password, Some(stored)), "{stored}");
             }
         }
-        assert!(!matches(&text[..0], None));
+        assert!(!matches(&empty, None));
     }
 
     #[test]

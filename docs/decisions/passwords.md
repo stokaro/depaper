@@ -2,7 +2,7 @@
 
 Issue: [#24](https://github.com/stokaro/depaper/issues/24). Date: 2026-12-23.
 
-Approval: open. The issue leaves the form of new passwords to the implementer. The pull request that adds this record asks for the approval.
+Approval: open. #24 has no recommendation for the form of new passwords. This record follows from the recommendation of [#145](https://github.com/stokaro/depaper/issues/145), an export that paperless-ngx can import, and the owner has not decided that issue yet.
 
 ## Decision
 
