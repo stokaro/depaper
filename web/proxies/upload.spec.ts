@@ -17,6 +17,9 @@ const panel = (page: Page) => page.getByRole('region', { name: 'Import status' }
 const choose = (page: Page, files: ReturnType<typeof pdf>[]) =>
   page.locator('input[type=file]').first().setInputFiles(files);
 
+const finished = (failed: number, done: number) =>
+  new RegExp(`^\\W*0\\W* in progress, \\W*${failed}\\W* failed, \\W*${done}\\W* done$`);
+
 async function titles(request: APIRequestContext, user: Account): Promise<string[]> {
   const answer = await request.get(`${direct}/api/documents/?page_size=100`, { headers: headersOf(user) });
   const { results } = (await answer.json()) as { results: { title: string; owner: number }[] };
@@ -42,13 +45,58 @@ test('40 files become 40 documents while the user opens other pages', async ({ p
   const navigation = page.getByRole('navigation', { name: 'Main navigation' });
   await navigation.getByRole('link', { name: 'Documents' }).click();
   await navigation.getByRole('link', { name: /^Tags/ }).click();
-  await expect(panel(page).getByRole('status')).toHaveText(
-    /^\W*0\W* in progress, \W*0\W* failed, \W*40\W* done$/,
-    {
-      timeout: 120_000,
-    },
-  );
+  await expect(panel(page).getByRole('status')).toHaveText(finished(0, 40), { timeout: 120_000 });
   expect((await titles(request, user)).sort()).toEqual([...names].sort());
+});
+
+test('a refused file names its reason and stops no other file', async ({ page, request }) => {
+  const user = await start(page, request, direct);
+  const program = {
+    name: 'program.bin',
+    mimeType: 'application/octet-stream',
+    buffer: Buffer.from([0, 1, 2, 3]),
+  };
+  await choose(page, [pdf('first'), program, pdf('second')]);
+  await expect(panel(page).getByRole('status')).toHaveText(finished(1, 2), { timeout: 60_000 });
+  const refused = panel(page).getByRole('listitem').filter({ hasText: 'program.bin' });
+  await expect(refused).toContainText('cannot import files of the type');
+  expect((await titles(request, user)).sort()).toEqual(['first', 'second']);
+});
+
+test('the same file again says that the archive has it, and leads to the new document', async ({
+  page,
+  request,
+}) => {
+  await start(page, request, direct);
+  const invoice = pdf('invoice');
+  await choose(page, [invoice]);
+  await expect(panel(page).getByRole('status')).toHaveText(finished(0, 1), { timeout: 60_000 });
+  await choose(page, [invoice]);
+  await expect(panel(page).getByRole('status')).toHaveText(finished(0, 2), { timeout: 60_000 });
+  const copy = panel(page).getByRole('listitem').first();
+  await expect(copy).toContainText('The archive already has a document with the same content.');
+  await copy.getByRole('link', { name: 'invoice' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'invoice' })).toBeVisible();
+});
+
+test('a file from another program of the user appears, and one of another user does not', async ({
+  page,
+  request,
+}) => {
+  const user = await start(page, request, direct);
+  const other = await newUser(request, direct, rights);
+  const send = async (account: Account, name: string) => {
+    const answer = await request.post(`${direct}/api/documents/post_document/`, {
+      headers: headersOf(account),
+      multipart: { document: pdf(name) },
+    });
+    expect(answer.status()).toBe(200);
+  };
+  await send(other, 'foreign');
+  await expect.poll(() => titles(request, other), { timeout: 60_000 }).toEqual(['foreign']);
+  await send(user, 'own');
+  await expect(panel(page).getByRole('link', { name: 'own' })).toBeVisible({ timeout: 60_000 });
+  await expect(panel(page).getByRole('listitem')).toHaveCount(1);
 });
 
 test.describe('a connection that breaks', () => {
