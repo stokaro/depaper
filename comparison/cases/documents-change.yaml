@@ -161,6 +161,19 @@
     - {request: "GET /api/documents/{document.tax}/", only: [tags]}
     - {request: "PATCH /api/documents/{document.tax}/", json: {tags: ["{tag.paid}", "{tag.inbox}"]}, only: [tags]}
     - {request: "GET /api/documents/{document.tax}/", only: [tags]}
+- case: inbox tag that the reader cannot see
+  version: 10
+  steps:
+    - {request: "PATCH /api/tags/{tag.private}/", json: {is_inbox_tag: true}, only: [is_inbox_tag]}
+    - {request: "PATCH /api/documents/{document.report}/", json: {tags: ["{tag.shared}", "{tag.private}"]}, only: [tags]}
+    # The document tells the ID of the tag, and the reader cannot open the tag.
+    - {request: "GET /api/documents/{document.report}/", as: viewer, only: [tags]}
+    - {request: "GET /api/tags/{tag.private}/", as: viewer}
+    - {request: "GET /api/documents/?is_in_inbox=true", as: editor, only: [count]}
+    - {request: "GET /api/documents/?is_in_inbox=true", as: viewer, only: [count]}
+    - {request: "GET /api/documents/?is_in_inbox=false", as: viewer, only: [count]}
+    - {request: "PATCH /api/documents/{document.report}/", json: {tags: ["{tag.inbox}", "{tag.shared}"]}, only: [tags]}
+    - {request: "PATCH /api/tags/{tag.private}/", json: {is_inbox_tag: false}, only: [is_inbox_tag]}
 - case: child tag
   version: 10
   steps:

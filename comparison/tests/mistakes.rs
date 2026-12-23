@@ -148,7 +148,7 @@ const EXEMPT: [(&str, &str, &str); 20] = [
     (
         "/api/documents/{document.invoice-march}/download/",
         "original",
-        "no document has an archive file before #44, so both files are the same",
+        "this document has no archive file, so both files are the same",
     ),
     (
         "/api/documents/{document.contract}/",
