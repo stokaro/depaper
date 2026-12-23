@@ -22,13 +22,19 @@ interface Checks {
  */
 const workerScript = 'chrome://juggler/content/content/WorkerMain.js';
 
+/**
+ * When somebody leaves while PDF.js still opens a file, its worker ends in the middle of the work. A promise
+ * in the worker then fails without a handler, and Firefox writes that down. Nothing is lost.
+ */
+const endOfWorker = /Error: Worker was terminated" \{file: "[^"]*\/pdf\.worker\.min-/;
+
 export const test = base.extend<Checks>({
   expectedMessages: [[], { option: true }],
   quiet: [
     async ({ page, baseURL, expectedMessages }, use) => {
       const problems: string[] = [];
       page.on('console', (message) => {
-        if (message.type() !== 'error') return;
+        if (message.type() !== 'error' || endOfWorker.test(message.text())) return;
         // Firefox shows an error object as the one word "Error".
         const { url, lineNumber, columnNumber } = message.location();
         if (url === workerScript && message.text().includes('NS_BINDING_ABORTED')) return;
