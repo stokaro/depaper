@@ -5,7 +5,10 @@ rust.txt           the Rust packages in the program depaper
 rust-library.html  the standard library of Rust in the program depaper
 web/               the packages, the font and other parts of the web interface
 pdfium/            the library PDFium and the parts in it
-ptah/              the program ptah
+ptah/              the program ptah, and the Go modules in it. Four of them are under the
+                   MPL-2.0: go-sql-driver/mysql, hashicorp/hcl/v2, hashicorp/go-plugin
+                   and hashicorp/yamux. cyphar/filepath-securejoin is so in part.
+                   modules.txt says how to get their source
 qpdf/              the program qpdf
 debian.txt         the packages of Debian, with the versions of their sources
 
@@ -13,5 +16,6 @@ The text for a package of Debian is /usr/share/doc/<package>/copyright. The
 sources are on https://snapshot.debian.org.
 
 The package libtiff6 is not the one of Debian. It comes from the same source,
-without the support for JBIG. The file image/Dockerfile of Depaper has all
-changes: https://github.com/stokaro/depaper
+without the support for JBIG. That source with the change is not on
+snapshot.debian.org. The file image/Dockerfile of Depaper has the commands that
+make the change: https://github.com/stokaro/depaper

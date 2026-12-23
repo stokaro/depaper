@@ -4,6 +4,7 @@
 
 ARG DEBIAN=debian:trixie-slim
 ARG RUST=rust:1.100.1-slim-trixie
+ARG GO=golang:1.27-trixie
 ARG NODE=node:24-trixie-slim
 
 # Tesseract reads pictures with Leptonica, and Leptonica reads TIFF files with
@@ -87,6 +88,13 @@ RUN set -eu; \
         /out/licenses/rust-library.html; \
     cp LICENSE /out/licenses/
 
+# The release of Ptah has its own license, but not those of its 180 modules.
+FROM ${GO} AS modules
+WORKDIR /build
+COPY tools/go-licenses.sh ./
+COPY --from=program /out/program/ptah ./
+RUN ./go-licenses.sh ptah modules.txt
+
 FROM ${DEBIAN}
 COPY --from=tiff /packages /tmp/packages
 RUN set -eu; \
@@ -119,6 +127,7 @@ COPY --from=program /out/program /usr/local/lib/depaper
 COPY --from=web /build/web/dist /usr/local/lib/depaper/web
 COPY --from=program /out/licenses /usr/share/licenses/depaper
 COPY --from=qpdf /out/licenses /usr/share/licenses/depaper
+COPY --from=modules /build/modules.txt /usr/share/licenses/depaper/ptah/modules.txt
 COPY image/licenses.txt /usr/share/licenses/depaper/README.txt
 COPY image/entrypoint.sh /usr/local/lib/depaper/entrypoint
 COPY image/command.sh /usr/local/bin/depaper

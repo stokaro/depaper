@@ -40,25 +40,24 @@ pub fn write(root: &Path, file: &Path) -> Result<()> {
 
     let mut list = String::new();
     let mut texts: BTreeMap<String, BTreeSet<&str>> = BTreeMap::new();
-    let mut without = Vec::new();
     for package in &packages {
-        writeln!(list, "{}, {}", package.title, package.license)?;
-        let found = package.texts()?;
+        let Package { title, license, .. } = package;
+        writeln!(list, "{title}, {license}")?;
+        let mut found = package.texts()?;
+        // Some packages leave the text to another one of the same project.
+        for other in &packages {
+            if found.is_empty() && other.repository == package.repository {
+                found = other.texts()?;
+            }
+        }
         if found.is_empty() {
-            without.push(package);
+            return Err(format!("{title} has no license text, and its project neither").into());
         }
         for text in found {
-            texts.entry(text).or_default().insert(&package.title);
+            texts.entry(text).or_default().insert(title);
         }
     }
     let mut content = format!("The Rust packages in the program depaper\n\n{list}");
-    if !without.is_empty() {
-        content += "\nThese packages do not contain the text of their license. Their authors:\n\n";
-        for package in without {
-            let (title, authors) = (&package.title, &package.authors);
-            writeln!(content, "{title}: {authors}, {}", package.repository)?;
-        }
-    }
     for (text, titles) in texts {
         let titles: Vec<_> = titles.into_iter().collect();
         let line = "=".repeat(78);
@@ -81,7 +80,6 @@ struct Package<'a> {
     /// The name and the version.
     title: String,
     license: &'a str,
-    authors: String,
     repository: &'a str,
     source: &'a str,
     folder: &'a Path,
@@ -102,14 +100,24 @@ impl Package<'_> {
 }
 
 fn texts_in(folder: &Path) -> Result<Vec<String>> {
-    let mut texts = BTreeMap::new();
+    let mut files = Vec::new();
     for entry in fs::read_dir(folder)? {
         let entry = entry?;
         let name = entry.file_name().to_string_lossy().to_uppercase();
         if NAMES.iter().any(|start| name.starts_with(start)) && entry.path().is_file() {
-            let text = String::from_utf8_lossy(&fs::read(entry.path())?).replace("\r\n", "\n");
-            texts.insert(name, text);
+            files.push(entry.path());
         }
+        // The folder of the REUSE rules.
+        if name == "LICENSES" && entry.path().is_dir() {
+            for file in fs::read_dir(entry.path())? {
+                files.push(file?.path());
+            }
+        }
+    }
+    let mut texts = BTreeMap::new();
+    for file in files {
+        let text = String::from_utf8_lossy(&fs::read(&file)?).replace("\r\n", "\n");
+        texts.insert(file, text);
     }
     Ok(texts.into_values().collect())
 }
@@ -150,10 +158,6 @@ fn packages(metadata: &Value) -> Result<Vec<Package<'_>>> {
         .map(|package| Package {
             title: format!("{} {}", text(package, "name"), text(package, "version")),
             license: text(package, "license"),
-            authors: items(package, "authors").map_or(String::new(), |authors| {
-                let authors: Vec<_> = authors.iter().filter_map(Value::as_str).collect();
-                authors.join(", ")
-            }),
             repository: text(package, "repository"),
             source: text(package, "source"),
             folder: Path::new(text(package, "manifest_path"))
