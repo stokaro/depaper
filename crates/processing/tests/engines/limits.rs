@@ -175,6 +175,7 @@ fn the_type_of_a_file_does_not_wait_for_pictures() {
     });
 }
 
+/// Right after the end of a call, because nobody looks again later.
 fn assert_nothing_remains(place: &Path) {
     assert_eq!(std::fs::read_dir(place).unwrap().count(), 0);
     assert_eq!(processes(place), 0);
@@ -204,8 +205,6 @@ fn a_call_can_be_canceled() {
     assert_eq!(error, Error::Canceled);
     let needed = stopped.elapsed();
     assert!(needed < Duration::from_secs(2), "{needed:?}");
-    // The last processes of the group end a moment later.
-    std::thread::sleep(Duration::from_millis(300));
     assert_nothing_remains(&place);
 }
 
@@ -256,7 +255,6 @@ fn a_call_ends_when_its_time_is_over() {
     // The next program does not start when the time is over.
     let is_told = worked.is_some() || *seconds == 0;
     assert!(is_told || cfg!(not(target_os = "linux")), "{error}");
-    std::thread::sleep(Duration::from_millis(300));
     assert_nothing_remains(&place);
 }
 

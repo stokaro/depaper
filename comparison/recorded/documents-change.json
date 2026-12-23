@@ -1286,6 +1286,135 @@
       }
     ]
   },
+  "documents-change/inbox tag that the reader cannot see": {
+    "checksum": "76bbbd9627872b37",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "is_inbox_tag": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "tags": [
+                "{tag.private}",
+                "{tag.shared}"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "tags": [
+                "{tag.private}",
+                "{tag.shared}"
+              ]
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 7
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 7
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "tags": [
+                "{tag.inbox}",
+                "{tag.shared}"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "is_inbox_tag": false
+            }
+          }
+        ]
+      }
+    ]
+  },
   "documents-change/inbox tags": {
     "checksum": "8ce24cda1de459c3",
     "results": [

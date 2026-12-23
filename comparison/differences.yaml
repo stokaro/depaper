@@ -78,11 +78,49 @@
   reference: application/json
   issue: 78
   reason: The user has no objects any more, so the second request deletes the account.
+- case: "auth/methods: *"
+  field: headers.www-authenticate
+  reference: Token
+  depaper: Basic realm="api"
+  issue: 24
+  reason: "A wrong or incomplete password gets the challenge for passwords. v3.6.3 does the same, but not for the word Basic alone."
+- case: "auth/permission to add: POST /api/documents/post_document/ *"
+  field: body
+  reference: <page>
+  depaper: {detail: <text>}
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: "auth/permission to add: POST /api/documents/post_document/ *"
+  field: headers.content-type
+  reference: text/html; charset=utf-8
+  depaper: application/json
+  issue: 25
+  reason: An error of the API is always JSON.
 - case: "auth/credential on an open path: GET /api/schema/*"
   field: headers.content-disposition
   reference: 'inline; filename="Paperless-ngx REST API (10).json"'
   issue: 25
   reason: The description has no name for a file, because no client uses it.
+- case: common/unsupported type of an answer
+  field: headers.x-api-version
+  depaper: "10"
+  issue: 25
+  reason: An answer to a request with a valid credential names the versions of the server, also when it is an error.
+- case: common/unsupported type of an answer
+  field: headers.x-version
+  depaper: 3.6.3
+  issue: 25
+  reason: An answer to a request with a valid credential names the versions of the server, also when it is an error.
+- case: common/version
+  field: headers.x-api-version
+  depaper: "10"
+  issue: 25
+  reason: An answer to a request with a valid credential names the versions of the server, also when it is an error.
+- case: common/version
+  field: headers.x-version
+  depaper: 3.6.3
+  issue: 25
+  reason: An answer to a request with a valid credential names the versions of the server, also when it is an error.
 - case: "common/description: GET /api/schema/view/"
   field: body
   reference: <page>
@@ -274,6 +312,24 @@
   depaper: "{document.manual}"
   issue: 100
   reason: A link to a document is always a number. The reference keeps a text if the upload had one.
+- case: documents-change/inbox tag that the reader cannot see
+  field: body.count
+  reference: 7
+  depaper: 1
+  issue: 33
+  reason: A filter tells nothing about a tag that the reader cannot see. Here it would tell that this tag is an inbox tag.
+- case: documents-change/inbox tag that the reader cannot see
+  field: body.count
+  reference: 7
+  depaper: 0
+  issue: 33
+  reason: A filter tells nothing about a tag that the reader cannot see. Here it would tell that this tag is an inbox tag.
+- case: documents-change/inbox tag that the reader cannot see
+  field: body.count
+  reference: 1
+  depaper: 8
+  issue: 33
+  reason: A filter tells nothing about a tag that the reader cannot see. Here it would tell that this tag is an inbox tag.
 - case: "documents-change/forms that only paperless-ngx takes: PATCH *"
   field: status
   reference: 200

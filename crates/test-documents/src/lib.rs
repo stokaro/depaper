@@ -153,6 +153,7 @@ const RECIPES: &[Recipe] = &[
     recipe("scan-low-resolution.pdf", PDF, scan_low_resolution, "A scan with only 100 dpi."),
     recipe("scan-noisy.pdf", PDF, scan_noisy, "A scan with 40,000 black dots."),
     recipe("scan-tilted.pdf", PDF, scan_tilted, "A scan that is turned clockwise by three degrees."),
+    recipe("scan-tilted-slip.pdf", PDF, scan_tilted_slip, "Four small lines, 100 dpi, turned clockwise by six degrees. Tesseract finds no text before the page is level."),
     recipe("scan-turned.pdf", PDF, scan_turned, "Four scans: upright, and turned clockwise by 90, 180 and 270 degrees."),
     recipe("scan-with-text.pdf", PDF, scan_with_text, "A scan with the invisible text of an earlier recognition, in a font that is not embedded."),
     recipe("scan-old-text.pdf", PDF, scan_old_text, "A line of text, and a scan below it with the invisible and wrong text of an earlier recognition."),
@@ -550,6 +551,29 @@ fn scan_low_resolution() -> (Vec<Page>, Vec<u8>) {
 
 fn scan_noisy() -> (Vec<Page>, Vec<u8>) {
     one_scan(300, |picture| picture.scanned().with_dots(40_000))
+}
+
+fn scan_tilted_slip() -> (Vec<Page>, Vec<u8>) {
+    let mut sheet = Sheet::blank((300.0, 170.0));
+    for (index, line) in [
+        "Dear neighbor, the two lamps",
+        "that you lent us are back.",
+        "One shade has a scratch, and",
+        "we pay 18.40 for it in May.",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let baseline = 60.0 + 12.0 * index as f32;
+        sheet.add(Typeface::Serif, 8.0, 40.0, baseline, line);
+    }
+    let picture = Picture::of(&sheet, 100).tilted().tilted();
+    let mut file = File::new("Slip");
+    file.scanned_page(&picture.scanned(), Compression::Jpeg);
+    (
+        vec![page(&sheet, PageKind::Picture, Some(Eng))],
+        file.finish(),
+    )
 }
 
 fn scan_tilted() -> (Vec<Page>, Vec<u8>) {

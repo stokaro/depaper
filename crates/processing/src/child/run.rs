@@ -9,7 +9,9 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, kill_process_group, waitid};
+use rustix::process::{
+    Pid, Signal, WaitId, WaitIdOptions, kill_process_group, test_kill_process_group, waitid,
+};
 use serde::{Deserialize, Serialize};
 
 use super::{CHILD_PROCESS, LIMITED, OUT_OF_MEMORY, Stop, limited};
@@ -19,6 +21,9 @@ use crate::error::{Error, InstallationError, Result};
 /// megabyte.
 const MOST_OUTPUT: u64 = 64 << 20;
 const MOST_MESSAGES: u64 = 64 << 10;
+/// How long the end of a killed group may take. Usually it needs less than a
+/// millisecond, but a process can wait for a slow disk.
+const LONGEST_END: Duration = Duration::from_secs(10);
 
 /// What one process may use, in bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -191,6 +196,9 @@ struct Status {
     ticks: u64,
     /// It runs, waits for a processor, or waits for the disk.
     is_busy: bool,
+    /// Nothing of it runs anymore, and only its parent has not asked for its
+    /// end yet. The first thread can end before the others.
+    is_dead: bool,
 }
 
 impl Status {
@@ -200,10 +208,12 @@ impl Status {
         // start with the third one.
         let fields: Vec<_> = text.rsplit_once(')')?.1.split_whitespace().collect();
         let number = |field: usize| fields.get(field - 3)?.parse::<u64>().ok();
+        let state = *fields.first()?;
         Some(Self {
             group: number(5)?,
             ticks: (14..=17).map(number).sum::<Option<u64>>()?,
-            is_busy: matches!(*fields.first()?, "R" | "D"),
+            is_busy: matches!(state, "R" | "D"),
+            is_dead: matches!(state, "Z" | "X") && number(20)? <= 1,
         })
     }
 }
@@ -263,6 +273,7 @@ impl Running {
         self.end_group();
         let status = self.child.wait()?;
         self.is_finished = true;
+        self.wait_for_group();
         Ok(status)
     }
 
@@ -270,6 +281,21 @@ impl Running {
         if self.leads_group {
             // It fails only when nothing is left of the group.
             let _ = kill_process_group(Pid::from_child(&self.child), Signal::KILL);
+        }
+    }
+
+    /// Waits until the programs that the process started are gone too. A killed
+    /// one finishes its system call first, and that can create a file. Then the
+    /// private folder could not be removed, with parts of the document in it.
+    fn wait_for_group(&self) {
+        let group = Pid::from_child(&self.child);
+        let start = Instant::now();
+        while self.leads_group
+            && test_kill_process_group(group).is_ok()
+            && is_running(group)
+            && start.elapsed() < LONGEST_END
+        {
+            std::thread::sleep(Duration::from_millis(1));
         }
     }
 }
@@ -284,7 +310,22 @@ impl Drop for Running {
         self.end_group();
         let _ = self.child.kill();
         let _ = self.child.wait();
+        self.wait_for_group();
     }
+}
+
+/// Whether a process of the group still does something. Nobody may ever ask for
+/// the end of an orphan, for example in a container, and then its number stays.
+fn is_running(group: Pid) -> bool {
+    let Ok(processes) = std::fs::read_dir("/proc") else {
+        // A system without this folder removes orphans itself.
+        return true;
+    };
+    let group = group.as_raw_nonzero().get() as u64;
+    let mut all = processes.flatten();
+    all.any(|process| {
+        Status::read(&process.path()).is_some_and(|it| it.group == group && !it.is_dead)
+    })
 }
 
 /// A file for the output of a program. A file needs no thread that reads, and
@@ -393,6 +434,26 @@ mod tests {
         while is_running() {
             assert!(start.elapsed() < Duration::from_secs(5), "{other:?} runs");
             std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// A private folder is removed right after the end of a call.
+    #[test]
+    fn nothing_writes_into_the_folder_after_the_end() {
+        // Each process creates files without a pause.
+        let line = "for n in 1 2 3 4 5 6 7 8 9; do \
+                    (while :; do i=$((i + 1)); : > $n-$i; done) & \
+                    done; echo; wait";
+        for round in 0..40 {
+            let folder = tempfile::tempdir().unwrap();
+            let line = format!("cd '{}' && {line}", folder.path().display());
+            let mut running = start(&line, true);
+            let mut output = running.child.stdout.take().unwrap();
+            output.read_exact(&mut [0]).unwrap();
+            std::thread::sleep(Duration::from_millis(5));
+            drop(running);
+            let removed = folder.close();
+            assert!(removed.is_ok(), "round {round}: {removed:?}");
         }
     }
 

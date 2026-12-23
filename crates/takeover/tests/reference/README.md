@@ -6,7 +6,9 @@
 
 `compose.yaml` starts the container with a mail server and an identity provider. `fill.py` creates the objects. `answers.py` records the answers. `dump.sh` stops the reference, removes the secrets and the texts that no test needs, and writes the tables that the takeover reads.
 
-Create them again:
+`../data/files` has the files that `fill.py` makes with its functions `pdf` and `png`. Their checksums are in `answers.json`. The archive files are not there, because the programs of the reference made them.
+
+Create the databases and the answers again:
 
 ```sh
 export REFERENCE_PASSWORD="$(openssl rand -hex 16)"

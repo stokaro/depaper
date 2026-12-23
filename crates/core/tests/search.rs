@@ -782,11 +782,12 @@ async fn a_damaged_index_is_built_again() {
         let server = start(&test, folder.path(), ENGLISH);
         server.ready().await;
         assert_eq!(server.find(&test.system, &query("pelican")).await.len(), 50);
-        assert_eq!(
-            server.log.lines("so Depaper builds a new one").len(),
-            1,
-            "{is_missing}"
-        );
+        for line in [
+            "so Depaper builds a new one",
+            "the search index is complete, with 50 documents",
+        ] {
+            assert_eq!(server.log.lines(line).len(), 1, "{is_missing}: {line}");
+        }
         assert_eq!(indexes(folder.path()).len(), 1);
     }
 }

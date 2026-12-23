@@ -416,6 +416,29 @@ on_both_systems! {
         assert_eq!(rules, [""; 0]);
     }
 
+    /// Only the administration page of the reference can give this right, and
+    /// nobody sees it in Depaper. So the log names each one.
+    async fn a_right_to_delete_one_object_stays_and_is_in_the_log(old: Installation) {
+        for (holder, id) in [("user", 4), ("group", 1)] {
+            old.run_old(&format!(
+                "INSERT INTO guardian_{holder}objectpermission \
+                 (id, object_pk, content_type_id, permission_id, {holder}_id) \
+                 SELECT 900, '2', content_type_id, id, {id} FROM auth_permission \
+                 WHERE codename = 'delete_document'"
+            )).await;
+        }
+        let log = Log::start();
+        old.start().await.unwrap();
+        for (holder, expected) in [("user", "document|2|4|1|0"), ("group", "document|2|1|1|0")] {
+            let columns = format!("object_kind, object_id, {holder}_id, can_view, can_change");
+            let rest = format!("depaper_object_{holder}_grants WHERE can_delete = (1 = 1)");
+            assert_eq!(old.rows(&columns, &rest).await, [expected]);
+        }
+        let lines = log.lines("rights to delete one single object");
+        let [line] = &lines[..] else { panic!("{lines:?}") };
+        assert!(line.contains("(2): user 4 for document 2, group 1 for document 2."), "{line}");
+    }
+
     async fn the_log_names_everything_that_is_left_out(old: Installation) {
         let postgres = old.places.database.system() == depaper_database::System::Postgres;
         if postgres {
@@ -426,7 +449,7 @@ on_both_systems! {
         // The reference gives the inbox tag also to each version.
         assert_eq!(
             log.lines("not taken over"),
-            ["not taken over: 3 tags of single versions, which paperless-ngx does not show"]
+            ["not taken over (3): tags of single versions, which paperless-ngx does not show"]
         );
         assert_eq!(log.lines("changed by the takeover"), [""; 0]);
 
@@ -463,30 +486,30 @@ on_both_systems! {
         old.start().await.unwrap();
         let lines = log.lines("not taken over").join("\n");
         for what in [
-            "4 tags of single versions",
-            "2 tags of documents, where the document or the tag does not exist",
-            "1 custom field values of single versions",
-            "1 barcodes without a document",
-            "1 documents of share link bundles that do not exist",
-            "1 memberships",
-            "1 tags of mail rules",
-            "1 preferences of users that are not a JSON object",
-            "1 API tokens without a user",
-            "1 rules without a saved view",
-            "1 zones without an OCR template",
-            "1 mails of workflow actions",
-            "1 unknown fields in the results of tasks",
-            "2 users or groups with permissions that do not exist",
-            "1 permissions on objects, where the permission does not exist",
-            "1 permissions on objects that do not exist",
-            "3 triggers and actions of workflows, where the workflow or the other one does not exist",
-            "1 objects of triggers and actions that do not exist",
+            "(4): tags of single versions",
+            "(2): tags of documents, where the document or the tag does not exist",
+            "(1): custom field values of single versions",
+            "(1): barcodes without a document",
+            "(1): documents of share link bundles that do not exist",
+            "(1): memberships",
+            "(1): tags of mail rules",
+            "(1): preferences of users that are not a JSON object",
+            "(1): API tokens without a user",
+            "(1): rules without a saved view",
+            "(1): zones without an OCR template",
+            "(1): mails of workflow actions",
+            "(1): unknown fields in the results of tasks",
+            "(2): users or groups with permissions that do not exist",
+            "(1): permissions on objects, where the permission does not exist",
+            "(1): permissions on objects that do not exist",
+            "(3): triggers and actions of workflows, where the workflow or the other one does not exist",
+            "(1): objects of triggers and actions that do not exist",
         ] {
             assert!(lines.contains(what), "\"{what}\" is not in:\n{lines}");
         }
         let lines = log.lines("changed by the takeover").join("\n");
         assert!(lines.contains("tags that were above each other in a circle"), "{lines}");
-        assert!(lines.contains("1 OCR templates with a version as their sample"), "{lines}");
+        assert!(lines.contains("(1): OCR templates with a version as their sample"), "{lines}");
         assert_eq!(old.rows("sample_document_id", "depaper_ocr_templates").await, ["1"]);
     }
 }

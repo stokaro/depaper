@@ -1,6 +1,6 @@
 # The tests with the real programs, of crates/processing and of whole imports.
-# They take longer than the other checks, so they run only when something that
-# they test changed.
+# They take longer than the other checks, so they run only when a program or a
+# crate changed. An import uses nearly all crates.
 name: Engines
 
 on:
@@ -10,10 +10,8 @@ on:
       - Cargo.lock
       - Cargo.toml
       - apps/depaper/**
-      - crates/core/src/import/**
-      - crates/processing/**
-      - crates/tasks/**
-      - crates/test-documents/**
+      - crates/**
+      - rust-toolchain.toml
       - tools/install-engine-packages.sh
       - tools/install-pdfium.sh
       - tools/install-verapdf*.sh

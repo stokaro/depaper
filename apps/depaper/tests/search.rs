@@ -189,7 +189,7 @@ async fn the_command_builds_the_index_while_the_server_runs() {
     drop(server);
     fs::remove_dir_all(archive.folder()).unwrap();
     let (code, log) = archive.run(&["document_index", "reindex", "--if-needed", "--recreate"]);
-    let line = "with 50 new entries for 50 documents";
+    let line = "with 50 documents; entries that are new, changed or gone: 50";
     assert!(code == Some(0) && log.contains(line), "{log}");
 }
 

@@ -87,14 +87,22 @@ on_every_system! {
 async fn lock_files_of_ended_processes_disappear() {
     let test = TestDatabase::create(System::Sqlite).await;
     let database = Database::connect(&test.settings).await.unwrap();
-    for _ in 0..3 {
-        Presence::announce(&database).await.unwrap();
+    let files = || {
+        let names = std::fs::read_dir(test.directory.path()).unwrap();
+        let names = names.map(|entry| entry.unwrap().file_name().into_string().unwrap());
+        names
+            .filter(|name| name.contains("process"))
+            .collect::<Vec<_>>()
+    };
+    let first = Presence::announce(&database).await.unwrap();
+    assert_eq!(files().len(), 1);
+    drop(first);
+    assert_eq!(files(), [""; 0]);
+    // Two processes that were killed.
+    for _ in 0..2 {
+        let name = format!("depaper.process-{}", Uuid::new_v4());
+        std::fs::write(test.directory.path().join(name), "").unwrap();
     }
     let last = Presence::announce(&database).await.unwrap();
-    let names = std::fs::read_dir(test.directory.path()).unwrap();
-    let names: Vec<_> = names
-        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-        .filter(|name| name.contains("process"))
-        .collect();
-    assert_eq!(names, [format!("depaper.process-{}", last.id())]);
+    assert_eq!(files(), [format!("depaper.process-{}", last.id())]);
 }

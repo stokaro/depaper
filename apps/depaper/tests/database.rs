@@ -217,10 +217,11 @@ async fn connections_for_20_requests(test: &TestDatabase, max: Option<usize>) ->
 
 on_every_server! {
     async fn the_pool_has_the_size_of_the_settings(test: TestDatabase) {
-        for max in [1, 2] {
+        // The queue of the background work holds its lock with a connection of
+        // its own, so a server needs two.
+        for max in [1, 2, 3] {
             let most = connections_for_20_requests(&test, Some(max)).await;
-            // The queue of the background work holds its lock with one more.
-            assert!(most <= max + 1, "{most} connections, but the settings allow {max}");
+            assert!(most <= max.max(2), "{most} connections, but the settings allow {max}");
         }
         // The requests take more connections when they can have them.
         assert!(connections_for_20_requests(&test, None).await > 2);

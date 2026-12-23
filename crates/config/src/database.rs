@@ -51,12 +51,24 @@ fn server(options: &mut Options, default_port: u16, names: &Names) -> ServerSett
     let values = &mut *options.values;
     let host = values.get_filled("PAPERLESS_DBHOST");
     if host.is_none() {
-        let problem = "PAPERLESS_DBHOST is not set, but PAPERLESS_DBENGINE needs a server";
+        // The reference does not start with an empty name either. SQLite would
+        // be another archive, and an empty one.
+        let problem = match values.is_set("PAPERLESS_DBHOST") {
+            true => {
+                "PAPERLESS_DBHOST is empty; set it to the name of the database server, or remove \
+                 it, and PAPERLESS_DBENGINE too, to use SQLite"
+            }
+            false => "PAPERLESS_DBHOST is not set, but PAPERLESS_DBENGINE needs a server",
+        };
         values.problems.push(problem.into());
     }
+    let name = values
+        .get_filled("PAPERLESS_DBNAME")
+        .unwrap_or_else(|| "paperless".to_owned());
+    let user = values
+        .get_filled("PAPERLESS_DBUSER")
+        .unwrap_or_else(|| "paperless".to_owned());
     let mut text = |name| values.get(name).unwrap_or_else(|| "paperless".to_owned());
-    let name = text("PAPERLESS_DBNAME");
-    let user = text("PAPERLESS_DBUSER");
     let password = Password::new(text("PAPERLESS_DBPASS"));
     let port = values
         .get("PAPERLESS_DBPORT")

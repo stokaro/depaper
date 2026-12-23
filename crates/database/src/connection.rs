@@ -230,7 +230,8 @@ impl Database {
                         found: format!("PostgreSQL {version}"),
                     });
                 }
-                let pool = pool_options(server.connections, server.connect_timeout);
+                let connections = without_presence(server.connections);
+                let pool = pool_options(connections, server.connect_timeout);
                 let pool = pool.after_connect(|connection, _| {
                     Box::pin(async move {
                         sqlx::raw_sql(POSTGRES_SESSION)
@@ -252,7 +253,8 @@ impl Database {
                 }
                 sqlx::raw_sql(MARIADB_SESSION).execute(&mut first).await?;
                 first.close().await?;
-                let pool = pool_options(server.connections, server.connect_timeout);
+                let connections = without_presence(server.connections);
+                let pool = pool_options(connections, server.connect_timeout);
                 let pool = pool.after_connect(|connection, _| {
                     Box::pin(async move {
                         sqlx::raw_sql(MARIADB_SESSION)
@@ -556,6 +558,15 @@ pub(crate) fn connect_error(settings: &DatabaseSettings, source: sqlx::Error) ->
     match source.as_database_error().and_then(|error| error.code()) {
         Some(code) if refused(&code) => Error::SignIn { target, source },
         _ => Error::Connect { target, source },
+    }
+}
+
+/// The lock of [`Presence`](crate::Presence) has a connection of its own. It is
+/// one of those that the settings allow. A pool needs one at least.
+fn without_presence(Connections { min, max }: Connections) -> Connections {
+    Connections {
+        min: min.saturating_sub(1),
+        max: max.saturating_sub(1).max(1),
     }
 }
 

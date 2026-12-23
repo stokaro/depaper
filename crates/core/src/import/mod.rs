@@ -19,8 +19,8 @@ use std::panic::resume_unwind;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError};
 
-use depaper_database::Connection;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
+use depaper_database::{Connection, counted};
 use depaper_processing::{Processing, Processor, Stop, is_accepted, processor};
 use depaper_storage::MediaStore;
 use depaper_tasks::{Bell, Key, Limits, NewTask, Queue, Status, Trigger, add};
@@ -348,12 +348,14 @@ impl Imports {
         let area = self.0.area.clone();
         let removed = blocking(move || area.remove(contents, &needed)).await;
         if removed > 0 {
-            tracing::info!("removed {removed} uploads that did not come to their end");
+            let removed = counted(removed, "unfinished upload");
+            tracing::info!("removed {removed}");
         }
         if unknown > 0 {
             tracing::warn!(
-                "{unknown} files with {} MiB in {} wait for no import; their imports failed, or \
-                 the database is older than they are; docs/imports.md explains what to do with them",
+                "no import waits for {} with {} MiB in {}; imports failed, or the database is older \
+                 than the files; docs/imports.md explains what to do with them",
+                counted(unknown, "file"),
                 size.div_ceil(1 << 20),
                 self.0.area.folder().display()
             );

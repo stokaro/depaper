@@ -62,7 +62,7 @@ on_both_systems! {
         old.start().await.unwrap().close().await;
         assert_eq!(mark(&old).await, Takeover::None);
         let question = take_over(&old.places, Confirmed::default()).await.unwrap_err().to_string();
-        assert!(question.contains("1 documents"), "{question}");
+        assert!(question.contains("1 document "), "{question}");
         assert_eq!(mark(&old).await, Takeover::None);
 
         ignore(&old.places).await.unwrap();
@@ -94,7 +94,7 @@ on_both_systems! {
         let changed = old.content().await;
         for confirmed in [Confirmed::default(), DELETE] {
             let refused = take_over(&old.places, confirmed).await.unwrap_err().to_string();
-            for text in ["before", "1 documents that were added", "--delete-changes-since-takeover"] {
+            for text in ["before", "also 1 document that came later", "--delete-changes-since-takeover"] {
                 assert!(refused.contains(text), "{refused}");
             }
         }
@@ -237,8 +237,7 @@ on_both_systems! {
         // The file of another installation.
         fs::write(originals.join("2025/other.pdf"), "a").unwrap();
         refused(&old, &[
-            "10 documents and versions",
-            "none of their originals",
+            "none of their 10 originals",
             &old.places.media_directory.display().to_string(),
             "PAPERLESS_MEDIA_ROOT",
             "backup",
@@ -318,7 +317,7 @@ on_both_systems! {
         }
         let rules = old.rows("name", "depaper_mail_rules WHERE id IN (1, 2) ORDER BY id").await;
         assert_eq!(rules[0], format!("{} (1-2)", rules[1]));
-        let text = "6 objects whose owner does not exist";
+        let text = "(6): objects whose owner does not exist";
         assert_eq!(log.lines(text).len(), 1);
     }
 

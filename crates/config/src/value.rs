@@ -12,6 +12,10 @@ use url::Url;
 
 /// A type that a setting can have.
 pub(crate) trait Value: Sized {
+    /// Whether an empty text means that the setting is not set. Compose files
+    /// have such texts for a variable without a value.
+    const EMPTY_IS_UNSET: bool = false;
+
     fn parse(text: &str) -> Result<Self, Refusal>;
 }
 
@@ -110,6 +114,8 @@ fn digits(text: &str) -> String {
 pub(crate) struct Port(pub u16);
 
 impl Value for Port {
+    const EMPTY_IS_UNSET: bool = true;
+
     fn parse(text: &str) -> Result<Self, Refusal> {
         match text.trim().parse() {
             Ok(port) => Ok(Self(port)),
@@ -119,6 +125,8 @@ impl Value for Port {
 }
 
 impl Value for IpAddr {
+    const EMPTY_IS_UNSET: bool = true;
+
     fn parse(text: &str) -> Result<Self, Refusal> {
         let address = text.trim().parse();
         address.or_else(|_| Refusal::expected("an IP address, such as 0.0.0.0 or ::"))
@@ -138,6 +146,8 @@ impl Value for Vec<String> {
 
 /// An absolute path. Links are followed as far as the path exists.
 impl Value for PathBuf {
+    const EMPTY_IS_UNSET: bool = true;
+
     fn parse(text: &str) -> Result<Self, Refusal> {
         match std::path::absolute(text) {
             Ok(path) => Ok(resolve(&path)),
@@ -162,6 +172,8 @@ fn resolve(path: &Path) -> PathBuf {
 pub(crate) struct ExistingFile(pub PathBuf);
 
 impl Value for ExistingFile {
+    const EMPTY_IS_UNSET: bool = true;
+
     fn parse(text: &str) -> Result<Self, Refusal> {
         let path = PathBuf::parse(text)?;
         if path.is_file() {
@@ -183,6 +195,8 @@ impl Value for TimeZone {
 /// An address with a protocol and a host. It can contain a password, so the
 /// message does not show it.
 impl Value for Url {
+    const EMPTY_IS_UNSET: bool = true;
+
     fn parse(text: &str) -> Result<Self, Refusal> {
         match Url::parse(text.trim()) {
             Ok(url) if url.has_host() => Ok(url),

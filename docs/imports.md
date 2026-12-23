@@ -17,6 +17,8 @@ A number of a document is never used twice, also when an import fails or when th
 
 If the first page cannot be drawn, for example because the PDF needs a password, the document gets a neutral picture as its thumbnail, and the import succeeds.
 
+A tilted scan can lose text with `PAPERLESS_OCR_MODE=redo`, as in paperless-ngx v3.6.3. This mode keeps the page as it lies in the scanner, and the recognition misses many words on it. On a page that is tilted by 3 degrees (`scan-tilted.pdf` of `crates/test-documents`), both programs find 441 of 920 letters with `redo`, and all of them with `auto` and `force`, which level the page first. If `redo` finds no text in the whole file, Depaper levels the pages and reads them again. This needs `PAPERLESS_OCR_DESKEW`, which is on by default.
+
 ### Values
 
 A value from the source wins over a value that the import finds itself.
@@ -152,6 +154,8 @@ One user cannot fill the disk or the queue for all others, and a large file does
 | Silence of the sender | 60 seconds | 408 |
 | Time of one import | 30 minutes. `PAPERLESS_WORKER_TIMEOUT` sets another number of seconds, and 0 is no limit | the task fails |
 | Imports at the same time | 1, until `PAPERLESS_TASK_WORKERS` works ([#182](https://github.com/stokaro/depaper/issues/182)) | |
+
+A change of a document, a tag or another object also gets the answer 507 when the disk of the database or of the documents is full. Nothing is changed then, and the log names the reason.
 
 An upload is written to the disk while it arrives. The answer comes after the file and the task are safe on the disk. The recognition of text never delays an answer of the API.
 

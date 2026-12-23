@@ -29,6 +29,7 @@ A count of documents, such as `document_count` of a tag, uses `reader.visible(Ki
 `document/filter.rs` has the filters and says what they do. `crates/http/src/resources/documents/filters.rs` gives them the names of the contract. A filter follows three rules:
 
 - The name of a hidden object is no value. `with_name_of` finds nothing with it, and an order puts the document behind the ones with a value. The IDs are not secret, because the document shows them.
+- A filter tells nothing else about a hidden object either. `is_in_inbox` counts only inbox tags that the reader can see. paperless-ngx v3.6.3 also finds documents with a hidden inbox tag. Together with the IDs of the document, this tells the reader that the hidden tag is an inbox tag.
 - A document without a value comes last, in both directions. The databases have different defaults.
 - Days are the days of the time zone in the settings, also on the days when the clock changes.
 

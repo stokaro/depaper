@@ -12,7 +12,7 @@ The same program can later start only the web part or only the workers, for inst
 
 Code that can crash or grow without limit does not run inside the server process. This covers OCR programs, office converters and every decoder written in C or C++. Each of them runs as a short-lived child process with limits.
 
-What exists now: the workspace, the start and the stop of the server, `GET /healthz`, the access to three database systems, the migrations, the tables, the [settings](../settings.md), the takeover of an old installation from PostgreSQL and SQLite, the access to the files of documents, and the crate that reads documents, which nothing calls yet. No request can read or change a document yet. Everything else on this page is the plan for the issues that are named.
+What exists now: the server with its [settings](../settings.md), the three database systems with their migrations, the takeover of an old installation from PostgreSQL and SQLite, the sign-in with accounts and permissions, the [import](../imports.md) with text recognition, the API for [documents](../documents.md), their files and labels such as tags, the [search](../search.md), and the first pages of the web interface. Everything else on this page is the plan for the issues that are named.
 
 ## Options
 
@@ -48,7 +48,7 @@ What exists now: the workspace, the start and the stop of the server, `GET /heal
 | `depaper` (in `apps/depaper`) | The program: commands, logging, signals, and the connection of the other crates | started |
 | `depaper-database` | Connections to the three systems, statements, transactions, schema and migrations | started |
 | `depaper-http` | Router, authentication of requests, API versions, translation between JSON and the rules | started, delivers the web interface |
-| `depaper-core` | Documents, tags, users and the other objects, with their rules and permissions, and the [import](../imports.md) of new documents. It has no HTTP and no JSON of the API. [api-resources.md](../api-resources.md) shows how to add a kind of objects | started, with users, groups and document types |
+| `depaper-core` | Documents, tags, users and the other objects, with their rules and permissions, and the [import](../imports.md) of new documents. It has no HTTP and no JSON of the API. [api-resources.md](../api-resources.md) shows how to add a kind of objects | started, with accounts, documents and labels such as tags |
 | `depaper-config` | All settings with their names, defaults and files | started, most settings have no effect yet |
 | `depaper-tasks` | Queue, claims, schedules and progress | started, without schedules (#112) and progress (#113) |
 | `depaper-storage` | Files of documents: names, checksums, moves, trash | started, without filename formats and trash |

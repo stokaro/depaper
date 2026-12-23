@@ -171,6 +171,30 @@ fn without_recognition_and_archive_file_a_picture_has_no_text() {
 }
 
 #[test]
+fn a_scan_without_text_is_read_again_when_it_is_level() {
+    let slip = |mode, deskew| {
+        process("scan-tilted-slip.pdf", |settings| {
+            settings.mode = mode;
+            settings.deskew = deskew;
+        })
+    };
+    assert_eq!(slip(Mode::Redo, false).text, "");
+    let expected = slip(Mode::Force, true);
+    assert!(expected.text.contains("the two lamps"), "{}", expected.text);
+    let again = slip(Mode::Redo, true);
+    assert_eq!(again.text, expected.text);
+    let page = &again.report.pages[0];
+    assert!(page.leveled.is_some_and(|tilt| tilt > 5.0), "{page:?}");
+    assert_eq!(page.picture.as_deref(), Some("it was not level"));
+    let archive = see(again.archive.as_ref().unwrap()).text;
+    assert!(archive.contains("lamps"), "{archive}");
+
+    // An empty sheet stays as it was.
+    let empty = process("scan-empty.pdf", |settings| settings.mode = Mode::Redo);
+    assert_eq!((&*empty.text, &empty.report.pages[0].picture), ("", &None));
+}
+
+#[test]
 fn a_tilted_page_is_leveled_and_dots_are_removed() {
     let processed = process("scan-tilted.pdf", |_| {});
     let page = &processed.report.pages[0];
@@ -179,6 +203,10 @@ fn a_tilted_page_is_leveled_and_dots_are_removed() {
         "{page:?}"
     );
     let processed = process("scan-tilted.pdf", |settings| settings.deskew = false);
+    assert_eq!(processed.report.pages[0].picture, None);
+
+    // `redo` keeps the page as it is, unless there is no text without it.
+    let processed = process("scan-tilted.pdf", |settings| settings.mode = Mode::Redo);
     assert_eq!(processed.report.pages[0].picture, None);
 
     let dark = |processed: &Processed| {

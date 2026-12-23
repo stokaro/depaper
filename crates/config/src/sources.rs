@@ -174,6 +174,9 @@ impl Values {
     pub fn get<T: Value>(&mut self, name: &'static str) -> Option<T> {
         debug_assert!(names::find(name).is_some(), "{name} is not in names.rs");
         let text = self.values.get(name)?;
+        if T::EMPTY_IS_UNSET && text.value.is_empty() {
+            return None;
+        }
         // `check_names` reports a value that is not valid UTF-8.
         match T::parse(text.value.to_str()?) {
             Ok(value) => Some(value),
@@ -201,7 +204,8 @@ impl Values {
         result
     }
 
-    /// The same for a setting where an empty text means that it is not set.
+    /// The same for a setting where an empty text means that it is not set,
+    /// although the type accepts one.
     pub fn get_filled<T: Value>(&mut self, name: &'static str) -> Option<T> {
         if self.is_filled(name) {
             self.get(name)

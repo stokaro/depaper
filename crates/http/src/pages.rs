@@ -346,7 +346,9 @@ fn with_base(base: &str, address: String) -> String {
 pub(crate) fn server_problem(state: &State, headers: &HeaderMap, failure: Failure) -> Response {
     let reason = match &failure {
         Failure::Refused(StatusCode::SERVICE_UNAVAILABLE, _) => Text::ServerBusy,
-        Failure::Broken(_) => Text::ServerBroken,
+        Failure::Broken(_) | Failure::Refused(StatusCode::INSUFFICIENT_STORAGE, _) => {
+            Text::ServerBroken
+        }
         _ => Text::FormNotReadable,
     };
     // The status, the other headers and the line in the log stay the same.

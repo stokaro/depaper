@@ -10,7 +10,7 @@ use tokio::time::{Instant, sleep, timeout};
 
 use super::entries::{self, Entries, State};
 use super::{Progress, SearchIndex, blocking};
-use crate::{Archive, Error, causes, escaped, now, reasons};
+use crate::{Archive, Error, causes, counted, escaped, now, reasons};
 
 /// How often the server looks for changes. A search does not wait for that,
 /// because it looks by itself.
@@ -127,6 +127,8 @@ pub(super) struct Keeper<'a> {
     compared: Option<Instant>,
     /// Whether the files of the index are as the server wrote them.
     is_checked: bool,
+    /// Whether the log has the beginning of a new index and not its end.
+    is_begun: bool,
     /// How many entries changed since the start.
     pub written: usize,
 }
@@ -140,6 +142,7 @@ impl<'a> Keeper<'a> {
             writer: None,
             compared: None,
             is_checked: false,
+            is_begun: false,
             written: 0,
         }
     }
@@ -194,11 +197,9 @@ impl<'a> Keeper<'a> {
             self.compared = Some(Instant::now());
         }
         self.search.0.looked_at.store(began, Ordering::Relaxed);
-        if is_large {
-            tracing::info!(
-                "the search index is complete, with {} documents",
-                index.len()
-            );
+        if std::mem::take(&mut self.is_begun) || is_large {
+            let documents = counted(index.len(), "document");
+            tracing::info!("the search index is complete, with {documents}");
         }
         self.search.set_progress(Progress::Complete);
         self.tidy().await
@@ -258,6 +259,7 @@ impl<'a> Keeper<'a> {
         })
         .await?;
         self.is_checked = true;
+        self.is_begun = true;
         self.search.set_index(Some(index.clone()));
         Ok(index)
     }

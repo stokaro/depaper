@@ -116,6 +116,18 @@ impl Error {
         matches!(error.code().as_deref(), Some("57014" | "9"))
     }
 
+    /// Whether the disk of the database has no space for a change.
+    pub fn is_disk_full(&self) -> bool {
+        let Self::Query(sqlx::Error::Database(error)) = self else {
+            return false;
+        };
+        if let Some(error) = error.try_downcast_ref::<MySqlDatabaseError>() {
+            // "Disk full" and "The table is full". InnoDB reports the second.
+            return matches!(error.number(), 1021 | 1114);
+        }
+        matches!(error.code().as_deref(), Some("53100" | "13"))
+    }
+
     /// Whether the server gave an answer about the statement. Otherwise there is
     /// no connection, or the server starts, stops or has no place for one more
     /// connection, and the same statement can work later.
