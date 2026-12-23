@@ -4,7 +4,6 @@ use super::check;
 use super::context::{Context, Wishes, in_parallel};
 use super::document::Document;
 use super::encode::{Encoded, Loss, encode};
-use super::fonts::with_private_codes;
 use super::geometry::{Frame, POINTS_PER_INCH, Word};
 use super::picture::Picture;
 use super::scan::{Scan, cleans_page};
@@ -32,6 +31,8 @@ pub struct Page {
     /// All text that the page had, also the invisible one.
     own_text: String,
     visible_text: String,
+    /// What is wrong with the own text.
+    problems: Vec<String>,
     /// The letters that are missing in a picture of the page, once it is known.
     undrawn: Option<Undrawn>,
     is_read: bool,
@@ -57,11 +58,12 @@ impl Page {
         let mut undrawn = None;
         let mut reading = wishes.reading;
         if reading == Reading::Force && !visible_text.trim().is_empty() {
-            let missing = undrawn_letters(document, index)?;
+            let missing = document.undrawn(index)?;
             // Without a picture, all letters come from the file, so there is
-            // nothing to guess. The recognition would only read them worse.
-            let is_known = settings.mode == Mode::Auto && pixels == 0 && missing.unknown == 0;
-            if is_known || missing.known > 0 {
+            // nothing to guess. The recognition would only read them worse, and
+            // it cannot read what is missing in the picture.
+            let is_known = settings.mode == Mode::Auto && pixels == 0;
+            if is_known || missing.count() > 0 {
                 reading = Reading::Redo;
             }
             undrawn = Some(missing);
@@ -89,6 +91,7 @@ impl Page {
             }
         }
         let highest = document.shown.highest_resolution(index)? / unit;
+        let problems = document.problems_of_text(index, &own_text)?;
         Ok(Self {
             index,
             frame,
@@ -96,6 +99,7 @@ impl Page {
             reading,
             own_text,
             visible_text,
+            problems,
             undrawn,
             is_read,
             scan: None,
@@ -121,15 +125,14 @@ impl Page {
     pub fn missing_letters(&self) -> Option<String> {
         self.picture.as_ref()?;
         let undrawn = self.undrawn.as_ref()?;
-        let count = undrawn.known + undrawn.unknown;
+        let count = undrawn.count();
         if count == 0 {
             return None;
         }
-        let fonts: Vec<_> = undrawn.fonts.iter().map(String::as_str).collect();
-        let fonts = fonts.join(", ");
+        let fonts = undrawn.names();
         Some(format!(
             "{count} letters are missing in a picture of it, because the file does not contain \
-             {fonts} and no free font has these letters"
+             {fonts}. No free font has them, or nobody can know which ones they are"
         ))
     }
 
@@ -169,7 +172,7 @@ impl Page {
         let settings = wishes.settings;
         if self.undrawn.is_none() {
             // A normal PDF keeps its notes, and here they are a part of the page.
-            self.undrawn = Some(undrawn_letters(document, self.index)?);
+            self.undrawn = Some(document.undrawn(self.index)?);
         }
         let picture = match &self.scan {
             Some(scan) => scan.corrected(picture, settings, self.reading),
@@ -261,11 +264,21 @@ impl Page {
         }
     }
 
+    /// Whether the text of the page is, at least in part, the one of the file.
+    /// An empty one can be empty because letters are missing.
+    fn has_own_text(&self) -> bool {
+        let is_read = self
+            .scan
+            .as_ref()
+            .is_some_and(|scan| scan.recognized.problem.is_none());
+        let is_joined = self.reading == Reading::Redo && !self.visible_text.trim().is_empty();
+        !is_read || is_joined || self.own_text.trim().is_empty()
+    }
+
     /// The report when there is no archive file after all.
-    pub fn report_of_text(self) -> PageReport {
-        let mut warnings = self.warnings;
+    pub fn report_of_text(mut self) -> PageReport {
+        let warnings = self.take_warnings();
         let scan = self.scan.as_ref();
-        warnings.extend(scan.and_then(|scan| scan.recognized.problem.clone()));
         PageReport {
             number: self.index + 1,
             is_recognized: scan.is_some(),
@@ -274,10 +287,19 @@ impl Page {
         }
     }
 
-    pub fn report(self, wishes: &Wishes<'_>) -> PageReport {
-        let mut warnings = self.warnings;
+    fn take_warnings(&mut self) -> Vec<String> {
+        let mut warnings = std::mem::take(&mut self.warnings);
         let scan = self.scan.as_ref();
         warnings.extend(scan.and_then(|scan| scan.recognized.problem.clone()));
+        if self.has_own_text() {
+            warnings.append(&mut self.problems);
+        }
+        warnings
+    }
+
+    pub fn report(mut self, wishes: &Wishes<'_>) -> PageReport {
+        let warnings = self.take_warnings();
+        let scan = self.scan.as_ref();
         let is_picture = self.picture.is_some();
         PageReport {
             number: self.index + 1,
@@ -290,17 +312,6 @@ impl Page {
             warnings,
         }
     }
-}
-
-/// What a picture of the page does not show.
-fn undrawn_letters(document: &Document<'_>, page: usize) -> Result<Undrawn> {
-    let mut undrawn = document.texts().undrawn(page)?;
-    if let Some((file, pages)) = document.structure() {
-        for font in with_private_codes(file, pages[page]) {
-            undrawn.distrust(&font);
-        }
-    }
-    Ok(undrawn)
 }
 
 /// Reads the pages that need it. PDFium draws one page at a time, and the

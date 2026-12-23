@@ -1,19 +1,23 @@
 //! A PDF that is open in the engines.
 
+use std::collections::HashSet;
 use std::path::Path;
 
 use super::context::Context;
 use super::geometry::Frame;
 use super::loops;
+use super::named_fonts::{Explained, UNKNOWN, explain};
 use super::qpdf;
 use super::source;
-use super::viewer::{NotOpened, OpenFile, Viewer};
+use super::viewer::{NotOpened, OpenFile, Undrawn, Viewer};
 use crate::error::{Error, FileError, Result};
 use crate::pdf::{Object, PdfFile};
 use crate::rules::{Facts, Protection};
 
 pub struct Document<'a> {
-    /// The file as it came in, or the repaired one if PDFium cannot read it.
+    /// The file as it came in, or the repaired one if PDFium cannot read it. If
+    /// it has fonts only with their names, this is a copy that says what their
+    /// codes mean.
     pub shown: OpenFile<'a>,
     /// The same with the notes and form values drawn into the pages, if there
     /// are any.
@@ -24,6 +28,10 @@ pub struct Document<'a> {
     pub repairs: Vec<String>,
     /// PDFium could not read the file as it came in.
     was_damaged: bool,
+    /// What the file says about itself, without the text of the pages.
+    facts: Facts,
+    /// The fonts that a picture can show with wrong letters.
+    doubtful: HashSet<String>,
     pub warnings: Vec<String>,
 }
 
@@ -129,13 +137,60 @@ impl<'a> Document<'a> {
                 shown = whole;
             }
         }
+        let facts = shown.facts();
+        let mut doubtful = HashSet::new();
+        let named = context.file("named.pdf");
+        if needs_structure || shown.has_named_fonts() {
+            let explain = || {
+                let more = if is_repaired {
+                    Vec::new()
+                } else {
+                    qpdf::repair(context, input, &repaired)?
+                };
+                Ok((more, explain(&repaired, &named)?))
+            };
+            match explain() {
+                Ok((more, explained)) => {
+                    // What the repair lost can still be in the original.
+                    let is_complete = repairs.is_empty() && more.is_empty();
+                    if explained.is_written && (explained.is_needed || is_complete) {
+                        let copy = open(&named)?;
+                        if copy.page_count() == shown.page_count() {
+                            shown = copy;
+                            repairs.extend(more);
+                        } else {
+                            warnings.push(unexplained("the repaired file has other pages"));
+                        }
+                    }
+                    doubtful = explained.doubtful;
+                    shown.pieces = explained.pieces;
+                }
+                // The text of the other fonts is there.
+                Err(Error::File(error)) if !needs_structure => {
+                    warnings.push(unexplained(&error.to_string()));
+                }
+                Err(error) => return Err(error),
+            }
+        }
         let best = if is_repaired { &repaired } else { input };
         let path = context.file("flat.pdf");
+        let named = context.file("named-flat.pdf");
         let mut flat = None;
         if shown.has_drawn_annotations() {
-            match qpdf::flatten(context, best, &path) {
-                Ok(()) => {
-                    let file = open(&path)?;
+            let flatten = || {
+                qpdf::flatten(context, best, &path)?;
+                explain(&path, &named)
+            };
+            match flatten() {
+                Ok(Explained {
+                    is_written,
+                    doubtful: more,
+                    pieces,
+                    ..
+                }) => {
+                    doubtful.extend(more);
+                    let mut file = open(if is_written { &named } else { &path })?;
+                    file.pieces = pieces;
                     if file.page_count() != shown.page_count() {
                         let reason = "the programs do not agree on the number of pages";
                         return Err(Error::damaged(reason));
@@ -171,6 +226,8 @@ impl<'a> Document<'a> {
             structure,
             repairs,
             was_damaged,
+            facts,
+            doubtful,
             warnings,
         })
     }
@@ -178,6 +235,44 @@ impl<'a> Document<'a> {
     /// The file whose pages contain all text.
     pub fn texts(&self) -> &OpenFile<'a> {
         self.flat.as_ref().unwrap_or(&self.shown)
+    }
+
+    /// The letters that a picture of the page does not show, or not for sure.
+    pub fn undrawn(&self, page: usize) -> Result<Undrawn> {
+        let mut undrawn = self.texts().undrawn(page)?;
+        for font in &self.doubtful {
+            undrawn.distrust(font);
+        }
+        Ok(undrawn)
+    }
+
+    /// What is wrong with the own text of a page.
+    pub fn problems_of_text(&self, page: usize, text: &str) -> Result<Vec<String>> {
+        let unknown = text.chars().filter(|letter| *letter == UNKNOWN).count();
+        if unknown == 0 && self.texts().pieces(page).is_empty() {
+            return Ok(Vec::new());
+        }
+        let undrawn = self.undrawn(page)?;
+        let fonts = undrawn.names();
+        let reason = if fonts.is_empty() {
+            String::new()
+        } else {
+            format!(", because the file does not contain {fonts}")
+        };
+        let mut problems = Vec::new();
+        if unknown > 0 {
+            problems.push(format!(
+                "{unknown} letters have no known meaning{reason}. The text has the sign {UNKNOWN} \
+                 in their place"
+            ));
+        }
+        if undrawn.unlisted > 0 {
+            problems.push(format!(
+                "{} letters are missing in the text{reason}",
+                undrawn.unlisted
+            ));
+        }
+        Ok(problems)
     }
 
     /// The objects of the pages with all notes drawn into them.
@@ -232,6 +327,13 @@ impl<'a> Document<'a> {
     }
 }
 
+fn unexplained(reason: &str) -> String {
+    format!(
+        "letters can be wrong or missing, because some fonts are not in the file, and it could \
+         not be repaired: {reason}"
+    )
+}
+
 /// The facts of a PDF. A file that needs a password has facts too.
 pub fn facts(viewer: &Viewer, context: &Context<'_>, input: &Path) -> Result<Facts> {
     read(context, false, |way| {
@@ -252,11 +354,17 @@ fn read_facts(viewer: &Viewer, context: &Context<'_>, input: &Path, way: Way) ->
     };
     let texts = document.texts();
     let text = |page| texts.text(page, texts.frame(page)?, super::viewer::Layer::All);
-    let mut facts = document.shown.facts();
+    let mut facts = document.facts.clone();
     // The repair also removes the protection.
     if document.was_damaged && qpdf::is_encrypted(context, input)? {
         facts.protection = Protection::Restricted;
     }
     facts.pages = (0..texts.page_count()).map(text).collect::<Result<_>>()?;
+    facts.warnings = document.warnings.clone();
+    for (page, text) in facts.pages.iter().enumerate() {
+        let problems = document.problems_of_text(page, text)?.into_iter();
+        let problems = problems.map(|problem| format!("page {}: {problem}", page + 1));
+        facts.warnings.extend(problems);
+    }
     Ok(facts)
 }

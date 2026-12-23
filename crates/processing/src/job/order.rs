@@ -29,7 +29,7 @@ pub struct Letter {
 
 /// A gap between letters that is wider than this part of the font size stands
 /// for a space.
-const SPACE: f32 = 0.15;
+pub const SPACE: f32 = 0.15;
 
 /// A letter with the marks above and below it, or a space.
 type Sign = Option<Vec<Letter>>;

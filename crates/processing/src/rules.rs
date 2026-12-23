@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::job::UNKNOWN;
 use crate::settings::{ArchiveFiles, Mode, Settings};
 
 /// What a PDF says about itself. Nothing is changed or recognized for it.
@@ -15,6 +16,8 @@ pub struct Facts {
     pub is_tagged: bool,
     pub is_signed: bool,
     pub protection: Protection,
+    /// What a person should know about the text.
+    pub warnings: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,7 +42,8 @@ impl Facts {
     /// Whether the PDF has enough text of its own. The answer holds for the
     /// whole file and not for a single page.
     pub fn has_usable_text(&self) -> bool {
-        let letters = self.text().chars().count();
+        let text = self.text();
+        let letters = text.chars().filter(|letter| *letter != UNKNOWN).count();
         letters > FEW_LETTERS || (self.is_tagged && letters > 0)
     }
 

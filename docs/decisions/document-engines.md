@@ -38,7 +38,7 @@ The rules for child processes are in the [server architecture](server-architectu
 
 All calls block, so the server makes them on a thread for blocking work. One value of `Processing` serves the whole server, because its limits for simultaneous work hold for all calls together. A call can be canceled from another thread.
 
-The calls wait in two queues. `process` has a number of places that depends on the machine (#182). A document takes one place for each page that it recognizes at the same time, and it never works on more pages than it has places, whatever `PAPERLESS_OCR_USER_ARGS` asks for. All other calls are short and have two places of their own, so an upload does not wait for the text recognition of another document.
+The calls wait in two queues. `process` has a number of places that depends on the machine (#182). A document takes one place for each page that it recognizes at the same time, and it never works on more pages than it has places, whatever `PAPERLESS_OCR_USER_ARGS` asks for. All other calls are short and do not wait for the text recognition of another document. The two calls that look at the type of a file have two places of their own, because a preview of a large picture can take some seconds.
 
 The settings are: languages, output type, mode, cleaning, leveling, rotation and its threshold, color, last page for OCR, and resolution. All calls also have limits: for the time of one call (30 minutes for `process` and 5 minutes for the others, waiting does not count), for the memory of one process (1 GB) and for the size of a written file (4 GB).
 
@@ -127,13 +127,24 @@ So Depaper answers the request of PDFium for a font itself, with fonts that ever
 
 The widths come from the PDF, so each word stays in its place. The letters look different from the original font, as in every other viewer without this font.
 
-Then Depaper checks each visible letter of such a font: is it in the font that takes its place? If not, or if nobody can know which letter a code means, then
+**Which letter is it?** Without the font, a code has a meaning only if the PDF or a public list gives it one. Before PDFium opens such a file, Depaper writes into its own copy what each code means:
+
+- `Symbol` and `ZapfDingbats` belong to the 14 standard fonts, and the PDF standard lists their signs. PDFium has both fonts, but it finds them only by some spellings of the names. With `SymbolMT` as a TrueType font, "5 µg" became "5 mg" in the archive page and "5 g" in the text. Now all spellings lead to the same font, for example `SymbolMT`, `Symbol,Bold` or a name with the mark for a part of a font. The encoding in the PDF can put a sign at another code. A test compares the drawn signs with the ones of another font.
+- For `Wingdings`, for fonts with signs of a company and for every other font with codes of its own, there is no public list. Their letters count as unknown, unless the PDF has a table with the meaning of its codes (`ToUnicode`).
+- If two statements in the PDF contradict each other, for example such a table and the encoding, Depaper stores the text of the table and makes no archive file. Two spellings of the same letter are no contradiction, for example "ﬃ" and "ffi", or a wide space and a normal one.
+- Old Chinese programs write the name of a font in GBK. The binding of PDFium does not ask for a replacement of a font with such a name, so the font gets a name in ASCII.
+
+A letter without a known meaning is `�` in the text, and the report says how many there are. So nobody reads a wrong dose, and nobody takes the text for complete.
+
+PDFium also leaves some letters out of its text without a word, although it draws them: a single letter that only a second replacement font has, for example the "1" of "第1页". Depaper compares the text of PDFium with the operations of the page and puts such a letter back into its line. If the two do not agree, it reports the number of missing letters.
+
+**Is it in the replacement?** Then Depaper checks each visible letter: is it in the font that takes its place? If not, or if nobody can know which letter a code means, then
 
 - there is no archive file, also with `PAPERLESS_ARCHIVE_FILE_GENERATION=always`, because its picture would show less than the original. The import succeeds. The report names the page, the font and the number of letters.
 - the own text of the PDF is stored if the PDF says what its letters are, because the recognition would read a picture without them.
 - with `PAPERLESS_OCR_OUTPUT_TYPE=pdf` a page that stays as it is has all that the original has, so the file is made.
 
-The check does not look for ink at the place of each letter, although this sounds simpler. A white letter, one below a picture and one outside of the visible area leave no ink and are not lost. A box in place of an unknown letter leaves ink and is a loss. The tests compare the ink of each word with the same page with embedded fonts.
+The check does not look for ink at the place of each letter, although this sounds simpler. A white letter, one below a picture and one outside of the visible area leave no ink and are not lost. A box or a wrong letter in place of an unknown one leaves ink and is a loss. The tests compare the ink of each word with the same page with embedded fonts.
 
 The same decision holds for a short text. The reference reads a PDF with 50 characters or fewer again and stores the result. In `named-czech-short.pdf`, "částka za běžné zboží" became "astkazab zné zbozi" this way. Depaper stores the own text of a page that has no pictures. On a page with a picture the recognition reads both, as in the reference.
 
@@ -352,7 +363,7 @@ Depaper does not begin with a further page if all pages in work would have more 
 | Attachments of a PDF | kept, also where the result is not valid | not in the archive file. The original keeps them. | #44 |
 | A page with some millions of lines | imported | the import fails at the limit of 1 GB for one process, and the reason names the limit | see [The boundary](#the-boundary) |
 | PDFs that everybody can open but not print or copy | archive file without this protection, if one is wanted | never an archive file. The text is the same. | #115 |
-| Letters that no free font has, in a PDF without its fonts | archive file without these letters | no archive file | see [above](#fonts-that-are-not-in-the-file) |
+| Letters that no free font has or that nobody can know, in a PDF without its fonts | archive file without these letters | no archive file | see [above](#fonts-that-are-not-in-the-file) |
 
 ### What the archive file loses
 
@@ -394,6 +405,8 @@ The variable stays, with the same syntax. Depaper does not pass the values to a 
 | `optimize` | 0 and 1 change no picture. 2 and 3 allow JPEG with a lower quality. |
 | `unpaper_args` | arguments that switch off a step are accepted. Every other argument is refused by name, because unpaper is not there. |
 | options that choose an engine or belong to one, for example `ocr_engine`, `rasterizer`, `pdfa_backend` and names that begin with `ghostscript_` or `rapidocr_` | refused by name |
+
+The values can have each form that OCRmyPDF accepts, for example `"yes"` for true, and null for its own default. A wrong value is a warning too, and the option has no effect.
 
 "Refused" means: status 400 in the API, and a warning at start for the environment (#199). A user never has to guess whether an option works.
 

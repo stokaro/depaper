@@ -13,7 +13,8 @@ use std::path::{Path, PathBuf};
 use pdfium_render::prelude::*;
 use read_fonts::{FontRef, TableProvider};
 
-use super::glyph_names::windows_1252;
+use super::glyph_names::{dingbat, symbol, usual_letter, windows_1252};
+use super::named_fonts::SYMBOL_BY_LETTER;
 
 /// It has the widths of Arial and Helvetica. PDFium also takes it for single
 /// letters that another font does not have.
@@ -197,21 +198,29 @@ impl<'a> Replacement<'a> {
 
     /// Whether PDFium shows this letter, and not an empty place or a box.
     pub fn has(&self, letter: char) -> bool {
-        let name = self.name.to_lowercase();
-        if name.starts_with("symbol") || name.contains("zapfdingbats") {
-            // PDFium has these two complete.
-            return true;
-        }
-        if name.contains("dings") {
-            // It draws the letters of the keys and not the signs.
-            return false;
-        }
+        // Here the code chooses the sign, and `letter` can be a similar one.
+        let is_in = |codes: fn(u8) -> Option<char>| {
+            let mut all = (0..=255).filter_map(codes);
+            all.any(|sign| usual_letter(sign) == usual_letter(letter))
+        };
         match has_letter(&self.data, letter) {
             Some(true) => true,
             Some(false) => {
                 has_letter(&self.data, 'A') == Some(false) && self.free.has_in_reserve(letter)
             }
-            // A font that PDFium has inside.
+            // A font that PDFium has inside. It has these two complete.
+            None if self.name == "Symbol" => is_in(symbol),
+            None if self.name == "ZapfDingbats" => is_in(dingbat),
+            None if self.name == SYMBOL_BY_LETTER => {
+                let has_no_name = matches!(letter, '〈' | '〉' | '\u{239b}'..='\u{23d0}');
+                let is_similar = matches!(
+                    letter,
+                    'μ' | '\u{2126}' | '∆' | '∕' | '\u{2329}' | '\u{232a}'
+                );
+                let mut signs = (0..=255).filter_map(symbol);
+                let is_there = !has_no_name && signs.any(|sign| sign == letter);
+                is_there || is_similar || self.free.has_in_reserve(letter)
+            }
             None => (0x20..=0xff).any(|code| windows_1252(code) == letter),
         }
     }
@@ -262,8 +271,8 @@ mod tests {
         let has = |letter| font("ArialMT").has(letter);
         assert!(['A', 'ü', '€', 'š'].into_iter().all(has));
         assert!(!['ł', 'Ж', 'α', '中'].into_iter().any(has));
-        assert!(font("Symbol").has('α'));
-        assert!(!font("Wingdings-Regular").has('A'));
+        assert!(font("Symbol").has('α') && !font("Symbol").has('ü'));
+        assert!(font("ZapfDingbats").has('✓') && !font("ZapfDingbats").has('α'));
     }
 
     #[test]

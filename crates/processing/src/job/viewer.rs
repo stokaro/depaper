@@ -10,8 +10,11 @@ use pdfium_render::prelude::*;
 
 use super::free_fonts::{FreeFonts, Replacement};
 use super::geometry::{Frame, POINTS_PER_INCH, Word};
+use super::lost_letters::lost_letters;
+use super::named_fonts::UNKNOWN;
 use super::order::{self, Letter};
 use super::picture::Picture;
+use super::pieces::Pieces;
 use crate::child::OUT_OF_MEMORY;
 use crate::error::{Error, InstallationError, Result};
 use crate::rules::{Facts, Protection};
@@ -29,6 +32,9 @@ pub struct Viewer {
 pub struct OpenFile<'a> {
     document: PdfDocument<'a>,
     free: &'a FreeFonts,
+    /// What the pages show in the fonts that are not in the file, if there are
+    /// any. PDFium leaves some of these letters out.
+    pub pieces: Vec<Pieces>,
 }
 
 /// The visible letters of a page that PDFium does not draw. Their font is not
@@ -39,6 +45,8 @@ pub struct Undrawn {
     pub known: usize,
     /// The file gives only numbers, which had a meaning in the missing font.
     pub unknown: usize,
+    /// How many of the unknown ones are not even in the text.
+    pub unlisted: usize,
     /// The names in the PDF.
     pub fonts: BTreeSet<String>,
     /// The fonts with replacements, and how many letters these seem to have.
@@ -49,10 +57,26 @@ impl Undrawn {
     /// The codes of this font choose letters only in the font itself, so the
     /// letters of the replacement are other ones.
     pub fn distrust(&mut self, font: &str) {
-        if let Some(count) = self.replaced.remove(font) {
+        let mut count = 0;
+        self.replaced.retain(|name, letters| {
+            let is_same = is_same_font(name, font);
+            count += if is_same { *letters } else { 0 };
+            !is_same
+        });
+        if count > 0 {
             self.known += count;
             self.fonts.insert(own_name(font));
         }
+    }
+
+    pub fn count(&self) -> usize {
+        self.known + self.unknown
+    }
+
+    /// The fonts that are not in the file, for a message.
+    pub fn names(&self) -> String {
+        let names: Vec<_> = self.fonts.iter().map(String::as_str).collect();
+        names.join(", ")
     }
 }
 
@@ -119,7 +143,11 @@ impl Viewer {
     pub fn open(&self, file: &Path) -> std::result::Result<OpenFile<'_>, NotOpened> {
         let free = &self.free;
         match guarded(|| self.library.load_pdf_from_file(file, None)) {
-            Ok(document) if !document.pages().is_empty() => Ok(OpenFile { document, free }),
+            Ok(document) if !document.pages().is_empty() => Ok(OpenFile {
+                document,
+                free,
+                pieces: Vec::new(),
+            }),
             Err(PdfiumError::PdfiumLibraryInternalError(
                 PdfiumInternalError::PasswordError | PdfiumInternalError::SecurityError,
             )) => Err(NotOpened::NeedsPassword),
@@ -155,7 +183,6 @@ impl OpenFile<'_> {
         let revision = self.document.permissions().security_handler_revision();
         let is_open = matches!(revision, Ok(PdfSecurityHandlerRevision::Unprotected));
         Facts {
-            pages: Vec::new(),
             is_tagged: self.document.catalog().is_tagged(),
             is_signed,
             protection: if is_open {
@@ -163,6 +190,7 @@ impl OpenFile<'_> {
             } else {
                 Protection::Restricted
             },
+            ..Facts::default()
         }
     }
 
@@ -180,6 +208,21 @@ impl OpenFile<'_> {
                         PdfPageAnnotationType::Link | PdfPageAnnotationType::Popup
                     )
                 })
+            })
+        })
+    }
+
+    /// Whether a page, or one of the notes above it, has a text in a font that
+    /// is not in the file.
+    pub fn has_named_fonts(&self) -> bool {
+        let mut pages = (0..self.page_count()).filter_map(|page| self.page(page).ok());
+        pages.any(|page| {
+            guarded(|| {
+                have_named_fonts(page.objects().iter())
+                    || page
+                        .annotations()
+                        .iter()
+                        .any(|note| have_named_fonts(note.objects().iter()))
             })
         })
     }
@@ -282,9 +325,10 @@ impl OpenFile<'_> {
     /// outside of the frame of its field leaves no ink either, and a box in
     /// place of a letter does.
     pub fn undrawn(&self, page: usize) -> Result<Undrawn> {
+        let pieces = self.pieces(page);
         let page = self.page(page)?;
         let text = guarded(|| page.text()).map_err(page_error)?;
-        Ok(guarded(|| undrawn_letters(&text, self.free)))
+        Ok(guarded(|| undrawn_letters(&page, &text, pieces, self.free)))
     }
 
     /// The resolution of the sharpest picture on the page, and the number of
@@ -331,17 +375,62 @@ impl OpenFile<'_> {
 
     /// The letters of each word in each line.
     fn lines(&self, page: usize, frame: Frame) -> Result<Vec<Vec<Vec<Letter>>>> {
+        let pieces = self.pieces(page);
         let page = self.page(page)?;
         let text = guarded(|| page.text()).map_err(page_error)?;
-        guarded(|| lines_of(&text, frame))
+        let mut lines = guarded(|| lines_of(&text, frame))?;
+        guarded(|| lost_letters(&page, pieces, &mut |_, lost| lost.insert(&mut lines, frame)));
+        Ok(lines.iter().map(|line| order::words(line)).collect())
+    }
+
+    /// What the page shows in the fonts that are not in the file.
+    pub fn pieces(&self, page: usize) -> &Pieces {
+        static NONE: Pieces = Vec::new();
+        self.pieces.get(page).unwrap_or(&NONE)
     }
 }
 
-fn undrawn_letters(text: &PdfPageText<'_>, free: &FreeFonts) -> Undrawn {
+/// What PDFium has in its text for a hyphen at the end of a line.
+const HYPHEN_AT_END: char = '\u{2}';
+
+/// The free fonts for the names on a page.
+struct Replacements<'a> {
+    free: &'a FreeFonts,
+    // One name can stand for two fonts, for example SimSun for Latin and for
+    // Chinese letters. They have different replacements.
+    known: Vec<((String, String), Replacement<'a>)>,
+}
+
+impl<'a> Replacements<'a> {
+    fn of(&mut self, font: &PdfFont<'_>) -> &Replacement<'a> {
+        let names = (font.name(), font.family());
+        let known = self.known.iter().position(|(known, _)| *known == names);
+        let place = known.unwrap_or_else(|| {
+            let data = font.data().unwrap_or_default();
+            let replacement = Replacement::new(names.0.clone(), data, self.free);
+            self.known.push((names, replacement));
+            self.known.len() - 1
+        });
+        &self.known[place].1
+    }
+}
+
+fn undrawn_letters(
+    page: &PdfPage<'_>,
+    text: &PdfPageText<'_>,
+    pieces: &Pieces,
+    free: &FreeFonts,
+) -> Undrawn {
     let mut undrawn = Undrawn::default();
-    let mut replacements: Vec<(String, Replacement<'_>)> = Vec::new();
+    let mut replacements = Replacements {
+        free,
+        known: Vec::new(),
+    };
     for letter in text.chars().iter() {
-        let unicode = letter.unicode_char().unwrap_or('\u{0}');
+        let unicode = match letter.unicode_char() {
+            Some(HYPHEN_AT_END) => '-',
+            unicode => unicode.unwrap_or('\u{0}'),
+        };
         if letter.is_generated().unwrap_or(true) || is_empty(unicode) {
             continue;
         }
@@ -355,18 +444,9 @@ fn undrawn_letters(text: &PdfPageText<'_>, free: &FreeFonts) -> Undrawn {
             continue;
         }
         let name = font.name();
-        let known = replacements.iter().position(|(known, _)| *known == name);
-        let place = known.unwrap_or_else(|| {
-            let data = font.data().unwrap_or_default();
-            let replacement = Replacement::new(name.clone(), data, free);
-            replacements.push((name.clone(), replacement));
-            replacements.len() - 1
-        });
-        // The binding gives the opposite of what PDFium says.
-        let has_meaning = letter.has_unicode_map_error().unwrap_or(true);
-        if !has_meaning {
+        if unicode == UNKNOWN || !has_meaning(&letter) {
             undrawn.unknown += 1;
-        } else if !replacements[place].1.has(unicode) {
+        } else if !replacements.of(&font).has(unicode) {
             undrawn.known += 1;
         } else {
             *undrawn.replaced.entry(name).or_default() += 1;
@@ -374,7 +454,50 @@ fn undrawn_letters(text: &PdfPageText<'_>, free: &FreeFonts) -> Undrawn {
         }
         undrawn.fonts.insert(own_name(&name));
     }
+    let unclear = lost_letters(page, pieces, &mut |font, lost| {
+        if lost.hidden {
+            return;
+        }
+        let name = font.name();
+        if lost.unicode == UNKNOWN {
+            undrawn.unknown += 1;
+        } else if !replacements.of(font).has(lost.unicode) {
+            undrawn.known += 1;
+        } else {
+            *undrawn.replaced.entry(name).or_default() += 1;
+            return;
+        }
+        undrawn.fonts.insert(own_name(&name));
+    });
+    undrawn.unknown += unclear.count;
+    undrawn.unlisted = unclear.count;
+    if unclear.count > 0 {
+        let fonts = unclear.fonts.iter();
+        undrawn.fonts.extend(fonts.map(|font| own_name(font)));
+    }
     undrawn
+}
+
+/// Whether PDFium found a letter for the code.
+fn has_meaning(letter: &PdfPageTextChar<'_>) -> bool {
+    // The binding gives the opposite of what PDFium says.
+    letter.has_unicode_map_error().unwrap_or(true)
+}
+
+fn is_named_only(letter: &PdfPageTextChar<'_>) -> bool {
+    let object = letter.text_object();
+    object.is_ok_and(|object| !object.font().is_embedded().unwrap_or(true))
+}
+
+/// Whether one of the objects is a text in a font that is not in the file.
+fn have_named_fonts<'a>(mut objects: impl Iterator<Item = PdfPageObject<'a>>) -> bool {
+    objects.any(|object| {
+        if let Some(text) = object.as_text_object() {
+            return !text.font().is_embedded().unwrap_or(true);
+        }
+        let form = object.as_x_object_form_object();
+        form.is_some_and(|form| have_named_fonts(form.iter()))
+    })
 }
 
 fn pictures_on(page: &PdfPage<'_>) -> (Option<f32>, u64) {
@@ -398,16 +521,16 @@ fn pictures_on(page: &PdfPage<'_>) -> (Option<f32>, u64) {
     (best, most)
 }
 
-fn lines_of(text: &PdfPageText<'_>, frame: Frame) -> Result<Vec<Vec<Vec<Letter>>>> {
+fn lines_of(text: &PdfPageText<'_>, frame: Frame) -> Result<Vec<Vec<Letter>>> {
     let mut lines = Vec::new();
     let mut line = Vec::new();
     for letter in text.chars().iter() {
         let unicode = match letter.unicode_char() {
-            // PDFium marks a hyphen at the end of a line this way.
-            Some('\u{2}') => '-',
+            // Here PDFium gives the code of the letter in the missing font.
+            _ if !has_meaning(&letter) && is_named_only(&letter) => UNKNOWN,
+            Some(HYPHEN_AT_END) => '-',
             Some('\n') => {
-                lines.push(order::words(&line));
-                line.clear();
+                lines.push(std::mem::take(&mut line));
                 continue;
             }
             Some(unicode) if unicode.is_control() => ' ',
@@ -445,14 +568,30 @@ fn lines_of(text: &PdfPageText<'_>, frame: Frame) -> Result<Vec<Vec<Vec<Letter>>
             hidden: matches!(letter.render_mode(), Ok(PdfPageTextRenderMode::Invisible)),
         });
     }
-    lines.push(order::words(&line));
+    lines.push(line);
     Ok(lines)
+}
+
+/// Whether `font` is the name in the PDF of the font with the name `known` in
+/// PDFium. It has an own name for some usual fonts, for example Helvetica for
+/// Arial.
+fn is_same_font(known: &str, font: &str) -> bool {
+    const RENAMED: [(&str, &str); 3] = [
+        ("Arial", "Helvetica"),
+        ("TimesNewRoman", "Times"),
+        ("CourierNew", "Courier"),
+    ];
+    let mut renamed = RENAMED.iter();
+    known == font || renamed.any(|(old, new)| font.starts_with(old) && known.starts_with(new))
 }
 
 /// The name of a font for messages, without the mark for a part of a font.
 fn own_name(font: &str) -> String {
     let name = font.split_once('+').filter(|(mark, _)| mark.len() == 6);
-    crate::child::plain(name.map_or(font, |(_, name)| name))
+    match name.map_or(font, |(_, name)| name) {
+        "" => "a font without a readable name".into(),
+        name => crate::child::plain(name),
+    }
 }
 
 /// Letters that no font shows.

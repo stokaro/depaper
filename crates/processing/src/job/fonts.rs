@@ -317,54 +317,6 @@ impl Encoding {
     }
 }
 
-/// The names of the fonts on a page whose codes have a meaning only in their
-/// own file. If this file is missing or damaged, nobody knows how the letters
-/// look, and a viewer draws other ones.
-pub fn with_private_codes(file: &PdfFile, page: u32) -> HashSet<String> {
-    let mut names = HashSet::new();
-    for resources in super::source::all_resources(file, page) {
-        let fonts = file.dictionary(resources, "Font").into_iter();
-        for (_, font) in fonts.flat_map(Dictionary::iter) {
-            let Some(font) = file.resolve(font).as_dictionary() else {
-                continue;
-            };
-            if has_private_codes(file, font) {
-                let name = file.entry(font, "BaseFont").and_then(Object::as_name);
-                let name = String::from_utf8_lossy(name.unwrap_or_default());
-                names.insert(name.into_owned());
-            }
-        }
-    }
-    names
-}
-
-fn has_private_codes(file: &PdfFile, font: &Dictionary) -> bool {
-    match file.entry(font, "Subtype").and_then(Object::as_name) {
-        Some(b"Type0") => child(file, font).is_some_and(|child| {
-            let system = file.dictionary(child, "CIDSystemInfo");
-            let list = system.and_then(|system| file.entry(system, "Ordering")?.as_text());
-            let is_public = [&b"Japan1"[..], b"GB1", b"CNS1", b"Korea1", b"KR"]
-                .iter()
-                .any(|known| list == Some(known));
-            let map = child.get("CIDToGIDMap").and_then(|map| file.stream(map));
-            !is_public && map.is_some()
-        }),
-        Some(b"Type1" | b"MMType1") => {
-            let encoding = file.dictionary(font, "Encoding");
-            let names = encoding.and_then(|encoding| differences(file, encoding));
-            let is_number = |name: &str| {
-                let digits = name.strip_prefix("uni").or(name.strip_prefix('u'));
-                digits.is_some_and(|digits| u32::from_str_radix(digits, 16).is_ok())
-            };
-            let is_public = |name: &String| {
-                name == ".notdef" || listed_letter(name).is_some() || is_number(name)
-            };
-            names.is_some_and(|names| !names.values().all(is_public))
-        }
-        _ => false,
-    }
-}
-
 /// Groups of a code and the names for it and the next codes.
 pub fn differences(file: &PdfFile, encoding: &Dictionary) -> Option<BTreeMap<u8, String>> {
     let mut result = BTreeMap::new();
@@ -537,7 +489,7 @@ pub fn simple_widths(file: &PdfFile, font: &Dictionary) -> Option<HashMap<u16, f
 }
 
 /// The `W` entry: groups of `first [w w w]` and `first last w`.
-fn composite_widths(file: &PdfFile, font: &Dictionary) -> Option<HashMap<u16, f64>> {
+pub fn composite_widths(file: &PdfFile, font: &Dictionary) -> Option<HashMap<u16, f64>> {
     let mut widths = HashMap::new();
     let mut entries = file.array(font, "W").unwrap_or_default().iter();
     let code = |object: &Object| u16::try_from(file.resolve(object).as_integer()?).ok();

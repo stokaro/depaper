@@ -1,7 +1,11 @@
 //! Fonts that a PDF names and does not contain. No letter may vanish without a
 //! word, neither from the page nor from the text.
 
-use depaper_processing::{ArchiveFiles, Mode, Output, PagePicture, Preview, Source, Stop};
+use std::path::{Path, PathBuf};
+
+use depaper_processing::{
+    ArchiveFiles, Mode, Output, PagePicture, Preview, Processed, Settings, Source, Stop,
+};
 
 use crate::common::*;
 
@@ -160,17 +164,766 @@ fn without_the_free_fonts_no_letter_vanishes_in_silence() {
     assert!(read("text-base-fonts.pdf", always).archive.is_some());
 }
 
-/// Two fonts with own codes for their letters, whose files are not there. The
-/// table for the text is there, so the text is right, but nobody knows how the
-/// letters look.
+/// A piece of a line, and the font that shows it.
+type Piece<'a> = (&'a str, &'a [u8]);
+
+/// One font of a page. `entries` are those that make the difference.
+struct Named<'a> {
+    entries: &'a str,
+    /// The entry `Flags`, or no descriptor at all.
+    flags: Option<u32>,
+    /// The table for the text.
+    table: &'a [(u8, &'a str)],
+}
+
+impl Named<'_> {
+    fn copy(&self) -> Named<'_> {
+        Named { ..*self }
+    }
+}
+
+const PLAIN: &str = "H";
+
+/// A PDF with one page. No font is in the file. The font `H` is Helvetica, and
+/// the other ones have the names `A`, `B` and so on.
+fn page_of(folder: &Path, name: &str, fonts: &[Named<'_>], lines: &[&[Piece<'_>]]) -> PathBuf {
+    let mut content = String::from("BT 16 TL 40 780 Td\n");
+    for line in lines {
+        for (font, codes) in *line {
+            let codes: String = codes.iter().map(|code| format!("{code:02X}")).collect();
+            content += &format!("/{font} 12 Tf <{codes}> Tj\n");
+        }
+        content += "T*\n";
+    }
+    let stream = |content: &str| {
+        let length = content.len();
+        format!("<</Length {length}>>stream\n{content}\nendstream")
+    };
+    let content = stream(&(content + "ET"));
+    let helvetica = "<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>";
+    let mut objects = vec![
+        "<</Type/Catalog/Pages 2 0 R>>".to_owned(),
+        "<</Type/Pages/Kids[3 0 R]/Count 1/MediaBox[0 0 595 842]>>".to_owned(),
+        String::new(),
+        content,
+        helvetica.to_owned(),
+    ];
+    let mut list = String::from("/H 5 0 R");
+    for (index, font) in fonts.iter().enumerate() {
+        let mut entries = format!("/Type/Font{}", font.entries);
+        if let Some(flags) = font.flags {
+            objects.push(format!(
+                "<</Type/FontDescriptor/FontName/Missing/Flags {flags}/FontBBox[0 -200 1000 900]\
+                 /ItalicAngle 0/Ascent 900/Descent -200/CapHeight 700/StemV 80>>"
+            ));
+            entries += &format!("/FontDescriptor {} 0 R", objects.len());
+        }
+        let is_long = font.entries.contains("/Type0");
+        if !font.table.is_empty() {
+            let digits = if is_long { 4 } else { 2 };
+            let units = |text: &str| -> String {
+                let units = text.encode_utf16().map(|unit| format!("{unit:04X}"));
+                units.collect()
+            };
+            let pairs = font.table.iter();
+            let pairs: String = pairs
+                .map(|(code, text)| format!("<{code:0digits$X}><{}>\n", units(text)))
+                .collect();
+            objects.push(stream(&format!(
+                "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /A def \
+                 /CMapType 2 def 1 begincodespacerange <{}><{}> endcodespacerange \
+                 {} beginbfchar\n{pairs}endbfchar endcmap end end",
+                "0".repeat(digits),
+                "F".repeat(digits),
+                font.table.len()
+            )));
+            entries += &format!("/ToUnicode {} 0 R", objects.len());
+        }
+        if !is_long {
+            entries += &format!("/FirstChar 0/LastChar 255/Widths[{}]", "600 ".repeat(256));
+        }
+        objects.push(format!("<<{entries}>>"));
+        let letter = char::from(b'A' + index as u8);
+        list += &format!("/{letter} {} 0 R", objects.len());
+    }
+    objects[2] = format!("<</Type/Page/Parent 2 0 R/Contents 4 0 R/Resources<</Font<<{list}>>>>>>");
+    let file = folder.join(name);
+    std::fs::write(&file, crate::archive::pdf_of(&objects)).unwrap();
+    file
+}
+
+fn read(file: &Path, change: impl FnOnce(&mut Settings)) -> Processed {
+    let processed = PROCESSING.process(file, Source::Pdf, &settings(change), &Stop::default());
+    processed.unwrap()
+}
+
+fn drawn(file: &Path) -> image::GrayImage {
+    let preview = Preview {
+        page: 0,
+        width: 2480,
+        height: 3508,
+        pixels: None,
+    };
+    let drawn = PROCESSING.picture(file, Source::Pdf, preview, &Stop::default());
+    gray(&drawn.unwrap())
+}
+
+const DOSE: [Piece<'_>; 5] = [
+    (PLAIN, b"Dose: 5 "),
+    ("A", b"m"),
+    (PLAIN, b"g, not more than "),
+    ("A", b"\xa3"),
+    (PLAIN, b" 3 times"),
+];
+
+/// "5 µg" must not become "5 mg", neither in the picture nor in the text.
 #[test]
-fn codes_without_their_font_make_no_archive_file() {
+fn the_signs_of_symbol_are_right_for_all_spellings_of_its_name() {
+    let folder = folder("symbol");
+    let right = page_of(
+        &folder,
+        "right.pdf",
+        &[Named {
+            entries: "/Subtype/Type1/BaseFont/Symbol",
+            flags: None,
+            table: &[],
+        }],
+        &[&DOSE],
+    );
+    let right = drawn(&right);
+    for (index, (kind, name, more, flags, table)) in [
+        ("TrueType", "SymbolMT", "", Some(4), &[][..]),
+        ("TrueType", "ABCDEF+SymbolMT", "", Some(4), &[]),
+        ("TrueType", "Symbol", "", Some(4), &[]),
+        ("TrueType", "SymbolMT,Bold", "", Some(4), &[]),
+        (
+            "TrueType",
+            "SymbolMT",
+            "/Encoding/WinAnsiEncoding",
+            Some(32),
+            &[],
+        ),
+        // The letters of the keys, and codes for the use of the font alone.
+        (
+            "TrueType",
+            "SymbolMT",
+            "",
+            Some(4),
+            &[(0x6d, "m"), (0xa3, "\u{f0a3}")],
+        ),
+        (
+            "TrueType",
+            "SymbolMT",
+            "",
+            Some(4),
+            &[(0x6d, "\u{3bc}"), (0xa3, "≤")],
+        ),
+        ("Type1", "SymbolMT", "", None, &[]),
+        ("Type1", "Symbol,Bold", "", Some(4), &[]),
+        ("Type1", "Symbol-Regular", "", Some(4), &[]),
+        ("Type1", "ABCDEF+Symbol", "", Some(4), &[]),
+        (
+            "Type1",
+            "Symbol",
+            "/Encoding<</Differences[109/mu]>>",
+            Some(4),
+            &[],
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let case = format!("{kind} {name} {more} {table:?}");
+        let font = Named {
+            entries: &format!("/Subtype/{kind}/BaseFont/{name}{more}"),
+            flags,
+            table,
+        };
+        let file = page_of(&folder, &format!("{index}.pdf"), &[font], &[&DOSE]);
+        assert!(drawn(&file) == right, "{case}");
+        let wanted = "Dose: 5 µg, not more than ≤ 3 times";
+        for change in [|_: &mut Settings| {}, always] {
+            let processed = read(&file, change);
+            let text = processed.text.replace('\u{3bc}', "µ");
+            assert_eq!(text, wanted, "{case}: {}", processed.report);
+            assert_eq!(processed.report.warnings, [""; 0], "{case}");
+        }
+        let processed = read(&file, always);
+        let archive = assert_archive(&processed, Output::PdfA2);
+        let text = see(&archive).text.replace('\u{3bc}', "µ");
+        assert_eq!(text.trim(), wanted, "{case}");
+    }
+}
+
+/// The ink of one sign, stretched to a square of the same size for all signs.
+fn shape(picture: &image::GrayImage, row: u32, column: u32) -> Vec<u8> {
+    const SIDE: u32 = 24;
+    let scale = picture.width() as f32 / 595.0;
+    // The places of `page_of`, with a width of 600 for each code.
+    let left = ((40.0 + 7.2 * 2.0 * column as f32 - 2.0) * scale) as u32;
+    let top = ((842.0 - 780.0 + 16.0 * row as f32 - 11.0) * scale) as u32;
+    let (width, height) = ((13.0 * scale) as u32, (15.5 * scale) as u32);
+    let is_dark = |x: u32, y: u32| picture.get_pixel(left + x, top + y).0[0] < 128;
+    let points = (0..height).flat_map(|y| (0..width).map(move |x| (x, y)));
+    let points: Vec<_> = points.filter(|(x, y)| is_dark(*x, *y)).collect();
+    assert!(!points.is_empty(), "nothing at {row}, {column}");
+    let bounds = |values: &mut dyn Iterator<Item = u32>| {
+        let (least, most) = values.fold((u32::MAX, 0), |(a, b), v| (a.min(v), b.max(v)));
+        (least, most - least + 1)
+    };
+    let (x, wide) = bounds(&mut points.iter().map(|point| point.0));
+    let (y, high) = bounds(&mut points.iter().map(|point| point.1));
+    let cut = image::imageops::crop_imm(picture, left + x, top + y, wide, high).to_image();
+    // The ratio of width and height is not a part of the shape.
+    let filter = image::imageops::FilterType::Triangle;
+    let small = image::imageops::resize(&cut, SIDE, SIDE, filter);
+    // Thin lines at nearly the same place count as the same.
+    image::imageops::blur(&small, 1.0).into_raw()
+}
+
+/// Liberation Serif has some signs of the font Symbol too. The sign that PDFium
+/// draws for a code looks more like the right one than like all others.
+#[test]
+fn the_picture_shows_the_right_sign_for_each_code() {
+    const SIGNS: [(u8, char); 30] = [
+        (0x44, 'Δ'),
+        (0x46, 'Φ'),
+        (0x47, 'Γ'),
+        (0x50, 'Π'),
+        (0x51, 'Θ'),
+        (0x53, 'Σ'),
+        (0x57, 'Ω'),
+        (0x58, 'Ξ'),
+        (0x59, 'Ψ'),
+        (0x61, 'α'),
+        (0x62, 'β'),
+        (0x64, 'δ'),
+        (0x65, 'ε'),
+        (0x67, 'γ'),
+        (0x6c, 'λ'),
+        (0x6d, 'µ'),
+        (0x70, 'π'),
+        (0x71, 'θ'),
+        (0x73, 'σ'),
+        (0x77, 'ω'),
+        (0xa3, '≤'),
+        (0xa5, '∞'),
+        (0xb1, '±'),
+        (0xb3, '≥'),
+        (0xb4, '×'),
+        (0xb8, '÷'),
+        (0xb9, '≠'),
+        (0xbb, '≈'),
+        (0xd6, '√'),
+        (0xf2, '∫'),
+    ];
+    let folder = folder("signs");
+    let first = b'!';
+    let names = SIGNS.map(|(_, sign)| format!("/uni{:04X}", u32::from(sign)));
+    let letters = format!(
+        "/Subtype/Type1/BaseFont/Times-Roman/Encoding<</Differences[{first}{}]>>",
+        names.concat()
+    );
+    let spaced = |codes: &mut dyn Iterator<Item = u8>| -> Vec<u8> {
+        codes.flat_map(|code| [code, b' ']).collect()
+    };
+    let known = spaced(&mut (first..).take(SIGNS.len()));
+    let signs = spaced(&mut SIGNS.iter().map(|(code, _)| *code));
+    let fonts = [
+        Named {
+            entries: &letters,
+            flags: Some(32),
+            table: &[],
+        },
+        Named {
+            entries: "/Subtype/TrueType/BaseFont/SymbolMT",
+            flags: Some(4),
+            table: &[],
+        },
+    ];
+    let lines: [&[Piece<'_>]; 2] = [&[("A", &known)], &[("B", &signs)]];
+    let picture = drawn(&page_of(&folder, "signs.pdf", &fonts, &lines));
+    let shapes = |row| (0..SIGNS.len() as u32).map(move |column| (row, column));
+    let known: Vec<_> = shapes(0)
+        .map(|(row, column)| shape(&picture, row, column))
+        .collect();
+    for ((row, column), (code, sign)) in shapes(1).zip(SIGNS) {
+        let there = shape(&picture, row, column);
+        let distance = |known: &Vec<u8>| -> u64 {
+            let pairs = known.iter().zip(&there);
+            pairs.map(|(a, b)| u64::from(a.abs_diff(*b)).pow(2)).sum()
+        };
+        let nearest = (0..SIGNS.len()).min_by_key(|index| distance(&known[*index]));
+        let nearest = SIGNS[nearest.unwrap()].1;
+        assert_eq!(nearest, sign, "{code:x}");
+    }
+}
+
+#[test]
+fn the_signs_of_zapf_dingbats_are_right_for_all_spellings_of_its_name() {
+    let folder = folder("dingbats");
+    let codes = b"3 l n s";
+    let line: [Piece<'_>; 2] = [(PLAIN, b"Paid "), ("A", codes)];
+    let mut pictures = Vec::new();
+    for (index, (kind, name, more, flags)) in [
+        ("Type1", "ZapfDingbats", "", None),
+        (
+            "TrueType",
+            "ZapfDingbats",
+            "/Encoding/WinAnsiEncoding",
+            Some(32),
+        ),
+        ("Type1", "ITCZapfDingbats", "", Some(4)),
+        ("Type1", "ABCDEF+ZapfDingbats", "", Some(4)),
+        ("Type1", "ZapfDingbats,Bold", "", Some(4)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let font = Named {
+            entries: &format!("/Subtype/{kind}/BaseFont/{name}{more}"),
+            flags,
+            table: &[],
+        };
+        let file = page_of(&folder, &format!("{index}.pdf"), &[font], &[&line]);
+        let processed = read(&file, always);
+        assert_eq!(
+            processed.text, "Paid ✓ ● ■ ▲",
+            "{name}: {}",
+            processed.report
+        );
+        assert_archive(&processed, Output::PdfA2);
+        pictures.push(drawn(&file));
+    }
+    assert!(pictures.iter().all(|picture| *picture == pictures[0]));
+    // A disk, a square and a triangle fill different parts of their frame.
+    let line: [Piece<'_>; 1] = [("A", b"l n s")];
+    let font = Named {
+        entries: "/Subtype/TrueType/BaseFont/ZapfDingbats",
+        flags: Some(4),
+        table: &[],
+    };
+    let picture = drawn(&page_of(&folder, "shapes.pdf", &[font], &[&line]));
+    for (column, wanted) in [(0, 0.785), (1, 1.0), (2, 0.5)] {
+        let shape = shape(&picture, 0, column);
+        let dark = shape.iter().filter(|point| **point < 128).count();
+        assert_near(dark as f64 / shape.len() as f64, wanted, 0.06);
+    }
+}
+
+/// Nobody knows which signs these are. A viewer shows the letters of the keys.
+#[test]
+fn a_sign_without_a_meaning_is_named_and_makes_no_archive_file() {
+    let folder = folder("unknown-signs");
+    let wingdings = "/Subtype/TrueType/BaseFont/Wingdings-Regular/Encoding/WinAnsiEncoding";
+    for (index, (entries, flags, table)) in [
+        ("/Subtype/TrueType/BaseFont/Wingdings", Some(4), &[][..]),
+        (wingdings, Some(32), &[]),
+        // The letter of the key, and not the sign.
+        (wingdings, Some(32), &[(0x6d, "m"), (0xa3, "£")]),
+        ("/Subtype/TrueType/BaseFont/ABCDEF+Webdings", Some(4), &[]),
+        ("/Subtype/TrueType/BaseFont/Plates", Some(4), &[]),
+        ("/Subtype/Type1/BaseFont/Plates", Some(4), &[]),
+        ("/Subtype/Type1/BaseFont/Plates", None, &[]),
+        (
+            "/Subtype/Type1/BaseFont/Plates/Encoding<</Differences[109/g1 163/g2]>>",
+            Some(4),
+            &[],
+        ),
+        (
+            "/Subtype/TrueType/BaseFont/Plates/Encoding/MacExpertEncoding",
+            Some(4),
+            &[],
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let font = |table| Named {
+            entries,
+            flags,
+            table,
+        };
+        let name = entries.rsplit_once("/BaseFont/").unwrap().1;
+        let name = name
+            .split('/')
+            .next()
+            .unwrap()
+            .trim_start_matches("ABCDEF+");
+        // One sign in a line is enough.
+        let short: [Piece<'_>; 2] = [(PLAIN, b"Size "), ("A", b"m")];
+        for (line, wanted, count) in [
+            (
+                &DOSE[..],
+                "Dose: 5 \u{fffd}g, not more than \u{fffd} 3 times",
+                2,
+            ),
+            (&short[..], "Size \u{fffd}", 1),
+        ] {
+            let file = page_of(
+                &folder,
+                &format!("{index}-{count}.pdf"),
+                &[font(table)],
+                &[line],
+            );
+            let modes = [Mode::Auto, Mode::Off, Mode::Redo, Mode::Force];
+            let modes = if index == 0 { &modes[..] } else { &modes[..1] };
+            for &mode in modes {
+                for archive_files in [ArchiveFiles::Always, ArchiveFiles::Never] {
+                    let processed = read(&file, |settings| {
+                        settings.mode = mode;
+                        settings.archive_files = archive_files;
+                    });
+                    let report = processed.report.to_string();
+                    let case = format!("{entries} {table:?} {mode:?} {archive_files:?}: {report}");
+                    assert_eq!(processed.text, wanted, "{case}");
+                    assert!(processed.archive.is_none(), "{case}");
+                    let unknown = format!("page 1: {count} letters have no known meaning");
+                    assert!(report.contains(&unknown), "{case}");
+                    assert!(report.contains(name), "{case}");
+                    if archive_files == ArchiveFiles::Always {
+                        let missing = format!("page 1: {count} letters are missing");
+                        assert!(report.contains(&missing), "{case}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The table for the text says what the codes mean, so the page shows these
+/// letters and not those of the keys.
+#[test]
+fn own_codes_with_a_table_are_drawn_as_the_table_says() {
+    let folder = folder("own-codes");
+    let table: &[(u8, &str)] = &[(0x6d, "µ"), (0xa3, "≤")];
+    let names = "/Encoding<</Differences[109/mu 163/lessequal]>>";
+    let right = Named {
+        entries: &format!("/Subtype/Type1/BaseFont/Plates{names}"),
+        flags: Some(32),
+        table: &[],
+    };
+    let right = drawn(&page_of(&folder, "right.pdf", &[right], &[&DOSE]));
+    for (index, entries) in [
+        "/Subtype/TrueType/BaseFont/Plates",
+        "/Subtype/Type1/BaseFont/Plates",
+        "/Subtype/Type1/BaseFont/Plates/Encoding<</Differences[109/g1 163/g2]>>",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let font = Named {
+            entries,
+            flags: Some(4),
+            table,
+        };
+        let file = page_of(&folder, &format!("{index}.pdf"), &[font], &[&DOSE]);
+        assert!(drawn(&file) == right, "{entries}");
+        let processed = read(&file, always);
+        assert_eq!(processed.text, "Dose: 5 µg, not more than ≤ 3 times");
+        assert_archive(&processed, Output::PdfA2);
+    }
+}
+
+/// The table for the text and the encoding do not agree, so nobody knows which
+/// letter the page shows with the real font.
+#[test]
+fn a_file_that_contradicts_itself_gets_no_archive_file() {
+    // PDFium has another name for the second one.
+    for kind in ["TrueType", "Type1"] {
+        let font = Named {
+            entries: &format!("/Subtype/{kind}/BaseFont/ArialMT/Encoding/WinAnsiEncoding"),
+            flags: Some(32),
+            table: &[(0x6d, "µ"), (0xa3, "≤")],
+        };
+        let file = page_of(&folder("contradiction"), "a.pdf", &[font], &[&DOSE]);
+        let processed = read(&file, always);
+        assert_eq!(processed.text, "Dose: 5 µg, not more than ≤ 3 times");
+        let report = processed.report.to_string();
+        assert!(processed.archive.is_none(), "{report}");
+        assert!(report.contains("does not contain ArialMT"), "{report}");
+    }
+}
+
+/// A font for codes of two bytes, as many programs write it today.
+fn long(name: &str, encoding: &str, order: &str) -> String {
+    let widths = if encoding == "Identity-H" {
+        "/W[80[600]132[600]]"
+    } else {
+        ""
+    };
+    format!(
+        "/Subtype/Type0/BaseFont/{name}/Encoding/{encoding}/DescendantFonts[<</Type/Font\
+         /Subtype/CIDFontType2/BaseFont/{name}/CIDSystemInfo<</Registry(Adobe)/Ordering({order})\
+         /Supplement 0>>/DW 1000{widths}/FontDescriptor<</Type/FontDescriptor\
+         /FontName/{name}/Flags 4/FontBBox[0 -140 1000 860]/ItalicAngle 0/Ascent 860\
+         /Descent -140/CapHeight 700/StemV 80>>>>]"
+    )
+}
+
+/// The codes are numbers in the missing font, so only the table can explain
+/// them.
+#[test]
+fn signs_with_codes_of_two_bytes_need_a_table() {
+    let folder = folder("long-codes");
+    let line: [Piece<'_>; 5] = [
+        (PLAIN, b"Dose: 5 "),
+        ("A", b"\0\x50"),
+        (PLAIN, b"g, not more than "),
+        ("A", b"\0\x84"),
+        (PLAIN, b" 3 times"),
+    ];
+    let right = Named {
+        entries: "/Subtype/Type1/BaseFont/Symbol",
+        flags: None,
+        table: &[],
+    };
+    let right = drawn(&page_of(&folder, "right.pdf", &[right], &[&DOSE]));
+    let known = "Dose: 5 µg, not more than ≤ 3 times";
+    let unknown = "Dose: 5 \u{fffd}g, not more than \u{fffd} 3 times";
+    for (index, (name, table, text, is_drawn)) in [
+        ("SymbolMT", &[(0x50, "µ"), (0x84, "≤")][..], known, true),
+        // The places of the signs in the font for Windows.
+        (
+            "ABCDEF+SymbolMT",
+            &[(0x50, "\u{f06d}"), (0x84, "\u{f0a3}")],
+            known,
+            true,
+        ),
+        // The letters of the keys.
+        ("SymbolMT", &[(0x50, "m"), (0x84, "£")], unknown, false),
+        ("SymbolMT", &[], unknown, false),
+        ("Wingdings", &[(0x50, "m"), (0x84, "£")], unknown, false),
+        (
+            "Wingdings",
+            &[(0x50, "✓"), (0x84, "☐")],
+            "Dose: 5 ✓g, not more than ☐ 3 times",
+            false,
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let font = Named {
+            entries: &long(name, "Identity-H", "Identity"),
+            flags: None,
+            table,
+        };
+        let file = page_of(&folder, &format!("{index}.pdf"), &[font], &[&line]);
+        let processed = read(&file, always);
+        let report = processed.report.to_string();
+        assert_eq!(processed.text, text, "{name} {table:?}: {report}");
+        if is_drawn {
+            assert_archive(&processed, Output::PdfA2);
+            assert!(drawn(&file) == right, "{name} {table:?}");
+        } else {
+            assert!(processed.archive.is_none(), "{name} {table:?}: {report}");
+            assert!(report.contains(name), "{report}");
+        }
+    }
+}
+
+/// PDFium draws a letter that the Chinese font does not have from another font.
+/// If it stands alone, PDFium does not have it in its text.
+#[test]
+fn a_single_letter_from_another_font_is_not_lost() {
+    let folder = folder("single-letters");
+    let codes = |text: &str| -> Vec<u8> {
+        let units = text.encode_utf16();
+        units.flat_map(u16::to_be_bytes).collect()
+    };
+    let parts = ["第", "1", "页", " ", "共", "12", "页", "A", "é"].map(codes);
+    let line: Vec<Piece<'_>> = parts.iter().map(|codes| ("A", &codes[..])).collect();
+    let font = Named {
+        entries: &long("STSong-Light", "UniGB-UTF16-H", "GB1"),
+        flags: None,
+        table: &[],
+    };
+    let file = page_of(&folder, "page.pdf", &[font], &[&line]);
+    let processed = read(&file, always);
+    assert_archive(&processed, Output::PdfA2);
+    assert_eq!(processed.text, "第1页 共12页Aé");
+    // The same letters in a drawing on a page that is turned.
+    let mut left = 0;
+    let letters: String = parts
+        .iter()
+        .map(|codes| {
+            let place = left;
+            left += 3 * codes.len();
+            let codes: String = codes.iter().map(|code| format!("{code:02X}")).collect();
+            format!("BT /A 6 Tf {place} 5 Td <{codes}> Tj ET\n")
+        })
+        .collect();
+    let stream = |entries: &str, content: &str| {
+        let length = content.len();
+        format!("<<{entries}/Length {length}>>stream\n{content}\nendstream")
+    };
+    let resources = "/Resources<</Font<</A 6 0 R>>/XObject<</D 5 0 R>>>>";
+    let form = format!("/Type/XObject/Subtype/Form/BBox[0 0 60 20]/Matrix[2 0 0 2 0 0]{resources}");
+    let content = crate::archive::pdf_of(&[
+        "<</Type/Catalog/Pages 2 0 R>>".to_owned(),
+        "<</Type/Pages/Kids[3 0 R]/Count 1/MediaBox[0 0 595 842]>>".to_owned(),
+        format!("<</Type/Page/Parent 2 0 R/Rotate 90/Contents 4 0 R{resources}>>"),
+        stream("", "q 0 1 -1 0 300 100 cm /D Do Q"),
+        stream(&form, &letters),
+        format!(
+            "<</Type/Font{}>>",
+            long("STSong-Light", "UniGB-UTF16-H", "GB1")
+        ),
+    ]);
+    let file = folder.join("drawing.pdf");
+    std::fs::write(&file, content).unwrap();
+    let processed = read(&file, always);
+    assert_eq!(processed.text, "第1页 共12页Aé");
+}
+
+/// PDFium has a sign of its own for a hyphen at the end of a line, and no font
+/// has this sign.
+#[test]
+fn a_word_with_a_hyphen_at_the_end_of_a_line_is_complete() {
+    let font = Named {
+        entries: "/Subtype/TrueType/BaseFont/ArialMT/Encoding/WinAnsiEncoding",
+        flags: Some(32),
+        table: &[],
+    };
+    let lines: [&[Piece<'_>]; 2] = [
+        &[("A", b"The invoice of the electric-")],
+        &[("A", b"ity company is paid")],
+    ];
+    let file = page_of(&folder("hyphen"), "a.pdf", &[font], &lines);
+    let processed = read(&file, always);
+    assert_archive(&processed, Output::PdfA2);
+    let wanted = "The invoice of the electric-ity company is paid";
+    assert_eq!(processed.text, wanted);
+}
+
+/// The encoding and the table for the text name the same letters in different
+/// ways.
+#[test]
+fn two_ways_to_name_a_letter_are_no_contradiction() {
+    let font = Named {
+        entries: "/Subtype/Type1/BaseFont/Helvetica/Encoding<</BaseEncoding/WinAnsiEncoding\
+                  /Differences[1/space/bullet/hyphen]>>",
+        flags: None,
+        table: &[(1, "\u{2003}"), (2, "\u{b7}"), (3, "\u{2010}")],
+    };
+    let line: &[Piece<'_>] = &[("A", b"\x02\x01A first\x03class ticket")];
+    let file = page_of(&folder("two-ways"), "a.pdf", &[font], &[line]);
+    let processed = read(&file, always);
+    assert_archive(&processed, Output::PdfA2);
+    assert_eq!(processed.text, "\u{b7} A first\u{2010}class ticket");
+}
+
+/// Old Chinese programs write the names of fonts in GBK. This is SimHei.
+#[test]
+fn a_font_with_a_name_in_an_old_encoding_has_a_replacement() {
+    let folder = folder("old-names");
+    let text = [0xbb_u8, 0xb6, 0xd3, 0xad];
+    let line: &[Piece<'_>] = &[(PLAIN, b"Welcome "), ("A", &text)];
+    for name in ["#ba#da#cc#e5", "#ba#da#cc#e5,Bold"] {
+        let font = Named {
+            entries: &long(name, "GBK-EUC-H", "GB1"),
+            flags: None,
+            table: &[],
+        };
+        let file = page_of(&folder, &format!("{}.pdf", name.len()), &[font], &[line]);
+        let processed = read(&file, always);
+        assert_archive(&processed, Output::PdfA2);
+        assert_eq!(processed.text, "Welcome 欢迎");
+    }
+}
+
+/// The encoding can put the signs of `Symbol` at other codes.
+#[test]
+fn signs_of_symbol_can_have_other_codes() {
+    let folder = folder("moved-signs");
+    let usual = Named {
+        entries: "/Subtype/Type1/BaseFont/Symbol",
+        flags: None,
+        table: &[],
+    };
+    let usual = drawn(&page_of(&folder, "usual.pdf", &[usual], &[&DOSE]));
+    let line = DOSE.map(|(font, codes)| match codes {
+        b"m" => (font, &b"\x01"[..]),
+        b"\xa3" => (font, &b"\x02"[..]),
+        codes => (font, codes),
+    });
+    for (index, (name, table)) in [
+        ("Type1/BaseFont/Symbol", &[][..]),
+        ("Type1/BaseFont/Symbol", &[(1, "\u{b5}"), (2, "≤")]),
+        ("TrueType/BaseFont/SymbolMT", &[]),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let font = Named {
+            entries: &format!("/Subtype/{name}/Encoding<</Differences[1/mu/lessequal]>>"),
+            flags: Some(4),
+            table,
+        };
+        let file = page_of(&folder, &format!("{index}.pdf"), &[font], &[&line]);
+        let processed = read(&file, always);
+        assert_archive(&processed, Output::PdfA2);
+        let text = processed.text.replace('\u{3bc}', "µ");
+        assert_eq!(text, "Dose: 5 µg, not more than ≤ 3 times", "{name}");
+        assert!(drawn(&file) == usual, "{name}");
+    }
+}
+
+/// Two fonts with the same name have different replacements.
+#[test]
+fn one_name_for_latin_and_chinese_letters_is_no_problem() {
+    let folder = folder("one-name");
+    let latin = Named {
+        entries: "/Subtype/TrueType/BaseFont/SimSun/Encoding/WinAnsiEncoding",
+        flags: Some(32),
+        table: &[],
+    };
+    let chinese = Named {
+        entries: "/Subtype/Type0/BaseFont/SimSun/Encoding/UniGB-UTF16-H/DescendantFonts[<<\
+                  /Type/Font/Subtype/CIDFontType2/BaseFont/SimSun/CIDSystemInfo<<\
+                  /Registry(Adobe)/Ordering(GB1)/Supplement 4>>/DW 1000/FontDescriptor<<\
+                  /Type/FontDescriptor/FontName/SimSun/Flags 4/FontBBox[0 -140 1000 860]\
+                  /ItalicAngle 0/Ascent 860/Descent -140/CapHeight 700/StemV 80>>>>]",
+        flags: None,
+        table: &[],
+    };
+    let chinese_text: Vec<u8> = "修理已经完成"
+        .encode_utf16()
+        .flat_map(u16::to_be_bytes)
+        .collect();
+    let latin_line: &[Piece<'_>] = &[("A", b"Invoice 42 for the repair")];
+    let chinese_line: &[Piece<'_>] = &[("B", &chinese_text)];
+    for (name, lines, wanted) in [
+        (
+            "latin.pdf",
+            [latin_line, chinese_line],
+            "Invoice 42 for the repair\n修理已经完成",
+        ),
+        (
+            "chinese.pdf",
+            [chinese_line, latin_line],
+            "修理已经完成\nInvoice 42 for the repair",
+        ),
+    ] {
+        let file = page_of(&folder, name, &[&latin, &chinese].map(Named::copy), &lines);
+        let processed = read(&file, always);
+        assert_archive(&processed, Output::PdfA2);
+        assert_eq!(processed.text, wanted);
+    }
+}
+
+/// Two fonts with own codes for their letters, whose files are not there. The
+/// table for the text says which letters they are, and a picture shows these
+/// letters. Without the table nobody knows them.
+#[test]
+fn codes_without_their_font_need_a_table() {
     let sentence = "The letters of this page have own numbers which only the missing font knows";
     let mut letters: Vec<char> = sentence.chars().collect();
     letters.sort_unstable();
     letters.dedup();
     let code = |letter: char| letters.iter().position(|other| *other == letter).unwrap() + 33;
-    for is_long in [true, false] {
+    for (is_long, has_table) in [(true, true), (false, true), (true, false), (false, false)] {
         let digits = if is_long { 4 } else { 2 };
         let hex = |letter: char| format!("{:0digits$X}", code(letter));
         let shown: String = sentence.chars().map(hex).collect();
@@ -187,16 +940,18 @@ fn codes_without_their_font_make_no_archive_file() {
             letters.len(),
         );
         let (first, last) = (33, 32 + letters.len());
+        let entry = if has_table { "/ToUnicode 7 0 R" } else { "" };
         let font = if is_long {
-            "<</Type/Font/Subtype/Type0/BaseFont/ABCDEF+Lost/Encoding/Identity-H\
-             /DescendantFonts[6 0 R]/ToUnicode 7 0 R>>"
-                .to_owned()
+            format!(
+                "<</Type/Font/Subtype/Type0/BaseFont/ABCDEF+Lost/Encoding/Identity-H\
+                 /DescendantFonts[6 0 R]{entry}>>"
+            )
         } else {
             let names: String = (first..=last).map(|code| format!("/g{code}")).collect();
             format!(
                 "<</Type/Font/Subtype/Type1/BaseFont/ABCDEF+Lost/FirstChar {first}/LastChar {last}\
                  /Widths[{}]/Encoding<</Differences[{first}{names}]>>/FontDescriptor 8 0 R\
-                 /ToUnicode 7 0 R>>",
+                 {entry}>>",
                 "500 ".repeat(letters.len()),
             )
         };
@@ -204,7 +959,7 @@ fn codes_without_their_font_make_no_archive_file() {
             let length = content.len();
             format!("<<{entries}/Length {length}>>stream\n{content}\nendstream")
         };
-        let file = folder("lost-font").join(format!("{is_long}.pdf"));
+        let file = folder("lost-font").join(format!("{is_long}-{has_table}.pdf"));
         let content = crate::archive::pdf_of(&[
             "<</Type/Catalog/Pages 2 0 R>>".to_owned(),
             "<</Type/Pages/Kids[3 0 R]/Count 1/MediaBox[0 0 595 842]>>".to_owned(),
@@ -233,9 +988,16 @@ fn codes_without_their_font_make_no_archive_file() {
             let processed = PROCESSING.process(&file, Source::Pdf, &settings, &Stop::default());
             let processed = processed.unwrap();
             let report = processed.report.to_string();
-            assert_eq!(processed.text, sentence, "{report}");
-            assert!(processed.archive.is_none(), "{report}");
-            assert!(report.contains("does not contain Lost"), "{report}");
+            if has_table {
+                // With `Force`, Tesseract reads this from the picture.
+                assert_eq!(processed.text, sentence, "{report}");
+                assert_archive(&processed, Output::PdfA2);
+            } else {
+                let unknown = "\u{fffd}".repeat(sentence.chars().count());
+                assert_eq!(processed.text, unknown, "{report}");
+                assert!(processed.archive.is_none(), "{report}");
+                assert!(report.contains("does not contain Lost"), "{report}");
+            }
         }
     }
 }
