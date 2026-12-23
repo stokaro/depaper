@@ -1,12 +1,17 @@
 //! A request with a file: a form in several parts. The file goes to the disk
 //! while it arrives, so a large one does not need memory.
 
+use std::io;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::task::{Poll, ready};
 use std::time::Duration;
 
-use axum::body::{Body as Content, HttpBody};
+use axum::body::{Body as Content, Bytes, HttpBody};
 use axum::http::StatusCode;
 use axum::http::header::CONTENT_TYPE;
 use depaper_core::{Problems, Received};
+use futures_util::stream::{self, Stream, StreamExt};
 use multer::{Field as Part, Multipart};
 
 use super::Failure;
@@ -14,9 +19,13 @@ use super::fields::Fields;
 use super::request::{Body, Call, Input};
 use super::values::{PARTS, Values};
 
-/// The most bytes of all fields that are texts. They wait in the database until
-/// the import.
+/// The most bytes of all fields that are texts, with their names. They wait in
+/// the database until the import. This is also the most that is kept of a
+/// content that makes no sense, such as a part whose head has no end.
 const LARGEST_TEXTS: usize = 1024 * 1024;
+
+/// What an empty field without a name counts. It needs memory too.
+const FIELD: usize = 100;
 
 /// How long a client can send nothing. Without a limit, its file would stay on
 /// the disk.
@@ -40,6 +49,7 @@ impl<I: Input> Body<I> {
             texts: Vec::new(),
             size: 0,
             file: None,
+            unread: Unread::default(),
         };
         // Without any content, the type does not matter.
         if !self.content.is_end_stream() {
@@ -63,9 +73,10 @@ impl<I: Input> Body<I> {
 
 struct Form {
     texts: Vec<(String, String)>,
-    /// The bytes of the texts.
+    /// The bytes of the texts and of all names.
     size: usize,
     file: Option<File>,
+    unread: Unread,
 }
 
 impl Form {
@@ -86,9 +97,10 @@ impl Form {
             ));
         }
         let boundary = multer::parse_boundary(content_type).map_err(|_| incorrect())?;
-        let mut parts = Multipart::new(content.into_data_stream(), boundary);
-        while let Some(part) = in_time(parts.next_field()).await? {
+        let mut parts = Multipart::new(self.unread.count(content), boundary);
+        while let Some(mut part) = self.unread.next(parts.next_field()).await? {
             let field = part.name().unwrap_or_default().to_owned();
+            self.add_size(FIELD + field.len() + part.file_name().map_or(0, str::len))?;
             match part.file_name().map(str::to_owned) {
                 None => self.read_text(field, part).await?,
                 Some(file) if field == name => {
@@ -97,14 +109,13 @@ impl Form {
                     }
                     let imports = &call.request.state.imports;
                     let content = imports.receive(&call.actor).await?;
-                    let content = receive(part, content).await?;
+                    let content = self.receive(part, content).await?;
                     self.file = Some(File {
                         name: file,
                         content,
                     });
                 }
-                // `next_field` leaves out what is left of this part.
-                Some(_) => {}
+                Some(_) => while self.unread.next(part.chunk()).await?.is_some() {},
             }
         }
         Ok(())
@@ -112,40 +123,104 @@ impl Form {
 
     async fn read_text(&mut self, field: String, mut part: Part<'_>) -> Result<(), Failure> {
         let mut text = Vec::new();
-        while let Some(chunk) = in_time(part.chunk()).await? {
-            self.size += chunk.len();
-            if self.size > LARGEST_TEXTS {
-                let detail = format!("The fields have more than {LARGEST_TEXTS} bytes.");
-                return Err(Failure::Refused(
-                    StatusCode::PAYLOAD_TOO_LARGE,
-                    detail.into(),
-                ));
-            }
+        while let Some(chunk) = self.unread.next(part.chunk()).await? {
+            self.add_size(chunk.len())?;
             text.extend_from_slice(&chunk);
         }
         let text = String::from_utf8(text).map_err(|_| incorrect())?;
         self.texts.push((field, text));
         Ok(())
     }
-}
 
-async fn receive(mut part: Part<'_>, mut content: Received) -> Result<Received, Failure> {
-    while let Some(chunk) = in_time(part.chunk()).await? {
-        content.write(&chunk).await?;
+    async fn receive(
+        &self,
+        mut part: Part<'_>,
+        mut content: Received,
+    ) -> Result<Received, Failure> {
+        while let Some(chunk) = self.unread.next(part.chunk()).await? {
+            content.write(&chunk).await?;
+        }
+        Ok(content)
     }
-    Ok(content)
+
+    fn add_size(&mut self, bytes: usize) -> Result<(), Failure> {
+        self.size += bytes;
+        if self.size > LARGEST_TEXTS {
+            return Err(too_much());
+        }
+        Ok(())
+    }
 }
 
-/// Waits for more of the content.
-async fn in_time<T>(next: impl Future<Output = Result<T, multer::Error>>) -> Result<T, Failure> {
-    match tokio::time::timeout(SILENCE, next).await {
-        Ok(Ok(next)) => Ok(next),
-        Ok(Err(_)) => Err(incorrect()),
-        Err(_) => {
-            let detail = "The rest of the content did not arrive.";
-            Err(Failure::Refused(StatusCode::REQUEST_TIMEOUT, detail.into()))
+/// What `multer` keeps in memory. It has no limit for that itself.
+///
+/// It asks for more content before it looks at what it has. A fast sender could
+/// fill the memory in this way, also with a correct form. So it gets the next
+/// piece only when it has looked and found neither a part nor a piece of one.
+#[derive(Default)]
+struct Unread(Arc<Waiting>);
+
+#[derive(Default)]
+struct Waiting {
+    /// The bytes since the last part or the last piece of a part.
+    size: AtomicUsize,
+    /// `multer` has to look first.
+    must_look: AtomicBool,
+}
+
+impl Waiting {
+    fn is_too_much(&self) -> bool {
+        self.size.load(Ordering::Relaxed) > LARGEST_TEXTS
+    }
+}
+
+impl Unread {
+    /// The content for `multer`.
+    fn count(&self, content: Content) -> impl Stream<Item = Result<Bytes, axum::Error>> + use<> {
+        let waiting = Arc::clone(&self.0);
+        let mut content = content.into_data_stream();
+        stream::poll_fn(move |context| {
+            if waiting.must_look.swap(false, Ordering::Relaxed) {
+                context.waker().wake_by_ref();
+                return Poll::Pending;
+            }
+            if waiting.is_too_much() {
+                let error = io::Error::from(io::ErrorKind::OutOfMemory);
+                return Poll::Ready(Some(Err(axum::Error::new(error))));
+            }
+            let piece = ready!(content.poll_next_unpin(context));
+            if let Some(Ok(data)) = &piece {
+                waiting.size.fetch_add(data.len(), Ordering::Relaxed);
+                waiting.must_look.store(true, Ordering::Relaxed);
+            }
+            Poll::Ready(piece)
+        })
+    }
+
+    /// Waits for the next part, or for the next piece of a part.
+    async fn next<T>(
+        &self,
+        next: impl Future<Output = Result<T, multer::Error>>,
+    ) -> Result<T, Failure> {
+        match tokio::time::timeout(SILENCE, next).await {
+            Ok(Ok(next)) => {
+                self.0.size.store(0, Ordering::Relaxed);
+                self.0.must_look.store(true, Ordering::Relaxed);
+                Ok(next)
+            }
+            Ok(Err(_)) if self.0.is_too_much() => Err(too_much()),
+            Ok(Err(_)) => Err(incorrect()),
+            Err(_) => {
+                let detail = "The rest of the content did not arrive.";
+                Err(Failure::Refused(StatusCode::REQUEST_TIMEOUT, detail.into()))
+            }
         }
     }
+}
+
+fn too_much() -> Failure {
+    let detail = format!("The fields have more than {LARGEST_TEXTS} bytes.");
+    Failure::Refused(StatusCode::PAYLOAD_TOO_LARGE, detail.into())
 }
 
 fn incorrect() -> Failure {
@@ -154,4 +229,86 @@ fn incorrect() -> Failure {
 
 fn refused(name: &'static str, problem: &'static str) -> Failure {
     depaper_core::Error::from(Problems::one(name, problem)).into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PIECE: usize = 64 * 1024;
+
+    /// These pieces are all there at once, as from a very fast sender. The
+    /// number says how many of them were read.
+    fn form(pieces: impl Iterator<Item = Vec<u8>> + Send + 'static) -> (Content, Arc<AtomicUsize>) {
+        let count = Arc::new(AtomicUsize::new(0));
+        let of_stream = Arc::clone(&count);
+        let pieces = pieces.map(move |piece| {
+            of_stream.fetch_add(1, Ordering::Relaxed);
+            Ok::<_, io::Error>(piece)
+        });
+        (Content::from_stream(stream::iter(pieces)), count)
+    }
+
+    #[tokio::test]
+    async fn a_content_that_never_makes_sense_is_not_kept() {
+        for start in [
+            "",
+            "--x\r\n",
+            "--x\r\nContent-Disposition: form-data; name=\"a",
+        ] {
+            let endless = std::iter::repeat_with(|| vec![b'a'; PIECE]);
+            let (content, pieces) = form([start.into()].into_iter().chain(endless));
+            let unread = Unread::default();
+            let mut parts = Multipart::new(unread.count(content), "x");
+            let end = unread.next(parts.next_field()).await;
+            let Err(Failure::Refused(status, _)) = end else {
+                panic!("{start:?} was accepted");
+            };
+            // A border that is none is wrong at once.
+            let is_wrong = start == "--x\r\n" && status == StatusCode::BAD_REQUEST;
+            assert!(
+                is_wrong || status == StatusCode::PAYLOAD_TOO_LARGE,
+                "{start:?}"
+            );
+            let pieces = pieces.load(Ordering::Relaxed);
+            assert!(pieces <= LARGEST_TEXTS / PIECE + 3, "{start:?}: {pieces}");
+        }
+    }
+
+    /// Each part is progress, but it must not bring another piece.
+    #[tokio::test]
+    async fn many_small_parts_do_not_pile_up() {
+        let part = "--x\r\nContent-Disposition: form-data; name=\"\"\r\n\r\n\r\n";
+        let parts_of_piece = PIECE / part.len();
+        let piece = part.repeat(parts_of_piece).into_bytes();
+        let (content, pieces) = form(std::iter::repeat_with(move || piece.clone()));
+        let unread = Unread::default();
+        let mut parts = Multipart::new(unread.count(content), "x");
+        for number in 1..=3 * parts_of_piece {
+            let Ok(Some(_)) = unread.next(parts.next_field()).await else {
+                panic!("no part {number}");
+            };
+            let pieces = pieces.load(Ordering::Relaxed);
+            assert!(pieces <= number / parts_of_piece + 2, "{number}: {pieces}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_large_file_arrives_in_small_pieces() {
+        let head = "--x\r\nContent-Disposition: form-data; name=\"a\"; filename=\"b\"\r\n\r\n";
+        let file = std::iter::repeat_with(|| vec![b'a'; PIECE]).take(100);
+        let end = b"\r\n--x--\r\n".to_vec();
+        let (content, _) = form([head.into()].into_iter().chain(file).chain([end]));
+        let unread = Unread::default();
+        let mut parts = Multipart::new(unread.count(content), "x");
+        let Ok(Some(mut part)) = unread.next(parts.next_field()).await else {
+            panic!("no part");
+        };
+        let mut size = 0;
+        while let Ok(Some(piece)) = unread.next(part.chunk()).await {
+            assert!(piece.len() <= 2 * PIECE, "{}", piece.len());
+            size += piece.len();
+        }
+        assert_eq!(size, 100 * PIECE);
+    }
 }

@@ -74,9 +74,11 @@ impl Input for Upload {
 }
 
 /// A list of IDs adds the fields without a value. An object has the values.
+/// `null` is like a missing field.
 fn custom_fields(json: Value) -> Result<Vec<(i64, Value)>, String> {
     let problem = || "Send a list of IDs, or an object with a value for each ID.".to_owned();
     match json {
+        Value::Null => Ok(Vec::new()),
         Value::Array(ids) => {
             let ids = ids.iter();
             let fields = ids.map(|id| Some((id.as_i64()?, Value::Null)));

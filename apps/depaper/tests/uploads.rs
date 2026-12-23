@@ -108,6 +108,9 @@ on_every_system! {
         });
         assert_eq!(input["overrides"], expected);
 
+        let other_file = vec![b'x'; 3 * 1024 * 1024];
+        let other_file = Part { name: "something", file: Some("large.bin"), content: &other_file };
+        upload(&ada, &[other_file, file("d.txt", TEXT), text("custom_fields", "null")]).await.ok();
         upload(&ada, &[file("c.txt", TEXT), text("custom_fields", "[5, 1]")]).await.ok();
         let (_, _, input) = tasks(&server).await.pop().unwrap();
         assert_eq!(input["overrides"]["custom_fields"], json!({ "1": null, "5": null }));
@@ -152,6 +155,13 @@ on_every_system! {
             no_border.send().await.refused(400);
             let large = "x".repeat(1024 * 1024 + 1);
             upload(&ada, &[good, text("title", &large)]).await.refused(413);
+            // Names need memory too, and so does an empty field without one.
+            let name = "x".repeat(1000);
+            upload(&ada, &vec![text(&name, ""); 1100]).await.refused(413);
+            upload(&ada, &vec![Part { name: "a", file: Some(&name), content: b"" }; 1100]).await.refused(413);
+            upload(&ada, &vec![text("", ""); 11_000]).await.refused(413);
+            let no_border = ada.request("POST", PATH).content("multipart/form-data; boundary=x", &large);
+            no_border.send().await.refused(413);
 
             let bert = server.user("bert", &["view_document"]).await;
             upload(&bert, &[good]).await.refused(403);
