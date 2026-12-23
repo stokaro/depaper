@@ -454,6 +454,7 @@ async fn the_page_has_the_name_and_the_logo_of_the_installation() {
     let variables = [
         ("PAPERLESS_APP_TITLE", "Archive <1>"),
         ("PAPERLESS_APP_LOGO", "/logo/a.png"),
+        ("PAPERLESS_FORCE_SCRIPT_NAME", "/paperless"),
     ];
     let server = server_with(&variables).await;
     let page = server.get(LOGIN).send().await;
@@ -463,7 +464,7 @@ async fn the_page_has_the_name_and_the_logo_of_the_installation() {
         page.text
     );
     assert!(
-        page.text.contains(r#"src="/logo/a.png""#),
+        page.text.contains(r#"src="/paperless/logo/a.png""#),
         "{}",
         page.content()
     );

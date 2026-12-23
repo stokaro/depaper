@@ -84,7 +84,8 @@ async fn the_values_of_the_server_win() {
         "version": "3.6.3",
         "depaper_version": env!("CARGO_PKG_VERSION"),
         "app_title": "Archive",
-        "app_logo": "/paperless/logo/a.png",
+        // A client puts the address of the server in front, with the base path.
+        "app_logo": "/logo/a.png",
         "trash_delay": 7,
         "auditlog_enabled": false,
         "update_checking": { "enabled": true, "backend_setting": true },

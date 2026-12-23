@@ -74,6 +74,7 @@ impl Page {
         let title = title.or(state.settings.app_title.as_ref());
         let title = title.map_or("Depaper", String::as_str);
         let logo = state.logo(appearance.logo.as_deref());
+        let logo = logo.map(|logo| with_base(state.base(), logo));
         let Some(nonce) = random_text() else {
             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
         };
@@ -172,6 +173,15 @@ impl Page {
     }
 }
 
+fn with_base(base: &str, address: String) -> String {
+    let is_complete = |rest: &str| rest.starts_with('/');
+    let has_base = address.strip_prefix(base).is_some_and(is_complete);
+    match address.starts_with('/') && (base.is_empty() || !has_base) {
+        true => format!("{base}{address}"),
+        false => address,
+    }
+}
+
 /// The answer to a browser that gets no page. A person reads it, so it is not
 /// the JSON of the API.
 pub(crate) fn server_problem(failure: Failure) -> Response {
@@ -187,4 +197,26 @@ pub(crate) fn server_problem(failure: Failure) -> Response {
     parts.headers.remove(CONTENT_LENGTH);
     parts.headers.extend(text_parts.headers);
     Response::from_parts(parts, text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_address_of_the_server_gets_the_base_path_once() {
+        for (base, address, expected) in [
+            ("", "/logo/a.png", "/logo/a.png"),
+            ("/paperless", "/logo/a.png", "/paperless/logo/a.png"),
+            (
+                "/paperless",
+                "/paperless/logo/a.png",
+                "/paperless/logo/a.png",
+            ),
+            ("/logo", "/logox/a.png", "/logo/logox/a.png"),
+            ("/paperless", "https://a.test/a.png", "https://a.test/a.png"),
+        ] {
+            assert_eq!(with_base(base, address.into()), expected);
+        }
+    }
 }

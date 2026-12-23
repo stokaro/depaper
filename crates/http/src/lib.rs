@@ -106,15 +106,11 @@ impl State {
         known.unwrap_or_else(|| self.addresses.visit(headers, extensions))
     }
 
-    /// The address of the logo. `stored` is the path below the media folder that
-    /// an administrator has saved.
+    /// The address of the logo without the base path. `stored` is the path below
+    /// the media folder that an administrator has saved.
     fn logo(&self, stored: Option<&str>) -> Option<String> {
         let stored = stored.map(|path| format!("/{path}"));
-        let logo = stored.or(self.settings.app_logo.clone())?;
-        Some(match logo.starts_with('/') {
-            true => format!("{}{logo}", self.base()),
-            false => logo,
-        })
+        stored.or(self.settings.app_logo.clone())
     }
 }
 
