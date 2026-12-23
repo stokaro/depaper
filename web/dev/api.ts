@@ -7,9 +7,9 @@
 import type { IncomingHttpHeaders } from 'node:http';
 import type { components } from '../src/api/schema.ts';
 import { type Archive, createArchive } from './archive.ts';
+import { fileAnswer, sampleDocument } from './files.ts';
 import { createImports } from './imports.ts';
 import { filtered, selectionData, sorted } from './list.ts';
-import { createPdf } from './pdf.ts';
 
 type Document = components['schemas']['Document'];
 
@@ -125,10 +125,12 @@ export const sentHeaders = ({
   cookie = '',
   'content-type': type,
   'idempotency-key': key,
+  range,
 }: IncomingHttpHeaders) => ({
   Cookie: cookie,
   ...(typeof key === 'string' && { 'Idempotency-Key': key }),
   ...(type && { 'Content-Type': type }),
+  ...(range && { Range: range }),
 });
 
 /** Tests that upload files or store preferences are other users, so that they do not disturb each other. */
@@ -178,15 +180,15 @@ export function createApi(archive = createArchive()): (request: Request) => Prom
     }
 
     const document =
-      archive.documents.find((candidate) => String(candidate.id) === id) ?? imports.document(Number(id));
+      archive.documents.find((candidate) => String(candidate.id) === id) ??
+      imports.document(Number(id)) ??
+      sampleDocument(Number(id));
     if (!document) return missing();
     if (action === 'root') return json({ root_id: document.id });
-    if (action === 'preview') {
-      const sender = archive.correspondents.find(({ id: key }) => key === document.correspondent)?.name ?? '';
-      const file = createPdf(document.title || `Document ${id}`, sender, document.page_count ?? 1);
-      return new Response(file as BodyInit, { headers: { 'Content-Type': 'application/pdf' } });
-    }
     if (action === 'thumb') return thumbnail(document);
+    const sender = archive.correspondents.find(({ id: key }) => key === document.correspondent)?.name ?? '';
+    const file = fileAnswer(document, sender, action, request);
+    if (file) return file;
     if (request.method === 'DELETE') {
       archive.documents.splice(archive.documents.indexOf(document), 1);
       return new Response(null, { status: 204 });

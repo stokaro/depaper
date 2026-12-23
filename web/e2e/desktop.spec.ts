@@ -109,7 +109,7 @@ test.describe('the preview', () => {
       if (response.url().includes('annotation-'))
         signs.push(`${response.status()} ${await response.headerValue('content-type')}`);
     });
-    const body = Buffer.from(createPdf('With a note', 'Depaper', 1, 'Paid on Monday.'));
+    const body = Buffer.from(createPdf('With a note', 'Depaper', 1, { note: 'Paid on Monday.' }));
     await page.route('**/preview/', (route) => route.fulfill({ body, contentType: 'application/pdf' }));
     await page.goto(`documents/${ownDocument(13)}/preview`);
     const sign = page.locator('.textAnnotation img');

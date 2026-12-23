@@ -10,6 +10,9 @@ import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import type { ReadableStream } from 'node:stream/web';
 import { parseArgs } from 'node:util';
 import { createApi, sentHeaders } from './api.ts';
 
@@ -25,6 +28,7 @@ const folder = join(import.meta.dirname, '..', values.folder);
 /**
  * Nothing from another place and no inline script. React Aria adds one small
  * style element and gives it the nonce. PDF.js decodes images with WebAssembly.
+ * The viewer of the browser stands in a frame.
  */
 const contentPolicy = (nonce: string) =>
   [
@@ -37,6 +41,7 @@ const contentPolicy = (nonce: string) =>
     "connect-src 'self'",
     "base-uri 'self'",
     "form-action 'self'",
+    "frame-src 'self'",
     "frame-ancestors 'self'",
   ].join('; ');
 
@@ -112,7 +117,9 @@ createServer(async (incoming, outgoing) => {
   });
   const response = await answer(request, `/${url.pathname.slice(values.prefix.length)}`);
   outgoing.writeHead(response.status, Object.fromEntries(response.headers));
-  outgoing.end(Buffer.from(await response.arrayBuffer()));
+  if (!response.body) return outgoing.end();
+  // A browser that leaves does not wait for the rest.
+  await pipeline(Readable.fromWeb(response.body as ReadableStream), outgoing).catch(() => {});
 }).listen(Number(values.port), '127.0.0.1', () => {
   console.log(`http://127.0.0.1:${values.port}${values.prefix}`);
 });
