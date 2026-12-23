@@ -43,23 +43,30 @@ export function useFailureText(): (error: unknown) => string {
   return (error) => text(error instanceof RequestError ? texts[error.kind] : 'failure-here');
 }
 
+/** These reasons belong to the whole request, and all others to the field or filter with this name. */
+const general = ['detail', 'non_field_errors'];
+
 /** The words of the server about an error, in English. */
-export function serverWords(error: unknown): string | undefined {
-  return (error instanceof RequestError && Object.values(error.reasons).join(' ')) || undefined;
+function serverWords(error: unknown): string[] {
+  const reasons = error instanceof RequestError ? Object.entries(error.reasons) : [];
+  return reasons.map(([field, reason]) => (general.includes(field) ? reason : `${field}: ${reason}`));
 }
 
 /** Stands where a part of the page failed. Trying again must not lose anything. */
 export function Failure({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   const { text } = useLanguage();
   const failureText = useFailureText();
-  const words = serverWords(error);
   return (
     <Message
       kind="alarm"
       actions={onRetry && <ActionButton onPress={onRetry}>{text('try-again')}</ActionButton>}
     >
       <p>{failureText(error)}</p>
-      {words && <p className={styles.words}>{words}</p>}
+      {serverWords(error).map((words) => (
+        <p key={words} className={styles.words}>
+          {words}
+        </p>
+      ))}
     </Message>
   );
 }

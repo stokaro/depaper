@@ -35,10 +35,15 @@ test.describe('the document list', () => {
   test('shows the reason when loading fails, and tries again', async ({ page }) => {
     let fail = true;
     await page.route('**/api/documents/?*', (route) =>
-      fail ? route.fulfill({ status: 400, json: {} }) : route.continue(),
+      fail
+        ? route.fulfill({ status: 400, json: { query: ['No such filter.'], detail: 'No.' } })
+        : route.continue(),
     );
     await page.goto('documents');
     await expect(page.getByRole('alert')).toContainText('The server does not accept this.');
+    // With several filters in the address, the user must see which one is meant.
+    await expect(page.getByRole('alert')).toContainText('query: No such filter.');
+    await expect(page.getByRole('alert')).not.toContainText('detail:');
     fail = false;
     await page.getByRole('button', { name: 'Try again' }).click();
     await expect(page.getByRole('status')).toHaveText(allDocuments);
