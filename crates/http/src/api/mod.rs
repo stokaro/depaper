@@ -42,7 +42,11 @@ use filters::Parameter;
 const REFERENCE_VERSION: &str = "3.6.3";
 
 const YAML: &str = "application/vnd.oai.openapi";
+const PLAIN_YAML: &str = "application/yaml";
 const YAML_AS_JSON: &str = "application/vnd.oai.openapi+json";
+/// The formats of the description. The first one is for a client without a
+/// wish.
+const DESCRIPTIONS: [&str; 4] = [YAML, PLAIN_YAML, YAML_AS_JSON, values::JSON];
 
 /// Collects the paths of the API.
 pub(crate) struct Api {
@@ -101,7 +105,7 @@ impl Api {
     pub fn router(self) -> Router {
         let document = Arc::new(schema::document(&self.descriptions));
         let schema = Endpoint::open("schema/")
-            .formats(&[YAML, YAML_AS_JSON, values::JSON])
+            .formats(&DESCRIPTIONS)
             .get("retrieve", move |request| {
                 let document = Arc::clone(&document);
                 async move { description(&request, &document).map(Other) }
@@ -127,21 +131,21 @@ async fn unknown() -> Response {
 /// The description in the format that the client wants.
 fn description(request: &ApiRequest, document: &Value) -> Result<Response, Failure> {
     let formats = match request.query.get("format") {
-        Some("json") => &[YAML_AS_JSON, values::JSON][..],
-        Some("yaml") => &[YAML],
+        None | Some("") => &DESCRIPTIONS[..],
+        Some("json") => &[YAML_AS_JSON, values::JSON],
+        Some("yaml") => &[YAML, PLAIN_YAML],
         Some(_) => return Err(Failure::not_found()),
-        None => &[YAML, YAML_AS_JSON, values::JSON],
     };
     let (format, _) = accept::choose(&request.parts.headers, formats)?;
     let (content_type, text) = match format {
-        YAML => {
+        YAML | PLAIN_YAML => {
             let text = serde_saphyr::to_string(document).map_err(|error| {
                 tracing::error!(%error, "the description of the API cannot be written as YAML");
                 Failure::not_found()
             })?;
-            ("application/vnd.oai.openapi; charset=utf-8", text)
+            (format!("{format}; charset=utf-8"), text)
         }
-        format => (format, document.to_string()),
+        format => (format.to_owned(), document.to_string()),
     };
     Ok(([(CONTENT_TYPE, content_type)], text).into_response())
 }

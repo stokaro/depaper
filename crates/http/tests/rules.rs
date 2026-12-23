@@ -462,6 +462,7 @@ async fn the_description_is_open_and_complete() {
     let json = "application/json";
     for (format, accept, expected) in [
         ("", json, json),
+        ("?format=", json, json),
         ("?format=json", json, json),
         ("?format=json", "*/*", "application/vnd.oai.openapi+json"),
     ] {
@@ -470,8 +471,18 @@ async fn the_description_is_open_and_complete() {
         assert_eq!(answer.ok(), &from_yaml);
         assert_eq!(answer.header("content-type"), expected);
     }
+    for format in ["", "?format=", "?format=yaml"] {
+        let request = server.get(&format!("/api/schema/{format}"));
+        let request = request.header("accept", "application/yaml");
+        let answer = request.send().await;
+        assert!(answer.status.is_success(), "{format}: {}", answer.text);
+        assert_eq!(answer.text, yaml.text);
+        let content_type = answer.header("content-type");
+        assert_eq!(content_type, "application/yaml; charset=utf-8");
+    }
     for (format, accept, status) in [
         ("", "text/html", 406),
+        ("?format=json", "application/yaml", 406),
         ("?format=yaml", json, 406),
         ("?format=xml", json, 404),
     ] {
