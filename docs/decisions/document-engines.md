@@ -178,6 +178,7 @@ TIFF is a frame for many kinds of data. Depaper reads those that v3.6.3 reads. T
 | Kind | Who unpacks it |
 | --- | --- |
 | Fax group 3 (compressions 2, 3 and 32771) | own code after the standard ITU-T T.4, with the tables of codes in the crate `fax` |
+| LZW, also in the form from before TIFF 6.0 | `weezl`. The crate `tiff` uses it too, but refuses some tiles that are wider than the picture |
 | LZMA, Zstandard | `lzma-rust2` and `ruzstd`, with at most 128 MiB for each strip |
 | Each color stored alone | the crate `tiff` reads each color as a gray picture, and Depaper puts them together |
 | BigTIFF, the first pixel in the lowest bit, palettes, gray values with a sign | the new file does not have these properties |
@@ -462,7 +463,7 @@ This is a technical summary and not legal advice.
 | `pdfium-render` | 0.9.8 | MIT or Apache-2.0 | linked. It needs `libloading` under the ISC license. |
 | `fax`, `tiff`, `ruzstd` | 0.3.0, 0.11.3, 0.9.1 | MIT | linked |
 | `lzma-rust2` | 0.27.0 | Apache-2.0 | linked |
-| `image`, `heif-oxide`, `read-fonts` | 0.25.10, 0.4.0, 0.47.0 | MIT or Apache-2.0 | linked |
+| `image`, `heif-oxide`, `read-fonts`, `weezl` | 0.25.10, 0.4.0, 0.47.0, 0.1.12 | MIT or Apache-2.0 | linked |
 | Color profiles from [Compact-ICC-Profiles](https://github.com/saucecontrol/Compact-ICC-Profiles) | v2 micro | CC0-1.0 | built in |
 | Liberation fonts | 2.1.5 | OFL-1.1 | files from the Debian package `fonts-liberation`, 4 MB, for PDFs without their fonts. Liberation Serif is also built into the program for the thumbnails of texts, with its license in `crates/processing/fonts`. |
 | `ab_glyph` | 0.2.33 | Apache-2.0 | linked, draws the thumbnails of texts |

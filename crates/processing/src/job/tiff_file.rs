@@ -8,12 +8,13 @@
 //! small file cannot fill the memory.
 
 use std::cell::Cell;
-use std::io::{self, ErrorKind, Read, Seek, SeekFrom};
+use std::io::{self, BufRead, BufReader, ErrorKind, Read, Seek, SeekFrom};
 use std::rc::Rc;
 
 use lzma_rust2::XzReader;
 use ruzstd::decoding::StreamingDecoder;
 use tiff::tags::{PhotometricInterpretation, Tag};
+use weezl::{BitOrder, LzwStatus, decode};
 
 use super::fax::{Damage, Fax, Lines};
 use super::picture_file::{not_supported, unreadable};
@@ -37,6 +38,7 @@ const LONG8: usize = 16;
 #[derive(Clone, Copy, PartialEq)]
 enum Packing {
     Fax(Lines),
+    Lzw,
     Lzma,
     Zstandard,
     /// The crate `tiff` unpacks it, or refuses it.
@@ -271,6 +273,7 @@ impl<'a> FrameFile<'a> {
             3 => Packing::Fax(Lines::Marked {
                 is_two_dimensional: first(Tag::Unknown(292)).unwrap_or(0) & 1 == 1,
             }),
+            5 => Packing::Lzw,
             34925 => Packing::Lzma,
             50000 => Packing::Zstandard,
             _ => Packing::Other,
@@ -443,6 +446,21 @@ impl PixelForm {
                 (self.width, part.rows),
                 damage.clone(),
             )),
+            Packing::Lzw => {
+                use decode::Configuration;
+                let mut packed = BufReader::new(bytes);
+                // The first code clears the table. Programs from the time
+                // before TIFF 6.0 wrote it with the lowest bit first.
+                let is_old = matches!(packed.fill_buf()?, [0, second, ..] if second & 1 == 1);
+                let form = match is_old {
+                    true => Configuration::new(BitOrder::Lsb, 8),
+                    false => Configuration::with_tiff_size_switch(BitOrder::Msb, 8),
+                };
+                // Some strips have no mark at their end, and something else
+                // behind them. The size of the picture says where they end.
+                let decoder = form.with_yield_on_full_buffer(true).build();
+                Box::new(Lzw { packed, decoder })
+            }
             Packing::Lzma => Box::new(XzReader::new_mem_limit(bytes, false, (WINDOW >> 10) as u32)),
             Packing::Zstandard => {
                 let decoder = StreamingDecoder::new_with_max_window_size(bytes, WINDOW as u64);
@@ -515,6 +533,38 @@ impl Read for Bytes<'_> {
             }
         }
         Ok(count)
+    }
+}
+
+/// The crate `tiff` can unpack LZW too, but it loses the last bytes of some
+/// tiles and calls the file damaged.
+struct Lzw<'a> {
+    packed: BufReader<Bytes<'a>>,
+    decoder: decode::Decoder,
+}
+
+impl Read for Lzw<'_> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        let mut had_no_progress = false;
+        loop {
+            let step = self.decoder.decode_bytes(self.packed.fill_buf()?, buffer);
+            self.packed.consume(step.consumed_in);
+            let status = step
+                .status
+                .map_err(|error| io::Error::new(ErrorKind::InvalidData, error))?;
+            // The decoder also says `NoProgress` when it gives its last bytes,
+            // and when it keeps a word for the next call because the buffer is
+            // too small. Only the second time in a row is the end.
+            let is_end = match status {
+                LzwStatus::Ok => false,
+                LzwStatus::NoProgress => had_no_progress,
+                LzwStatus::Done => true,
+            };
+            if step.consumed_out > 0 || is_end {
+                return Ok(step.consumed_out);
+            }
+            had_no_progress = matches!(status, LzwStatus::NoProgress);
+        }
     }
 }
 
@@ -744,6 +794,78 @@ mod tests {
         assert!(error.to_string().contains("too many frames"), "{error}");
     }
 
+    /// The last tile of a row is wider than the picture.
+    #[test]
+    fn a_tile_with_lzw_can_have_any_width_of_the_picture() {
+        use weezl::encode::Encoder;
+        const SIDE: u32 = 64;
+        let mut failures = Vec::new();
+        for bits in [1, 8] {
+            let line = (SIDE * bits / 8) as usize;
+            let mut state = 1_u32;
+            let tile: Vec<_> = (0..line * SIDE as usize)
+                .map(|at| {
+                    state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+                    // Some lines repeat, and some do not.
+                    let is_noise = at / line % 8 < 3;
+                    if is_noise { (state >> 16) as u8 } else { 0xf0 }
+                })
+                .collect();
+            let mut encoder = Encoder::with_tiff_size_switch(BitOrder::Msb, 8);
+            let packed = encoder.encode(&tile).unwrap();
+            for width in 1..=SIDE {
+                let picture = |compression, strip: &[u8]| {
+                    let entries = [
+                        (258, bits),
+                        (259, compression),
+                        (262, 1),
+                        (322, SIDE),
+                        (323, SIDE),
+                        (324, 8),
+                        (325, strip.len() as u32),
+                    ];
+                    read(&file(width, SIDE, Entries(entries.into()), strip))
+                };
+                let plain = picture(1, &tile).unwrap();
+                if picture(5, &packed).ok() != Some(plain) {
+                    failures.push((bits, width));
+                }
+            }
+        }
+        assert_eq!(failures, []);
+    }
+
+    #[test]
+    fn lzw_can_have_the_lowest_bit_first() {
+        let pixels: Vec<_> = (0..64 * 200_u32)
+            .map(|at| (at * at / 97 % 251) as u8)
+            .collect();
+        let mut encoder = weezl::encode::Encoder::new(BitOrder::Lsb, 8);
+        let packed = encoder.encode(&pixels).unwrap();
+        let entries = Entries(vec![(258, 8), (259, 5), (262, 1)]);
+        let (found, ..) = read(&file(64, 200, entries, &packed)).unwrap();
+        assert!(found == pixels);
+    }
+
+    #[test]
+    fn a_strip_with_lzw_needs_no_mark_at_its_end() {
+        let pixels: Vec<_> = (0..200).map(|at| (at % 7 * 30) as u8).collect();
+        let mut encoder = weezl::encode::Encoder::with_tiff_size_switch(BitOrder::Msb, 8);
+        let mut packed = encoder.encode(&pixels).unwrap();
+        // The mark is in the last two bytes.
+        packed.truncate(packed.len() - 2);
+        packed.extend([0xff; 40]);
+        let gray = |height| {
+            let entries = Entries(vec![(258, 8), (259, 5), (262, 1)]);
+            read(&file(20, height, entries, &packed))
+        };
+        // The end of the last line can be in the bytes that are gone.
+        let (found, ..) = gray(9).unwrap();
+        assert_eq!(found, pixels[..180]);
+        // The strip has fewer lines than the picture.
+        assert!(gray(500).is_err());
+    }
+
     #[test]
     fn a_small_file_that_says_that_it_is_large_is_an_error() {
         let start = std::time::Instant::now();
@@ -769,7 +891,7 @@ mod tests {
             (8, 8, vec![(322, MOST), (323, MOST), (324, 8), (325, 1)]),
             (8, 8, vec![(284, 2), (277, 3)]),
         ] {
-            for compression in [1, 3, 34925, 50000] {
+            for compression in [1, 3, 5, 34925, 50000] {
                 let more = more.iter().copied().chain([(259, compression), (262, 1)]);
                 let data = file(width, height, Entries(more.collect()), &[0x55; 40]);
                 assert!(read(&data).is_err(), "{width} x {height}, {compression}");
