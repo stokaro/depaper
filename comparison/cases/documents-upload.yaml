@@ -43,6 +43,29 @@
     - {request: "GET /api/documents/{document.upload}/", only: [duplicate_documents]}
     - DELETE /api/documents/{document.upload}/
     - {request: POST /api/trash/, json: {documents: ["{document.upload}"], action: empty}, clean_up: true}
+# The key is a header of Depaper, and the reference does not know it.
+- case: sent again with the same key
+  version: 10
+  steps:
+    - request: POST /api/documents/post_document/
+      headers: {Idempotency-Key: 5d1c7a0e4b2f4c6f9a3e8d7b6c5a4f3e}
+      multipart: {document: {file: sent-again.txt, pages: ["A file that is sent again"]}}
+      name: {task.first: $}
+    - request: GET /api/tasks/?task_id={task.first}
+      until: {"results[0].status": [success, failure]}
+      name: {document.first: "results[0].related_document_ids[0]"}
+    - request: POST /api/documents/post_document/
+      headers: {Idempotency-Key: 5d1c7a0e4b2f4c6f9a3e8d7b6c5a4f3e}
+      multipart: {document: {file: sent-again.txt, pages: ["A file that is sent again"]}}
+      name: {task.second: $}
+    - request: GET /api/tasks/?task_id={task.second}
+      until: {"results[0].status": [success, failure]}
+      name: {document.second: "results[0].related_document_ids[0]"}
+      only: ["results[].status"]
+    - {request: GET /api/documents/?original_filename__istartswith=sent-again, only: [count]}
+    - DELETE /api/documents/{document.first}/
+    - {request: "DELETE /api/documents/{document.second}/", clean_up: true}
+    - {request: POST /api/trash/, json: {documents: ["{document.first}", "{document.second}"], action: empty}, clean_up: true}
 - case: one of two copies in the trash
   version: 10
   steps:

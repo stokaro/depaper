@@ -695,3 +695,25 @@
   depaper: "Alder Bank"
   issue: 33
   reason: A document without a value comes last in both directions of an order.
+- case: documents-upload/sent again with the same key
+  field: body.count
+  reference: 2
+  depaper: 1
+  issue: 251
+  reason: A client can send a file again after a lost connection. With the header Idempotency-Key, Depaper adds it only once. Without the header, nothing is different.
+- case: documents-upload/sent again with the same key
+  field: status
+  reference: 204
+  depaper: 404
+  issue: 251
+  reason: The second document does not exist, so it cannot be deleted.
+- case: documents-upload/sent again with the same key
+  field: headers.content-type
+  depaper: application/json
+  issue: 251
+  reason: The second document does not exist, so it cannot be deleted.
+- case: documents-upload/sent again with the same key
+  field: body
+  depaper: {detail: <text>}
+  issue: 251
+  reason: The second document does not exist, so it cannot be deleted.
