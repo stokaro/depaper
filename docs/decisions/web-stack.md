@@ -53,7 +53,8 @@ The interface is one application in TypeScript that runs in the browser and uses
 | Upload by dropping files (#55) | drop zone and file button of React Aria | planned |
 | Document page with fields (#56) | form that sends only changed fields and keeps entries after an error | in the prototype |
 | Preview, search, text selection (#57) | PDF.js | in the prototype, printing is planned |
-| Preferences and sign-in pages (#58, #59) | the same fields and the same catalog | planned |
+| Preferences (#58) | the same fields and the same catalog | planned |
+| Sign-in pages (#59) | plain HTML from the server with the same tokens, and Fluent files of its own in `crates/http/locales` | sign-in, code and explanations in English and German |
 | Page editor | pictures of the pages by PDF.js, order by drag and drop of React Aria | planned |
 | Live updates | WebSocket that marks data in TanStack Query as old | planned |
 | Languages (#178, #179) | one Fluent file for each language, loaded only when needed | English and German, one test language from right to left |

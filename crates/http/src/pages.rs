@@ -1,41 +1,103 @@
 //! The few pages that the server writes itself. They work without scripts and
-//! without the files of the web interface.
+//! without the files of the web interface. Their texts are in `locales/`.
 
-use std::fmt::Write;
-
-use axum::http::header::{CACHE_CONTROL, CONTENT_LENGTH, CONTENT_SECURITY_POLICY, CONTENT_TYPE};
-use axum::http::{HeaderValue, StatusCode};
+use axum::http::header::{
+    CACHE_CONTROL, CONTENT_LANGUAGE, CONTENT_LENGTH, CONTENT_SECURITY_POLICY, CONTENT_TYPE, VARY,
+};
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
+use depaper_core::Appearance;
 
 use crate::State;
 use crate::api::Failure;
 use crate::random::random_text;
+use crate::sign_in;
+use crate::texts::{Language, Text};
 
 const TOKENS: &str = include_str!("../../../web/src/styles/tokens.css");
 const STYLE: &str = include_str!("page.css");
 
 /// Nobody may keep a page with a token or a user name.
-pub(crate) const NOT_STORED: &str = "max-age=0, no-cache, no-store, must-revalidate, private";
+const NOT_STORED: &str = "max-age=0, no-cache, no-store, must-revalidate, private";
 
-/// The content of a page below the name of the installation.
-#[derive(Default)]
+/// Keeps an answer out of every cache. A page of this module has the header
+/// already, but a redirect that starts a session does not.
+pub(crate) fn not_stored(mut answer: Response) -> Response {
+    let not_stored = HeaderValue::from_static(NOT_STORED);
+    answer.headers_mut().insert(CACHE_CONTROL, not_stored);
+    answer
+}
+
+/// The content of a page below the name or the logo of the installation. The
+/// parts are in the order of the page.
 pub(crate) struct Page {
-    pub heading: &'static str,
+    pub heading: Text,
+    /// Says what to do, or why there is no form.
+    pub lead: Option<Text>,
+    /// What has happened before, such as the sign-out.
+    pub notes: Vec<Text>,
     /// Something that the user has to know, such as a wrong password.
-    pub alarm: Option<String>,
-    pub notes: Vec<String>,
+    pub alarm: Option<Text>,
     pub form: Option<Form>,
-    /// A link below the text: its address and its text.
-    pub link: Option<(String, &'static str)>,
+    /// Links below the rest: an address and a text for each.
+    pub links: Vec<(String, Text)>,
 }
 
 pub(crate) struct Form {
     pub action: String,
     pub csrf_token: String,
+    /// Where the browser goes at the end.
     pub next: String,
-    pub username: String,
     /// The browser follows `next` to this address of another server.
     pub leads_to: Option<String>,
+    pub fields: Vec<Field>,
+    pub button: Text,
+    /// A second button. It sends the field `cancel`.
+    pub cancel: Option<Text>,
+}
+
+pub(crate) struct Field {
+    /// The name in the form.
+    pub name: &'static str,
+    pub label: Text,
+    /// A sentence below the field.
+    pub hint: Option<Text>,
+    pub kind: FieldKind,
+    /// What is in the field already. A password or a code never comes back.
+    pub value: String,
+    pub is_wrong: bool,
+}
+
+/// Tells password managers and phones what a field is for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FieldKind {
+    UserName,
+    CurrentPassword,
+    /// A code of an app or a recovery code. Both have only digits, but a user
+    /// can type a space between them.
+    Code,
+}
+
+impl FieldKind {
+    fn attributes(self) -> &'static str {
+        match self {
+            Self::UserName => r#"autocomplete="username" autocapitalize="none" spellcheck="false""#,
+            Self::CurrentPassword => r#"type="password" autocomplete="current-password""#,
+            Self::Code => {
+                r#"inputmode="numeric" autocomplete="one-time-code" autocapitalize="none" spellcheck="false""#
+            }
+        }
+    }
+}
+
+impl Form {
+    /// The field that the user has to fill in first: a wrong one before the
+    /// others, and an empty one before one with a value.
+    fn first(&self) -> Option<&'static str> {
+        let fields = self.fields.iter();
+        let first = fields.min_by_key(|field| (!field.is_wrong, !field.value.is_empty()));
+        first.map(|field| field.name)
+    }
 }
 
 pub(crate) fn escape(text: &str) -> String {
@@ -65,11 +127,33 @@ pub(crate) fn html(status: StatusCode, policy: &str, page: String) -> Response {
 }
 
 impl Page {
-    pub async fn answer(self, state: &State, status: StatusCode) -> Response {
+    pub fn new(heading: Text) -> Self {
+        Self {
+            heading,
+            lead: None,
+            notes: Vec::new(),
+            alarm: None,
+            form: None,
+            links: Vec::new(),
+        }
+    }
+
+    /// The page in the language of the browser that sent these headers.
+    pub async fn answer(self, state: &State, headers: &HeaderMap, status: StatusCode) -> Response {
         let appearance = state.archive.appearance().await.unwrap_or_else(|error| {
             tracing::error!(%error, "the title and the logo cannot be read");
             Default::default()
         });
+        self.answer_as(state, headers, status, appearance)
+    }
+
+    fn answer_as(
+        self,
+        state: &State,
+        headers: &HeaderMap,
+        status: StatusCode,
+        appearance: Appearance,
+    ) -> Response {
         let title = appearance.title.as_ref();
         let title = title.or(state.settings.app_title.as_ref());
         let title = title.map_or("Depaper", String::as_str);
@@ -86,18 +170,43 @@ impl Page {
             "default-src 'none'; style-src 'nonce-{nonce}'; img-src 'self'; \
              form-action {form_action}; base-uri 'none'; frame-ancestors 'self'"
         );
-        let page = self.html(title, logo.as_deref(), state.base(), &nonce);
+        let language = Language::choose(state.cookies.language(headers), headers);
+        let page = self.html(language, title, logo.as_deref(), state.base(), &nonce);
         let mut answer = html(status, &policy, page);
         let headers = answer.headers_mut();
-        headers.insert(CACHE_CONTROL, HeaderValue::from_static(NOT_STORED));
+        for (name, value) in [
+            (CACHE_CONTROL, NOT_STORED),
+            (CONTENT_LANGUAGE, language.code),
+            (VARY, "Accept-Language, Cookie"),
+        ] {
+            headers.insert(name, HeaderValue::from_static(value));
+        }
         answer
     }
 
-    fn html(&self, title: &str, logo: Option<&str>, base: &str, nonce: &str) -> String {
-        let (title, heading) = (escape(title), self.heading);
+    fn html(
+        &self,
+        language: &Language,
+        title: &str,
+        logo: Option<&str>,
+        base: &str,
+        nonce: &str,
+    ) -> String {
+        let text = |text: &Text| escape(&language.text(text));
+        let (title, heading) = (escape(title), text(&self.heading));
+        let Language {
+            code, direction, ..
+        } = language;
+        let name = match logo {
+            Some(logo) => {
+                let logo = escape(logo);
+                format!(r#"<img class="logo" src="{logo}" alt="{title}" />"#)
+            }
+            None => format!(r#"<p class="name">{title}</p>"#),
+        };
         let mut html = format!(
             r#"<!doctype html>
-<html lang="en">
+<html lang="{code}" dir="{direction}">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -109,67 +218,117 @@ impl Page {
   </head>
   <body>
     <main>
-      <p class="name">{title}</p>
+      {name}
+      <h1>{heading}</h1>
 "#
         );
-        let mut line = |text: std::fmt::Arguments<'_>| {
-            // Writing into a text cannot fail.
-            let _ = writeln!(html, "      {text}");
+        let mut line = |text: String| {
+            html.push_str(&text);
+            html.push('\n');
         };
-        if let Some(logo) = logo {
-            line(format_args!(
-                r#"<img class="logo" src="{}" alt="" />"#,
-                escape(logo)
-            ));
+        if let Some(lead) = &self.lead {
+            line(format!("      <p>{}</p>", text(lead)));
         }
-        line(format_args!("<h1>{heading}</h1>"));
+        if !self.notes.is_empty() {
+            line(r#"      <div id="notes">"#.into());
+            for note in &self.notes {
+                line(format!(r#"        <p class="note">{}</p>"#, text(note)));
+            }
+            line("      </div>".into());
+        }
         if let Some(alarm) = &self.alarm {
-            let alarm = escape(alarm);
-            line(format_args!(
-                r#"<p class="alarm" id="alarm" role="alert">{alarm}</p>"#
+            let alarm = text(alarm);
+            line(format!(
+                r#"      <p class="alarm" id="alarm" role="alert">{alarm}</p>"#
             ));
-        }
-        for note in &self.notes {
-            line(format_args!(r#"<p class="note">{}</p>"#, escape(note)));
         }
         if let Some(form) = &self.form {
-            let described = match self.alarm {
-                Some(_) => r#" aria-describedby="alarm""#,
-                None => "",
-            };
-            let (action, token) = (escape(&form.action), escape(&form.csrf_token));
-            let (next, username) = (escape(&form.next), escape(&form.username));
-            // After a wrong password, only the password is missing.
-            let (name_focus, password_focus) = match form.username.is_empty() {
-                true => (" autofocus", ""),
-                false => ("", " autofocus"),
-            };
-            for text in [
-                format!(r#"<form method="post" action="{action}">"#),
-                format!(r#"  <input type="hidden" name="csrfmiddlewaretoken" value="{token}" />"#),
-                format!(r#"  <input type="hidden" name="next" value="{next}" />"#),
-                r#"  <label for="login">User name</label>"#.into(),
-                format!(
-                    r#"  <input id="login" name="login" value="{username}" required autocomplete="username" autocapitalize="none" spellcheck="false"{described}{name_focus} />"#
-                ),
-                r#"  <label for="password">Password</label>"#.into(),
-                format!(
-                    r#"  <input id="password" name="password" type="password" required autocomplete="current-password"{described}{password_focus} />"#
-                ),
-                r#"  <button type="submit">Sign in</button>"#.into(),
-                "</form>".into(),
-            ] {
-                line(format_args!("{text}"));
-            }
+            line(self.form_html(form, language));
         }
-        if let Some((address, text)) = &self.link {
-            line(format_args!(
-                r#"<p><a href="{}">{text}</a></p>"#,
-                escape(address)
-            ));
+        if !self.links.is_empty() {
+            line(r#"      <p class="links">"#.into());
+            for (address, name) in &self.links {
+                let (address, name) = (escape(address), text(name));
+                line(format!(r#"        <a href="{address}">{name}</a>"#));
+            }
+            line("      </p>".into());
         }
         html.push_str("    </main>\n  </body>\n</html>\n");
         html
+    }
+
+    fn form_html(&self, form: &Form, language: &Language) -> String {
+        let text = |text: &Text| escape(&language.text(text));
+        let action = escape(&form.action);
+        let mut html = format!("      <form method=\"post\" action=\"{action}\">\n");
+        for (name, value) in [
+            ("csrfmiddlewaretoken", &form.csrf_token),
+            ("next", &form.next),
+        ] {
+            let value = escape(value);
+            html +=
+                &format!("        <input type=\"hidden\" name=\"{name}\" value=\"{value}\" />\n");
+        }
+        let first = form.first();
+        for field in &form.fields {
+            html += &self.field_html(field, first == Some(field.name), language);
+        }
+        // The first button is the one that the Enter key presses.
+        let button = text(&form.button);
+        html += &format!("        <button type=\"submit\">{button}</button>\n");
+        if let Some(cancel) = &form.cancel {
+            let cancel = text(cancel);
+            html += &format!(
+                "        <button class=\"second\" type=\"submit\" name=\"cancel\" value=\"1\" \
+                 formnovalidate>{cancel}</button>\n"
+            );
+        }
+        html + "      </form>"
+    }
+
+    fn field_html(&self, field: &Field, has_focus: bool, language: &Language) -> String {
+        let text = |text: &Text| escape(&language.text(text));
+        let (name, label) = (field.name, text(&field.label));
+        let hint = field.hint.as_ref().map(|hint| {
+            format!(
+                "        <p class=\"hint\" id=\"{name}-hint\">{}</p>\n",
+                text(hint)
+            )
+        });
+        // The focus goes to the field at once, so a screen reader would not read
+        // what stands above it.
+        let hint_id = format!("{name}-hint");
+        let descriptions: Vec<&str> = [
+            ("notes", has_focus && !self.notes.is_empty()),
+            (
+                "alarm",
+                (has_focus || field.is_wrong) && self.alarm.is_some(),
+            ),
+            (&hint_id, hint.is_some()),
+        ]
+        .into_iter()
+        .filter_map(|(id, is_there)| is_there.then_some(id))
+        .collect();
+        let mut attributes = format!(
+            r#"id="{name}" name="{name}" value="{}" required {}"#,
+            escape(&field.value),
+            field.kind.attributes()
+        );
+        if !descriptions.is_empty() {
+            attributes += &format!(r#" aria-describedby="{}""#, descriptions.join(" "));
+        }
+        for (attribute, is_there) in [
+            (r#" aria-invalid="true""#, field.is_wrong),
+            (" autofocus", has_focus),
+        ] {
+            if is_there {
+                attributes += attribute;
+            }
+        }
+        format!(
+            "        <label for=\"{name}\">{label}</label>\n        <input {attributes} />\n{}",
+            hint.unwrap_or_default()
+        )
     }
 }
 
@@ -182,21 +341,27 @@ fn with_base(base: &str, address: String) -> String {
     }
 }
 
-/// The answer to a browser that gets no page. A person reads it, so it is not
-/// the JSON of the API.
-pub(crate) fn server_problem(failure: Failure) -> Response {
-    let is_text = |text: &str| (StatusCode::OK, text.to_owned()).into_response();
-    let text = match &failure {
-        Failure::Refused(_, text) => is_text(text),
-        Failure::Broken(_) => is_text("The server has a problem. Its log has the reason."),
-        _ => is_text("This request is not correct."),
+/// The answer to a browser when something went wrong. A person reads it, so it
+/// is not the JSON of the API.
+pub(crate) fn server_problem(state: &State, headers: &HeaderMap, failure: Failure) -> Response {
+    let reason = match &failure {
+        Failure::Refused(StatusCode::SERVICE_UNAVAILABLE, _) => Text::ServerBusy,
+        Failure::Broken(_) => Text::ServerBroken,
+        _ => Text::FormNotReadable,
     };
     // The status, the other headers and the line in the log stay the same.
     let (mut parts, _) = failure.into_response().into_parts();
-    let (text_parts, text) = text.into_parts();
+    let page = Page {
+        lead: Some(reason),
+        links: vec![(sign_in::start(state), Text::ToSignIn)],
+        ..Page::new(Text::Problem)
+    };
+    // The database can be the reason, so the page does not ask it for the title.
+    let page = page.answer_as(state, headers, parts.status, Appearance::default());
+    let (page_parts, page) = page.into_parts();
     parts.headers.remove(CONTENT_LENGTH);
-    parts.headers.extend(text_parts.headers);
-    Response::from_parts(parts, text)
+    parts.headers.extend(page_parts.headers);
+    Response::from_parts(parts, page)
 }
 
 #[cfg(test)]

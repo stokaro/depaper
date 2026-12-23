@@ -5,12 +5,13 @@ mod common;
 
 use std::time::Duration;
 
-use common::app::App;
+use common::app::{App, RecoveryCodes};
 use common::{Test, TestDatabase, random_password};
 use depaper_core::{
-    Actor, Archive, FirstAdministrator, NewAdministrator, NewPassword, PasswordCheck, User,
-    UserInput,
+    Actor, Archive, CodeCheck, FirstAdministrator, NewAdministrator, NewPassword, PasswordCheck,
+    User, UserInput,
 };
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 
 async fn check(test: &Test, name: &str, password: &str) -> PasswordCheck {
     let check = test.archive.check_password(name, password, None);
@@ -29,6 +30,25 @@ async fn start_session(test: &Test, user: i64, seconds: u64) -> String {
         .archive
         .start_session(&actor, Duration::from_secs(seconds));
     session.await.unwrap().unwrap()
+}
+
+/// Gives the right password of a user with an authenticator app, and returns
+/// the key for the second step.
+async fn first_step(test: &Test, name: &str, password: &str) -> String {
+    let PasswordCheck::NeedsCode(user) = check(test, name, password).await else {
+        panic!("the code is not needed");
+    };
+    let key = test.archive.start_second_step(&user).await;
+    key.unwrap().unwrap()
+}
+
+async fn second_step(test: &Test, key: &str, code: &str) -> CodeCheck {
+    let check = test.archive.finish_second_step(key, code, HOUR);
+    check.await.unwrap()
+}
+
+async fn waits(test: &Test, key: &str) -> bool {
+    test.archive.second_step(key).await.unwrap().is_some()
 }
 
 on_every_system! {
@@ -211,6 +231,133 @@ on_every_system! {
         assert!(!use_code(&password, &code).await);
         // Nobody can go back to an older code.
         assert!(!use_code(&password, &app.code(0)).await);
+    }
+
+    async fn a_session_starts_after_the_code(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let archive = &test.archive;
+        let (anna, password) = test.user("anna", &[]).await;
+        let app = App::turn_on(&test, anna).await;
+        let key = first_step(&test, "ANNA", &password).await;
+        assert_eq!(archive.second_step(&key).await.unwrap().as_deref(), Some("anna"));
+        // The key opens nothing.
+        assert!(archive.by_session(&key).await.unwrap().is_none());
+        for wrong in ["", "000", &app.code(9)] {
+            assert!(matches!(second_step(&test, &key, wrong).await, CodeCheck::Wrong), "{wrong}");
+        }
+        let altered = format!("{}x", &key[1..]);
+        for other in ["", &altered, &key.to_uppercase()] {
+            assert!(!waits(&test, other).await);
+            assert!(matches!(second_step(&test, other, &app.code(1)).await, CodeCheck::Over));
+        }
+        let CodeCheck::Right(session) = second_step(&test, &key, &app.code(1)).await else {
+            panic!("the code was refused");
+        };
+        assert!(session != key);
+        let actor = archive.by_session(&session).await.unwrap().unwrap();
+        assert_eq!(actor.user_id(), Some(anna));
+        // Neither the session nor the key is good for another step.
+        for old in [&key, &session] {
+            assert!(!waits(&test, old).await);
+            assert!(matches!(second_step(&test, old, &app.code(1)).await, CodeCheck::Over));
+        }
+    }
+
+    async fn the_second_step_ends_with_everything_that_ends_a_session(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let (anna, mut password) = test.user("anna", &[]).await;
+        let app = App::turn_on(&test, anna).await;
+
+        let canceled = first_step(&test, "anna", &password).await;
+        let other = first_step(&test, "anna", &password).await;
+        test.archive.end_second_step(&canceled).await.unwrap();
+        assert!(!waits(&test, &canceled).await && waits(&test, &other).await);
+
+        let new = random_password();
+        let input = UserInput {
+            password: Some(NewPassword::new(new.clone())),
+            ..Default::default()
+        };
+        test.change::<User>(anna, input).await;
+        assert!(!waits(&test, &other).await);
+        assert!(matches!(second_step(&test, &other, &app.code(1)).await, CodeCheck::Over));
+
+        password = new;
+        let key = first_step(&test, "anna", &password).await;
+        let active = |is_active| UserInput { is_active: Some(is_active), ..Default::default() };
+        test.change::<User>(anna, active(false)).await;
+        assert!(matches!(second_step(&test, &key, &app.code(1)).await, CodeCheck::Over));
+        test.change::<User>(anna, active(true)).await;
+        assert!(matches!(second_step(&test, &key, &app.code(1)).await, CodeCheck::Over));
+
+        let key = first_step(&test, "anna", &password).await;
+        test.sql("UPDATE depaper_sessions SET expires_at = 1").await;
+        assert!(!waits(&test, &key).await);
+        assert!(matches!(second_step(&test, &key, &app.code(1)).await, CodeCheck::Over));
+        assert_eq!(test.archive.remove_expired_sessions().await.unwrap(), 1);
+
+        // Another key of the installation, as for sessions.
+        let key = first_step(&test, "anna", &password).await;
+        let archive = Archive::new(test.database.clone()).with_secret_key(&random_password());
+        assert!(archive.second_step(&key).await.unwrap().is_none());
+
+        // Somebody has turned the app off. Now the password alone is enough, but
+        // this step does not know whether it is still the right one to ask.
+        test.sql("DELETE FROM depaper_second_factors").await;
+        assert!(!waits(&test, &key).await);
+        assert!(matches!(second_step(&test, &key, &app.code(1)).await, CodeCheck::Over));
+    }
+
+    async fn a_recovery_code_works_once(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let (anna, password) = test.user("anna", &[]).await;
+        let app = App::turn_on(&test, anna).await;
+        // The second one was used in the old installation.
+        let codes = RecoveryCodes::add(&test, anna, 0b10).await;
+        let use_code = async |code: &str| {
+            let key = first_step(&test, "anna", &password).await;
+            matches!(second_step(&test, &key, code).await, CodeCheck::Right(_))
+        };
+        assert!(!use_code(&codes.code(1)).await);
+        assert!(!use_code(&codes.code(10)).await, "there are only ten");
+        let one = codes.code(0);
+        let (one, other) = tokio::join!(use_code(&one), use_code(&one));
+        assert!(one != other, "{one} {other}");
+        // Two different codes at the same moment are both right.
+        let (one, other) = (codes.code(2), codes.code(3));
+        let (one, other) = tokio::join!(use_code(&one), use_code(&other));
+        assert!(one && other);
+        // People type a code as they see it.
+        let last = codes.code(9);
+        assert!(use_code(&format!(" {} {}\t", &last[..4], &last[4..])).await);
+        for used in [0, 1, 2, 3, 9] {
+            assert!(!use_code(&codes.code(used)).await, "{used}");
+        }
+        assert!(use_code(&app.code(1)).await);
+
+        // The rest of the stored value stays as it was.
+        let mut connection = test.database.connection().await.unwrap();
+        let stored = Query::select()
+            .column(Alias::new("secret"))
+            .from(Alias::new("depaper_second_factors"))
+            .and_where(Expr::col(Alias::new("kind")).eq("recovery_codes"))
+            .take();
+        let (stored,): (String,) = connection.fetch_one(&stored).await.unwrap();
+        let stored: serde_json::Value = serde_json::from_str(&stored).unwrap();
+        assert_eq!(stored["used_mask"], 0b10_0000_1111);
+        assert_eq!(stored["viewed_at"], 1_766_470_000.25);
+    }
+
+    /// The API takes only the app, see #24.
+    async fn a_recovery_code_is_for_the_page_alone(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let (anna, password) = test.user("anna", &[]).await;
+        App::turn_on(&test, anna).await;
+        let codes = RecoveryCodes::add(&test, anna, 0).await;
+        let PasswordCheck::NeedsCode(user) = check(&test, "anna", &password).await else {
+            panic!("the code is not needed");
+        };
+        assert!(test.archive.check_code(user, &codes.code(0)).await.unwrap().is_none());
     }
 
     async fn the_first_administrator_changes_no_account(test: TestDatabase) {

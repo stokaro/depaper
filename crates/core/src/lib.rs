@@ -66,6 +66,7 @@ pub use search::{
     Rebuild, SearchHit, SearchIndex, SearchOrder, SearchResult, SearchState, SearchStatus,
     SearchText,
 };
+pub use session::{CodeCheck, SECOND_STEP};
 pub use sharing::{Grants, GrantsInput, Holders, HoldersInput, Sharing, SharingInput};
 pub use sign_in::{PasswordCheck, PasswordOnly, same_account};
 pub use tag::{Tag, TagInput};

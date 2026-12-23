@@ -462,13 +462,21 @@ fn the_base_path_has_one_form() {
 /// means.
 #[test]
 fn the_base_path_is_no_address_of_depaper() {
-    let router = include_str!("../../../web/src/router.tsx");
-    let pages: Vec<_> = router
+    let addresses = concat!(
+        include_str!("../../../web/src/pages/router.tsx"),
+        include_str!("../../../web/src/pages/table.ts"),
+    );
+    let pages: Vec<_> = addresses
         .split("path: '")
         .skip(1)
         .map(|rest| rest.split(['/', '\'']).next().unwrap())
+        // A pattern is no address, and a release does not have the page "parts".
+        .filter(|page| !["", "*", "parts"].contains(page))
         .collect();
-    assert!(pages.contains(&"documents"), "{pages:?}");
+    assert!(
+        pages.contains(&"documents") && pages.contains(&"signed-in"),
+        "{pages:?}"
+    );
     let others = ["/documents", "api/", "/accounts/a", "/static"];
     for path in others.into_iter().chain(pages) {
         let error = problem(&[("PAPERLESS_FORCE_SCRIPT_NAME", path)]);

@@ -26,6 +26,12 @@ pub enum PasswordCheck {
 /// A user who has given the right password and not yet a code.
 pub struct PasswordOnly(Actor);
 
+impl PasswordOnly {
+    pub(crate) fn actor(&self) -> &Actor {
+        &self.0
+    }
+}
+
 #[derive(FromRow)]
 struct Account {
     id: i64,
@@ -76,7 +82,9 @@ impl Archive {
         }
     }
 
-    /// The second step after `NeedsCode`. Each code works once.
+    /// The second step after `NeedsCode` for the API, in the same request as the
+    /// password. Each code works once. Recovery codes are only for the page, see
+    /// `finish_second_step`.
     pub async fn check_code(&self, user: PasswordOnly, code: &str) -> Result<Option<Actor>, Error> {
         let PasswordOnly(actor) = user;
         let Some(id) = actor.user_id() else {

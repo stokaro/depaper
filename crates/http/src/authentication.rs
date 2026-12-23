@@ -91,8 +91,8 @@ pub(crate) async fn check_password(
     Ok(result)
 }
 
-/// Checks the code of an authenticator app after a right password. A wrong one
-/// writes the same line, because somebody can guess codes too.
+/// Checks the code of an authenticator app after a right password, for the API.
+/// A wrong one writes the same line, because somebody can guess codes too.
 pub(crate) async fn check_code(
     state: &State,
     user: PasswordOnly,
@@ -107,7 +107,8 @@ pub(crate) async fn check_code(
     Ok(actor)
 }
 
-fn log_failure(name: &str, client: Client) {
+/// Writes the line for a failed sign-in.
+pub(crate) fn log_failure(name: &str, client: Client) {
     tracing::info!(target: "paperless.auth", "{}", failed_sign_in(name, client));
 }
 
@@ -168,7 +169,7 @@ async fn by_session(
     let is_safe = [Method::GET, Method::HEAD, Method::OPTIONS].contains(&request.method);
     if !is_safe {
         check_origin(state, headers, visit, None)
-            .map_err(|detail| Failure::Refused(StatusCode::FORBIDDEN, detail.into()))?;
+            .map_err(|reason| Failure::Refused(StatusCode::FORBIDDEN, reason.detail().into()))?;
     }
     Ok(Some(actor))
 }
@@ -182,6 +183,29 @@ pub(crate) async fn session(state: &State, headers: &HeaderMap) -> Result<Option
     }
 }
 
+/// Why a change does not come from a page of this server.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Untrusted {
+    /// The header `Origin` names another server.
+    Origin,
+    /// The CSRF token is missing or wrong.
+    Token,
+}
+
+impl Untrusted {
+    /// The text for a client of the API. The pages have their own ones.
+    fn detail(self) -> &'static str {
+        match self {
+            Self::Origin => {
+                "This page has another address than the server knows. An administrator can set the \
+                 public address in PAPERLESS_URL, or add this origin to \
+                 PAPERLESS_CSRF_TRUSTED_ORIGINS."
+            }
+            Self::Token => "The header X-CSRFToken must have the value of the CSRF cookie.",
+        }
+    }
+}
+
 /// A page of another origin can make the browser send the session, but it
 /// cannot read the cookie with the CSRF token. The interface sends the token in
 /// a header, and a form in a field.
@@ -190,25 +214,18 @@ pub(crate) fn check_origin(
     headers: &HeaderMap,
     visit: &Visit,
     field: Option<&str>,
-) -> Result<(), &'static str> {
+) -> Result<(), Untrusted> {
     if let Some(origin) = headers.get(ORIGIN)
         && !state.addresses.is_trusted_origin(origin, visit)
     {
         state.addresses.log_refused_origin(origin, visit);
-        return Err(
-            "This page has another address than the server knows. An administrator can set the \
-             public address in PAPERLESS_URL, or add this origin to \
-             PAPERLESS_CSRF_TRUSTED_ORIGINS.",
-        );
+        return Err(Untrusted::Origin);
     }
     let header = headers.get("x-csrftoken");
     let header = header.and_then(|given| given.to_str().ok());
     match state.cookies.csrf_token(headers) {
         Some(expected) if [header, field].contains(&Some(expected)) => Ok(()),
-        _ if field.is_some() => {
-            Err("Your browser did not send the cookie of this page. Allow cookies and try again.")
-        }
-        _ => Err("The header X-CSRFToken must have the value of the CSRF cookie."),
+        _ => Err(Untrusted::Token),
     }
 }
 

@@ -118,9 +118,9 @@
 - case: auth/*
   field: headers.set-cookie
   reference: messages; HttpOnly; Path=/; SameSite=Lax | csrftoken; Expires; Max-Age=31449600; Path=/; SameSite=Lax | sessionid; Expires; HttpOnly; Max-Age=1814400; Path=/; SameSite=Lax
-  depaper: csrftoken; Expires; Max-Age=31449600; Path=/; SameSite=Lax | sessionid; Expires; HttpOnly; Max-Age=1814400; Path=/; SameSite=Lax
-  issue: 28
-  reason: Depaper has no messages that wait in a cookie for the next page.
+  depaper: csrftoken; Expires; Max-Age=31449600; Path=/; SameSite=Lax | sessionid; Expires; HttpOnly; Max-Age=1814400; Path=/; SameSite=Lax | depaper_notice; Expires; Max-Age=60; Path=/; SameSite=Lax
+  issue: 59
+  reason: Depaper has no messages that wait in a cookie for the next page. A cookie of its own tells the interface to greet the user, and lasts one minute.
 - case: auth/*
   field: headers.set-cookie
   reference: messages; HttpOnly; Path=/; SameSite=Lax | sessionid; Expires; Max-Age=0; Path=/; SameSite=Lax

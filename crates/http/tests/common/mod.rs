@@ -39,7 +39,9 @@ use url::form_urlencoded;
 
 #[allow(unused_imports, reason = "not every test file needs everything")]
 pub use self::core::{
-    NewDocument, NewFile, Test, TestDatabase, app::App, documents::insert, documents::mark,
+    NewDocument, NewFile, Test, TestDatabase,
+    app::{App, RecoveryCodes},
+    documents::{insert, mark},
     owned_by, random_password,
 };
 

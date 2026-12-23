@@ -1,4 +1,9 @@
-//! Users who are signed in with a browser.
+//! Users who are signed in with a browser, and those who still have to give the
+//! code of a second factor.
+//!
+//! Both are rows of one table, so everything that ends a session also ends a
+//! sign-in that waits for its code. The purpose is a part of the hash. So the
+//! key of one never works as the key of the other.
 
 use std::time::Duration;
 
@@ -7,7 +12,29 @@ use depaper_database::sea_query::{Alias, Expr, ExprTrait, LockType, Query};
 use ring::hmac;
 
 use crate::random::{hexadecimal, random_text};
-use crate::{Actor, Archive, Error, now};
+use crate::{Actor, Archive, Error, PasswordOnly, now, second_factor};
+
+/// How long the user has for the code after the password. Somebody has to find
+/// the phone, or the paper with the recovery codes.
+pub const SECOND_STEP: Duration = Duration::from_secs(10 * 60);
+
+/// What a key in the browser is good for.
+#[derive(Clone, Copy)]
+enum Purpose {
+    Session,
+    SecondStep,
+}
+
+/// The result of a code after the right password.
+pub enum CodeCheck {
+    /// The code is right. This is the key of the new session.
+    Right(String),
+    /// The user can try another code.
+    Wrong,
+    /// There is no such sign-in, or not anymore. It begins with the password
+    /// again.
+    Over,
+}
 
 impl Archive {
     /// Starts a session and returns the value for the cookie. Nobody can read
@@ -21,67 +48,168 @@ impl Archive {
         actor: &Actor,
         age: Duration,
     ) -> Result<Option<String>, Error> {
+        self.start(actor, age, Purpose::Session).await
+    }
+
+    /// Remembers a user who has given the right password, and returns the value
+    /// for the cookie. It is no session, and opens nothing. The result is
+    /// nothing for the same reason as in `start_session`.
+    pub async fn start_second_step(&self, user: &PasswordOnly) -> Result<Option<String>, Error> {
+        self.start(user.actor(), SECOND_STEP, Purpose::SecondStep)
+            .await
+    }
+
+    /// The name of the user who has to give a code, or nothing if this sign-in
+    /// is over.
+    pub async fn second_step(&self, key: &str) -> Result<Option<String>, Error> {
+        let mut connection = self.database().connection().await?;
+        let Some(user) = self.waiting(&mut connection, key).await? else {
+            return Ok(None);
+        };
+        let actor = Actor::of_user(&mut connection, user).await?;
+        Ok(actor.and_then(|actor| actor.name().map(str::to_owned)))
+    }
+
+    /// Checks a code of the app or a recovery code, and starts the session. Each
+    /// code works once.
+    pub async fn finish_second_step(
+        &self,
+        key: &str,
+        code: &str,
+        age: Duration,
+    ) -> Result<CodeCheck, Error> {
+        let mut transaction = self.database().begin().await?;
+        let Some(user) = self.waiting(&mut transaction, key).await? else {
+            return Ok(CodeCheck::Over);
+        };
+        if lock_account(&mut transaction, user).await?.is_none() {
+            return Ok(CodeCheck::Over);
+        }
+        // Another request could end this sign-in before the lock. The row can be
+        // deleted only once, so there is one session.
+        let delete = Query::delete()
+            .from_table(Alias::new("depaper_sessions"))
+            .and_where(
+                Expr::col(Alias::new("key_hash")).eq(self.key_hash(key, Purpose::SecondStep)),
+            )
+            .take();
+        if transaction.execute(&delete).await? == 0 {
+            return Ok(CodeCheck::Over);
+        }
+        let code: String = code.split_whitespace().collect();
+        let is_right = second_factor::use_code(&mut transaction, user, &code).await?
+            || second_factor::use_recovery_code(&mut transaction, user, &code).await?;
+        if !is_right {
+            // Without a commit, the row of this sign-in stays.
+            return Ok(CodeCheck::Wrong);
+        }
+        let key = self
+            .insert(&mut transaction, user, age, Purpose::Session)
+            .await?;
+        transaction.commit().await?;
+        Ok(CodeCheck::Right(key))
+    }
+
+    /// The user has canceled the sign-in.
+    pub async fn end_second_step(&self, key: &str) -> Result<(), Error> {
+        self.end(key, Purpose::SecondStep).await
+    }
+
+    /// The user of a sign-in that waits for the code. If somebody has turned the
+    /// second factor off in the meantime, there is no code to wait for.
+    async fn waiting(&self, connection: &mut Connection, key: &str) -> Result<Option<i64>, Error> {
+        match self.holder(connection, key, Purpose::SecondStep).await? {
+            Some(user) if second_factor::is_required(connection, user).await? => Ok(Some(user)),
+            _ => Ok(None),
+        }
+    }
+
+    async fn start(
+        &self,
+        actor: &Actor,
+        age: Duration,
+        purpose: Purpose,
+    ) -> Result<Option<String>, Error> {
         let Some((user, checked)) = actor.account() else {
             return Ok(None);
         };
         let mut transaction = self.database().begin().await?;
-        let current = Query::select()
-            .column(Alias::new("password_hash"))
-            .from(Alias::new("depaper_users"))
-            .and_where(Expr::col(Alias::new("id")).eq(user))
-            .and_where(Expr::col(Alias::new("is_active")).eq(true))
-            // A change of the account at the same time waits, or we wait for it.
-            .lock(LockType::Update)
-            .take();
-        let current: Option<(String,)> = transaction.fetch_optional(&current).await?;
-        if current.is_none_or(|(current,)| current != checked) {
+        let current = lock_account(&mut transaction, user).await?;
+        if current.is_none_or(|current| current != checked) {
             return Ok(None);
         }
+        let key = self.insert(&mut transaction, user, age, purpose).await?;
+        transaction.commit().await?;
+        Ok(Some(key))
+    }
+
+    /// Adds the row for a new key, and returns the key.
+    async fn insert(
+        &self,
+        connection: &mut Connection,
+        user: i64,
+        age: Duration,
+        purpose: Purpose,
+    ) -> Result<String, Error> {
         // The cleanup by a schedule can be off.
         let old = Query::delete()
             .from_table(Alias::new("depaper_sessions"))
             .and_where(Expr::col(Alias::new("user_id")).eq(user))
             .and_where(Expr::col(Alias::new("expires_at")).lte(now()))
             .take();
-        transaction.execute(&old).await?;
+        connection.execute(&old).await?;
         let key = random_text()?;
         let age = i64::try_from(age.as_micros()).unwrap_or(i64::MAX);
         let insert = Query::insert()
             .into_table(Alias::new("depaper_sessions"))
             .columns(["key_hash", "user_id", "created_at", "expires_at"].map(Alias::new))
             .values_panic([
-                self.key_hash(&key).into(),
+                self.key_hash(&key, purpose).into(),
                 user.into(),
                 now().into(),
                 now().saturating_add(age).into(),
             ])
             .take();
-        transaction.execute(&insert).await?;
-        transaction.commit().await?;
-        Ok(Some(key))
+        connection.execute(&insert).await?;
+        Ok(key)
     }
 
     /// The user of a session, or nothing if the session has ended or the user
     /// may not sign in anymore.
     pub async fn by_session(&self, key: &str) -> Result<Option<Actor>, Error> {
         let mut connection = self.database().connection().await?;
-        let user = Query::select()
-            .column(Alias::new("user_id"))
-            .from(Alias::new("depaper_sessions"))
-            .and_where(Expr::col(Alias::new("key_hash")).eq(self.key_hash(key)))
-            .and_where(Expr::col(Alias::new("expires_at")).gt(now()))
-            .take();
-        match connection.fetch_optional::<(i64,)>(&user).await? {
-            Some((user,)) => Actor::of_user(&mut connection, user).await,
+        match self.holder(&mut connection, key, Purpose::Session).await? {
+            Some(user) => Actor::of_user(&mut connection, user).await,
             None => Ok(None),
         }
     }
 
+    /// The user whose browser has this key.
+    async fn holder(
+        &self,
+        connection: &mut Connection,
+        key: &str,
+        purpose: Purpose,
+    ) -> Result<Option<i64>, Error> {
+        let user = Query::select()
+            .column(Alias::new("user_id"))
+            .from(Alias::new("depaper_sessions"))
+            .and_where(Expr::col(Alias::new("key_hash")).eq(self.key_hash(key, purpose)))
+            .and_where(Expr::col(Alias::new("expires_at")).gt(now()))
+            .take();
+        let user = connection.fetch_optional::<(i64,)>(&user).await?;
+        Ok(user.map(|(user,)| user))
+    }
+
     pub async fn end_session(&self, key: &str) -> Result<(), Error> {
+        self.end(key, Purpose::Session).await
+    }
+
+    async fn end(&self, key: &str, purpose: Purpose) -> Result<(), Error> {
         let mut connection = self.database().connection().await?;
         let delete = Query::delete()
             .from_table(Alias::new("depaper_sessions"))
-            .and_where(Expr::col(Alias::new("key_hash")).eq(self.key_hash(key)))
+            .and_where(Expr::col(Alias::new("key_hash")).eq(self.key_hash(key, purpose)))
             .take();
         connection.execute(&delete).await?;
         Ok(())
@@ -97,10 +225,28 @@ impl Archive {
         Ok(connection.execute(&delete).await?)
     }
 
-    fn key_hash(&self, key: &str) -> String {
-        let text = format!("session {key}");
+    fn key_hash(&self, key: &str, purpose: Purpose) -> String {
+        let purpose = match purpose {
+            Purpose::Session => "session",
+            Purpose::SecondStep => "second step",
+        };
+        let text = format!("{purpose} {key}");
         hexadecimal(hmac::sign(self.secret_key(), text.as_bytes()).as_ref())
     }
+}
+
+/// The hash of the password of an active account. Until the end of the
+/// transaction, a change of the account waits, or we wait for it.
+async fn lock_account(connection: &mut Connection, user: i64) -> Result<Option<String>, Error> {
+    let account = Query::select()
+        .column(Alias::new("password_hash"))
+        .from(Alias::new("depaper_users"))
+        .and_where(Expr::col(Alias::new("id")).eq(user))
+        .and_where(Expr::col(Alias::new("is_active")).eq(true))
+        .lock(LockType::Update)
+        .take();
+    let account = connection.fetch_optional::<(String,)>(&account).await?;
+    Ok(account.map(|(hash,)| hash))
 }
 
 /// Signs the user out everywhere.

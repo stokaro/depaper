@@ -9,6 +9,7 @@ use depaper_http::WebFiles;
 use super::{Answer, Call, Server};
 
 pub const LOGIN: &str = "/accounts/login/";
+pub const CODE: &str = "/accounts/2fa/authenticate/";
 
 pub struct Browser<'a> {
     server: &'a Server,
@@ -81,6 +82,26 @@ impl<'a> Browser<'a> {
             ("next", &form.field("next")),
             ("login", name),
             ("password", password),
+        ]);
+        self.send(call).await
+    }
+
+    /// Gives the right password of a user with an authenticator app, and opens
+    /// the page for the code.
+    pub async fn first_step(&self, page: &str, name: &str, password: &str) -> Answer {
+        let answer = self.sign_in(page, name, password).await;
+        let target = answer.leads_to().to_owned();
+        assert!(target.starts_with(CODE), "{target}");
+        let form = self.get(&target).await;
+        assert_eq!(form.status.as_u16(), 200, "{}", form.content());
+        form
+    }
+
+    pub async fn submit_code(&self, form: &Answer, code: &str) -> Answer {
+        let call = self.request("POST", CODE).form(&[
+            ("csrfmiddlewaretoken", &form.field("csrfmiddlewaretoken")),
+            ("next", &form.field("next")),
+            ("code", code),
         ]);
         self.send(call).await
     }

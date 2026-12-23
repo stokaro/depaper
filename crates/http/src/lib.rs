@@ -1,5 +1,6 @@
 //! The HTTP interface of the server.
 
+mod account_pages;
 mod address;
 mod api;
 mod authentication;
@@ -11,7 +12,9 @@ mod pages;
 mod random;
 mod requests;
 mod resources;
+mod second_step;
 mod sign_in;
+mod texts;
 mod web;
 
 use std::io;
@@ -98,7 +101,8 @@ pub(crate) struct State {
     cookies: Cookies,
     web: Web,
     token_limit: Limit<Option<IpAddr>>,
-    /// The failed attempts for each account on the sign-in page.
+    /// The failed attempts for each account on the sign-in page, with a wrong
+    /// password or a wrong code.
     sign_in_limit: Limit<String>,
 }
 
@@ -208,6 +212,8 @@ fn router_for(imports: Imports, mut settings: Settings, requests: &Requests) -> 
         .route("/logo/{name}", get(logo))
         .route("/fetch/{name}/{id}", get(old))
         .merge(sign_in::router(&state))
+        .merge(second_step::router(&state))
+        .merge(account_pages::router(&state))
         .merge(resources::router(Arc::clone(&state)))
         .fallback(any(others));
     front::around(requests.around(server), state)

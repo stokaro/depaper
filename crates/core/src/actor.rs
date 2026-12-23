@@ -120,6 +120,14 @@ impl Actor {
         }
     }
 
+    /// The name of the user, or nothing for the system.
+    pub(crate) fn name(&self) -> Option<&str> {
+        match &self.who {
+            Who::System => None,
+            Who::User(user) => Some(&user.name),
+        }
+    }
+
     /// The ID of the user, and the hash of the password at the time of the
     /// sign-in.
     pub(crate) fn account(&self) -> Option<(i64, &str)> {

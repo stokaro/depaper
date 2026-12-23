@@ -1,5 +1,5 @@
-//! The two cookies of a signed-in browser. Their names and attributes are a
-//! part of the contract.
+//! The cookies of the server. The names and attributes of the session, of the
+//! CSRF token and of the language are a part of the contract.
 
 use std::time::Duration;
 
@@ -10,9 +10,20 @@ use jiff::{SignedDuration, Timestamp};
 
 const SESSION: &str = "sessionid";
 const CSRF: &str = "csrftoken";
+const LANGUAGE: &str = "django_language";
+
+/// The user has given the right password, and the code is missing.
+const SECOND_STEP: &str = "depaper_second_step";
+
+/// Tells the web interface what has just happened. It shows one notice and
+/// removes the cookie. The only value is `signed-in`.
+const NOTICE: &str = "depaper_notice";
 
 /// 52 weeks.
 const CSRF_AGE: Duration = Duration::from_secs(52 * 7 * 24 * 60 * 60);
+
+/// The interface needs some seconds to start.
+const NOTICE_AGE: Duration = Duration::from_secs(60);
 
 /// Shorter values are not from the server.
 const SHORTEST_CSRF_TOKEN: usize = 32;
@@ -42,6 +53,30 @@ impl Cookies {
             token.len() >= SHORTEST_CSRF_TOKEN
                 && token.bytes().all(|one| one.is_ascii_alphanumeric())
         })
+    }
+
+    /// The language that the user has chosen before, for example `de-de`.
+    pub fn language<'a>(&self, headers: &'a HeaderMap) -> Option<&'a str> {
+        read(headers, &format!("{}{LANGUAGE}", self.prefix))
+    }
+
+    /// The key of the sign-in that waits for a code.
+    pub fn second_step<'a>(&self, headers: &'a HeaderMap) -> Option<&'a str> {
+        read(headers, &format!("{}{SECOND_STEP}", self.prefix))
+    }
+
+    pub fn new_second_step(&self, key: &str) -> HeaderValue {
+        self.write(SECOND_STEP, key, Some(depaper_core::SECOND_STEP), true)
+    }
+
+    pub fn no_second_step(&self) -> HeaderValue {
+        self.write(SECOND_STEP, "", Some(Duration::ZERO), true)
+    }
+
+    /// Lets the interface greet the user. Scripts read and remove it, so it is
+    /// not `HttpOnly`.
+    pub fn signed_in(&self) -> HeaderValue {
+        self.write(NOTICE, "signed-in", Some(NOTICE_AGE), false)
     }
 
     /// Without an age, the cookie ends with the browser.
