@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
-import { Button, FileTrigger } from 'react-aria-components';
+import { Button, FileTrigger, VisuallyHidden } from 'react-aria-components';
 import { may } from '../pages/table.ts';
-import { UploadIcon } from '../parts/icons.tsx';
+import { AlarmIcon, UploadIcon } from '../parts/icons.tsx';
 import { useApp, useMyself } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { isFinished } from './store.ts';
@@ -14,6 +14,7 @@ export function UploadControls({ isOpen, onOpen }: { isOpen: boolean; onOpen: (i
   const mayAdd = may(useMyself(), 'add_document');
   const list = useSyncExternalStore(uploads.subscribe, uploads.current);
   const open = list.filter((upload) => !isFinished(upload)).length;
+  const failed = list.filter(({ step }) => step === 'failed' || step === 'unknown').length;
   return (
     <>
       {list.length > 0 && (
@@ -23,6 +24,12 @@ export function UploadControls({ isOpen, onOpen }: { isOpen: boolean; onOpen: (i
           aria-expanded={isOpen}
           onPress={() => onOpen(!isOpen)}
         >
+          {failed > 0 && (
+            <>
+              <AlarmIcon />
+              <VisuallyHidden>{text('uploads-failed', { count: failed })}</VisuallyHidden>
+            </>
+          )}
           {open > 0 ? text('uploads-open', { count: open }) : text('uploads-finished')}
         </Button>
       )}

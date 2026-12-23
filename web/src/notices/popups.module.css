@@ -9,6 +9,17 @@
   outline: none;
 }
 
+/* In a narrow window, a popup at the top would cover the heading of the page. */
+@media (width < 48rem) {
+  .region {
+    inset-block: auto var(--space-4);
+  }
+
+  :global(body:has(#upload-panel)) .region {
+    inset-block-end: calc(var(--upload-panel) + 2 * var(--space-3));
+  }
+}
+
 .popup {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

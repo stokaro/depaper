@@ -51,6 +51,7 @@
   --radius-tab: 7px;
   --control: 2rem;
   --top-bar: 3rem;
+  --upload-panel: min(26rem, 60dvh);
   --focus: 2px solid var(--press);
 
   /* Something appears, and something is under way. */

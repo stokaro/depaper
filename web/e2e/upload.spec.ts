@@ -10,7 +10,7 @@ const file = (name: string, content = `${name} ${Math.random()}`) => ({
 });
 
 const button = (page: Page) => page.getByRole('button', { name: 'Upload files' });
-const panel = (page: Page) => page.getByRole('region', { name: 'Uploads' });
+const panel = (page: Page) => page.getByRole('region', { name: 'Import status' });
 const entry = (page: Page, name: string) => panel(page).getByRole('listitem').filter({ hasText: name });
 
 async function choose(page: Page, files: ReturnType<typeof file>[]): Promise<void> {
@@ -49,12 +49,14 @@ test('of three files goes on when one is refused, and leads to the documents', a
     /^\W*0\W* in progress, \W*1\W* failed, \W*2\W* done$/,
   );
 
-  // The failure is also a message, and the results stay behind the bell.
+  // The failure calls for attention once and stays in the panel. The results stay behind the bell.
   await expect(page.getByRole('alertdialog').getByText(/program.bin.* was not added/)).toBeVisible();
-  await page.getByRole('button', { name: /^Notifications, .3. new/ }).click();
+  await page.getByRole('button', { name: /^Notifications, .2. new/ }).click();
   const list = page.getByRole('dialog', { name: 'Notifications' });
   await expect(list.getByRole('link', { name: 'two' })).toBeVisible();
+  await expect(list.getByText('program.bin')).toHaveCount(0);
   await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: /^\W*1\W* failed. Import status$/ })).toBeVisible();
 
   await entry(page, 'one.pdf').getByRole('link').click();
   await expect(page).toHaveURL(/\/documents\/\d+\/details$/);
@@ -65,6 +67,43 @@ test('of three files goes on when one is refused, and leads to the documents', a
   await expect(entry(page, 'program.bin')).toHaveCount(0);
   await panel(page).getByRole('button', { name: 'Remove finished' }).click();
   await expect(panel(page)).toHaveCount(0);
+});
+
+test('F6 leads to a message that appears later, and back', async ({ page, browserName }) => {
+  await page.goto('dashboard');
+  await expect(button(page)).toBeVisible();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await choose(page, [file('program.bin')]);
+  const message = page.getByRole('alertdialog').filter({ hasText: 'program.bin' });
+  await expect(message).toBeVisible();
+  await page.getByRole('main').focus();
+  const messages = page.getByRole('region', { name: /Messages/ });
+  for (let step = 0; step < 6 && !(await messages.locator(':scope:focus-within').count()); step += 1) {
+    await page.keyboard.press('F6');
+  }
+  await expect(messages.locator(':scope:focus-within')).toHaveCount(1);
+  await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+  await message.getByRole('button', { name: 'Close' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(message).toHaveCount(0);
+  await expect(page.locator(':focus')).toHaveCount(1);
+});
+
+test('the bell shows many results in steps', async ({ page }) => {
+  await page.goto('dashboard');
+  await choose(
+    page,
+    Array.from({ length: 120 }, (_, index) => file(`${index}.pdf`)),
+  );
+  await expect(panel(page).getByRole('status')).toHaveText(/\W120\W* done$/, { timeout: 50_000 });
+  await page.getByRole('button', { name: /^Notifications/ }).click();
+  const list = page.getByRole('dialog', { name: 'Notifications' });
+  await expect(list.getByRole('listitem')).toHaveCount(50);
+  await list.getByRole('button', { name: /^Show \W*50\W* more$/ }).press('Enter');
+  await expect(list.getByRole('listitem')).toHaveCount(100);
+  await list.getByRole('button', { name: /^Show \W*20\W* more$/ }).press('Enter');
+  await expect(list.getByRole('listitem')).toHaveCount(120);
+  await expect(list).toBeFocused();
 });
 
 test('gives the focus to the neighbor of a removed file', async ({ page }) => {
@@ -335,7 +374,7 @@ test('the button and the list work with the keyboard and on a phone', async ({ p
   await fold.focus();
   await page.keyboard.press('Enter');
   await expect(panel(page)).toHaveCount(0);
-  const open = page.getByRole('button', { name: 'Uploads' });
+  const open = page.getByRole('button', { name: 'Import status' });
   await expect(open).toBeFocused();
   await expect(page.getByRole('button', { name: 'Save' })).toBeInViewport();
   await page.keyboard.press('Enter');
@@ -344,4 +383,27 @@ test('the button and the list work with the keyboard and on a phone', async ({ p
   await fold.click();
   await choose(page, [file('second.pdf')]);
   await expect(entry(page, 'second.pdf')).toBeVisible();
+});
+
+test.describe('in a window of 320 pixels', () => {
+  test.use({ viewport: { width: 320, height: 640 } });
+  test('a message covers neither the heading nor the panel', async ({ page }) => {
+    await page.goto('dashboard');
+    await choose(page, [file('program.bin')]);
+    const message = page.getByRole('alertdialog').filter({ hasText: 'program.bin' });
+    await expect(entry(page, 'program.bin')).toContainText('Failed');
+    const place = async (target: Locator) => {
+      const { y, height } = (await target.boundingBox()) ?? { y: 0, height: 0 };
+      return { top: y, bottom: y + height };
+    };
+    const heading = await place(page.getByRole('heading', { level: 1 }));
+    // It moves into its place.
+    await expect.poll(async () => (await place(message)).top).toBeGreaterThan(heading.bottom);
+    expect((await place(message)).bottom).toBeLessThanOrEqual((await place(panel(page))).top);
+    await panel(page)
+      .getByRole('button', { name: /^Close the list/ })
+      .click();
+    await expect(panel(page)).toHaveCount(0);
+    expect((await place(message)).top).toBeGreaterThan(heading.bottom);
+  });
 });

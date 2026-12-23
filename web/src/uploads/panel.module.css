@@ -6,7 +6,7 @@
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   width: min(24rem, 100vw - 2 * var(--space-3));
-  max-height: min(26rem, 60dvh);
+  max-height: var(--upload-panel);
   border: 1px solid var(--edge);
   border-block-start: var(--space-1) solid var(--press);
   border-radius: var(--radius-control);

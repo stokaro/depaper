@@ -76,6 +76,7 @@ notices-new =
     }
 notices-none = Keine Mitteilungen.
 notices-remove-all = Alle entfernen
+notices-more = { $count } weitere zeigen
 notice-remove = Diese Mitteilung entfernen
 notice-details = Einzelheiten
 popups = Meldungen
@@ -135,8 +136,9 @@ uploads-open =
         [one] { $count } Datei
        *[other] { $count } Dateien
     }
-uploads-finished = Hochgeladen
-uploads = Hochgeladene Dateien
+uploads-failed = { $count } fehlgeschlagen.
+uploads-finished = Importstatus
+uploads = Importstatus
 uploads-summary = { $open } in Arbeit, { $failed } fehlgeschlagen, { $done } fertig
 uploads-fold = Liste schließen. Der Knopf oben öffnet sie wieder.
 uploads-remove-all = Fertige entfernen

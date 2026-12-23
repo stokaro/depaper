@@ -92,6 +92,8 @@ notices-new =
     }
 notices-none = No notifications.
 notices-remove-all = Remove all
+# $count is how many the next step shows.
+notices-more = Show { $count } more
 notice-remove = Remove this notification
 notice-details = Details
 # Name of the place where short messages appear, for screen readers.
@@ -159,8 +161,10 @@ uploads-open =
         [one] { $count } file
        *[other] { $count } files
     }
-uploads-finished = Uploads
-uploads = Uploads
+# Before the text of the same button, for screen readers. Others see a sign.
+uploads-failed = { $count } failed.
+uploads-finished = Import status
+uploads = Import status
 uploads-summary = { $open } in progress, { $failed } failed, { $done } done
 uploads-fold = Close the list. It opens again with the button at the top.
 uploads-remove-all = Remove finished

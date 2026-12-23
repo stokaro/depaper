@@ -101,7 +101,7 @@ export function UploadPanel({ onClose }: { onClose: () => void }) {
     done: count(isFinished) - failed,
   });
   return (
-    <section {...focus} className={styles.panel} aria-label={text('uploads')}>
+    <section {...focus} id="upload-panel" className={styles.panel} aria-label={text('uploads')}>
       <header className={styles.header}>
         <h2>{text('uploads')}</h2>
         <IconButton label={text('uploads-fold')} icon={<DownIcon />} onPress={onClose} />

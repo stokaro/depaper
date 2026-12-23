@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import {
   Button,
   UNSTABLE_Toast as Toast,
@@ -13,6 +14,12 @@ import { popups } from './store.ts';
 /** The newest notices above the page. The time stops while the pointer or the focus is on them. */
 export function Popups() {
   const { text } = useLanguage();
+  const hasPopups = useSyncExternalStore(
+    (listener) => popups.subscribe(listener),
+    () => popups.visibleToasts.length > 0,
+  );
+  // F6 finds only a region that begins with a message in it.
+  if (!hasPopups) return null;
   return (
     <ToastRegion queue={popups} aria-label={text('popups')} className={styles.region ?? ''}>
       {({ toast }) => (

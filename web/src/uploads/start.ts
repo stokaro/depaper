@@ -45,7 +45,8 @@ export function startUploads(app: Omit<App, 'uploads'>): UploadStore {
           },
         }),
       },
-      { isKept: true, hasPopup },
+      // A failure stays in the panel. The bell has the results, which are no reason for a popup.
+      { isKept: !isFailure, hasPopup },
     );
   };
 

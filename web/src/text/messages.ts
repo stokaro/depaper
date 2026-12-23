@@ -64,6 +64,7 @@ export interface Messages {
   'notices-new': { count: number };
   'notices-none': undefined;
   'notices-remove-all': undefined;
+  'notices-more': { count: string | number };
   'notice-remove': undefined;
   'notice-details': undefined;
   'popups': undefined;
@@ -107,6 +108,7 @@ export interface Messages {
   'upload-files': undefined;
   'drop-files': undefined;
   'uploads-open': { count: number };
+  'uploads-failed': { count: string | number };
   'uploads-finished': undefined;
   'uploads': undefined;
   'uploads-summary': { open: string | number; failed: string | number; done: string | number };

@@ -29,6 +29,10 @@
   color: var(--ink);
 }
 
+.progress svg {
+  color: var(--alarm);
+}
+
 .progress[data-hovered],
 .progress[data-pressed] {
   border-color: var(--ink);

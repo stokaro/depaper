@@ -77,7 +77,7 @@ const frameViews: View[] = [
         buffer: Buffer.from(`${name} ${Math.random()}`),
       }));
       await (await chooser).setFiles(files);
-      await expect(page.getByRole('region', { name: 'Uploads' }).getByRole('status')).toHaveText(
+      await expect(page.getByRole('region', { name: 'Import status' }).getByRole('status')).toHaveText(
         /\W*2\W* failed, \W*1\W* done$/,
       );
     },

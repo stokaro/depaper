@@ -26,12 +26,17 @@ function Since({ time }: { time: number }) {
   return <time dateTime={new Date(time).toISOString()}>{words}</time>;
 }
 
+/** How many notices the list shows at first, and with each step more. Thousands of them would open slowly. */
+const step = 50;
+
 /** The notices that the user can come back to: failures, and results of longer work. */
 export function Bell() {
   const { text } = useLanguage();
   const notices = useSyncExternalStore(subscribeToNotices, keptNotices);
   const unseen = notices.filter(({ isSeen }) => !isSeen);
   const list = useRef<HTMLElement>(null);
+  const [limit, setLimit] = useState(step);
+  const hidden = notices.length - limit;
   // The pressed button goes away with its notice. The focus must not get lost.
   const remove = (id?: number) => {
     removeNotice(id);
@@ -39,7 +44,12 @@ export function Bell() {
   };
   const hasAlarm = unseen.some(({ kind }) => kind === 'alarm');
   return (
-    <DialogTrigger onOpenChange={showNotices}>
+    <DialogTrigger
+      onOpenChange={(isOpen) => {
+        showNotices(isOpen);
+        setLimit(step);
+      }}
+    >
       <Button
         className={styles.bell ?? ''}
         aria-label={unseen.length ? text('notices-new', { count: unseen.length }) : text('notices')}
@@ -61,7 +71,7 @@ export function Bell() {
           </header>
           {notices.length === 0 && <p className={styles.none}>{text('notices-none')}</p>}
           <ul className={styles.list}>
-            {notices.map((notice) => (
+            {notices.slice(0, limit).map((notice) => (
               <li key={notice.id}>
                 <NoticeContent notice={notice} />
                 <IconButton
@@ -75,6 +85,19 @@ export function Bell() {
               </li>
             ))}
           </ul>
+          {hidden > 0 && (
+            <footer className={styles.more}>
+              <ActionButton
+                onPress={() => {
+                  setLimit(limit + step);
+                  // The button goes away when nothing is hidden any more.
+                  if (hidden <= step) list.current?.focus();
+                }}
+              >
+                {text('notices-more', { count: Math.min(hidden, step) })}
+              </ActionButton>
+            </footer>
+          )}
         </Dialog>
       </Popover>
     </DialogTrigger>
