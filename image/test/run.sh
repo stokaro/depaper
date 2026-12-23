@@ -210,7 +210,8 @@ test_goes_on_if_an_owner_cannot_change() {
 
 test_starts_without_root() {
     volume own
-    shell own 'chown 1234:2345 /files'
+    # Docker gives an empty volume the owner of the folder in the image.
+    shell own 'touch /files/not-empty; chown --recursive 1234:2345 /files'
     start own --user 1234:2345 --read-only --cap-drop ALL --security-opt no-new-privileges \
         --tmpfs /tmp --volume "$run-own:$home/data" --volume "$run-own:$home/media"
     healthy own
@@ -303,6 +304,14 @@ test_tells_what_is_wrong() {
     equal "the exit code" 1 "$(docker wait "$run-wrong")"
     contains "$(log wrong)" 'USERMAP_UID is "somebody"'
     contains "$(log wrong)" 'PAPERLESS_PORT is "web"'
+}
+
+test_opens_files_with_qpdf_in_a_privileged_container() {
+    # Ubuntu 26.04 has an AppArmor profile for /usr/bin/qpdf, which reaches such
+    # a container. It refuses this name.
+    start privileged --privileged
+    healthy privileged
+    inside privileged qpdf --empty /tmp/work.tmp
 }
 
 test_has_the_tools_and_their_licenses() {
