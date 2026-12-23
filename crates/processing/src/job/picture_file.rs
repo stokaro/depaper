@@ -1,17 +1,19 @@
 //! Files with pictures: what they show, how large it is, and which way is up.
 
-use std::io::Cursor;
+use std::io::{Cursor, Read, Seek};
 use std::path::Path;
 
 use image::metadata::Orientation;
 use image::{AnimationDecoder, DynamicImage, GrayImage, ImageDecoder, ImageError, ImageFormat};
 use image::{ImageReader, Limits, RgbImage};
 use tiff::decoder::{Decoder, DecodingResult};
-use tiff::tags::{CompressionMethod, PhotometricInterpretation, Tag};
+use tiff::tags::{CompressionMethod, Tag};
 use tiff::{TiffError, TiffUnsupportedError};
 
+use super::fax::Damage;
 use super::picture::{Picture, Pixels};
 use super::profile;
+use super::tiff_file::{FrameFile, Lists};
 use crate::error::{Error, FileError, Result};
 use crate::processing::cannot_read;
 
@@ -69,12 +71,12 @@ pub struct Jpeg {
     pub upright: [f32; 6],
 }
 
-fn unreadable(error: impl std::fmt::Display) -> Error {
+pub fn unreadable(error: impl std::fmt::Display) -> Error {
     let reason = crate::child::plain(&error.to_string());
     Error::damaged(format!("the picture cannot be read: {reason}"))
 }
 
-fn not_supported(reason: impl std::fmt::Display) -> Error {
+pub fn not_supported(reason: impl std::fmt::Display) -> Error {
     let reason = crate::child::plain(&reason.to_string());
     FileError::PictureNotSupported { reason }.into()
 }
@@ -100,13 +102,10 @@ fn tiff_error(error: TiffError) -> Error {
 /// The numbers are those of libtiff, which most programs use for TIFF files.
 fn compression(method: CompressionMethod) -> String {
     let name = match method.to_u16() {
-        3 => "fax group 3",
         6 => "an old kind of JPEG",
         34661 => "JBIG",
         34712 => "JPEG 2000",
         34887 => "LERC",
-        34925 => "LZMA",
-        50000 => "Zstandard",
         50001 => "WebP",
         number => return format!("its compression has the number {number}"),
     };
@@ -130,13 +129,11 @@ impl PictureFile {
         }
         let kind = if data.get(4..8) == Some(b"ftyp") {
             Kind::Heic
+        } else if Lists::new(&data).is_some() {
+            Kind::Tiff
         } else {
-            match image::guess_format(&data)
-                .map_err(|_| not_supported("its format is not known"))?
-            {
-                ImageFormat::Tiff => Kind::Tiff,
-                format => Kind::Other(format),
-            }
+            let format = image::guess_format(&data);
+            Kind::Other(format.map_err(|_| not_supported("its format is not known"))?)
         };
         Ok(Self { data, kind })
     }
@@ -153,21 +150,14 @@ impl PictureFile {
     }
 
     pub fn frame_count(&self) -> Result<usize> {
-        const MOST_FRAMES: usize = 10_000;
-        if self.kind != Kind::Tiff {
-            return Ok(1);
+        match self.kind {
+            Kind::Tiff => Ok(self.lists()?.frames()?.len()),
+            _ => Ok(1),
         }
-        let mut decoder = Decoder::new(Cursor::new(&self.data)).map_err(tiff_error)?;
-        let mut count = 1;
-        while decoder.more_images() {
-            decoder.next_image().map_err(tiff_error)?;
-            count += 1;
-            // The list of the frames can run in a circle.
-            if count > MOST_FRAMES {
-                return Err(Error::damaged("the picture has too many frames"));
-            }
-        }
-        Ok(count)
+    }
+
+    fn lists(&self) -> Result<Lists<'_>> {
+        Lists::new(&self.data).ok_or_else(|| unreadable("its head is missing"))
     }
 
     pub fn frame(&self, index: usize, rules: &Rules) -> Result<Frame> {
@@ -290,38 +280,34 @@ impl PictureFile {
     }
 
     fn tiff(&self, index: usize, rules: &Rules) -> Result<Frame> {
-        let mut decoder = Decoder::new(Cursor::new(&self.data)).map_err(tiff_error)?;
-        for _ in 0..index {
-            decoder.next_image().map_err(tiff_error)?;
-        }
+        let lists = self.lists()?;
+        let frames = lists.frames()?;
+        let list = *frames
+            .get(index)
+            .ok_or_else(|| unreadable("the frame is missing"))?;
+        let file = FrameFile::new(&lists, list, None)?;
+        let (is_palette, damage) = (file.is_palette, file.damage.clone());
+        let mut decoder = Decoder::new(file).map_err(tiff_error)?;
         let (width, height) = decoder.dimensions().map_err(tiff_error)?;
-        let notes = rules.check(width, height)?;
-        let number =
-            |decoder: &mut Decoder<_>, tag| decoder.find_tag_unsigned::<u16>(tag).ok().flatten();
-        let kind = number(&mut decoder, Tag::PhotometricInterpretation);
-        let is_palette = kind == Some(PhotometricInterpretation::RGBPalette.to_u16());
+        let mut notes = rules.check(width, height)?;
         let palette = decoder
             .find_tag_unsigned_vec::<u16>(Tag::ColorMap)
             .ok()
             .flatten();
+        let palette = match is_palette {
+            true => Some(palette.ok_or_else(|| unreadable("its palette is missing"))?),
+            false => None,
+        };
         let resolution = tiff_resolution(&mut decoder);
-        let orientation = number(&mut decoder, Tag::Orientation);
+        let orientation = decoder.find_tag_unsigned::<u16>(Tag::Orientation);
+        let orientation = orientation.ok().flatten();
         let orientation = orientation.and_then(|value| Orientation::from_exif(value as u8));
         let orientation = orientation.unwrap_or(Orientation::NoTransforms);
         let profile = decoder.find_tag(Tag::IccProfile).ok().flatten();
         let profile = profile.and_then(|value| value.into_u8_vec().ok());
-        let mut image = if is_palette {
-            let palette = palette.ok_or_else(|| unreadable("its palette is missing"))?;
-            let changed =
-                without_palette(&self.data, index).ok_or_else(|| unreadable("palette"))?;
-            let mut decoder = Decoder::new(Cursor::new(&changed)).map_err(tiff_error)?;
-            for _ in 0..index {
-                decoder.next_image().map_err(tiff_error)?;
-            }
-            tiff_image(decoder, Some(&palette), None)?
-        } else {
-            tiff_image(decoder, None, profile.as_deref())?
-        };
+        let plane = |index| FrameFile::new(&lists, list, Some(index));
+        let mut image = tiff_image(decoder, plane, palette.as_deref(), profile.as_deref())?;
+        notes.extend(lost_lines(damage.get(), height)?);
         image.apply_orientation(orientation);
         let is_turned = is_on_its_side(orientation);
         let resolution = resolution.map(|(x, y)| if is_turned { (y, x) } else { (x, y) });
@@ -496,33 +482,55 @@ fn upright(orientation: Orientation) -> [f32; 6] {
     }
 }
 
-/// Decodes a frame. A palette has all values of red first, then green and blue.
-fn tiff_image(
-    mut decoder: Decoder<Cursor<&Vec<u8>>>,
+/// The values of the pixels in a TIFF file. More than 8 bits are cut to 8.
+fn tiff_values(decoder: Decoder<impl Read + Seek>) -> Result<Vec<u8>> {
+    let mut limits = tiff::decoder::Limits::default();
+    limits.decoding_buffer_size = MOST_BYTES as usize;
+    limits.intermediate_buffer_size = MOST_BYTES as usize;
+    // The file for the library was checked when it was made.
+    limits.ifd_value_size = MOST_BYTES as usize;
+    let mut buffer = DecodingResult::U8(Vec::new());
+    let mut decoder = decoder.with_limits(limits);
+    decoder
+        .read_image_to_buffer(&mut buffer)
+        .map_err(tiff_error)?;
+    match buffer {
+        DecodingResult::U8(values) => Ok(values),
+        DecodingResult::U16(values) => Ok(values.iter().map(|value| (value >> 8) as u8).collect()),
+        _ => Err(rare_colors()),
+    }
+}
+
+fn rare_colors() -> Error {
+    not_supported("its colors are stored in a rare way")
+}
+
+/// Decodes a frame. If each color is stored alone, `plane` has the file of one.
+/// A palette has all values of red first, then green and blue.
+fn tiff_image<R: Read + Seek>(
+    mut decoder: Decoder<R>,
+    plane: impl Fn(usize) -> Result<R>,
     palette: Option<&[u16]>,
     profile: Option<&[u8]>,
 ) -> Result<DynamicImage> {
     use tiff::ColorType::{CMYK, Gray, GrayA, RGB, RGBA, YCbCr};
-    let unknown = || not_supported("its colors are stored in a rare way");
-    let mut limits = tiff::decoder::Limits::default();
-    limits.decoding_buffer_size = MOST_BYTES as usize;
-    limits.intermediate_buffer_size = MOST_BYTES as usize;
-    decoder = decoder.with_limits(limits);
     let (width, height) = decoder.dimensions().map_err(tiff_error)?;
     let kind = decoder.colortype().map_err(tiff_error)?;
-    let mut buffer = DecodingResult::U8(Vec::new());
-    let layout = decoder
-        .read_image_to_buffer(&mut buffer)
-        .map_err(tiff_error)?;
-    if layout.planes > 1 {
-        return Err(not_supported("each of its colors is stored alone"));
-    }
-    let pixels: Vec<u8> = match buffer {
-        DecodingResult::U8(values) => values,
-        DecodingResult::U16(values) if palette.is_none() => {
-            values.iter().map(|value| (value >> 8) as u8).collect()
+    let layout = decoder.image_buffer_layout().map_err(tiff_error)?;
+    let pixels = if layout.planes == 1 {
+        tiff_values(decoder)?
+    } else if matches!(kind.bit_depth(), 8 | 16) {
+        let values = |index| tiff_values(Decoder::new(plane(index)?).map_err(tiff_error)?);
+        let planes = (0..kind.num_samples().into()).map(values);
+        let planes = planes.collect::<Result<Vec<_>>>()?;
+        let count = width as usize * height as usize;
+        if planes.iter().any(|plane| plane.len() != count) {
+            return Err(unreadable("it is not complete"));
         }
-        _ => return Err(unknown()),
+        let pixel = |index| planes.iter().map(move |plane| plane[index]);
+        (0..count).flat_map(pixel).collect()
+    } else {
+        return Err(rare_colors());
     };
     let image = match (kind, palette) {
         (Gray(bits @ (1 | 2 | 4 | 8)), palette) => {
@@ -570,7 +578,7 @@ fn tiff_image(
             });
             RgbImage::from_raw(width, height, colors.collect()).map(Into::into)
         }
-        _ => return Err(unknown()),
+        _ => return Err(rare_colors()),
     };
     image.ok_or_else(|| unreadable("it is not complete"))
 }
@@ -593,72 +601,19 @@ fn spread(packed: &[u8], width: u32, bits: u8) -> Vec<u8> {
     lines.collect()
 }
 
-/// The library does not know palettes. This copy of the file says that the
-/// numbers of the colors are shades of gray.
-fn without_palette(data: &[u8], index: usize) -> Option<Vec<u8>> {
-    let lists = Lists::new(data)?;
-    let mut list = lists.first()?;
-    for _ in 0..index {
-        list = lists.next(list)?;
+/// What a person should know about the lines of a fax that got lost on the way.
+fn lost_lines(damage: Damage, height: u32) -> Result<Vec<String>> {
+    let Damage { spoiled, missing } = damage;
+    // Half a page can still be of use. Some lines that look good are in any data.
+    let good = height.saturating_sub(spoiled).saturating_sub(missing);
+    if good <= height / 10 {
+        return Err(unreadable("almost all of its lines are lost"));
     }
-    let entry = lists.entry(list, Tag::PhotometricInterpretation.to_u16())?;
-    let mut copy = data.to_vec();
-    let black_is_zero = if lists.is_little { [1, 0] } else { [0, 1] };
-    copy.get_mut(entry + 8..entry + 10)?
-        .copy_from_slice(&black_is_zero);
-    Some(copy)
-}
-
-/// The lists of entries in a TIFF file. EXIF data has the same form.
-struct Lists<'a> {
-    data: &'a [u8],
-    is_little: bool,
-}
-
-impl<'a> Lists<'a> {
-    fn new(data: &'a [u8]) -> Option<Self> {
-        let is_little = match data.get(..4)? {
-            b"II*\0" => true,
-            b"MM\0*" => false,
-            _ => return None,
-        };
-        Some(Self { data, is_little })
-    }
-
-    fn number(&self, at: usize, size: usize) -> Option<usize> {
-        let bytes = self.data.get(at..at.checked_add(size)?)?.iter();
-        let add = |sum: usize, byte: &u8| (sum << 8) | usize::from(*byte);
-        Some(if self.is_little {
-            bytes.rev().fold(0, add)
-        } else {
-            bytes.fold(0, add)
-        })
-    }
-
-    fn first(&self) -> Option<usize> {
-        self.number(4, 4)
-    }
-
-    fn next(&self, list: usize) -> Option<usize> {
-        let count = self.number(list, 2)?;
-        self.number(list + 2 + count * 12, 4)
-    }
-
-    /// The place of an entry with this number.
-    fn entry(&self, list: usize, wanted: u16) -> Option<usize> {
-        let count = self.number(list, 2)?;
-        let mut entries = (0..count).map(|entry| list + 2 + entry * 12);
-        entries.find(|entry| self.number(*entry, 2) == Some(wanted.into()))
-    }
-
-    fn fraction(&self, list: usize, wanted: u16) -> Option<f32> {
-        let place = self.number(self.entry(list, wanted)? + 8, 4)?;
-        let (above, below) = (
-            self.number(place, 4)?,
-            self.number(place.checked_add(4)?, 4)?,
-        );
-        Some(above as f32 / below as f32)
-    }
+    let spoiled = (spoiled > 0).then(|| {
+        format!("damaged lines, each shown like the line above it: {spoiled} of {height}")
+    });
+    let missing = (missing > 0).then(|| format!("missing lines: {missing} of {height}"));
+    Ok(spoiled.into_iter().chain(missing).collect())
 }
 
 fn usable((x, y): (f32, f32)) -> Option<(f32, f32)> {
@@ -675,7 +630,7 @@ fn in_inches((x, y): (f32, f32), unit: Option<usize>) -> Option<(f32, f32)> {
     }
 }
 
-fn tiff_resolution(decoder: &mut Decoder<Cursor<&Vec<u8>>>) -> Option<(f32, f32)> {
+fn tiff_resolution(decoder: &mut Decoder<impl Read + Seek>) -> Option<(f32, f32)> {
     use tiff::decoder::ifd::Value::{Double, Float, Rational};
     let mut number = |tag| match decoder.find_tag(tag).ok().flatten()? {
         Rational(above, below) => Some(above as f32 / below as f32),
@@ -695,13 +650,9 @@ fn tiff_resolution(decoder: &mut Decoder<Cursor<&Vec<u8>>>) -> Option<(f32, f32)
 fn exif_resolution(data: &[u8]) -> Option<(f32, f32)> {
     let lists = Lists::new(data.strip_prefix(b"Exif\0\0").unwrap_or(data))?;
     let list = lists.first()?;
-    let fraction = |tag: Tag| lists.fraction(list, tag.to_u16());
+    let fraction = |tag| lists.first_fraction(list, tag);
     let resolution = (fraction(Tag::XResolution)?, fraction(Tag::YResolution)?);
-    let unit = lists.entry(list, Tag::ResolutionUnit.to_u16());
-    in_inches(
-        resolution,
-        unit.and_then(|entry| lists.number(entry + 8, 2)),
-    )
+    in_inches(resolution, lists.first_number(list, Tag::ResolutionUnit))
 }
 
 fn png_resolution(data: &[u8]) -> Option<(f32, f32)> {
@@ -862,29 +813,21 @@ mod tests {
     #[test]
     fn a_kind_that_depaper_does_not_support_is_not_called_damaged() {
         let compressed = |number| with_entry(tiff(), Tag::Compression, number);
-        let planes = with_entry(tiff(), Tag::PlanarConfiguration, 2);
-        let planes = with_entry(planes, Tag::RowsPerStrip, 3);
         let mut bmp = encoded(ImageFormat::Bmp);
         // The compression, which stands for a JPEG inside.
         bmp[30] = 4;
-        let mut large = tiff();
-        large[..4].copy_from_slice(b"II+\0");
         let files = [
-            (compressed(3), "its compression is fax group 3"),
+            (compressed(3), "it is a fax with colors"),
             (compressed(6), "an old kind of JPEG"),
             (compressed(34661), "JBIG"),
             (compressed(34712), "JPEG 2000"),
             (compressed(34887), "LERC"),
-            (compressed(34925), "LZMA"),
-            (compressed(50000), "Zstandard"),
             (compressed(50001), "WebP"),
             (compressed(60000), "the number 60000"),
             (
                 with_entry(tiff(), Tag::PhotometricInterpretation, 8),
                 "CIELab",
             ),
-            (planes, "each of its colors is stored alone"),
-            (large, "its format is not known"),
             (bmp, "JPEG compression"),
             (jpeg_with(|head| head[4] = 12), "a rare kind"),
             (jpeg_with(|head| head[1] = 0xc5), "a rare kind"),

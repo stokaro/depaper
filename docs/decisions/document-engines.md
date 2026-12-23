@@ -54,7 +54,7 @@ An **error** has a type, so that the caller can tell the person what to do:
 | about the settings | a value that is not supported, a language without data |
 | about the installation | a program is missing, was stopped by the system, needed too much memory or time, may not use a file, or the disk is full |
 
-A picture of an unsupported kind is not a damaged one. The libraries tell the two apart, and the error does too: the person can save the picture in another format. Such kinds are TIFF files with rare compressions or colors, BigTIFF, and JPEG files with 12 bits for each color.
+A picture of an unsupported kind is not a damaged one. The libraries tell the two apart, and the error does too: the person can save the picture in another format. Such kinds are TIFF files with rare compressions or colors, and JPEG files with 12 bits for each color.
 
 The third kind says nothing about the file. An import must not call a file damaged because qpdf or Tesseract did not start. The exit code shows the difference: qpdf ends with 0, with 3 if it repaired something, and with 2 if it could not read the file. No exit code, or 126 and 127 from a shell, means that it did not run. Two exit codes do not say enough: qpdf also ends with 2 if the system refuses it a file, and Tesseract ends with 1 then, as for a page without readable text. There Depaper looks at the message.
 
@@ -170,6 +170,21 @@ PDFium takes one direction for all letters of a page that are drawn alone. On a 
 The text has an empty line where the next line does not stand directly below the last one: after a gap of more than three line heights, and at the start of another column. `pdftotext` writes such lines, and the reference stores them. In 253 files of the tests and the reviews, Depaper agreed with `pdftotext` in 682 of 693 places. In the other 11, a table begins after a smaller gap.
 
 Text recognition has the same step. Tesseract adds signs for the direction (U+200E and U+200F), which must be removed, or a search does not find the word. In Chinese and Japanese it gives nearly each letter as a word of its own. Depaper joins the letters that stand side by side, or a search for a word of two letters finds nothing.
+
+### TIFF files
+
+TIFF is a frame for many kinds of data. Depaper reads those that v3.6.3 reads. The crate `tiff` does not know all of them, so Depaper gives it each frame as a new file whose pixels have a form that the crate knows. The pixels are unpacked while the crate reads them:
+
+| Kind | Who unpacks it |
+| --- | --- |
+| Fax group 3 (compressions 2, 3 and 32771) | own code after the standard ITU-T T.4, with the tables of codes in the crate `fax` |
+| LZMA, Zstandard | `lzma-rust2` and `ruzstd`, with at most 128 MiB for each strip |
+| Each color stored alone | the crate `tiff` reads each color as a gray picture, and Depaper puts them together |
+| BigTIFF, the first pixel in the lowest bit, palettes, gray values with a sign | the new file does not have these properties |
+
+89 invented pages of these kinds went through v3.6.3 and Depaper (2026-12-23). Where v3.6.3 shows the right page, Depaper shows it too: the same size on paper, upright, black on white, and with the same words. Depaper also reads colors with 16 bits and faxes with the normal resolution, which v3.6.3 refuses or shows with half the height. Signed values other than gray with 8 bits stay unsupported, as in v3.6.3.
+
+A fax can lose lines on the telephone network. A line that cannot be read looks like the line above it, missing lines are white, and the report has their number.
 
 ## The options
 
@@ -374,7 +389,7 @@ Depaper does not begin with a further page if all pages in work would have more 
 | A page with some millions of lines | imported | the import fails at the limit of 1 GB for one process, and the reason names the limit | see [The boundary](#the-boundary) |
 | PDFs that everybody can open but not print or copy | archive file without this protection, if one is wanted | never an archive file. The text is the same. | #115 |
 | Letters that no free font has or that nobody can know, in a PDF without its fonts | archive file without these letters | no archive file | see [above](#fonts-that-are-not-in-the-file) |
-| TIFF files with the compression fax group 3, LZMA or Zstandard, with each color stored alone or with signed values, and BigTIFF | imported, the result was not compared | refused, and the reason names the kind | none |
+| A fax whose TIFF file describes its own compression wrongly | imported, but nobody can read the page | the same, or refused as damaged if almost no line is good | none |
 
 ### What the archive file loses
 
@@ -441,7 +456,8 @@ This is a technical summary and not legal advice.
 | qpdf | 12.4.4 | Apache-2.0 | program, own build. The measurements above used 12.2.0 from Debian. |
 | PDFium | 161.0.8218 | BSD-3-Clause and Apache-2.0, with parts under other permissive licenses | library with a fixed checksum from [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) |
 | `pdfium-render` | 0.9.8 | MIT or Apache-2.0 | linked. It needs `libloading` under the ISC license. |
-| `fax`, `tiff` | 0.3.0, 0.11.3 | MIT | linked |
+| `fax`, `tiff`, `ruzstd` | 0.3.0, 0.11.3, 0.9.1 | MIT | linked |
+| `lzma-rust2` | 0.27.0 | Apache-2.0 | linked |
 | `image`, `heif-oxide`, `read-fonts` | 0.25.10, 0.4.0, 0.47.0 | MIT or Apache-2.0 | linked |
 | Color profiles from [Compact-ICC-Profiles](https://github.com/saucecontrol/Compact-ICC-Profiles) | v2 micro | CC0-1.0 | built in |
 | Liberation fonts | 2.1.5 | OFL-1.1 | files from the Debian package `fonts-liberation`, 4 MB, for PDFs without their fonts. Liberation Serif is also built into the program for the thumbnails of texts, with its license in `crates/processing/fonts`. |
