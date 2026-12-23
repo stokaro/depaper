@@ -15,7 +15,7 @@ use depaper_database::{Snapshot, System};
 use futures_util::TryStreamExt;
 
 use crate::Error;
-use crate::check::OldDatabase;
+use crate::check::{NAMED, OldDatabase};
 use crate::old::Row;
 use crate::portion::{Portion, Writer};
 
@@ -109,10 +109,25 @@ impl Copy<'_, '_> {
     fn report(&self) {
         tracing::info!("the takeover is complete: {}", self.writer.summary());
         for (what, count) in &self.known.left_out {
-            tracing::warn!("not taken over: {count} {what}");
+            tracing::warn!("not taken over ({count}): {what}");
         }
         for (what, count) in &self.known.changed {
-            tracing::warn!("changed by the takeover: {count} {what}");
+            tracing::warn!("changed by the takeover ({count}): {what}");
+        }
+        let rights = &self.known.rights_to_delete;
+        if !rights.is_empty() {
+            let named = rights.iter().take(NAMED).cloned().collect::<Vec<_>>();
+            let more = match rights.len().saturating_sub(NAMED) {
+                0 => String::new(),
+                more => format!(" and {more} more"),
+            };
+            tracing::warn!(
+                "rights to delete one single object stay, and no page of Depaper shows them \
+                 ({}): {}{more}. To end such a right, take the right to view the object away from \
+                 the user or the group",
+                rights.len(),
+                named.join(", ")
+            );
         }
         tracing::info!(
             "Depaper does not use the search index, the trained classifier and the AI index of \
@@ -191,6 +206,9 @@ struct Known {
     last_numbers: Vec<(&'static str, i64)>,
     left_out: BTreeMap<&'static str, usize>,
     changed: BTreeMap<&'static str, usize>,
+    /// Who may delete which object, for example "user 3 for tag 5". Only the
+    /// administration page of paperless-ngx could give such a right.
+    rights_to_delete: Vec<String>,
 }
 
 /// The value of a field that links documents.

@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use anyhow::bail;
 use clap::{Args, ValueEnum};
 use depaper_config::Settings;
-use depaper_core::{Archive, Rebuild, SMALLEST_MEMORY, SearchIndex};
+use depaper_core::{Archive, Rebuild, SMALLEST_MEMORY, SearchIndex, counted};
 
 /// The folder in the data directory. The index of paperless-ngx is in another
 /// one, and Depaper does not touch it.
@@ -70,18 +70,20 @@ impl IndexCommand {
         };
         if self.if_needed {
             let Rebuild { documents, written } = archive.repair_search_index(progress).await?;
+            let documents = counted(documents, "document");
             match written {
-                0 => tracing::info!("the search index is current, with {documents} documents"),
+                0 => tracing::info!("the search index is current, with {documents}"),
                 _ => tracing::info!(
-                    "the search index is complete, with {written} new entries for {documents} \
-                     documents"
+                    "the search index is complete, with {documents}; entries that are new, \
+                     changed or gone: {written}"
                 ),
             }
             return Ok(());
         }
         let memory = self.heap_size_mb.saturating_mul(MEGABYTE);
         let Rebuild { documents, .. } = archive.rebuild_search_index(memory, progress).await?;
-        tracing::info!("the new search index is complete, with {documents} documents");
+        let documents = counted(documents, "document");
+        tracing::info!("the new search index is complete, with {documents}");
         Ok(())
     }
 }

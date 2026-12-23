@@ -255,7 +255,7 @@ on_every_system! {
         let working = importer.start().await;
         let owned = || ImportValues { owner_id: Some(user), ..Default::default() };
 
-        // Random bytes, which can be a damaged PDF by their name.
+        // Bytes that have no known type.
         let bytes = [0x81, 0x9e, 0x03, 0xf5, 0x00, 0xc4].repeat(50);
         let folder = importer.file("x.bin", &bytes);
         let failed = working.consume(&folder).await;

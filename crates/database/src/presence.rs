@@ -121,6 +121,27 @@ impl Presence {
     }
 }
 
+/// A process that is killed leaves its lock file, and the next one removes it.
+impl Drop for Presence {
+    fn drop(&mut self) {
+        let (Some(Holder::Sqlite(file)), Pool::Sqlite(_, database)) =
+            (&self.holder, &self.database.0)
+        else {
+            return;
+        };
+        let path = lock_file(&database.path, self.id);
+        let is_own = |file: &File| {
+            let own = FileIdentity::of(&file.metadata()?);
+            io::Result::Ok(own == FileIdentity::of(&std::fs::metadata(&path)?))
+        };
+        // The lock is still there, so nobody else looks at the file as at one
+        // of an ended process.
+        if is_own(file).unwrap_or(false) {
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+}
+
 impl Holder {
     /// The result is nothing when somebody else holds the lock.
     async fn take(database: &Database, id: Uuid) -> Result<Option<Self>, Error> {

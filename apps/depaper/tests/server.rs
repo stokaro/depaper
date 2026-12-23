@@ -60,8 +60,17 @@ async fn the_server_prepares_the_media_folder() {
     start.env("PAPERLESS_MEDIA_ROOT", &media);
     let mut server = Server::run(&mut start);
     server.wait_for("listening on ");
+    let locks = || {
+        let names = fs::read_dir(test.directory.path()).unwrap();
+        let names = names.map(|entry| entry.unwrap().file_name().into_string().unwrap());
+        names
+            .filter(|name| name.starts_with("depaper.process-"))
+            .count()
+    };
+    assert_eq!(locks(), 1);
     server.signal("-TERM");
     assert!(server.wait_for_end().success());
+    assert_eq!(locks(), 0);
 
     let originals = media.join("documents/originals");
     fs::write(originals.join("0000001.txt"), "content").unwrap();

@@ -298,6 +298,11 @@ impl Copy<'_, '_> {
                     known.leave_out("permissions on objects that do not exist");
                     return Ok(());
                 };
+                if grant.can_delete == 1 {
+                    let kind = kind.replace('_', " ");
+                    let right = format!("{holder} {} for {kind} {id}", grant.holder);
+                    known.rights_to_delete.push(right);
+                }
                 let id = Value::from(id);
                 let [can_view, can_change, can_delete] =
                     [grant.can_view, grant.can_change, grant.can_delete]

@@ -71,7 +71,7 @@ const NOT_REPAIRABLE: [&str; 6] = [
 ];
 
 /// How many numbers of each kind a message has.
-const NAMED: usize = 10;
+pub const NAMED: usize = 10;
 
 /// A database of paperless-ngx.
 pub struct OldDatabase {

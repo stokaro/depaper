@@ -8,9 +8,22 @@ pub fn escaped(text: impl std::fmt::Display) -> String {
     format!("{:?}", text.to_string().replace('`', "_"))
 }
 
+/// A number with its noun for a message, for example "1 file" or "2 files".
+pub fn counted(count: impl std::fmt::Display, noun: &str) -> String {
+    let count = count.to_string();
+    let end = if count == "1" { "" } else { "s" };
+    format!("{count} {noun}{end}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_noun_follows_its_number() {
+        let texts = [0, 1, 2, 11].map(|count| counted(count, "file"));
+        assert_eq!(texts, ["0 files", "1 file", "2 files", "11 files"]);
+    }
 
     #[test]
     fn a_text_stays_in_its_line() {

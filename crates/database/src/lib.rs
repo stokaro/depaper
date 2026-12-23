@@ -25,7 +25,7 @@ pub use calendar::DatePart;
 pub use changes::Changes;
 pub use connection::{Connection, Database, Record, System, Transaction, settle_encryption};
 pub use error::Error;
-pub use escaping::escaped;
+pub use escaping::{counted, escaped};
 pub use folding::{folded, folded_value, sort_key};
 pub use installation::{Attempt, Installation, Takeover, installation, register};
 pub use migration::migrate;

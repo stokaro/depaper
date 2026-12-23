@@ -1,5 +1,7 @@
 use std::path::PathBuf;
 
+use depaper_database::counted;
+
 /// Why a start stops, or why a command does nothing. Each text says what the
 /// user can do. No text contains a value from the old database.
 #[derive(Debug, thiserror::Error)]
@@ -72,7 +74,7 @@ pub enum Error {
     MariaDb { place: String },
 
     #[error(
-        "{place} has {count} documents and versions, but none of their originals is in {}. \
+        "{place} has documents, but none of their {count} originals is in {}. \
          Probably the volume with the documents is missing, or PAPERLESS_MEDIA_ROOT names another \
          folder. Depaper has changed nothing. Correct the volumes or the setting and start Depaper \
          again. If the files are lost, restore them from a backup before. To begin an empty archive \
@@ -148,17 +150,19 @@ pub enum Error {
     Unfinished,
 
     #[error(
-        "this would remove {documents} documents from the archive of Depaper. Their files stay in \
-         the media directory. Nothing has changed. To do it, add the option --delete-depaper-data"
+        "this would remove {} from the archive of Depaper. The files stay in the media directory. \
+         Nothing has changed. To do it, add the option --delete-depaper-data",
+        counted(documents, "document")
     )]
     NotConfirmed { documents: i64 },
 
     #[error(
         "Depaper has taken this database over before. To do it again would remove everything that \
-         has changed in Depaper since then, also {added} documents that were added. Their files \
-         stay in the media directory, but files that Depaper has renamed or deleted since then \
-         are missing for the old data. Nothing has changed. To do it all the same, add the \
-         options --delete-depaper-data and --delete-changes-since-takeover"
+         has changed in Depaper since then, also {} that came later. The files stay in the media \
+         directory, but files that Depaper has renamed or deleted since then are missing for the \
+         old data. Nothing has changed. To do it all the same, add the \
+         options --delete-depaper-data and --delete-changes-since-takeover",
+        counted(added, "document")
     )]
     TakenOverBefore { added: i64 },
 

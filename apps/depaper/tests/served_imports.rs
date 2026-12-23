@@ -674,8 +674,8 @@ async fn only_the_log_has_the_full_place_of_a_kept_file() {
     let log = server.rest_of_log();
     assert!(log.contains(kept.to_str().unwrap()), "{log}");
 
-    let line = installation.start().wait_for("1 files with ");
-    let start = format!("2 MiB in {} wait for no import", area.display());
+    let line = installation.start().wait_for("no import waits for ");
+    let start = format!("1 file with 2 MiB in {};", area.display());
     assert!(line.starts_with(&start), "{line}");
 }
 

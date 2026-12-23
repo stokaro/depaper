@@ -168,6 +168,8 @@ The log has a line with the number of rows for each of these cases:
 - Saved views of one owner with the same name stay, and `name_copy` keeps them apart.
 - Share links, bundles, mail accounts, mail rules, records of mails and tasks whose owner does not exist belong to the first active superuser. A mail rule gets its number behind its name if the superuser has a rule with this name, and a second number if this name is taken too.
 
+A right to delete one single object stays as it is. Only the administration pages of paperless-ngx could give it, and neither the API nor the interface shows it. So the log names each of them, up to ten, with the user or the group and the object (#27).
+
 JSON and other text stay as they are written, also the order in an object. Only the result of a task is written again if a field had to be removed.
 
 The history of a field value has the full text in Depaper. In v3.6.3, the API answers only `https` for a link and `A` for a value `A ` with a space at the end, while the database has the full value (#89).
