@@ -354,7 +354,6 @@ Depaper does not begin with a further page if all pages in work would have more 
 - Other viewers than PDFium and poppler. If PDFium itself shows a page wrongly, the comparison does not find it.
 - Real scans. The project does not use real documents.
 - A memory comparison with the reference.
-- The size of the image. It is known when #23 is done.
 
 ## What is worse than in the reference
 
@@ -436,7 +435,7 @@ This is a technical summary and not legal advice.
 | Tesseract | 5.5.0 | Apache-2.0 | program from Debian |
 | Leptonica | 1.84.1 | BSD-2-Clause | library from Debian |
 | Language data | 4.1.0 | Apache-2.0 | from Debian |
-| qpdf | 12.2.0 | Apache-2.0 | program, own build |
+| qpdf | 12.4.4 | Apache-2.0 | program, own build. The measurements above used 12.2.0 from Debian. |
 | PDFium | 161.0.8218 | BSD-3-Clause and Apache-2.0, with parts under other permissive licenses | library with a fixed checksum from [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) |
 | `pdfium-render` | 0.9.8 | MIT or Apache-2.0 | linked. It needs `libloading` under the ISC license. |
 | `fax`, `tiff` | 0.3.0, 0.11.3 | MIT | linked |
@@ -451,8 +450,8 @@ This is a technical summary and not legal advice.
 Whoever publishes the image must:
 
 - Add the license texts and copyright notices of all parts. For PDFium this is the whole folder `licenses` of the download.
-- Offer the source of the copyleft parts that come from Debian, in the same versions, for as long as the image can be downloaded. The base system has such parts, and so have `bash` and `gpg`, which #23 needs. Debian's Tesseract also brings some as libraries, for example JBIG-KIT (GPL-2.0 or later), librtmp and GnuTLS (LGPL). None of them is linked into Depaper. See the open question below.
-- Build qpdf from its source with its own cryptography. The packages of Debian and the downloads of the qpdf project contain GnuTLS (LGPL). A build of 12.4.4 without it worked on arm64.
+- Offer the source of the copyleft parts that come from Debian, in the same versions, for as long as the image can be downloaded. The base system has such parts, for example `bash`. `gpg` is not in the image. Debian's Tesseract also brings some as libraries, for example librtmp and GnuTLS (LGPL). None of them is linked into Depaper.
+- Build qpdf from its source with its own cryptography. The packages of Debian and the downloads of the qpdf project contain GnuTLS (LGPL). `image/Dockerfile` does this on amd64 and arm64.
 - Consider patents. HEIC pictures use HEVC, and the license of a decoder does not cover patents of others. `--no-default-features` for `depaper-processing` leaves HEIC out, and then a HEIC file is an unsupported type. The patents on HEVC were not examined here.
 - Publish the list of all parts with versions and licenses (#63).
 
@@ -465,14 +464,11 @@ Whoever publishes the image must:
 
 The binding `pdfium-render` contains `unsafe` code, but its interface does not, so `unsafe` stays forbidden in all crates of Depaper. Only the child process loads the library.
 
-### Open question for the owner
+### Tesseract without JBIG-KIT
 
-The question about GPL and AGPL programs has a second part. Tesseract is under Apache-2.0, but the program from Debian loads JBIG-KIT, which is under GPL-2.0 or later, through its library for TIFF files. May the image contain it?
+The program Tesseract from Debian loads JBIG-KIT, which is under GPL-2.0 or later, through its library for TIFF files. The image does not contain it, so it needs no answer of the owner. `image/Dockerfile` builds libtiff from the source of Debian with the same patches and without the compression JBIG. Tesseract and Leptonica stay the packages of Debian. Debian's security updates for libtiff arrive with the next build of the image, because the build takes the current source.
 
-- **With a yes,** the package from Debian stays, with the duty to offer the source.
-- **With a no,** the image needs an own build of Leptonica and Tesseract without TIFF files. Depaper reads TIFF files itself and gives Tesseract another format, so nothing is lost. The build and its updates are then work of this project. This was not tried.
-
-Until there is an answer, no image with Tesseract is published.
+Depaper reads TIFF files itself and gives Tesseract another format, so its own work does not change. A TIFF file with the compression JBIG is not supported, with and without JBIG-KIT. A file from `tiffcp -c jbig` failed in v3.6.3, in Depaper and also in the unchanged Tesseract of Debian.
 
 ## Consequences
 
