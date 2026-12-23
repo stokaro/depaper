@@ -86,6 +86,7 @@ RUN set -eu; \
     mv /out/pdfium/pdfium.LICENSES /out/licenses/pdfium; \
     cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" \
         /out/licenses/rust-library.html; \
+    cp crates/processing/fonts/LICENSE /out/licenses/font.txt; \
     cp LICENSE /out/licenses/
 
 # The release of Ptah has its own license, but not those of its 180 modules.

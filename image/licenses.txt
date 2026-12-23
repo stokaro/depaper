@@ -3,6 +3,7 @@ The licenses of everything in this image
 LICENSE            Depaper itself, under the MIT License
 rust.txt           the Rust packages in the program depaper
 rust-library.html  the standard library of Rust in the program depaper
+font.txt           the font Liberation Serif in the program depaper
 web/               the packages, the font and other parts of the web interface
 pdfium/            the library PDFium and the parts in it
 ptah/              the program ptah, and the Go modules in it. Four of them are under the

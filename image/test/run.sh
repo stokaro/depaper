@@ -2,11 +2,12 @@
 # Tests the image from outside, as a user of Docker sees it.
 #
 #   docker build --file image/Dockerfile --tag depaper .
+#   cargo run -p depaper-test-documents -- target/test-documents
 #   image/test/run.sh [image] [test...]
 #
 # Without names, all tests run. It works with a server on another machine too,
 # because it opens no port and mounts no folder. In the end it removes what it
-# made.
+# made. DOCUMENTS can name another folder with the test documents.
 #
 # The scripts in single quotes run in a container.
 # shellcheck disable=SC2016
@@ -21,6 +22,11 @@ home=/usr/src/paperless
 password=$(openssl rand -hex 20)
 secret=$(openssl rand -hex 32)
 folder=$(mktemp -d)
+documents=${DOCUMENTS:-../../target/test-documents}
+[ -e "$documents/facts.json" ] || {
+    echo "$documents has no test documents, see the first lines of this script" >&2
+    exit 1
+}
 
 compose() {
     DEPAPER_IMAGE=$image SECRET=$secret PASSWORD=$password \
@@ -85,6 +91,13 @@ inside() { # name, command...
     docker exec "$name" "$@"
 }
 
+# Like `inside`, with the input of the caller.
+inside_with_input() { # name, command...
+    local name=$run-$1
+    shift
+    docker exec --interactive "$name" "$@"
+}
+
 volume() { # name
     docker volume create --label "run=$run" "$run-$1" >/dev/null
 }
@@ -99,6 +112,62 @@ status_of() { # name, address, options of curl...
     local name=$1 address=$2
     shift 2
     inside "$name" curl --silent --output /dev/null --write-out '%{http_code}' "$@" "$address"
+}
+
+# A request to the API as the administrator.
+api() { # name, path
+    inside "$1" curl --silent --show-error --fail-with-body --user "admin:$password" \
+        "http://localhost:8000/api/$2"
+}
+
+upload() { # name, file
+    inside_with_input "$1" curl --silent --show-error --fail-with-body \
+        --output /dev/null --user "admin:$password" \
+        --form "document=@-;filename=${2##*/}" \
+        http://localhost:8000/api/documents/post_document/ <"$2"
+}
+
+# Waits until no import is left, and prints how they ended, the oldest first.
+imported() { # name
+    local tasks
+    for _ in $(seq 300); do
+        tasks=$(api "$1" "tasks/?page_size=1000&ordering=date_created")
+        if ! jq --exit-status 'any(.results[]; .status == "pending" or .status == "started")' \
+            <<<"$tasks" >/dev/null; then
+            jq --raw-output '[.results[].status] | join(" ")' <<<"$tasks"
+            return
+        fi
+        sleep 1
+    done
+    fail "the imports of $1 do not end: $tasks"
+}
+
+text_of() { # name, number of the document
+    api "$1" "documents/$2/" | jq --raw-output .content
+}
+
+number_of_documents() { # name
+    api "$1" "documents/?page_size=1" | jq .count
+}
+
+# The numbers of the processes with this in their command line.
+processes() { # name, pattern
+    inside "$1" bash -c '
+        for process in /proc/[0-9]*; do
+            # A process can end at this moment.
+            if { tr "\0" " " <$process/cmdline; } 2>/dev/null | grep --quiet -e "$1"; then
+                echo ${process#/proc/}
+            fi
+        done' - "$2"
+}
+
+wait_for_recognition() { # name
+    for _ in $(seq 60); do
+        [ -z "$(processes "$1" "^[^ ]*tesseract ")" ] || return 0
+        sleep 0.5
+    done
+    log "$1" >&2
+    fail "no text recognition runs in $1"
 }
 
 # The user IDs, the group IDs, the other groups and the rights of the server.
@@ -389,9 +458,11 @@ test_says_what_is_lost_or_does_not_run() {
     volume named
     volume scripts
     shell scripts 'echo "echo hello" >/files/10-hello.sh'
-    start told --volume "$run-named:$home/media" --volume "$run-scripts:/custom-cont-init.d:ro"
+    start told --volume "$run-named:$home/media" --volume "$run-scripts:/custom-cont-init.d:ro" \
+        --volume "$run-scripts:$home/consume"
     healthy told
     contains "$(log told)" "the scripts in /custom-cont-init.d do not run"
+    contains "$(log told)" "the files in \"$home/consume\" stay there"
     contains "$(log told)" "the folder \"$home/data\" is in no volume with a name"
     if log told | grep --quiet "\"$home/media\" is in no volume"; then
         fail "a volume with a name has the warning"
@@ -407,6 +478,8 @@ test_starts_without_root() {
     healthy own
     equal "the owner" 1234:2345 "$(inside own stat --format %u:%g $home/data/depaper.sqlite3)"
     equal "the user of a command" 1234 "$(inside own id -u)"
+    upload own "$documents/scan-gray.pdf"
+    equal "the import" success "$(imported own)"
     contains "$(inside own manage_superuser 2>&1)" "admin"
 }
 
@@ -415,6 +488,8 @@ test_starts_with_a_read_only_system() {
     healthy fixed-system
     equal "the owner" 1234:1000 \
         "$(inside fixed-system stat --format %u:%g $home/data/depaper.sqlite3)"
+    upload fixed-system "$documents/scan-gray.pdf"
+    equal "the import" success "$(imported fixed-system)"
     contains "$(inside fixed-system manage_superuser 2>&1)" "admin"
 }
 
@@ -495,13 +570,120 @@ test_takes_the_place_in_a_compose_file() {
             http://localhost:8000/api/documents/)
         equal "the API with $name" 200 "$code"
     done
-    equal "the owner of the volume" 1001:1001 \
-        "$(compose exec --no-TTY sqlite stat --format %u:%g $home/data/depaper.sqlite3)"
+    for name in sqlite postgres mariadb; do
+        upload "compose-$name-1" "$documents/scan-gray.pdf"
+        equal "the import with $name" success "$(imported "compose-$name-1")"
+        contains "$(text_of "compose-$name-1" 1)" "Boiler Service"
+    done
+    equal "the owners in the volumes" "1001:1001 1001:1001 1001:1001" \
+        "$(compose exec --no-TTY sqlite stat --format %u:%g $home/data/depaper.sqlite3 \
+            $home/media/documents/originals/0000001.pdf \
+            $home/media/documents/archive/0000001.pdf | xargs)"
 
     # The server still answers, but it cannot do its work.
     health_check postgres || fail "the health check fails"
     compose stop postgres-db
     if health_check postgres; then fail "the health check passes without the database"; fi
+}
+
+test_imports_what_needs_the_fonts_and_the_engines() {
+    start imports --env PAPERLESS_ARCHIVE_FILE_GENERATION=always
+    healthy imports
+    local tiff=../../crates/test-documents/files/tiff file
+    for file in "$documents"/named-{cyrillic,japanese}.pdf "$documents"/{page.heic,photo-turned.jpg} \
+        $tiff/lines-fax-2d.tif $tiff/colors-big.tif; do
+        upload imports "$file"
+    done
+    equal "the imports" "success success success success success success" "$(imported imports)"
+    contains "$(text_of imports 1)" "Агафья"
+    contains "$(text_of imports 2)" "時計の修理が終わりました"
+
+    # These two files only name their fonts. Without a font for the letters, a
+    # document gets no archive file.
+    local number
+    for number in 1 2; do
+        inside imports test -s "$home/media/documents/archive/000000$number.pdf" ||
+            fail "document $number has no archive file: $(log imports | grep "archive file")"
+    done
+}
+
+test_continues_an_import_after_a_stop_and_a_kill() {
+    # The recognition of twenty pages.
+    start long --env PAPERLESS_OCR_LANGUAGE=deu
+    healthy long
+    upload long "$documents/scan-long.pdf"
+    wait_for_recognition long
+    local before=$SECONDS
+    docker stop "$run-long" >/dev/null
+    [ $((SECONDS - before)) -lt 10 ] || fail "the stop took $((SECONDS - before)) seconds"
+    equal "the exit code" 0 "$(docker inspect --format '{{.State.ExitCode}}' "$run-long")"
+    docker start "$run-long" >/dev/null
+    healthy long
+    wait_for_recognition long
+    docker kill "$run-long" >/dev/null
+    docker start "$run-long" >/dev/null
+    healthy long
+    equal "the imports" "failure failure success" "$(imported long)"
+    equal "the number of documents" 1 "$(number_of_documents long)"
+    equal "the number of pages" 20 "$(api long documents/1/ | jq .page_count)"
+    equal "the files that are left" "" \
+        "$(inside long find /tmp/paperless $home/data/depaper-imports -mindepth 1 -type f)"
+}
+
+test_survives_the_end_of_the_engines() {
+    # Linux ends the process with the most memory when there is too little.
+    start engines
+    healthy engines
+    upload engines "$documents/scan-long.pdf"
+    wait_for_recognition engines
+    inside engines bash -c "kill -9 $(processes engines "^[^ ]*depaper child-process" | xargs)"
+    equal "the import" failure "$(imported engines)"
+    equal "the server" running "$(docker inspect --format '{{.State.Status}}' "$run-engines")"
+    equal "the processes that are left" "" "$(processes engines "^[^ ]*tesseract ")"
+    upload engines "$documents/scan-gray.pdf"
+    equal "the next import" "failure success" "$(imported engines)"
+}
+
+test_does_not_start_without_the_documents() {
+    volume records
+    volume files
+    start whole --volume "$run-records:$home/data" --volume "$run-files:$home/media"
+    healthy whole
+    upload whole "$documents/page.png"
+    equal "the import" success "$(imported whole)"
+    docker rm --force --volumes "$run-whole" >/dev/null
+
+    # The volume with the files is not mounted.
+    start half --volume "$run-records:$home/data"
+    equal "the exit code" 1 "$(docker wait "$run-half")"
+    contains "$(log half)" "$home/media"
+    start again --volume "$run-records:$home/data" --volume "$run-files:$home/media"
+    healthy again
+    equal "the number of documents" 1 "$(number_of_documents again)"
+}
+
+test_needs_the_data_of_the_languages() {
+    start languages --env PAPERLESS_OCR_LANGUAGE=pol+eng+ces --env PAPERLESS_OCR_LANGUAGES="pol ces"
+    equal "the exit code" 1 "$(docker wait "$run-languages")"
+    contains "$(log languages)" "needs data for Tesseract that is not in this image: pol, ces."
+    contains "$(log languages)" "PAPERLESS_OCR_LANGUAGES installs no languages yet"
+    # The old container can go on with its data.
+    if docker cp "$run-languages:$home/data/depaper.sqlite3" "$folder/" 2>/dev/null; then
+        fail "the start has made a database"
+    fi
+
+    # The message names this folder. The data of another language stands in for
+    # the download.
+    local data=/usr/share/tesseract-ocr/5/tessdata name
+    contains "$(log languages)" "$data"
+    docker cp --quiet "$run-languages:$data/fra.traineddata" "$folder/"
+    for name in pol ces; do
+        docker cp --quiet "$folder/fra.traineddata" "$run-languages:$data/$name.traineddata"
+    done
+    docker start "$run-languages" >/dev/null
+    healthy languages
+    upload languages "$documents/scan-gray.pdf"
+    equal "the import" success "$(imported languages)"
 }
 
 test_tells_what_is_wrong() {
@@ -517,6 +699,8 @@ test_opens_files_with_qpdf_in_a_privileged_container() {
     start privileged --privileged
     healthy privileged
     inside privileged qpdf --empty /tmp/work.tmp
+    upload privileged "$documents/scan-gray.pdf"
+    equal "the import" success "$(imported privileged)"
 }
 
 test_has_the_tools_and_their_licenses() {
@@ -530,7 +714,6 @@ test_has_the_tools_and_their_licenses() {
         [ "$(tesseract --list-langs | tail -n +2 | sort | tr "\n" " ")" = \
             "deu eng fra ita osd spa " ] || fail "wrong languages"
         [ "$(qpdf --show-crypto)" = native ] || fail "qpdf uses other cryptography"
-        # No command uses these before the server can import documents (#39).
         for file in /usr/local/lib/depaper/libpdfium.so \
             /usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf \
             /usr/share/fonts-droid-fallback/truetype/DroidSansFallback.ttf; do
@@ -546,7 +729,7 @@ test_has_the_tools_and_their_licenses() {
         done
 
         cd /usr/share/licenses/depaper
-        for file in README.txt LICENSE rust.txt rust-library.html web/packages.md \
+        for file in README.txt LICENSE rust.txt rust-library.html font.txt web/packages.md \
             pdfium/LICENSE ptah/LICENSE ptah/modules.txt qpdf/LICENSE.txt debian.txt; do
             [ -s "$file" ] || fail "$file is missing"
         done

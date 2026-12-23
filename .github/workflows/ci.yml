@@ -119,6 +119,8 @@ jobs:
         with:
           persist-credentials: false
       - run: docker build --file image/Dockerfile --tag depaper:test .
+      - run: rustup toolchain install
+      - run: cargo run --locked -p depaper-test-documents -- target/test-documents
       - run: image/test/run.sh depaper:test
 
   dependencies:

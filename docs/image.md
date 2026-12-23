@@ -2,7 +2,7 @@
 
 The image has everything that one installation needs: the server with its web interface, Ptah for the database, and the engines that read documents. It is made to take the place of the image of paperless-ngx v3.6.3 in an existing compose file: change the name of the image, and leave the volumes, the ports, the user and the settings as they are.
 
-**No image is published yet** ([#63](https://github.com/stokaro/depaper/issues/63)), and Depaper cannot import documents yet. Do not use it for real documents. Make a backup before you try it with a copy of an existing installation, see [the takeover](decisions/takeover.md).
+**No image is published yet** ([#63](https://github.com/stokaro/depaper/issues/63)), and much of paperless-ngx is missing. Do not use it for real documents. Make a backup before you try it with a copy of an existing installation, see [the takeover](decisions/takeover.md).
 
 The first start takes over the data of an installation with SQLite or PostgreSQL. With MariaDB, that comes with [#67](https://github.com/stokaro/depaper/issues/67). Until then, Depaper stops with a message when it finds such data, and it changes nothing. A new installation can use all three.
 
@@ -32,10 +32,27 @@ Keep the secret key: sessions and API tokens for other programs depend on it. Th
 
 ## What is missing
 
+- New documents come only through the [upload endpoint](imports.md) of the API. Files in the consumption folder stay there ([#106](https://github.com/stokaro/depaper/issues/106)), and the log has a warning if the folder has files. Mail comes with [#123](https://github.com/stokaro/depaper/issues/123).
+- Depaper refuses office files, because it does not use Tika and Gotenberg yet ([#116](https://github.com/stokaro/depaper/issues/116)).
 - Scripts in `/custom-cont-init.d` do not run yet ([#70](https://github.com/stokaro/depaper/issues/70)). The log has a warning if the folder has files.
-- `PAPERLESS_OCR_LANGUAGES` installs no languages yet ([#70](https://github.com/stokaro/depaper/issues/70)). Until then, mount the file of a language, such as `pol.traineddata`, into `/usr/share/tesseract-ocr/5/tessdata`.
+- `PAPERLESS_OCR_LANGUAGES` installs no languages yet ([#70](https://github.com/stokaro/depaper/issues/70)). If `PAPERLESS_OCR_LANGUAGE` names a language that is not in the image, the server does not start. See [other languages](#other-languages) for the way until then.
 - Many commands and settings have no effect yet, see [commands](#commands) and [settings](settings.md#messages-at-the-start). The log of the start names the settings that you use.
 - `gpg` is not in the image. It is under the GPL, and no function of Depaper needs it yet. The owner of the project can decide otherwise.
+
+### Other languages
+
+The image has the data for English, German, French, Italian and Spanish. Download the data of another language from [tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast), and mount the file. The name of the file is the name in `PAPERLESS_OCR_LANGUAGE`:
+
+```yaml
+services:
+  webserver:
+    environment:
+      PAPERLESS_OCR_LANGUAGE: pol+eng
+    volumes:
+      - ./pol.traineddata:/usr/share/tesseract-ocr/5/tessdata/pol.traineddata:ro
+```
+
+Without the file, the container ends with a message that names all missing languages. With `restart: unless-stopped` in the compose file, Docker starts it again and again, after a while once in a minute, and the message is in the log each time. It ends before it changes the database, so the old container can go on with it.
 
 ## User and folders
 
@@ -90,7 +107,9 @@ Kubernetes writes an address such as `tcp://10.0.0.5:8000` into `PAPERLESS_PORT`
 
 The health check asks the server on the configured port, and the server asks its database. In paperless-ngx v3.6.3 the check always uses port 8000. A start that changes a large database can take longer than five checks, so failures count only after ten minutes or after the first success.
 
-A stop takes at most ten seconds.
+A stop takes less than ten seconds, also during an import. The next start begins this import again, see [imports](imports.md#a-stop-at-any-moment). The same holds after `docker kill` and after a power failure.
+
+With a memory limit that is too low, Linux ends the process that reads a document. The server goes on, the task gets the status `failure`, and Depaper keeps the file. On a machine with 16 processors, a scan of twenty pages came through with a limit of 700 MB, and not with 350 MB. `PAPERLESS_THREADS_PER_WORKER` sets how many pages Depaper reads at once, which is one for each processor by default.
 
 ## Commands
 
@@ -117,4 +136,4 @@ A command that is not from Depaper, such as `bash`, runs as the user of the cont
 
 ## Tests
 
-`image/test/run.sh` tests a built image, also on another Docker host. CI builds and tests the image on amd64 and arm64 for each pull request. It publishes nothing.
+`image/test/run.sh` tests a built image, also on another Docker host. It uploads the invented documents of [`crates/test-documents`](../crates/test-documents/README.md), which this command writes: `cargo run -p depaper-test-documents -- target/test-documents`. CI builds and tests the image on amd64 and arm64 for each pull request. It publishes nothing.
