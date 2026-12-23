@@ -1,5 +1,6 @@
 import { keepPreviousData, queryOptions } from '@tanstack/react-query';
 import { api, body, type Name } from './client.ts';
+import { answerLimit } from './server-state.ts';
 
 export type { Myself } from './client.ts';
 
@@ -65,7 +66,9 @@ export const listStateQuery = (filters: ListQuestion['filters']) =>
     queryKey: ['documents-state', filters],
     queryFn: async ({ signal }): Promise<ListState> => {
       const query = { ...filters, ordering: '-modified', page_size: 1, fields: 'id,modified' };
-      const { count, results } = body(await api.GET('/api/documents/', { params: { query }, signal }));
+      const limited = AbortSignal.any([signal, answerLimit()]);
+      const answer = await api.GET('/api/documents/', { params: { query }, signal: limited });
+      const { count, results } = body(answer);
       return { count, id: results[0]?.id, modified: results[0]?.modified };
     },
     refetchInterval: 20_000,
@@ -75,8 +78,12 @@ export const listStateQuery = (filters: ListQuestion['filters']) =>
 export const documentQuery = (id: number) =>
   queryOptions({
     queryKey: ['document', id],
-    queryFn: async ({ signal }) =>
-      body(await api.GET('/api/documents/{id}/', { params: { path: { id } }, signal })),
+    queryFn: async ({ client, queryKey, signal }) => {
+      // The first answer may take its time. After that, the page asks again and again.
+      const isRepeated = client.getQueryData(queryKey) !== undefined;
+      const limited = isRepeated ? AbortSignal.any([signal, answerLimit()]) : signal;
+      return body(await api.GET('/api/documents/{id}/', { params: { path: { id } }, signal: limited }));
+    },
     // The guard of the address loads the document, and the page must not ask again a moment later.
     staleTime: 5000,
     // Somebody else may have changed it while the user was in another window.

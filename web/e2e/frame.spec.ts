@@ -197,14 +197,13 @@ test.describe('documents', () => {
     });
     await page.goto('documents');
     await page.getByRole('radio', { name: 'Table' }).click();
-    const columns = page.getByRole('columnheader');
-    await expect(columns.filter({ hasText: 'Tags' })).toBeVisible();
-    for (const name of ['Correspondent', 'Document type'])
-      await expect(columns.filter({ hasText: name })).toHaveCount(0);
+    await expect(page.getByRole('columnheader', { name: /^Tags/ })).toBeVisible();
+    for (const name of [/^Correspondent/, /^Type/])
+      await expect(page.getByRole('columnheader', { name })).toHaveCount(0);
     await page.getByRole('button', { name: /^Order/ }).click();
     await expect(page.getByRole('menuitemradio', { name: 'Title' })).toBeVisible();
-    for (const name of ['Correspondent', 'Document type'])
-      await expect(page.getByRole('menuitemradio', { name })).toHaveCount(0);
+    for (const name of ['Correspondent', 'Type'])
+      await expect(page.getByRole('menuitemradio', { name, exact: true })).toHaveCount(0);
     await page.keyboard.press('Escape');
     await page.locator('[data-document]').first().getByRole('link').last().click();
     await expect(page.getByRole('textbox', { name: 'Title' })).toBeVisible();

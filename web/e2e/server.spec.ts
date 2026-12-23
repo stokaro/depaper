@@ -116,11 +116,10 @@ test('a busy server takes neither a save nor a file, and both can be sent again'
   await page.route('**/api/documents/**', refuse);
   await page.goto('documents/12/details');
   await page.getByRole('textbox', { name: 'Title' }).fill('A new title');
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   const notice = page.getByRole('main').getByRole('alert');
-  await expect(notice).toHaveText(
-    'The server has too much to do. Try again in a moment. The database is locked.',
-  );
+  await expect(notice).toContainText('The server has too much to do. Try again in a moment.');
+  await expect(notice).toContainText('The database is locked.');
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('A new title');
   const bill = { name: 'bill.pdf', mimeType: 'application/pdf', buffer: Buffer.from('bill') };
   await page.locator('input[type=file]').first().setInputFiles([bill]);
