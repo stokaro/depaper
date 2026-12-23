@@ -13,7 +13,7 @@ use std::process::Command;
 
 use common::{TestDatabase, ptah_program, random_password, reveals};
 use depaper_database::{Database, DatabaseSettings, Password, ServerSettings, SetupLock, System};
-use program::{Server, failure, get, program};
+use program::{Server, failure, get, program, send_headers};
 
 on_every_system! {
     async fn the_server_becomes_healthy_and_stops_cleanly(test: TestDatabase) {
@@ -178,4 +178,57 @@ async fn a_database_that_does_not_answer_is_named_without_its_password() {
         "{log}"
     );
     assert!(!reveals(&log, &password), "{log}");
+}
+
+#[tokio::test]
+async fn the_log_names_what_the_server_refuses() {
+    let test = TestDatabase::create(System::Sqlite).await;
+    let mut serve = program("serve", &test.settings);
+    let serve = serve
+        .env("PAPERLESS_ALLOWED_HOSTS", "docs.example.com")
+        .env("PAPERLESS_TRUSTED_PROXIES", "172.20.0.5")
+        .env("PAPERLESS_USE_X_FORWARD_HOST", "true");
+    let server = Server::run(serve);
+    let address = server.wait_for("listening on ");
+    let ask = |headers: &str| send_headers(&address, "GET /healthz", headers);
+
+    let forwarded = "Host: localhost\r\nX-Forwarded-For: 192.0.2.1\r\n";
+    for _ in 0..2 {
+        assert!(ask(forwarded).starts_with("HTTP/1.1 200"));
+    }
+    let strange = "Host: localhost\r\nX-Forwarded-Host: a\u{2028}\"b\r\n";
+    for headers in ["Host: evil.test\r\n", strange] {
+        assert!(ask(headers).starts_with("HTTP/1.1 400"));
+    }
+    let (before, line) = server.read_until("`127.0.0.1` sends the header x-forwarded-for");
+    assert_eq!(before, "");
+    assert!(line.contains("PAPERLESS_TRUSTED_PROXIES"), "{line}");
+    for expected in [
+        r#"refused a request with "evil.test" in the header host"#,
+        r#"refused a request with "a\u{2028}\"b" in the header x-forwarded-host"#,
+    ] {
+        let (before, _) = server.read_until(expected);
+        assert_eq!(before, "");
+    }
+
+    let page = "Host: localhost\r\nOrigin: https://localhost\r\nContent-Length: 0\r\n\
+                Content-Type: application/x-www-form-urlencoded\r\n";
+    let answer = send_headers(&address, "POST /accounts/login/", page);
+    assert!(answer.starts_with("HTTP/1.1 403"), "{answer}");
+    let (before, line) = server.read_until("refused a change from a page of ");
+    assert_eq!(before, "");
+    assert!(
+        line.starts_with(
+            r#""https://localhost", because Depaper sees its own address as "http://localhost""#
+        ),
+        "{line}"
+    );
+
+    for number in 0..100 {
+        ask(&format!("Host: a{number}.test\r\n"));
+    }
+    server.signal("-TERM");
+    let rest = server.rest_of_log();
+    let lines = rest.lines().filter(|line| line.contains("refused"));
+    assert_eq!(lines.count(), 18, "{rest}");
 }

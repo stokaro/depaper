@@ -26,8 +26,8 @@ PAPERLESS_COOKIE_PREFIX=paperless_
 | --- | --- |
 | `PAPERLESS_URL` | The public address, with the protocol and without a path. It is an allowed host, and its pages may use the API with a session. |
 | `PAPERLESS_ALLOWED_HOSTS` | More host names, with commas between them, without a protocol and a port. `.example.com` stands for the domain and all its subdomains, and `*` for every name. |
-| `PAPERLESS_TRUSTED_PROXIES` | The IP addresses of your proxies, or networks such as `172.20.0.0/16`. Host names have no effect. |
-| `PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT` | How many proxies add an address to `X-Forwarded-For`. The default is the length of the list above, so set it to `1` for one proxy in a list of several networks. |
+| `PAPERLESS_TRUSTED_PROXIES` | All IP addresses of your proxies, or networks such as `172.20.0.0/16`. Host names have no effect. |
+| `PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT` | How many proxies add an address to `X-Forwarded-For`. You need it only for a network in the list above, see [below](#which-headers-count). |
 | `PAPERLESS_ALLAUTH_TRUSTED_CLIENT_IP_HEADER` | A header in which your proxy writes the address of the client, for example `X-Real-IP`. Your proxy must replace a header that the client sends. |
 | `PAPERLESS_PROXY_SSL_HEADER` | The header that says whether the client uses HTTPS, and the value that means yes. |
 | `PAPERLESS_USE_X_FORWARD_HOST` | `true` if the proxy changes `Host` and writes the original into `X-Forwarded-Host` |
@@ -43,10 +43,18 @@ PAPERLESS_COOKIE_PREFIX=paperless_
 
 One middleware decides for each request who the client is and which address it used. Everything else in the server asks for its result: the log, the limits, the links and the check of `Origin`.
 
-- **With `PAPERLESS_TRUSTED_PROXIES`**, the headers of a proxy count only when the connection comes from this list.
-- **Without it**, `X-Forwarded-For` never counts. The settings that name a header still work, because existing installations rely on them. Then everybody who can reach Depaper directly can choose them, also the address in the log, and there is a warning at the start. The limits use the address of the connection.
-- `X-Forwarded-For` is read from the right end, so an entry that a visitor adds has no effect.
-- The host from the headers must be an allowed one, like the one in `Host`.
+The address of the client:
+
+- `X-Forwarded-For` counts only when the connection comes from an address in `PAPERLESS_TRUSTED_PROXIES`. Without the setting it never counts.
+- Each proxy adds the address that it sees at the right end. Depaper reads from there and takes the first address that is not in the list. So an entry that a visitor adds has no effect, and the list can have more addresses than you have proxies, for example the IPv4 and the IPv6 address of the same one.
+- Whoever has an address in the list can choose the address that Depaper sees. With a network in the list, that is every computer in it. Docker can show visitors with the address of its gateway, which is in the network of the containers. Name the single address of the proxy, or set `PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT` to the number of your proxies. Then Depaper takes the address at this place from the right end, whatever it is.
+- The header in `PAPERLESS_ALLAUTH_TRUSTED_CLIENT_IP_HEADER` follows the same list. Without a list, its address is only in the log, and the limits use the address of the connection.
+
+The host, the port and the protocol:
+
+- They count as soon as their setting is on, whoever sends them. The list of the proxies has no part in it, as in v3.6.3.
+- The host from `X-Forwarded-Host` must be an allowed one, like the one in `Host`.
+- Somebody who writes these headers changes only the answer to the own request. The answers do not stay in a cache on the way, and nothing from these headers is stored or sent to other people.
 
 Do not open the port of Depaper to visitors when a proxy stands in front of it.
 
@@ -127,8 +135,10 @@ example.com {
 
 | What you see | Reason |
 | --- | --- |
-| Status 400, "This server has another name" | The host name is not allowed. Set `PAPERLESS_URL`, or add the name to `PAPERLESS_ALLOWED_HOSTS`. If the proxy changes `Host`, set `PAPERLESS_USE_X_FORWARD_HOST`. |
-| "This page has another address than the server knows" | Depaper sees another address than the browser. Set `PAPERLESS_URL`. If you use more than one address, check `PAPERLESS_PROXY_SSL_HEADER`, and that the proxy is in `PAPERLESS_TRUSTED_PROXIES`. |
+| Status 400, "This server has another name" | The host name is not allowed. The log has the name and the header that it comes from. Set `PAPERLESS_URL`, or add the name to `PAPERLESS_ALLOWED_HOSTS`. If the proxy changes `Host`, set `PAPERLESS_USE_X_FORWARD_HOST`. |
+| "This page has another address than the server knows" | Depaper sees another address than the browser. The log has both. Set `PAPERLESS_URL`. If you use more than one address, check `PAPERLESS_PROXY_SSL_HEADER`. |
 | "Your browser did not send the cookie of this page" | `PAPERLESS_COOKIE_SECURE` is on, and the browser uses HTTP. Or the browser refuses cookies. |
-| Links to the next page of a list in the API start with `http://` | `PAPERLESS_PROXY_SSL_HEADER` is missing, or the proxy is not in `PAPERLESS_TRUSTED_PROXIES`. |
-| All failed attempts in the log have the address of the proxy | The proxy is not in `PAPERLESS_TRUSTED_PROXIES`, or it sends no `X-Forwarded-For`. |
+| Links to the next page of a list in the API start with `http://` | `PAPERLESS_PROXY_SSL_HEADER` is missing, or the proxy does not send the header. |
+| All failed attempts in the log have the address of the proxy | The proxy is not in `PAPERLESS_TRUSTED_PROXIES`, or it sends no `X-Forwarded-For`. In the first case the log says once for each address that its header has no effect. |
+
+The log has at most 20 lines in a minute for refused hosts and 20 for refused pages, and names at most 100 unknown addresses after a start. So a program that sends many wrong requests does not fill the disk.

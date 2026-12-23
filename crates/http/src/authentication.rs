@@ -192,6 +192,7 @@ pub(crate) fn check_origin(
     if let Some(origin) = headers.get(ORIGIN)
         && !state.addresses.is_trusted_origin(origin, visit)
     {
+        state.addresses.log_refused_origin(origin, visit);
         return Err(
             "This page has another address than the server knows. An administrator can set the \
              public address in PAPERLESS_URL, or add this origin to \

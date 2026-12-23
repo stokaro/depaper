@@ -184,6 +184,16 @@ pub fn post(address: &str, path: &str, json: &Value) -> String {
     send(address, &format!("POST {path}"), &headers, &json)
 }
 
+/// Sends exactly these headers and no content.
+pub fn send_headers(address: &str, line: &str, headers: &str) -> String {
+    let mut stream = TcpStream::connect(address).unwrap();
+    let end = "Connection: close\r\n\r\n";
+    write!(stream, "{line} HTTP/1.1\r\n{headers}{end}").unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).unwrap();
+    answer
+}
+
 fn send(address: &str, line: &str, headers: &str, content: &str) -> String {
     let mut stream = TcpStream::connect(address).unwrap();
     write!(

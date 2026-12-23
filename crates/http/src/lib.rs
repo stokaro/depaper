@@ -6,6 +6,7 @@ mod authentication;
 mod cookies;
 mod front;
 mod limit;
+mod notices;
 mod pages;
 mod random;
 mod resources;

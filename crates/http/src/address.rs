@@ -6,27 +6,36 @@ use std::net::{IpAddr, SocketAddr};
 
 use axum::extract::ConnectInfo;
 use axum::http::uri::Authority;
-use axum::http::{Extensions, HeaderMap, HeaderName, HeaderValue, header::HOST};
+use axum::http::{Extensions, HeaderMap, HeaderName, HeaderValue};
 use depaper_config::{Proxy, Url};
 
+use crate::notices::Notices;
+
+const FORWARDED_FOR: &str = "x-forwarded-for";
+const FORWARDED_HOST: &str = "x-forwarded-host";
+const FORWARDED_PORT: &str = "x-forwarded-port";
+
 /// What the settings say about the proxies and the names of the server.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub(crate) struct Addresses {
     proxies: Vec<Network>,
     /// Whether the setting has a list, also one without a correct address.
     has_list: bool,
-    /// How many addresses at the end of `X-Forwarded-For` come from us.
-    count: usize,
+    /// How many addresses at the end of `X-Forwarded-For` come from our
+    /// proxies, if a setting says it.
+    count: Option<usize>,
     client_header: Option<HeaderName>,
     https_header: Option<(HeaderName, String)>,
     use_forwarded_host: bool,
     use_forwarded_port: bool,
     /// Without a list, every name is fine.
     hosts: Option<Vec<String>>,
-    /// Origins whose pages may change something with a session.
-    trusted_origins: Vec<String>,
+    /// Origins whose pages may change something with a session. The host
+    /// `*.example.com` stands for each subdomain.
+    trusted_origins: Vec<Url>,
     /// Origins whose scripts may read answers.
     readers: Vec<Url>,
+    notices: Notices,
 }
 
 /// What a request says about its client and about this server, after the
@@ -37,6 +46,10 @@ pub(crate) struct Visit {
     /// The address of this server without a path, as the client uses it, for
     /// example `https://docs.example.com`. It is nothing if the request has no
     /// correct host.
+    ///
+    /// The headers of the request decide it, and a visitor can write them. So
+    /// it is only for the answer to the same request. An address that somebody
+    /// else gets, for example in a mail, starts with `PAPERLESS_URL`.
     pub origin: Option<Url>,
 }
 
@@ -95,23 +108,26 @@ impl Addresses {
         }
         let uses_header =
             proxy.use_forwarded_host || proxy.use_forwarded_port || proxy.https_header.is_some();
-        if proxies.is_empty() && uses_header {
+        if !has_list && uses_header {
             tracing::warn!(
-                "Depaper believes the headers of a proxy from everybody who can connect to it; \
-                 set PAPERLESS_TRUSTED_PROXIES to the IP addresses of your proxies"
+                "the settings name headers of a proxy, but PAPERLESS_TRUSTED_PROXIES is empty; \
+                 set it to the IP addresses of your proxies, because all their visitors count as \
+                 one until then"
             );
         }
-        let own = proxy
-            .url
-            .iter()
-            .map(|url| url.origin().ascii_serialization());
+        if proxy.trusted_proxy_count.is_none() && proxies.iter().any(|proxy| !proxy.is_single()) {
+            tracing::warn!(
+                "PAPERLESS_TRUSTED_PROXIES has a network, so Depaper takes every computer in it \
+                 for a proxy; set PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT to the number of your \
+                 proxies if visitors can have an address in this network"
+            );
+        }
         Self {
             proxies,
             has_list,
-            count: match proxy.trusted_proxy_count {
-                Some(count) => usize::try_from(count).unwrap_or(usize::MAX),
-                None => proxy.trusted_proxies.len(),
-            },
+            count: proxy
+                .trusted_proxy_count
+                .map(|count| usize::try_from(count).unwrap_or(usize::MAX)),
             client_header: proxy.client_address_header.as_deref().and_then(header),
             https_header: proxy
                 .https_header
@@ -120,37 +136,44 @@ impl Addresses {
             use_forwarded_host: proxy.use_forwarded_host,
             use_forwarded_port: proxy.use_forwarded_port,
             hosts: hosts(proxy),
-            trusted_origins: own.chain(proxy.csrf_trusted_origins.clone()).collect(),
+            trusted_origins: trusted_origins(proxy),
             readers: readers(proxy),
+            notices: Notices::new(),
         }
     }
 
     pub fn visit(&self, headers: &HeaderMap, extensions: &Extensions) -> Visit {
         let connection = extensions.get::<ConnectInfo<SocketAddr>>();
         let connection = connection.map(|address| address.0.ip().to_canonical());
-        let is_proxy = connection.is_some_and(|address| {
-            let mut proxies = self.proxies.iter();
-            proxies.any(|proxy| proxy.contains(address))
-        });
         Visit {
-            client: self.client(headers, connection, is_proxy),
-            // Without a correct list, the setting that names a header is the
-            // only word about the proxies. Installations of the reference work
-            // that way, and a forged header changes only what its sender gets.
-            origin: self.origin(headers, is_proxy || self.proxies.is_empty()),
+            client: self.client(headers, connection),
+            origin: self.origin(headers),
         }
     }
 
-    fn client(&self, headers: &HeaderMap, connection: Option<IpAddr>, is_proxy: bool) -> Client {
+    fn is_proxy(&self, address: IpAddr) -> bool {
+        self.proxies.iter().any(|proxy| proxy.contains(address))
+    }
+
+    fn client(&self, headers: &HeaderMap, connection: Option<IpAddr>) -> Client {
         let direct = Client {
             address: connection,
             to_count: connection,
         };
+        let is_proxy = connection.is_some_and(|address| self.is_proxy(address));
+        if self.has_list && !is_proxy {
+            let header = self.client_header.as_ref();
+            let header = header.map_or(FORWARDED_FOR, HeaderName::as_str);
+            if let Some(connection) = connection
+                && headers.contains_key(header)
+            {
+                self.notices.unknown_proxy(connection, header);
+            }
+            return direct;
+        }
         // Without a list, nobody knows whether the connection comes from the
         // proxy. So the address from the header is good enough for the log alone.
-        if let Some(name) = &self.client_header
-            && (is_proxy || !self.has_list)
-        {
+        if let Some(name) = &self.client_header {
             // A proxy that keeps the header of the client next to its own does
             // not tell the address.
             let mut values = headers.get_all(name).iter();
@@ -162,34 +185,44 @@ impl Addresses {
                 to_count: trusted.or(connection),
             };
         }
-        if !is_proxy || self.count == 0 || self.client_header.is_some() {
+        if !is_proxy || self.count == Some(0) {
             return direct;
         }
-        let forwarded = headers.get_all("x-forwarded-for").iter();
+        let forwarded = headers.get_all(FORWARDED_FOR).iter();
         let forwarded: Vec<_> = forwarded
             .flat_map(|value| value.to_str().unwrap_or_default().split(','))
+            .map(address)
             .collect();
-        let place = forwarded.len().checked_sub(self.count);
-        let address = place.and_then(|place| address(forwarded[place]));
+        let place = match self.count {
+            Some(count) => forwarded.len().checked_sub(count),
+            // Each proxy adds the address that it sees on the right. So the
+            // first one that is not a proxy is the client, and everything on
+            // the left of it can be a lie.
+            None => forwarded
+                .iter()
+                .rposition(|address| !address.is_some_and(|address| self.is_proxy(address)))
+                // The request comes from a proxy itself.
+                .or((!forwarded.is_empty()).then_some(0)),
+        };
+        let address = place.and_then(|place| forwarded[place]);
         Client {
             address,
             to_count: address.or(connection),
         }
     }
 
-    fn origin(&self, headers: &HeaderMap, believes_proxy: bool) -> Option<Url> {
-        let header = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
-        let forwarded =
-            |name: &str, is_used: bool| header(name).filter(|_| is_used && believes_proxy);
+    /// Reads the headers that the settings name, whoever sends them. The list
+    /// of the proxies says nothing about them, and an existing installation can
+    /// have a wrong one. `Visit::origin` says what that means for its use.
+    fn origin(&self, headers: &HeaderMap) -> Option<Url> {
+        let text = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
         let is_https = self.https_header.as_ref().is_some_and(|(name, value)| {
             // Each proxy adds a value. The first one is next to the client.
-            let given = forwarded(name.as_str(), true);
-            let first = given.and_then(|given| given.split(',').next());
+            let first = text(name.as_str()).and_then(|given| given.split(',').next());
             first.is_some_and(|first| first.trim() == value)
         });
         let scheme = if is_https { "https" } else { "http" };
-        let host = forwarded("x-forwarded-host", self.use_forwarded_host);
-        let host = host.or_else(|| header(HOST.as_str()))?;
+        let host = text(self.host_header(headers))?;
         let host = Authority::try_from(host.trim()).ok()?;
         if host.as_str().contains('@') || host.host().is_empty() {
             return None;
@@ -197,12 +230,33 @@ impl Addresses {
         let mut origin = Url::parse(&format!("{scheme}://{host}/")).ok()?;
         // A port that the client has written into the address is the right one.
         if host.port().is_none()
-            && let Some(port) = forwarded("x-forwarded-port", self.use_forwarded_port)
+            && self.use_forwarded_port
+            && let Some(port) = text(FORWARDED_PORT)
             && let Ok(port) = port.trim().parse()
         {
             origin.set_port(Some(port)).ok()?;
         }
         Some(origin)
+    }
+
+    /// The header that names the host of this request.
+    fn host_header(&self, headers: &HeaderMap) -> &'static str {
+        match self.use_forwarded_host && headers.contains_key(FORWARDED_HOST) {
+            true => FORWARDED_HOST,
+            false => "host",
+        }
+    }
+
+    /// Writes the reason for the administrator, because the answer goes to
+    /// somebody who may not be one.
+    pub fn log_refused_host(&self, headers: &HeaderMap) {
+        let header = self.host_header(headers);
+        self.notices.refused_host(header, headers.get(header));
+    }
+
+    pub fn log_refused_origin(&self, origin: &HeaderValue, visit: &Visit) {
+        self.notices
+            .refused_origin(origin, visit.origin().as_deref());
     }
 
     /// Whether the server answers under this name.
@@ -241,34 +295,21 @@ impl Addresses {
     /// Whether a page of this origin may change something with the session of
     /// its visitor.
     pub fn is_trusted_origin(&self, origin: &HeaderValue, visit: &Visit) -> bool {
-        let Some(origin) = origin
-            .to_str()
-            .ok()
-            .and_then(|origin| Url::parse(origin).ok())
-            .filter(Url::has_host)
-        else {
+        let origin = origin.to_str().ok().and_then(|text| Url::parse(text).ok());
+        let Some(origin) = origin.filter(Url::has_host) else {
             return false;
         };
-        let is_same =
-            |other: &str| Url::parse(other).is_ok_and(|url| url.origin() == origin.origin());
-        // `https://*.example.com` stands for each subdomain.
-        let is_subdomain = |pattern: &str| {
-            let Some((scheme, domain)) = pattern.split_once("://*") else {
-                return false;
-            };
-            let (domain, port) = match domain.rsplit_once(':') {
-                Some((domain, port)) => (domain, port.parse().ok()),
-                None => (domain, None),
-            };
+        let is_same = |trusted: &Url| trusted.origin() == origin.origin();
+        let is_subdomain = |trusted: &Url| {
+            let domain = trusted.host_str().and_then(|host| host.strip_prefix('*'));
             let host = origin.host_str().unwrap_or_default();
-            scheme == origin.scheme() && port == origin.port() && host.ends_with(domain)
+            trusted.scheme() == origin.scheme()
+                && trusted.port() == origin.port()
+                && domain.is_some_and(|domain| host.ends_with(domain))
         };
-        let own = visit.origin.as_ref();
-        own.is_some_and(|own| own.origin() == origin.origin())
-            || self
-                .trusted_origins
-                .iter()
-                .any(|trusted| is_same(trusted) || is_subdomain(trusted))
+        let mut listed = self.trusted_origins.iter();
+        visit.origin.as_ref().is_some_and(is_same)
+            || listed.any(|trusted| is_same(trusted) || is_subdomain(trusted))
     }
 }
 
@@ -296,6 +337,27 @@ fn hosts(proxy: &Proxy) -> Option<Vec<String>> {
     let this_computer = ["localhost", "127.0.0.1", "[::1]"];
     let more = own.into_iter().chain(this_computer).map(str::to_owned);
     Some(listed.chain(more).collect())
+}
+
+fn trusted_origins(proxy: &Proxy) -> Vec<Url> {
+    let parse = |entry: &String| {
+        let url = Url::parse(entry).ok();
+        let url = url.filter(|url| {
+            let host = url.host_str().unwrap_or_default();
+            // `*example.com` would also mean `evilexample.com`.
+            let name = host.strip_prefix("*.").unwrap_or(host);
+            !name.is_empty() && !name.contains('*')
+        });
+        if url.is_none() {
+            tracing::warn!(
+                "PAPERLESS_CSRF_TRUSTED_ORIGINS has `{entry}`, but an entry is an address such as \
+                 https://portal.example.com or https://*.example.com; this entry has no effect"
+            );
+        }
+        url
+    };
+    let listed = proxy.csrf_trusted_origins.iter().filter_map(parse);
+    listed.chain(proxy.url.clone()).collect()
 }
 
 fn readers(proxy: &Proxy) -> Vec<Url> {
@@ -340,6 +402,10 @@ impl Network {
             address: canonical,
             length,
         })
+    }
+
+    fn is_single(self) -> bool {
+        self.length == if self.address.is_ipv4() { 32 } else { 128 }
     }
 
     fn contains(self, address: IpAddr) -> bool {
@@ -495,6 +561,53 @@ mod tests {
         }
     }
 
+    /// An administrator lists all addresses that a proxy can have, not one for
+    /// each step of the way.
+    #[test]
+    fn a_list_can_be_longer_than_the_chain_of_the_proxies() {
+        let mut proxy = proxy();
+        for list in [
+            &["10.0.0.1"][..],
+            &["127.0.0.1", "10.0.0.1"],
+            &["10.0.0.1", "fd00::1"],
+            &["fd00::1", "10.0.0.1", "172.18.0.1"],
+            &["10.0.0.0/30", "192.168.7.0/24"],
+        ] {
+            proxy.trusted_proxies = list.iter().map(|entry| (*entry).into()).collect();
+            let client = |forwarded| {
+                let client = client(&proxy, "10.0.0.1", &[("x-forwarded-for", forwarded)]);
+                assert_eq!(client.to_count, client.address.or(ip("10.0.0.1")));
+                client.address
+            };
+            for (forwarded, expected) in [
+                // Two honest visitors, and one who invents addresses.
+                ("9.9.9.9", ip("9.9.9.9")),
+                ("9.9.9.8", ip("9.9.9.8")),
+                ("8.8.8.8, 9.9.9.9", ip("9.9.9.9")),
+                ("8.8.8.8, 10.0.0.1, 9.9.9.9", ip("9.9.9.9")),
+                ("8.8.8.8, unknown", None),
+                ("", None),
+                // The proxy asks something itself.
+                ("10.0.0.1", ip("10.0.0.1")),
+            ] {
+                assert_eq!(client(forwarded), expected, "{list:?} {forwarded}");
+            }
+        }
+
+        // Two proxies in a row, and the first one uses IPv6.
+        proxy.trusted_proxies = vec!["10.0.0.1".into(), "fd00::/64".into()];
+        let chain = [("x-forwarded-for", "8.8.8.8, 9.9.9.9, fd00::7")];
+        let from_chain = client(&proxy, "10.0.0.1", &chain);
+        assert_eq!(from_chain.address, ip("9.9.9.9"));
+        // A setting with the number of the proxies is the last word.
+        proxy.trusted_proxy_count = Some(1);
+        let from_count = client(&proxy, "10.0.0.1", &chain);
+        assert_eq!(from_count.address, ip("fd00::7"));
+        proxy.trusted_proxy_count = Some(0);
+        let direct = client(&proxy, "10.0.0.1", &chain);
+        assert_eq!(direct.address, ip("10.0.0.1"));
+    }
+
     #[test]
     fn a_network_contains_addresses_with_the_same_beginning() {
         let contains = |network: &str, address: &str| {
@@ -552,11 +665,9 @@ mod tests {
         assert_eq!(origin(&proxy), "https://docs.example.com");
         proxy.use_forwarded_port = true;
         assert_eq!(origin(&proxy), "https://docs.example.com:8443");
-        // With a list, the headers count only from the proxies in it.
-        proxy.trusted_proxies = vec!["10.0.0.0/30".into()];
-        assert_eq!(origin(&proxy), "https://docs.example.com:8443");
+        // The list of the proxies decides only who the client is.
         proxy.trusted_proxies = vec!["10.0.0.2".into()];
-        assert_eq!(origin(&proxy), "http://depaper");
+        assert_eq!(origin(&proxy), "https://docs.example.com:8443");
 
         proxy.trusted_proxies = Vec::new();
         let origin = |pairs: &[_]| visit(&proxy, "10.0.0.1", pairs).origin();
@@ -660,8 +771,19 @@ mod tests {
     fn only_known_origins_can_use_a_session() {
         let mut proxy = proxy();
         proxy.url = Some(Url::parse("https://docs.example.com").unwrap());
-        proxy.csrf_trusted_origins =
-            vec!["https://*.example.net".into(), "http://10.0.0.5:81".into()];
+        proxy.csrf_trusted_origins = [
+            "https://*.example.net",
+            "https://*.example.org:443",
+            "http://10.0.0.5:81",
+            // These have no effect.
+            "portal.example.test",
+            "portal.example.test:443",
+            "https://*",
+            "https://*evil.test",
+            "https://a.*.test",
+        ]
+        .map(String::from)
+        .into();
         let addresses = Addresses::new(&proxy);
         let own = visit(&proxy, "10.0.0.1", &[("host", "Depaper:8000")]);
         let trusts = |origin| addresses.is_trusted_origin(&HeaderValue::from_static(origin), &own);
@@ -669,6 +791,7 @@ mod tests {
             "http://depaper:8000",
             "https://docs.example.com",
             "https://a.example.net",
+            "https://a.b.example.org",
             "http://10.0.0.5:81",
         ] {
             assert!(trusts(good), "{good}");
@@ -684,6 +807,9 @@ mod tests {
             "http://a.example.net",
             "https://a.example.net:444",
             "http://evil.test",
+            "https://evil.test",
+            "https://a.b.test",
+            "https://portal.example.test",
         ] {
             assert!(!trusts(wrong), "{wrong}");
         }

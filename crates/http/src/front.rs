@@ -45,6 +45,7 @@ async fn answer(Shared(state): Shared<Arc<State>>, mut request: Request, next: N
             .headers()
             .contains_key(ACCESS_CONTROL_REQUEST_METHOD);
     let mut response = if !state.addresses.knows_host(&visit) {
+        state.addresses.log_refused_host(request.headers());
         unknown_host(is_api)
     } else if is_question {
         [(CONTENT_TYPE, "text/html; charset=utf-8")].into_response()

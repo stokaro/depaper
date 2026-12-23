@@ -5,7 +5,7 @@ mod common;
 
 use axum::http::StatusCode;
 use common::browser::{Browser, LOGIN};
-use common::{Server, TestDatabase};
+use common::{Answer, Call, Server, TestDatabase};
 use depaper_database::System;
 use serde_json::json;
 
@@ -79,10 +79,11 @@ async fn a_forwarded_host_is_checked_too() {
         let call = server.request_to("localhost", "GET", "/healthz").from(from);
         call.header("x-forwarded-host", forwarded).send()
     };
-    assert_eq!(get("10.0.0.1", "docs.example.com").await.status, 200);
-    assert_eq!(get("10.0.0.1", "evil.test").await.status, 400);
-    // A visitor who does not come through the proxy cannot choose the host.
-    assert_eq!(get("10.0.0.2", "evil.test").await.status, 200);
+    // The proxy, and somebody who connects past it.
+    for from in ["10.0.0.1", "10.0.0.2"] {
+        assert_eq!(get(from, "docs.example.com").await.status, 200);
+        assert_eq!(get(from, "evil.test").await.status, 400);
+    }
 }
 
 #[tokio::test]
@@ -97,7 +98,8 @@ async fn links_have_the_protocol_that_the_visitor_used() {
         ("10.1.2.3", Some("https"), "https"),
         ("10.1.2.3", Some("http"), "http"),
         ("10.1.2.3", None, "http"),
-        ("192.0.2.1", Some("https"), "http"),
+        // The list of the proxies is only about the address of the client.
+        ("192.0.2.1", Some("https"), "https"),
     ] {
         let mut call = user.request("GET", &path).from(from);
         if let Some(protocol) = protocol {
@@ -109,6 +111,102 @@ async fn links_have_the_protocol_that_the_visitor_used() {
             format!("{expected}://depaper.test{TYPES}?page=2&page_size=1")
         );
     }
+}
+
+/// Docker can give a proxy another address, and an old list has the wrong one.
+#[tokio::test]
+async fn a_list_without_the_proxy_does_not_stop_the_work() {
+    let server = server_with(&[
+        HTTPS,
+        ("PAPERLESS_ALLOWED_HOSTS", "docs.example.com"),
+        ("PAPERLESS_TRUSTED_PROXIES", "172.20.0.5"),
+        ("PAPERLESS_USE_X_FORWARD_HOST", "true"),
+    ])
+    .await;
+    let user = server.superuser("anna").await;
+    let browser = Browser::at(&server, "localhost");
+    let from_proxy = |method, path: &str| {
+        browser
+            .request(method, path)
+            .from("172.20.0.9")
+            .header("x-forwarded-for", "192.0.2.1")
+            .header("x-forwarded-host", "docs.example.com")
+            .header("x-forwarded-proto", "https")
+            .header("origin", "https://docs.example.com")
+    };
+    let form = browser.send(from_proxy("GET", LOGIN)).await;
+    let token = form.field("csrfmiddlewaretoken");
+    let answer = from_proxy("POST", LOGIN).form(&[
+        ("csrfmiddlewaretoken", &token),
+        ("login", "anna"),
+        ("password", &user.password),
+    ]);
+    assert_eq!(browser.send(answer).await.leads_to(), "/dashboard");
+    let token = browser.cookie("csrftoken").unwrap();
+    let change = from_proxy("POST", TYPES).header("x-csrftoken", token);
+    let answer = change.json(&json!({ "name": "a" })).send().await;
+    assert_eq!(answer.status, 201, "{}", answer.text);
+}
+
+/// Sends a request that names another address for this server.
+async fn forged(call: Call<'_>) -> Answer {
+    let call = call.header("x-forwarded-host", "evil.test");
+    let call = call.header("x-forwarded-port", "444");
+    let answer = call.header("x-forwarded-proto", "https").send().await;
+    // No cache on the way can give the answer to somebody else.
+    let caching = answer.header("cache-control");
+    let is_seen = answer.text.contains("evil.test") || answer.text.contains("https://");
+    assert!(!is_seen || caching.contains("no-store"), "{caching}");
+    assert!(!caching.contains("public"), "{caching}");
+    for name in ["location", "set-cookie", "access-control-allow-origin"] {
+        for value in answer.headers.get_all(name) {
+            let value = value.to_str().unwrap();
+            assert!(!value.contains("evil.test"), "{name}: {value}");
+            assert!(!value.contains("; Secure"), "{name}: {value}");
+        }
+    }
+    answer
+}
+
+/// Everybody who reaches the server can write the headers of a proxy. What
+/// they change is in the answer to the same request, and nowhere else.
+#[tokio::test]
+async fn a_forged_address_reaches_only_its_sender() {
+    let server = server_with(&[
+        HTTPS,
+        ("PAPERLESS_USE_X_FORWARD_HOST", "true"),
+        ("PAPERLESS_USE_X_FORWARD_PORT", "true"),
+    ])
+    .await;
+    let user = server.superuser("anna").await;
+    for name in ["a", "b"] {
+        let call = user.request("POST", TYPES).json(&json!({ "name": name }));
+        assert_eq!(forged(call).await.status, 201);
+    }
+    let settings = json!({ "settings": { "a": 1 } });
+    let call = user.request("POST", "/api/ui_settings/").json(&settings);
+    forged(call).await.ok();
+    let list = format!("{TYPES}?page_size=1");
+    let answer = forged(user.request("GET", &list)).await;
+    let next = answer.ok()["next"].as_str().unwrap().to_owned();
+    assert!(next.starts_with("https://evil.test:444/"), "{next}");
+    // A cookie that the server does not know, so the answer has another one.
+    let without_session = |path| server.get(path).header("cookie", "sessionid=x");
+    for path in ["/", LOGIN, "/accounts/logout/", TYPES] {
+        forged(without_session(path)).await;
+    }
+    let browser = Browser::new(&server);
+    browser.sign_in(LOGIN, "anna", &user.password).await;
+    let next = format!("{LOGIN}?next=https://evil.test:444/a");
+    let answer = forged(browser.request("GET", &next)).await;
+    assert_eq!(answer.leads_to(), "/a");
+
+    for path in [&list, "/api/ui_settings/", LOGIN, "/api/schema/"] {
+        let answer = user.get(path).await;
+        assert!(!answer.text.contains("evil.test"), "{path} {}", answer.text);
+    }
+    let next = user.get(&list).await.ok()["next"].clone();
+    assert!(next.as_str().unwrap().starts_with("http://depaper.test/"));
 }
 
 #[tokio::test]
@@ -241,16 +339,24 @@ async fn a_visitor_cannot_avoid_the_token_limit() {
             assert_eq!(answer, status, "{variables:?}");
         }
     }
-    // The proxy adds the address on the right.
-    let server = server_with(&[limit, proxy]).await;
-    for (number, status) in [400, 400, 429, 429].into_iter().enumerate() {
-        let forwarded = format!("198.51.100.{number}, 192.0.2.1");
-        assert_eq!(attempt(&server, "10.0.0.1", forwarded).await, status);
+    // The proxy adds the address on the right. The list can have more addresses
+    // than there are proxies.
+    for list in [
+        "10.0.0.1",
+        "10.0.0.1,fd00::1",
+        "127.0.0.1,172.18.0.1,10.0.0.1",
+        "192.168.0.0/16,10.0.0.0/8",
+    ] {
+        let server = server_with(&[limit, ("PAPERLESS_TRUSTED_PROXIES", list)]).await;
+        for (number, status) in [400, 400, 429, 429].into_iter().enumerate() {
+            let forwarded = format!("198.51.100.{number}, 192.0.2.1");
+            let answer = attempt(&server, "10.0.0.1", forwarded).await;
+            assert_eq!(answer, status, "{list}");
+        }
+        // An honest visitor has an own limit.
+        let honest = attempt(&server, "10.0.0.1", "198.51.100.77".into()).await;
+        assert_eq!(honest, 400, "{list}");
     }
-    assert_eq!(
-        attempt(&server, "10.0.0.1", "198.51.100.77".into()).await,
-        400
-    );
 }
 
 #[tokio::test]

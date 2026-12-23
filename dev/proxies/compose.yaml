@@ -37,7 +37,9 @@ x-settings: &settings
   PAPERLESS_TOKEN_THROTTLE_RATE: 3/min
   # Only the names of this computer are right.
   PAPERLESS_ALLOWED_HOSTS: localhost
-  # The networks that Docker uses. A real installation names its proxy.
+  # The networks that Docker uses. A real installation names its proxy. The
+  # visitors come from the gateway, which is in these networks too, so the
+  # number of the proxies is necessary.
   PAPERLESS_TRUSTED_PROXIES: 172.16.0.0/12,192.168.0.0/16,10.0.0.0/8
   PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT: "1"
   PAPERLESS_PROXY_SSL_HEADER: '["HTTP_X_FORWARDED_PROTO", "https"]'
