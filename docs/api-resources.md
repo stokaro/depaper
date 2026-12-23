@@ -10,12 +10,12 @@ The rules are in `crates/core`, and it knows nothing about HTTP. `crates/http` t
 
 - Each function takes the acting user (`Actor`). The server itself is `Actor::system()`.
 - The global permission of the kind is checked first, and then the rights for the single object. The method of the request selects the permission.
-- The rule for single objects is a part of each query. So a list, its count, its pages, `all` and a single object always agree.
+- The rule for single objects is a part of each query. So a list, its count, its pages, `all` and a single object always agree. You name this rule, see below.
 - An object that the user cannot see gives the same answer as a missing one, for each method.
-- `owner`, `set_permissions`, `permissions`, `user_can_change` and `full_perms` work for each kind that has an owner in `Kind::place`. So do the unique names of an owner.
+- `owner`, `set_permissions`, `permissions`, `user_can_change` and `full_perms` work for each kind with the rule `Owner`. So do the unique names of an owner.
 - A change locks the row and repeats all checks in its transaction. A refused request changes nothing. A transaction that the database stopped because of another one runs again.
 - Rows that exist for nobody, such as documents in the trash, are missing everywhere. `Kind::exists` has the condition.
-- The grants of an object disappear with the object. The objects of a deleted user lose their owner.
+- The grants of an object disappear with the object. A user who owns objects cannot be deleted, because everybody can see an object without an owner.
 
 **HTTP**, from `crates/http/src/api`:
 
@@ -24,12 +24,27 @@ The rules are in `crates/core`, and it knows nothing about HTTP. `crates/http` t
 - Pages with links, `page_size`, `ordering`, and the filters that you name.
 - JSON, forms and forms in several parts. All wrong fields come in one answer. Unknown and read-only fields are ignored.
 - `PATCH` changes only the fields that it has. `PUT` needs the required fields and removes a missing owner. Other missing fields keep their value.
-- The answer to a change is the object. A user who may change these objects but not view them gets only `id`.
+- The answer to a creation or a change is the object. A user without the permission to view these objects gets only `id`.
 - `HEAD`, `OPTIONS` with a description of the fields, and the schema at `/api/schema/`.
 
 ## Steps
 
-### 1. The object, in `crates/core`
+### 1. The rule for single objects
+
+The global permission says who may view tags at all. The rule says which tags. `Kind::place` in `crates/core/src/access.rs` names one for each kind:
+
+| Rule | Who may use an object |
+| --- | --- |
+| `Owner` | the owner, everybody with a grant, and all users if it has no owner |
+| `Document` | whoever may see its document, and to change or delete it, whoever may change the document |
+| `Everybody` | all users with the global permission |
+| `Unwritten` | nobody |
+
+Take the rule from the task of your kind, also if the table already says something. A kind has `Unwritten` while its rule is a special one that nobody has written yet. Then an `Object` of this kind does not compile, and `reader.visible(kind)` is empty also for a superuser. Write the rule in `Actor::condition` first.
+
+Never use `Everybody` to get started. It shows the objects of all users to each other.
+
+### 2. The object, in `crates/core`
 
 Look at `document_type.rs` for a label with a name and a matching rule, and at `group.rs` for an object without an owner.
 
@@ -39,7 +54,7 @@ Look at `document_type.rs` for a label with a name and a matching rule, and at `
 
    | Item | Content |
    | --- | --- |
-   | `KIND` | names the table, the permissions and the grants. All kinds exist already in `right.rs` and `access.rs`. |
+   | `KIND` | names the table, the permissions and the rule from step 1 |
    | `TAKEN` | the field and the text when a unique value is taken |
    | `columns` | the columns to read. A computed one gets the reader. A count of other objects must use `reader.visible(kind)`. |
    | `changed` | puts the input on the old object and checks all values |
@@ -58,7 +73,7 @@ Some objects are connected with others. The base cannot know these cases, so tak
 - A rule is about more than one row, for example that a tree has no loops. The base locks only the row of the object, so `check` must lock the others.
 - The database deletes more rows together with the object. Remove their grants with `sharing::remove` in `before_deletion`.
 
-### 2. The JSON, in `crates/http/src/resources`
+### 3. The JSON, in `crates/http/src/resources`
 
 1. Write a type with the fields of the contract, and derive `Serialize` and `JsonSchema`. Its name in the schema comes from `#[schemars(rename = "...")]`. Leave out `owner`, `user_can_change` and `permissions`.
 2. Implement `Resource` for the type from `crates/core`: the two paths, the names of the orders, the translation to the JSON, the fields of the input, and the filters.
@@ -79,8 +94,13 @@ fn input(fields: &mut Fields<'_>) -> GroupInput {
 
 A field that only one version has is an `Option` with `skip_serializing_if`. Compare with `call.request.version`.
 
-### 3. Tests
+### 4. Tests
 
+- `crates/http/tests/hidden_objects.rs` tests your resource without any work. It sends the same requests in two worlds. A user sees the same objects in both, but the objects of others are different. If one answer is not the same, the user learns something about them, and the message names the request and the field. The requests use each filter, each order and both versions, and they put the ID of a hidden object into each number that a client can send. The test also needs something from you in these cases:
+  - The server cannot read a row, because a column needs a certain form. Add the column to `VALUES` in `common/worlds.rs`.
+  - All users with the global permission may see all objects. Add the path to `FOR_EVERYBODY`, if the task says so.
+  - Your resource has a hidden part that no row connects with a visible object. Add the connection in `Table::reference`.
+- The test does not know what is right for the deletion of a visible object, for bulk actions, and for files and the search. Write these tests yourself.
 - `crates/core/tests`: the rules of your kind, with `on_every_system!`. The common rights have their tests in `permissions.rs`, so do not repeat them.
 - `crates/http/tests`: the fields and their errors. `Server` in `tests/common` runs the whole HTTP part, and compares each answer with the schema. A field without a description fails the test.
 - `cargo xtask compare check <resource>/ --accept`: the same requests as to the reference. See [comparison.md](comparison.md).

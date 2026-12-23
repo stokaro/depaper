@@ -6,6 +6,7 @@
 #[path = "../../../core/tests/common/mod.rs"]
 mod core;
 mod schema;
+pub mod worlds;
 
 use std::net::{IpAddr, SocketAddr};
 
@@ -60,6 +61,11 @@ impl Server {
             router,
             schema: serde_json::from_slice(&schema).unwrap(),
         }
+    }
+
+    /// The description of the API.
+    pub fn schema(&self) -> &Value {
+        &self.schema
     }
 
     /// The same database behind a server with other settings.
