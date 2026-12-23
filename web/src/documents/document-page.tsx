@@ -22,6 +22,7 @@ import { useMyself } from '../start/app.tsx';
 import type { MessageId } from '../text/catalog.ts';
 import { useLanguage } from '../text/language.tsx';
 import { FilePreview } from '../viewer/file-preview.tsx';
+import { PrintButton } from '../viewer/print.tsx';
 import { useListAddress } from './display.ts';
 import { ContentSection, DetailsSection, DocumentForm, SaveButtons, SaveFailure } from './document-form.tsx';
 import styles from './document-page.module.css';
@@ -98,6 +99,7 @@ function DocumentView({ document, isGone }: { document: Document; isGone: boolea
           </h1>
           <CopyId id={id} />
           <div className={styles.tools}>
+            {!isGone && <PrintButton document={document} />}
             <DownloadMenu document={document} />
             {!isGone && <DeleteButton document={document} title={title} onDeleted={close} />}
           </div>

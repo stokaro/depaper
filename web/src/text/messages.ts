@@ -346,6 +346,12 @@ export interface Messages {
   'file-open': undefined;
   'preview-open': { title: string | number };
   'preview-of': { title: string | number };
+  'print': undefined;
+  'print-stop': undefined;
+  'print-prepares': undefined;
+  'print-page': { page: string | number; pages: string | number };
+  'print-failed': { title: string | number };
+  'print-long': undefined;
   'try-again': undefined;
   'failure-away': undefined;
   'failure-signed-out': undefined;

@@ -302,6 +302,131 @@ test.describe('a protected file', () => {
     await page.reload();
     await expect(field).toBeVisible();
   });
+
+  test('prints with the password of the viewer, or asks for it', async ({ page }) => {
+    await catchPrint(page);
+    await serve(page, file);
+    // On a narrow page the preview is not open yet, so nobody has asked.
+    await page.setViewportSize({ width: 700, height: 800 });
+    await page.goto(`documents/${ownDocument(4)}/details`);
+    await page.getByRole('button', { name: 'Print' }).click();
+    const field = page.getByRole('dialog', { name: 'Print' }).getByLabel('Password of the file');
+    await field.fill('wrong');
+    await field.press('Enter');
+    await expect(
+      page.getByRole('dialog').getByText('This password is wrong. Try again.').first(),
+    ).toBeVisible();
+    await field.fill(right);
+    await field.press('Enter');
+    await expect.poll(() => printed(page)).toBe(2);
+
+    await page.getByRole('link', { name: 'Preview' }).click();
+    await expect(sheet(page, 1).getByText('Payslip')).toBeVisible();
+    await page.getByRole('button', { name: 'Print' }).click();
+    await expect.poll(() => printed(page)).toBe(4);
+  });
+});
+
+/** The dialog of a browser would stop the test. The page then counts the sheets of paper. */
+const catchPrint = (page: Page) =>
+  page.addInitScript(() => {
+    const counter = window as typeof window & { sheets: number };
+    counter.sheets = 0;
+    window.print = () => {
+      counter.sheets += document.querySelectorAll(
+        'body > div:last-child img, body > div:last-child pre',
+      ).length;
+    };
+  });
+const printed = (page: Page) => page.evaluate(() => (window as typeof window & { sheets: number }).sheets);
+
+test.describe('printing', () => {
+  test('has all pages, and nothing else of the interface', async ({ page, browserName }) => {
+    await catchPrint(page);
+    await serve(page, createPdf('Contract', 'Depaper', 20));
+    await page.goto(`documents/${ownDocument(5)}/preview`);
+    await page.getByRole('button', { name: 'Print' }).click();
+    await expect.poll(() => printed(page)).toBe(20);
+    await expect(page.getByRole('button', { name: 'Print' })).toBeEnabled();
+
+    await page.emulateMedia({ media: 'print' });
+    await expect(page.getByRole('heading', { level: 1 })).toBeHidden();
+    const pictures = page.locator('body > div:last-child img');
+    await expect(pictures).toHaveCount(20);
+    const [first, last] = [await pictures.first().boundingBox(), await pictures.last().boundingBox()];
+    expect((first?.height ?? 0) / (first?.width ?? 1)).toBeCloseTo(842 / 595, 1);
+    expect(last?.y).toBeGreaterThan(first?.y ?? 0);
+    if (browserName === 'chromium') {
+      for (const format of ['A4', 'Letter']) {
+        const pdf = (await page.pdf({ format, preferCSSPageSize: false })).toString('latin1');
+        expect(pdf.match(/\/Type \/Page\b/g)).toHaveLength(20);
+      }
+    }
+    await page.emulateMedia({ media: null });
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    // The pictures need much memory, so they do not stay.
+    await page.keyboard.press('Shift');
+    await expect(pictures).toHaveCount(0);
+  });
+
+  test.describe('in dark mode', () => {
+    // In WebKit, each screenshot of Playwright adds an empty style, and the policy refuses it.
+    test.use({ colorScheme: 'dark', expectedMessages: [/^Refused to apply a stylesheet/] });
+
+    test('is black on white', async ({ page }) => {
+      await catchPrint(page);
+      await page.goto(`documents/${sample('text')}/preview`);
+      await page.getByRole('button', { name: 'Print' }).click();
+      await expect.poll(() => printed(page)).toBe(1);
+      await page.emulateMedia({ media: 'print' });
+      // The lower half of the sheet has no letters. A screenshot is the only way to see what is behind them.
+      const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+      const empty = await page.screenshot({
+        clip: { x: width / 2, y: height - 40, width: 20, height: 20 },
+      });
+      const color = await page.evaluate(
+        async (bytes) => {
+          const picture = await createImageBitmap(new Blob([new Uint8Array(bytes)]));
+          const context = new OffscreenCanvas(1, 1).getContext('2d');
+          context?.drawImage(picture, 0, 0, 1, 1);
+          return [...(context?.getImageData(0, 0, 1, 1).data ?? [])];
+        },
+        [...empty],
+      );
+      expect(color).toEqual([255, 255, 255, 255]);
+    });
+  });
+
+  test('works for a picture, a text and a TIFF file', async ({ page }) => {
+    await catchPrint(page);
+    for (const [name, sheets] of [
+      ['picture', 1],
+      ['text', 1],
+      ['tiff', 3],
+    ] as const) {
+      await page.goto(`documents/${sample(name)}/preview`);
+      await page.getByRole('button', { name: 'Print' }).click();
+      await expect.poll(() => printed(page), name).toBe(sheets);
+    }
+    await page.goto(`documents/${sample('html')}/preview`);
+    await expect(preview(page).getByText('There is no preview')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Print' })).toHaveCount(0);
+  });
+
+  test('says when it fails, and can be stopped', async ({ page }) => {
+    await catchPrint(page);
+    await page.goto(`documents/${sample('longText')}/preview`);
+    await page.getByRole('button', { name: 'Print' }).click();
+    const alarm = page.getByRole('alertdialog');
+    await expect(alarm).toContainText('cannot be printed');
+    await page.goto(`documents/${sample('slowPdf')}/preview`);
+    await page.getByRole('button', { name: 'Print' }).click();
+    await page.getByRole('button', { name: 'Stop printing' }).click();
+    await expect(page.getByRole('button', { name: 'Print', exact: true })).toBeVisible();
+    await page.waitForTimeout(1000);
+    expect(await printed(page)).toBe(0);
+    await expect(alarm).toHaveCount(0);
+  });
 });
 
 test.describe('the preferences', () => {

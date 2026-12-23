@@ -4,6 +4,7 @@ import { RequestError } from '../api/client.ts';
 import { TagLabel } from '../documents/tag-label.tsx';
 import { notify } from '../notices/store.ts';
 import { PreviewControl } from '../viewer/preview-control.tsx';
+import { PrintButton } from '../viewer/print.tsx';
 import { ActionButton, IconButton } from './button.tsx';
 import { CopyId } from './copy-id.tsx';
 import { Dialog } from './dialog.tsx';
@@ -194,6 +195,7 @@ export function GalleryPage() {
             <GridListItem textValue={file.title} className={styles.file ?? ''}>
               <span>{file.title}</span>
               <PreviewControl document={file} words={['monday', 'invented']} />
+              <PrintButton document={file} />
             </GridListItem>
           )}
         </GridList>

@@ -100,7 +100,7 @@ function compressedFiles(): Plugin {
  * How much a browser may have to load, in KB after compression. A phone with a
  * weak connection loads 200 KB in a second. So the interface starts there in
  * little more than a second, and each further page takes half a second at most.
- * Only the preview may be larger, because PDF.js alone has 270 KB.
+ * Only the preview and printing may be larger, because PDF.js alone has 270 KB.
  *
  * React, React Aria and the router are 180 KB of the start. A page that comes
  * too close to its limit has to load a part of itself later, for example a
@@ -143,7 +143,8 @@ function sizeLimit(): Plugin {
       for (const chunk of chunks.values()) {
         if (!chunk.isDynamicEntry) continue;
         const more = [...needs(chunk.fileName)].filter((name) => !start.has(name));
-        const limit = chunk.name === 'pdf-viewer' ? sizeLimits.preview : sizeLimits.page;
+        const hasPdf = ['pdf-viewer', 'print-pages'].includes(chunk.name);
+        const limit = hasPdf ? sizeLimits.preview : sizeLimits.page;
         report(chunk.name, more, limit);
       }
     },

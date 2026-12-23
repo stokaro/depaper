@@ -482,6 +482,12 @@ file-open = Open the file
 preview-open = Open the file of { $title } in a new tab
 # Name of the small window beside the list.
 preview-of = Preview of { $title }
+print = Print
+print-stop = Stop printing
+print-prepares = The pages are being prepared for printing.
+print-page = Page { $page } of { $pages }
+print-failed = { $title } cannot be printed.
+print-long = This text is too long to print it from here. Download the file instead.
 
 ## Failures
 

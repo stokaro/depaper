@@ -264,6 +264,11 @@ export const PreviewIcon = () => (
     <path d="M1.5 8C3 5 5.25 3.5 8 3.5S13 5 14.5 8C13 11 10.75 12.5 8 12.5S3 11 1.5 8zM8 9.75a1.75 1.75 0 1 0 0-3.5 1.75 1.75 0 0 0 0 3.5z" />
   </Icon>
 );
+export const PrintIcon = () => (
+  <Icon>
+    <path d="M4.5 6V2.5h7V6M4.5 11.5h-2.25V6h11.5v5.5H11.5M4.5 9.25h7v4.25h-7z" />
+  </Icon>
+);
 export const LockIcon = () => (
   <Icon>
     <path d="M3.5 7.25h9v6.25h-9zM5.25 7V5a2.75 2.75 0 0 1 5.5 0v2M8 9.75v1.5" />

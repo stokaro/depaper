@@ -415,6 +415,12 @@ file-password-wrong = Dieses Passwort ist falsch. Versuchen Sie es erneut.
 file-open = Datei öffnen
 preview-open = Die Datei von { $title } in einem neuen Tab öffnen
 preview-of = Vorschau von { $title }
+print = Drucken
+print-stop = Drucken abbrechen
+print-prepares = Die Seiten werden für den Druck vorbereitet.
+print-page = Seite { $page } von { $pages }
+print-failed = { $title } kann nicht gedruckt werden.
+print-long = Dieser Text ist zu lang, um ihn von hier zu drucken. Laden Sie stattdessen die Datei herunter.
 
 ## Failures
 
