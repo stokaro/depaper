@@ -1,12 +1,16 @@
 //! The one program of Depaper: the server and its maintenance commands.
 
+mod administrator;
+
 use std::io::IsTerminal;
 use std::pin::Pin;
 use std::process::ExitCode;
 
+use administrator::NewSuperuser;
 use anyhow::{Context, bail};
 use clap::{Parser, Subcommand};
 use depaper_config::{Listen, Loaded, Settings};
+use depaper_core::Archive;
 use depaper_database::{Database, Ptah};
 use depaper_storage::{LOCK_LIMIT, MediaStore};
 use depaper_takeover::{Confirmed, Places};
@@ -31,6 +35,14 @@ enum Command {
     Serve,
     /// Prepare the database and exit
     Migrate,
+    /// Create the administrator that the settings PAPERLESS_ADMIN_USER,
+    /// PAPERLESS_ADMIN_MAIL and PAPERLESS_ADMIN_PASSWORD describe, if there is
+    /// no superuser
+    #[command(name = "manage_superuser")]
+    ManageSuperuser,
+    /// Create an account with all permissions
+    #[command(name = "createsuperuser")]
+    CreateSuperuser(NewSuperuser),
     /// Decide about the database of a paperless-ngx installation that Depaper
     /// found after it had begun with an empty archive
     #[command(subcommand)]
@@ -109,7 +121,7 @@ async fn run(command: &Command, settings: &Settings) -> anyhow::Result<()> {
     match command {
         Command::OldDatabase(decision) => return decide(decision, &places(settings)).await,
         Command::Serve => _ = settings.secret_key()?,
-        Command::Migrate => {}
+        Command::Migrate | Command::ManageSuperuser | Command::CreateSuperuser(_) => {}
     }
     let mut stop = stop_signal().context("cannot receive signals")?;
     // A stop is safe at every moment of the preparation: the next start
@@ -122,8 +134,12 @@ async fn run(command: &Command, settings: &Settings) -> anyhow::Result<()> {
             _ => bail!("a signal ended the program before the database was ready"),
         },
     };
+    let archive = Archive::new(database);
     match command {
         Command::Serve => {
+            if settings.administrator.name.is_some() {
+                administrator::from_settings(&archive, &settings.administrator).await?;
+            }
             let media = settings.directories.media.clone();
             let media = spawn_blocking(move || MediaStore::open(&media)).await??;
             spawn_blocking(move || remove_unfinished_files(&media));
@@ -132,9 +148,26 @@ async fn run(command: &Command, settings: &Settings) -> anyhow::Result<()> {
                 .await
                 .with_context(|| format!("cannot listen on {address} port {port}"))?;
             tracing::info!("listening on {}", listener.local_addr()?);
-            depaper_http::serve(listener, database, stop).await?;
+            let settings = depaper_http::Settings {
+                proxy: settings.proxy.clone(),
+                sign_in: settings.sign_in.clone(),
+                time_zone: settings.time_zone.clone(),
+            };
+            depaper_http::serve(listener, archive, settings, stop).await?;
         }
-        _ => database.close().await,
+        Command::ManageSuperuser => {
+            administrator::from_settings(&archive, &settings.administrator).await?;
+            archive.close().await;
+        }
+        Command::CreateSuperuser(new) => {
+            // A command that waits for an answer ends with the signal.
+            tokio::select! {
+                result = administrator::create(&archive, new, &settings.administrator) => result?,
+                () = stop => bail!("a signal ended the program, and no account was created"),
+            }
+            archive.close().await;
+        }
+        Command::Migrate | Command::OldDatabase(_) => archive.close().await,
     }
     Ok(())
 }

@@ -7,12 +7,17 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use depaper_database::DatabaseSettings;
+use tempfile::TempDir;
 
 use crate::common::{ptah_program, random_password};
 
+pub const MEDIA: &str = "PAPERLESS_MEDIA_ROOT";
+
 /// A command with everything that it needs to start. The server listens on a
-/// free port.
+/// free port. `Server::run` adds a media folder if the test names none.
 pub fn program(command: &str, settings: &DatabaseSettings) -> Command {
     // No test leaves a document here, so all of them can use the same folder.
     let media = Path::new(env!("CARGO_TARGET_TMPDIR")).join("media");
@@ -50,6 +55,8 @@ pub fn program(command: &str, settings: &DatabaseSettings) -> Command {
 pub struct Server {
     pub process: Child,
     log: Receiver<String>,
+    /// The folder disappears with the program.
+    media: Option<TempDir>,
 }
 
 impl Server {
@@ -58,6 +65,13 @@ impl Server {
     }
 
     pub fn run(program: &mut Command) -> Self {
+        let mut media = None;
+        let mut variables = program.get_envs();
+        if !variables.any(|(name, value)| name == MEDIA && value.is_some()) {
+            let directory = tempfile::tempdir().unwrap();
+            program.env(MEDIA, directory.path());
+            media = Some(directory);
+        }
         let mut process = program.stderr(Stdio::piped()).spawn().unwrap();
         let lines = BufReader::new(process.stderr.take().unwrap()).lines();
         // Reading a pipe has no time limit, but waiting for a message has one.
@@ -67,7 +81,11 @@ impl Server {
                 .map_while(Result::ok)
                 .try_for_each(|line| sender.send(line))
         });
-        Self { process, log }
+        Self {
+            process,
+            log,
+            media,
+        }
     }
 
     /// Waits for a line of the log that contains the text, and returns the lines
@@ -130,15 +148,33 @@ pub fn failure(program: &mut Command) -> String {
     let mut server = Server::run(program);
     let status = server.wait_for_end();
     let log = server.rest_of_log();
+    // The folder of this run is gone, so the next run needs another one.
+    if server.media.is_some() {
+        program.env_remove(MEDIA);
+    }
     assert_eq!(status.code(), Some(1), "{log}");
     log
 }
 
 pub fn get(address: &str, path: &str) -> String {
+    get_with(address, path, "")
+}
+
+/// The credential of a user with a password.
+pub fn basic(name: &str, password: &str) -> String {
+    format!("Basic {}", STANDARD.encode(format!("{name}:{password}")))
+}
+
+/// Sends a request with a credential for the header `Authorization`.
+pub fn get_with(address: &str, path: &str, credential: &str) -> String {
+    let credential = match credential {
+        "" => String::new(),
+        value => format!("Authorization: {value}\r\n"),
+    };
     let mut stream = TcpStream::connect(address).unwrap();
     write!(
         stream,
-        "GET {path} HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"
+        "GET {path} HTTP/1.1\r\nHost: {address}\r\n{credential}Connection: close\r\n\r\n"
     )
     .unwrap();
     let mut answer = String::new();
