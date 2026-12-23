@@ -100,6 +100,7 @@ pub fn run(call: Call<'_>, stop: &Stop) -> Result<Ended> {
     let mut child = Running {
         child,
         leads_group: call.leads_group,
+        is_finished: false,
     };
     let mut pause = Duration::from_millis(1);
     while !child.has_ended()? {
@@ -211,6 +212,9 @@ impl Status {
 struct Running {
     child: Child,
     leads_group: bool,
+    /// `finish` was successful. The numbers of the process and of its group can
+    /// belong to others since then.
+    is_finished: bool,
 }
 
 impl Running {
@@ -257,7 +261,9 @@ impl Running {
 
     fn finish(&mut self) -> io::Result<std::process::ExitStatus> {
         self.end_group();
-        self.child.wait()
+        let status = self.child.wait()?;
+        self.is_finished = true;
+        Ok(status)
     }
 
     fn end_group(&self) {
@@ -270,12 +276,14 @@ impl Running {
 
 impl Drop for Running {
     fn drop(&mut self) {
-        // Without an effect after `finish`.
-        if matches!(self.child.try_wait(), Ok(None)) {
-            self.end_group();
-            let _ = self.child.kill();
-            let _ = self.child.wait();
+        if self.is_finished {
+            return;
         }
+        // The process itself can be dead already, and the others in its group
+        // still run. The number of the group is valid until the wait.
+        self.end_group();
+        let _ = self.child.kill();
+        let _ = self.child.wait();
     }
 }
 
@@ -345,6 +353,49 @@ pub fn plain(text: &str) -> String {
 mod tests {
     use super::*;
 
+    fn start(line: &str, leads_group: bool) -> Running {
+        let mut command = Command::new("sh");
+        command
+            .args(["-c", line])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        if leads_group {
+            command.process_group(0);
+        }
+        Running {
+            child: command.spawn().unwrap(),
+            leads_group,
+            is_finished: false,
+        }
+    }
+
+    /// The first process of a group can die alone, for example when the system
+    /// has no memory left. The others would go on forever.
+    #[test]
+    fn the_group_ends_also_when_its_first_process_is_dead() {
+        let mut running = start("sleep 600 & echo $!; wait", true);
+        let mut output = std::io::BufReader::new(running.child.stdout.take().unwrap());
+        let mut other = String::new();
+        std::io::BufRead::read_line(&mut output, &mut other).unwrap();
+        let other = Path::new("/proc").join(other.trim());
+        running.child.kill().unwrap();
+        while !running.has_ended().unwrap() {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(Status::read(&other).is_some());
+        drop(running);
+        // Its new parent can need a moment to remove it from the table.
+        let is_running = || {
+            let text = std::fs::read_to_string(other.join("stat"));
+            text.is_ok_and(|text| !text.contains(") Z "))
+        };
+        let start = Instant::now();
+        while is_running() {
+            assert!(start.elapsed() < Duration::from_secs(5), "{other:?} runs");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
     /// In the second and the last line, the shell itself only waits.
     #[test]
     fn a_process_that_hangs_is_told_apart_from_a_busy_one() {
@@ -357,19 +408,9 @@ mod tests {
             ("exec sleep 5", false, true),
             ("while :; do :; done", false, false),
         ] {
-            let mut command = Command::new("sh");
-            command.args(["-c", line]);
-            if leads_group {
-                command.process_group(0);
-            }
-            let mut running = Running {
-                child: command.spawn().unwrap(),
-                leads_group,
-            };
+            let running = start(line, leads_group);
             std::thread::sleep(Duration::from_millis(1500));
-            let work = running.work();
-            running.child.kill().unwrap();
-            let work = work.expect(line);
+            let work = running.work().expect(line);
             assert_eq!(work.is_idle, is_idle, "{line}, {leads_group}");
             assert!(work.seconds <= 1, "{line}, {leads_group}");
         }
