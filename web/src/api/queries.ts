@@ -40,6 +40,8 @@ export const documentQuery = (id: number) =>
       body(await api.GET('/api/documents/{id}/', { params: { path: { id } }, signal })),
     // The guard of the address loads the document, and the page must not ask again a moment later.
     staleTime: 5000,
+    // Somebody else may have changed it while the user was in another window.
+    refetchOnWindowFocus: 'always',
   });
 
 const names = { staleTime: 60_000 };

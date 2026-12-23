@@ -337,6 +337,8 @@ test('something is there before the scripts and the first answer', async ({ page
   const loading = page.getByRole('status').filter({ hasText: 'Loading' });
   await page.goto('dashboard', { waitUntil: 'commit' });
   await expect(loading).toBeVisible();
+  // A browser draws nothing before it has the styles.
+  await expect(loading).not.toHaveCSS('padding-top', '0px');
   const { x, y } = (await loading.boundingBox()) ?? {};
   await expect.poll(() => held.length).toBe(1);
   held[0]?.();
