@@ -28,7 +28,7 @@ struct Exception {
     is: fn(&Request) -> bool,
 }
 
-const EXCEPTIONS: [Exception; 4] = [
+const EXCEPTIONS: [Exception; 5] = [
     Exception {
         tells: "another user has an object with this name",
         because: "Somebody can create an object for another user, or give one away. One owner \
@@ -61,6 +61,16 @@ const EXCEPTIONS: [Exception; 4] = [
         because: "The task asks for 403 in place of 404 for the main document of a hidden file \
                   (#32), like v3.6.3. The answer does not have the ID of the document.",
         is: |request| request.path.contains("/root/"),
+    },
+    Exception {
+        tells: "a document that a client names for a selection exists",
+        because: "The task asks for 403 for a hidden document and 400 for an unknown one (#33), \
+                  like v3.6.3. A user learns that the selection is refused because of a missing \
+                  right and not because of a typing mistake.",
+        is: |request| {
+            let json = request.json.as_ref();
+            json.is_some_and(|json| json["documents"] == json!([HIDDEN[0]]))
+        },
     },
 ];
 
@@ -312,7 +322,7 @@ fn requests(schema: &Value, lists: &[String], closed: &[String], reader: &str) -
             }
         }
         // Another path can change the account of the reader.
-        if !has_id && !lists.contains(path) {
+        if !has_id && !lists.iter().any(|list| path.starts_with(list)) {
             continue;
         }
         // The names are different, because the first request with one can give
@@ -398,17 +408,24 @@ fn queries(operation: &Value) -> Vec<String> {
                     .flat_map(|name| [name.to_owned(), format!("-{name}")])
                     .collect()
             }
-            _ => vec![
-                WORD.to_owned(),
-                format!("{WORD}+{}", HIDDEN[0]),
-                format!("{WORD}+{REFERRED}"),
-                "middle".into(),
-                "true".into(),
-                VISIBLE[0].to_string(),
-                VIEWED.to_string(),
-                HIDDEN[0].to_string(),
-                REFERRED.to_string(),
-            ],
+            _ => {
+                let ids = [VISIBLE[0], VIEWED, HIDDEN[0], REFERRED].map(|id| id.to_string());
+                let schema = &parameter["schema"];
+                match (schema["type"].as_str(), schema["format"].as_str()) {
+                    (Some("boolean"), _) => ["true", "false"].map(str::to_owned).into(),
+                    (Some("integer"), _) => ids.into(),
+                    (_, Some("date" | "date-time")) => vec!["2024-03-31".into()],
+                    _ => {
+                        let texts = [
+                            WORD.to_owned(),
+                            format!("{WORD}+{}", HIDDEN[0]),
+                            format!("{WORD}+{REFERRED}"),
+                            "middle".into(),
+                        ];
+                        texts.into_iter().chain(ids).collect()
+                    }
+                }
+            }
         };
         queries.extend(values.iter().map(|value| format!("{name}={value}")));
     }
@@ -441,6 +458,13 @@ fn contents(schema: &Value, operation: &Value, text: &str) -> Vec<Value> {
             content.insert(name.clone(), example(field, *id, text));
             contents.push(content.into());
         }
+    }
+    // A selection by filters. The list has the test of each single filter.
+    if fields.contains_key("filters") {
+        let name = json!({ "tags__name__icontains": WORD });
+        let hidden = [HIDDEN[0], REFERRED];
+        contents.push(json!({ "all": true, "filters": name }));
+        contents.push(json!({ "all": true, "excluded_documents": hidden }));
     }
     if fields.contains_key("name") && fields.contains_key("owner") {
         let mut content = required;

@@ -19,13 +19,11 @@ use crate::State;
 use crate::api::Api;
 
 pub(crate) fn router(state: Arc<State>) -> Router {
-    let [documents, document, root] = documents::endpoints();
-    Api::new(state)
+    let documents = documents::endpoints().into_iter();
+    documents
+        .fold(Api::new(state), Api::endpoint)
         .endpoint(token::endpoint())
         .endpoint(ui_settings::endpoint())
-        .endpoint(documents)
-        .endpoint(document)
-        .endpoint(root)
         .resource::<Correspondent>()
         .resource::<DocumentType>()
         .resource::<Tag>()

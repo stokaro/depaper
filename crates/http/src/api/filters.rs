@@ -1,15 +1,45 @@
 //! Reads the filters of a list from the parameters. The same code describes
 //! them for the schema.
 
-use depaper_core::{Filter, Object, TextMatch};
+use std::ops::Bound;
+
+use depaper_core::{Date, Filter, Object, TextMatch};
+use jiff::tz::TimeZone;
 use serde_json::{Map, Value, json};
 
-use super::{Failure, Query};
+use super::days::Limits;
+use super::fields::{NO_DATE, NO_TIME, time};
+use super::{ApiRequest, Failure, Query};
+
+/// Makes the names of parameters: `names!("title": "gt", "lt")` has
+/// `title__gt` and `title__lt`.
+macro_rules! names {
+    ($name:literal: $($ending:literal),+) => {
+        [$(concat!($name, "__", $ending)),+]
+    };
+}
+pub(crate) use names;
+
+/// Parameters of a list that do not change which objects are in it. They can be
+/// among the filters for an operation, because clients copy them from the
+/// address of a list.
+const NOT_FILTERS: [&str; 5] = [
+    "fields",
+    "full_perms",
+    "include_selection_data",
+    "ordering",
+    "truncate_content",
+];
 
 /// The filters that a client asks for. A parameter with an empty value does not
 /// count. An unknown parameter is ignored.
+///
+/// The filters for an operation are strict. There, all of this is an error,
+/// because an ignored filter would select objects that the client does not mean.
 pub struct Filters<'a, T> {
     query: &'a Query,
+    zone: &'a TimeZone,
+    is_strict: bool,
     found: Vec<Filter<T>>,
     problems: Map<String, Value>,
     described: Vec<Parameter>,
@@ -45,35 +75,60 @@ impl Parameter {
             ..Self::text(name, description)
         }
     }
-}
 
-impl<'a, T: Object> Filters<'a, T> {
-    pub(super) fn read(
-        query: &'a Query,
-        read: impl FnOnce(&mut Self),
-    ) -> Result<Vec<Filter<T>>, Failure> {
-        let mut filters = Self::new(query);
-        read(&mut filters);
-        match filters.problems.is_empty() {
-            true => Ok(filters.found),
-            false => Err(Failure::Invalid(filters.problems)),
+    pub fn date(name: &'static str, description: impl Into<String>) -> Self {
+        Self {
+            schema: json!({ "type": "string", "format": "date" }),
+            ..Self::text(name, description)
         }
     }
 
+    pub fn time(name: &'static str, description: impl Into<String>) -> Self {
+        Self {
+            schema: json!({ "type": "string", "format": "date-time" }),
+            ..Self::text(name, description)
+        }
+    }
+}
+
+impl<'a, T: Object> Filters<'a, T> {
+    pub(crate) fn read(
+        request: &'a ApiRequest,
+        read: impl FnOnce(&mut Self),
+    ) -> Result<Vec<Filter<T>>, Failure> {
+        let mut filters = Self::new(&request.query, &request.state.settings.time_zone);
+        read(&mut filters);
+        filters.finish()
+    }
+
     pub(super) fn describe(read: impl FnOnce(&mut Filters<'_, T>)) -> Vec<Parameter> {
-        let query = Query::default();
-        let mut filters = Filters::new(&query);
+        let (query, zone) = (Query::default(), TimeZone::UTC);
+        let mut filters = Filters::new(&query, &zone);
         read(&mut filters);
         filters.described
     }
 
-    fn new(query: &'a Query) -> Self {
+    fn new(query: &'a Query, zone: &'a TimeZone) -> Self {
         Self {
             query,
+            zone,
+            is_strict: false,
             found: Vec::new(),
             problems: Map::new(),
             described: Vec::new(),
         }
+    }
+
+    fn finish(self) -> Result<Vec<Filter<T>>, Failure> {
+        match self.problems.is_empty() {
+            true => Ok(self.found),
+            false => Err(Failure::Invalid(self.problems)),
+        }
+    }
+
+    /// The time zone of the server.
+    pub fn zone(&self) -> &'a TimeZone {
+        self.zone
     }
 
     /// `id` for one object, and `id__in` for several ones with commas.
@@ -85,25 +140,33 @@ impl<'a, T: Object> Filters<'a, T> {
     /// The four ways to search in a name. `names` has the parameters for the
     /// beginning, the end, a part, and the whole name.
     pub fn name(&mut self, names: [&'static str; 4], filter: fn(TextMatch) -> Filter<T>) {
-        let [start, end, part, whole] = names;
-        self.text(start, "The name begins with this text", |text| {
-            filter(TextMatch::StartsWith(text))
-        });
-        self.text(end, "The name ends with this text", |text| {
-            filter(TextMatch::EndsWith(text))
-        });
-        self.text(part, "The name contains this text", |text| {
-            filter(TextMatch::Contains(text))
-        });
-        self.text(whole, "The name is this text", |text| {
-            filter(TextMatch::Is(text))
-        });
+        self.part("The name", names, filter);
+    }
+
+    /// The same for any other text.
+    pub fn part(
+        &mut self,
+        subject: &str,
+        [start, end, part, whole]: [&'static str; 4],
+        filter: impl Fn(TextMatch) -> Filter<T>,
+    ) {
+        type Make = fn(String) -> TextMatch;
+        for (name, does, make) in [
+            (start, "begins with", TextMatch::StartsWith as Make),
+            (end, "ends with", TextMatch::EndsWith),
+            (part, "contains", TextMatch::Contains),
+            (whole, "is", TextMatch::Is),
+        ] {
+            self.text(name, format!("{subject} {does} this text"), |text| {
+                filter(make(text))
+            });
+        }
     }
 
     pub fn text(
         &mut self,
         name: &'static str,
-        description: &'static str,
+        description: impl Into<String>,
         filter: impl FnOnce(String) -> Filter<T>,
     ) {
         self.described.push(Parameter::text(name, description));
@@ -116,29 +179,67 @@ impl<'a, T: Object> Filters<'a, T> {
     pub fn boolean(
         &mut self,
         name: &'static str,
-        description: &'static str,
+        description: impl Into<String>,
+        filter: impl FnOnce(bool) -> Filter<T>,
+    ) {
+        let value = self.value(name).map(str::to_lowercase);
+        let value = match value.as_deref() {
+            Some("true" | "1") => Some(true),
+            Some("false" | "0") => Some(false),
+            _ => None,
+        };
+        self.decision(name, description, value, filter);
+    }
+
+    /// Only `true` and `false`, in lowercase.
+    pub fn plain_boolean(
+        &mut self,
+        name: &'static str,
+        description: impl Into<String>,
+        filter: impl FnOnce(bool) -> Filter<T>,
+    ) {
+        let value = self.value(name).and_then(|value| value.parse().ok());
+        self.decision(name, description, value, filter);
+    }
+
+    fn decision(
+        &mut self,
+        name: &'static str,
+        description: impl Into<String>,
+        value: Option<bool>,
         filter: impl FnOnce(bool) -> Filter<T>,
     ) {
         self.described.push(Parameter::boolean(name, description));
-        let value = self.value(name).map(str::to_lowercase);
-        let value = match value.as_deref() {
-            Some("true" | "1") => true,
-            Some("false" | "0") => false,
-            _ => return,
-        };
-        self.found.push(filter(value));
+        match value {
+            Some(value) => self.found.push(filter(value)),
+            None if self.is_strict && self.value(name).is_some() => {
+                self.refuse(name, "This must be `true` or `false`.");
+            }
+            None => {}
+        }
     }
 
     pub fn number(
         &mut self,
         name: &'static str,
-        description: &'static str,
+        description: impl Into<String>,
         filter: impl FnOnce(i64) -> Filter<T>,
     ) {
-        self.described.push(Parameter::number(name, description));
-        match self.value(name).map(|value| value.trim().parse()) {
-            Some(Ok(number)) => self.found.push(filter(number)),
-            Some(Err(_)) => self.refuse(name, "This must be a whole number."),
+        self.single(Parameter::number(name, description), number, filter);
+    }
+
+    /// Reads one value of any type.
+    fn single<V>(
+        &mut self,
+        parameter: Parameter,
+        read: impl FnOnce(&str, &TimeZone) -> Result<V, &'static str>,
+        filter: impl FnOnce(V) -> Filter<T>,
+    ) {
+        let name = parameter.name;
+        self.described.push(parameter);
+        match self.value(name).map(|value| read(value.trim(), self.zone)) {
+            Some(Ok(value)) => self.found.push(filter(value)),
+            Some(Err(problem)) => self.refuse(name, problem),
             None => {}
         }
     }
@@ -146,18 +247,113 @@ impl<'a, T: Object> Filters<'a, T> {
     pub fn numbers(
         &mut self,
         name: &'static str,
-        description: &'static str,
+        description: impl Into<String>,
         filter: impl FnOnce(Vec<i64>) -> Filter<T>,
     ) {
         self.described.push(Parameter::text(name, description));
-        let Some(value) = self.value(name) else {
-            return;
-        };
-        let numbers = value.split(',').map(str::trim);
+        match self.list(name) {
+            Some(Some(numbers)) => self.found.push(filter(numbers)),
+            Some(None) => self.refuse(name, "This must be whole numbers with commas."),
+            None => {}
+        }
+    }
+
+    /// Like `numbers`, but a value that is not a list of numbers does not
+    /// count. A few filters of the contract are like this.
+    pub fn lenient_numbers(
+        &mut self,
+        name: &'static str,
+        description: impl Into<String>,
+        filter: impl FnOnce(Vec<i64>) -> Filter<T>,
+    ) {
+        if self.is_strict || self.list(name) != Some(None) {
+            self.numbers(name, description, filter);
+        } else {
+            self.described.push(Parameter::text(name, description));
+        }
+    }
+
+    /// The numbers of a list, if the client sends the parameter at all.
+    fn list(&self, name: &str) -> Option<Option<Vec<i64>>> {
+        let numbers = self.value(name)?.split(',').map(str::trim);
         let numbers = numbers.filter(|number| !number.is_empty()).map(str::parse);
-        match numbers.collect() {
-            Ok(numbers) => self.found.push(filter(numbers)),
-            Err(_) => self.refuse(name, "This must be whole numbers with commas."),
+        Some(numbers.collect::<Result<_, _>>().ok())
+    }
+
+    /// The four comparisons with a number. `names` has the parameters for
+    /// larger, at least, smaller and at most.
+    pub fn number_limits(
+        &mut self,
+        names: [&'static str; 4],
+        filter: impl Fn(Limits<i64>) -> Filter<T>,
+    ) {
+        let words = ["Larger than", "At least", "Smaller than", "At most"];
+        let descriptions = words.map(|words| format!("{words} this number"));
+        self.limits(names, descriptions, Parameter::number, number, filter);
+    }
+
+    /// The four comparisons with a day.
+    pub fn day_limits(
+        &mut self,
+        names: [&'static str; 4],
+        filter: impl Fn(Limits<Date>) -> Filter<T>,
+    ) {
+        let words = ["After", "On or after", "Before", "On or before"];
+        let descriptions = words.map(|words| format!("{words} this day"));
+        self.limits(names, descriptions, Parameter::date, day, filter);
+    }
+
+    /// The four comparisons with a point in time, in microseconds since 1970.
+    pub fn time_limits(
+        &mut self,
+        names: [&'static str; 4],
+        filter: impl Fn(Limits<i64>) -> Filter<T>,
+    ) {
+        let words = ["After", "At or after", "Before", "At or before"];
+        let descriptions = words.map(|words| format!("{words} this point in time"));
+        let read = |text: &str, zone: &TimeZone| time(text, zone).ok_or(NO_TIME);
+        self.limits(names, descriptions, Parameter::time, read, filter);
+    }
+
+    fn limits<V>(
+        &mut self,
+        names: [&'static str; 4],
+        descriptions: [String; 4],
+        parameter: fn(&'static str, String) -> Parameter,
+        read: impl Fn(&str, &TimeZone) -> Result<V, &'static str>,
+        filter: impl Fn(Limits<V>) -> Filter<T>,
+    ) {
+        type Make<V> = fn(V) -> Limits<V>;
+        let limits: [Make<V>; 4] = [
+            |value| (Bound::Excluded(value), Bound::Unbounded),
+            |value| (Bound::Included(value), Bound::Unbounded),
+            |value| (Bound::Unbounded, Bound::Excluded(value)),
+            |value| (Bound::Unbounded, Bound::Included(value)),
+        ];
+        for ((name, description), limits) in names.into_iter().zip(descriptions).zip(limits) {
+            let parameter = parameter(name, description);
+            self.single(parameter, &read, |value| filter(limits(value)));
+        }
+    }
+
+    /// Filters of the contract that Depaper does not have yet. An answer with
+    /// all objects would look like a result, so they are errors.
+    pub fn missing(&mut self, names: &[&'static str]) {
+        for name in names {
+            let text = "Depaper does not have this filter yet, and refuses it.";
+            self.described.push(Parameter::text(name, text));
+            if self.query.get(name).is_some() {
+                self.refuse(name, "Depaper does not have this filter yet.");
+            }
+        }
+    }
+
+    /// The same for the names in `ordering` that begin with this text.
+    pub fn missing_orders(&mut self, beginning: &str) {
+        let names = self.query.get("ordering").unwrap_or_default().split(',');
+        let mut names = names.map(|name| name.trim().trim_start_matches('-'));
+        if names.any(|name| name.starts_with(beginning)) {
+            self.refuse("ordering", "Depaper cannot sort by a custom field yet.");
         }
     }
 
@@ -169,4 +365,73 @@ impl<'a, T: Object> Filters<'a, T> {
     fn refuse(&mut self, name: &str, problem: &str) {
         self.problems.insert(name.into(), json!([problem]));
     }
+}
+
+/// Reads the filters for an operation from an object with the names and the
+/// values of parameters.
+pub(crate) fn read_strictly<T: Object>(
+    values: &Map<String, Value>,
+    zone: &TimeZone,
+    read: impl FnOnce(&mut Filters<'_, T>),
+) -> Result<Vec<Filter<T>>, Failure> {
+    let mut query = Query::default();
+    let mut problems = Map::new();
+    for (name, value) in values {
+        match text(value) {
+            Some(text) => query.0.push((name.clone(), text)),
+            None => {
+                let problem = "This must be a text, a number, a boolean or a list of numbers.";
+                problems.insert(name.clone(), json!([problem]));
+            }
+        }
+    }
+    let mut filters = Filters {
+        is_strict: true,
+        problems,
+        ..Filters::new(&query, zone)
+    };
+    read(&mut filters);
+    for (name, value) in &query.0 {
+        if NOT_FILTERS.contains(&name.as_str()) {
+            continue;
+        }
+        if !filters.described.iter().any(|known| known.name == name) {
+            filters.refuse(name, "There is no such filter.");
+        } else if value.is_empty() {
+            filters.refuse(name, "This filter has no value.");
+        }
+    }
+    filters.finish()
+}
+
+/// The text that a parameter would have in an address.
+fn text(value: &Value) -> Option<String> {
+    match value {
+        Value::String(text) => Some(text.clone()),
+        Value::Number(number) => Some(number.to_string()),
+        Value::Bool(value) => Some(value.to_string()),
+        Value::Array(items) => {
+            let is_number = items.iter().all(Value::is_number);
+            let numbers: Vec<_> = items.iter().map(Value::to_string).collect();
+            is_number.then(|| numbers.join(","))
+        }
+        Value::Null | Value::Object(_) => None,
+    }
+}
+
+fn number(text: &str, _: &TimeZone) -> Result<i64, &'static str> {
+    text.parse().map_err(|_| "This must be a whole number.")
+}
+
+/// A day like `2026-12-31`. A client that sends a time with it expects a
+/// comparison with the time, so that is an error.
+fn day(text: &str, _: &TimeZone) -> Result<Date, &'static str> {
+    let has_only_a_day = text.bytes().all(|c| c.is_ascii_digit() || c == b'-');
+    let day = has_only_a_day.then(|| text.parse::<jiff::civil::Date>().ok());
+    let day = day.flatten().filter(|day| day.year() > 0);
+    let day = day.and_then(|day| {
+        let number = day.day_of_year().unsigned_abs();
+        Date::from_ordinal_date(day.year().into(), number).ok()
+    });
+    day.ok_or(NO_DATE)
 }
