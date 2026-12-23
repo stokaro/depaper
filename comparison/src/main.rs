@@ -10,7 +10,7 @@ use depaper_comparison::depaper::{Depaper, Old};
 use depaper_comparison::reference::{self, Part, Reference, System};
 use depaper_comparison::replay::{Mistake, NoMistake, Rename, Replay};
 use depaper_comparison::run::Server;
-use depaper_comparison::{Case, Suite, report};
+use depaper_comparison::{Case, Suite, counts, report};
 
 /// Compares the external behavior of Depaper with paperless-ngx
 #[derive(Parser)]
@@ -222,13 +222,20 @@ fn run(arguments: &Arguments) -> Result<bool> {
                 let reference = Reference::start(&suite, output, part)?;
                 let mut server = reference.server()?;
                 server.fill(&suite, &mut |_, _, _| Ok(()))?;
+                let before = counts::of_reference(&suite, &server)?;
                 let old = reference.leave(&server, part)?;
                 let depaper = programs.start(&suite, &output.join("depaper.log"), old)?;
+                let mut server = depaper.server();
+                let counts = counts::compare(&before, &server)?;
                 let mut results = Results::default();
-                results.add_cases(&suite, &mut depaper.server(), false, |case| {
+                results.add_cases(&suite, &mut server, false, |case| {
                     wanted(&case.id) && case.only_reads()
                 })?;
                 is_good &= conclude(&suite, output, &results, List::TakenOver, listing, ran)?;
+                for count in counts {
+                    println!("{count}");
+                    is_good &= count.is_good();
+                }
             }
             Ok(is_good)
         }

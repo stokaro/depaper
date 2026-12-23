@@ -1,0 +1,510 @@
+//! One path of the API with its methods. Each request goes through the same
+//! steps here, before and after the code of the endpoint.
+
+use std::pin::Pin;
+use std::sync::Arc;
+
+use axum::Json;
+use axum::body::Body as Content;
+use axum::http::header::{ALLOW, VARY};
+use axum::http::{HeaderName, HeaderValue, Method, StatusCode};
+use axum::response::{IntoResponse, Response};
+use depaper_core::{Action, Kind, Right};
+use schemars::{JsonSchema, SchemaGenerator};
+use serde::Serialize;
+use serde_json::{Value, json};
+
+use super::fields::Description;
+use super::filters::Parameter;
+use super::request::{ApiRequest, Body, Call, Input};
+use super::{Failure, REFERENCE_VERSION, Version, accept, options, values};
+use crate::authentication;
+
+/// The global permission that a request needs. An endpoint cannot leave it out.
+#[derive(Clone, Copy, Debug)]
+#[allow(dead_code, reason = "paths that are no resource come with later tasks")]
+pub enum Permission {
+    /// `GET` needs the right to view this kind, `POST` to add, `PUT` and
+    /// `PATCH` to change, and `DELETE` to delete.
+    ByMethod(Kind),
+    /// One right for all methods.
+    Always(Right),
+    /// Every user who is signed in.
+    SignedIn,
+}
+
+/// Who sends a request: a user (`Call`) or anybody (`ApiRequest`).
+pub trait Caller: Sized + Send + 'static {
+    type Permission: Send + Sync + 'static;
+    const IS_USER: bool;
+
+    fn identify(request: ApiRequest) -> impl Future<Output = Result<Self, Failure>> + Send;
+    fn require(&self, permission: &Self::Permission) -> Result<(), Failure>;
+    fn request(&self) -> &ApiRequest;
+}
+
+impl Caller for ApiRequest {
+    type Permission = ();
+    const IS_USER: bool = false;
+
+    /// Nobody needs a credential here. But if there is one, it must be right,
+    /// so that a client learns about a wrong token.
+    async fn identify(mut request: ApiRequest) -> Result<Self, Failure> {
+        let state = Arc::clone(&request.state);
+        let actor = authentication::actor(&state, &request.parts, request.client).await?;
+        request.is_signed_in = actor.is_some();
+        Ok(request)
+    }
+
+    fn require(&self, (): &()) -> Result<(), Failure> {
+        Ok(())
+    }
+
+    fn request(&self) -> &ApiRequest {
+        self
+    }
+}
+
+impl Caller for Call {
+    type Permission = Permission;
+    const IS_USER: bool = true;
+
+    async fn identify(mut request: ApiRequest) -> Result<Self, Failure> {
+        let state = Arc::clone(&request.state);
+        let actor = authentication::actor(&state, &request.parts, request.client).await?;
+        let actor = actor.ok_or_else(authentication::missing)?;
+        request.is_signed_in = true;
+        Ok(Self { actor, request })
+    }
+
+    fn require(&self, permission: &Permission) -> Result<(), Failure> {
+        let right = match *permission {
+            Permission::SignedIn => return Ok(()),
+            Permission::Always(right) => right,
+            Permission::ByMethod(kind) => match action(&self.request.parts.method) {
+                Some(action) => Right::To(action, kind),
+                // The answer is 405.
+                None => return Ok(()),
+            },
+        };
+        Ok(self.actor.require(right)?)
+    }
+
+    fn request(&self) -> &ApiRequest {
+        &self.request
+    }
+}
+
+fn action(method: &Method) -> Option<Action> {
+    match *method {
+        Method::GET | Method::HEAD | Method::OPTIONS => Some(Action::View),
+        Method::POST => Some(Action::Add),
+        Method::PUT | Method::PATCH => Some(Action::Change),
+        Method::DELETE => Some(Action::Delete),
+        _ => None,
+    }
+}
+
+/// The success of a request, with its description for the schema.
+pub trait Answer: Send {
+    const STATUS: StatusCode;
+
+    /// The schema of the content, or nothing for an answer without content.
+    fn schema(schemas: &mut SchemaGenerator) -> Option<Value>;
+
+    fn into_response(self) -> Response;
+}
+
+impl<T: Serialize + JsonSchema + Send> Answer for Json<T> {
+    const STATUS: StatusCode = StatusCode::OK;
+
+    fn schema(schemas: &mut SchemaGenerator) -> Option<Value> {
+        Some(schemas.subschema_for::<T>().to_value())
+    }
+
+    fn into_response(self) -> Response {
+        IntoResponse::into_response(self)
+    }
+}
+
+/// 201 with the new object.
+pub struct Created<T>(pub T);
+
+impl<T: Serialize + JsonSchema + Send> Answer for Created<T> {
+    const STATUS: StatusCode = StatusCode::CREATED;
+
+    fn schema(schemas: &mut SchemaGenerator) -> Option<Value> {
+        Json::<T>::schema(schemas)
+    }
+
+    fn into_response(self) -> Response {
+        (Self::STATUS, Json(self.0)).into_response()
+    }
+}
+
+/// 204 after a deletion.
+pub struct Deleted;
+
+impl Answer for Deleted {
+    const STATUS: StatusCode = StatusCode::NO_CONTENT;
+
+    fn schema(_: &mut SchemaGenerator) -> Option<Value> {
+        None
+    }
+
+    fn into_response(self) -> Response {
+        Self::STATUS.into_response()
+    }
+}
+
+/// 200 with a content that is not the JSON of the API.
+pub struct Other(pub Response);
+
+impl Answer for Other {
+    const STATUS: StatusCode = StatusCode::OK;
+
+    fn schema(_: &mut SchemaGenerator) -> Option<Value> {
+        None
+    }
+
+    fn into_response(self) -> Response {
+        self.0
+    }
+}
+
+type Handled = Pin<Box<dyn Future<Output = Result<Response, Failure>> + Send>>;
+type Handler<C> = Box<dyn Fn(C, Content) -> Handled + Send + Sync>;
+
+/// Whether the actor may send a method to one object. It is only for the
+/// answer to `OPTIONS`.
+pub(super) type MayChange<C> =
+    Box<dyn Fn(C) -> Pin<Box<dyn Future<Output = Result<bool, Failure>> + Send>> + Send + Sync>;
+
+struct Operation<C> {
+    handler: Handler<C>,
+    description: OperationDescription,
+}
+
+/// What the schema says about one method of a path.
+#[derive(Clone)]
+pub(super) struct OperationDescription {
+    pub method: Method,
+    /// The name of the operation behind the name of the path, such as `list`.
+    pub action: &'static str,
+    pub parameters: Vec<Parameter>,
+    /// The name and the fields of the content that the client sends.
+    pub input: Option<(String, Vec<Description>)>,
+    pub status: StatusCode,
+    pub schema: fn(&mut SchemaGenerator) -> Option<Value>,
+}
+
+/// What the schema says about a path.
+pub(super) struct EndpointDescription {
+    pub path: &'static str,
+    pub needs_user: bool,
+    pub operations: Vec<OperationDescription>,
+}
+
+/// A path of the API below `/api/`. The type of `C` decides who can use it.
+pub struct Endpoint<C: Caller> {
+    path: &'static str,
+    permission: C::Permission,
+    formats: &'static [&'static str],
+    operations: Vec<Operation<C>>,
+    may_change: Option<MayChange<C>>,
+}
+
+impl Endpoint<Call> {
+    /// A path for users with this permission, for example `document_types/`.
+    pub fn new(path: &'static str, permission: Permission) -> Self {
+        Self::with(path, permission)
+    }
+}
+
+impl Endpoint<ApiRequest> {
+    /// A path for everybody, without a credential.
+    pub fn open(path: &'static str) -> Self {
+        Self::with(path, ())
+    }
+}
+
+impl<C: Caller> Endpoint<C> {
+    fn with(path: &'static str, permission: C::Permission) -> Self {
+        Self {
+            path,
+            permission,
+            // A browser that opens a path directly gets the JSON.
+            formats: &[values::JSON, "text/html"],
+            operations: Vec::new(),
+            may_change: None,
+        }
+    }
+
+    pub(super) fn path(&self) -> &'static str {
+        self.path
+    }
+
+    /// The media types of an endpoint that does not answer with JSON.
+    pub fn formats(mut self, formats: &'static [&'static str]) -> Self {
+        self.formats = formats;
+        self
+    }
+
+    pub(super) fn may_change(mut self, may_change: MayChange<C>) -> Self {
+        self.may_change = Some(may_change);
+        self
+    }
+
+    pub fn get<A: Answer, F>(
+        self,
+        action: &'static str,
+        handler: impl Fn(C) -> F + Send + Sync + 'static,
+    ) -> Self
+    where
+        F: Future<Output = Result<A, Failure>> + Send + 'static,
+    {
+        self.without_input(Method::GET, action, handler)
+    }
+
+    pub fn delete<A: Answer, F>(
+        self,
+        action: &'static str,
+        handler: impl Fn(C) -> F + Send + Sync + 'static,
+    ) -> Self
+    where
+        F: Future<Output = Result<A, Failure>> + Send + 'static,
+    {
+        self.without_input(Method::DELETE, action, handler)
+    }
+
+    pub fn post<I: Input, A: Answer, F>(
+        self,
+        action: &'static str,
+        handler: impl Fn(C, Body<I>) -> F + Send + Sync + 'static,
+    ) -> Self
+    where
+        F: Future<Output = Result<A, Failure>> + Send + 'static,
+    {
+        self.with_input(Method::POST, action, handler)
+    }
+
+    pub fn put<I: Input, A: Answer, F>(
+        self,
+        action: &'static str,
+        handler: impl Fn(C, Body<I>) -> F + Send + Sync + 'static,
+    ) -> Self
+    where
+        F: Future<Output = Result<A, Failure>> + Send + 'static,
+    {
+        self.with_input(Method::PUT, action, handler)
+    }
+
+    pub fn patch<I: Input, A: Answer, F>(
+        self,
+        action: &'static str,
+        handler: impl Fn(C, Body<I>) -> F + Send + Sync + 'static,
+    ) -> Self
+    where
+        F: Future<Output = Result<A, Failure>> + Send + 'static,
+    {
+        self.with_input(Method::PATCH, action, handler)
+    }
+
+    /// Describes the parameters of the last method.
+    pub(super) fn parameters(mut self, parameters: Vec<Parameter>) -> Self {
+        if let Some(operation) = self.operations.last_mut() {
+            operation.description.parameters = parameters;
+        }
+        self
+    }
+
+    fn without_input<A: Answer, F>(
+        self,
+        method: Method,
+        action: &'static str,
+        handler: impl Fn(C) -> F + Send + Sync + 'static,
+    ) -> Self
+    where
+        F: Future<Output = Result<A, Failure>> + Send + 'static,
+    {
+        let handler = move |caller, _| -> Handled {
+            let answer = handler(caller);
+            Box::pin(async move { Ok(answer.await?.into_response()) })
+        };
+        self.operation::<A>(method, action, None, Box::new(handler))
+    }
+
+    fn with_input<I: Input, A: Answer, F>(
+        self,
+        method: Method,
+        action: &'static str,
+        handler: impl Fn(C, Body<I>) -> F + Send + Sync + 'static,
+    ) -> Self
+    where
+        F: Future<Output = Result<A, Failure>> + Send + 'static,
+    {
+        let is_partial = method == Method::PATCH;
+        let handler = move |caller, content| -> Handled {
+            let answer = handler(caller, Body::new(content, is_partial));
+            Box::pin(async move { Ok(answer.await?.into_response()) })
+        };
+        let input = Some((I::name(), Body::<I>::describe()));
+        self.operation::<A>(method, action, input, Box::new(handler))
+    }
+
+    fn operation<A: Answer>(
+        mut self,
+        method: Method,
+        action: &'static str,
+        input: Option<(String, Vec<Description>)>,
+        handler: Handler<C>,
+    ) -> Self {
+        self.operations.push(Operation {
+            handler,
+            description: OperationDescription {
+                method,
+                action,
+                parameters: Vec::new(),
+                input,
+                status: A::STATUS,
+                schema: A::schema,
+            },
+        });
+        self
+    }
+
+    /// Separates the description, which the schema needs.
+    pub(super) fn describe(&self) -> EndpointDescription {
+        let operations = self.operations.iter();
+        let operations = operations.map(|operation| operation.description.clone());
+        EndpointDescription {
+            path: self.path,
+            needs_user: C::IS_USER,
+            operations: operations.collect(),
+        }
+    }
+
+    fn find(&self, method: &Method) -> Option<&Operation<C>> {
+        let method = if method == Method::HEAD {
+            &Method::GET
+        } else {
+            method
+        };
+        let mut operations = self.operations.iter();
+        operations.find(|operation| operation.description.method == method)
+    }
+
+    fn allowed(&self) -> HeaderValue {
+        let order = [
+            Method::GET,
+            Method::POST,
+            Method::PUT,
+            Method::PATCH,
+            Method::DELETE,
+            Method::HEAD,
+        ];
+        let mut names: Vec<_> = order
+            .iter()
+            .filter(|method| self.find(method).is_some())
+            .map(Method::as_str)
+            .collect();
+        names.push("OPTIONS");
+        HeaderValue::from_str(&names.join(", ")).unwrap_or(HeaderValue::from_static("OPTIONS"))
+    }
+
+    /// Answers a request. The order of the checks is a part of the contract,
+    /// because the first one that fails is the answer.
+    pub(super) async fn answer(&self, mut request: ApiRequest, content: Content) -> Response {
+        let accepted = accept::choose(&request.parts.headers, self.formats);
+        if let Ok((_, version)) = accepted {
+            request.version = version;
+        }
+        let refused = accepted.err();
+        let caller = match (C::identify(request).await, refused) {
+            (Ok(caller), None) => caller,
+            (Ok(caller), Some(failure)) => {
+                return self.finish(Err(failure), caller.request().is_signed_in);
+            }
+            (Err(_), Some(failure)) | (Err(failure), None) => {
+                return self.with_methods(failure.into_response());
+            }
+        };
+        let is_signed_in = caller.request().is_signed_in;
+        self.finish(self.run(caller, content).await, is_signed_in)
+    }
+
+    async fn run(&self, caller: C, content: Content) -> Result<Response, Failure> {
+        caller.require(&self.permission)?;
+        let method = caller.request().parts.method.clone();
+        if method == Method::OPTIONS {
+            return self.options(caller).await;
+        }
+        let Some(operation) = self.find(&method) else {
+            let detail = format!("The method {method} is not possible here.");
+            return Err(Failure::Refused(
+                StatusCode::METHOD_NOT_ALLOWED,
+                detail.into(),
+            ));
+        };
+        (operation.handler)(caller, content).await
+    }
+
+    fn with_methods(&self, mut response: Response) -> Response {
+        let headers = response.headers_mut();
+        headers.insert(ALLOW, self.allowed());
+        headers.append(
+            VARY,
+            HeaderValue::from_static("Accept, Authorization, Cookie"),
+        );
+        response
+    }
+
+    /// Completes an answer to a caller who may use the path. A stranger does
+    /// not learn the versions.
+    fn finish(&self, result: Result<Response, Failure>, is_signed_in: bool) -> Response {
+        let mut response = self.with_methods(result.unwrap_or_else(Failure::into_response));
+        if is_signed_in {
+            let headers = response.headers_mut();
+            for (name, value) in [
+                ("x-api-version", Version::NEWEST.number()),
+                ("x-version", REFERENCE_VERSION),
+                ("x-depaper-version", env!("CARGO_PKG_VERSION")),
+            ] {
+                let name = HeaderName::from_static(name);
+                headers.insert(name, HeaderValue::from_static(value));
+            }
+        }
+        response
+    }
+
+    async fn options(&self, caller: C) -> Result<Response, Failure> {
+        let mut actions = serde_json::Map::new();
+        for method in [Method::POST, Method::PUT] {
+            let Some(operation) = self.find(&method) else {
+                continue;
+            };
+            let description = &operation.description;
+            if let Some((_, fields)) = &description.input {
+                actions.insert(
+                    method.to_string(),
+                    options::fields(fields, description.schema),
+                );
+            }
+        }
+        let mut answer = json!({
+            "name": options::title(self.path),
+            "description": "",
+            "renders": self.formats,
+            "parses": [values::JSON, values::FORM, values::PARTS],
+        });
+        // Only fields that the actor can send are of interest.
+        let may_change = match &self.may_change {
+            Some(may_change) => may_change(caller).await?,
+            None => true,
+        };
+        if may_change && !actions.is_empty() {
+            answer["actions"] = actions.into();
+        }
+        Ok(IntoResponse::into_response(Json(answer)))
+    }
+}

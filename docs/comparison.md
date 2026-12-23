@@ -31,6 +31,10 @@ All other failing cases are work that is still to do. They are in the report, an
 
 `cargo xtask compare check-takeover` shows whether an old installation gives the same answers after the change to Depaper ([#19](https://github.com/stokaro/depaper/issues/19), [#20](https://github.com/stokaro/depaper/issues/20)). It fills a new reference with the synthetic data and stops it. Then it starts Depaper on a copy of the files, with the same secret key, and runs all cases that only read. With SQLite, the copy has the database too. With PostgreSQL, Depaper uses the database of the reference. The command tries both, and `--system sqlite` or `--system postgres` selects one. It needs Docker and about five minutes. The reports are in `target/comparison/takeover-sqlite` and `target/comparison/takeover-postgres`.
 
+The command also compares the number of objects. It asks both servers for every list of the API that Depaper has, for example `/api/users/`, and fails if a number is different or 0. A new list needs no work here, but the synthetic data must have an object for it.
+
+This proves that the takeover loses no object of these kinds and that the fields in the cases are the same. It does not prove anything about kinds without a list in Depaper, for example documents and tags today. It also says nothing about fields that no case reads, and nothing about an installation with other data than the synthetic one.
+
 A case that only reads and is in `passing.txt` must also pass here. `comparison/passing-takeover.txt` has the cases that pass only after a takeover, for example because Depaper cannot import a document yet. Run the command with `--accept` before the review of each change of the API or of the takeover, and look for lost cases in its output. The weekly run fails for a lost case, but not for one that is missing in the list.
 
 ## Add a case

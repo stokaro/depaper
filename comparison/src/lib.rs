@@ -10,6 +10,7 @@ mod client;
 mod clock;
 pub mod compare;
 pub mod corpus;
+pub mod counts;
 pub mod depaper;
 mod documents;
 mod leftovers;

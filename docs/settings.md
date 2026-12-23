@@ -88,6 +88,44 @@ PAPERLESS_DB_OPTIONS=sslmode=verify-full,sslrootcert=/certs/ca.crt,pool.max_size
 - In the default mode (`prefer` or `PREFERRED`), Depaper tries an encrypted connection at the start. If the server has no encryption, or has something older, Depaper connects without encryption, and the log has a warning with the reason. The migrations and all later connections do the same as this first one. `sslmode=require` or `ssl_mode=REQUIRED` refuses such a server, and `disable` or `DISABLED` turns the warning off.
 - When the server loses its encryption while Depaper runs in the default mode, new connections fail until the next start. Nothing is sent without encryption before the log has the warning.
 
+## First administrator
+
+```sh
+PAPERLESS_ADMIN_USER=admin
+PAPERLESS_ADMIN_PASSWORD_FILE=/run/secrets/administrator
+PAPERLESS_ADMIN_MAIL=admin@example.com
+```
+
+With `PAPERLESS_ADMIN_USER`, a start creates this administrator if there is no user with the name and no superuser. A name such as `my admin`, which a new user cannot have, works here with a warning in the log. It never changes an existing account, so another password in the settings has no effect later. `depaper manage_superuser` does the same without the server, with `admin` as the default name.
+
+`depaper createsuperuser` creates another superuser at any time, also while the server runs. This is the way back when no administrator can sign in. It asks for the name, the mail address and the password. For scripts, use `--noinput --username <name>` and put the password into `DJANGO_SUPERUSER_PASSWORD`. Without this variable, the command uses `PAPERLESS_ADMIN_PASSWORD`.
+
+## Sign-in behind a proxy
+
+Depaper limits the requests for a token for each address. The addresses take turns when many passwords wait for a check, and the log has the address of each failed attempt. Behind a proxy, Depaper sees only the address of the proxy until you name it. Then all users count as one:
+
+- Everybody together has 5 requests for a token in a minute. Somebody who sends wrong ones all the time takes them from the others.
+- A filter such as fail2ban blocks the proxy, and by that everybody.
+- With many wrong passwords, a sign-in takes some seconds, because only the names of the accounts take turns. The queue has 64 places for each check that runs at the same time. A program that keeps more requests than that open can use them all, and then others get the answer 503. This stops everybody if each request has another name, and only one user if all requests have the name of this user.
+
+An API token that an app has already works in all these cases. These settings name the proxy:
+
+| Setting | Meaning |
+| --- | --- |
+| `PAPERLESS_TRUSTED_PROXIES` | The IP addresses of your proxies. Depaper believes `X-Forwarded-For` only from them. A host name or a network such as `172.16.0.0/12` has no effect. |
+| `PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT` | How many proxies add an address to `X-Forwarded-For`. The default is the number of trusted proxies. |
+| `PAPERLESS_ALLAUTH_TRUSTED_CLIENT_IP_HEADER` | A header in which your proxy writes the address of the client. Your proxy must replace a header that the client sends. |
+| `PAPERLESS_TOKEN_THROTTLE_RATE` | How many requests for a token one address may send, for example `5/min`, which is the default |
+
+The count has no effect without `PAPERLESS_TRUSTED_PROXIES`. The header has one, and then every client that reaches Depaper directly can choose the address in the log. The limits use the address of the connection in that case. With the list, they use the address from the header too.
+
+The line for a failed attempt is the same as in paperless-ngx, so a filter for the texts works with both. The time and the level before it have another form:
+
+```
+2026-12-23T08:15:30.123456Z  INFO paperless.auth: Login failed for user `anna` from IP `203.0.113.7`.
+2026-12-23T08:15:42.654321Z  INFO paperless.auth: Login failed for user `anna` from private IP `192.168.1.20`.
+```
+
 ## Secret files
 
 A variable with `_FILE` at the end of its name contains the path of a file, and the content of that file becomes the value. This is how Docker secrets work:

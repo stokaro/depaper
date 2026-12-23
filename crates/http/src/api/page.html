@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Depaper API</title>
+<style>
+:root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif; }
+body { max-width: 60rem; margin: 0 auto; padding: 1rem; }
+h1 { font-size: 1.5rem; }
+h2 { font-size: 1.2rem; margin-top: 2rem; }
+details { border: 1px solid #8886; border-radius: 4px; margin: .5rem 0; padding: .5rem .75rem; }
+summary { cursor: pointer; font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+summary b { display: inline-block; min-width: 4.5rem; }
+label { display: block; margin: .75rem 0; }
+label small { display: block; }
+input, textarea, button { font: inherit; }
+input, textarea { box-sizing: border-box; width: 100%; padding: .3rem .5rem; }
+textarea { font-family: ui-monospace, monospace; min-height: 8rem; }
+button { padding: .3rem 1rem; min-height: 2.5rem; }
+pre { overflow-x: auto; padding: .5rem; border: 1px solid #8886; white-space: pre-wrap; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<h1>Depaper API</h1>
+<p>This page describes the paths of the API and sends requests to this server. The same description
+is available as <a href="../">OpenAPI</a>. A request changes the real archive.</p>
+<label>API token
+<input id="token" type="password" autocomplete="off" spellcheck="false">
+<small>Without a token, the page uses the session of this browser. The page does not store the token.</small>
+</label>
+<main id="operations"><p>Loading</p></main>
+<noscript><p>The page needs JavaScript. The description itself does not.</p></noscript>
+<script>
+"use strict";
+const root = document.getElementById("operations");
+
+function element(name, content, properties = {}) {
+  const node = Object.assign(document.createElement(name), properties);
+  node.append(...[content].flat());
+  return node;
+}
+
+function field(name, description, input) {
+  const text = description ? [name, input, element("small", description)] : [name, input];
+  return element("label", text);
+}
+
+function resolve(schema, schemas) {
+  return schema.$ref ? schemas[schema.$ref.split("/").pop()] : schema;
+}
+
+/** The fields that a request needs, with empty values. */
+function template({ required = [], properties }) {
+  const empty = { array: [], boolean: false, integer: 0, object: {}, string: "" };
+  const fields = required.map((name) => [name, empty[properties[name].type]]);
+  return JSON.stringify(Object.fromEntries(fields), null, 2);
+}
+
+function csrfToken() {
+  const cookies = document.cookie.split("; ").map((cookie) => cookie.split("="));
+  return cookies.find(([name]) => name.endsWith("csrftoken"))?.[1];
+}
+
+function show(path, method, operation, schemas) {
+  const inputs = operation.parameters.map((parameter) => {
+    const input = element("input", [], { required: parameter.in === "path" });
+    return { parameter, input };
+  });
+  const parts = inputs.map(({ parameter, input }) =>
+    field(parameter.name, parameter.description, input));
+  const content = operation.requestBody?.content["application/json"].schema;
+  const schema = content && resolve(content, schemas);
+  const body = element("textarea", [], { spellcheck: false });
+  if (schema) {
+    body.value = template(schema);
+    const fields = Object.entries(schema.properties).map(([name, { type }]) => `${name} (${type})`);
+    parts.push(field("Content", `Possible fields: ${fields.join(", ")}`, body));
+  }
+  const answer = element("pre", "", { hidden: true });
+  answer.setAttribute("role", "status");
+  const form = element("form", [...parts, element("button", "Send"), answer]);
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    let address = path;
+    const query = new URLSearchParams();
+    for (const { parameter, input } of inputs) {
+      if (parameter.in === "path") {
+        address = address.replace(`{${parameter.name}}`, encodeURIComponent(input.value));
+      } else if (input.value) {
+        query.set(parameter.name, input.value);
+      }
+    }
+    const headers = { Accept: "application/json" };
+    const token = document.getElementById("token").value.trim();
+    if (token) headers.Authorization = `Token ${token}`;
+    const csrf = csrfToken();
+    if (csrf) headers["X-CSRFToken"] = csrf;
+    if (schema) headers["Content-Type"] = "application/json";
+    answer.hidden = false;
+    answer.textContent = "Waiting for the answer";
+    try {
+      // The page is at schema/view/, and all paths begin at the same place.
+      const target = new URL(`../..${address.slice("/api".length)}`, location.href);
+      target.search = query;
+      const response = await fetch(target, {
+        method: method.toUpperCase(), headers, body: schema ? body.value : undefined,
+      });
+      const text = await response.text();
+      let content = text;
+      try { content = JSON.stringify(JSON.parse(text), null, 2); } catch { /* not JSON */ }
+      answer.textContent = `${response.status} ${response.statusText}\n\n${content}`;
+    } catch (error) {
+      answer.textContent = `No answer from the server: ${error.message}`;
+    }
+  });
+  const title = element("summary", [element("b", method.toUpperCase()), ` ${path}`]);
+  return element("details", [title, form]);
+}
+
+async function start() {
+  const response = await fetch("../?format=json");
+  if (!response.ok) throw new Error(`status ${response.status}`);
+  const { paths, components } = await response.json();
+  root.replaceChildren();
+  let current;
+  for (const [path, methods] of Object.entries(paths)) {
+    for (const [method, operation] of Object.entries(methods)) {
+      if (operation.tags[0] !== current) {
+        current = operation.tags[0];
+        root.append(element("h2", current.replaceAll("_", " ")));
+      }
+      root.append(show(path, method, operation, components.schemas));
+    }
+  }
+}
+
+start().catch((error) => {
+  root.replaceChildren(element("p", `The description did not load: ${error.message}`));
+});
+</script>
+</body>
+</html>

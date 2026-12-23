@@ -1,4 +1,289 @@
 {
+  "accounts/add without the permission to view": {
+    "checksum": "b0e25284b1bbab69",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "date_joined": "<local time of this case>",
+              "email": "",
+              "first_name": "",
+              "groups": [],
+              "id": "{user.adder}",
+              "inherited_permissions": [],
+              "is_active": true,
+              "is_mfa_enabled": false,
+              "is_staff": false,
+              "is_superuser": false,
+              "last_name": "",
+              "password": "**********",
+              "user_permissions": [
+                "add_documenttype"
+              ],
+              "username": "adder"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json"
+            },
+            "body": {
+              "token": "<token>"
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": "{document_type.added}",
+              "name": "Added"
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "accounts/administrator who is no superuser": {
+    "checksum": "bfbec6c30883437a",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "date_joined": "<local time of this case>",
+              "email": "",
+              "first_name": "",
+              "groups": [],
+              "id": "{user.manager}",
+              "inherited_permissions": [],
+              "is_active": true,
+              "is_mfa_enabled": false,
+              "is_staff": false,
+              "is_superuser": false,
+              "last_name": "",
+              "password": "**********",
+              "user_permissions": [
+                "add_user",
+                "change_user",
+                "delete_user",
+                "view_user"
+              ],
+              "username": "manager"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json"
+            },
+            "body": {
+              "token": "<token>"
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "date_joined": "<local time of this case>",
+              "email": "",
+              "first_name": "",
+              "groups": [],
+              "id": "{user.helper}",
+              "inherited_permissions": [],
+              "is_active": true,
+              "is_mfa_enabled": false,
+              "is_staff": false,
+              "is_superuser": false,
+              "last_name": "",
+              "password": "**********",
+              "user_permissions": [],
+              "username": "helper"
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "text/html; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<page>"
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "text/html; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<page>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "date_joined": "<local time of this case>",
+              "email": "",
+              "first_name": "",
+              "groups": [],
+              "id": "{user.helper}",
+              "inherited_permissions": [],
+              "is_active": true,
+              "is_mfa_enabled": false,
+              "is_staff": false,
+              "is_superuser": false,
+              "last_name": "Changed",
+              "password": "**********",
+              "user_permissions": [],
+              "username": "helper"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "date_joined": "<local time of this case>",
+              "email": "",
+              "first_name": "",
+              "groups": [],
+              "id": "{user.helper}",
+              "inherited_permissions": [],
+              "is_active": true,
+              "is_mfa_enabled": false,
+              "is_staff": false,
+              "is_superuser": false,
+              "last_name": "Changed",
+              "password": "**********",
+              "user_permissions": [],
+              "username": "helper"
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "text/html; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<page>"
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "text/html; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<page>"
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
   "accounts/change the profile": {
     "checksum": "53e6e91a972902fc",
     "results": [
@@ -122,6 +407,202 @@
               "x-version": "3.6.3"
             },
             "body": "<page>"
+          }
+        ]
+      }
+    ]
+  },
+  "accounts/change without the permission to view": {
+    "checksum": "55bfa80e98017e49",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "date_joined": "<local time of this case>",
+              "email": "",
+              "first_name": "",
+              "groups": [],
+              "id": "{user.changer}",
+              "inherited_permissions": [],
+              "is_active": true,
+              "is_mfa_enabled": false,
+              "is_staff": false,
+              "is_superuser": false,
+              "last_name": "",
+              "password": "**********",
+              "user_permissions": [
+                "change_documenttype",
+                "change_user"
+              ],
+              "username": "changer"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json"
+            },
+            "body": {
+              "token": "<token>"
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": "{document_type.unseen}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Unseen",
+              "owner": null,
+              "slug": "unseen",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": "{document_type.unseen}",
+              "name": "Unseen",
+              "permissions": {
+                "change": {
+                  "groups": [],
+                  "users": []
+                },
+                "view": {
+                  "groups": [],
+                  "users": []
+                }
+              }
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "match": "new",
+              "name": "Unseen"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": "{document_type.unseen}",
+              "name": "Unseen"
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": "{user.changer}",
+              "username": "changer"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "match": "new",
+              "name": "Unseen"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "first_name": "Changed"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
           }
         ]
       }
@@ -804,6 +1285,34 @@
       }
     ]
   },
+  "accounts/filter of groups: GET /api/groups/?ordering=name": {
+    "checksum": "0538c38f041a6c75",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 2,
+              "results[].name": [
+                "accounting",
+                "garden"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
   "accounts/filter of users: GET /api/users/": {
     "checksum": "9592e8c5ac9167cf",
     "results": [
@@ -859,6 +1368,37 @@
                 "inactive",
                 "editor",
                 "admin"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "accounts/filter of users: GET /api/users/?ordering=username": {
+    "checksum": "6c8579fc2a3c1f5d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 5,
+              "results[].username": [
+                "admin",
+                "editor",
+                "inactive",
+                "stranger",
+                "viewer"
               ]
             }
           }
@@ -1959,6 +2499,110 @@
                   "username": "viewer"
                 }
               ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "accounts/objects of a user who is deleted": {
+    "checksum": "19ddc7d03b7d2060",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "date_joined": "<local time of this case>",
+              "email": "",
+              "first_name": "",
+              "groups": [],
+              "id": "{user.leaver}",
+              "inherited_permissions": [],
+              "is_active": true,
+              "is_mfa_enabled": false,
+              "is_staff": false,
+              "is_superuser": false,
+              "last_name": "",
+              "password": "**********",
+              "user_permissions": [],
+              "username": "leaver"
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": "{document_type.left}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Left alone",
+              "owner": "{user.leaver}",
+              "slug": "left-alone",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document_count": 0,
+              "id": "{document_type.left}",
+              "is_insensitive": true,
+              "match": "",
+              "matching_algorithm": 1,
+              "name": "Left alone",
+              "owner": null,
+              "slug": "left-alone",
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
             }
           }
         ]

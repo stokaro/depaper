@@ -1,0 +1,42 @@
+use ring::hmac;
+
+use super::{Test, random_password};
+
+/// An authenticator app.
+pub struct App(Vec<u8>);
+
+impl App {
+    /// Makes the app necessary for this user.
+    pub async fn turn_on(test: &Test, user: i64) -> Self {
+        let app = Self(random_password().into_bytes());
+        test.sql(&format!(
+            "INSERT INTO depaper_second_factors (user_id, kind, secret, created_at) \
+             VALUES ({user}, 'totp', '{{\"secret\": \"{}\"}}', 0)",
+            app.secret()
+        ))
+        .await;
+        app
+    }
+
+    fn secret(&self) -> String {
+        let bits: String = self.0.iter().map(|byte| format!("{byte:08b}")).collect();
+        let letters: Vec<char> = ('A'..='Z').chain('2'..='7').collect();
+        let digits = bits.as_bytes().chunks(5).map(|five| {
+            let five = format!("{:0<5}", std::str::from_utf8(five).unwrap());
+            letters[usize::from_str_radix(&five, 2).unwrap()]
+        });
+        digits.collect()
+    }
+
+    /// The code some steps of 30 seconds later.
+    pub fn code(&self, steps: i64) -> String {
+        let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_secs();
+        let step = now.cast_signed() / 30 + steps;
+        let key = hmac::Key::new(hmac::HMAC_SHA1_FOR_LEGACY_USE_ONLY, &self.0);
+        let hash = hmac::sign(&key, &step.to_be_bytes());
+        let hash = hash.as_ref();
+        let start = usize::from(hash[19] % 16);
+        let number = u32::from_be_bytes(hash[start..start + 4].try_into().unwrap());
+        format!("{:06}", number % (1 << 31) % 1_000_000)
+    }
+}

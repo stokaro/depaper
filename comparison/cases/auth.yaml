@@ -24,6 +24,23 @@
     - {request: GET /api/documents/, headers: {Authorization: Token a b}}
     - {request: GET /api/documents/, headers: {Authorization: "Bearer {token.viewer}"}}
     - {request: GET /api/documents/, headers: {Authorization: "Basic {basic.inactive}"}}
+- case: methods for a list of labels
+  as: nobody
+  version: 10
+  only: [count]
+  each:
+    - {request: GET /api/document_types/, headers: {Authorization: "Basic {basic.viewer}"}}
+    - {request: GET /api/document_types/, headers: {Authorization: "Token {token.viewer}"}}
+    - {request: GET /api/document_types/, headers: {Authorization: "token {token.viewer}"}}
+    - {request: GET /api/document_types/, headers: {Authorization: "Basic {basic.inactive}"}}
+    - {request: GET /api/document_types/, headers: {Authorization: Basic a b}}
+    - {request: GET /api/document_types/, headers: {Authorization: "Basic !!!"}}
+    - {request: GET /api/document_types/, headers: {Authorization: Token}}
+    - {request: GET /api/document_types/, headers: {Authorization: Token a b}}
+    - {request: GET /api/document_types/, headers: {Authorization: Token 0000000000000000000000000000000000000000}}
+    - {request: GET /api/document_types/, headers: {Authorization: "Bearer {token.viewer}"}}
+    - {request: GET /api/document_types/, headers: {Cookie: sessionid=unknown}}
+    - {request: POST /api/document_types/, headers: {Cookie: sessionid=unknown}, json: {name: x}}
 - case: token
   as: nobody
   version: 10
@@ -35,6 +52,25 @@
     - {request: POST /api/token/, json: {username: viewer}}
     - {request: POST /api/token/, json: {}}
     - {request: GET /api/token/}
+- case: credential on an open path
+  as: nobody
+  version: 10
+  only: [openapi]
+  each:
+    - GET /api/schema/
+    - {request: GET /api/schema/, headers: {Authorization: "Token {token.viewer}"}}
+    - {request: GET /api/schema/, headers: {Authorization: "Basic {basic.viewer}"}}
+    - {request: GET /api/schema/, headers: {Authorization: Token 0000000000000000000000000000000000000000}}
+    - {request: GET /api/schema/, headers: {Authorization: Basic YWRtaW46d3Jvbmc=}}
+    - {request: GET /api/schema/, headers: {Authorization: "Bearer {token.viewer}"}}
+    - {request: OPTIONS /api/token/, headers: {Authorization: Token 0000000000000000000000000000000000000000}}
+- case: token with another credential
+  as: nobody
+  version: 10
+  steps:
+    - {request: POST /api/token/, headers: {Authorization: "Token {token.editor}"}, json: {username: viewer, password: "{password.viewer}"}}
+    - {request: POST /api/token/, headers: {Authorization: Token 0000000000000000000000000000000000000000}, json: {username: viewer, password: "{password.viewer}"}}
+    - {request: POST /api/token/, headers: {Authorization: Basic YWRtaW46d3Jvbmc=}, json: {username: viewer, password: "{password.viewer}"}}
 - case: session
   as: nobody
   version: 10

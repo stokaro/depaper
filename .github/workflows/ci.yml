@@ -46,7 +46,8 @@ jobs:
     # The search part imports 614 documents, so it has a job of its own.
     name: comparison (${{ matrix.part }})
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # A run takes 9 to 14 minutes, because the runners are not equally fast.
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:

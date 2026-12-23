@@ -1,0 +1,103 @@
+//! Requests without success, and their answers.
+
+use std::borrow::Cow;
+
+use axum::Json;
+use axum::http::header::{RETRY_AFTER, WWW_AUTHENTICATE};
+use axum::http::{HeaderValue, StatusCode};
+use axum::response::{IntoResponse, Response};
+use serde_json::{Map, Value, json};
+
+type Text = Cow<'static, str>;
+
+/// Why a request has no success. Each one becomes an answer in the common form
+/// of the API.
+#[derive(Debug)]
+pub enum Failure {
+    /// 400 with the problems of each field.
+    Invalid(Map<String, Value>),
+    /// 401. The challenge tells the client which credential it can send.
+    NoCredential {
+        challenge: &'static str,
+        detail: Text,
+    },
+    /// 429 with the seconds until the next try.
+    TooMany { wait: u64 },
+    /// Any other status, with the key `detail`.
+    Refused(StatusCode, Text),
+    /// 500. The error goes to the log, and the client does not see it.
+    Broken(depaper_core::Error),
+}
+
+impl Failure {
+    pub fn not_found() -> Self {
+        Self::Refused(StatusCode::NOT_FOUND, "Not found.".into())
+    }
+
+    pub fn bad_request(detail: impl Into<Text>) -> Self {
+        Self::Refused(StatusCode::BAD_REQUEST, detail.into())
+    }
+}
+
+impl From<depaper_core::Error> for Failure {
+    fn from(error: depaper_core::Error) -> Self {
+        use depaper_core::Error;
+        match error {
+            Error::NotFound => Self::not_found(),
+            Error::Forbidden(detail) => Self::Refused(StatusCode::FORBIDDEN, detail),
+            Error::Invalid(problems) => {
+                let mut fields = Map::new();
+                for problem in problems {
+                    let message = Value::from(problem.message);
+                    // The only key with one text in place of a list.
+                    if problem.field == "error" {
+                        fields.insert(problem.field.into(), message);
+                    } else if let Value::Array(messages) =
+                        fields.entry(problem.field).or_insert_with(|| json!([]))
+                    {
+                        messages.push(message);
+                    }
+                }
+                Self::Invalid(fields)
+            }
+            Error::Busy => {
+                let detail = "The server checks many passwords at the moment. Try again later.";
+                Self::Refused(StatusCode::SERVICE_UNAVAILABLE, detail.into())
+            }
+            error => Self::Broken(error),
+        }
+    }
+}
+
+impl IntoResponse for Failure {
+    fn into_response(self) -> Response {
+        let detail = |detail: Text| Json(json!({ "detail": detail }));
+        match self {
+            Self::Invalid(fields) => (StatusCode::BAD_REQUEST, Json(fields)).into_response(),
+            Self::NoCredential {
+                challenge,
+                detail: text,
+            } => {
+                let challenge = HeaderValue::from_static(challenge);
+                let headers = [(WWW_AUTHENTICATE, challenge)];
+                (StatusCode::UNAUTHORIZED, headers, detail(text)).into_response()
+            }
+            Self::TooMany { wait } => {
+                let text = format!("Too many requests. Try again in {wait} seconds.");
+                let headers = [(RETRY_AFTER, HeaderValue::from(wait))];
+                (StatusCode::TOO_MANY_REQUESTS, headers, detail(text.into())).into_response()
+            }
+            Self::Refused(StatusCode::SERVICE_UNAVAILABLE, text) => {
+                let headers = [(RETRY_AFTER, HeaderValue::from_static("5"))];
+                (StatusCode::SERVICE_UNAVAILABLE, headers, detail(text)).into_response()
+            }
+            Self::Refused(status, text) => (status, detail(text)).into_response(),
+            Self::Broken(error) => {
+                let error: &dyn std::error::Error = &error;
+                tracing::error!(error, "a request failed");
+                let text = "The server has a problem. Its log has the reason.";
+                (StatusCode::INTERNAL_SERVER_ERROR, detail(text.into())).into_response()
+            }
+        }
+    }
+}

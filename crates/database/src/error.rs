@@ -97,4 +97,17 @@ impl Error {
     pub fn is_unique_violation(&self) -> bool {
         matches!(self, Self::Query(sqlx::Error::Database(error)) if error.is_unique_violation())
     }
+
+    /// Whether another transaction at the same time is the likely reason: the
+    /// database ended a deadlock, or a row that this one refers to is gone.
+    /// Then the same transaction can succeed when it runs again.
+    pub fn is_conflict(&self) -> bool {
+        let Self::Query(sqlx::Error::Database(error)) = self else {
+            return false;
+        };
+        // PostgreSQL has a code of its own for a deadlock. MariaDB uses the
+        // one for all conflicts of transactions.
+        let is_deadlock = matches!(error.code().as_deref(), Some("40P01" | "40001"));
+        is_deadlock || error.is_foreign_key_violation()
+    }
 }

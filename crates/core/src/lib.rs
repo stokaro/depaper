@@ -1,0 +1,48 @@
+//! The objects of an archive, with their rules and permissions. It knows
+//! nothing about HTTP.
+//!
+//! Every function that reads or changes objects takes the acting user. The
+//! rules are in the queries, so that a list, its count and its pages agree.
+//! `docs/api-resources.md` explains how to add a kind of objects.
+
+mod access;
+mod actor;
+mod administrator;
+mod archive;
+mod document_type;
+mod error;
+mod group;
+mod label;
+mod object;
+mod password;
+mod queue;
+mod random;
+mod right;
+mod second_factor;
+mod session;
+mod sharing;
+mod sign_in;
+mod user;
+
+pub use access::Access;
+pub use actor::Actor;
+pub use administrator::{FirstAdministrator, NewAdministrator};
+pub use archive::Archive;
+pub use document_type::DocumentType;
+pub use error::{Error, Problem, Problems};
+pub use group::{Group, GroupInput};
+pub use label::{Label, LabelInput, MatchAlgorithm};
+pub use object::{
+    Column, Filter, Found, List, Object, Opened, Order, Page, Selection, TextMatch, Written,
+};
+pub use password::problem as password_problem;
+pub use right::{Action, Kind, Right};
+pub use sharing::{Grants, GrantsInput, Holders, HoldersInput, Sharing, SharingInput};
+pub use sign_in::{PasswordCheck, PasswordOnly};
+pub use user::{NewPassword, User, UserInput, is_username};
+
+/// The current time in microseconds since 1970.
+pub(crate) fn now() -> i64 {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    now.map_or(0, |now| i64::try_from(now.as_micros()).unwrap_or(i64::MAX))
+}

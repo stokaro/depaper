@@ -1,0 +1,157 @@
+//! What a handler of the API gets.
+
+use std::collections::HashMap;
+use std::marker::PhantomData;
+use std::sync::Arc;
+
+use axum::body::Body as Content;
+use axum::http::Method;
+use axum::http::request::Parts;
+use depaper_core::Actor;
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
+
+use super::fields::{Description, Fields};
+use super::values::Values;
+use super::{Failure, Version};
+use crate::State;
+use crate::address::Client;
+
+/// A request to a path of the API.
+pub struct ApiRequest {
+    pub(crate) state: Arc<State>,
+    pub version: Version,
+    pub query: Query,
+    pub(crate) client: Client,
+    /// Whether the request has a right credential.
+    pub(super) is_signed_in: bool,
+    pub(super) parts: Parts,
+    /// The texts in the place of `{name}` in the path.
+    pub(super) path: HashMap<String, String>,
+}
+
+/// A request of a user. The actor already has the permission that the endpoint
+/// asks for. The rules for single objects follow in `depaper-core`.
+pub struct Call {
+    pub actor: Actor,
+    pub request: ApiRequest,
+}
+
+impl Call {
+    /// Whether the answer shows a new object.
+    pub fn is_creation(&self) -> bool {
+        self.request.parts.method == Method::POST
+    }
+
+    /// A point in time, given in microseconds since 1970, with the offset of
+    /// the time zone of the server.
+    pub fn local_time(&self, time: i64) -> String {
+        let zone = &self.request.state.settings.time_zone;
+        local_time(time, zone)
+    }
+}
+
+fn local_time(time: i64, zone: &TimeZone) -> String {
+    let time = Timestamp::from_microsecond(time).unwrap_or_default();
+    let offset = zone.to_offset(time);
+    // Clients read six digits, or none for a full second.
+    let digits = if time.subsec_nanosecond() == 0 { 0 } else { 6 };
+    match offset.is_zero() {
+        true => format!("{time:.digits$}"),
+        false => format!("{:.digits$}", time.display_with_offset(offset)),
+    }
+}
+
+impl ApiRequest {
+    /// The number in the place of `{id}`. A text there means a missing object.
+    pub fn id(&self) -> Result<i64, Failure> {
+        let id = self.path.get("id").and_then(|id| id.trim().parse().ok());
+        id.ok_or_else(Failure::not_found)
+    }
+
+    /// The address of this server as the client sees it.
+    pub fn origin(&self) -> Result<String, Failure> {
+        let origin = self.state.addresses.origin(&self.parts.headers);
+        origin.ok_or_else(|| Failure::bad_request("The header Host is not correct."))
+    }
+}
+
+/// The parameters behind the question mark, in their order.
+#[derive(Clone, Debug, Default)]
+pub struct Query(pub(super) Vec<(String, String)>);
+
+impl Query {
+    pub(super) fn parse(query: &str) -> Self {
+        let pairs = form_urlencoded::parse(query.as_bytes());
+        Self(pairs.into_owned().collect())
+    }
+
+    /// The value of a parameter. If it is there more than once, the last one
+    /// counts.
+    pub fn get(&self, name: &str) -> Option<&str> {
+        let mut pairs = self.0.iter().rev();
+        let (_, value) = pairs.find(|(given, _)| given == name)?;
+        Some(value)
+    }
+
+    /// Whether the client turned something on with `true` or `1`.
+    pub fn is_on(&self, name: &str) -> bool {
+        matches!(self.get(name), Some("true" | "1"))
+    }
+}
+
+/// The fields that a client sends to change something.
+pub trait Input: Sized + Send + 'static {
+    /// The name in the description of the API, for example `DocumentType`.
+    fn name() -> String;
+
+    /// Reads the fields, and by that describes them too.
+    fn read(fields: &mut Fields<'_>) -> Self;
+}
+
+/// The content of a request, not read yet. So a handler can refuse the request
+/// before it looks at the content.
+pub struct Body<I> {
+    content: Content,
+    is_partial: bool,
+    input: PhantomData<fn() -> I>,
+}
+
+impl<I: Input> Body<I> {
+    pub(super) fn new(content: Content, is_partial: bool) -> Self {
+        Self {
+            content,
+            is_partial,
+            input: PhantomData,
+        }
+    }
+
+    pub(super) fn describe() -> Vec<Description> {
+        Fields::describe(I::read)
+    }
+
+    pub async fn read(self, request: &ApiRequest) -> Result<I, Failure> {
+        let values = Values::read(&request.parts.headers, self.content).await?;
+        let zone = &request.state.settings.time_zone;
+        let mut fields = Fields::new(&values, self.is_partial, zone);
+        let input = I::read(&mut fields);
+        fields.finish(input)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_time_has_the_offset_of_the_server() {
+        let time = 1_766_444_663_696_896;
+        assert_eq!(
+            local_time(time, &TimeZone::UTC),
+            "2025-12-22T23:04:23.696896Z"
+        );
+        let zone = TimeZone::fixed(jiff::tz::offset(1));
+        assert_eq!(local_time(time, &zone), "2025-12-23T00:04:23.696896+01:00");
+        assert_eq!(local_time(0, &zone), "1970-01-01T01:00:00+01:00");
+    }
+}

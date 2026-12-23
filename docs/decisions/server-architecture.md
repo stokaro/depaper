@@ -47,8 +47,8 @@ What exists now: the workspace, the start and the stop of the server, `GET /heal
 | --- | --- | --- |
 | `depaper` (in `apps/depaper`) | The program: commands, logging, signals, and the connection of the other crates | started |
 | `depaper-database` | Connections to the three systems, statements, transactions, schema and migrations | started |
-| `depaper-http` | Router, authentication of requests, API versions, translation between JSON and the rules | started, health answer only |
-| `depaper-core` | Documents, tags, users and the other objects, with their rules and permissions. It has no HTTP and no JSON of the API | with #24, #26 and #27 |
+| `depaper-http` | Router, authentication of requests, API versions, translation between JSON and the rules | started, without the web interface |
+| `depaper-core` | Documents, tags, users and the other objects, with their rules and permissions. It has no HTTP and no JSON of the API. [api-resources.md](../api-resources.md) shows how to add a kind of objects | started, with users, groups and document types |
 | `depaper-config` | All settings with their names, defaults and files | started, most settings have no effect yet |
 | `depaper-tasks` | Queue, claims, schedules and progress | with #40, #112 and #113 |
 | `depaper-storage` | Files of documents: names, checksums, moves, trash | started, without filename formats and trash |
