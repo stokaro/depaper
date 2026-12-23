@@ -41,6 +41,8 @@ A change that touches more than one document locks all of them first, in the ord
 
 ### Archive serial number
 
+A change of a label, for example a tag that moves or is deleted, locks the label first and then its documents, with `label::lock_documents`. A change of one document works in the other direction: it locks the document first and then the tags that it adds. So these two can wait for each other. PostgreSQL notices that after one second, and MariaDB at once.
+
 Only one document can have a number, and documents in the trash keep theirs. The error says that another document has the number. It says that this document is in the trash only if the user can see it. The same rule holds for each new message about another document.
 
 ### Tags
@@ -53,6 +55,13 @@ Only one document can have a number, and documents in the trash keep theirs. The
 - When somebody deletes a tag, the tags below it are deleted too. If one of them belongs to somebody else, nothing is deleted.
 
 ### A related object is deleted
+
+These rules also hold when a tag and its documents change at the same moment. Two locks are the reason, and code that writes the tags of documents needs both:
+
+- Whoever adds a tag to a document locks the tag and looks at its place again, with `hold_places` in `change.rs`. So the tag cannot move or disappear before the document has it.
+- Whoever moves or deletes a tag locks all documents that have it. So a tag that a document has already needs no lock.
+
+The import (#35) gets both for free if it creates a document without tags and then calls `change_document` in the same transaction.
 
 The documents stay and lose the correspondent, the type, the storage path or the tag. Each one gets an entry in the history and a mark for the index. `modified_at` does not change, as in the reference.
 

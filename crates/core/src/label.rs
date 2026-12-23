@@ -1,8 +1,10 @@
 //! What tags, correspondents, document types and storage paths have in common:
 //! a name, and a text that finds the documents they belong to.
 
-use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query, SelectStatement};
-use depaper_database::{System, folded, sort_key};
+use depaper_database::sea_query::{
+    Alias, Expr, ExprTrait, LockType, Order, Query, SelectStatement,
+};
+use depaper_database::{Connection, System, folded, sort_key};
 use fancy_regex::Regex;
 use serde_json::json;
 use unicode_normalization::UnicodeNormalization;
@@ -160,6 +162,31 @@ pub(crate) fn documents_with(system: System, kind: Kind, ids: &[i64]) -> SelectS
         .take()
 }
 
+/// Keeps everybody from changing the documents with these labels until the end
+/// of the transaction, in the order of the IDs. The caller has locked the
+/// labels before, so no other document can get one of them either.
+pub(crate) async fn lock_documents(
+    connection: &mut Connection,
+    kind: Kind,
+    labels: &[i64],
+) -> Result<(), Error> {
+    let documents = documents_with(connection.system(), kind, labels);
+    // The two statements are apart, because MariaDB refuses to lock a row that
+    // changed since the same statement read something else.
+    let documents: Vec<(i64,)> = connection.fetch_all(&documents).await?;
+    let documents: Vec<_> = documents.into_iter().map(|(id,)| id).collect();
+    let id = || Expr::col(Alias::new("id"));
+    let lock = Query::select()
+        .expr(id())
+        .from(Alias::new(Kind::Document.place().table))
+        .and_where(connection.system().id_in_set(id(), &documents))
+        .order_by(Alias::new("id"), Order::Asc)
+        .lock(LockType::Update)
+        .take();
+    connection.fetch_all::<(i64,)>(&lock).await?;
+    Ok(())
+}
+
 /// The search finds documents by the names of their labels.
 pub(crate) async fn after_change(
     change: &mut Change<'_>,
@@ -184,6 +211,7 @@ pub(crate) async fn before_deletion(
     labels: &[&Label],
 ) -> Result<(), Error> {
     let ids: Vec<_> = labels.iter().map(|label| label.id).collect();
+    lock_documents(change.connection, kind, &ids).await?;
     let system = change.connection.system();
     for label in labels {
         let changes = match kind {

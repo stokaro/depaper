@@ -291,4 +291,38 @@ on_every_system! {
             put_tags(&test, document, &[]).await.unwrap();
         }
     }
+
+    async fn the_history_knows_the_tags_after_changes_at_the_same_moment(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let p = test.tag("P", None).await;
+        for round in 0..20 {
+            let x = test.tag(&format!("X {round}"), None).await;
+            let document = NewDocument { tags: vec![x], ..Default::default() };
+            let document = document.insert(&test.database).await;
+            let (changed, other) = tokio::join!(put_tags(&test, document, &[]), async {
+                match round % 2 {
+                    0 => move_tag(&test.archive, x, Some(p)).await,
+                    _ => test.archive.delete::<Tag>(&test.system, x).await,
+                }
+            });
+            changed.unwrap();
+            other.unwrap();
+            assert!(tags_of(&test, document).await.is_empty());
+            // Each tag comes and goes in turns. X was there at the beginning.
+            let mut tags = vec![format!("X {round}")];
+            for entry in test.history(document).await {
+                let change = &entry.changes()["tags"];
+                for name in change["objects"].as_array().unwrap() {
+                    let name = name.as_str().unwrap();
+                    let is_added = change["operation"] == "add";
+                    assert_ne!(tags.iter().any(|tag| tag == name), is_added, "{round}: {change}");
+                    match is_added {
+                        true => tags.push(name.into()),
+                        false => tags.retain(|tag| tag != name),
+                    }
+                }
+            }
+            assert!(tags.is_empty(), "{round}: {tags:?}");
+        }
+    }
 }

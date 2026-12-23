@@ -646,6 +646,21 @@ on_every_system! {
         }
     }
 
+    async fn two_users_add_the_same_tag_at_the_same_moment(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let document = NewDocument::default().insert(&test.database).await;
+        for round in 0..10 {
+            let tag = test.tag(&round.to_string(), None).await;
+            let only = [tag];
+            let (one, other) = tokio::join!(
+                change(&test, &test.system, document, tagged(&only)),
+                change(&test, &test.system, document, tagged(&only)),
+            );
+            assert_eq!(one.unwrap().object.tags, only);
+            assert_eq!(other.unwrap().object.tags, only);
+        }
+    }
+
     async fn a_document_can_have_very_many_tags(test: TestDatabase) {
         let test = Test::new(test).await;
         let count = 3000;

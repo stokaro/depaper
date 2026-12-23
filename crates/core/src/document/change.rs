@@ -353,6 +353,8 @@ async fn change_tags(
         tags.tree = Tree::read(connection, existing::<Tag>(), Kind::Tag).await?;
         let new = tags.after(input.tags.as_deref(), &unwanted);
         let added: Vec<_> = new.difference(&tags.current).copied().collect();
+        // The tags that stay need no hold. Whoever moves or deletes one of them
+        // locks all documents that have it, and so waits for this change.
         if hold_places(connection, &tags.tree, &added).await? {
             let removed = tags.current.difference(&new).copied();
             break (added, removed.collect());

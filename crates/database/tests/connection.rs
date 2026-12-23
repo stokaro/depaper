@@ -352,6 +352,37 @@ on_every_system! {
                     let update = Query::update()
                         .table(ModelDocuments::Table)
                         .value(ModelDocuments::AddedAt, Expr::col(ModelDocuments::AddedAt).add(1))
+    async fn a_row_that_changes_while_a_statement_waits_for_it_is_a_conflict(test: TestDatabase) {
+        let database = test.with_model().await;
+        let mut connection = database.connection().await.unwrap();
+        let id = connection.insert(&new_document("old")).await.unwrap();
+        assert_eq!(connection.insert(&new_tag("one", None)).await.unwrap(), id);
+        // MariaDB remembers the moment of the subquery for the whole statement.
+        let first_tag =
+            Query::select().expr(Expr::col(ModelTags::Id).min()).from(ModelTags::Table).take();
+        let rename = |title: &str| {
+            Query::update()
+                .table(ModelDocuments::Table)
+                .value(ModelDocuments::Title, title)
+                .and_where(Expr::col(ModelDocuments::Id).eq(first_tag.clone()))
+                .take()
+        };
+        let mut first = database.begin().await.unwrap();
+        first.execute(&rename("first")).await.unwrap();
+        let to_second = rename("second");
+        let (second, ()) = tokio::join!(connection.execute(&to_second), async {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            first.commit().await.unwrap();
+        });
+        // Otherwise the system has used the new row.
+        if let Err(error) = second {
+            assert!(error.is_conflict(), "{error:?}");
+            connection.execute(&to_second).await.unwrap();
+        }
+        let document: Document = connection.fetch_one(&select_document(id)).await.unwrap();
+        assert_eq!(document.title, "second");
+    }
+
                         .and_where(Expr::col(ModelDocuments::Id).eq(id))
                         .take();
                     transaction.execute(&update).await?;

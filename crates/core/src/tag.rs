@@ -306,6 +306,7 @@ async fn add_to_documents(change: &mut Change<'_>, tag: i64, added: &[i64]) -> R
     if added.is_empty() {
         return Ok(());
     }
+    label::lock_documents(change.connection, Tag::KIND, &[tag]).await?;
     let system = change.connection.system();
     let documents = label::documents_with(system, Tag::KIND, &[tag]);
     search::update_later(change.connection, documents).await?;
