@@ -14,8 +14,11 @@ pub enum PasswordCheck {
     Right(Actor),
     /// The password is right, but the user has an authenticator app too.
     NeedsCode(PasswordOnly),
-    /// There is no such account, the password is wrong, or the user is not
-    /// active. A client must not learn which one it is.
+    /// The password is right, but the user may not sign in. An app gets the same
+    /// answer as for a wrong password.
+    Inactive,
+    /// There is no such account, or the password is wrong. A client must not
+    /// learn which one it is.
     Wrong,
 }
 
@@ -50,11 +53,20 @@ impl Archive {
             .passwords()
             .matches(client, username, password.into(), stored)
             .await?;
-        let Some(account) = account.filter(|account| is_right && account.is_active) else {
+        let Some(account) = account.filter(|_| is_right) else {
             return Ok(PasswordCheck::Wrong);
         };
+        if !account.is_active {
+            return Ok(PasswordCheck::Inactive);
+        }
         let mut connection = self.database().connection().await?;
-        let Some(actor) = Actor::of_user(&mut connection, account.id).await? else {
+        // The account can change during the slow check.
+        let actor = Actor::of_user(&mut connection, account.id).await?;
+        let is_same = |actor: &Actor| {
+            let current = actor.account().map(|(_, hash)| hash);
+            current == Some(account.password_hash.as_str())
+        };
+        let Some(actor) = actor.filter(is_same) else {
             return Ok(PasswordCheck::Wrong);
         };
         match second_factor::is_required(&mut connection, account.id).await? {
@@ -112,6 +124,12 @@ impl Archive {
         let (token,) = connection.fetch_one(&token).await?;
         Ok(token)
     }
+}
+
+/// Whatever a user can type for the name of one account has the same result. Use
+/// it to count something for an account that maybe does not exist.
+pub fn same_account(username: &str) -> String {
+    folded(username.trim())
 }
 
 /// The account with this name. Phones begin a name with a capital letter, so

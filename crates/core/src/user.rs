@@ -4,6 +4,7 @@ use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Connection, FromRow, folded, sort_key};
 
 use crate::group::{check_codes, codes, replace, require_added};
+use crate::preferences::{self, Holder};
 use crate::{
     Actor, Archive, Column, Error, Filter, Kind, Object, Order, Problems, TextMatch, now, password,
     right, session, sharing,
@@ -389,6 +390,7 @@ impl Object for User {
     }
 
     async fn before_deletion(&self, connection: &mut Connection) -> Result<(), Error> {
-        sharing::before_deletion_of_user(connection, self.id).await
+        sharing::before_deletion_of_user(connection, self.id).await?;
+        preferences::forget(connection, Holder::User, self.id).await
     }
 }

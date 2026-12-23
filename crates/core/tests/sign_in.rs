@@ -8,7 +8,7 @@ use std::time::Duration;
 use common::app::App;
 use common::{Test, TestDatabase, random_password};
 use depaper_core::{
-    Actor, FirstAdministrator, NewAdministrator, NewPassword, PasswordCheck, User, UserInput,
+    Actor, Archive, FirstAdministrator, NewAdministrator, NewPassword, PasswordCheck, User, UserInput,
 };
 
 async fn check(test: &Test, name: &str, password: &str) -> PasswordCheck {
@@ -18,6 +18,14 @@ async fn check(test: &Test, name: &str, password: &str) -> PasswordCheck {
 
 async fn is_right(test: &Test, name: &str, password: &str) -> bool {
     matches!(check(test, name, password).await, PasswordCheck::Right(_))
+}
+
+const HOUR: Duration = Duration::from_secs(60 * 60);
+
+async fn start_session(test: &Test, user: i64, seconds: u64) -> String {
+    let actor = test.actor(user).await;
+    let session = test.archive.start_session(&actor, Duration::from_secs(seconds));
+    session.await.unwrap().unwrap()
 }
 
 on_every_system! {
@@ -58,13 +66,15 @@ on_every_system! {
         test.change::<User>(anna, superuser).await;
         let archive = &test.archive;
         let token = archive.token_of(anna).await.unwrap();
-        let session = archive.start_session(anna, Duration::from_secs(60)).await.unwrap();
+        let session = start_session(&test, anna, 60).await;
         assert!(archive.by_token(&token).await.unwrap().is_some());
         assert!(archive.by_session(&session).await.unwrap().is_some());
 
         let active = |is_active| UserInput { is_active: Some(is_active), ..Default::default() };
         test.change::<User>(anna, active(false)).await;
-        assert!(!is_right(&test, "anna", &password).await);
+        assert!(matches!(check(&test, "anna", &password).await, PasswordCheck::Inactive));
+        // Only somebody who knows the password learns about the account.
+        assert!(matches!(check(&test, "anna", "wrong").await, PasswordCheck::Wrong));
         assert!(archive.by_token(&token).await.unwrap().is_none());
         assert!(archive.by_session(&session).await.unwrap().is_none());
 
@@ -90,11 +100,11 @@ on_every_system! {
         let test = Test::new(test).await;
         let archive = &test.archive;
         let (anna, _) = test.user("anna", &[]).await;
-        let start = async |seconds| {
-            archive.start_session(anna, Duration::from_secs(seconds)).await.unwrap()
-        };
         let is_open = async |key: &str| archive.by_session(key).await.unwrap().is_some();
-        let (one, other, old) = (start(60).await, start(60).await, start(0).await);
+        let one = start_session(&test, anna, 60).await;
+        let other = start_session(&test, anna, 60).await;
+        let old = start_session(&test, anna, 0).await;
+        assert!(one != other);
         assert!(is_open(&one).await && is_open(&other).await);
         assert!(!is_open(&old).await && !is_open("").await);
         archive.end_session(&one).await.unwrap();
@@ -111,6 +121,68 @@ on_every_system! {
         assert!(!is_open(&other).await);
     }
 
+    async fn another_secret_key_ends_the_sessions(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let (anna, password) = test.user("anna", &[]).await;
+        let (key, other_key) = (random_password(), random_password());
+        let with_key = |key: &str| Archive::new(test.database.clone()).with_secret_key(key);
+        let actor = test.actor(anna).await;
+        let session = with_key(&key).start_session(&actor, HOUR).await.unwrap().unwrap();
+        let is_open = async |key: &str| {
+            with_key(key).by_session(&session).await.unwrap().is_some()
+        };
+        assert!(is_open(&key).await);
+        assert!(!is_open(&other_key).await);
+        let token = test.archive.token_of(anna).await.unwrap();
+        assert!(with_key(&other_key).by_token(&token).await.unwrap().is_some());
+        assert!(is_right(&test, "anna", &password).await);
+    }
+
+    async fn no_session_starts_with_a_password_that_has_changed(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let archive = &test.archive;
+        let (anna, _) = test.user("anna", &[]).await;
+        let before = test.actor(anna).await;
+        let input = UserInput {
+            password: Some(NewPassword::new(random_password())),
+            ..Default::default()
+        };
+        test.change::<User>(anna, input).await;
+        assert_eq!(archive.start_session(&before, HOUR).await.unwrap(), None);
+        let now = test.actor(anna).await;
+        assert!(archive.start_session(&now, HOUR).await.unwrap().is_some());
+        let inactive = UserInput { is_active: Some(false), ..Default::default() };
+        test.change::<User>(anna, inactive).await;
+        assert_eq!(archive.start_session(&now, HOUR).await.unwrap(), None);
+        assert_eq!(archive.start_session(&test.system, HOUR).await.unwrap(), None);
+    }
+
+    /// The change of the password ends all sessions. One that starts at the same
+    /// moment must not stay.
+    async fn a_new_password_ends_a_session_that_starts_at_the_same_time(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let (anna, _) = test.user("anna", &[]).await;
+        for _ in 0..5 {
+            let actor = test.actor(anna).await;
+            let input = UserInput {
+                password: Some(NewPassword::new(random_password())),
+                ..Default::default()
+            };
+            let starts = (0..8).map(|_| test.archive.start_session(&actor, HOUR));
+            let starts = async {
+                let mut sessions = Vec::new();
+                for start in starts {
+                    sessions.extend(start.await.unwrap());
+                }
+                sessions
+            };
+            let (sessions, _) = tokio::join!(starts, test.change::<User>(anna, input));
+            for session in sessions {
+                assert!(test.archive.by_session(&session).await.unwrap().is_none());
+            }
+        }
+    }
+
     async fn a_code_of_the_app_works_once(test: TestDatabase) {
         let test = Test::new(test).await;
         let (anna, password) = test.user("anna", &[]).await;
@@ -118,7 +190,7 @@ on_every_system! {
         let use_code = async |password: &str, code: &str| {
             match check(&test, "anna", password).await {
                 PasswordCheck::Right(_) => panic!("the code was not needed"),
-                PasswordCheck::Wrong => false,
+                PasswordCheck::Wrong | PasswordCheck::Inactive => false,
                 PasswordCheck::NeedsCode(user) => {
                     test.archive.check_code(user, code).await.unwrap().is_some()
                 }

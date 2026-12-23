@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Connection, FromRow, folded, sort_key};
 
+use crate::preferences::{self, Holder};
 use crate::{Actor, Column, Error, Filter, Kind, Object, Order, Problems, TextMatch, right};
 
 /// Users that have the same permissions, or that see the same objects.
@@ -107,6 +108,10 @@ impl Object for Group {
     ) -> Result<(), Error> {
         let table = ("depaper_group_permissions", "group_id");
         replace(connection, table, id, "code", &self.permissions).await
+    }
+
+    async fn before_deletion(&self, connection: &mut Connection) -> Result<(), Error> {
+        preferences::forget(connection, Holder::Group, self.id).await
     }
 }
 
