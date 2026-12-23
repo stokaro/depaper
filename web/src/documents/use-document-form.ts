@@ -89,10 +89,10 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek }: Move
   const removesInboxTags = usePreference('document_editing.remove_inbox_tags');
   const { id } = document;
   const [draft, setDraft] = useState<Draft<Fields>>(() => newDraft(fieldsOf(document)));
-  const [loaded, setLoaded] = useState(document);
-  if (loaded !== document) {
+  const [seen, setSeen] = useState(document);
+  if (seen !== document) {
     // The document was loaded again, and somebody else may have changed it.
-    setLoaded(document);
+    setSeen(document);
     setDraft(refresh(draft, fieldsOf(document)));
   }
   const [typed, setTyped] = useState<AllTyped>({});
@@ -139,8 +139,8 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek }: Move
         forget();
         return onNoAccess();
       }
+      // The page gets the answer a moment later. Until then, the entries are newer than its document.
       const next = refresh(current.current.draft, fieldsOf(answer), sent);
-      setLoaded(answer);
       setDraft(next);
       // An answer that is still on its way can be older than this one.
       await queries.cancelQueries({ queryKey });

@@ -194,6 +194,30 @@ test.describe('a document', () => {
     expect(changes).toEqual([{ title: 'First change' }, { archive_serial_number: 800000 + id }]);
   });
 
+  test('shows the saved value at once, and not the old one for a moment', async ({ page, request }) => {
+    const id = ownDocument(92);
+    const { title: old } = await (await request.get(`api/documents/${id}/`)).json();
+    await page.goto(`documents/${id}/details`);
+    await title(page).fill('Saved once');
+    // Each value that React draws goes to the attribute too.
+    await title(page).evaluate((field) => {
+      const values: (string | null)[] = [];
+      Object.assign(window, { values });
+      new MutationObserver((changes) => values.push(...changes.map(({ oldValue }) => oldValue))).observe(
+        field,
+        {
+          attributeFilter: ['value'],
+          attributeOldValue: true,
+        },
+      );
+    });
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+    await expect(title(page)).toHaveAttribute('value', 'Saved once');
+    const values = await page.evaluate(() => (window as typeof window & { values: string[] }).values);
+    expect(values).not.toContain(old);
+  });
+
   test('keeps the entries when loading it again fails', async ({ page }) => {
     await page.goto(`documents/${ownDocument(8)}/details`);
     const title = page.getByRole('textbox', { name: 'Title' });
@@ -307,7 +331,7 @@ test.describe('a document', () => {
 
   test('keeps a tag with a long name inside of its column', async ({ page, request }) => {
     const id = ownDocument(91);
-    const name = `Everything${'AboutTheGarden'.repeat(7)}`;
+    const name = `Test${'AboutTheGarden'.repeat(7)}`;
     const { id: tag } = await (
       await request.post('api/tags/', { data: { name: `${name} ${Math.random()}` } })
     ).json();
@@ -315,7 +339,7 @@ test.describe('a document', () => {
     for (const width of [390, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(`documents/${id}/details`);
-      const entry = page.getByRole('grid', { name: 'Tags' }).getByRole('row', { name: /^Everything/ });
+      const entry = page.getByRole('grid', { name: 'Tags' }).getByRole('row', { name: /^TestAbout/ });
       await expect(entry).toBeVisible();
       const [form, place] = [await page.locator('form').boundingBox(), await entry.boundingBox()];
       const end = (box: typeof form) => (box?.x ?? 0) + (box?.width ?? 0);

@@ -116,15 +116,15 @@ test('a tag has an edge in every color, and its name stays readable in the table
     (await (await request.post('api/tags/', { data: { name: `${name} ${Math.random()}`, color } })).json())
       .id;
   const tags = [
-    await create(`A ${'very '.repeat(12)}long name`, '#ffffff'),
-    await create('Bank', '#ffffff'),
-    await create('Car', '#1b2328'),
+    await create(`Test: a ${'very '.repeat(12)}long name`, '#ffffff'),
+    await create('Test: b', '#ffffff'),
+    await create('Test: c', '#1b2328'),
   ];
   await request.patch(`api/documents/${id}/`, { data: { tags } });
   await showAs(page, 'table');
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`documents?tags__id__all=${tags[0]}`);
-  const labels = card(page, id).getByRole('button', { name: /^(A very|Bank)/ });
+  const labels = card(page, id).getByRole('button', { name: /^Test: [ab] / });
   await expect(labels).toHaveCount(2);
   const widths = await labels.evaluateAll((all) => all.map((one) => one.getBoundingClientRect().width));
   for (const width of widths) expect(width).toBeGreaterThan(56);
