@@ -12,7 +12,7 @@ The same program can later start only the web part or only the workers, for inst
 
 Code that can crash or grow without limit does not run inside the server process. This covers OCR programs, office converters and every decoder written in C or C++. Each of them runs as a short-lived child process with limits.
 
-What exists now: the workspace, the start and the stop of the server, `GET /healthz`, the access to three database systems, the migrations, the tables, the [settings](../settings.md), the takeover of an old installation from PostgreSQL and SQLite, and the access to the files of documents. No request can read or change a document yet. Everything else on this page is the plan for the issues that are named.
+What exists now: the workspace, the start and the stop of the server, `GET /healthz`, the access to three database systems, the migrations, the tables, the [settings](../settings.md), the takeover of an old installation from PostgreSQL and SQLite, the access to the files of documents, and the crate that reads documents, which nothing calls yet. No request can read or change a document yet. Everything else on this page is the plan for the issues that are named.
 
 ## Options
 
@@ -52,7 +52,7 @@ What exists now: the workspace, the start and the stop of the server, `GET /heal
 | `depaper-config` | All settings with their names, defaults and files | started, most settings have no effect yet |
 | `depaper-tasks` | Queue, claims, schedules and progress | with #40, #112 and #113 |
 | `depaper-storage` | Files of documents: names, checksums, moves, trash | started, without filename formats and trash |
-| `depaper-processing` | Child processes with limits, OCR, conversion, previews | with #42 to #46 |
+| `depaper-processing` | Child processes with limits, OCR, conversion, previews | started, see [document-engines.md](document-engines.md) |
 | `depaper-search` | Full-text index | with #47 |
 | `depaper-takeover` | Reads an existing database of the reference, see [takeover.md](takeover.md) | started, without MariaDB (#67) |
 | `depaper-archive` | Export, import, bulk download and share link bundles | with #95, #142, #144 and #188 |
@@ -80,7 +80,7 @@ A crate is added when it has content. The dependencies go one way: `depaper-http
 - with a limit for memory and for processor time, set by the operating system
 - under one limit for simultaneous child processes
 
-The start of Ptah follows the rules for arguments, environment and directory now. The module comes with the first OCR program.
+The module is in `depaper-processing`. A program that is about to start cannot set its own limits without `unsafe` code, so Depaper starts itself first, sets the limits and then becomes the wanted program. The start of Ptah follows only the rules for arguments, environment and directory. On macOS there is no limit for memory, and the child processes do not end when the server is killed.
 
 **One program.** `depaper serve` starts the server, `depaper migrate` only prepares the database. The maintenance commands become subcommands. The container can offer the command names of the reference as links to the same program, because the program can read the name that it was started with (#71).
 

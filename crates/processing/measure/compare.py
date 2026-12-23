@@ -92,8 +92,11 @@ def measure(document, folder, accepted):
     if "error" in result:
         return None
     found, wrong = count(document, (folder / "text.txt").read_text())
-    values = {"found": found, "wrong": wrong, "seconds": result["seconds"]}
+    values = {"found": found, "wrong": wrong, "seconds": round(result["seconds"], 1)}
     values["pages"] = result["page_count"] or "–"
+    if document["media_type"] == "application/pdf" and "report" in result:
+        pages = result["report"]["pages"]
+        values["kept"] = f"{sum(not page['picture'] for page in pages)} of {len(pages)}" if pages else "–"
     archive = folder / "archive.pdf"
     if not archive.exists():
         return values
@@ -116,6 +119,7 @@ COLUMNS = {
     "wrong": "Wrong words",
     "pages": "Pages",
     "archive": "Archive file",
+    "kept": "Pages kept",
     "archive found": "Found in it",
     "in place": "In place",
     "off": "Page off by, points",

@@ -4,9 +4,9 @@ Issue: [#41](https://github.com/stokaro/depaper/issues/41). Date: 2026-12-22.
 
 Approval: the owner asked on 2026-12-22 to resolve the P0 backlog, and the record follows the recommendation of the issue.
 
-The issue recommends option 4: Tesseract, qpdf and PDFium from the start, OCRmyPDF and Ghostscript as separate programs until Depaper's own PDF/A output passes an independent validator. This record leaves out the step with OCRmyPDF and Ghostscript, for two reasons. Both programs are copyleft, and shipping such programs needs a separate yes of the owner. The question is asked and not answered. And the own output passed the validator in the trial below. If the yes comes, only the section [Other engines behind the same boundary](#other-engines-behind-the-same-boundary) changes.
+The issue recommends option 4: Tesseract, qpdf and PDFium from the start, OCRmyPDF and Ghostscript as separate programs until Depaper's own PDF/A output passes an independent validator. This record leaves out the step with OCRmyPDF and Ghostscript, for two reasons. Both programs are copyleft, and shipping such programs needs a separate yes of the owner. The question is asked and not answered. And the own output passed the validator in the measurements below. If the yes comes, only the section [Other engines behind the same boundary](#other-engines-behind-the-same-boundary) changes.
 
-This record is a decision with a trial. Depaper has no document processing yet. #42 to #46 build it.
+The decision came with a trial. The crate [`depaper-processing`](../../crates/processing) replaced it with #42 to #45, and this record has the numbers of the crate. No import calls it yet, that is #39. Thumbnails for all types are #46.
 
 ## Decision
 
@@ -18,35 +18,43 @@ Depaper uses programs and libraries under permissive licenses, and writes the te
 | Repair, decryption, form values as page content | qpdf | started as a program |
 | Page pictures, text and page size of a PDF | PDFium | loaded by a child process of Depaper that lives only for one task |
 | Reading pictures, leveling, cleaning | Rust | in the same child process |
-| Text layer, PDF/A file | Rust, with `lopdf` for the objects of a PDF | in the same child process |
+| Text layer, PDF/A file | Rust, with an own small reader and writer for the objects of a PDF | in the same child process |
 
 The rules for child processes are in the [server architecture](server-architecture.md).
 
 ### The boundary
 
-`depaper-processing` has one entrance for this work. The rest of Depaper does not know which engine is behind it. The entrance has three calls, because #43 must know the text of a PDF before it decides about OCR, and #46 needs only one picture. The file is only read in all of them.
+`depaper-processing` has one entrance for this work, the type `Processing`. The rest of Depaper does not know which engine is behind it. The file is only read in all calls.
 
-| Wanted | In | Out | For |
+| Call | In | Out | For |
 | --- | --- | --- | --- |
-| **Facts** | file, type | number of pages, own text of each page, the mark "tagged", signed or not, protected or not | #43, #115 |
-| **Text, archive file, or both** | file, type, settings | text of each page, the archive file if it is wanted, and the report | #43, #44, #45, #114 |
-| **Picture of a page** | file, type, number of the page, width and largest height in pixels | the picture, upright and on white | #46 |
+| `identify` | file, name of the upload, whether the services for office files are active | the type of the content, and who processes it: this crate, Tika, or the part for mail | #42, #35 |
+| `facts` | PDF | own text of each page, the mark "tagged", signed or not, protected or not | #43, #115 |
+| `process` | file, kind, settings | the text, the number of pages, the archive file if the rules ask for one, and the report | #43, #44, #45, #114 |
+| `picture` | file, kind, page, largest width and height | the picture, upright and on white, as WebP | #46 |
+| `languages`, `check_languages` | | the languages with data | #43, #70 |
 
-The settings are: languages, output type, mode, cleaning, leveling, rotation and its threshold, color, last page for OCR, and resolution. Each call also has limits for pixels, time and memory.
+`process` makes the decisions of #43 and #44 itself: whether text recognition runs, which text counts, and whether there is an archive file. So the import, the workflow of new processing (#118) and the tests all follow the same rules.
 
-The **report** says for each page what happened to it: kept, a picture and why, turned, leveled, cleaned. It also names each loss, see [What the archive file loses](#what-the-archive-file-loses). The caller writes it to the log.
+All calls block, so the server makes them on a thread for blocking work. One value of `Processing` serves the whole server, because its limit for simultaneous work holds for all calls together. A call can be canceled from another thread.
+
+The settings are: languages, output type, mode, cleaning, leveling, rotation and its threshold, color, last page for OCR, and resolution. All calls also have limits: for the time of one call (30 minutes by default, waiting does not count), for the memory of one process (1 GB) and for the size of a written file (4 GB).
+
+The **report** says for each page what happened to it: kept, a picture and why, turned, leveled, cleaned. It also names each loss, see [What the archive file loses](#what-the-archive-file-loses). The caller writes it to the log. It never contains text of the document.
 
 An **error** has a type, so that the caller can tell the person what to do:
 
 | Error | Example |
 | --- | --- |
-| about the file | damaged and not to repair, needs a password, signed, a page that PDF/A does not allow, over a limit |
+| about the file | damaged and not to repair, an unsupported type, a page that PDF/A does not allow, over a limit |
 | about the settings | a value that is not supported, a language without data |
 | about the installation | a program is missing, was stopped by the system, or took too long |
 
 The third kind says nothing about the file. An import must not call a file damaged because qpdf or Tesseract did not start. The exit code shows the difference: qpdf ends with 0, with 3 if it repaired something, and with 2 if it could not read the file. No exit code, or 126 and 127 from a shell, means that it did not run.
 
-The caller decides whether an archive file is wanted (#44) and which text is stored (#43).
+A signed PDF, or one that needs a password, is not an error. It is stored with what can be read, without an archive file, and the report says why (#115).
+
+If the system stops the process that reads a file, for example because of its limit for memory, the error is about the installation too. It names what happened. Depaper does not know then whether the file or the limit is the reason.
 
 ### What happens to a page
 
@@ -54,8 +62,8 @@ Three rules, in this order:
 
 1. **Kept.** The page stays as it is, with its fonts and vector graphics. A page without text gets an invisible text layer. All of these must be true:
    - Depaper knows every construct on the page and knows that PDF/A allows it. This is a list of known things, not a list of forbidden ones. It covers the operators in the content and also the entries of the page, of its pictures, forms, fonts and marks. An unknown entry is a reason for rule 2.
-   - The whole content follows the grammar of PDF. Some libraries stop at the first error and give back what they read before it (`lopdf` does), and then the rest of the page is gone.
-   - PDFium draws the page before and after the conversion. No pixel differs visibly, and no word is lost. The trial draws with 100 dpi and allows a difference of 32 of 255 for each color.
+   - The whole content follows the grammar of PDF. Some libraries stop at the first error and give back what they read before it, and then the rest of the page is gone. This is the reason for the own reader.
+   - PDFium draws the page before and after the conversion. No pixel differs visibly, and no word is lost. Depaper draws with 100 dpi and allows a difference of 32 of 255 for each color.
 2. **Picture.** Otherwise the page becomes a picture with 300 dpi. PDFium draws it from the original file. Its own words, or the recognized ones, lie on it as invisible text. The report names the reason.
 3. **Refused.** If PDF/A does not allow the page itself, because a side is shorter than 3 or longer than 14,400 points (about 5 m), there is no archive file. The import fails, as #44 says. The reason names the page and the two settings that let the file in: `PAPERLESS_OCR_OUTPUT_TYPE=pdf` and `PAPERLESS_ARCHIVE_FILE_GENERATION=never`.
 
@@ -67,51 +75,53 @@ With the default settings, a PDF with usable text gets no archive file at all (#
 
 ### Large pages
 
-A picture for rule 2 or for the text recognition has at most 36 million pixels, and at most 32,000 on one side. A larger page gets a lower resolution, and the report names it. So a page up to A2 has 300 dpi, A1 has 215, A0 has 152, and a page of 2 x 2 m has 76. In the trial, no process needed more than 422 MB for such a page. Without the limit, an A0 plan needed 1.5 GB, and the page of 2 x 2 m failed.
+A picture for rule 2 or for the text recognition has at most 36 million pixels, and at most 32,000 on one side. A larger page gets a lower resolution, and the report names it. So a page up to A2 has 300 dpi, A1 has 215, A0 has 152, and a page of 2 x 2 m has 76. No process needed more than 257 MB for `odd-plan.pdf`, a page with 36 million pixels. Without the limit, an A0 plan needed 1.5 GB, and the page of 2 x 2 m failed.
 
 This limit is about pages that Depaper draws. `PAPERLESS_OCR_MAX_IMAGE_PIXELS` is about pictures that come with a file (#45).
 
 ### What a kept page can have
 
-The trial keeps the constructs in the first row. #44 must also keep the second row, because usual programs write it. A step that turns every page into a picture would pass the validator, but it would not be useful.
+A step that turns every page into a picture would pass the validator, but it would not be useful.
 
 | | Fonts, all of them embedded | Other constructs |
 | --- | --- | --- |
-| Kept by the trial | TrueType with WinAnsiEncoding, with MacRomanEncoding, or as symbols without an encoding; TrueType for Identity-H (`CIDFontType2`) | paths, clipping, forms, marks with `ActualText`, transparency (not in PDF/A-1), shadings, gray, RGB and CMYK colors, color profiles, default color spaces, palettes, JPEG, CCITT and Flate pictures with masks |
-| Must be kept too (#44) | Type 1, Type 1C, CFF for Identity-H (`CIDFontType0`), Type 3, encodings with own `Differences` | links and bookmarks |
-| A picture is good enough at first | fonts that are not embedded or damaged | patterns, spot colors (`Separation`, `DeviceN`), JPEG 2000, inline pictures, overprint settings, halftones, layers that are switched off, palettes with CMYK colors |
+| Kept | TrueType with WinAnsiEncoding, with MacRomanEncoding, with own `Differences`, or as symbols without an encoding; TrueType and CFF for Identity-H (`CIDFontType2`, `CIDFontType0`); Type 1, Type 1C and Type 3 | paths, clipping, forms, marks with `ActualText`, transparency (not in PDF/A-1), shadings, gray, RGB and CMYK colors, color profiles, default color spaces, palettes, JPEG, CCITT and Flate pictures with masks, inline pictures, links, bookmarks, title and author |
+| Becomes a picture | fonts that are not embedded or damaged; own `Differences` of a TrueType font in PDF/A-1, which forbids them | patterns, spot colors (`Separation`, `DeviceN`), JPEG 2000, overprint settings, halftones, layers that are switched off, soft masks in graphics settings |
 
 There is a test file for each usual producer in `crates/test-documents`:
 
-| Program | File | Fonts | In the trial |
-| --- | --- | --- | --- |
-| Chrome | `producer-chrome.pdf` | TrueType for Identity-H, Type 3 for signs and emoji | page 1 picture, page 2 kept |
-| Chrome, Arabic and Hebrew | `producer-chrome-arabic.pdf` | TrueType for Identity-H, `ActualText` around single letters | kept |
-| macOS | `producer-macos.pdf` | TrueType with MacRomanEncoding | kept |
-| LibreOffice | `producer-libreoffice.pdf` | page 1 TrueType as symbols, page 2 Type 1 | page 1 kept, page 2 picture |
-| pdfTeX | `producer-latex.pdf` | Type 1 with own `Differences` | picture |
-| cairo | `producer-cairo.pdf` | page 1 TrueType, page 2 Type 1C | page 1 kept, page 2 picture |
+| Program | File | Fonts |
+| --- | --- | --- |
+| Chrome | `producer-chrome.pdf` | TrueType for Identity-H, Type 3 for signs and emoji |
+| Chrome, Arabic and Hebrew | `producer-chrome-arabic.pdf`, `producer-chrome-hebrew.pdf` | TrueType for Identity-H, `ActualText` around single letters |
+| macOS | `producer-macos.pdf` | TrueType with MacRomanEncoding |
+| LibreOffice | `producer-libreoffice.pdf` | page 1 TrueType as symbols, page 2 Type 1 |
+| pdfTeX | `producer-latex.pdf` | Type 1 with own `Differences` |
+| XeTeX | `producer-xelatex.pdf` | CFF for Identity-H (`CIDFontType0`) |
+| cairo | `producer-cairo.pdf` | page 1 TrueType, page 2 Type 1C |
 
-No file covers Microsoft Word and `CIDFontType0`. #44 adds them.
+Every page of these files stays as it is in PDF/A-2 and PDF/A-3. In PDF/A-1, the first page of `producer-chrome.pdf` becomes a picture, because Chrome draws its signs with transparency.
+
+There is no file of Microsoft Word, because the program was not available. `text-tagged.pdf` imitates what Word usually writes, and it stays as it is. That is not a proof for real files of Word ([#234](https://github.com/stokaro/depaper/issues/234)).
 
 ### Text of a PDF
 
 PDFium gives the letters of a page with their places, and also an order. For lines with Arabic or Hebrew this order cannot be used. In `producer-chrome-arabic.pdf`, 34 of 66 words come out wrong, most of them with reversed letters. Chrome puts `ActualText` around single letters, and then PDFium leaves them in the order in which they were drawn. Numbers, brackets and Latin names in such lines have the same problem in other files. PDFium has no setting for this.
 
-The places of the letters are right. So Depaper orders each line with at least one Arabic or Hebrew letter by these places: letters of one glyph stay together, marks follow the letter that they stand on, a gap makes a new word, and numbers and Latin words are turned back. With this order all 66 words are right. [`order.rs`](../../trials/document-engines/src/order.rs) in the trial has the rules, with tests. One case is open: in a line that is read from left to right, a number beside a Hebrew word can get the wrong place.
+The places of the letters are right. So Depaper orders each line with at least one Arabic or Hebrew letter by these places: letters of one glyph stay together, marks follow the letter that they stand on, a gap makes a new word, and numbers and Latin words are turned back. With this order all 66 words are right. [`order.rs`](../../crates/processing/src/job/order.rs) has the rules, with tests. One case is open: in a line that is read from left to right, a number beside a Hebrew word can get the wrong place.
 
 This is the text that Depaper stores and searches for every digital PDF, with default settings. #43 has a check for it.
 
 The invisible text over a picture needs the opposite step. Viewers read by place, so the letters of an Arabic or Hebrew word must stand on the page as they would be drawn, the first one at the right, each with its marks. Written in reading order, 52 of the 66 words came out reversed when `producer-chrome-arabic.pdf` was turned into a picture. Now poppler and PDFium find all of them in the picture page.
 
-One try with recognition worked too: the same page as a PNG picture, with the data for Arabic, Hebrew and English. Tesseract read 57 of 66 words and missed one line. poppler and PDFium find each word that it read. Tesseract adds signs for the direction (U+200E and U+200F), which must be removed, or a search does not find the word.
+Text recognition has the same step. Tesseract adds signs for the direction (U+200E and U+200F), which must be removed, or a search does not find the word. In Chinese and Japanese it gives nearly each letter as a word of its own. Depaper joins the letters that stand side by side, or a search for a word of two letters finds nothing.
 
 ## The options
 
 | Option | Result | Reason |
 | --- | --- | --- |
 | 1. The same programs as the reference | not chosen | Best known output, but GPL and AGPL programs and Python in the image. Needs the owner's yes. |
-| 2. Only permissive engines, own PDF/A step | the chosen engines | The issue names it as the largest risk for the schedule. The trial made this risk smaller. |
+| 2. Only permissive engines, own PDF/A step | the chosen engines | The issue names it as the largest risk for the schedule. A trial made this risk smaller, and the crate `depaper-processing` followed. |
 | 3. Only Rust, recognition included | rejected | The issue expects worse text and fewer languages than with Tesseract. Not tried. |
 | 4. Start with 1, replace it with 2 step by step | **chosen**, and the first step is left out | See the top of this record. |
 
@@ -129,116 +139,161 @@ One try with recognition worked too: the same page as a PNG picture, with the da
 | Smaller color images | pngquant | **dropped** |
 | Smaller black and white images | jbig2enc | **dropped** for now, replaced by CCITT group 4 from the crate `fax`. jbig2enc is under Apache-2.0 and can be added later. |
 | Image to PDF without OCR | img2pdf | **replaced** by own code |
-| PDF objects and metadata | pikepdf | **replaced** by the crate `lopdf`, linked |
+| PDF objects and metadata | pikepdf | **replaced** by own code |
 | HEIC pictures | pillow-heif with libheif | **replaced** by the crate `heif-oxide`, linked. It is written in Rust and contains no libheif. |
 | Barcodes in a zone | ZXing-C++ | **started**, as its program `ZXingReader`. Not tried here, it belongs to #193. |
-| File type | libmagic | **started**, as the program `file`. Not tried here, it belongs to #42. |
+| File type | libmagic | **started**, as the program `file` |
 | Font for text thumbnails | Liberation fonts | **shipped** (#46) |
 | Office text and metadata | Apache Tika | own container of the administrator, called over HTTP, not shipped (#116) |
 | Office and mail to PDF | Gotenberg | own container of the administrator, called over HTTP, not shipped (#116) |
 
-## The trial
+## Measurements
 
-The trial is in [`trials/document-engines`](../../trials/document-engines/README.md). It converts 44 synthetic documents from [`crates/test-documents`](../../crates/test-documents/README.md). The first 29 are compared with the reference v3.6.3. Both ran on the same machine, a Mac with Apple silicon, in Linux containers for arm64 with four processors, with the languages `deu+eng+fra`, an archive file for every document, and otherwise the default settings. veraPDF checked the files. It is only a test tool and not a part of Depaper.
+The 62 documents of [`crates/test-documents`](../../crates/test-documents/README.md) went through Depaper and through the reference v3.6.3. All of them are invented. Both ran on the same machine, a Mac with Apple silicon, in Linux containers for arm64, with the languages `deu+eng+fra+ita+spa`. veraPDF 1.28.2 checked the archive files, and poppler read their words. Both are only test tools and not a part of Depaper.
 
-Each cell has the value of the reference first and of the trial second. "Found" counts words with the right letters. "Page off by" is the largest difference in width or height.
+### An archive file for every document
 
-| Document | Words | Found | Wrong words | Page off by, points | Valid | Size, kB | Seconds |
-| --- | ---: | ---: | ---: | ---: | --- | ---: | ---: |
-| `text.pdf` | 373 | 373 / 373 | 0 / 0 | 0.0 / 0.0 | yes / yes | 30 / 30 | 1.6 / 0.0 |
-| `text-languages.pdf` | 879 | 879 / 879 | 0 / 0 | 0.0 / 0.0 | yes / yes | 44 / 46 | 1.2 / 0.0 |
-| `text-base-fonts.pdf` | 205 | 205 / 205 | 0 / 0 | 0.0 / 0.1 | yes / yes | 116 / 378 | 1.9 / 0.2 |
-| `text-cmyk.pdf` | 205 | 205 / 205 | 0 / 0 | 0.0 / 0.0 | yes / yes | 28 / 38 | 1.5 / 0.0 |
-| `text-transparent.pdf` | 205 | 205 / 205 | 0 / 0 | 0.0 / 0.0 | yes / yes | 25 / 25 | 1.3 / 0.0 |
-| `text-page-sizes.pdf` | 349 | 349 / 349 | 0 / 0 | 0.0 / 0.0 | yes / yes | 30 / 30 | 1.3 / 0.0 |
-| `text-script.pdf` | 205 | 205 / 205 | 0 / 0 | 0.0 / 0.0 | **no** / yes | 25 / 25 | 1.6 / 0.0 |
-| `form.pdf` | 38 | 38 / 38 | 0 / 0 | 0.0 / 0.1 | yes / yes | 65 / 67 | 1.5 / 0.1 |
-| `mixed.pdf` | 552 | 542 / 541 | 10 / 10 | 0.1 / 0.1 | yes / yes | 950 / 1106 | 12.5 / 1.3 |
-| `scan-gray.pdf` | 205 | 205 / 205 | 0 / 0 | 0.1 / 0.1 | yes / yes | 484 / 549 | 9.4 / 1.1 |
-| `scan-black-white.pdf` | 552 | 541 / 536 | 11 / 16 | 0.1 / 0.1 | yes / yes | 83 / 78 | 3.7 / 1.4 |
-| `scan-low-resolution.pdf` | 205 | 202 / 205 | 3 / 0 | 0.2 / 0.2 | yes / yes | 87 / 95 | 4.6 / 0.8 |
-| `scan-noisy.pdf` | 205 | 124 / 205 | 142 / 1 | 0.1 / 0.1 | yes / yes | 1345 / 1526 | 10.8 / 1.2 |
-| `scan-tilted.pdf` | 205 | 205 / 205 | 0 / 0 | 0.1 / 0.1 | yes / yes | 456 / 631 | 12.2 / 2.7 |
-| `scan-turned.pdf` | 820 | 820 / 820 | 0 / 0 | 0.1 / 0.1 | yes / yes | 1860 / 2199 | 12.7 / 3.4 |
-| `scan-with-text.pdf` | 205 | 205 / 205 | 0 / 0 | 0.1 / 0.1 | yes / yes | 631 / 549 | 3.9 / 0.0 |
-| `scan-long.pdf` | 3739 | 3684 / 3655 | 55 / 84 | 0.2 / 0.2 | yes / yes | 352 / 371 | 9.9 / 4.8 |
-| `scan-empty.pdf` | 0 | 0 / 0 | 0 / 0 | 0.1 / 0.1 | yes / yes | 275 / 325 | 18.6 / 0.1 |
-| `damaged-table.pdf` | 373 | 373 / 373 | 0 / 0 | 0.0 / 0.0 | yes / yes | 30 / 30 | 7.9 / 0.0 |
-| `damaged-start.pdf` | 373 | import failed / 373 | – / 0 | – / 0.0 | – / yes | – / 30 | – / 0.0 |
-| `page.png` | 205 | 205 / 205 | 0 / 0 | 0.1 / 0.1 | yes / yes | 83 / 109 | 2.8 / 0.7 |
-| `page-no-resolution.png` | 205 | 205 / 205 | 0 / 0 | 5.7 / 0.1 | yes / yes | 82 / 109 | 2.8 / 0.7 |
-| `page-transparent.png` | 205 | 0 / 205 | 0 / 0 | 0.1 / 0.1 | yes / yes | 11 / 109 | 8.1 / 0.7 |
-| `page.bmp` | 205 | 205 / 205 | 0 / 0 | 5.7 / 0.1 | yes / yes | 82 / 109 | 4.1 / 0.7 |
-| `page.gif` | 205 | 205 / 205 | 0 / 0 | 5.7 / 0.1 | yes / yes | 82 / 109 | 2.9 / 0.7 |
-| `page.webp` | 205 | 205 / 205 | 0 / 0 | 5.7 / 0.1 | yes / yes | 85 / 109 | 6.4 / 0.7 |
-| `page.heic` | 205 | 205 / 205 | 0 / 0 | 5.7 / 0.1 | yes / yes | 85 / 159 | 6.7 / 0.7 |
-| `pages.tif` | 552 | 540 / 538 | 12 / 14 | 0.2 / 0.1 | yes / yes | 349 / 436 | 3.5 / 1.0 |
-| `photo-turned.jpg` | 205 | 205 / 205 | 0 / 0 | 0.2 / 0.2 | yes / yes | 268 / 390 | 8.8 / 1.3 |
+This is `PAPERLESS_ARCHIVE_FILE_GENERATION=always` with PDF/A-2. Each cell has the value of the reference first and of Depaper second. "Found" counts the words with the right letters in the stored text. "Pages kept" is only for Depaper. "Page off by" is the largest difference in width or height.
 
-Without `damaged-start.pdf`, these are 11,712 words. The reference found 11,335 of them and the trial 11,587. In the reference, 11,302 words lie at the right place, in the trial 11,564. All files together have 8.0 MB in the reference and 9.7 MB in the trial.
+| Document | Words | Found | Wrong words | Pages kept | Page off by, points | Valid | Size, kB | Seconds |
+| --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: |
+| `text.pdf` | 373 | 373 / 373 | 0 / 0 | 2 of 2 | 0.0 / 0.0 | yes / yes | 30 / 31 | 1.1 / 0.0 |
+| `text-languages.pdf` | 879 | 879 / 879 | 0 / 0 | 6 of 6 | 0.0 / 0.0 | yes / yes | 44 / 46 | 1.1 / 0.1 |
+| `text-base-fonts.pdf` | 205 | 205 / 205 | 0 / 0 | 0 of 1 | 0.0 / 0.0 | yes / yes | 116 / 380 | 4.9 / 0.7 |
+| `text-cmyk.pdf` | 205 | 205 / 205 | 0 / 0 | 1 of 1 | 0.0 / 0.0 | yes / yes | 28 / 38 | 1.1 / 0.0 |
+| `text-transparent.pdf` | 205 | 205 / 205 | 0 / 0 | 1 of 1 | 0.0 / 0.0 | yes / yes | 25 / 25 | 4.3 / 0.0 |
+| `text-page-sizes.pdf` | 349 | 349 / 349 | 0 / 0 | 3 of 3 | 0.0 / 0.0 | yes / yes | 30 / 30 | 1.1 / 0.1 |
+| `text-script.pdf` | 205 | 205 / 205 | 0 / 0 | 1 of 1 | 0.0 / 0.0 | **no** / yes | 25 / 25 | 3.1 / 0.0 |
+| `text-links.pdf` | 58 | 58 / 58 | 0 / 0 | 2 of 2 | 0.0 / 0.0 | **no** / yes | 16 / 16 | 1.1 / 0.2 |
+| `text-tagged.pdf` | 35 | 35 / 35 | 0 / 0 | 1 of 1 | 0.0 / 0.0 | yes / yes | 196 / 224 | 4.7 / 0.1 |
+| `text-50-letters.pdf` | 10 | 10 / 10 | 0 / 0 | 0 of 1 | 0.0 / 0.0 | yes / yes | 11 / 45 | 3.2 / 0.8 |
+| `text-51-letters.pdf` | 10 | 10 / 10 | 0 / 0 | 1 of 1 | 0.0 / 0.0 | yes / yes | 12 / 10 | 5.2 / 0.1 |
+| `form.pdf` | 38 | 38 / 38 | 0 / 0 | 0 of 1 | 0.0 / 0.0 | yes / yes | 65 / 123 | 1.1 / 0.6 |
+| `mixed.pdf` | 552 | 542 / 543 | 10 / 9 | 3 of 3 | 0.1 / 0.1 | yes / yes | 950 / 1106 | 15.0 / 2.5 |
+| `scan-gray.pdf` | 205 | 205 / 205 | 0 / 0 | 1 of 1 | 0.1 / 0.1 | yes / yes | 484 / 549 | 8.7 / 1.3 |
+| `scan-black-white.pdf` | 552 | 541 / 536 | 11 / 16 | 3 of 3 | 0.1 / 0.1 | yes / yes | 83 / 78 | 7.5 / 3.8 |
+| `scan-low-resolution.pdf` | 205 | 202 / 205 | 3 / 0 | 1 of 1 | 0.2 / 0.2 | yes / yes | 87 / 95 | 3.7 / 1.0 |
+| `scan-noisy.pdf` | 205 | 130 / 205 | 140 / 1 | 1 of 1 | 0.1 / 0.1 | yes / yes | 1345 / 1526 | 14.0 / 1.4 |
+| `scan-tilted.pdf` | 205 | 205 / 205 | 0 / 0 | 0 of 1 | 0.1 / 0.1 | yes / yes | 456 / 631 | 9.2 / 3.7 |
+| `scan-turned.pdf` | 820 | 820 / 820 | 0 / 0 | 4 of 4 | 0.1 / 0.1 | yes / yes | 1860 / 2200 | 26.4 / 10.3 |
+| `scan-with-text.pdf` | 205 | 205 / 205 | 0 / 0 | 1 of 1 | 0.1 / 0.1 | yes / yes | 631 / 549 | 3.4 / 0.2 |
+| `scan-old-text.pdf` | 36 | 8 / 8 | 28 / 28 | 1 of 1 | 0.0 / 0.0 | yes / yes | 181 / 124 | 6.4 / 0.1 |
+| `scan-tagged.pdf` | 205 | 205 / 205 | 0 / 0 | 1 of 1 | 0.1 / 0.1 | yes / yes | 484 / 549 | 8.7 / 1.3 |
+| `scan-long.pdf` | 3739 | 3684 / 3662 | 55 / 77 | 20 of 20 | 0.2 / 0.2 | yes / yes | 352 / 372 | 32.8 / 18.8 |
+| `scan-empty.pdf` | 0 | 0 / 0 | 0 / 0 | 1 of 1 | 0.1 / 0.1 | yes / yes | 275 / 325 | 18.9 / 0.2 |
+| `producer-chrome.pdf` | 85 | 85 / 85 | 0 / 0 | 2 of 2 | 0.0 / 0.0 | yes / yes | 29 / 31 | 3.1 / 0.1 |
+| `producer-chrome-arabic.pdf` | 66 | 11 / 66 | 155 / 0 | 1 of 1 | 0.0 / 0.0 | yes / yes | 32 / 29 | 4.6 / 0.1 |
+| `producer-chrome-hebrew.pdf` | 51 | 28 / 51 | 25 / 0 | 1 of 1 | 0.0 / 0.0 | yes / yes | 17 / 15 | 1.1 / 0.1 |
+| `producer-macos.pdf` | 44 | 44 / 44 | 0 / 0 | 1 of 1 | 0.0 / 0.0 | yes / yes | 24 / 25 | 0.8 / 0.1 |
+| `producer-libreoffice.pdf` | 50 | 50 / 50 | 0 / 0 | 2 of 2 | 0.0 / 0.0 | yes / yes | 25 / 27 | 1.1 / 0.1 |
+| `producer-latex.pdf` | 60 | 60 / 60 | 0 / 0 | 1 of 1 | 0.0 / 0.0 | yes / yes | 20 / 97 | 0.8 / 0.1 |
+| `producer-xelatex.pdf` | 88 | 80 / 88 | 11 / 0 | 1 of 1 | 0.0 / 0.0 | yes / yes | 15 / 14 | 1.1 / 0.1 |
+| `producer-cairo.pdf` | 50 | 50 / 50 | 0 / 0 | 2 of 2 | 0.0 / 0.0 | yes / yes | 35 / 34 | 5.4 / 0.5 |
+| `odd-hidden-text.pdf` | 19 | 19 / 19 | 0 / 0 | 0 of 1 | 0.0 / 0.0 | yes / yes | 18 / 36 | 0.8 / 0.2 |
+| `odd-page-size.pdf` | 336 | 336 / 336 | 0 / 0 | 1 of 2 | 420.9 / 0.0 | yes / yes | 29 / 386 | 1.1 / 0.7 |
+| `odd-layers.pdf` | 13 | 13 / 13 | 0 / 10 | 0 of 1 | 0.0 / 0.0 | **no** / yes | 12 / 37 | 0.8 / 0.3 |
+| `odd-content-error.pdf` | 40 | failed / 40 | – / 0 | 0 of 4 | – / 0.0 | – / yes | – / 128 | – / 0.8 |
+| `odd-default-color.pdf` | 205 | 205 / 205 | 0 / 0 | 1 of 1 | 0.0 / 0.0 | yes / yes | 25 / 25 | 1.1 / 0.0 |
+| `odd-annotations.pdf` | 205 | 205 / 205 | 5 / 1 | 0 of 1 | 0.0 / 0.0 | **no** / yes | 26 / 378 | 1.1 / 0.7 |
+| `odd-plan.pdf` | 16 | 16 / 16 | 0 / 0 | 0 of 1 | 0.0 / 0.0 | yes / yes | 54 / 253 | 7.2 / 2.3 |
+| `odd-huge-page.pdf` | 12 | 12 / failed | 0 / – | – | 0.0 / – | **no** / – | 11 / – | 0.8 / – |
+| `odd-pattern.pdf` | 0 | 0 / 0 | 0 / 0 | 0 of 1 | 246.6 / 0.0 | yes / yes | 276 / 45 | 5.9 / 26.1 |
+| `damaged-table.pdf` | 373 | 373 / 373 | 0 / 0 | 2 of 2 | 0.0 / 0.0 | yes / yes | 30 / 31 | 5.9 / 0.0 |
+| `damaged-start.pdf` | 373 | failed / 373 | – / 0 | – | – / 0.0 | – / yes | – / 31 | – / 0.1 |
+| `damaged-end.pdf` | 192 | 192 / 192 | 0 / 0 | 1 of 3 | 0.0 / 0.0 | yes / yes | 27 / 368 | 7.7 / 0.7 |
+| `page.png` | 205 | 205 / 205 | 0 / 0 | – | 0.1 / 0.1 | yes / yes | 83 / 109 | 3.3 / 0.9 |
+| `page-no-resolution.png` | 205 | 205 / 205 | 0 / 0 | – | 5.7 / 0.1 | yes / yes | 82 / 109 | 2.9 / 0.9 |
+| `page-transparent.png` | 205 | 0 / 205 | 0 / 0 | – | 0.1 / 0.1 | yes / yes | 11 / 109 | 9.3 / 1.6 |
+| `page-palette.png` | 205 | 0 / 205 | 0 / 0 | – | 0.1 / 0.1 | yes / yes | 111 / 98 | 6.4 / 1.0 |
+| `page-16-bit.png` | 205 | 205 / 205 | 0 / 0 | – | 0.1 / 0.1 | yes / yes | 83 / 109 | 2.9 / 1.0 |
+| `page-arabic.png` | 35 | 1 / 1 | 27 / 34 | – | 0.2 / 0.2 | yes / yes | 75 / 48 | 2.8 / 1.0 |
+| `page-hebrew.png` | 34 | 2 / 2 | 32 / 32 | – | 0.2 / 0.2 | yes / yes | 84 / 42 | 2.8 / 1.1 |
+| `page-chinese.png` | 5 | 0 / 0 | 0 / 0 | – | 0.2 / 0.2 | yes / yes | 66 / 52 | 4.6 / 1.0 |
+| `page-japanese.png` | 5 | 0 / 0 | 0 / 0 | – | 0.2 / 0.2 | yes / yes | 53 / 67 | 3.2 / 1.2 |
+| `page.bmp` | 205 | 205 / 205 | 0 / 0 | – | 5.7 / 0.1 | yes / yes | 82 / 177 | 3.8 / 1.1 |
+| `page.gif` | 205 | 205 / 205 | 0 / 0 | – | 5.7 / 0.1 | yes / yes | 82 / 177 | 4.2 / 1.3 |
+| `page.webp` | 205 | 205 / 205 | 0 / 0 | – | 5.7 / 0.1 | yes / yes | 85 / 177 | 3.5 / 1.2 |
+| `page.heic` | 205 | 205 / 205 | 0 / 0 | – | 5.7 / 0.1 | yes / yes | 85 / 195 | 4.7 / 1.3 |
+| `pages.tif` | 552 | 540 / 538 | 12 / 14 | – | 0.2 / 0.2 | yes / yes | 349 / 436 | 6.6 / 3.0 |
+| `pages-fax.tif` | 373 | 373 / 373 | 0 / 0 | – | 0.2 / 0.2 | yes / yes | 42 / 40 | 7.1 / 1.9 |
+| `photo-turned.jpg` | 205 | 205 / 205 | 0 / 0 | – | 0.2 / 0.2 | yes / yes | 268 / 284 | 9.0 / 1.3 |
+| `photo-profile.jpg` | 205 | 205 / 205 | 0 / 0 | – | 0.2 / 0.2 | yes / yes | 282 / 346 | 9.7 / 1.3 |
+| `picture-cmyk.jpg` | 205 | failed / failed | – / – | – | – / – | – / – | – / – | – / – |
+
+Both processed 58 of the documents, with 14,613 words. The reference found 13,847 of them and Depaper 14,393. Of the 58 archive files, veraPDF accepted 54 of the reference and all of Depaper. Together they have 10.4 MB in the reference and 13.5 MB in Depaper. The number of pages is the same everywhere. The import of `damaged-start.pdf` and `odd-content-error.pdf` failed in the reference (#115). Depaper refuses `odd-huge-page.pdf`, as #44 says, and the reference writes a file that is not valid. Both refuse `picture-cmyk.jpg` (#45).
 
 How to read the numbers:
 
-- **Seconds cannot be compared directly.** The time of the reference is the whole import, with the thumbnail and the search index. The time of the trial is only the archive file and the text. The trial cannot be used to say that Depaper is faster.
+- **Seconds cannot be compared directly.** The time of the reference is the whole import, with the thumbnail and the search index. The time of Depaper is only the text and the archive file. The numbers do not show that Depaper is faster.
+- `producer-chrome-arabic.pdf` and `producer-chrome-hebrew.pdf`: Depaper stores all words. poppler finds only about half of them in the archive file. The page is kept and equal to the original, and poppler finds the same number there.
 - `scan-noisy.pdf` has random dots that this project invented. The dot removal was written with this file at hand. How it works on real dirty scans is not known.
-- `page-transparent.png` is black letters on a transparent background. The reference makes a black page of it, as #45 says.
-- `text-script.pdf` contains an attachment. The reference keeps it in a PDF/A-2b file, where it is not allowed. So one of its 28 files is not valid.
-- The import of `damaged-start.pdf` failed in the reference (#115).
-
-**New documents.** The review of this record showed that the first 29 documents have no rare constructs and no file of a usual program. These 15 were added. The reference did not run on them.
-
-| Document | Words | Found | Wrong words | Pages kept | Valid | Size, kB | Seconds |
-| --- | ---: | ---: | ---: | ---: | --- | ---: | ---: |
-| `producer-chrome.pdf` | 85 | 85 | 0 | 1 of 2 | yes | 151 | 0.1 |
-| `producer-chrome-arabic.pdf` | 66 | 66 | 0 | 1 of 1 | yes | 29 | 0.0 |
-| `producer-macos.pdf` | 44 | 44 | 0 | 1 of 1 | yes | 25 | 0.0 |
-| `producer-libreoffice.pdf` | 50 | 50 | 0 | 1 of 2 | yes | 60 | 0.1 |
-| `producer-latex.pdf` | 60 | 60 | 0 | 0 of 1 | yes | 76 | 0.1 |
-| `producer-cairo.pdf` | 50 | 50 | 0 | 1 of 2 | yes | 61 | 0.1 |
-| `odd-hidden-text.pdf` | 19 | 19 | 0 | 0 of 1 | yes | 36 | 0.0 |
-| `odd-page-size.pdf` | 336 | 336 | 0 | 1 of 2 | yes | 386 | 0.2 |
-| `odd-layers.pdf` | 13 | 13 | 10 | 0 of 1 | yes | 37 | 0.1 |
-| `odd-content-error.pdf` | 40 | 40 | 0 | 0 of 4 | yes | 127 | 0.2 |
-| `odd-default-color.pdf` | 205 | 205 | 0 | 1 of 1 | yes | 25 | 0.0 |
-| `odd-annotations.pdf` | 205 | 205 | 1 | 0 of 1 | yes | 378 | 0.2 |
-| `odd-plan.pdf` | 16 | 16 | 0 | 0 of 1 | yes | 250 | 0.4 |
-| `odd-pattern.pdf` | 0 | 0 | 1516 | 0 of 1 | yes | 54 | 23.5 |
-| `damaged-end.pdf` | 192 | 192 | 0 | 1 of 3 | yes | 366 | 0.3 |
-
-How to read these numbers:
-
-- "Pages kept" is low on purpose. Most `odd-` files have a construct that a list of known things must stop, and the first version of the trial kept several of them although they had changed. The producer files show what #44 still has to do.
-- `odd-pattern.pdf` has no text. Tesseract reads 1,516 words in its pattern, is sure of none of them, and needs 24 seconds. It also says, with the confidence 31.8, that the page lies on its side. The threshold is 12. So one rule in #114 is new: a page is turned only if words confirm it.
+- `scan-long.pdf` and `scan-black-white.pdf`: Depaper finds a few words less than the reference. All of them are French words with a lost accent, such as `à`. Leaving out the cleaning, the leveling or the rotation changes nothing, and a higher resolution did not help on the pages that were tried.
+- `page-transparent.png` is black letters on a transparent background. The reference makes a black page of it, as #45 says. In `page-palette.png` it finds no words either.
+- `page-arabic.png` and the three pages after it have a language that was not configured here. See the next table for them.
 - `odd-layers.pdf` has ten words in a layer that is switched off. Nobody sees them on the page, but they are in the text, so a search finds the document.
+- `odd-pattern.pdf` has no text. Tesseract reads 1,516 words in its pattern and is sure of 6 percent of them. On each real page of the test documents it is sure of at least 79 percent. So Depaper leaves out the text of a page with more than 100 words if fewer than a tenth of them are sure, and the report says so. Tesseract also claims that the page lies on its side, so a page is turned only if words confirm it.
+- The files of the reference that are not valid have an attached file in PDF/A-2 (`text-script.pdf`), an action that PDF/A does not allow (`text-links.pdf`), layers without a name for their settings, a note without a drawing, and a page that is too large.
 
-| Other settings | Documents | Valid, reference | Valid, trial |
-| --- | ---: | ---: | ---: |
-| `pdfa-1` | 10, trial 44 | 10 | 44 |
-| `pdfa-3` | trial 44 | not run | 44 |
-| `clean-final` | 10, trial 44 | 10 | 44 |
-| `Gray` | 10, trial 44 | 10 | 44 |
+With the **default settings**, the reference processed 60 documents and Depaper the same 60, with 14,665 words. The reference found 13,591 and Depaper 14,107. Both have an archive file in the same cases, with one exception: `damaged-end.pdf` has one in the reference. Depaper finds the text of this file after the repair and makes none. `producer-chrome-arabic.pdf` has 34 of 66 words in the reference and `producer-chrome-hebrew.pdf` 30 of 51, in Depaper all of them.
 
-**Files made to break converters.** The [test files of veraPDF](https://github.com/veraPDF/veraPDF-corpus) (CC BY 4.0, not in this repository) are 2,694 PDFs, most of them with one deliberate error. For each of PDF/A-1b, 2b and 3b the trial wrote 2,690 files, and veraPDF accepted all of them. The trial refused the other 4 files because of their page size.
+### Other settings
 
-For PDF/A-2b, 2,167 pages were kept and 545 became pictures. The most frequent reasons were the encoding of a TrueType font (102 pages), Type 1 and CFF fonts (42), Type 3 fonts (42), patterns (40), `DeviceN` (36) and inline pictures (33). 23 pages with known constructs became pictures because the comparison found a difference.
+The reference ran with 11 documents for each setting, Depaper with the same ones. The languages have their own pages.
 
-At 50 dpi, 21 pages differ from the source in more than 0.5 percent of their area, by up to 19 percent. All 21 became pictures, and no kept page is among them. 14 have fine patterns, which look different after each change of the resolution, and 7 have text in special fonts, with a difference below 1 percent. For PDF/A-1b it is one page more.
+| Setting | Result |
+| --- | --- |
+| `redo` | same words in 10 documents, 540 and 543 of 552 in `mixed.pdf`. The old wrong layer of `scan-old-text.pdf` is replaced in both. |
+| `force` | same words in 10 documents, 542 and 543 in `mixed.pdf` |
+| `off` | same words. The two pictures have no valid PDF/A in the reference, in Depaper they have. |
+| `never` | same words, no archive file in both |
+| output `pdf` | same words except for one in `mixed.pdf`. `odd-huge-page.pdf` has an archive file in both. |
+| output `pdfa-1` | same words except for one in `mixed.pdf`, all files valid |
+| `Gray` | same words except for one in `mixed.pdf`, all files valid |
+| `PAPERLESS_OCR_IMAGE_DPI=300` | same page sizes: the setting counts only for a picture without a resolution, and with `off` for each picture. The words are the same too. |
+| Arabic, `page-arabic.png` | 25 and 33 of 35 words |
+| Hebrew, `page-hebrew.png` | 34 of 34 in both |
+| Chinese and Japanese | 5 of 5 in both |
 
-These numbers come from a run with rotation. An earlier version of this record had numbers of a run without it and did not say so. With rotation, 12 pages with patterns were turned by 180 degrees then. With the new rule none is turned.
+Depaper also converted all 62 documents to PDF/A-1 and PDF/A-3, with `Gray` and with `clean-final`. 60 documents have an archive file in each of these runs, and veraPDF accepted all of them. The other two are `odd-huge-page.pdf` and `picture-cmyk.jpg`.
 
-**Memory.** The highest sum of all processes of one conversion was 152 MB for one scanned page. With four pages at a time it was 442 MB for a scan of 20 pages with 200 dpi, and 641 MB for four pages with 300 dpi that lie on their side. A digital PDF needed 22 MB. The largest process of all had 422 MB, for a page of 36 million pixels. The trial does not begin with a further page if all pages in work would have more than 36 million pixels together. The number of pages at the same time must depend on the memory of the machine (#182).
+### Files made to break converters
 
-**Size.** The image of the trial has 0.4 GB, with three languages and without a server. The image of the reference has 3.9 GB.
+The [test files of veraPDF](https://github.com/veraPDF/veraPDF-corpus) (CC BY 4.0, not in this repository) are 2,694 PDFs, most of them with one deliberate error. For each of PDF/A-1b, 2b and 3b Depaper wrote 2,683 files, and veraPDF accepted all of them. 8 files are signed or protected and get no archive file. The other 3 were refused because of their page size.
+
+For PDF/A-2b, 2,264 pages were kept and 441 became pictures. The most frequent reasons were an unknown encoding of a font (80 pages), patterns (44), `DeviceN` (36), overprint settings (28), `Separation` (26) and wrong widths of letters (20). 22 pages with known constructs became pictures because the comparison found a difference. For PDF/A-1b, 2,139 pages were kept and 566 became pictures.
+
+The test also draws each kept page with poppler, the original beside the archive file. For 15 files, poppler shows a difference although PDFium shows none. Each of them was looked at. In 11 of them, poppler makes an own drawing for a note that has none, and the report names these notes. In the other 4 it treats a button, a field for a signature or a wrong color value differently than PDFium. The test has the list with the reasons, and any other difference fails.
+
+### Memory
+
+This is the highest sum of the resident memory of all processes of one conversion, and the largest single process.
+
+| Document | All processes | Largest one |
+| --- | ---: | ---: |
+| `text.pdf` | 34 MB | 28 MB |
+| `text-base-fonts.pdf` | 54 MB | 49 MB |
+| `page.png` | 76 MB | 60 MB |
+| `photo-turned.jpg` | 87 MB | 66 MB |
+| `scan-gray.pdf` | 121 MB | 85 MB |
+| `mixed.pdf` | 147 MB | 92 MB |
+| `odd-plan.pdf`, 36 million pixels | 263 MB | 257 MB |
+| `scan-long.pdf`, 4 pages at a time | 344 MB | 94 MB |
+| `scan-turned.pdf`, 4 pages at a time | 436 MB | 154 MB |
+
+Depaper does not begin with a further page if all pages in work would have more than 36 million pixels together. The number of pages at the same time must depend on the memory of the machine (#182).
+
+### How to measure again
+
+`crates/processing/measure` has the scripts. `reference.py` imports the documents into a running reference through its public API, the program `depaper-processing` does the same work with Depaper, and `compare.py` prints the tables above. `memory.py` measures the memory of one command. The tests in `crates/processing/tests/engines` check the same documents without the reference, and CI runs them.
 
 ### What was not tried
 
-- The trial ran on arm64 only. The programs exist for amd64 too.
-- The modes `redo` and `force`, the page limit, and signed PDFs.
-- Text recognition in languages other than German, English and French, except for one page in Arabic and Hebrew. The invisible text for Chinese and Japanese needs its own test.
+- A file of Microsoft Word, see above.
 - Digital PDFs with vertical text, or with other writing from right to left than Arabic and Hebrew.
-- Other viewers than PDFium. If PDFium itself shows a page wrongly, the comparison does not find it.
+- Other viewers than PDFium and poppler. If PDFium itself shows a page wrongly, the comparison does not find it.
 - Real scans. The project does not use real documents.
 - A memory comparison with the reference.
+- The size of the image. It is known when #23 is done.
 
 ## What is worse than in the reference
 
@@ -248,12 +303,11 @@ These numbers come from a run with rotation. An earlier version of this record h
 | Pages larger than A2 with such a font | not measured | picture with a lower resolution, for example 152 dpi for A0 | rule 2 |
 | Filled-in forms | keeps vector text | the values are drawn into the page. It is kept if the form has embedded fonts, otherwise it is a picture. | rule 1 or 2 |
 | CMYK | converts to RGB values | keeps the CMYK values and adds a color profile. The file is valid, the exact color can differ. | rule 1 |
-| `Gray` | text stays text | every page becomes a gray picture: 405 kB instead of 30 kB for `text.pdf` | rule 2 |
-| Type 1, CFF and Type 3 fonts, usual in files of LaTeX, of print shops and of Chrome | not measured | the trial makes a picture. The product must keep them. | #44 |
-| Patterns, spot colors, JPEG 2000, inline pictures | not measured | picture | rule 2, the list can grow |
-| Pictures, and pages that were leveled or cleaned | smaller files | up to 1.9 times as large | none |
+| `Gray` | text stays text | every page becomes a gray picture: 408 kB instead of 30 kB for `text.pdf` | rule 2 |
+| Patterns, spot colors, JPEG 2000 | not measured | picture | rule 2, the list can grow |
+| Pages with notes, layers or a repaired content | mostly kept, but the file is not always valid | picture, about 350 kB for a full page of text instead of 30 kB | rule 2 |
+| Pictures, and pages that were leveled or cleaned | smaller files | up to 2.3 times as large | none |
 | Dirty scans | unpaper has more filters, for example for dark borders and shadows | only dots are removed | none |
-| Links and bookmarks | kept | the trial loses them. The product must keep them on kept pages (#44). | #44 |
 | Attachments of a PDF | kept, also where the result is not valid | not in the archive file. The original keeps them. | #44 |
 
 ### What the archive file loses
@@ -264,7 +318,8 @@ The original has all of these. The archive file does not, also on kept pages, an
 | --- | --- |
 | structure for screen readers | on kept pages too. A screen reader gets the text, but no headings and tables. Not measured in the reference. |
 | form fields | the value is drawn into the page |
-| highlights, notes, stamps and other annotations | their look is drawn into the page, the text of a note is lost. An annotation without a picture of its own makes the page a picture, so that it looks as in PDFium. |
+| links and bookmarks that run a script, open another file or lead to nothing | all other ones stay, also on pages that became pictures |
+| highlights, notes, stamps and other annotations | their look is drawn into the page, the text of a note is lost. An annotation without a picture of its own looks as PDFium draws it, and PDFium does not draw some kinds, for example lines. |
 | attached files, actions that run by themselves, XFA forms, own page numbers | |
 | layers | each page is as a viewer shows it first |
 | signatures and the protection of the file | #115 makes no archive file in these cases |
@@ -307,7 +362,7 @@ With a yes: Ghostscript could convert the pages that rule 2 makes to pictures to
 
 This is a technical summary and not legal advice.
 
-| Part | Version in the trial | License | In the image |
+| Part | Version | License | In the image |
 | --- | --- | --- | --- |
 | Tesseract | 5.5.0 | Apache-2.0 | program from Debian |
 | Leptonica | 1.84.1 | BSD-2-Clause | library from Debian |
@@ -315,19 +370,29 @@ This is a technical summary and not legal advice.
 | qpdf | 12.2.0 | Apache-2.0 | program, own build |
 | PDFium | 161.0.8218 | BSD-3-Clause and Apache-2.0, with parts under other permissive licenses | library with a fixed checksum from [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) |
 | `pdfium-render` | 0.9.8 | MIT or Apache-2.0 | linked. It needs `libloading` under the ISC license. |
-| `lopdf`, `fax`, `tiff` | 0.48.0, 0.3.0, 0.11.3 | MIT | linked |
-| `image`, `heif-oxide`, `ttf-parser` | 0.25.10, 0.4.0, 0.25.1 | MIT or Apache-2.0 | linked |
+| `fax`, `tiff` | 0.3.0, 0.11.3 | MIT | linked |
+| `image`, `heif-oxide`, `read-fonts` | 0.25.10, 0.4.0, 0.47.0 | MIT or Apache-2.0 | linked |
 | Color profiles from [Compact-ICC-Profiles](https://github.com/saucecontrol/Compact-ICC-Profiles) | v2 micro | CC0-1.0 | built in |
 | Liberation fonts | 2.1.5 | OFL-1.1 | files |
-| ZXing-C++, `file` | not in the trial | Apache-2.0, BSD-2-Clause style | later, see above |
+| `file` | 5.46 | BSD-2-Clause style | program from Debian |
+| ZXing-C++ | not chosen yet | Apache-2.0 | later, with #193 |
 
 Whoever publishes the image must:
 
 - Add the license texts and copyright notices of all parts. For PDFium this is the whole folder `licenses` of the download.
 - Offer the source of the copyleft parts that come from Debian, in the same versions, for as long as the image can be downloaded. The base system has such parts, and so have `bash` and `gpg`, which #23 needs. Debian's Tesseract also brings some as libraries, for example JBIG-KIT (GPL-2.0 or later), librtmp and GnuTLS (LGPL). None of them is linked into Depaper. See the open question below.
 - Build qpdf from its source with its own cryptography. The packages of Debian and the downloads of the qpdf project contain GnuTLS (LGPL). A build of 12.4.4 without it worked on arm64.
-- Consider patents. HEIC pictures use HEVC, and the license of a decoder does not cover patents of others. The build needs a switch that leaves HEIC out. The patents on HEVC were not examined here.
+- Consider patents. HEIC pictures use HEVC, and the license of a decoder does not cover patents of others. `--no-default-features` for `depaper-processing` leaves HEIC out, and then a HEIC file is an unsupported type. The patents on HEVC were not examined here.
 - Publish the list of all parts with versions and licenses (#63).
+
+### Where PDFium comes from
+
+[`tools/install-pdfium.sh`](../../tools/install-pdfium.sh) downloads the build of the version in the table for Linux and macOS, amd64 and arm64, and compares it with a checksum in the script. It also installs the license texts. The builds come from the project pdfium-binaries and not from Google. An own build needs the build tools of Chromium and was not tried.
+
+- **The image** (#23) runs the script during its build, with a folder beside the program `depaper`, and Depaper finds the library there.
+- **A developer** runs `cargo xtask check --engines`, which installs it to `target/pdfium`. For another place, `DEPAPER_PDFIUM` has the path of the library.
+
+The binding `pdfium-render` contains `unsafe` code, but its interface does not, so `unsafe` stays forbidden in all crates of Depaper. Only the child process loads the library.
 
 ### Open question for the owner
 
@@ -338,11 +403,8 @@ The question about GPL and AGPL programs has a second part. Tesseract is under A
 
 Until there is an answer, no image with Tesseract is published.
 
-`libloading` needs the ISC license on the list in `deny.toml`. It is permissive. The pull request that adds the crate adds it there.
-
 ## Consequences
 
-- #42 to #46 can start. `depaper-processing` begins with the boundary above.
-- The own PDF/A step is code that Depaper must keep correct. Each change needs a run of the independent validator, on the test documents and on the files of veraPDF. The validator alone is not enough: the comparison of each kept page belongs to the step itself. #44 brings both checks to CI.
-- The code of the trial stays a trial. It has one file per concern and passes the checks above, but it has no limit for time, no typed errors, and tests only for a few parts. #44 writes the product code with the trial as a source of knowledge.
+- The own PDF/A step is code that Depaper must keep correct. Each change needs a run of the independent validator, on the test documents and on the files of veraPDF. The validator alone is not enough: the comparison of each kept page belongs to the step itself. The workflow `engines.yml` runs both when the crate changes, on amd64 and arm64.
+- A hostile file can stop one call, but not the server. The tests have a list of such files, and they change the test documents at random. The own reader and writer also have a test with changed files that runs without the engines.
 - `hayro`, a PDF renderer in Rust, could replace PDFium later. It was not tried.
