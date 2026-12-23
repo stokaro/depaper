@@ -1,0 +1,8 @@
+.hint {
+  max-width: 16rem;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--ink);
+  color: var(--sheet);
+  font-size: var(--text-small);
+}

@@ -11,7 +11,7 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 import { parseArgs } from 'node:util';
-import { createApi } from './api.ts';
+import { createApi, sentHeaders } from './api.ts';
 
 const { values } = parseArgs({
   options: {
@@ -63,6 +63,15 @@ async function answer(request: Request, path: string): Promise<Response> {
     url.pathname = path;
     return api(new Request(url, request));
   }
+  if (path === '/healthz') return new Response('ok');
+  // The real server writes these pages itself. Here, a link stands for the form.
+  if (path.startsWith('/accounts/')) {
+    const next = new URL(request.url).searchParams.get('next') ?? '';
+    const link = next.startsWith('/') && !/["<]/.test(next) ? `<a href="${next}">Sign in</a>` : '';
+    return new Response(`<!doctype html><title>Page of the server</title>${link}`, {
+      headers: { 'Content-Type': 'text/html; charset=utf-8' },
+    });
+  }
   const extension = extname(path);
   // A missing file must not look like a page, or nobody notices that it is missing.
   if (extension || path.startsWith('/assets/')) {
@@ -90,9 +99,15 @@ createServer(async (incoming, outgoing) => {
     return;
   }
   const chunks: Buffer[] = [];
-  for await (const chunk of incoming) chunks.push(chunk);
+  try {
+    for await (const chunk of incoming) chunks.push(chunk);
+  } catch {
+    // The connection has ended in the middle of the request, so nobody waits for an answer.
+    return;
+  }
   const request = new Request(url, {
     method: incoming.method ?? 'GET',
+    headers: sentHeaders(incoming.headers),
     ...(chunks.length ? { body: Buffer.concat(chunks) } : {}),
   });
   const response = await answer(request, `/${url.pathname.slice(values.prefix.length)}`);

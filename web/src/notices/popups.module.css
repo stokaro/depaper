@@ -1,0 +1,65 @@
+.region {
+  position: fixed;
+  z-index: 20;
+  inset-block-start: calc(var(--top-bar) + var(--space-2));
+  inset-inline-end: var(--space-4);
+  display: grid;
+  gap: var(--space-2);
+  width: min(24rem, 100vw - 2rem);
+  outline: none;
+}
+
+/* In a narrow window, a popup at the top would cover the heading of the page. */
+@media (width < 48rem) {
+  .region {
+    inset-block: auto var(--space-4);
+  }
+
+  :global(body:has(#upload-panel)) .region {
+    inset-block-end: calc(var(--upload-panel) + 2 * var(--space-3));
+  }
+}
+
+.popup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: start;
+  padding-block: var(--space-3);
+  padding-inline: var(--space-4) var(--space-2);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  box-shadow: 0 6px 20px var(--shadow);
+  animation: enter var(--quick) ease-out;
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(-0.5rem);
+  }
+}
+
+.region[data-focus-visible],
+.popup[data-focus-visible] {
+  outline: var(--focus);
+  outline-offset: 1px;
+}
+
+.close {
+  display: grid;
+  place-items: center;
+  width: calc(var(--control) - 0.25rem);
+  height: calc(var(--control) - 0.25rem);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--ink-soft);
+}
+
+.close[data-hovered] {
+  background: var(--well);
+  color: var(--ink);
+}

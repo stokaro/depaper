@@ -1,0 +1,115 @@
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Dialog, Modal, ModalOverlay, RouterProvider } from 'react-aria-components';
+import { type NavigateOptions, Outlet, useHref, useLocation, useNavigate, useNavigation } from 'react-router';
+import { pageAddress } from '../address.ts';
+import { Popups } from '../notices/popups.tsx';
+import { IconButton } from '../parts/button.tsx';
+import { CrossIcon } from '../parts/icons.tsx';
+import { useNarrow } from '../parts/media.ts';
+import { UnsavedQuestion } from '../parts/unsaved.tsx';
+import { useApp } from '../start/app.tsx';
+import { StartFailed } from '../start/start-failed.tsx';
+import { useLanguage } from '../text/language.tsx';
+import { DropArea } from '../uploads/drop-area.tsx';
+import { UploadPanel } from '../uploads/panel.tsx';
+import { UploadControls } from '../uploads/upload-button.tsx';
+import styles from './frame.module.css';
+import { Navigation, Sidebar } from './navigation.tsx';
+import { AwayNotice, SignedOutDialog } from './server-notices.tsx';
+import { TopBar } from './top-bar.tsx';
+
+declare module 'react-aria-components' {
+  interface RouterConfig {
+    /** `leaves` is for a page that the server itself writes, for example the one that ends the session. */
+    routerOptions: NavigateOptions & { leaves?: boolean };
+  }
+}
+
+/** In a narrow window, the navigation covers the page until the user picks an entry. */
+function Drawer({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
+  const { text } = useLanguage();
+  return (
+    <ModalOverlay
+      className={styles.veil ?? ''}
+      isOpen={isOpen}
+      onOpenChange={(open) => !open && onClose()}
+      isDismissable
+    >
+      <Modal className={styles.drawer ?? ''}>
+        <Dialog className={styles.drawerContent ?? ''} aria-label={text('navigation')}>
+          <IconButton label={text('close-navigation')} icon={<CrossIcon />} onPress={onClose} />
+          <Navigation />
+        </Dialog>
+      </Modal>
+    </ModalOverlay>
+  );
+}
+
+/** What stands around every page: the bar at the top, the navigation, and what the server has to say. */
+export function Frame() {
+  const { text } = useLanguage();
+  const { failure, uploads } = useApp();
+  const navigate = useNavigate();
+  const hasDrawer = useNarrow('tablet');
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  // Each new file opens the panel again.
+  const newestUpload = useSyncExternalStore(uploads.subscribe, () => uploads.current()[0]?.id);
+  const hasUploads = newestUpload !== undefined;
+  const [isPanelOpen, setIsPanelOpen] = useState(false);
+  const [shownUpload, setShownUpload] = useState(0);
+  if (hasUploads && newestUpload > shownUpload) {
+    setShownUpload(newestUpload);
+    setIsPanelOpen(true);
+  }
+  const foldPanel = () => {
+    setIsPanelOpen(false);
+    document.getElementById('uploads-button')?.focus();
+  };
+  const isLoading = useNavigation().state !== 'idle';
+  const content = useRef<HTMLElement>(null);
+  const { pathname, search, key } = useLocation();
+  // A bare #content would lead to <base href>, which is another page.
+  const contentAddress = useHref({ pathname, search, hash: '#content' });
+  // The last part of a document address is a section of the same page.
+  const page = pathname.split('/').slice(0, 3).join('/');
+  const shownPage = useRef(page);
+
+  // A screen reader starts to read at the new page, as after a full page load.
+  useEffect(() => {
+    if (shownPage.current !== page) content.current?.focus();
+    shownPage.current = page;
+  }, [page]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each change of the address closes the menu
+  useEffect(() => setIsMenuOpen(false), [key]);
+
+  return (
+    <RouterProvider
+      navigate={(to, options) =>
+        options?.leaves ? location.assign(pageAddress(to.slice(1))) : navigate(to, options)
+      }
+      useHref={useHref}
+    >
+      <div className={styles.frame}>
+        <a className={styles.skip} href={contentAddress}>
+          {text('skip-to-content')}
+        </a>
+        <TopBar
+          onMenu={hasDrawer ? () => setIsMenuOpen(true) : undefined}
+          actions={<UploadControls isOpen={isPanelOpen} onOpen={setIsPanelOpen} />}
+        />
+        <AwayNotice />
+        {!hasDrawer && <Sidebar />}
+        <main id="content" ref={content} tabIndex={-1} className={styles.content}>
+          <div className={styles.progress} hidden={!isLoading} />
+          {failure ? <StartFailed error={failure} /> : <Outlet />}
+        </main>
+      </div>
+      {hasDrawer && <Drawer isOpen={isMenuOpen} onClose={() => setIsMenuOpen(false)} />}
+      {isPanelOpen && hasUploads && <UploadPanel onClose={foldPanel} />}
+      <DropArea />
+      <Popups />
+      <UnsavedQuestion />
+      <SignedOutDialog />
+    </RouterProvider>
+  );
+}

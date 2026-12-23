@@ -75,7 +75,6 @@ pub struct Directories {
     pub media: PathBuf,
     pub consumption: PathBuf,
     pub scratch: PathBuf,
-    pub statics: PathBuf,
 }
 
 /// How the server is reached, and which hosts and pages it trusts.
@@ -240,7 +239,6 @@ impl Directories {
             data: directory("PAPERLESS_DATA_DIR", "data"),
             media: directory("PAPERLESS_MEDIA_ROOT", "media"),
             consumption: directory("PAPERLESS_CONSUMPTION_DIR", "consume"),
-            statics: directory("PAPERLESS_STATICDIR", "static"),
             scratch: values
                 .get_filled("PAPERLESS_SCRATCH_DIR")
                 .unwrap_or_else(|| std::env::temp_dir().join("paperless")),

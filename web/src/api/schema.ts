@@ -1,6 +1,70 @@
-// Written by `pnpm generate` from api/openapi.yaml. Do not edit.
+// Written by `pnpm generate` from the files in api/. Do not edit.
 
 export interface paths {
+    "/api/correspondents/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["correspondents_list"];
+        put?: never;
+        post: operations["correspondents_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/correspondents/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["correspondents_retrieve"];
+        put: operations["correspondents_update"];
+        post?: never;
+        delete: operations["correspondents_destroy"];
+        options?: never;
+        head?: never;
+        patch: operations["correspondents_partial_update"];
+        trace?: never;
+    };
+    "/api/document_types/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["document_types_list"];
+        put?: never;
+        post: operations["document_types_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/document_types/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["document_types_retrieve"];
+        put: operations["document_types_update"];
+        post?: never;
+        delete: operations["document_types_destroy"];
+        options?: never;
+        head?: never;
+        patch: operations["document_types_partial_update"];
+        trace?: never;
+    };
     "/api/documents/": {
         parameters: {
             query?: never;
@@ -8,33 +72,41 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: {
-            parameters: {
-                query?: {
-                    page?: number;
-                    page_size?: number;
-                    ordering?: string;
-                    truncate_content?: boolean;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description One page of documents */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["DocumentPage"];
-                    };
-                };
-            };
-        };
+        get: operations["documents_list"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/post_document/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["documents_post_document_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/selection_data/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["documents_selection_data_selection_data"];
         delete?: never;
         options?: never;
         head?: never;
@@ -45,98 +117,26 @@ export interface paths {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                id: number;
-            };
+            path?: never;
             cookie?: never;
         };
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: number;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description The document */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Document"];
-                    };
-                };
-                404: components["responses"]["Refused"];
-            };
-        };
-        put?: never;
+        get: operations["documents_retrieve"];
+        put: operations["documents_update"];
         post?: never;
-        delete?: never;
+        delete: operations["documents_destroy"];
         options?: never;
         head?: never;
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: number;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["DocumentChange"];
-                };
-            };
-            responses: {
-                /** @description The changed document */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Document"];
-                    };
-                };
-                400: components["responses"]["Refused"];
-                404: components["responses"]["Refused"];
-            };
-        };
+        patch: operations["documents_partial_update"];
         trace?: never;
     };
-    "/api/correspondents/": {
+    "/api/documents/{id}/download/": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: {
-            parameters: {
-                query?: {
-                    page_size?: number;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description One page of correspondents */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["NamePage"];
-                    };
-                };
-            };
-        };
+        get: operations["documents_download_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -145,41 +145,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/document_types/": {
+    "/api/documents/{id}/preview/": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: {
-            parameters: {
-                query?: {
-                    page_size?: number;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description One page of document types */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["NamePage"];
-                    };
-                };
-            };
-        };
+        get: operations["documents_preview_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{id}/root/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["documents_root_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{id}/thumb/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["documents_thumb_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["groups_list"];
+        put?: never;
+        post: operations["groups_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["groups_retrieve"];
+        put: operations["groups_update"];
+        post?: never;
+        delete: operations["groups_destroy"];
+        options?: never;
+        head?: never;
+        patch: operations["groups_partial_update"];
         trace?: never;
     };
     "/api/tags/": {
@@ -189,30 +232,89 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: {
-            parameters: {
-                query?: {
-                    page_size?: number;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description One page of tags */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["TagPage"];
-                    };
-                };
-            };
+        get: operations["tags_list"];
+        put?: never;
+        post: operations["tags_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tags/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
         };
+        get: operations["tags_retrieve"];
+        put: operations["tags_update"];
+        post?: never;
+        delete: operations["tags_destroy"];
+        options?: never;
+        head?: never;
+        patch: operations["tags_partial_update"];
+        trace?: never;
+    };
+    "/api/tasks/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["tasks_list"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/acknowledge/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["tasks_acknowledge_acknowledge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["tasks_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/token/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["token_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -226,112 +328,3334 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Who the user is and what the user has chosen */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["UiSettings"];
-                    };
-                };
-                401: components["responses"]["Refused"];
-            };
-        };
+        get: operations["ui_settings_retrieve"];
         put?: never;
-        post?: never;
+        post: operations["ui_settings_create"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
+    "/api/users/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["users_list"];
+        put?: never;
+        post: operations["users_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["users_retrieve"];
+        put: operations["users_update"];
+        post?: never;
+        delete: operations["users_destroy"];
+        options?: never;
+        head?: never;
+        patch: operations["users_partial_update"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        Refusal: {
-            [key: string]: string | string[];
+        AcknowledgeTasksRequest: {
+            all?: boolean;
+            tasks?: number[];
+        };
+        AcknowledgedTasks: {
+            /**
+             * Format: uint64
+             * @description How many tasks it was
+             */
+            result: number;
+        };
+        Correspondent: {
+            /**
+             * Format: int64
+             * @description Missing in the answer to a creation.
+             */
+            document_count?: number;
+            /** Format: int64 */
+            id: number;
+            is_insensitive: boolean;
+            /**
+             * Format: date
+             * @description The newest date of the documents that the user can see. A list has it
+             *     only on request, and the answer to a change never.
+             */
+            last_correspondence?: string | null;
+            match: string;
+            /** Format: int32 */
+            matching_algorithm: number;
+            name: string;
+            owner: number | null;
+            /** @description Only with `full_perms` */
+            permissions?: {
+                change: {
+                    groups: number[];
+                    users: number[];
+                };
+                view: {
+                    groups: number[];
+                    users: number[];
+                };
+            };
+            slug: string;
+            /** @description Missing with `full_perms` */
+            user_can_change?: boolean;
+        };
+        CorrespondentRequest: {
+            is_insensitive?: boolean;
+            match?: string;
+            /**
+             * @description * `0`: None
+             *     * `1`: Any word
+             *     * `2`: All words
+             *     * `3`: Exact text
+             *     * `4`: Regular expression
+             *     * `5`: Fuzzy
+             *     * `6`: Automatic
+             * @enum {integer}
+             */
+            matching_algorithm?: 0 | 1 | 2 | 3 | 4 | 5 | 6;
+            name: string;
+            owner?: number | null;
+            set_permissions?: {
+                change?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+                view?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+            };
+        };
+        Document: {
+            /** @description Only in a list with a search */
+            __search_hit__?: components["schemas"]["SearchHit"];
+            /** Format: date-time */
+            added: string;
+            /** Format: int64 */
+            archive_serial_number: number | null;
+            /** @description Null without an archive file */
+            archived_file_name: string | null;
+            /** @description The text of the newest version, or of the one in the parameter `version` */
+            content: string;
+            /** Format: int64 */
+            correspondent: number | null;
+            /**
+             * Format: date
+             * @description The date of the document
+             */
+            created: string;
+            /**
+             * Format: date
+             * @deprecated
+             * @description The same as `created`, for old clients
+             */
+            created_date: string;
+            custom_fields: components["schemas"]["DocumentCustomField"][];
+            /**
+             * Format: date-time
+             * @description Null outside of the trash
+             */
+            deleted_at: string | null;
+            /** Format: int64 */
+            document_type: number | null;
+            /**
+             * @description Other documents with the same file, also in the trash. Always empty in a
+             *     list.
+             */
+            duplicate_documents: components["schemas"]["DuplicateDocument"][];
+            /** Format: int64 */
+            id: number;
+            /** @description Missing with `permissions` */
+            is_shared_by_requester?: boolean;
+            /** @description The type of the original */
+            mime_type: string;
+            /** Format: date-time */
+            modified: string;
+            /** @description The oldest one first. Empty without the permission to view notes. */
+            notes: components["schemas"]["DocumentNote"][];
+            /** @description The name of the file at the upload */
+            original_file_name: string | null;
+            owner: number | null;
+            /**
+             * Format: int32
+             * @description Null for a file without pages
+             */
+            page_count: number | null;
+            /** @description Only with `full_perms` */
+            permissions?: {
+                change: {
+                    groups: number[];
+                    users: number[];
+                };
+                view: {
+                    groups: number[];
+                    users: number[];
+                };
+            };
+            /**
+             * Format: int64
+             * @description Null, because only main documents have an address
+             */
+            root_document: number | null;
+            /** Format: int64 */
+            storage_path: number | null;
+            tags: number[];
+            title: string;
+            /** @description Missing with `full_perms` */
+            user_can_change?: boolean;
+            /** @description The newest one first */
+            versions: components["schemas"]["DocumentVersion"][];
+        };
+        /** @description How many of the selected documents have an object. */
+        DocumentCount: {
+            /** Format: int64 */
+            document_count: number;
+            /**
+             * Format: int64
+             * @description The ID of the object
+             */
+            id: number;
+        };
+        DocumentCustomField: {
+            /**
+             * Format: int64
+             * @description The ID of the custom field
+             */
+            field: number;
+            /** @description What a value can be. The type of the custom field decides. */
+            value: (string | boolean | number | number[]) | null;
+        };
+        DocumentNote: {
+            /** Format: date-time */
+            created: string;
+            /** @description `plain` or `markdown` */
+            format: string;
+            /** Format: int64 */
+            id: number;
+            note: string;
+            /** @description Null if the account is gone, or if the user may not see it */
+            user: components["schemas"]["DocumentNoteUser"] | (null);
+        };
+        DocumentNoteUser: {
+            /** @description The names are missing without the permission to view users. */
+            first_name?: string;
+            /** Format: int64 */
+            id: number;
+            last_name?: string;
+            username: string;
+        };
+        DocumentRequest: {
+            archive_serial_number?: number | null;
+            content?: string;
+            correspondent: number | null;
+            /** Format: date */
+            created?: string;
+            /** Format: date */
+            created_date?: string;
+            custom_fields?: {
+                field: number;
+                value?: unknown;
+            }[];
+            document_type: number | null;
+            owner?: number | null;
+            remove_inbox_tags?: boolean | null;
+            set_permissions?: {
+                change?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+                view?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+            };
+            storage_path: number | null;
+            tags: number[];
+            title?: string;
+        };
+        DocumentSelectionRequest: {
+            all?: boolean;
+            documents?: number[];
+            excluded_documents?: number[];
+            filters?: {
+                [key: string]: unknown;
+            };
+        };
+        DocumentType: {
+            /**
+             * Format: int64
+             * @description Missing in the answer to a creation.
+             */
+            document_count?: number;
+            /** Format: int64 */
+            id: number;
+            is_insensitive: boolean;
+            match: string;
+            /** Format: int32 */
+            matching_algorithm: number;
+            name: string;
+            owner: number | null;
+            /** @description Only with `full_perms` */
+            permissions?: {
+                change: {
+                    groups: number[];
+                    users: number[];
+                };
+                view: {
+                    groups: number[];
+                    users: number[];
+                };
+            };
+            slug: string;
+            /** @description Missing with `full_perms` */
+            user_can_change?: boolean;
+        };
+        DocumentTypeRequest: {
+            is_insensitive?: boolean;
+            match?: string;
+            /**
+             * @description * `0`: None
+             *     * `1`: Any word
+             *     * `2`: All words
+             *     * `3`: Exact text
+             *     * `4`: Regular expression
+             *     * `5`: Fuzzy
+             *     * `6`: Automatic
+             * @enum {integer}
+             */
+            matching_algorithm?: 0 | 1 | 2 | 3 | 4 | 5 | 6;
+            name: string;
+            owner?: number | null;
+            set_permissions?: {
+                change?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+                view?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+            };
+        };
+        DocumentVersion: {
+            /** Format: date-time */
+            added: string;
+            /** @description SHA-256 of the original */
+            checksum: string;
+            /** Format: int64 */
+            id: number;
+            /** @description Whether it is the first file. It has the ID of the document. */
+            is_root: boolean;
+            /**
+             * Format: int32
+             * @description Null for the first file
+             */
+            version_index: number | null;
+            version_label: string | null;
+        };
+        DuplicateDocument: {
+            /** Format: date-time */
+            deleted_at: string | null;
+            /** Format: int64 */
+            id: number;
+            title: string;
+        };
+        DuplicateOfTask: {
+            /** Format: date-time */
+            deleted_at: string | null;
+            /** Format: int64 */
+            id: number;
+            title: string;
+        };
+        Group: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /** @description Codes such as `view_document` */
+            permissions: string[];
+        };
+        GroupRequest: {
+            name: string;
+            permissions: string[];
+        };
+        Myself: {
+            /** @description It is missing if the user has none. */
+            first_name?: string;
+            /** @description IDs of groups */
+            groups: number[];
+            /** Format: int64 */
+            id: number;
+            is_staff: boolean;
+            is_superuser: boolean;
+            /** @description It is missing if the user has none. */
+            last_name?: string;
+            username: string;
+        };
+        PaginatedCorrespondentList: {
+            /** @description The IDs of all pages, in version 9 only */
+            all?: number[];
+            count: number;
+            /** Format: uri */
+            next: string | null;
+            /** Format: uri */
+            previous: string | null;
+            results: components["schemas"]["Correspondent"][];
+        };
+        PaginatedDocumentList: {
+            /** @description The IDs of all pages, in version 9 only */
+            all?: number[];
+            /** @description Always null. Only with a search. */
+            corrected_query?: string | null;
+            count: number;
+            /** Format: uri */
+            next: string | null;
+            /** Format: uri */
+            previous: string | null;
+            results: components["schemas"]["Document"][];
+            /** @description What the search can miss, because the index is not complete yet. Usually missing. */
+            search_warning?: string;
+            selection_data?: components["schemas"]["SelectionData"];
+        };
+        PaginatedDocumentTypeList: {
+            /** @description The IDs of all pages, in version 9 only */
+            all?: number[];
+            count: number;
+            /** Format: uri */
+            next: string | null;
+            /** Format: uri */
+            previous: string | null;
+            results: components["schemas"]["DocumentType"][];
+        };
+        PaginatedGroupList: {
+            /** @description The IDs of all pages, in version 9 only */
+            all?: number[];
+            count: number;
+            /** Format: uri */
+            next: string | null;
+            /** Format: uri */
+            previous: string | null;
+            results: components["schemas"]["Group"][];
+        };
+        PaginatedTagList: {
+            /** @description The IDs of all pages, in version 9 only */
+            all?: number[];
+            count: number;
+            /** @description The objects of all pages with everything below them */
+            display_count?: number;
+            /** Format: uri */
+            next: string | null;
+            /** Format: uri */
+            previous: string | null;
+            results: components["schemas"]["Tag"][];
+        };
+        PaginatedTaskList: {
+            /** @description The IDs of all pages, in version 9 only */
+            all?: number[];
+            count: number;
+            /** Format: uri */
+            next: string | null;
+            /** Format: uri */
+            previous: string | null;
+            results: components["schemas"]["Task"][];
+        };
+        PaginatedUserList: {
+            /** @description The IDs of all pages, in version 9 only */
+            all?: number[];
+            count: number;
+            /** Format: uri */
+            next: string | null;
+            /** Format: uri */
+            previous: string | null;
+            results: components["schemas"]["User"][];
+        };
+        PatchedCorrespondentRequest: {
+            is_insensitive?: boolean;
+            match?: string;
+            /**
+             * @description * `0`: None
+             *     * `1`: Any word
+             *     * `2`: All words
+             *     * `3`: Exact text
+             *     * `4`: Regular expression
+             *     * `5`: Fuzzy
+             *     * `6`: Automatic
+             * @enum {integer}
+             */
+            matching_algorithm?: 0 | 1 | 2 | 3 | 4 | 5 | 6;
+            name?: string;
+            owner?: number | null;
+            set_permissions?: {
+                change?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+                view?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+            };
+        };
+        PatchedDocumentRequest: {
+            archive_serial_number?: number | null;
+            content?: string;
+            correspondent?: number | null;
+            /** Format: date */
+            created?: string;
+            /** Format: date */
+            created_date?: string;
+            custom_fields?: {
+                field: number;
+                value?: unknown;
+            }[];
+            document_type?: number | null;
+            owner?: number | null;
+            remove_inbox_tags?: boolean | null;
+            set_permissions?: {
+                change?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+                view?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+            };
+            storage_path?: number | null;
+            tags?: number[];
+            title?: string;
+        };
+        PatchedDocumentTypeRequest: {
+            is_insensitive?: boolean;
+            match?: string;
+            /**
+             * @description * `0`: None
+             *     * `1`: Any word
+             *     * `2`: All words
+             *     * `3`: Exact text
+             *     * `4`: Regular expression
+             *     * `5`: Fuzzy
+             *     * `6`: Automatic
+             * @enum {integer}
+             */
+            matching_algorithm?: 0 | 1 | 2 | 3 | 4 | 5 | 6;
+            name?: string;
+            owner?: number | null;
+            set_permissions?: {
+                change?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+                view?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+            };
+        };
+        PatchedGroupRequest: {
+            name?: string;
+            permissions?: string[];
+        };
+        PatchedTagRequest: {
+            color?: string;
+            is_inbox_tag?: boolean;
+            is_insensitive?: boolean;
+            match?: string;
+            /**
+             * @description * `0`: None
+             *     * `1`: Any word
+             *     * `2`: All words
+             *     * `3`: Exact text
+             *     * `4`: Regular expression
+             *     * `5`: Fuzzy
+             *     * `6`: Automatic
+             * @enum {integer}
+             */
+            matching_algorithm?: 0 | 1 | 2 | 3 | 4 | 5 | 6;
+            name?: string;
+            owner?: number | null;
+            parent?: number | null;
+            set_permissions?: {
+                change?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+                view?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+            };
+        };
+        PatchedUserRequest: {
+            /** Format: date-time */
+            date_joined?: string;
+            email?: string;
+            first_name?: string;
+            groups?: number[];
+            is_active?: boolean;
+            is_staff?: boolean;
+            is_superuser?: boolean;
+            last_name?: string;
+            password?: string;
+            user_permissions?: string[];
+            username?: string;
+        };
+        PostDocumentRequest: {
+            archive_serial_number?: number | null;
+            correspondent?: number | null;
+            /** Format: date */
+            created?: string;
+            custom_fields?: string;
+            /** Format: binary */
+            document: string;
+            document_type?: number | null;
+            from_webui?: boolean;
+            storage_path?: number | null;
+            tags?: number[];
+            title?: string;
+        };
+        /** @description `detail` has the reason as a text. A wrong request has one key for each wrong field, with a list of texts. */
+        Problem: {
+            [key: string]: unknown;
+        };
+        RootDocument: {
+            /** Format: int64 */
+            root_id: number;
+        };
+        Saved: {
+            success: boolean;
+        };
+        /** @description Why a document is in the result of a search */
+        SearchHit: {
+            /**
+             * @description A part of the text as HTML, with `<b>` around the words of the search.
+             *     Empty if no complete word is in it.
+             */
+            highlights: string;
+            /**
+             * @description The same for the notes. Null if no word of the search is in them, without
+             *     the parameter `query`, and without the permission to view notes.
+             */
+            note_highlights: string | null;
+            /**
+             * Format: uint64
+             * @description The position in the complete result, from 1
+             */
+            rank: number;
+            /**
+             * Format: double
+             * @description Between 0 and 1. The best document of the search has 1.
+             */
+            score: number;
+        };
+        /**
+         * @description How many documents have each object. All objects are here that the user can
+         *     see, also with the count 0. In a list, the counts are for all pages.
+         */
+        SelectionData: {
+            selected_correspondents: components["schemas"]["DocumentCount"][];
+            selected_custom_fields: components["schemas"]["DocumentCount"][];
+            selected_document_types: components["schemas"]["DocumentCount"][];
+            selected_storage_paths: components["schemas"]["DocumentCount"][];
+            selected_tags: components["schemas"]["DocumentCount"][];
+        };
+        Tag: {
+            /** @description The tags below this one, in the order of the list */
+            children: components["schemas"]["Tag"][];
+            /** @description `#RRGGBB` */
+            color: string;
+            /**
+             * Format: int64
+             * @description Missing in the answer to a creation.
+             */
+            document_count?: number;
+            /** Format: int64 */
+            id: number;
+            is_inbox_tag: boolean;
+            is_insensitive: boolean;
+            match: string;
+            /** Format: int32 */
+            matching_algorithm: number;
+            name: string;
+            owner: number | null;
+            /**
+             * Format: int64
+             * @description The ID of the tag above this one
+             */
+            parent: number | null;
+            /** @description Only with `full_perms` */
+            permissions?: {
+                change: {
+                    groups: number[];
+                    users: number[];
+                };
+                view: {
+                    groups: number[];
+                    users: number[];
+                };
+            };
+            slug: string;
+            /** @description Black or white, whatever is readable on the color */
+            text_color: string;
+            /** @description Missing with `full_perms` */
+            user_can_change?: boolean;
+        };
+        TagRequest: {
+            color?: string;
+            is_inbox_tag?: boolean;
+            is_insensitive?: boolean;
+            match?: string;
+            /**
+             * @description * `0`: None
+             *     * `1`: Any word
+             *     * `2`: All words
+             *     * `3`: Exact text
+             *     * `4`: Regular expression
+             *     * `5`: Fuzzy
+             *     * `6`: Automatic
+             * @enum {integer}
+             */
+            matching_algorithm?: 0 | 1 | 2 | 3 | 4 | 5 | 6;
+            name: string;
+            owner?: number | null;
+            parent?: number | null;
+            set_permissions?: {
+                change?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+                view?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+            };
+        };
+        Task: {
+            /** @description Whether a user has seen the result */
+            acknowledged: boolean;
+            /** Format: date-time */
+            date_created: string;
+            /** Format: date-time */
+            date_done: string | null;
+            /** Format: date-time */
+            date_started: string | null;
+            /**
+             * Format: double
+             * @description The time of the work
+             */
+            duration_seconds: number | null;
+            /** Format: int64 */
+            id: number;
+            /**
+             * @description What the task got. It is empty if the task is about a document that you
+             *     cannot see.
+             */
+            input_data: {
+                [key: string]: unknown;
+            };
+            /** Format: int64 */
+            owner: number | null;
+            /** @description The new document, or the one that has the file already */
+            related_document_ids: number[];
+            /** @description What came out. Null for a task without a result */
+            result_data: {
+                [key: string]: unknown;
+            } | null;
+            /** @description `pending`, `started`, `success`, `failure` or `revoked` */
+            status: string;
+            status_display: string;
+            /** @description The number that the client got after an upload */
+            task_id: string;
+            task_type: string;
+            task_type_display: string;
+            /** @description What started the task */
+            trigger_source: string;
+            trigger_source_display: string;
+            /**
+             * Format: double
+             * @description The time before the work
+             */
+            wait_time_seconds: number | null;
+        };
+        /** @description The form of version 9. */
+        TaskOfVersion9: {
+            acknowledged: boolean;
+            /** Format: date-time */
+            date_created: string;
+            /** Format: date-time */
+            date_done: string | null;
+            duplicate_documents: components["schemas"]["DuplicateOfTask"][];
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            owner: number | null;
+            /**
+             * Format: int64
+             * @description The new document, or the one that has the file already
+             */
+            related_document: number | null;
+            /** @description A sentence about the result */
+            result: string | null;
+            /** @description The status in capitals */
+            status: string;
+            task_file_name: string | null;
+            task_id: string;
+            task_name: string;
+            /** @description `auto_task`, `scheduled_task` or `manual_task` */
+            type: string;
+        };
+        Token: {
+            token: string;
+        };
+        TokenRequest: {
+            code?: string;
+            password: string;
+            username: string;
         };
         UiSettings: {
-            user: {
-                id: number;
-                username: string;
-            };
-            /** @description Clients keep their own keys here, so no value has a sure type. */
+            /** @description Codes such as `view_document`, with the ones of the groups */
+            permissions: string[];
+            /** @description The preferences of the user, and the values of the server */
             settings: {
                 [key: string]: unknown;
             };
-            permissions: string[];
+            user: components["schemas"]["Myself"];
         };
-        Page: {
-            count: number;
-            next: string | null;
-            previous: string | null;
-        };
-        DocumentPage: components["schemas"]["Page"] & {
-            results: components["schemas"]["Document"][];
-        };
-        NamePage: components["schemas"]["Page"] & {
-            results: components["schemas"]["Name"][];
-        };
-        TagPage: components["schemas"]["Page"] & {
-            results: components["schemas"]["Tag"][];
-        };
-        Name: {
-            id: number;
-            name: string;
-        };
-        Tag: components["schemas"]["Name"] & {
-            color: string;
-            text_color: string;
-        };
-        DocumentChange: {
-            title?: string;
-            /** @description YYYY-MM-DD */
-            created?: string;
-            correspondent?: number | null;
-            document_type?: number | null;
-            tags?: number[];
-            archive_serial_number?: number | null;
-        };
-        Document: {
-            title: string;
-            /** @description YYYY-MM-DD */
-            created: string;
-            correspondent: number | null;
-            document_type: number | null;
-            tags: number[];
-            archive_serial_number: number | null;
-            id: number;
-            page_count: number | null;
-            mime_type: string;
-        };
-    };
-    responses: {
-        /** @description One key for each wrong field, or `detail` */
-        Refused: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["Refusal"];
+        UiSettingsRequest: {
+            settings: {
+                [key: string]: unknown;
             };
         };
+        User: {
+            /** Format: date-time */
+            date_joined: string;
+            email: string;
+            first_name: string;
+            /** @description IDs of groups */
+            groups: number[];
+            /** Format: int64 */
+            id: number;
+            /**
+             * @description Codes such as `documents.view_document` from the groups. A superuser has
+             *     all of them.
+             */
+            inherited_permissions: string[];
+            is_active: boolean;
+            is_mfa_enabled: boolean;
+            is_staff: boolean;
+            is_superuser: boolean;
+            last_name: string;
+            /** @description Always the same text. A client can send it back without an effect. */
+            password: string;
+            /** @description Codes such as `view_document`, without the ones of the groups */
+            user_permissions: string[];
+            username: string;
+        };
+        UserRequest: {
+            /** Format: date-time */
+            date_joined?: string;
+            email?: string;
+            first_name?: string;
+            groups?: number[];
+            is_active?: boolean;
+            is_staff?: boolean;
+            is_superuser?: boolean;
+            last_name?: string;
+            password?: string;
+            user_permissions?: string[];
+            username: string;
+        };
     };
+    responses: never;
     parameters: never;
     requestBodies: never;
     headers: never;
     pathItems: never;
 }
 export type $defs = Record<string, never>;
-export type operations = Record<string, never>;
+export interface operations {
+    correspondents_list: {
+        parameters: {
+            query?: {
+                /** @description A number from 1, or `last` */
+                page?: string;
+                /** @description Objects on one page, 25 without it */
+                page_size?: number;
+                /** @description One or more of name, matching_algorithm, match, document_count, last_correspondence, with commas. A minus in front reverses the order. */
+                ordering?: string;
+                /** @description Shows `permissions` in place of `user_can_change` */
+                full_perms?: boolean;
+                /** @description Shows `last_correspondence` in the list */
+                last_correspondence?: boolean;
+                /** @description One ID */
+                id?: number;
+                /** @description Several IDs with commas */
+                id__in?: string;
+                /** @description The name begins with this text */
+                name__istartswith?: string;
+                /** @description The name ends with this text */
+                name__iendswith?: string;
+                /** @description The name contains this text */
+                name__icontains?: string;
+                /** @description The name is this text */
+                name__iexact?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedCorrespondentList"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    correspondents_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CorrespondentRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["CorrespondentRequest"];
+                "multipart/form-data": components["schemas"]["CorrespondentRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Correspondent"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    correspondents_retrieve: {
+        parameters: {
+            query?: {
+                /** @description Shows `permissions` in place of `user_can_change` */
+                full_perms?: boolean;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Correspondent"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    correspondents_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CorrespondentRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["CorrespondentRequest"];
+                "multipart/form-data": components["schemas"]["CorrespondentRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Correspondent"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    correspondents_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    correspondents_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedCorrespondentRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedCorrespondentRequest"];
+                "multipart/form-data": components["schemas"]["PatchedCorrespondentRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Correspondent"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    document_types_list: {
+        parameters: {
+            query?: {
+                /** @description A number from 1, or `last` */
+                page?: string;
+                /** @description Objects on one page, 25 without it */
+                page_size?: number;
+                /** @description One or more of name, matching_algorithm, match, document_count, with commas. A minus in front reverses the order. */
+                ordering?: string;
+                /** @description Shows `permissions` in place of `user_can_change` */
+                full_perms?: boolean;
+                /** @description One ID */
+                id?: number;
+                /** @description Several IDs with commas */
+                id__in?: string;
+                /** @description The name begins with this text */
+                name__istartswith?: string;
+                /** @description The name ends with this text */
+                name__iendswith?: string;
+                /** @description The name contains this text */
+                name__icontains?: string;
+                /** @description The name is this text */
+                name__iexact?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedDocumentTypeList"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    document_types_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DocumentTypeRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["DocumentTypeRequest"];
+                "multipart/form-data": components["schemas"]["DocumentTypeRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentType"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    document_types_retrieve: {
+        parameters: {
+            query?: {
+                /** @description Shows `permissions` in place of `user_can_change` */
+                full_perms?: boolean;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentType"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    document_types_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DocumentTypeRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["DocumentTypeRequest"];
+                "multipart/form-data": components["schemas"]["DocumentTypeRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentType"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    document_types_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    document_types_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedDocumentTypeRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedDocumentTypeRequest"];
+                "multipart/form-data": components["schemas"]["PatchedDocumentTypeRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentType"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    documents_list: {
+        parameters: {
+            query?: {
+                /** @description A number from 1, or `last` */
+                page?: string;
+                /** @description Objects on one page, 25 without it */
+                page_size?: number;
+                /** @description One or more of id, title, correspondent__name, document_type__name, storage_path__name, created, added, modified, archive_serial_number, num_notes, owner, page_count, with commas. A minus in front reverses the order. */
+                ordering?: string;
+                /** @description Shows `permissions` in place of `user_can_change` */
+                full_perms?: boolean;
+                /** @description Names of fields with commas. The answer has only these fields. */
+                fields?: string;
+                /** @description Shortens `content` to 550 characters */
+                truncate_content?: boolean;
+                /** @description One ID */
+                id?: number;
+                /** @description Several IDs with commas */
+                id__in?: string;
+                /** @description The title begins with this text */
+                title__istartswith?: string;
+                /** @description The title ends with this text */
+                title__iendswith?: string;
+                /** @description The title contains this text */
+                title__icontains?: string;
+                /** @description The title is this text */
+                title__iexact?: string;
+                /** @description The name of the first file at its upload begins with this text */
+                original_filename__istartswith?: string;
+                /** @description The name of the first file at its upload ends with this text */
+                original_filename__iendswith?: string;
+                /** @description The name of the first file at its upload contains this text */
+                original_filename__icontains?: string;
+                /** @description The name of the first file at its upload is this text */
+                original_filename__iexact?: string;
+                /** @description The checksum (SHA-256) of the first file begins with this text */
+                checksum__istartswith?: string;
+                /** @description The checksum (SHA-256) of the first file ends with this text */
+                checksum__iendswith?: string;
+                /** @description The checksum (SHA-256) of the first file contains this text */
+                checksum__icontains?: string;
+                /** @description The checksum (SHA-256) of the first file is this text */
+                checksum__iexact?: string;
+                /** @description The text of the newest version begins with this text */
+                content__istartswith?: string;
+                /** @description The text of the newest version ends with this text */
+                content__iendswith?: string;
+                /** @description The text of the newest version contains this text */
+                content__icontains?: string;
+                /** @description The text of the newest version is this text */
+                content__iexact?: string;
+                /** @description The name of the correspondent begins with this text */
+                correspondent__name__istartswith?: string;
+                /** @description The name of the correspondent ends with this text */
+                correspondent__name__iendswith?: string;
+                /** @description The name of the correspondent contains this text */
+                correspondent__name__icontains?: string;
+                /** @description The name of the correspondent is this text */
+                correspondent__name__iexact?: string;
+                /** @description The name of the document type begins with this text */
+                document_type__name__istartswith?: string;
+                /** @description The name of the document type ends with this text */
+                document_type__name__iendswith?: string;
+                /** @description The name of the document type contains this text */
+                document_type__name__icontains?: string;
+                /** @description The name of the document type is this text */
+                document_type__name__iexact?: string;
+                /** @description The name of the storage path begins with this text */
+                storage_path__name__istartswith?: string;
+                /** @description The name of the storage path ends with this text */
+                storage_path__name__iendswith?: string;
+                /** @description The name of the storage path contains this text */
+                storage_path__name__icontains?: string;
+                /** @description The name of the storage path is this text */
+                storage_path__name__iexact?: string;
+                /** @description The name of a tag begins with this text */
+                tags__name__istartswith?: string;
+                /** @description The name of a tag ends with this text */
+                tags__name__iendswith?: string;
+                /** @description The name of a tag contains this text */
+                tags__name__icontains?: string;
+                /** @description The name of a tag is this text */
+                tags__name__iexact?: string;
+                /** @description Each word is in the title, in the name of the correspondent or in the text. Quotation marks keep words together. */
+                search?: string;
+                /** @description The title or the text contains this text. Deprecated. */
+                title_content?: string;
+                /** @description Only documents without a value for correspondent, or only the others */
+                correspondent__isnull?: boolean;
+                /** @description The ID of the correspondent */
+                correspondent__id?: number;
+                /** @description The correspondent is one of these IDs with commas */
+                correspondent__id__in?: string;
+                /** @description The correspondent is none of these IDs with commas, or missing */
+                correspondent__id__none?: string;
+                /** @description Only documents without a value for document type, or only the others */
+                document_type__isnull?: boolean;
+                /** @description The ID of the document type */
+                document_type__id?: number;
+                /** @description The document type is one of these IDs with commas */
+                document_type__id__in?: string;
+                /** @description The document type is none of these IDs with commas, or missing */
+                document_type__id__none?: string;
+                /** @description Only documents without a value for storage path, or only the others */
+                storage_path__isnull?: boolean;
+                /** @description The ID of the storage path */
+                storage_path__id?: number;
+                /** @description The storage path is one of these IDs with commas */
+                storage_path__id__in?: string;
+                /** @description The storage path is none of these IDs with commas, or missing */
+                storage_path__id__none?: string;
+                /** @description Only documents without a value for owner, or only the others */
+                owner__isnull?: boolean;
+                /** @description The ID of the owner */
+                owner__id?: number;
+                /** @description The owner is one of these IDs with commas */
+                owner__id__in?: string;
+                /** @description The owner is none of these IDs with commas, or missing */
+                owner__id__none?: string;
+                /** @description The ID of a tag */
+                tags__id?: number;
+                /** @description The document has at least one of these tags, IDs with commas */
+                tags__id__in?: string;
+                /** @description The document has all of these tags, IDs with commas */
+                tags__id__all?: string;
+                /** @description The document has none of these tags, IDs with commas */
+                tags__id__none?: string;
+                /** @description The document has at least one of these custom fields, IDs with commas */
+                custom_fields__id__in?: string;
+                /** @description The document has all of these custom fields, IDs with commas */
+                custom_fields__id__all?: string;
+                /** @description The document has none of these custom fields, IDs with commas */
+                custom_fields__id__none?: string;
+                /** @description Whether the document has a tag */
+                is_tagged?: boolean;
+                /** @description Whether the document has an inbox tag */
+                is_in_inbox?: boolean;
+                /** @description Whether the document has a custom field */
+                has_custom_fields?: boolean;
+                /** @description The name of a custom field, its value or its choice contains this text. Deprecated. */
+                custom_fields__icontains?: string;
+                /** @description The archive serial number */
+                archive_serial_number?: number;
+                /** @description Larger than this number */
+                archive_serial_number__gt?: number;
+                /** @description At least this number */
+                archive_serial_number__gte?: number;
+                /** @description Smaller than this number */
+                archive_serial_number__lt?: number;
+                /** @description At most this number */
+                archive_serial_number__lte?: number;
+                /** @description Only documents without a serial number, or only the others */
+                archive_serial_number__isnull?: boolean;
+                /** @description The year of the date */
+                created__year?: number;
+                /** @description The month of the date, from 1 */
+                created__month?: number;
+                /** @description The day of the month of the date */
+                created__day?: number;
+                /** @description After this day */
+                created__gt?: string;
+                /** @description On or after this day */
+                created__gte?: string;
+                /** @description Before this day */
+                created__lt?: string;
+                /** @description On or before this day */
+                created__lte?: string;
+                /** @description After this day */
+                created__date__gt?: string;
+                /** @description On or after this day */
+                created__date__gte?: string;
+                /** @description Before this day */
+                created__date__lt?: string;
+                /** @description On or before this day */
+                created__date__lte?: string;
+                /** @description The year of the import */
+                added__year?: number;
+                /** @description The month of the import */
+                added__month?: number;
+                /** @description The day of the month of the import */
+                added__day?: number;
+                /** @description After this point in time */
+                added__gt?: string;
+                /** @description At or after this point in time */
+                added__gte?: string;
+                /** @description Before this point in time */
+                added__lt?: string;
+                /** @description At or before this point in time */
+                added__lte?: string;
+                /** @description After this day */
+                added__date__gt?: string;
+                /** @description On or after this day */
+                added__date__gte?: string;
+                /** @description Before this day */
+                added__date__lt?: string;
+                /** @description On or before this day */
+                added__date__lte?: string;
+                /** @description The year of the last change */
+                modified__year?: number;
+                /** @description The month of the last change */
+                modified__month?: number;
+                /** @description The day of the month of the last change */
+                modified__day?: number;
+                /** @description After this point in time */
+                modified__gt?: string;
+                /** @description At or after this point in time */
+                modified__gte?: string;
+                /** @description Before this point in time */
+                modified__lt?: string;
+                /** @description At or before this point in time */
+                modified__lte?: string;
+                /** @description After this day */
+                modified__date__gt?: string;
+                /** @description On or after this day */
+                modified__date__gte?: string;
+                /** @description Before this day */
+                modified__date__lt?: string;
+                /** @description On or before this day */
+                modified__date__lte?: string;
+                /** @description The type of the first file contains this text, for example `image/` */
+                mime_type?: string;
+                /** @description Whether another document has the same first file, also one in the trash */
+                has_duplicates?: boolean;
+                /** @description The ID of a user: the documents of this user that others can see through a grant */
+                shared_by__id?: number;
+                /** @description The title or the text contains each of these words, also inside of other words. Without `ordering`, the best document of a search is the first one. With `ordering=score`, it is the last one. `score` does not work together with other orders. */
+                text?: string;
+                /** @description The same as `text`, for the title only */
+                title_search?: string;
+                /** @description A search in the query language, which has fields, phrases, dates and operators. It can narrow the result of `text` or `title_search`. */
+                query?: string;
+                /** @description Depaper does not have this filter yet, and refuses it. */
+                more_like_id?: string;
+                /** @description Depaper does not have this filter yet, and refuses it. */
+                custom_field_query?: string;
+                /** @description Adds `selection_data`: for each correspondent, tag, document type, storage path and custom field the number of documents on all pages */
+                include_selection_data?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedDocumentList"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    documents_post_document_create: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A random text of the client for this file, with 1 to 255 visible ASCII characters. The same file with the same key is added only once, so a client can send it again after a lost connection. The same key with another file gets the status 422. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": components["schemas"]["PostDocumentRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    documents_selection_data_selection_data: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DocumentSelectionRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["DocumentSelectionRequest"];
+                "multipart/form-data": components["schemas"]["DocumentSelectionRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelectionData"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    documents_retrieve: {
+        parameters: {
+            query?: {
+                /** @description Shows `permissions` in place of `user_can_change` */
+                full_perms?: boolean;
+                /** @description Names of fields with commas. The answer has only these fields. */
+                fields?: string;
+                /** @description Shortens `content` to 550 characters */
+                truncate_content?: boolean;
+                /** @description The ID of the version that `content` and `page_count` belong to */
+                version?: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    documents_update: {
+        parameters: {
+            query?: {
+                /** @description Shows `permissions` in place of `user_can_change` */
+                full_perms?: boolean;
+                /** @description Names of fields with commas. The answer has only these fields. */
+                fields?: string;
+                /** @description Shortens `content` to 550 characters */
+                truncate_content?: boolean;
+                /** @description The ID of the version that `content` and `page_count` belong to */
+                version?: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DocumentRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["DocumentRequest"];
+                "multipart/form-data": components["schemas"]["DocumentRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    documents_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    documents_partial_update: {
+        parameters: {
+            query?: {
+                /** @description Shows `permissions` in place of `user_can_change` */
+                full_perms?: boolean;
+                /** @description Names of fields with commas. The answer has only these fields. */
+                fields?: string;
+                /** @description Shortens `content` to 550 characters */
+                truncate_content?: boolean;
+                /** @description The ID of the version that `content` and `page_count` belong to */
+                version?: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedDocumentRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedDocumentRequest"];
+                "multipart/form-data": components["schemas"]["PatchedDocumentRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    documents_download_retrieve: {
+        parameters: {
+            query?: {
+                /** @description The ID of a version. Without it, the newest one counts. */
+                version?: number;
+                /** @description Sends the original, also if there is an archive file */
+                original?: boolean;
+                /** @description Names the file like the one in the media folder, with its subfolders */
+                follow_formatting?: boolean;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+            /** @description A part of the file */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+            /** @description The copy of the client is still current */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    documents_preview_retrieve: {
+        parameters: {
+            query?: {
+                /** @description The ID of a version. Without it, the newest one counts. */
+                version?: number;
+                /** @description Sends the original, also if there is an archive file */
+                original?: boolean;
+                /** @description Names the file like the one in the media folder, with its subfolders */
+                follow_formatting?: boolean;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+            /** @description A part of the file */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+            /** @description The copy of the client is still current */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    documents_root_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RootDocument"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    documents_thumb_retrieve: {
+        parameters: {
+            query?: {
+                /** @description The ID of a version. Without it, the newest one counts. */
+                version?: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+            /** @description A part of the file */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+            /** @description The copy of the client is still current */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    groups_list: {
+        parameters: {
+            query?: {
+                /** @description A number from 1, or `last` */
+                page?: string;
+                /** @description Objects on one page, 25 without it */
+                page_size?: number;
+                /** @description One or more of name, with commas. A minus in front reverses the order. */
+                ordering?: string;
+                /** @description The name begins with this text */
+                name__istartswith?: string;
+                /** @description The name ends with this text */
+                name__iendswith?: string;
+                /** @description The name contains this text */
+                name__icontains?: string;
+                /** @description The name is this text */
+                name__iexact?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedGroupList"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    groups_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["GroupRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["GroupRequest"];
+                "multipart/form-data": components["schemas"]["GroupRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Group"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    groups_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Group"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    groups_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["GroupRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["GroupRequest"];
+                "multipart/form-data": components["schemas"]["GroupRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Group"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    groups_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    groups_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedGroupRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedGroupRequest"];
+                "multipart/form-data": components["schemas"]["PatchedGroupRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Group"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    tags_list: {
+        parameters: {
+            query?: {
+                /** @description A number from 1, or `last` */
+                page?: string;
+                /** @description Objects on one page, 25 without it */
+                page_size?: number;
+                /** @description One or more of name, color, matching_algorithm, match, document_count, with commas. A minus in front reverses the order. */
+                ordering?: string;
+                /** @description Shows `permissions` in place of `user_can_change` */
+                full_perms?: boolean;
+                /** @description One ID */
+                id?: number;
+                /** @description Several IDs with commas */
+                id__in?: string;
+                /** @description The name begins with this text */
+                name__istartswith?: string;
+                /** @description The name ends with this text */
+                name__iendswith?: string;
+                /** @description The name contains this text */
+                name__icontains?: string;
+                /** @description The name is this text */
+                name__iexact?: string;
+                /** @description Only tags without a parent, or only the others */
+                is_root?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedTagList"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    tags_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["TagRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["TagRequest"];
+                "multipart/form-data": components["schemas"]["TagRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tag"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    tags_retrieve: {
+        parameters: {
+            query?: {
+                /** @description Shows `permissions` in place of `user_can_change` */
+                full_perms?: boolean;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tag"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    tags_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["TagRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["TagRequest"];
+                "multipart/form-data": components["schemas"]["TagRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tag"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    tags_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    tags_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedTagRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedTagRequest"];
+                "multipart/form-data": components["schemas"]["PatchedTagRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tag"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    tasks_list: {
+        parameters: {
+            query?: {
+                /** @description A number from 1, or `last` */
+                page?: string;
+                /** @description Objects on one page, 25 without it */
+                page_size?: number;
+                /** @description One or more of date_created, date_done, status, task_type, duration_seconds, wait_time_seconds, with commas. A minus in front reverses the order. */
+                ordering?: string;
+                /** @description The number from an upload */
+                task_id?: string;
+                /** @description Whether a user has seen the result */
+                acknowledged?: boolean;
+                /** @description What the task does */
+                task_type?: ("apply_ai_suggestions" | "build_share_link" | "bulk_delete" | "bulk_update" | "check_workflows" | "consume_file" | "empty_trash" | "index_optimize" | "llm_index" | "mail_fetch" | "reprocess_document" | "sanity_check" | "train_classifier")[];
+                /** @description What started the task */
+                trigger_source?: ("api_upload" | "email_consume" | "folder_consume" | "manual" | "scheduled" | "system" | "web_ui")[];
+                /** @description The status */
+                status?: ("failure" | "pending" | "revoked" | "started" | "success")[];
+                /** @description Whether the task has ended, with or without success */
+                is_complete?: boolean;
+                /** @description The ID of a user */
+                owner?: number;
+                /** @description Added at this time or later */
+                date_created_after?: string;
+                /** @description Added at this time or earlier */
+                date_created_before?: string;
+                /** @description A part of the file name, or of the words for the kind and for the trigger */
+                name?: string;
+                /** @description A part of the message, or the ID of the document */
+                result?: string;
+                /** @description What the task does, in version 9 */
+                task_name?: ("apply_ai_suggestions" | "build_share_link" | "bulk_delete" | "bulk_update" | "check_sanity" | "check_workflows" | "consume_file" | "empty_trash" | "index_optimize" | "llmindex_update" | "mail_fetch" | "reprocess_document" | "train_classifier")[];
+                /** @description What started the task, in version 9 */
+                type?: ("auto_task" | "manual_task" | "scheduled_task")[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedTaskList"] | components["schemas"]["TaskOfVersion9"][];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    tasks_acknowledge_acknowledge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AcknowledgeTasksRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["AcknowledgeTasksRequest"];
+                "multipart/form-data": components["schemas"]["AcknowledgeTasksRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcknowledgedTasks"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    tasks_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"] | components["schemas"]["TaskOfVersion9"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    token_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["TokenRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["TokenRequest"];
+                "multipart/form-data": components["schemas"]["TokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Token"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ui_settings_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UiSettings"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ui_settings_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["UiSettingsRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["UiSettingsRequest"];
+                "multipart/form-data": components["schemas"]["UiSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Saved"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    users_list: {
+        parameters: {
+            query?: {
+                /** @description A number from 1, or `last` */
+                page?: string;
+                /** @description Objects on one page, 25 without it */
+                page_size?: number;
+                /** @description One or more of username, with commas. A minus in front reverses the order. */
+                ordering?: string;
+                /** @description The name begins with this text */
+                username__istartswith?: string;
+                /** @description The name ends with this text */
+                username__iendswith?: string;
+                /** @description The name contains this text */
+                username__icontains?: string;
+                /** @description The name is this text */
+                username__iexact?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedUserList"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    users_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["UserRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["UserRequest"];
+                "multipart/form-data": components["schemas"]["UserRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    users_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    users_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["UserRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["UserRequest"];
+                "multipart/form-data": components["schemas"]["UserRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    users_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    users_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedUserRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedUserRequest"];
+                "multipart/form-data": components["schemas"]["PatchedUserRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+}

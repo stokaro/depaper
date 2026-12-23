@@ -1,32 +1,28 @@
 import '@fontsource-variable/commissioner/wght.css';
 import './styles/tokens.css';
 import './styles/base.css';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router/dom';
-import { RequestError } from './api/client.ts';
-import { createRouter } from './router.tsx';
-import { loadMyself, wantedLanguages } from './session.ts';
+import { createRouter } from './pages/router.tsx';
+import { applyTheme } from './preferences/theme.ts';
+import { AppProvider } from './start/app.tsx';
+import { createQueries, loadApp } from './start/load.ts';
+import { NoAccess } from './start/no-access.tsx';
+import { watchServer } from './start/watch.ts';
 import { LanguageProvider } from './text/language.tsx';
-import { loadLanguage } from './text/load.ts';
+import { startUploads } from './uploads/start.ts';
 
-const queries = new QueryClient({
-  defaultOptions: {
-    queries: {
-      // An answer that names a reason does not change when it is asked for again.
-      retry: (attempts, error) => !(error instanceof RequestError && error.status < 500) && attempts < 2,
-    },
-  },
-});
-
-// VITE_LANGUAGE is for the work on the interface, see README.md.
-const { VITE_LANGUAGE } = import.meta.env;
-const myself = await loadMyself(queries);
-const wanted = wantedLanguages(myself?.settings.language, navigator.languages);
-const language = await loadLanguage(VITE_LANGUAGE ? [VITE_LANGUAGE] : wanted);
+const loaded = await loadApp(createQueries());
+const app = { ...loaded, uploads: startUploads(loaded) };
+const { language, preferences, queries } = app;
 document.documentElement.lang = language.code;
 document.documentElement.dir = language.direction;
+applyTheme(preferences.current());
+preferences.subscribe(() => applyTheme(preferences.current()));
+const mayEnter = app.failure?.kind !== 'forbidden';
+if (mayEnter) watchServer(app);
 
 const root = document.getElementById('root');
 if (!root) throw new Error('index.html has no element with the ID root');
@@ -34,7 +30,9 @@ createRoot(root).render(
   <StrictMode>
     <LanguageProvider language={language}>
       <QueryClientProvider client={queries}>
-        <RouterProvider router={createRouter()} />
+        <AppProvider app={app}>
+          {mayEnter ? <RouterProvider router={createRouter(app)} /> : <NoAccess />}
+        </AppProvider>
       </QueryClientProvider>
     </LanguageProvider>
   </StrictMode>,

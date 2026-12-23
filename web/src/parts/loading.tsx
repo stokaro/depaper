@@ -1,10 +1,10 @@
 import { useLanguage } from '../text/language.tsx';
-import styles from './loading.module.css';
 
+/** The class is in base.css, because index.html shows the same text before any script. */
 export function Loading() {
   const { text } = useLanguage();
   return (
-    <p className={styles.loading} role="status">
+    <p className="loading" role="status">
       {text('loading')}
     </p>
   );

@@ -1,9 +1,10 @@
 //! The codes of an authenticator app (RFC 6238): six digits, a new one every 30
-//! seconds.
+//! seconds. And the recovery codes for a user without the app.
 
-use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, LockType, Query};
 use depaper_database::{Connection, FromRow};
 use ring::hmac;
+use serde_json::Value;
 
 use crate::{Error, now};
 
@@ -12,6 +13,12 @@ const STEP_SECONDS: i64 = 30;
 /// The steps around the current one whose code is accepted, because the clock
 /// of a phone is not exact and typing takes time.
 const TOLERANCE: i64 = 1;
+
+const APP: &str = "totp";
+const RECOVERY_CODES: &str = "recovery_codes";
+
+/// How many recovery codes a user gets.
+const RECOVERY_COUNT: usize = 10;
 
 #[derive(FromRow)]
 struct Stored {
@@ -28,9 +35,75 @@ async fn stored(connection: &mut Connection, user: i64) -> Result<Option<Stored>
         .column(Alias::new("secret"))
         .from(Alias::new("depaper_second_factors"))
         .and_where(Expr::col(Alias::new("user_id")).eq(user))
-        .and_where(Expr::col(Alias::new("kind")).eq("totp"))
+        .and_where(Expr::col(Alias::new("kind")).eq(APP))
         .take();
     Ok(connection.fetch_optional(&statement).await?)
+}
+
+/// Accepts a recovery code once. The connection must have a transaction: two
+/// requests at the same moment take turns.
+pub(crate) async fn use_recovery_code(
+    connection: &mut Connection,
+    user: i64,
+    code: &str,
+) -> Result<bool, Error> {
+    let of_user = || {
+        Expr::col(Alias::new("user_id"))
+            .eq(user)
+            .and(Expr::col(Alias::new("kind")).eq(RECOVERY_CODES))
+    };
+    let stored = Query::select()
+        .column(Alias::new("secret"))
+        .from(Alias::new("depaper_second_factors"))
+        .and_where(of_user())
+        .lock(LockType::Update)
+        .take();
+    let Some(Stored { secret }) = connection.fetch_optional(&stored).await? else {
+        return Ok(false);
+    };
+    let mut secret = serde_json::from_str::<Value>(&secret).unwrap_or_default();
+    let (Some(seed), Some(used)) = (secret["seed"].as_str(), secret["used_mask"].as_u64()) else {
+        tracing::error!("the recovery codes of user {user} are not readable");
+        return Ok(false);
+    };
+    let codes = recovery_codes(seed);
+    // Every code is compared, so that the time tells nothing.
+    let found = codes
+        .iter()
+        .enumerate()
+        .fold(None, |found, (number, known)| {
+            match is_equal(known, code) && used & (1 << number) == 0 {
+                true => Some(number),
+                false => found,
+            }
+        });
+    let Some(number) = found else {
+        return Ok(false);
+    };
+    // The value can have more keys than the two that we know.
+    secret["used_mask"] = (used | 1 << number).into();
+    let update = Query::update()
+        .table(Alias::new("depaper_second_factors"))
+        .value(Alias::new("secret"), secret.to_string())
+        .value(Alias::new("last_used_at"), now())
+        .and_where(of_user())
+        .take();
+    Ok(connection.execute(&update).await? == 1)
+}
+
+/// The codes are not stored, they follow from the seed. The form is that of
+/// django-allauth, because the codes on paper must work after the takeover: a
+/// code has eight digits from the start of an HMAC with SHA-1 over the numbers
+/// of all codes up to this one. The numbers have three places and a comma.
+fn recovery_codes(seed: &str) -> [String; RECOVERY_COUNT] {
+    let key = hmac::Key::new(hmac::HMAC_SHA1_FOR_LEGACY_USE_ONLY, seed.as_bytes());
+    let mut numbers = hmac::Context::with_key(&key);
+    std::array::from_fn(|number| {
+        numbers.update(format!("{number:3},").as_bytes());
+        let tag = numbers.clone().sign();
+        let start = [0, 1, 2, 3].map(|index| tag.as_ref()[index]);
+        format!("{:08}", u32::from_be_bytes(start) % 100_000_000)
+    })
 }
 
 /// Accepts a code once. After it, no code of the same or an earlier moment is
@@ -43,7 +116,7 @@ pub(crate) async fn use_code(
     let Some(stored) = stored(connection, user).await? else {
         return Ok(false);
     };
-    let key = serde_json::from_str::<serde_json::Value>(&stored.secret)
+    let key = serde_json::from_str::<Value>(&stored.secret)
         .ok()
         .and_then(|secret| from_base32(secret["secret"].as_str()?));
     let Some(key) = key else {
@@ -68,7 +141,7 @@ pub(crate) async fn use_code(
         .value(Alias::new("last_used_step"), step)
         .value(Alias::new("last_used_at"), now())
         .and_where(Expr::col(Alias::new("user_id")).eq(user))
-        .and_where(Expr::col(Alias::new("kind")).eq("totp"))
+        .and_where(Expr::col(Alias::new("kind")).eq(APP))
         .and_where(last().is_null().or(last().lt(step)))
         .take();
     // Two requests with one code at the same moment change the row once.
@@ -128,6 +201,20 @@ mod tests {
         ] {
             assert_eq!(code_of(&key, seconds / STEP_SECONDS), code);
         }
+    }
+
+    /// The values come from django-allauth 65.23.3, for a seed of 80 digits as it
+    /// makes them. The codes of an installation of paperless-ngx v3.6.3 were
+    /// compared with this form too.
+    #[test]
+    fn the_recovery_codes_are_the_ones_on_the_paper() {
+        let digits: Vec<char> = ('0'..='9').chain('a'..='f').collect();
+        let seed: String = digits.iter().cycle().take(80).collect();
+        let expected = [
+            "64942586", "03959085", "07990366", "16418492", "08962862", "26762693", "03257366",
+            "85808163", "85026242", "60612046",
+        ];
+        assert_eq!(recovery_codes(&seed), expected);
     }
 
     /// The values of RFC 4648, section 10.

@@ -86,7 +86,7 @@
 }
 
 .cell a:hover {
-  color: var(--petrol);
+  color: var(--press);
   text-decoration: underline;
 }
 

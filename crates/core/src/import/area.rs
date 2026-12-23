@@ -83,9 +83,8 @@ impl Area {
             name,
             file,
             path,
-            size: 0,
+            sum: Sum::new(),
             looked_at: 0,
-            sum: digest::Context::new(&digest::SHA256),
             is_kept: false,
         })
     }
@@ -173,15 +172,43 @@ pub(crate) struct Contents {
     unfinished: Vec<(String, File)>,
 }
 
+/// The size and the checksum of a content that arrives in pieces.
+pub(crate) struct Sum {
+    size: u64,
+    sum: digest::Context,
+}
+
+impl Sum {
+    pub fn new() -> Self {
+        Self {
+            size: 0,
+            sum: digest::Context::new(&digest::SHA256),
+        }
+    }
+
+    pub fn add(&mut self, data: &[u8]) {
+        self.sum.update(data);
+        self.size += data.len() as u64;
+    }
+
+    pub fn size(&self) -> u64 {
+        self.size
+    }
+
+    /// The SHA-256 of the content, as the database has it.
+    pub fn checksum(&self) -> String {
+        hex(self.sum.clone().finish().as_ref())
+    }
+}
+
 /// A file that is being written.
 pub(crate) struct Incoming {
     area: Area,
     name: String,
     file: File,
     path: PathBuf,
-    size: u64,
+    sum: Sum,
     looked_at: u64,
-    sum: digest::Context,
     is_kept: bool,
 }
 
@@ -195,20 +222,19 @@ impl Incoming {
     }
 
     pub fn size(&self) -> u64 {
-        self.size
+        self.sum.size()
     }
 
     pub fn write(&mut self, data: &[u8]) -> io::Result<()> {
-        if self.size == 0 || self.size - self.looked_at >= LOOK {
-            self.looked_at = self.size;
+        if self.size() == 0 || self.size() - self.looked_at >= LOOK {
+            self.looked_at = self.size();
             let free = free_space(&self.area.0).map_err(io::Error::other)?;
             if free < RESERVE.saturating_add(LOOK.max(data.len() as u64)) {
                 return Err(ErrorKind::StorageFull.into());
             }
         }
         self.file.write_all(data)?;
-        self.sum.update(data);
-        self.size += data.len() as u64;
+        self.sum.add(data);
         Ok(())
     }
 
@@ -217,9 +243,8 @@ impl Incoming {
         read_all(source, stop, |data| self.write(data))
     }
 
-    /// The SHA-256 of the content, as the database has it.
     pub fn checksum(&self) -> String {
-        hex(self.sum.clone().finish().as_ref())
+        self.sum.checksum()
     }
 
     /// Makes the content and the name survive a power failure. The task can be
@@ -257,12 +282,12 @@ impl Drop for Incoming {
 
 /// The checksum of a file.
 pub(crate) fn checksum(file: &mut impl Read, stop: impl Fn() -> bool) -> io::Result<String> {
-    let mut sum = digest::Context::new(&digest::SHA256);
+    let mut sum = Sum::new();
     read_all(file, stop, |data| {
-        sum.update(data);
+        sum.add(data);
         Ok(())
     })?;
-    Ok(hex(sum.finish().as_ref()))
+    Ok(sum.checksum())
 }
 
 /// Reads a file in blocks of a fixed size. A stop is the error `Interrupted`.

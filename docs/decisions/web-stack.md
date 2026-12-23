@@ -47,13 +47,14 @@ The interface is one application in TypeScript that runs in the browser and uses
 
 | Need | Carried by | State |
 | --- | --- | --- |
-| Bookmarked addresses, path prefix (#52) | React Router with the prefix from `<base href>` | in the prototype |
+| Bookmarked addresses, path prefix (#52) | React Router with the prefix from `<base href>` | built, planned pages say that they are planned |
 | Document list as table and cards (#53) | table and list of React Aria, only visible rows are in the page | table and phone list in the prototype. It picks the form by the width of the window. This is a placeholder: #53 lets the user pick one of three forms at every width. |
 | Filters (#54) | choices with search, state in the address | sort order in the prototype |
-| Upload by dropping files (#55) | drop zone and file button of React Aria | planned |
+| Upload by dropping files (#55) | file button of React Aria, and the drag events of the window, because a file can be dropped on every page | built, asks the task list until the live connection exists |
 | Document page with fields (#56) | form that sends only changed fields and keeps entries after an error | in the prototype |
 | Preview, search, text selection (#57) | PDF.js | in the prototype, printing is planned |
-| Preferences and sign-in pages (#58, #59) | the same fields and the same catalog | planned |
+| Preferences (#58) | a store that saves single changes and keeps unknown keys | built, the page for the settings is planned (#163) |
+| Sign-in pages (#59) | plain HTML from the server with the same tokens, and Fluent files of its own in `crates/http/locales` | built in English and German. The forms for signing up and for a new password are planned (#75), and so are the buttons of identity providers (#77). |
 | Page editor | pictures of the pages by PDF.js, order by drag and drop of React Aria | planned |
 | Live updates | WebSocket that marks data in TanStack Query as old | planned |
 | Languages (#178, #179) | one Fluent file for each language, loaded only when needed | English and German, one test language from right to left |

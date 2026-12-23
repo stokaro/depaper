@@ -61,8 +61,8 @@
 }
 
 .choice[data-focused] {
-  background: var(--petrol);
-  color: var(--on-petrol);
+  background: var(--press);
+  color: var(--on-press);
 }
 
 .rows {

@@ -4,7 +4,7 @@ import { gzipSync } from 'node:zlib';
 import react from '@vitejs/plugin-react';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
-import { createApi } from './dev/api.ts';
+import { createApi, sentHeaders } from './dev/api.ts';
 import { createTestLanguages } from './dev/test-languages.ts';
 
 const packages = join(import.meta.dirname, 'node_modules');
@@ -96,6 +96,60 @@ function compressedFiles(): Plugin {
   };
 }
 
+/**
+ * How much a browser may have to load, in KB after compression. A phone with a
+ * weak connection loads 200 KB in a second. So the interface starts there in
+ * little more than a second, and each further page takes half a second at most.
+ * Only the preview may be larger, because PDF.js alone has 270 KB.
+ *
+ * React, React Aria and the router are 180 KB of the start. A page that comes
+ * too close to its limit has to load a part of itself later, for example a
+ * dialog. Raise a limit only with a reason in this comment.
+ */
+const sizeLimits = { start: 230, page: 100, preview: 320 };
+
+/** Stops the build when the interface becomes too large to load quickly. */
+function sizeLimit(): Plugin {
+  return {
+    name: 'depaper-size-limit',
+    generateBundle(_, bundle) {
+      const chunks = new Map(
+        Object.values(bundle).flatMap((file) => (file.type === 'chunk' ? [[file.fileName, file]] : [])),
+      );
+      const isScript = (name: string) => name.endsWith('.js') || name.endsWith('.css');
+      const size = (names: Iterable<string>) => {
+        const files = [...names].flatMap((name) => bundle[name] ?? []).filter((f) => isScript(f.fileName));
+        const bytes = files.map((file) => gzipSync(file.type === 'chunk' ? file.code : file.source).length);
+        return Math.round(bytes.reduce((sum, length) => sum + length, 0) / 1000);
+      };
+      /** A chunk, and everything that the browser has to load before it can run. */
+      const needs = (name: string, found = new Set<string>()): Set<string> => {
+        const chunk = chunks.get(name);
+        if (!chunk || found.has(name)) return found;
+        found.add(name);
+        for (const style of chunk.viteMetadata?.importedCss ?? []) found.add(style);
+        for (const other of chunk.imports) needs(other, found);
+        return found;
+      };
+      const entry = [...chunks.values()].find((chunk) => chunk.isEntry);
+      if (!entry) return;
+      const start = needs(entry.fileName);
+      const report = (name: string, files: Iterable<string>, limit: number) => {
+        const total = size(files);
+        this.info(`${name} loads ${total} KB, the limit is ${limit} KB`);
+        if (total > limit) this.error(`${name} loads ${total} KB, more than the limit of ${limit} KB`);
+      };
+      report('The start of the interface', start, sizeLimits.start);
+      for (const chunk of chunks.values()) {
+        if (!chunk.isDynamicEntry) continue;
+        const more = [...needs(chunk.fileName)].filter((name) => !start.has(name));
+        const limit = chunk.name === 'pdf-viewer' ? sizeLimits.preview : sizeLimits.page;
+        report(chunk.name, more, limit);
+      }
+    },
+  };
+}
+
 /** The test languages exist while developing and in the build for the browser tests, never in a release. */
 function testLanguages(enabled: boolean): Plugin {
   const name = 'virtual:test-languages';
@@ -123,6 +177,7 @@ function syntheticApi(): Plugin {
         const response = await api(
           new Request(new URL(incoming.url, 'http://127.0.0.1'), {
             method: incoming.method ?? 'GET',
+            headers: sentHeaders(incoming.headers),
             ...(chunks.length ? { body: Buffer.concat(chunks) } : {}),
           }),
         );
@@ -141,6 +196,7 @@ export default defineConfig(({ mode }) => ({
     pdfFiles(),
     assetLicenses(),
     compressedFiles(),
+    sizeLimit(),
     testLanguages(mode !== 'production'),
     syntheticApi(),
   ],

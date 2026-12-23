@@ -23,12 +23,12 @@ use depaper_database::Connection;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_processing::{Processing, Processor, Stop, is_accepted, processor};
 use depaper_storage::MediaStore;
-use depaper_tasks::{Bell, Limits, NewTask, Queue, Status, Trigger, add};
+use depaper_tasks::{Bell, Key, Limits, NewTask, Queue, Status, Trigger, add};
 use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore};
 
 use crate::document::custom_field::read_fields;
 use crate::{Access, Action, Actor, Archive, CustomValue, Error, Kind, Problems, Right};
-use area::{Area, Incoming};
+use area::{Area, Incoming, Sum};
 use place::Place;
 pub use values::ImportValues;
 use values::clean_name;
@@ -144,20 +144,38 @@ impl Imports {
 
     /// Begins to receive a file. The caller writes the content into the result,
     /// and nothing remains if it stops before [`Imports::add`].
-    pub async fn receive(&self, actor: &Actor) -> Result<Received, Error> {
+    ///
+    /// A client that sends a file again sends the key of the first time.
+    /// `docs/imports.md` has the rules. Only users have keys.
+    pub async fn receive(&self, actor: &Actor, key: Option<&str>) -> Result<Received, Error> {
         actor.require(Right::To(Action::Add, Kind::Document))?;
         let place = match actor.user_id() {
             Some(user) => Some(self.place_of(user).await),
             None => None,
         };
+        let key = key.zip(actor.user_id()).map(|(text, user)| Key {
+            user,
+            text: text.into(),
+        });
         let mut connection = self.0.archive.database().connection().await?;
-        check_waiting(&mut connection, actor.user_id()).await?;
-        drop(connection);
-        let imports = self.clone();
-        let file = self.with_files(move || imports.0.area.create()).await;
+        let is_known = match &key {
+            Some(key) => key.find(&mut connection).await?.is_some(),
+            None => false,
+        };
+        let content = if is_known {
+            // It needs no space on the disk and no place in the queue.
+            Content::Known(Box::new(Sum::new()))
+        } else {
+            check_waiting(&mut connection, actor.user_id()).await?;
+            drop(connection);
+            let imports = self.clone();
+            let file = self.with_files(move || imports.0.area.create()).await;
+            Content::New(Box::new(file.map_err(|error| self.0.area.failure(error))?))
+        };
         Ok(Received {
             imports: self.clone(),
-            file: Some(Box::new(file.map_err(|error| self.0.area.failure(error))?)),
+            content: Some(content),
+            key,
             buffer: Vec::new(),
             _place: place,
         })
@@ -183,28 +201,77 @@ impl Imports {
     /// The values must be right for this actor. Nobody waits for the answer to
     /// a file from a folder or a mail, so a file that Depaper cannot read
     /// becomes a task that fails. The answer to an upload is an error at once.
+    ///
+    /// A file with a key that this user sent before adds nothing. The result is
+    /// the newest task for the first file, or an error if the content is not
+    /// the same.
     pub async fn add(&self, actor: &Actor, import: Import) -> Result<String, Error> {
         actor.require(Right::To(Action::Add, Kind::Document))?;
-        let Import {
-            file,
-            name,
-            trigger,
-            values,
-        } = import;
-        let name = clean_name(&name);
-        let is_upload = matches!(trigger, Trigger::ApiUpload | Trigger::WebUi);
-        let (place, path, mut received) = match file {
-            ImportFile::InPlace(path) if path.to_str().is_none() => {
-                let problem = "The path of the file is not a text in UTF-8.";
-                return Err(Problems::one("document", problem).into());
-            }
-            ImportFile::InPlace(path) => (Place::Outside(path.clone()), path, None),
-            ImportFile::Received(received) => {
-                let file = received.finish().await?;
-                let place = Place::Area(file.name().into());
-                (place, file.path().to_owned(), Some(file))
+        let (source, sent) = match import.file {
+            ImportFile::InPlace(path) => (Some(Source::in_place(path)?), None),
+            ImportFile::Received(mut received) => {
+                let key = received.key.take();
+                let content = received.finish().await?;
+                let checksum = content.checksum();
+                (content.source(), key.map(|key| Sent { key, checksum }))
             }
         };
+        if let Some(sent) = &sent
+            && let Some(task) = self.task_of(sent).await?
+        {
+            return Ok(task);
+        }
+        // Without a file, the task was there at the begin of this upload, and
+        // somebody has deleted it in the meantime.
+        let source = source.ok_or(Error::NotFound)?;
+        let added = self.add_new(
+            actor,
+            source,
+            sent.as_ref(),
+            &import.name,
+            import.trigger,
+            import.values,
+        );
+        let (error, sent) = match (added.await, &sent) {
+            (Err(error), Some(sent)) => (error, sent),
+            (added, _) => return added,
+        };
+        // Another request with this key can be faster. The database refuses the
+        // key a second time then, or something is not possible anymore. The
+        // task is there, and this error has no meaning.
+        match self.task_of(sent).await {
+            Ok(Some(task)) => Ok(task),
+            Err(error @ Error::OtherContent) => Err(error),
+            _ => Err(error),
+        }
+    }
+
+    /// The task for a file that came before with this key.
+    async fn task_of(&self, sent: &Sent) -> Result<Option<String>, Error> {
+        let mut connection = self.0.archive.database().connection().await?;
+        match sent.key.find(&mut connection).await? {
+            Some(known) if known.checksum == sent.checksum => Ok(Some(known.task_id)),
+            Some(_) => Err(Error::OtherContent),
+            None => Ok(None),
+        }
+    }
+
+    async fn add_new(
+        &self,
+        actor: &Actor,
+        source: Source,
+        sent: Option<&Sent>,
+        name: &str,
+        trigger: Trigger,
+        values: ImportValues,
+    ) -> Result<String, Error> {
+        let Source {
+            place,
+            path,
+            mut received,
+        } = source;
+        let name = clean_name(name);
+        let is_upload = matches!(trigger, Trigger::ApiUpload | Trigger::WebUi);
         let media_type = self.media_type(&path).await;
         let media_type = match media_type {
             Ok(media_type) if is_upload && !is_possible(&media_type, &name) => {
@@ -232,6 +299,9 @@ impl Imports {
             private_input: Some(place.to_json().to_string()),
         };
         let added = add(&mut transaction, &task).await?;
+        if let Some(Sent { key, checksum }) = sent {
+            key.store(&mut transaction, checksum, &added).await?;
+        }
         // From here on, the task can be there: after an error, and also when
         // nobody waits for this function anymore. The next start removes a file
         // without a task.
@@ -396,18 +466,88 @@ async fn checked(
     Ok(values)
 }
 
+/// A file that a client sent with a key.
+struct Sent {
+    key: Key,
+    checksum: String,
+}
+
+/// The file of an import that begins.
+struct Source {
+    place: Place,
+    path: PathBuf,
+    received: Option<Box<Incoming>>,
+}
+
+impl Source {
+    fn in_place(path: PathBuf) -> Result<Self, Error> {
+        if path.to_str().is_none() {
+            let problem = "The path of the file is not a text in UTF-8.";
+            return Err(Problems::one("document", problem).into());
+        }
+        Ok(Self {
+            place: Place::Outside(path.clone()),
+            path,
+            received: None,
+        })
+    }
+}
+
 /// A file that arrives. It is on the disk, and disappears with this value.
 pub struct Received {
     imports: Imports,
     /// Nothing while another thread writes, and after an error.
-    file: Option<Box<Incoming>>,
+    content: Option<Content>,
+    key: Option<Key>,
     buffer: Vec<u8>,
     _place: Option<OwnedSemaphorePermit>,
 }
 
+enum Content {
+    New(Box<Incoming>),
+    /// A file came before with this key. Only the checksum of this one matters.
+    Known(Box<Sum>),
+}
+
+impl Content {
+    fn size(&self) -> u64 {
+        match self {
+            Self::New(file) => file.size(),
+            Self::Known(sum) => sum.size(),
+        }
+    }
+
+    fn write(&mut self, data: &[u8]) -> io::Result<()> {
+        match self {
+            Self::New(file) => file.write(data),
+            Self::Known(sum) => {
+                sum.add(data);
+                Ok(())
+            }
+        }
+    }
+
+    fn checksum(&self) -> String {
+        match self {
+            Self::New(file) => file.checksum(),
+            Self::Known(sum) => sum.checksum(),
+        }
+    }
+
+    /// Nothing if there is no file.
+    fn source(self) -> Option<Source> {
+        let Self::New(file) = self else { return None };
+        Some(Source {
+            place: Place::Area(file.name().into()),
+            path: file.path().to_owned(),
+            received: Some(file),
+        })
+    }
+}
+
 impl Received {
     pub async fn write(&mut self, data: &[u8]) -> Result<(), Error> {
-        let written = self.file.as_ref().map_or(0, |file| file.size());
+        let written = self.content.as_ref().map_or(0, Content::size);
         let size = written + (self.buffer.len() + data.len()) as u64;
         if let Some(limit) = self.imports.0.settings.largest_upload
             && size > limit
@@ -421,9 +561,9 @@ impl Received {
         Ok(())
     }
 
-    fn take(&mut self) -> Result<Box<Incoming>, Error> {
-        let file = self.file.take();
-        file.ok_or_else(|| self.failure(io::Error::other("the file is incomplete")))
+    fn take(&mut self) -> Result<Content, Error> {
+        let content = self.content.take();
+        content.ok_or_else(|| self.failure(io::Error::other("the file is incomplete")))
     }
 
     fn failure(&self, error: io::Error) -> Error {
@@ -431,25 +571,27 @@ impl Received {
     }
 
     async fn flush(&mut self) -> Result<(), Error> {
-        let mut file = self.take()?;
+        let mut content = self.take()?;
         let mut buffer = std::mem::take(&mut self.buffer);
         let written = self.imports.with_files(move || {
-            file.write(&buffer)?;
+            content.write(&buffer)?;
             buffer.clear();
-            Ok((file, buffer))
+            Ok((content, buffer))
         });
-        let (file, buffer) = written.await.map_err(|error| self.failure(error))?;
-        (self.file, self.buffer) = (Some(file), buffer);
+        let (content, buffer) = written.await.map_err(|error| self.failure(error))?;
+        (self.content, self.buffer) = (Some(content), buffer);
         Ok(())
     }
 
     /// Makes the file survive the end of the server.
-    async fn finish(mut self) -> Result<Box<Incoming>, Error> {
+    async fn finish(mut self) -> Result<Content, Error> {
         self.flush().await?;
-        let file = self.take()?;
+        let content = self.take()?;
         let finished = self.imports.with_files(move || {
-            file.finish()?;
-            Ok(file)
+            if let Content::New(file) = &content {
+                file.finish()?;
+            }
+            Ok(content)
         });
         finished.await.map_err(|error| self.failure(error))
     }

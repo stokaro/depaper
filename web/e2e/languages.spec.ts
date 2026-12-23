@@ -32,7 +32,7 @@ test.describe('in a language from right to left', () => {
       await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
       const title = page.locator('form input').first();
       await expect(title).toBeVisible();
-      await expect(title).toHaveCSS('direction', 'rtl');
+      await expect(page.locator('main')).toHaveCSS('direction', 'rtl');
       const back = await page.locator('main header a').boundingBox();
       const heading = await page.getByRole('heading', { level: 1 }).boundingBox();
       expect(back?.x).toBeGreaterThan(heading?.x ?? 0);
@@ -51,7 +51,7 @@ test.describe('in the language with marked texts', () => {
 
   test('shows no text that is missing in the catalog', async ({ page }) => {
     await page.goto('documents/12/details');
-    await expect(page.locator('form button[type=submit]')).toBeVisible();
+    await expect(page.locator('main form').getByRole('button').last()).toBeVisible();
     const labels = await page.locator('form label, form button, nav a, [class*=label]').allTextContents();
     const plain = labels.filter((label) => /[a-z]{2}/.test(label) && !/[^\x20-\x7e]/.test(label));
     expect(plain.filter((label) => !['Inbox', 'House', 'Waiting for reply'].includes(label))).toEqual([]);

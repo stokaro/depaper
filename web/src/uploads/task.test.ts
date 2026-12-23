@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest';
+import { taskFrom } from './task.ts';
+
+const answer = (changes: Partial<Parameters<typeof taskFrom>[0]>) => ({
+  id: 1,
+  task_id: 'a',
+  status: 'failure',
+  input_data: { filename: 'a.pdf' },
+  result_data: null,
+  ...changes,
+});
+
+describe('a task of the server', () => {
+  it('has the result of the import', () => {
+    const result_data = {
+      duplicate_of: 5,
+      duplicate_in_trash: true,
+      error_message: 'It is there.',
+      other: 1,
+    };
+    expect(taskFrom(answer({ result_data }))).toEqual({
+      id: 1,
+      task_id: 'a',
+      status: 'failure',
+      input_data: { filename: 'a.pdf' },
+      result_data: { duplicate_of: 5, duplicate_in_trash: true, error_message: 'It is there.' },
+    });
+  });
+
+  it('can be without a result, without a name, or have strange values', () => {
+    const nothing = { duplicate_in_trash: false };
+    expect(taskFrom(answer({ result_data: null })).result_data).toEqual(nothing);
+    expect(taskFrom(answer({ input_data: {}, result_data: null })).input_data).toEqual({});
+    const strange = { document_id: '7', reason: { a: 1 }, duplicate_in_trash: 'false' };
+    expect(taskFrom(answer({ result_data: strange })).result_data).toEqual(nothing);
+  });
+});

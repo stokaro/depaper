@@ -132,7 +132,8 @@ fn open_to(origin: HeaderValue, is_options: bool, headers: &mut HeaderMap) {
     let options = [
         (
             ACCESS_CONTROL_ALLOW_HEADERS,
-            "accept, authorization, content-type, user-agent, x-csrftoken, x-requested-with",
+            "accept, authorization, content-type, idempotency-key, user-agent, x-csrftoken, \
+             x-requested-with",
         ),
         (
             ACCESS_CONTROL_ALLOW_METHODS,

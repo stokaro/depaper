@@ -1,0 +1,119 @@
+.panel {
+  position: fixed;
+  z-index: 5;
+  inset-block-end: var(--space-3);
+  inset-inline-end: var(--space-3);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(24rem, 100vw - 2 * var(--space-3));
+  max-height: var(--upload-panel);
+  border: 1px solid var(--edge);
+  border-block-start: var(--space-1) solid var(--press);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  box-shadow: 0 6px 20px var(--shadow);
+}
+
+.header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding-block: var(--space-2);
+  padding-inline: var(--space-4) var(--space-2);
+  border-block-end: 1px solid var(--line);
+}
+
+.header h2 {
+  font-size: var(--text-body);
+  font-weight: var(--weight-strong);
+}
+
+.header p {
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+.list {
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--space-2);
+  align-items: center;
+  min-height: calc(var(--control) + var(--space-6));
+  padding-block: var(--space-2);
+  padding-inline: var(--space-4) var(--space-2);
+  /* A folder can have a thousand files. The browser draws only the visible ones. */
+  content-visibility: auto;
+  contain-intrinsic-height: auto 4.5rem;
+}
+
+.entry + .entry {
+  border-block-start: 1px solid var(--line);
+}
+
+.state {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: var(--space-1);
+  justify-items: start;
+  padding-inline-end: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.step,
+.failed {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+.failed {
+  color: var(--alarm);
+}
+
+.reason {
+  font-size: var(--text-small);
+}
+
+.bar {
+  overflow: hidden;
+  width: 100%;
+  height: var(--space-1);
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.filled,
+.working {
+  height: 100%;
+  background: var(--press);
+}
+
+.working {
+  animation: work var(--pulse) ease-in-out infinite alternate;
+}
+
+@keyframes work {
+  from {
+    opacity: 0.25;
+  }
+}
+
+.footer {
+  padding: var(--space-2) var(--space-4);
+  border-block-start: 1px solid var(--line);
+}
+
+@media (width < 48rem) {
+  .panel {
+    max-height: 50dvh;
+  }
+}

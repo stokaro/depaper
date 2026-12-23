@@ -2,7 +2,7 @@
 
 The interface is TypeScript with React. It is one application that is loaded once and talks to the HTTP API. [The decision record](../docs/decisions/web-stack.md) explains the choice of the libraries.
 
-It is a start, not a product. It shows the document list, one document with its fields, and the PDF preview. The Depaper server delivers the interface and signs users in, but it has no functions for documents yet. So the pages for documents run only against synthetic documents from `dev/`. With the server you see the first page with your name.
+It has the frame around all pages: navigation, user menu, notifications, preferences and messages. Every address of paperless-ngx has a page, but most of them only say that their function is planned, and link to its task. The document list, the page of a document and the PDF preview are a first version.
 
 ## Work on it
 
@@ -19,27 +19,98 @@ pnpm e2e                       # browser and accessibility tests
 
 `pnpm format` repairs the format. The interface takes the language of the browser. To see another one, start it with `VITE_LANGUAGE=de pnpm dev`. Two languages exist for the work only: `ar-XB` shows the interface from right to left, and `en-XA` makes texts stand out that are not in the catalog.
 
-| Folder             | Content                                                             |
-| ------------------ | ------------------------------------------------------------------- |
-| `src/`             | the interface                                                       |
-| `locales/`         | the texts, one Fluent file for each language                        |
-| `api/openapi.yaml` | the part of the API that the interface uses                         |
-| `dev/`             | the synthetic archive, a synthetic API and a small server for tests |
-| `e2e/`             | browser and accessibility tests                                     |
-| `proxies/`         | browser tests of the sign-in with the real server                   |
-| `scripts/`         | generated files and checks                                          |
+| Folder     | Content                                                                                  |
+| ---------- | ---------------------------------------------------------------------------------------- |
+| `src/`     | the interface                                                                            |
+| `locales/` | the texts, one Fluent file for each language                                             |
+| `api/`     | the description of the API that the server writes, and what the server does not have yet |
+| `dev/`     | the synthetic archive, a synthetic API and a small server for tests                      |
+| `e2e/`     | browser and accessibility tests                                                          |
+| `proxies/` | browser tests with the real server                                                       |
+| `scripts/` | generated files and checks                                                               |
 
 ## Rules
 
-- The colors, sizes and fonts are in `src/styles/tokens.css`. Use them, not own values. The yellow of a manila folder has one meaning: here you are. Petrol means that something can be pressed.
+- The colors, sizes and fonts are in `src/styles/tokens.css`. Use them, not own values. The yellow of a manila folder has one meaning: here you are. The color of the tokens `--press…` means that something can be pressed. It is petrol, or the color that the user has chosen.
 - Use logical CSS properties such as `margin-inline-start`, never `left` and `right`. Languages from right to left then need no second style sheet.
-- Take fields, menus, lists and dialogs from React Aria Components. They bring the keyboard and the names for screen readers.
+- Take buttons, fields, menus, dialogs, messages, tables and empty states from `src/parts/`. `pnpm dev` shows all of them at `/parts`. They are built on React Aria Components, which brings the keyboard and the names for screen readers. A new common part also gets a place on this page, because the accessibility tests run there.
+- Show titles and names from the archive with `UserText` or in `<bdi>`. They can run in the other direction than the page.
+- Animations take their time from `--quick` or `--pulse`. Both are 0 for a user who does not want movements.
 - Each text comes from `locales/en.ftl`. `pnpm generate` turns the file into types, so an unknown name or a missing value does not compile.
-- `src/api/schema.ts` is generated from `api/openapi.yaml`. When #25 delivers the description of the real API, that one takes its place.
+- `src/api/schema.ts` and `src/api/parameters.ts` are generated from `api/description.json`. A test of the server compares this file with the description at `/api/schema/`. After a change of the API, run `DEPAPER_UPDATE_DESCRIPTION=1 cargo test -p depaper-http --test description` and then `pnpm generate`.
 
 ### A new language
 
 Copy `locales/en.ftl` to `locales/<code>.ftl` and translate the texts. `pnpm check` names texts that are unknown or have a wrong placeholder. A text that is missing appears in English. A language is loaded only when a user needs it.
+
+### A new page
+
+`src/pages/table.ts` has all addresses, with the rights that they need and the task of a planned page. The navigation, the guards and the redirects of older addresses come from this table.
+
+1. Remove `planned` from the entry of the page.
+2. Add the page to `ready` in `src/pages/router.tsx`, with `lazy`, so that nobody loads it who does not open it. The name there is the whole address, for example `attributes/tags`. The interface does not start with a name that is wrong or missing.
+3. Begin the page with `Page` from `src/parts/page.tsx`. It sets the heading and the name of the browser tab.
+
+### A form
+
+`src/documents/document-form.tsx` is the example.
+
+- **`useUnsaved(changed, path)`** from `src/parts/unsaved.tsx` asks before entries get lost: after a link, the back button, a reload, a closed tab, and another object in the same page. `path` is the address of the form. Nobody is asked while the address stays the same or goes below it. A page that leaves by itself after a save calls `forgetUnsaved()` first.
+- **`ActionButton` and `IconButton` keep the focus while they are disabled**, and they do nothing then. So a save with the keyboard does not send the user to the top of the page. Do not use the plain `Button` of React Aria for something that can be disabled. The Enter key in a field sends a form also without its button, so `onSubmit` must check again whether it may save.
+- **`Dialog` gives the focus back**, and `useFocusStays()` from `src/parts/focus.ts` does the same for a list whose entries can be removed.
+
+### Requests
+
+`src/api/client.ts` is the only way to the API. It is typed from the files in `api/`, and it sends the CSRF token. `body()` returns the answer or throws a `RequestError`, whose `kind` says what went wrong:
+
+| `kind`       | What happens without any code on the page                                                                       |
+| ------------ | --------------------------------------------------------------------------------------------------------------- |
+| `signed-out` | A dialog opens the sign-in in another window. The page stays as it is, with everything that the user has typed. |
+| `away`       | A message stands above the page, and the interface asks until the server is back. Then it loads its data again. |
+| `forbidden`  | The interface reads the rights again, so that a control that is not allowed goes away.                          |
+
+A page itself shows only that its own request failed: with `Failure` in the place of missing data, with the texts of `reasons` at the fields of a form, or with `notify()` for something without a place. It keeps what the user has typed.
+
+`may(myself, 'change_document')` says whether the user has a right. Do not show a control that the server would refuse. The server checks each request in any case.
+
+### A long list
+
+`src/documents/list-page.tsx` is the example. #53, #54 and #150 build on it. These points are decided:
+
+- **The address has the state.** Order, page and filters are in the address, so a bookmark, a shared link and the back button work without more code. `sort`, `reverse`, `page` and `view` belong to the interface. Every filter that the API description names goes to the API with its name and value unchanged (`filtersFrom()` in `src/documents/order.ts`), also when no control of the page shows it. The page names every other parameter in a message, because the server ignores it without a word. A new parameter of the interface must be in the list `own` there.
+- **A control changes only its own parameters.** Write a function like `orderParameters()`, which copies the address and leaves the rest alone. Each choice is a step for the back button. Typing is not: use `setAddress(next, { replace: true })` there. A new filter also deletes `page`.
+- **The key of the query has the order and the filters.** So an answer that arrives late never replaces a newer one, and TanStack Query cancels the request that nobody needs. `keepPreviousData` shows the old rows until the new ones are there.
+- **Only visible rows are in the page.** `Virtualizer` does this for the table, the rows of a phone and the choice fields. A test shows that a list of 10,000 documents and a field with 5,000 tags stay fast. With `aria-setsize`, a screen reader still hears the real length. A row needs a known height, or `estimatedRowHeight` if a name can have several lines.
+- **A link in a row is a `RowLink`.** The row has an action itself, and React Aria takes a press of half a second for a long one. A normal link then does nothing after a slow click.
+- **Names come from maps.** A document has only the IDs of its tags, correspondent and type. `tagsQuery` and its neighbors load all names once and keep them for a minute. Look a name up in the map, and never search the whole list for each row. An ID that is not in the map is private or deleted.
+
+A selection over several pages is not decided by the frame. Three facts matter for #150:
+
+- The table selects one row at the moment, and only to show where the keyboard is.
+- React Aria takes the selection as a set of IDs. With `selectionBehavior="toggle"` it keeps an ID whose row is not loaded. With `"replace"`, a plain click removes all others. The page must own this set, outside of the table, because the table is built anew after each change of the order. Store the object that `onSelectionChange` gives, not a copy: it also knows where a range with Shift begins. A range reaches only over loaded rows.
+- Its value `"all"` means "every loaded row" to the table. "All documents of the filter" needs its own state: the filter, and the IDs that the user has removed from it.
+
+The place in the list after the way back from a document, and "previous" and "next" on the document page, are not solved yet. They belong to #53 and #56.
+
+### Preferences
+
+`src/preferences/table.ts` has the names, types and defaults of all preferences of a user. `usePreference()` reads one, and `useApp().preferences.change()` saves it. A change is visible at once. The store reads the newest object before it writes, so another tab and another program do not lose their changes.
+
+### Notifications
+
+`notify()` shows a short message that goes away. An alarm also stays in the list behind the bell. Use it only for something that has no place on the page.
+
+### Uploads
+
+`src/uploads/` sends new documents. `useApp().uploads.add(files)` is all that another page needs. The store keeps the files and their steps, so an upload goes on while the user opens other pages. It ends with the tab, and the browser warns before that.
+
+- `store.ts` has the rules without the browser and without React: three files at a time, one more attempt after a lost connection, and the way from the task of the server to the result.
+- `start.ts` connects it to the server. It asks for the tasks every second while an import is open, and every 20 seconds otherwise, so that files from other programs of the user appear too. The live connection (#113) will replace the questions.
+- When the connection breaks during a transfer, nobody in the browser knows whether the server has the file. So each file has a random key, and the store sends the file again with the same key. The server adds it once and answers with the task that is there ([docs/imports.md](../docs/imports.md#send-a-file-again)). A file that the user chooses again gets a new key. Do not compare names: the server changes some of them.
+- Until this answer comes, a new task can belong to the own file or to another program. The store shows it only after that. If it was too early, the answer brings both entries together.
+- After a restart of the server in the middle of an import, the task ends with `next_task_id`, and the entry follows the next task.
+- A question can fail at any moment, so each new task gets its entry before the next question.
+- A question that comes again and again has a time limit, `answerLimit()`. Without it, one request that never gets an answer would stop the list.
 
 ## How the server delivers the interface
 
@@ -56,13 +127,17 @@ Copy `locales/en.ftl` to `locales/<code>.ftl` and translate the texts. `pnpm che
 
 A change of one of these places in `index.html` needs the same change in `web.rs`. `dev/server.ts` does the same for the tests, except for the session and the caching.
 
-At the start, `src/session.ts` asks the server who the user is. Without a session the browser goes to the sign-in page and comes back afterwards. A session that ends while the interface is open is the work of #52.
+At the start, `src/start/load.ts` asks the server who the user is, before anything is visible. Without a session the browser goes to the sign-in page and comes back afterwards.
 
 ### Tests with the real server
 
-`../dev/proxies/test.sh` starts Depaper behind nginx, Traefik and Caddy and runs `proxies/sign-in.spec.ts` in three browsers. [docs/reverse-proxy.md](../docs/reverse-proxy.md) has the configurations.
+`../dev/proxies/test.sh` starts Depaper behind nginx, Traefik and Caddy and runs the tests of `proxies/`. `sign-in.spec.ts` is about the cookies and addresses behind each proxy. `interface.spec.ts` shows that the interface and the real server agree, in three browsers. [docs/reverse-proxy.md](../docs/reverse-proxy.md) has the configurations.
 
 `dist/licenses/` has the license texts of everything that is part of the build. It must stay in each package of Depaper.
+
+## Size
+
+`pnpm build` fails when the interface becomes too large. The limits and their reasons are at `sizeLimits` in `vite.config.ts`.
 
 ## Dependencies
 

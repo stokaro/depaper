@@ -87,8 +87,8 @@
 
 .segment[data-focused] {
   outline: none;
-  background: var(--petrol);
-  color: var(--on-petrol);
+  background: var(--press);
+  color: var(--on-press);
 }
 
 .popover {
@@ -98,6 +98,11 @@
   border-radius: var(--radius-control);
   background: var(--sheet);
   box-shadow: 0 6px 20px var(--shadow);
+}
+
+/* The list knows only its visible names, so it cannot be as wide as the longest one. */
+.below {
+  width: var(--trigger-width);
 }
 
 .calendar {
@@ -153,7 +158,6 @@
 .choices {
   max-height: 18rem;
   overflow: auto;
-  padding: var(--space-1);
   outline: none;
 }
 
@@ -168,8 +172,8 @@
 }
 
 .choice[data-focused] {
-  background: var(--petrol);
-  color: var(--on-petrol);
+  background: var(--press);
+  color: var(--on-press);
 }
 
 /* The mark at the end tells the chosen entries apart without color. */
@@ -223,4 +227,10 @@
     min-width: 2rem;
     min-height: 2rem;
   }
+}
+
+/* A value that the user may not change. */
+.input:is([readonly], :has([readonly], [aria-readonly="true"])) {
+  border-color: var(--line);
+  background: var(--well);
 }

@@ -124,7 +124,13 @@ Set `PAPERLESS_URL` to the public address, for example `https://docs.example.com
 | `PAPERLESS_DISABLE_REGULAR_LOGIN` | `false` | With `true`, nobody can sign in with a password on the page. The API keeps passwords and tokens. |
 | `PAPERLESS_TOKEN_THROTTLE_RATE` | `5/min` | How many requests for a token one address may send |
 
-After five wrong passwords for one account within five minutes, the page refuses more attempts for this account, also with the right password. The API is not affected.
+A user with an authenticator app enters its code after the password, on a second page. One of the recovery codes works there too, but not in the API. The app and the recovery codes come from the existing database, because Depaper cannot set them up yet ([#76](https://github.com/stokaro/depaper/issues/76)). The code must arrive within ten minutes.
+
+After five wrong passwords or codes for one account within five minutes, both pages refuse more attempts for this account, also with the right password or code. The API is not affected.
+
+The pages use the language in the cookie `django_language`, then the languages of the browser, then English. `PAPERLESS_COOKIE_PREFIX` changes the name of this cookie too. There are texts in English and German.
+
+Signing up, new passwords by mail and other services for the sign-in do not exist yet. Their addresses explain what to do instead.
 
 **Identity providers do not work yet** ([#77](https://github.com/stokaro/depaper/issues/77)). With `PAPERLESS_DISABLE_REGULAR_LOGIN=true` nobody can sign in with a browser until then. The same happens later when your provider does not work. Set it to `false` and start Depaper again.
 
@@ -176,6 +182,6 @@ paperless-ngx has this rule only in its container and only for the environment. 
 | --- | --- |
 | `Depaper does not know these settings` | There is no such setting. Look for a spelling mistake. |
 | `this version of Depaper does not use these settings yet` | The names and the values are correct, but the function does not exist yet. Do not rely on it. |
-| `Depaper does not need these settings` | They belong to a part that Depaper does not have, such as the message broker. You can remove them. |
+| `Depaper does not need these settings` | They belong to a part that Depaper does not have, such as the message broker or the folder for the files of the old web interface. You can remove them. |
 
 `PAPERLESS_DEBUG=true` makes the log more detailed. Answers of the server never show internals, with or without it.

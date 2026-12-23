@@ -2,16 +2,184 @@
 
 skip-to-content = Zum Inhalt springen
 navigation = Hauptnavigation
-dashboard = Übersicht
-documents = Dokumente
-page-title = { $page } – Depaper
+open-navigation = Navigation öffnen
+close-navigation = Navigation schließen
+navigation-narrow = Nur Symbole zeigen
+navigation-wide = Namen der Seiten zeigen
+tab-title = { $page } – { $archive }
+to-dashboard = { $archive }, zur Übersicht
 loading = Wird geladen
 back-to-documents = Zurück zu den Dokumenten
+back-to-dashboard = Zur Übersicht
+close = Schließen
+planned = geplant
+documentation = Dokumentation
+show-parts = Einträge unter { $page }
 
-## Dashboard
+## Names of the pages, in the navigation and as headings
 
-signed-in-as = Angemeldet als { $name }.
+title-dashboard = Übersicht
+title-documents = Dokumente
+title-attributes = Merkmale
+title-tags = Schlagwörter
+title-correspondents = Korrespondenten
+title-document-types = Dokumentarten
+title-storage-paths = Speicherpfade
+title-custom-fields = Eigene Felder
+title-saved-view = Gespeicherte Ansicht
+title-saved-views = Gespeicherte Ansichten
+title-share-links = Freigabelinks
+title-workflows = Abläufe
+title-ocr-templates = OCR-Vorlagen
+title-mail = E-Mail
+title-trash = Papierkorb
+title-settings = Einstellungen
+title-configuration = Konfiguration
+title-users = Benutzer und Gruppen
+title-tasks = Aufgaben
+title-logs = Protokolle
+group-manage = Verwalten
+group-administer = Administration
+
+## User menu
+
+user-menu = Ihr Konto und Hilfe
+user-menu-of = { $name }: Ihr Konto und Hilfe
+signed-in-as = Angemeldet als { $name }
+account = Ihr Konto
+account-user-name = Benutzername
+account-name = Name
+account-kind = Art
+account-administrator = Administrator
+account-user = Benutzer
+account-planned = Name und Passwort können Sie hier noch nicht ändern. Ein Administrator kann das für Sie tun.
+keyboard = Tastatur
+key-tab = Tab
+key-tab-meaning = Zum nächsten Bedienelement. Mit Umschalt zum vorigen.
+key-enter = Eingabe
+key-enter-meaning = Öffnet einen Link, drückt einen Knopf, speichert ein Formular.
+key-arrows = Pfeile
+key-arrows-meaning = Bewegen sich in einem Menü, einer Liste oder einer Tabelle.
+key-escape = Esc
+key-escape-meaning = Schließt ein Menü oder einen Dialog.
+key-f6 = F6
+key-f6-meaning = Zu den Meldungen am Rand der Seite.
 sign-out = Abmelden
+
+## Notifications
+
+notices = Mitteilungen
+notices-new =
+    { $count ->
+        [one] Mitteilungen, { $count } neue
+       *[other] Mitteilungen, { $count } neue
+    }
+notices-none = Keine Mitteilungen.
+notices-remove-all = Alle entfernen
+notices-more = { $count } weitere zeigen
+notice-remove = Diese Mitteilung entfernen
+notice-details = Einzelheiten
+popups = Meldungen
+just-now = gerade eben
+welcome = Hallo { $name }, Sie sind angemeldet.
+no-right-for-page = Sie haben nicht das Recht, diese Seite zu öffnen: { $page }.
+preference-not-saved = Ihre Auswahl konnte nicht gespeichert werden. Sie gilt, bis Sie diese Seite schließen.
+
+## Session and connection
+
+signed-out = Sie sind abgemeldet
+signed-out-reason = Ihre Sitzung ist beendet.
+signed-out-unsaved = Ihre letzte Änderung wurde nicht gespeichert. Alles, was Sie eingegeben haben, steht noch auf dieser Seite. Melden Sie sich an, und speichern Sie es erneut.
+signed-out-help = Diese Seite bleibt, wie sie ist. Melden Sie sich an, um weiterzuarbeiten.
+signed-out-uploads = Dateien, die noch nicht gesendet sind, werden nach der Anmeldung von selbst gesendet.
+sign-in = Anmelden
+leave-page = Diese Seite verlassen
+sign-in-refused = Ihr Browser hat kein neues Fenster geöffnet. Benutzen Sie diesen Link. Ihre Eingaben bleiben hier.
+sign-in-new-tab = In einem neuen Tab anmelden
+
+unsaved-title = Ohne Speichern verlassen?
+unsaved-reason = Diese Seite hat Eingaben, die nicht gespeichert sind. Sie gehen verloren, wenn Sie die Seite verlassen.
+unsaved-stay = Hier bleiben
+unsaved-leave = Verlassen und verwerfen
+signed-in-again = Sie sind wieder angemeldet.
+signed-in-unsaved = Sie sind wieder angemeldet. Ihre letzte Änderung wurde nicht gespeichert. Speichern Sie sie jetzt.
+title-signed-in = Sie sind angemeldet
+signed-in-page = Sie können dieses Fenster schließen und im anderen weiterarbeiten.
+stay-here = In diesem Fenster weiterarbeiten
+server-away = Der Server antwortet nicht. Depaper versucht es von selbst erneut.
+try-now = Jetzt versuchen
+title-start-failed = Depaper kann nicht starten
+start-failed = Ihr Konto und Ihre Einstellungen konnten nicht geladen werden. Was Sie hier ändern, wird nicht gespeichert.
+title-no-access = Sie können diese Seite nicht benutzen
+no-access = Ihr Konto hat nicht das Recht, die Weboberfläche zu benutzen.
+no-access-help = Bitten Sie einen Administrator um das Recht, die Einstellungen der Oberfläche anzusehen ({ $right }). Apps können das Konto ohne dieses Recht benutzen.
+
+## Pages without a function
+
+planned-page = Diese Funktion hat Depaper noch nicht. Sie ist geplant.
+planned-page-data = Wenn Sie von paperless-ngx kommen, bleiben Ihre Daten dafür erhalten.
+planned-page-task = Zum Plan (Aufgabe { $number })
+open-documents = Dokumente öffnen
+dashboard-planned = Für diese Seite sind gespeicherte Ansichten und Statistiken geplant.
+saved-view-planned = Depaper kann gespeicherte Ansichten noch nicht zeigen. Das ist die Liste aller Dokumente.
+unknown-filters = Depaper kennt diese Filter der Adresse nicht: { $names }. Die Liste zeigt die Dokumente ohne sie.
+title-missing = Hier ist nichts
+missing-page = Diese Adresse gibt es nicht, oder Sie dürfen nicht sehen, was dort ist.
+title-failed = Diese Seite konnte nicht geladen werden
+failed-page = Die Verbindung ist unterbrochen, oder Depaper wurde inzwischen aktualisiert.
+load-again = Neu laden
+
+## Object pages
+
+object-id = ID { $id }
+copy-id = Die ID { $id } kopieren
+id-copied = Die ID { $id } ist in der Zwischenablage.
+id-not-copied = Der Browser hat die ID { $id } nicht kopiert.
+
+## Upload
+
+upload = Hochladen
+upload-files = Dateien hochladen
+drop-files = Dateien loslassen, um sie ins Archiv aufzunehmen
+drop-unreadable =
+    { $count ->
+        [one] { $count } Datei oder Ordner konnte nicht gelesen werden und wurde nicht aufgenommen.
+       *[other] { $count } Dateien oder Ordner konnten nicht gelesen werden und wurden nicht aufgenommen.
+    }
+uploads-open =
+    { $count ->
+        [one] { $count } Datei
+       *[other] { $count } Dateien
+    }
+uploads-failed = { $count } fehlgeschlagen.
+uploads-finished = Importstatus
+uploads = Importstatus
+uploads-summary = { $open } in Arbeit, { $failed } fehlgeschlagen, { $done } fertig
+uploads-fold = Liste schließen. Der Knopf oben öffnet sie wieder.
+uploads-remove-all = Fertige entfernen
+upload-remove = { $name } aus der Liste entfernen
+upload-progress-of = Fortschritt von { $name }
+upload-repeat = Noch einmal senden
+upload-step-queued = Wartet auf andere Dateien
+upload-step-sending = Wird gesendet
+upload-step-interrupted = Die Verbindung ist unterbrochen. Es geht von selbst weiter.
+upload-step-waiting = Wartet auf den Server
+upload-step-working = Wird gelesen und gespeichert
+upload-step-handed-over = Der Server hat die Datei. Sie dürfen nicht sehen, wie es weitergeht.
+upload-step-done = Fertig
+upload-step-failed = Fehlgeschlagen
+upload-copy = Das Archiv hat schon ein Dokument mit demselben Inhalt.
+upload-duplicate = Das Archiv hat diese Datei schon.
+upload-duplicate-in-trash = Diese Datei ist schon im Papierkorb. Stellen Sie sie dort wieder her, oder leeren Sie den Papierkorb und senden Sie sie noch einmal.
+upload-refused = Der Server hat diese Datei nicht angenommen.
+upload-too-large = Diese Datei ist größer, als der Server oder sein Proxy erlaubt.
+upload-forbidden = Sie haben nicht das Recht, Dokumente hinzuzufügen.
+upload-lost = Die Verbindung ist zweimal abgebrochen. Sie können die Datei noch einmal senden, sie wird trotzdem nur einmal aufgenommen. Wenn das bei jeder großen Datei passiert, begrenzt vielleicht ein Proxy die Größe oder die Zeit.
+upload-unreadable = Der Browser kann diese Datei nicht mehr lesen. Vielleicht wurde sie verschoben oder gelöscht.
+upload-broken = Der Server hatte ein Problem mit dieser Datei. Der Grund steht in seinem Protokoll.
+upload-failed-notice = { $name } wurde nicht aufgenommen.
+upload-lost-notice = Die Verbindung ist abgebrochen, während { $name } gesendet wurde.
+upload-done-notice = { $name } ist im Archiv.
 
 ## Document list
 
@@ -35,8 +203,15 @@ more-tags = { $more } weitere
 
 ## Document page
 
-section-details = Angaben
+section-details = Details
+section-content = Inhalt
+section-metadata = Dateiangaben
 section-preview = Vorschau
+section-notes = Notizen
+section-permissions = Rechte
+section-history = Verlauf
+section-duplicates = Duplikate
+section-planned = Diesen Abschnitt kann Depaper noch nicht zeigen. Er ist geplant: { $section }.
 document-sections = Bereiche des Dokuments
 field-title = Titel
 field-serial = Archivnummer
@@ -56,7 +231,6 @@ save = Speichern
 saving = Wird gespeichert
 saved = Gespeichert.
 discard = Änderungen verwerfen
-document-missing = Dieses Dokument gibt es nicht, oder Sie dürfen es nicht sehen.
 
 ## Preview
 
@@ -83,9 +257,12 @@ preview-failed = Diese Datei kann nicht angezeigt werden.
 ## Failures
 
 request-failed = Der Server hat nicht wie erwartet geantwortet. Ihre Eingaben sind noch da. Versuchen Sie es erneut.
-load-failed = Der Server hat nicht wie erwartet geantwortet.
 try-again = Erneut versuchen
-page-missing = Unter dieser Adresse gibt es keine Seite.
-page-failed = Diese Seite konnte nicht geladen werden.
-page-failed-reason = Die Verbindung ist unterbrochen, oder Depaper wurde inzwischen aktualisiert.
-load-again = Neu laden
+failure-away = Der Server antwortet nicht.
+failure-signed-out = Ihre Sitzung ist beendet. Melden Sie sich erneut an.
+failure-forbidden = Sie haben nicht das Recht dazu.
+failure-missing = Das gibt es nicht, oder Sie dürfen es nicht sehen.
+failure-refused = Der Server nimmt das nicht an.
+failure-busy = Der Server hat zu viel zu tun. Versuchen Sie es gleich noch einmal.
+failure-broken = Der Server hat ein Problem. Der Grund steht in seinem Protokoll.
+failure-here = Auf dieser Seite ist etwas schiefgegangen.

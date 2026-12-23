@@ -1,7 +1,0 @@
-.failure {
-  display: grid;
-  gap: var(--space-3);
-  align-content: start;
-  justify-items: start;
-  padding: var(--space-6);
-}

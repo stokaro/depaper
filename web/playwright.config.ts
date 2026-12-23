@@ -24,14 +24,22 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testMatch: /(desktop|languages|accessibility|session)\.spec/,
+      testMatch: /(desktop|frame|preferences|server|upload|choices|languages|accessibility|session)\.spec/,
       use: { ...devices['Desktop Chrome'] },
     },
-    { name: 'firefox', testMatch: /desktop/, use: { ...devices['Desktop Firefox'] } },
-    { name: 'webkit', testMatch: /desktop/, use: { ...devices['Desktop Safari'] } },
+    {
+      name: 'firefox',
+      testMatch: /(desktop|frame|preferences|server|upload|choices)\.spec/,
+      use: { ...devices['Desktop Firefox'] },
+    },
+    {
+      name: 'webkit',
+      testMatch: /(desktop|frame|preferences|server|upload|choices)\.spec/,
+      use: { ...devices['Desktop Safari'] },
+    },
     {
       name: 'phone',
-      testMatch: /phone/,
+      testMatch: /phone\.spec/,
       use: { ...devices['iPhone 15'], viewport: { width: 390, height: 844 } },
     },
   ],

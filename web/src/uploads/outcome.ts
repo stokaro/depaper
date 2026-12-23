@@ -1,0 +1,67 @@
+import type { Document } from '../api/client.ts';
+import { RequestError } from '../api/failure.ts';
+import type { Task } from './task.ts';
+
+/** Why there is no new document. */
+export type Reason =
+  | 'duplicate'
+  | 'duplicate-in-trash'
+  /** The server has said why, in words. */
+  | 'said'
+  | 'too-large'
+  | 'forbidden'
+  | 'lost'
+  /** The server had too much to do. */
+  | 'busy'
+  | 'unreadable'
+  | 'broken';
+
+export type Outcome =
+  | {
+      kind: 'imported';
+      /** Undefined if the user may not see the document. */
+      document?: { id: number; title: string } | undefined;
+      /** Another document has the same content. */
+      isCopy: boolean;
+      /** For example that the file was split into several documents. */
+      words?: string | undefined;
+    }
+  | {
+      kind: 'refused';
+      reason: Reason;
+      /** The reason in the words of the server, in English. */
+      words?: string | undefined;
+      /** The document that is there already, if the user may see it. */
+      document?: { id: number; title: string } | undefined;
+    };
+
+type ReadDocument = (id: number) => Promise<Document | undefined>;
+
+const short = (document: Document | undefined) =>
+  document && { id: document.id, title: document.title ?? '' };
+
+/** What came out of a finished task. */
+export async function outcomeOf(task: Task, readDocument: ReadDocument): Promise<Outcome> {
+  const { document_id, duplicate_of, duplicate_in_trash, error_message, reason } = task.result_data;
+  if (task.status === 'success') {
+    const document = document_id ? await readDocument(document_id) : undefined;
+    const isCopy = !!document?.duplicate_documents?.length;
+    return { kind: 'imported', document: short(document), isCopy, words: document_id ? undefined : reason };
+  }
+  if (!duplicate_of) return { kind: 'refused', reason: 'said', words: error_message ?? reason };
+  return {
+    kind: 'refused',
+    reason: duplicate_in_trash ? 'duplicate-in-trash' : 'duplicate',
+    document: duplicate_in_trash ? undefined : short(await readDocument(duplicate_of)),
+  };
+}
+
+/** Why a file did not get to the server. */
+export function refusalOf(error: unknown): Outcome {
+  if (!(error instanceof RequestError)) return { kind: 'refused', reason: 'broken' };
+  if (error.status === 413) return { kind: 'refused', reason: 'too-large' };
+  if (error.kind === 'forbidden') return { kind: 'refused', reason: 'forbidden' };
+  if (error.kind === 'busy' && error.status === 503) return { kind: 'refused', reason: 'busy' };
+  const words = Object.values(error.reasons).join(' ');
+  return words ? { kind: 'refused', reason: 'said', words } : { kind: 'refused', reason: 'broken' };
+}

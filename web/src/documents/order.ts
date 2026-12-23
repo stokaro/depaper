@@ -1,4 +1,6 @@
-/** The order of the document list, as it stands in the address (#53). */
+/** The order and the filters of the document list, as they stand in the address (#53, #54). */
+
+import { documentParameters } from '../api/parameters.ts';
 
 export const orderFields = [
   'title',
@@ -31,3 +33,29 @@ export function orderParameters(address: URLSearchParams, { field, descending }:
   else next.delete('reverse');
   return next;
 }
+
+/** Parameters of the address that belong to the interface. */
+const own = ['sort', 'reverse', 'page', 'view'];
+
+/** Parameters of the API that change the form of the answer. An address must not set them. */
+const forms = [
+  'page',
+  'page_size',
+  'ordering',
+  'fields',
+  'full_perms',
+  'truncate_content',
+  'include_selection_data',
+];
+
+const isFilter = (name: string) => documentParameters.includes(name) && !forms.includes(name);
+
+/** A filter in the address has the name and the value that the API takes, for example `tags__id__all=3`. */
+export function filtersFrom(address: URLSearchParams): Record<string, string> {
+  return Object.fromEntries([...address].filter(([name]) => isFilter(name)));
+}
+
+/** What looks like a filter in the address, but does nothing. The page must say so. */
+export const unknownFilters = (address: URLSearchParams): string[] => [
+  ...new Set([...address.keys()].filter((name) => !own.includes(name) && !isFilter(name))),
+];

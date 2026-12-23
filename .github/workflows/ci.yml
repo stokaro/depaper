@@ -91,7 +91,7 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       # The cases import scans and PDF files.
-      - run: sudo tools/install-engine-packages.sh
+      - run: sudo tools/retry-apt.sh tools/install-engine-packages.sh
       # Two pull requests can each pass, and make one more case pass together.
       # That is no reason to fail on main.
       - run: >-
@@ -135,7 +135,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
       - run: pnpm build
-      - run: pnpm exec playwright install --with-deps
+      - run: sudo ../tools/retry-apt.sh "$(command -v node)" node_modules/@playwright/test/cli.js install-deps
+      - run: timeout 120 pnpm exec playwright install || timeout 120 pnpm exec playwright install
       - run: pnpm e2e
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
@@ -170,7 +171,10 @@ jobs:
           cache-dependency-path: web/pnpm-lock.yaml
       - run: cargo build --locked -p depaper
       - run: tools/install-ptah.sh target/ptah
-      - run: pnpm install --frozen-lockfile && pnpm build && pnpm exec playwright install --with-deps
+      - run: pnpm install --frozen-lockfile && pnpm build
+        working-directory: web
+      - run: sudo tools/retry-apt.sh "$(command -v node)" web/node_modules/@playwright/test/cli.js install-deps
+      - run: timeout 120 pnpm exec playwright install || timeout 120 pnpm exec playwright install
         working-directory: web
       - run: dev/proxies/test.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

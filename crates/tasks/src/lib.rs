@@ -27,12 +27,14 @@
 mod claim;
 mod error;
 mod keeper;
+mod key;
 mod names;
 mod outcome;
 mod queue;
 mod task;
 
 pub use error::Error;
+pub use key::{Key, Known};
 pub use names::{Kind, Status, Trigger};
 pub use outcome::{Cause, Failure, Outcome};
 pub use queue::{Bell, Limits, Patience, Queue, Running, Work};

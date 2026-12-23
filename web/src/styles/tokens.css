@@ -3,7 +3,9 @@
  *
  * The page is a steel filing cabinet: a cool gray around white sheets. One
  * warm color, the manila of a folder tab, has one meaning: this is the place
- * where you are. Petrol marks what can be pressed.
+ * where you are. One color marks what can be pressed: petrol, or the color
+ * that the user has chosen. src/preferences/theme.ts then replaces the tokens
+ * whose names begin with press or on-press.
  *
  * This file is plain CSS without a build step, so that pages that the server
  * renders itself, such as the sign-in page, can use it too.
@@ -12,20 +14,25 @@
   color-scheme: light dark;
 
   --steel: light-dark(#dfe5e9, #12181c);
+  /* Under the pointer, on the steel. */
+  --steel-deep: light-dark(#cfd8de, #1f292f);
   --sheet: light-dark(#fdfdfc, #1b2328);
   --well: light-dark(#eef1f3, #232d33);
   --ink: light-dark(#18222a, #e3e9ec);
   --ink-soft: light-dark(#4a5963, #a7b4bc);
   --line: light-dark(#c3cdd4, #37444d);
   --edge: light-dark(#74838e, #7d8c96);
-  --petrol: light-dark(#0b5468, #82cbdf);
-  --petrol-deep: light-dark(#083f4f, #a6deed);
-  --on-petrol: light-dark(#ffffff, #0d1a1f);
+  --press: light-dark(#0b5468, #82cbdf);
+  --press-strong: light-dark(#083f4f, #a6deed);
+  --on-press: light-dark(#ffffff, #0d1a1f);
   --manila: light-dark(#ebcb84, #d3ae5e);
   --on-manila: #2b2009;
   --manila-wash: light-dark(#fbf3df, #332d1d);
+  --good: light-dark(#23633a, #8fd0a4);
   --alarm: light-dark(#9c2419, #f5a398);
   --shadow: light-dark(rgb(24 34 42 / 22%), rgb(0 0 0 / 55%));
+  /* Lies over the page while a dialog is open. */
+  --veil: light-dark(rgb(24 34 42 / 60%), rgb(0 0 0 / 70%));
 
   --font: "Commissioner Variable", system-ui, "Noto Sans", sans-serif;
   --text-small: 0.8125rem;
@@ -43,12 +50,27 @@
   --radius-control: 3px;
   --radius-tab: 7px;
   --control: 2rem;
-  --focus: 2px solid var(--petrol);
+  --top-bar: 3rem;
+  --upload-panel: min(26rem, 60dvh);
+  --focus: 2px solid var(--press);
+
+  /* Something appears, and something is under way. */
+  --quick: 140ms;
+  --pulse: 1.2s;
+}
+
+/* A user can switch off movements in the system. With the time 0, an animation does not run. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --quick: 0s;
+    --pulse: 0s;
+  }
 }
 
 /* Fingers need more room than a mouse pointer. */
 @media (pointer: coarse) {
   :root {
     --control: 2.75rem;
+    --top-bar: 3.5rem;
   }
 }

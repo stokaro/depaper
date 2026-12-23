@@ -1,0 +1,36 @@
+.notice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+  overflow-wrap: anywhere;
+}
+
+.notice > svg {
+  margin-block-start: 0.15rem;
+}
+
+.good > svg {
+  color: var(--good);
+}
+
+.alarm > svg {
+  color: var(--alarm);
+}
+
+.text {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: start;
+}
+
+.text summary {
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+  cursor: pointer;
+}
+
+.text details p {
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}

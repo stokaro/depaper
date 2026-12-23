@@ -188,6 +188,22 @@ fn two_settings_end_in_file_and_name_no_secret_file() {
     assert!(planned.ends_with(": PAPERLESS_MODEL_FILE"), "{planned}");
 }
 
+/// The program brings its web interface. The folder belongs to the old
+/// installation, and nothing reads or changes it.
+#[test]
+fn the_folder_for_the_files_of_the_old_interface_is_not_needed() {
+    let loaded = load_text(&[("PAPERLESS_STATICDIR", "/does/not/exist")]);
+    loaded.settings.unwrap();
+    assert_eq!(loaded.warnings, [""; 0]);
+    let [note] = &loaded.notes[..] else {
+        panic!("{:?}", loaded.notes)
+    };
+    assert!(
+        note.starts_with("Depaper does not need") && note.ends_with(": PAPERLESS_STATICDIR"),
+        "{note}"
+    );
+}
+
 #[test]
 fn values_that_are_not_text_are_refused() {
     let bytes = || OsString::from_vec(vec![b'a', 0xff]);
@@ -462,13 +478,21 @@ fn the_base_path_has_one_form() {
 /// means.
 #[test]
 fn the_base_path_is_no_address_of_depaper() {
-    let router = include_str!("../../../web/src/router.tsx");
-    let pages: Vec<_> = router
+    let addresses = concat!(
+        include_str!("../../../web/src/pages/router.tsx"),
+        include_str!("../../../web/src/pages/table.ts"),
+    );
+    let pages: Vec<_> = addresses
         .split("path: '")
         .skip(1)
         .map(|rest| rest.split(['/', '\'']).next().unwrap())
+        // A pattern is no address, and a release does not have the page "parts".
+        .filter(|page| !["", "*", "parts"].contains(page))
         .collect();
-    assert!(pages.contains(&"documents"), "{pages:?}");
+    assert!(
+        pages.contains(&"documents") && pages.contains(&"signed-in"),
+        "{pages:?}"
+    );
     let others = ["/documents", "api/", "/accounts/a", "/static"];
     for path in others.into_iter().chain(pages) {
         let error = problem(&[("PAPERLESS_FORCE_SCRIPT_NAME", path)]);

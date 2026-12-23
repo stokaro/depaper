@@ -16,7 +16,8 @@
     <script type="module" src="./src/main.tsx"></script>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- The first text, before any script. src/parts/loading.tsx then shows the same at the same place. -->
+    <div id="root"><p class="loading" role="status">Loading</p></div>
     <noscript>
       <p>Depaper needs JavaScript. Turn it on for this page, and load the page again.</p>
       <p><a href="./accounts/logout/">Sign out</a></p>

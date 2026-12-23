@@ -1,7 +1,7 @@
 /**
- * Writes the types that follow from other files: the API types from the API
- * description, and the names and placeholders of all texts from the English
- * catalog. With --check it only reports files that are out of date.
+ * Writes the code that follows from other files: the API types and the names of
+ * the filters from the API description, and the names and placeholders of all
+ * texts from the English catalog. With --check it only reports files that are out of date.
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -24,15 +24,30 @@ function messageTypes(): string {
   return `${lines.join('\n')}\n}\n`;
 }
 
-async function apiTypes(): Promise<string> {
-  const description = new URL('../api/openapi.yaml', import.meta.url);
-  return `// Written by \`pnpm generate\` from api/openapi.yaml. Do not edit.\n\n${astToString(await openapiTS(description))}`;
+const read = (name: string) => JSON.parse(readFileSync(join(root, 'api', name), 'utf8'));
+
+// A test of the server writes this file, see crates/http/tests/description.rs.
+const description = read('description.json');
+/** The names of the parameters that the server really has. */
+const listParameters: { in: string; name: string }[] = description.paths['/api/documents/'].get.parameters;
+
+const fromDescription = '// Written by `pnpm generate` from the files in api/. Do not edit.\n\n';
+
+const apiTypes = async () => fromDescription + astToString(await openapiTS(description));
+
+/** The server ignores an unknown parameter without a word. With the names, the interface can say so. */
+function filterNames(): string {
+  const names = listParameters
+    .filter((parameter) => parameter.in === 'query')
+    .map(({ name }) => `  '${name}',\n`);
+  return `${fromDescription}export const documentParameters: readonly string[] = [\n${names.join('')}];\n`;
 }
 
 const check = process.argv.includes('--check');
 let stale = false;
 for (const [path, content] of [
   ['src/api/schema.ts', await apiTypes()],
+  ['src/api/parameters.ts', filterNames()],
   ['src/text/messages.ts', messageTypes()],
 ] as const) {
   if (!check) {

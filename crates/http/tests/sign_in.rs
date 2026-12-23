@@ -46,6 +46,7 @@ async fn a_user_arrives_at_the_page_that_they_wanted() {
     let answer = browser.submit(&form, " Anna ", &user.password).await;
     assert_eq!(answer.leads_to(), "/documents?query=a%20b&page=2");
     assert_eq!(answer.header("x-version"), "3.6.3");
+    assert!(answer.header("cache-control").contains("no-store"));
     let session = answer.cookie("sessionid").unwrap();
     for part in ["Path=/", "HttpOnly", "SameSite=Lax", "Max-Age=1814400"] {
         assert!(session.contains(part), "{session}");
@@ -562,9 +563,9 @@ async fn a_strange_form_does_no_harm() {
         let answer = browser.submit(&form, name, password).await;
         assert_eq!(answer.status, StatusCode::OK);
         assert!(
-            answer.text.contains("Enter your user name"),
+            answer.text.contains("role=\"alert\""),
             "{}",
-            answer.text
+            answer.content()
         );
     }
     let call = browser.request("POST", LOGIN);

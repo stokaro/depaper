@@ -1,0 +1,5 @@
+.away {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  padding: 0 var(--space-3) var(--space-2);
+}

@@ -17,14 +17,14 @@ export const myselfQuery = queryOptions({
   staleTime: Number.POSITIVE_INFINITY,
 });
 
-export const documentsQuery = (ordering: string) =>
+export const documentsQuery = (ordering: string, filters: Record<string, string> = {}) =>
   queryOptions({
-    queryKey: ['documents', { ordering }],
+    queryKey: ['documents', { ordering, filters }],
     queryFn: async ({ signal }) => {
       // #53 adds pages. Until then the list loads everything, which is the hardest case for the table.
       const page = body(
         await api.GET('/api/documents/', {
-          params: { query: { page_size: everything, ordering, truncate_content: true } },
+          params: { query: { ...filters, page_size: everything, ordering, truncate_content: true } },
           signal,
         }),
       );
@@ -38,6 +38,10 @@ export const documentQuery = (id: number) =>
     queryKey: ['document', id],
     queryFn: async ({ signal }) =>
       body(await api.GET('/api/documents/{id}/', { params: { path: { id } }, signal })),
+    // The guard of the address loads the document, and the page must not ask again a moment later.
+    staleTime: 5000,
+    // Somebody else may have changed it while the user was in another window.
+    refetchOnWindowFocus: 'always',
   });
 
 const names = { staleTime: 60_000 };

@@ -1,0 +1,9 @@
+.text {
+  /* No wider than the text, so that the direction of the page decides on which side it stands. */
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

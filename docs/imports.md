@@ -38,6 +38,36 @@ Depaper compares the SHA-256 checksum with the originals and archive files of al
 - By default, the file becomes a second document. Both list each other in `duplicate_documents`, and the log has a warning.
 - With `PAPERLESS_CONSUMER_DELETE_DUPLICATES=true`, the import fails, the file is deleted, and the task names the document that has the file already. This is also right for uploads at the same moment: one of them becomes the document. The task does not show the number and the title of a document that its reader cannot see.
 
+### Send a file again
+
+A client that loses the connection during an upload does not know whether the server has the file. It can send the file again without a second document, when it gave the file a key the first time:
+
+```sh
+key=$(uuidgen)
+curl -H 'Authorization: Token <token>' -H "Idempotency-Key: $key" -F 'document=@scan.pdf' \
+  https://<server>/api/documents/post_document/
+```
+
+| The user sends | Answer |
+| --- | --- |
+| a new key | 200 with the number of the new task |
+| a known key with the same file | 200 with the number of the task that is there already. Nothing is added, and the other values of the form do not count. |
+| a known key with another file | 422, and nothing is added |
+| an empty header, two of them, or more than 255 characters, or other characters than visible ASCII | 400 |
+| no key | the file is added, as in paperless-ngx |
+
+These rules hold also when both uploads arrive at the same moment, after the end of the import, and after a restart of the server. The details:
+
+- A key is for one file, and it is random. Make a new one for a file that a person adds again on purpose, also after a failed import. The answer to the old key is always the old task.
+- A key belongs to the user who sends it. The same key of another user is another key.
+- The key is stored together with the task. A refused upload leaves nothing behind, so the same key can be used again. The key goes when somebody deletes the user or the task.
+- The answer to a known key needs no space on the disk and no place in the queue. So it is not 429 or 507.
+- When the server stops during an import, the task fails and another one does the work again. `next_task_id` in the `result_data` of the first one is the number of the next one. A client that follows a task goes on with this number. A known key leads to the newest task at once.
+
+The web interface sends such a key with each file.
+
+An error can be the answer before the file is complete, for example because it is too large. The server then reads the rest for up to 10 minutes and throws it away. Some clients look at the answer only after the last byte, and would report a lost connection otherwise.
+
 ## Where the result is
 
 The task has the result. `GET /api/tasks/?task_id=<answer of the upload>` finds it. The status goes from `pending` to `started` and then to `success` or `failure`. A failure has a reason that begins with the name of the file.
@@ -115,8 +145,8 @@ An upload is written to the disk while it arrives. The answer comes after the fi
 The server can end at any moment: a restart, a power failure, a full memory. After the next start, each file is one complete document, or it is still there and its import starts again. A user never gets a document without its files, and never two documents from one file.
 
 - **A file that waits** stays in the folder `depaper-imports` in the data folder (`PAPERLESS_DATA_DIR`). Depaper needs this folder with every database, also with PostgreSQL and MariaDB, and does not start if it cannot create it. The folder belongs in every backup of the data folder. Do not delete files there while tasks wait.
-- **An upload that did not end** has no answer and no task. The next start removes what arrived.
-- **An import that ran** gets the status `failure` with the reason that the server ended. A new task starts from the beginning, so the list shows both. This happens at once with SQLite. With PostgreSQL and MariaDB it takes about 30 seconds, because a server that lost only its connection must stop first. It takes about 90 seconds when a computer loses its power or its network: the database ends such a silent connection, and a transaction in it, after one minute. A server that hangs, or a paused container, can also hold the lock of the media folder. Then the others wait until it goes on or ends, and the log names the lock.
+- **An upload that did not end** has no answer and no task. The next start removes what arrived. If only the answer is missing, the task can be there. A client with a [key](#send-a-file-again) sends the file again in both cases.
+- **An import that ran** gets the status `failure` with the reason that the server ended. A new task starts from the beginning, so the list shows both, and the first one names the second one in `next_task_id`. This happens at once with SQLite. With PostgreSQL and MariaDB it takes about 30 seconds, because a server that lost only its connection must stop first. It takes about 90 seconds when a computer loses its power or its network: the database ends such a silent connection, and a transaction in it, after one minute. A server that hangs, or a paused container, can also hold the lock of the media folder. Then the others wait until it goes on or ends, and the log names the lock.
 - **After three attempts**, no fourth one follows. Perhaps the file itself ends the server. The reason of the last task has the place of the file, and Depaper keeps it there. Until then, no other import runs beside a second or third attempt, so one file does not use up the attempts of others.
 
 How this works: the media folder and the database are two systems, and no transaction covers both. So an import writes a note into `depaper_unfinished_imports` before it stores a file. The note has the names of the files. The transaction that creates the document changes the note: from then on, the files belong to the document, and the source can go. Whoever finds a note without a running import does what the note says. The files get their names only when they are complete and on the disk.

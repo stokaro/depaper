@@ -182,7 +182,7 @@ pub(crate) async fn answer(state: &State, request: Request) -> Response {
     match authentication::session(state, headers).await {
         Ok(Some(_)) => {}
         Ok(None) => return to_sign_in(state, &request),
-        Err(failure) => return server_problem(failure),
+        Err(failure) => return server_problem(state, headers, failure),
     }
     let token = state.cookies.csrf_token(headers).map(str::to_owned);
     let Some(token) = token.or_else(random_text) else {

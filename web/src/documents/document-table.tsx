@@ -9,7 +9,8 @@ import {
   TableLayout,
   Virtualizer,
 } from 'react-aria-components';
-import { Link } from 'react-router';
+import { RowLink } from '../parts/row-link.tsx';
+import { UserText } from '../parts/user-text.tsx';
 import { useLanguage } from '../text/language.tsx';
 import styles from './document-table.module.css';
 import { formatDate } from './format.ts';
@@ -39,7 +40,7 @@ export function DocumentTable({
     >
       <Virtualizer layout={TableLayout} layoutOptions={{ rowHeight, headingHeight: rowHeight }}>
         <Table
-          aria-label={text('documents')}
+          aria-label={text('title-documents')}
           className={styles.table}
           selectionMode="single"
           selectionBehavior="replace"
@@ -53,24 +54,30 @@ export function DocumentTable({
             <Column id="title" isRowHeader allowsSorting width="3fr" minWidth={220} className={styles.column}>
               {text('column-title')}
             </Column>
-            <Column
-              id="correspondent__name"
-              allowsSorting
-              width="2fr"
-              minWidth={150}
-              className={styles.column}
-            >
-              {text('column-correspondent')}
-            </Column>
+            {correspondents && (
+              <Column
+                id="correspondent__name"
+                allowsSorting
+                width="2fr"
+                minWidth={150}
+                className={styles.column}
+              >
+                {text('column-correspondent')}
+              </Column>
+            )}
             <Column id="created" allowsSorting width={112} className={styles.column}>
               {text('column-created')}
             </Column>
-            <Column id="document_type__name" allowsSorting width={136} className={styles.column}>
-              {text('column-type')}
-            </Column>
-            <Column id="tags" width="2fr" minWidth={180} className={styles.column}>
-              {text('column-tags')}
-            </Column>
+            {documentTypes && (
+              <Column id="document_type__name" allowsSorting width={136} className={styles.column}>
+                {text('column-type')}
+              </Column>
+            )}
+            {tags && (
+              <Column id="tags" width="2fr" minWidth={180} className={styles.column}>
+                {text('column-tags')}
+              </Column>
+            )}
             <Column id="archive_serial_number" allowsSorting width={104} className={styles.column}>
               {text('column-serial')}
             </Column>
@@ -90,14 +97,26 @@ export function DocumentTable({
               return (
                 <Row className={styles.row} textValue={title}>
                   <Cell className={styles.cell}>
-                    <Link to={`/documents/${document.id}/details`}>{title}</Link>
+                    <RowLink to={`/documents/${document.id}/details`}>
+                      <UserText>{title}</UserText>
+                    </RowLink>
                   </Cell>
-                  <Cell className={styles.cell}>{correspondents.get(document.correspondent ?? 0)?.name}</Cell>
+                  {correspondents && (
+                    <Cell className={styles.cell}>
+                      <UserText>{correspondents.get(document.correspondent ?? 0)?.name}</UserText>
+                    </Cell>
+                  )}
                   <Cell className={styles.cell}>{formatDate(document.created, code)}</Cell>
-                  <Cell className={styles.cell}>{documentTypes.get(document.document_type ?? 0)?.name}</Cell>
-                  <Cell className={styles.cell}>
-                    <TagLabels ids={document.tags} tags={tags} limit={2} />
-                  </Cell>
+                  {documentTypes && (
+                    <Cell className={styles.cell}>
+                      <UserText>{documentTypes.get(document.document_type ?? 0)?.name}</UserText>
+                    </Cell>
+                  )}
+                  {tags && (
+                    <Cell className={styles.cell}>
+                      <TagLabels ids={document.tags} tags={tags} limit={2} />
+                    </Cell>
+                  )}
                   <Cell className={styles.cell}>
                     {document.archive_serial_number !== null && (
                       <span className={styles.serial}>{document.archive_serial_number}</span>
