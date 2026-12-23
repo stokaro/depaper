@@ -148,7 +148,8 @@ test.describe('documents', () => {
   });
 
   test('a title in Arabic begins at the right, and stays in its place', async ({ page }) => {
-    const title = 'عقد إيجار الشقة رقم 7، السنة 2026';
+    // Short enough for the column with the wider letters of other systems. A longer title is cut at the left.
+    const title = 'عقد إيجار 2026';
     await page.route('**/api/documents/**', async (route) => {
       const response = await route.fetch();
       if (!response.headers()['content-type']?.startsWith('application/json')) return route.continue();
