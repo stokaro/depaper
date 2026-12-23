@@ -1,0 +1,80 @@
+//! Gives an app the API token of a user.
+
+use axum::Json;
+use depaper_core::PasswordCheck;
+use schemars::JsonSchema;
+use serde::Serialize;
+use serde_json::{Map, json};
+
+use crate::api::{ApiRequest, Body, Endpoint, Failure, Fields, Input};
+use crate::authentication;
+
+// Clients compare these two texts, because nothing else tells them to ask for a
+// code (#24). They are a part of the contract.
+const MISSING_CODE: &str = "MFA code is required";
+const WRONG_CODE: &str = "Invalid MFA code";
+
+#[derive(Serialize, JsonSchema)]
+struct Token {
+    token: String,
+}
+
+struct Credentials {
+    username: Option<String>,
+    password: Option<String>,
+    code: Option<String>,
+}
+
+impl Input for Credentials {
+    fn name() -> String {
+        "Token".into()
+    }
+
+    fn read(fields: &mut Fields<'_>) -> Self {
+        Self {
+            username: fields.field("username").required().text(1000),
+            password: fields.field("password").required().secret(),
+            code: fields.field("code").text(1000),
+        }
+    }
+}
+
+pub(super) fn endpoint() -> Endpoint<ApiRequest> {
+    Endpoint::open("token/").post("create", create)
+}
+
+async fn create(request: ApiRequest, body: Body<Credentials>) -> Result<Json<Token>, Failure> {
+    let state = &request.state;
+    // The limit comes first, because the check of a password needs much time.
+    if let Err(wait) = state.token_limit.count(request.client.to_count) {
+        return Err(Failure::TooMany {
+            wait: wait.as_secs() + 1,
+        });
+    }
+    let input = body.read(&request).await?;
+    let (Some(username), Some(password)) = (input.username, input.password) else {
+        return Err(refused("The user name or the password is missing."));
+    };
+    let check = authentication::check_password(state, &username, &password, request.client).await?;
+    let actor = match (check, input.code) {
+        (PasswordCheck::Right(actor), _) => actor,
+        (PasswordCheck::NeedsCode(user), Some(code)) => {
+            let actor = state.archive.check_code(user, &code).await?;
+            actor.ok_or_else(|| refused(WRONG_CODE))?
+        }
+        (PasswordCheck::NeedsCode(_), None) => {
+            return Err(refused(MISSING_CODE));
+        }
+        (PasswordCheck::Wrong, _) => {
+            return Err(refused("The user name or the password is wrong."));
+        }
+    };
+    let user = actor.user_id().ok_or_else(Failure::not_found)?;
+    let token = state.archive.token_of(user).await?;
+    Ok(Json(Token { token }))
+}
+
+fn refused(problem: &str) -> Failure {
+    let problems = [("non_field_errors".to_owned(), json!([problem]))];
+    Failure::Invalid(Map::from_iter(problems))
+}

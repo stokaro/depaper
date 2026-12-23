@@ -1,0 +1,250 @@
+//! The whole HTTP part with a real database, and a client for it. The client
+//! compares every answer with the description of the API.
+
+#![allow(dead_code, reason = "not every test file needs everything")]
+
+#[path = "../../../core/tests/common/mod.rs"]
+mod core;
+mod schema;
+
+use std::net::{IpAddr, SocketAddr};
+
+use axum::Router;
+use axum::body::Body;
+use axum::extract::ConnectInfo;
+use axum::http::{HeaderMap, Method, Request, StatusCode};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use depaper_http::Settings;
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use tower::ServiceExt;
+
+#[allow(unused_imports, reason = "not every test file needs everything")]
+pub use self::core::{Test, TestDatabase, app::App, owned_by, random_password};
+
+pub struct Server {
+    pub test: Test,
+    router: Router,
+    schema: Value,
+}
+
+/// The settings of a server with these variables.
+fn settings(variables: &[(&str, &str)]) -> Settings {
+    let secret = ("PAPERLESS_SECRET_KEY".into(), random_password().into());
+    let variables = variables.iter();
+    let variables = variables.map(|(name, value)| ((*name).into(), (*value).into()));
+    let settings = depaper_config::load(variables.chain([secret])).settings;
+    let settings = settings.unwrap();
+    Settings {
+        proxy: settings.proxy,
+        sign_in: settings.sign_in,
+        time_zone: settings.time_zone,
+    }
+}
+
+impl Server {
+    pub async fn new(database: TestDatabase) -> Self {
+        Self::with(database, &[]).await
+    }
+
+    pub async fn with(database: TestDatabase, variables: &[(&str, &str)]) -> Self {
+        let test = Test::new(database).await;
+        let router = depaper_http::router(test.archive.clone(), settings(variables));
+        let request = Request::get("/api/schema/?format=json");
+        let request = request.body(Body::empty()).unwrap();
+        let answer = router.clone().oneshot(request).await.unwrap();
+        let schema = answer.into_body().collect().await.unwrap().to_bytes();
+        Self {
+            test,
+            router,
+            schema: serde_json::from_slice(&schema).unwrap(),
+        }
+    }
+
+    /// The same database behind a server with other settings.
+    pub fn restart(&mut self, variables: &[(&str, &str)]) {
+        self.router = depaper_http::router(self.test.archive.clone(), settings(variables));
+    }
+
+    /// A user with these permissions.
+    pub async fn user(&self, name: &str, permissions: &[&str]) -> User<'_> {
+        let (id, password) = self.test.user(name, permissions).await;
+        User {
+            server: self,
+            id,
+            name: name.into(),
+            password,
+            token: self.test.archive.token_of(id).await.unwrap(),
+        }
+    }
+
+    pub async fn superuser(&self, name: &str) -> User<'_> {
+        let user = self.user(name, &[]).await;
+        let input = depaper_core::UserInput {
+            is_superuser: Some(true),
+            ..Default::default()
+        };
+        self.test.change::<depaper_core::User>(user.id, input).await;
+        user
+    }
+
+    pub fn request(&self, method: &str, path: &str) -> Call<'_> {
+        Call {
+            server: self,
+            request: Request::builder().method(method).uri(path),
+            address: "127.0.0.1".parse().unwrap(),
+            body: Vec::new(),
+        }
+        .header("host", "depaper.test")
+    }
+
+    pub fn get(&self, path: &str) -> Call<'_> {
+        self.request("GET", path)
+    }
+
+    pub fn post(&self, path: &str, json: &Value) -> Call<'_> {
+        self.request("POST", path).json(json)
+    }
+}
+
+/// A user who sends requests with the API token.
+pub struct User<'a> {
+    server: &'a Server,
+    pub id: i64,
+    pub name: String,
+    pub password: String,
+    pub token: String,
+}
+
+impl User<'_> {
+    pub fn request(&self, method: &str, path: &str) -> Call<'_> {
+        let token = format!("Token {}", self.token);
+        self.server
+            .request(method, path)
+            .header("authorization", &token)
+    }
+
+    pub async fn get(&self, path: &str) -> Answer {
+        self.request("GET", path).send().await
+    }
+
+    pub async fn send(&self, method: &str, path: &str, json: Value) -> Answer {
+        self.request(method, path).json(&json).send().await
+    }
+
+    pub async fn delete(&self, path: &str) -> Answer {
+        self.request("DELETE", path).send().await
+    }
+
+    /// The answer to `POST` must be a new object.
+    pub async fn create(&self, path: &str, json: Value) -> Value {
+        let answer = self.send("POST", path, json).await;
+        assert_eq!(answer.status, StatusCode::CREATED, "{}", answer.text);
+        answer.json
+    }
+}
+
+/// A request of a test.
+#[must_use]
+pub struct Call<'a> {
+    server: &'a Server,
+    request: axum::http::request::Builder,
+    address: IpAddr,
+    body: Vec<u8>,
+}
+
+impl Call<'_> {
+    pub fn header(mut self, name: &str, value: impl AsRef<[u8]>) -> Self {
+        self.request = self.request.header(name, value.as_ref());
+        self
+    }
+
+    pub fn basic(self, name: &str, password: &str) -> Self {
+        let value = STANDARD.encode(format!("{name}:{password}"));
+        self.header("authorization", format!("Basic {value}"))
+    }
+
+    pub fn json(self, json: &Value) -> Self {
+        self.content("application/json", &json.to_string())
+    }
+
+    pub fn content(mut self, content_type: &str, content: &str) -> Self {
+        self.body = content.into();
+        self.header("content-type", content_type)
+    }
+
+    pub fn from(mut self, address: &str) -> Self {
+        self.address = address.parse().unwrap();
+        self
+    }
+
+    pub async fn send(self) -> Answer {
+        let mut request = self.request.body(Body::from(self.body)).unwrap();
+        let address = SocketAddr::new(self.address, 40_000);
+        request.extensions_mut().insert(ConnectInfo(address));
+        let (method, path) = (request.method().clone(), request.uri().path().to_owned());
+        let answer = self.server.router.clone().oneshot(request).await.unwrap();
+        let (status, headers) = (answer.status(), answer.headers().clone());
+        let body = answer.into_body().collect().await.unwrap().to_bytes();
+        let text = String::from_utf8(body.to_vec()).unwrap();
+        let answer = Answer {
+            status,
+            headers,
+            json: serde_json::from_str(&text).unwrap_or_default(),
+            text,
+        };
+        if method != Method::OPTIONS && method != Method::HEAD {
+            schema::compare(&self.server.schema, &method, &path, &answer);
+        }
+        answer
+    }
+}
+
+#[derive(Debug)]
+pub struct Answer {
+    pub status: StatusCode,
+    pub headers: HeaderMap,
+    pub json: Value,
+    pub text: String,
+}
+
+impl Answer {
+    pub fn header(&self, name: &str) -> &str {
+        let value = self.headers.get(name).map(|value| value.to_str().unwrap());
+        value.unwrap_or_default()
+    }
+
+    /// The names in a list.
+    pub fn names(&self) -> Vec<&str> {
+        let results = self.json["results"].as_array().unwrap();
+        let names = results.iter().map(|result| result["name"].as_str());
+        names.map(Option::unwrap).collect()
+    }
+
+    /// Checks an answer without success.
+    pub fn refused(&self, status: u16) {
+        assert_eq!(self.status.as_u16(), status, "{}", self.text);
+        assert!(self.json["detail"].is_string(), "{}", self.text);
+    }
+
+    /// Checks that the fields and no others are wrong.
+    pub fn wrong(&self, fields: &[&str]) {
+        assert_eq!(self.status, StatusCode::BAD_REQUEST, "{}", self.text);
+        let problems = self.json.as_object().unwrap();
+        assert_eq!(problems.keys().collect::<Vec<_>>(), fields, "{}", self.text);
+    }
+
+    pub fn ok(&self) -> &Value {
+        assert_eq!(self.status, StatusCode::OK, "{}", self.text);
+        &self.json
+    }
+}
+
+/// The two lists of grants, as a client sends them.
+pub fn grants(view: &[i64], change: &[i64]) -> Value {
+    json!({
+        "view": { "users": view, "groups": [] },
+        "change": { "users": change, "groups": [] },
+    })
+}

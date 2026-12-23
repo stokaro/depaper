@@ -1,0 +1,190 @@
+//! The description of the API in the format OpenAPI 3.0. It comes from the
+//! endpoints themselves.
+
+use schemars::SchemaGenerator;
+use schemars::generate::SchemaSettings;
+use serde_json::{Map, Value, json};
+
+use super::endpoint::{EndpointDescription, OperationDescription};
+use super::fields::{Description, Kind};
+use super::filters::Parameter;
+use super::values;
+
+/// The complete description of all endpoints.
+pub(super) fn document(endpoints: &[EndpointDescription]) -> Value {
+    let mut schemas = SchemaGenerator::new(SchemaSettings::openapi3().for_serialize());
+    let mut paths = Map::new();
+    let mut requests = Map::new();
+    for endpoint in endpoints {
+        let operations = endpoint.operations.iter().map(|operation| {
+            let method = operation.method.as_str().to_lowercase();
+            let json = describe(endpoint, operation, &mut schemas, &mut requests);
+            (method, json)
+        });
+        let operations: Map<_, _> = operations.collect();
+        paths.insert(format!("/api/{}", endpoint.path), operations.into());
+    }
+    let mut components = schemas.take_definitions(true);
+    components.append(&mut requests);
+    components.insert(
+        "Problem".into(),
+        json!({
+            "type": "object",
+            "description": "`detail` has the reason as a text. A wrong request has one key for \
+                            each wrong field, with a list of texts.",
+            "additionalProperties": true,
+        }),
+    );
+    json!({
+        "openapi": "3.0.3",
+        "info": {
+            "title": "Depaper",
+            "description": "The REST API of Depaper",
+            "version": env!("CARGO_PKG_VERSION"),
+        },
+        "paths": paths,
+        "components": {
+            "schemas": components,
+            "securitySchemes": {
+                "basicAuth": { "type": "http", "scheme": "basic" },
+                "tokenAuth": {
+                    "type": "apiKey",
+                    "in": "header",
+                    "name": "Authorization",
+                    "description": "`Token`, a space, and the API token",
+                },
+                "cookieAuth": { "type": "apiKey", "in": "cookie", "name": "sessionid" },
+            },
+        },
+    })
+}
+
+fn describe(
+    endpoint: &EndpointDescription,
+    operation: &OperationDescription,
+    schemas: &mut SchemaGenerator,
+    requests: &mut Map<String, Value>,
+) -> Value {
+    let words: Vec<_> = endpoint
+        .path
+        .split('/')
+        .filter(|part| !part.is_empty() && !part.starts_with('{'))
+        .collect();
+    let id = format!("{}_{}", words.join("_"), operation.action);
+    let mut parameters = Vec::new();
+    if endpoint.path.contains("{id}") {
+        parameters.push(json!({
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer" },
+        }));
+    }
+    parameters.extend(operation.parameters.iter().map(|parameter| {
+        let Parameter {
+            name,
+            description,
+            schema,
+        } = parameter;
+        json!({ "name": name, "in": "query", "description": description, "schema": schema })
+    }));
+    let mut answer = json!({ "description": "Success" });
+    if let Some(schema) = (operation.schema)(schemas) {
+        answer["content"] = json!({ values::JSON: { "schema": schema } });
+    }
+    let problem = json!({
+        "description": "The request has no success",
+        "content": {
+            values::JSON: { "schema": { "$ref": "#/components/schemas/Problem" } },
+        },
+    });
+    let mut json = json!({
+        "operationId": id,
+        "tags": [words.first()],
+        "parameters": parameters,
+        "security": match endpoint.needs_user {
+            true => json!([{ "basicAuth": [] }, { "tokenAuth": [] }, { "cookieAuth": [] }]),
+            false => json!([]),
+        },
+        "responses": { operation.status.as_str(): answer, "4XX": problem, "5XX": problem },
+    });
+    if let Some((name, fields)) = &operation.input {
+        let is_partial = operation.method == axum::http::Method::PATCH;
+        let name = match is_partial {
+            true => format!("Patched{name}Request"),
+            false => format!("{name}Request"),
+        };
+        let schema = json!({ "$ref": format!("#/components/schemas/{name}") });
+        requests.insert(name, object(fields, is_partial));
+        json["requestBody"] = json!({
+            "content": {
+                values::JSON: { "schema": schema },
+                values::FORM: { "schema": schema },
+                values::PARTS: { "schema": schema },
+            },
+        });
+    }
+    json
+}
+
+fn object(fields: &[Description], is_partial: bool) -> Value {
+    let properties = fields.iter().map(|field| {
+        let mut schema = kind(&field.kind);
+        if field.can_be_null {
+            schema["nullable"] = true.into();
+        }
+        (field.name.to_owned(), schema)
+    });
+    let mut object = json!({
+        "type": "object",
+        "properties": properties.collect::<Map<_, _>>(),
+    });
+    let required = fields
+        .iter()
+        .filter(|field| field.is_required && !is_partial);
+    let required: Vec<_> = required.map(|field| field.name).collect();
+    // An empty list is not allowed.
+    if !required.is_empty() {
+        object["required"] = required.into();
+    }
+    object
+}
+
+fn kind(kind: &Kind) -> Value {
+    match kind {
+        Kind::Text { longest: None } => json!({ "type": "string" }),
+        Kind::Text {
+            longest: Some(longest),
+        } => json!({ "type": "string", "maxLength": longest }),
+        Kind::Email => json!({ "type": "string", "maxLength": 254 }),
+        Kind::Number => json!({ "type": "integer" }),
+        Kind::Boolean => json!({ "type": "boolean" }),
+        Kind::Time => json!({ "type": "string", "format": "date-time" }),
+        Kind::Choice(choices) => {
+            let numbers: Vec<_> = choices.iter().map(|(number, _)| number).collect();
+            let names = choices.iter();
+            let names = names.map(|(number, name)| format!("* `{number}`: {name}"));
+            json!({
+                "type": "integer",
+                "enum": numbers,
+                "description": names.collect::<Vec<_>>().join("\n"),
+            })
+        }
+        Kind::List(item) => json!({ "type": "array", "items": self::kind(item) }),
+        Kind::Object(children) => object(children, false),
+    }
+}
+
+/// The properties of a schema that can be a reference to one of `definitions`.
+pub(super) fn properties<'a>(
+    schema: &'a Value,
+    definitions: &'a Map<String, Value>,
+) -> impl Iterator<Item = (&'a String, &'a Value)> {
+    let name = schema["$ref"]
+        .as_str()
+        .and_then(|path| path.rsplit('/').next());
+    let schema = name
+        .and_then(|name| definitions.get(name))
+        .unwrap_or(schema);
+    schema["properties"].as_object().into_iter().flatten()
+}
