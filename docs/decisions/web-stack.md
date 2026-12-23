@@ -57,10 +57,10 @@ Decided on 2026-12-23 with #57. A file comes from a stranger, and the page belon
 | Need | Carried by | State |
 | --- | --- | --- |
 | Bookmarked addresses, path prefix (#52) | React Router with the prefix from `<base href>` | built, planned pages say that they are planned |
-| Document list as table and cards (#53) | table and list of React Aria, only visible rows are in the page | table and phone list in the prototype. It picks the form by the width of the window. This is a placeholder: #53 lets the user pick one of three forms at every width. |
-| Filters (#54) | choices with search, state in the address | sort order in the prototype |
+| Document list as table and cards (#53) | table and list of React Aria, the server cuts the list into pages | built with three forms at every width. The selection (#150), saved views (#101) and fields of the user (#99) are planned. |
+| Filters (#54) | choices with search, state in the address | built for text, number and attributes. The menus for dates and owners are planned (#149), but such a filter in an address works. |
 | Upload by dropping files (#55) | file button of React Aria, and the drag events of the window, because a file can be dropped on every page | built, asks the task list until the live connection exists |
-| Document page with fields (#56) | form that sends only changed fields and keeps entries after an error | in the prototype |
+| Document page with fields (#56) | form that sends only changed fields and keeps entries after an error | built. Notes, history, permissions and the other sections are planned (#160), and so are fields of the user (#99). |
 | Preview, search, text selection, printing (#57) | PDF.js, or the viewer of the browser if the user prefers it | built. Older versions of a document (#216) and removing a protection (#217) are planned. |
 | Preferences (#58) | a store that saves single changes and keeps unknown keys | built, the page for the settings is planned (#163) |
 | Sign-in pages (#59) | plain HTML from the server with the same tokens, and Fluent files of its own in `crates/http/locales` | built in English and German. The forms for signing up and for a new password are planned (#75), and so are the buttons of identity providers (#77). |
@@ -70,7 +70,7 @@ Decided on 2026-12-23 with #57. A file comes from a stranger, and the page belon
 
 ## The prototype
 
-It is the start of the real interface. It shows a list of 10,000 synthetic documents, a document form and a PDF preview with selectable text. Pictures are in [`screenshots/web-interface`](../../screenshots/web-interface).
+The interface began with it. It showed a list of 10,000 synthetic documents, a document form and a PDF preview with selectable text. The numbers of this section are from that time, except where the text names the real server. Pictures of the interface as it is now are in [`screenshots/web-interface`](../../screenshots/web-interface).
 
 | Check | Result |
 | --- | --- |

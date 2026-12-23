@@ -105,6 +105,9 @@ function compressedFiles(): Plugin {
  * React, React Aria and the router are 180 KB of the start. A page that comes
  * too close to its limit has to load a part of itself later, for example a
  * dialog. Raise a limit only with a reason in this comment.
+ *
+ * The build for the browser tests is not measured. Its start has the test
+ * languages too, 14 KB that no release contains.
  */
 const sizeLimits = { start: 230, page: 100, preview: 320 };
 
@@ -212,7 +215,7 @@ export default defineConfig(({ mode }) => ({
     pdfFiles(),
     assetLicenses(),
     compressedFiles(),
-    sizeLimit(),
+    mode === 'production' && sizeLimit(),
     textsWithoutComments(),
     testLanguages(mode !== 'production'),
     syntheticApi(),

@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Button, Dialog, DialogTrigger, Popover } from 'react-aria-components';
-import { apiAddress } from '../../address.ts';
 import type { Document, Tag } from '../../api/client.ts';
 import { IconLink } from '../../parts/button.tsx';
 import {
@@ -18,6 +17,8 @@ import { insideRow, RowButton, RowLink } from '../../parts/row-link.tsx';
 import { UserText } from '../../parts/user-text.tsx';
 import { useMyself, usePreference } from '../../start/app.tsx';
 import { useLanguage } from '../../text/language.tsx';
+import { downloadAddress, thumbnailAddress } from '../../viewer/file.ts';
+import { PreviewControl } from '../../viewer/preview-control.tsx';
 import { useDates } from '../dates.ts';
 import type { FieldId } from '../display.ts';
 import { type OneOfField, readOneOf, readTags, tagState } from '../filters/choices.ts';
@@ -222,6 +223,11 @@ export function Shared() {
 }
 
 /** What can be done with a document without opening it. */
+/** Looks at the file without opening the document, with the words of the search marked. */
+export const Preview = ({ document }: { document: Document }) => (
+  <PreviewControl document={document} words={useList().words} />
+);
+
 export function CardActions({ document }: { document: Document }) {
   const { text } = useLanguage();
   const title = useTitle(document);
@@ -232,10 +238,11 @@ export function CardActions({ document }: { document: Document }) {
         <OpenIcon />
         {text('open')}
       </RowLink>
+      <Preview document={document} />
       <IconLink
         label={text('download-document', { title })}
         icon={<DownloadIcon />}
-        href={apiAddress(`/api/documents/${document.id}/download/`)}
+        href={downloadAddress(document.id)}
         download
       />
     </div>
@@ -257,7 +264,7 @@ export function Thumbnail({ document }: { document: Pick<Document, 'id'> }) {
     <img
       className={styles.picture}
       data-inverted={isInverted || undefined}
-      src={apiAddress(`/api/documents/${document.id}/thumb/`)}
+      src={thumbnailAddress(document.id)}
       alt=""
       loading="lazy"
       decoding="async"

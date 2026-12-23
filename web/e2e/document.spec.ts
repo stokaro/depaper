@@ -33,7 +33,7 @@ test.describe('a document', () => {
     await expect(title).toBeVisible();
     for (
       let step = 0;
-      step < 12 && !(await title.evaluate((field) => field === document.activeElement));
+      step < 20 && !(await title.evaluate((field) => field === document.activeElement));
       step += 1
     ) {
       await page.keyboard.press(tab);
@@ -78,7 +78,7 @@ test.describe('a document', () => {
 
   test('asks before entries get lost, whatever way the user leaves', async ({ page }) => {
     await page.goto('documents?sort=title');
-    const titles = page.locator('[data-document]').getByRole('link', { name: /^Open / });
+    const titles = page.locator('[data-document]').getByRole('link', { name: /^Open (?!the file)/ });
     await titles.nth(0).click();
     const title = page.getByRole('textbox', { name: 'Title' });
     await expect(title).toBeVisible();

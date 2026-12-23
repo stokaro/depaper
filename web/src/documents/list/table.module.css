@@ -93,6 +93,18 @@
   white-space: nowrap;
 }
 
+.preview {
+  padding-inline: var(--space-1) 0;
+}
+
+.unseen {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+
 /* The focus of a link or a button must not be cut at the edge of the cell. */
 .cell :focus-visible {
   outline-offset: -2px;

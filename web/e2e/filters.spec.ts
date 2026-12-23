@@ -259,11 +259,13 @@ test('every parameter of an address is visible in the bar, and the list is the o
 }) => {
   test.slow();
   for (const [query, words] of addresses) {
-    const { ids } = await documentsOfServer(request, query.replace(/=1$/, '=true').replace(/=0$/, '=false'));
     const isId = /__id/.test(query);
-    const wanted = isId ? (await documentsOfServer(request, query)).ids : ids;
+    const question = isId ? query : query.replace(/=1$/, '=true').replace(/=0$/, '=false');
     await page.goto(`documents?${query}`);
-    await expect.poll(() => shownDocuments(page), query).toEqual(wanted);
+    // Other tests change documents at the same time. The page follows after 20 seconds at most.
+    await expect(async () => {
+      expect(await shownDocuments(page), query).toEqual((await documentsOfServer(request, question)).ids);
+    }).toPass({ timeout: 30_000 });
     const says = () =>
       bar(page).evaluate((element) =>
         [element.textContent, ...[...element.querySelectorAll('input')].map(({ value }) => value)].map(

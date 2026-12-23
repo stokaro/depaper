@@ -76,6 +76,10 @@
   min-height: 0;
 }
 
+.message {
+  padding: var(--space-6);
+}
+
 /* On a phone, the buttons stay in reach while the fields scroll. */
 .end {
   display: grid;

@@ -77,17 +77,6 @@ function create(labels: Label[], { name }: { name: string }): Response {
   return json(label, 201);
 }
 
-/** A page with lines of different length, so that two documents look different. */
-function thumbnail({ id }: Document): Response {
-  const line = (index: number) => {
-    const width = index === 0 ? 70 + ((id * 7) % 60) : 60 + ((id * (index + 3) * 13) % 110);
-    return `<rect x="22" y="${28 + index * 14 + (index ? 14 : 0)}" width="${width}" height="${index ? 5 : 9}"/>`;
-  };
-  const lines = Array.from({ length: 5 + (id % 9) }, (_, index) => line(index)).join('');
-  const picture = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 297"><path fill="#fff" d="M0 0h210v297H0z"/><g fill="#454b50">${lines}</g></svg>`;
-  return new Response(picture, { headers: { 'Content-Type': 'image/svg+xml' } });
-}
-
 /** Everything that an administrator may do. A test that needs less replaces the answer. */
 const permissions = [
   'document',
@@ -185,7 +174,6 @@ export function createApi(archive = createArchive()): (request: Request) => Prom
       sampleDocument(Number(id));
     if (!document) return missing();
     if (action === 'root') return json({ root_id: document.id });
-    if (action === 'thumb') return thumbnail(document);
     const sender = archive.correspondents.find(({ id: key }) => key === document.correspondent)?.name ?? '';
     const file = fileAnswer(document, sender, action, request);
     if (file) return file;

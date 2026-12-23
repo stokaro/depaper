@@ -127,7 +127,7 @@ test.describe('the form of the list', () => {
       for (const name of ['Table', 'Large cards', 'Small cards']) {
         await form(page, name).click();
         await expect(form(page, name)).toBeChecked();
-        await expect(page.getByRole('columnheader')).toHaveCount(name === 'Table' ? 11 : 0);
+        await expect(page.getByRole('columnheader')).toHaveCount(name === 'Table' ? 12 : 0);
         await expect(page.getByRole('img')).toHaveCount(0);
         await page.reload();
         await expect(form(page, name)).toBeChecked();
@@ -207,7 +207,7 @@ test.describe('a card', () => {
     await page.route('**/thumb/', (route) => route.fulfill({ status: 404, json: {} }));
     await page.goto('documents');
     const first = page.locator('[data-document]').first();
-    await expect(first.getByRole('link', { name: /^Open / })).toBeVisible();
+    await expect(first.getByRole('link', { name: /^Open (?!the file)/ })).toBeVisible();
     await expect(first.locator('img')).toHaveCount(0);
   });
 
@@ -232,6 +232,34 @@ test.describe('a card', () => {
   test.use({ expectedMessages: [/404/] });
 });
 
+test.describe('the preview of a file', () => {
+  for (const form of ['table', 'smallCards', 'largeCards'] as const) {
+    test(`opens beside its document and marks the words of the filter: ${form}`, async ({ page }) => {
+      await showAs(page, form);
+      await page.goto('documents?title_content=piano');
+      const first = page.locator('[data-document]').first();
+      await expect(first).toContainText('Piano tuning');
+      const control = first.getByRole('link', { name: /^Open the file of .*Piano tuning.* in a new tab$/ });
+      await expect(control).toHaveAttribute('href', /\/preview\/#search=%22piano%22$/);
+      await control.hover();
+      const preview = page.getByRole('region', { name: /^Preview of .*Piano tuning/ });
+      await expect(preview.locator('.textLayer .highlight').first()).toHaveText(/piano/i);
+      // The list stays, and Escape closes only the window.
+      await page.keyboard.press('Escape');
+      await expect(preview).toHaveCount(0);
+      await expect(page).toHaveURL(/title_content=piano$/);
+      await expect(first).toBeVisible();
+    });
+  }
+
+  test('marks the words on the page of the document too', async ({ page }) => {
+    await page.goto('documents?title_content=piano');
+    await page.locator('[data-document]').first().getByRole('link', { name: 'Piano tuning' }).first().click();
+    await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue(/Piano tuning/);
+    await expect(page.locator('.textLayer .highlight').first()).toHaveText(/piano/i);
+  });
+});
+
 test.describe('the way to a document and back', () => {
   for (const chosen of ['table', 'smallCards'] as const) {
     test(`shows the same place of the list again (${chosen})`, async ({ page }) => {
@@ -241,7 +269,10 @@ test.describe('the way to a document and back', () => {
       const id = (await shownDocuments(page))[40] ?? 0;
       const open = async () => {
         await card(page, id).scrollIntoViewIfNeeded();
-        await card(page, id).getByRole('link').first().click();
+        await card(page, id)
+          .getByRole('link', { name: /^(?!.*in a new tab)/ })
+          .first()
+          .click();
         await expect(page).toHaveURL(new RegExp(`/documents/${id}/details$`));
       };
       await open();

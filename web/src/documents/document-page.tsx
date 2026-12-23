@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate, useParams } from 'react-router';
 import { issueAddress } from '../address.ts';
 import { api, body, type Document, RequestError } from '../api/client.ts';
@@ -7,6 +7,7 @@ import { documentQuery } from '../api/queries.ts';
 import { notify } from '../notices/store.ts';
 import { type SectionName, sections } from '../pages/documents.ts';
 import { may } from '../pages/table.ts';
+import { Boundary } from '../parts/boundary.tsx';
 import { ActionButton, IconButton } from '../parts/button.tsx';
 import { CopyId } from '../parts/copy-id.tsx';
 import { Dialog } from '../parts/dialog.tsx';
@@ -21,7 +22,6 @@ import { forgetUnsaved } from '../parts/unsaved.tsx';
 import { useMyself } from '../start/app.tsx';
 import type { MessageId } from '../text/catalog.ts';
 import { useLanguage } from '../text/language.tsx';
-import { FilePreview } from '../viewer/file-preview.tsx';
 import { PrintButton } from '../viewer/print.tsx';
 import { useListAddress } from './display.ts';
 import { ContentSection, DetailsSection, DocumentForm, SaveButtons, SaveFailure } from './document-form.tsx';
@@ -32,6 +32,11 @@ import { useNames } from './names.ts';
 import { type Neighbor, useNeighbors } from './neighbors.ts';
 import { noteOpened } from './place.ts';
 import { useDocumentForm } from './use-document-form.ts';
+
+// The fields come first, and they stay when the preview cannot be loaded.
+const FilePreview = lazy(() =>
+  import('../viewer/file-preview.tsx').then((part) => ({ default: part.FilePreview })),
+);
 
 export function DocumentPage() {
   const { text } = useLanguage();
@@ -171,7 +176,19 @@ function DocumentView({ document, isGone }: { document: Document; isGone: boolea
           </DocumentForm>
         </div>
       </div>
-      {(!isNarrow || isPreview) && <FilePreview document={document} words={words} />}
+      {(!isNarrow || isPreview) && (
+        <Boundary
+          fallback={
+            <div className={styles.message}>
+              <Message kind="alarm">{text('preview-failed')}</Message>
+            </div>
+          }
+        >
+          <Suspense fallback={<Loading />}>
+            <FilePreview document={document} words={words} />
+          </Suspense>
+        </Boundary>
+      )}
     </div>
   );
 }

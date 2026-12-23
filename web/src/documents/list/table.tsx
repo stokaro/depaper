@@ -6,7 +6,7 @@ import { useDates } from '../dates.ts';
 import { type FieldId, fields } from '../display.ts';
 import type { Order, OrderField } from '../list-address.ts';
 import { useList } from './context.tsx';
-import { Attribute, Notes, Serial, Shared, Tags, TitleLink, useTitle } from './parts.tsx';
+import { Attribute, Notes, Preview, Serial, Shared, Tags, TitleLink, useTitle } from './parts.tsx';
 import styles from './table.module.css';
 import type { FormProps } from './types.ts';
 
@@ -56,6 +56,9 @@ function DocumentRow({
       textValue={title}
       data-document={document.id}
     >
+      <Cell className={`${styles.cell} ${styles.preview}`}>
+        <Preview document={document} />
+      </Cell>
       {visible.map((id) => (
         <Cell key={id} className={`${styles.cell} ${isNumber(id) ? styles.number : ''}`}>
           <Value id={id} document={document} />
@@ -82,7 +85,7 @@ export function DocumentTable({
     <Table
       aria-label={text('title-documents')}
       className={styles.table ?? ''}
-      style={{ '--columns': visible.map((id) => fields[id].width).join(' ') } as CSSProperties}
+      style={{ '--columns': ['auto', ...visible.map((id) => fields[id].width)].join(' ') } as CSSProperties}
       selectionMode="single"
       selectionBehavior="replace"
       selectedKeys={selected}
@@ -92,6 +95,9 @@ export function DocumentTable({
       onRowAction={(key) => onOpen(Number(key))}
     >
       <TableHeader className={styles.head ?? ''}>
+        <Column id="preview" className={styles.column ?? ''}>
+          <span className={styles.unseen}>{text('section-preview')}</span>
+        </Column>
         {visible.map((id) => {
           const field = fields[id];
           const sort = 'sort' in field ? field.sort : undefined;

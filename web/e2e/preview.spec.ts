@@ -715,7 +715,7 @@ test.describe('a preview that cannot start', () => {
     answer();
     await expect(page.getByRole('alert')).toContainText('This file cannot be shown.');
     await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Typed before the failure');
-    await page.getByRole('button', { name: 'Save' }).click();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Typed before the failure');
   });
 });
