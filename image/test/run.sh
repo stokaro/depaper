@@ -552,6 +552,24 @@ test_starts_with_a_read_only_system() {
     contains "$(inside fixed-system manage_superuser 2>&1)" "admin"
 }
 
+# Nobody can replace a mounted file, although root can write into it.
+test_starts_with_a_mounted_list_of_users() {
+    local file users
+    volume users
+    shell users 'cp /etc/passwd /etc/group /files; chmod 666 /files/*'
+    # A folder of the server, which can be another machine.
+    users=$(docker volume inspect --format '{{.Mountpoint}}' "$run-users")
+    for file in passwd group; do
+        start "mounted-$file" --env USERMAP_UID=1234 --env USERMAP_GID=1235 \
+            --volume "$users/$file:/etc/$file"
+        healthy "mounted-$file"
+        contains "$(user_of "mounted-$file")" "1234 1234 1234 1234, 1235 1235 1235 1235"
+        contains "$(log "mounted-$file")" "The server runs as 1234:1235 all the same."
+    done
+    shell users 'cmp /files/passwd /etc/passwd && cmp /files/group /etc/group' ||
+        fail "the start changed a mounted file"
+}
+
 test_listens_where_the_settings_say() {
     start other --env PAPERLESS_PORT=8123
     healthy other

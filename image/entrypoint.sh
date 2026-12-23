@@ -11,8 +11,12 @@ if [ "$(id -u)" = 0 ]; then
     # lost if the root file system is read-only. `usermod` would go through all
     # files in the home of the user, and that is the whole archive.
     if [ -w /etc ] && [ -w /etc/passwd ]; then
-        sed -i "s/^paperless:x:[0-9]*:/paperless:x:${user#*:}:/" /etc/group
-        sed -i "s/^paperless:x:[0-9]*:[0-9]*:/paperless:x:${user}:/" /etc/passwd
+        # `sed` cannot replace a mounted file. It must not write into it either,
+        # because it can be the file of the host.
+        sed -i "s/^paperless:x:[0-9]*:/paperless:x:${user#*:}:/" /etc/group &&
+            sed -i "s/^paperless:x:[0-9]*:[0-9]*:/paperless:x:${user}:/" /etc/passwd ||
+            echo "The user paperless keeps its old numbers in /etc/passwd or /etc/group, because a" \
+                "file is mounted there. The server runs as ${user} all the same." >&2
     fi
 fi
 if [ $# = 0 ]; then
