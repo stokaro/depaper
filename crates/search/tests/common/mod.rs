@@ -3,6 +3,7 @@
 #![allow(dead_code, reason = "not every test file needs everything")]
 
 use std::collections::BTreeSet;
+use std::time::{Duration, Instant};
 
 use depaper_search::{
     Context, Entry, Hit, Index, Language, Named, Names, SMALLEST_MEMORY, Search, Within, Writer,
@@ -74,7 +75,13 @@ impl TestIndex {
     }
 
     pub fn hits(&self, search: &Search) -> Vec<Hit> {
-        self.index.find(search, &self.ids(), &self.names).unwrap()
+        self.among(search, &self.ids())
+    }
+
+    pub fn among(&self, search: &Search, ids: &[i64]) -> Vec<Hit> {
+        self.index
+            .find(search, ids, &self.names, in_a_minute())
+            .unwrap()
     }
 
     /// The IDs of all documents in the index.
@@ -98,4 +105,9 @@ impl TestIndex {
         let hits = self.hits(&Search::of_words(text, within));
         hits.iter().map(|hit| hit.id).collect()
     }
+}
+
+/// The end time of a search that has enough time.
+pub fn in_a_minute() -> Instant {
+    Instant::now() + Duration::from_secs(60)
 }

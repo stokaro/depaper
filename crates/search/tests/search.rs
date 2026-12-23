@@ -94,9 +94,62 @@ fn queries_find_documents() {
         ("\"brown jump\"", &[]),
         ("\"brown jump\"~2", &[2]),
         ("*ox*", &[2]),
+        // Each part of a pattern can be a base form.
+        ("invoices*", &[1, 2]),
+        ("correspondent:gardens*", &[1]),
+        ("jumping*", &[2]),
+        ("*ences", &[2]),
+        ("fo?es", &[2]),
+        // `ed` alone is no form of another word.
+        ("jum?ed", &[]),
+        ("fence?", &[]),
+        ("-title:fox", &[2]),
+        ("cafe -content:garden", &[3]),
         ("*:*", &[1, 2, 3]),
         ("strasse", &[3]),
         ("", &[]),
+    ] {
+        assert_eq!(sorted(index.query(query)), expected, "{query}");
+    }
+}
+
+/// An old installation has only the first of these for a letter. The rest are
+/// documents that contain it inside of a longer word.
+#[test]
+fn one_asian_letter_finds_documents() {
+    let mut index = index(Some(Language::English));
+    index.put([
+        entry(1, "", "会議は2024年に開催"),
+        entry(2, "", "第3回総会"),
+        entry(3, "", "第3期の報告と前回"),
+        entry(4, "", "大会第3回"),
+        entry(5, "", "第 3 回"),
+        entry(6, "", "所得税"),
+        Entry {
+            tags: vec![1],
+            ..entry(7, "", "3")
+        },
+    ]);
+    index.names = Names::default();
+    index
+        .names
+        .add(Named::Tag, [(1, "税金".into()), (2, "第2回".into())]);
+    for (query, expected) in [
+        ("会議は2024年", &[1][..]),
+        ("年", &[1]),
+        ("年 OR 税", &[1, 6, 7]),
+        ("会", &[1, 2, 4]),
+        ("tag:税", &[7]),
+        ("tag:金", &[7]),
+        ("tag:\"第2回\"", &[]),
+        ("第3回", &[2, 3, 4, 5]),
+        ("\"第3回\"", &[2, 4, 5]),
+        ("\"第3\"", &[2, 3, 4, 5]),
+        ("\"3回\"", &[2, 4, 5]),
+        ("\"回\"", &[2, 3, 4, 5]),
+        ("\"会第3回\"", &[4]),
+        ("NOT 回", &[1, 6, 7]),
+        ("年 fox", &[]),
     ] {
         assert_eq!(sorted(index.query(query)), expected, "{query}");
     }
@@ -174,27 +227,23 @@ fn hidden_documents_change_nothing() {
         "garden correspondent:garden",
     ] {
         let search = alone.read(query).unwrap();
-        let expected = alone.index.find(&search, &seen, &alone.names).unwrap();
-        let found = with_others
-            .index
-            .find(&search, &seen, &alone.names)
-            .unwrap();
+        let expected = alone.among(&search, &seen);
+        let found = with_others.among(&search, &seen);
         assert_eq!(found, expected, "{query}");
     }
     let search = Search::of_words("ord1 gard", Within::TitleAndContent);
-    let expected = alone.index.find(&search, &seen, &alone.names).unwrap();
-    let found = with_others
-        .index
-        .find(&search, &seen, &alone.names)
-        .unwrap();
+    let expected = alone.among(&search, &seen);
+    let found = with_others.among(&search, &seen);
     assert_eq!((found.len(), &found), (6, &expected));
 }
 
 #[test]
 fn an_unknown_name_finds_nothing() {
-    let index = archive();
-    let mut names = Names::default();
-    names.add(Named::Correspondent, [(2, "Water Works".into())]);
+    let mut index = archive();
+    index.names = Names::default();
+    index
+        .names
+        .add(Named::Correspondent, [(2, "Water Works".into())]);
     for (query, expected) in [
         ("correspondent:garden", 0),
         ("correspondent:*", 1),
@@ -202,9 +251,7 @@ fn an_unknown_name_finds_nothing() {
         ("garden", 2),
         ("NOT correspondent:garden", 3),
     ] {
-        let search = index.read(query).unwrap();
-        let hits = index.index.find(&search, &index.ids(), &names).unwrap();
-        assert_eq!(hits.len(), expected, "{query}");
+        assert_eq!(index.query(query).len(), expected, "{query}");
     }
 }
 

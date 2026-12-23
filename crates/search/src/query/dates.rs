@@ -45,7 +45,8 @@ pub(super) fn has_two_words(first: &str, second: &str) -> bool {
 
 /// Reads one value. `is_quoted` allows values of several words.
 pub(super) fn read(text: &str, now: &ZonedDateTime, is_quoted: bool) -> Option<Period> {
-    let text = text.trim();
+    // `2005*` is `2005`.
+    let text = text.trim().trim_end_matches('*');
     let reader = Reader { now };
     if text.starts_with(|character: char| character.is_ascii_digit())
         && let Some(period) = reader.written(text)
@@ -277,11 +278,18 @@ impl Reader<'_> {
         match word {
             "now" => self.moment(self.now.clone()),
             "today" => self.day(today),
+            "midnight" => self.hour_of_today(0),
+            "noon" => self.hour_of_today(12),
             "yesterday" => self.day(today.yesterday().ok()?),
             "tomorrow" => self.day(today.tomorrow().ok()?),
             _ if word.starts_with(['-', '+']) => self.moved(word, long_unit),
             _ => self.month(today.year(), month(word)?),
         }
+    }
+
+    fn hour_of_today(&self, hour: i8) -> Option<Period> {
+        let time = self.now.date().at(hour, 0, 0, 0);
+        self.moment(time.to_zoned_datetime(self.zone().clone()).ok()?)
     }
 
     fn month(&self, year: i16, month: i8) -> Option<Period> {
@@ -387,6 +395,10 @@ mod tests {
             ("today", "2026-05-06 2026-05-07"),
             ("Yesterday", "2026-05-05 2026-05-06"),
             ("tomorrow", "2026-05-07 2026-05-08"),
+            ("midnight", "2026-05-06 2026-05-06T00:00:00.000001"),
+            ("Noon", "2026-05-06T12:00:00 2026-05-06T12:00:00.000001"),
+            ("2005*", "2005-01-01 2006-01-01"),
+            ("2005-03**", "2005-03-01 2005-04-01"),
             ("this month", "2026-05-01 2026-06-01"),
             ("this week", "2026-05-04 2026-05-11"),
             ("previous week", "2026-04-27 2026-05-04"),
@@ -435,6 +447,10 @@ mod tests {
     fn everything_else_is_wrong() {
         for text in [
             "2005-02-30",
+            "*",
+            "*2005",
+            "200*",
+            "20??",
             "2023-02-29",
             "04.03.2005",
             "2005-3-4",

@@ -85,8 +85,17 @@ impl<'a> Lexer<'a, '_> {
             // A comma works like a space, except inside of a word.
             let is_between = |character: char| character.is_whitespace() || character == ',';
             self.rest = self.rest.trim_start_matches(is_between);
-            let Some(first) = self.rest.chars().next() else {
+            if self.rest.is_empty() {
                 return;
+            }
+            // `-tag:inbox` and `+"annual report"`: a sign has no effect.
+            let unsigned = self.rest.trim_start_matches(is_sign);
+            let has_sign = unsigned.len() < self.rest.len();
+            self.rest = unsigned;
+            let first = unsigned.chars().next();
+            let Some(first) = first.filter(|first| !(has_sign && is_between(*first))) else {
+                self.tokens.push(Token::Value(None));
+                continue;
             };
             if first == ')' {
                 self.rest = &self.rest[1..];
@@ -104,7 +113,7 @@ impl<'a> Lexer<'a, '_> {
             if let Some((name, field, length)) = values::field(self.rest) {
                 named = Some((name, field));
                 self.rest = &self.rest[length..];
-            } else if let Some((name, operator)) = self.operator() {
+            } else if let Some((name, operator)) = self.operator().filter(|_| !has_sign) {
                 self.rest = &self.rest[name.len()..];
                 self.tokens.push(Token::Operator(operator, name));
                 continue;
@@ -245,16 +254,14 @@ impl<'a> Lexer<'a, '_> {
         let mut text = &self.rest[..end.unwrap_or(self.rest.len())];
         let is_text = matches!(named, None | Some((_, Field::Text(_) | Field::Checksum)));
         if !is_text {
-            text = text.split(',').next().unwrap_or(text);
+            let is_date = matches!(named, Some((_, Field::Date(_))));
+            text = &self.rest[..end_of_value(self.rest, is_date)];
             // `created:previous month`
             let after = &self.rest[text.len()..];
             let second = after.trim_start();
             let end = second.find(|character: char| !character.is_alphabetic());
             let second = &second[..end.unwrap_or(second.len())];
-            if after.starts_with(' ')
-                && matches!(named, Some((_, Field::Date(_))))
-                && dates::has_two_words(text, second)
-            {
+            if after.starts_with(' ') && is_date && dates::has_two_words(text, second) {
                 let length = self.rest.len() - after.trim_start().len() + second.len();
                 text = &self.rest[..length];
             }
@@ -303,7 +310,7 @@ impl<'a> Lexer<'a, '_> {
                 Ok(self.visible_number(field, node))
             }
             Field::Date(field) => values::date(name, field, text, &self.context.now, is_quoted),
-            Field::Checksum | Field::Text(_) => Ok(Node::Checksum(Pattern::read(text))),
+            Field::Checksum | Field::Text(_) => Ok(Node::Checksum(Pattern::read(text, None))),
         }
     }
 
@@ -324,6 +331,44 @@ impl<'a> Lexer<'a, '_> {
             true => Node::Nothing,
             false => node,
         }
+    }
+}
+
+/// Whether a character has no meaning at the start of a word.
+fn is_sign(character: char) -> bool {
+    let has_meaning = matches!(character, '(' | ')' | '"' | '\'' | '*' | '?' | '[' | ',');
+    !has_meaning && !character.is_alphanumeric() && !character.is_whitespace()
+}
+
+/// Where a date or a number ends. A second one behind a comma or behind `to`
+/// belongs to it, and makes it wrong. Otherwise a user who forgets the brackets
+/// of a range gets an empty result, and does not know why.
+fn end_of_value(text: &str, is_date: bool) -> usize {
+    let end = |start: usize| {
+        let end = text[start..]
+            .find(|character: char| character.is_whitespace() || matches!(character, '(' | ')'));
+        end.map_or(text.len(), |end| start + end)
+    };
+    let word = end(0);
+    let (value, second) = match text[..word].split_once(',') {
+        Some((value, _)) => (value.len(), Some(&text[value.len() + 1..])),
+        None => {
+            let next = text[word..].trim_start();
+            let is_to = |next: &&str| is_date && next[..2].eq_ignore_ascii_case("to");
+            let next = Some(next)
+                .filter(|next| next.is_char_boundary(2))
+                .filter(is_to);
+            let behind = next.map(|next| &next[2..]);
+            (
+                word,
+                behind.filter(|behind| behind.starts_with(char::is_whitespace)),
+            )
+        }
+    };
+    let second = second.map_or("", str::trim_start);
+    match second.starts_with(|first: char| first.is_ascii_digit()) {
+        true => end(text.len() - second.len()),
+        false => value,
     }
 }
 
@@ -378,7 +423,8 @@ fn term(places: Places, text: &str, context: &Context) -> Option<Node> {
         }
         let is_asian = words(word).any(|word| word.is_asian);
         if Pattern::has_wildcard(word) && !is_asian {
-            nodes.push(Node::Term(places, Term::Pattern(Pattern::read(word))));
+            let pattern = Pattern::read(word, context.language);
+            nodes.push(Node::Term(places, Term::Pattern(pattern)));
         } else {
             nodes.extend(words_of(places, word, context));
         }
@@ -391,11 +437,16 @@ fn words_of(places: Places, text: &str, context: &Context) -> Vec<Node> {
         let folded = folded(word.text);
         if word.is_asian {
             let letters: Vec<_> = folded.chars().collect();
-            // One letter is in too many documents.
-            return Some(match pairs(&letters, 0) {
-                tokens if tokens.is_empty() => Node::Nothing,
-                tokens => Node::Term(places, Term::Phrase(Phrase { tokens, reach: 1 })),
-            });
+            let tokens = pairs(&letters, 0);
+            let term = match tokens.is_empty() {
+                true => Term::Letter(folded),
+                false => Term::Phrase(Phrase {
+                    tokens,
+                    letter: None,
+                    reach: 1,
+                }),
+            };
+            return Some(Node::Term(places, term));
         }
         let base = base_form(context.language, &folded)?;
         Some(Node::Term(places, Term::Word(base)))
@@ -411,14 +462,16 @@ fn pairs(letters: &[char], first: u32) -> Vec<(u32, String)> {
 
 fn phrase(places: Places, text: &str, reach: u32, context: &Context) -> Option<Node> {
     let mut tokens = Vec::new();
+    // One letter alone. If a word follows, no other letter is between them.
+    let mut letter = None;
     let mut position = 0;
     for word in words(text) {
         let folded = folded(word.text);
+        tokens.extend(letter.take());
         if word.is_asian {
             let letters: Vec<_> = folded.chars().collect();
             match &*letters {
-                // The next letter is unknown here. The other words decide.
-                [_] => {}
+                [_] => letter = Some((position, folded)),
                 letters => tokens.extend(pairs(letters, position)),
             }
             position += u32::try_from(letters.len()).unwrap_or(0);
@@ -427,14 +480,16 @@ fn phrase(places: Places, text: &str, reach: u32, context: &Context) -> Option<N
             position += 1;
         }
     }
-    let first = tokens.first()?.0;
-    for (position, _) in &mut tokens {
-        *position -= first;
-    }
-    Some(match tokens.len() {
-        1 => Node::Term(places, Term::Word(tokens.remove(0).1)),
-        _ => Node::Term(places, Term::Phrase(Phrase { tokens, reach })),
-    })
+    let term = match (tokens.len(), letter) {
+        (0, letter) => Term::Letter(letter?.1),
+        (1, None) => Term::Word(tokens.remove(0).1),
+        (_, letter) => Term::Phrase(Phrase {
+            tokens,
+            letter,
+            reach,
+        }),
+    };
+    Some(Node::Term(places, term))
 }
 
 /// The conditions together. The same one several times counts several times for
@@ -607,6 +662,7 @@ mod tests {
                 };
                 match term {
                     Term::Word(word) => text.push_str(word),
+                    Term::Letter(letter) => write!(text, "{letter}?").unwrap(),
                     Term::Any => text.push('*'),
                     Term::Pattern(pattern) => {
                         write!(text, "~{}", pattern.fixed_part()).unwrap();
@@ -615,7 +671,10 @@ mod tests {
                         let tokens = phrase.tokens.iter();
                         let tokens: Vec<_> =
                             tokens.map(|(at, word)| format!("{at}{word}")).collect();
-                        write!(text, "\"{}\"{}", tokens.join(" "), phrase.reach).unwrap();
+                        let letter = phrase.letter.iter();
+                        let letter = letter.map(|(at, letter)| format!(" {at}{letter}?"));
+                        let tokens = tokens.join(" ") + &letter.collect::<String>();
+                        write!(text, "\"{tokens}\"{}", phrase.reach).unwrap();
                     }
                 }
                 text
@@ -673,6 +732,15 @@ mod tests {
             ("\"a b", "\"0a 1b\"1"),
             ("a && b || c", "and(a b c)"),
             ("+a -b", "and(a b)"),
+            ("-title:a", "Title:a"),
+            ("(+title:a) !-title:b*", "and(Title:a Title:~b)"),
+            ("-\"a b\"", "\"0a 1b\"1"),
+            ("-*:*", "all"),
+            ("-asn:1", "SerialNumber:1..1"),
+            ("a -NOT b", "and(a not b)"),
+            ("a AND -", "a"),
+            ("a - b", "and(a b)"),
+            ("^2", "2"),
             (",.", "nothing"),
             ("", "nothing"),
             ("()", "nothing"),
@@ -723,6 +791,11 @@ mod tests {
         for (query, expected) in [
             ("created:1970", "Created:0..364"),
             ("created:1970,a", "and(Created:0..364 a)"),
+            ("created:1970, a", "and(Created:0..364 a)"),
+            ("created:1970,", "Created:0..364"),
+            ("created:1970 to a", "and(Created:0..364 to a)"),
+            ("created:1970 a 1971", "and(Created:0..364 a 1971)"),
+            ("created:midnight", "Created:20579..20579"),
             ("a,created:1970", "and(a Created:0..364)"),
             ("created:[1970-01-05 to 1970-01-02]", "Created:1..4"),
             ("created:{1970-01-02 to 1970-01-03}", "Created:1..2"),
@@ -757,8 +830,11 @@ mod tests {
             ("[kl]ettle", "~ettl"),
             ("title:201[2-9]", "Title:~201"),
             ("東京都", "\"0東京 1京都\"1"),
-            ("東", "nothing"),
+            ("東", "東?"),
+            ("\"東\"", "東?"),
+            ("2020東", "and(2020 東?)"),
             ("\"東京 2020\"", "\"0東京 22020\"1"),
+            ("\"第3回\"", "\"0第 13 2回?\"1"),
         ] {
             let expected = expected.replace("~ettl", "~ettle");
             assert_eq!(tree(query), expected, "{query}");
@@ -771,6 +847,12 @@ mod tests {
             ("title:[a to b] asn:abc", 2),
             ("created:foo asn:abc", 2),
             ("created:[", 1),
+            ("created:2024 TO 2025", 1),
+            ("created:2024 to 2025 a", 1),
+            ("created:2024,2025", 1),
+            ("created:2024, 2025", 1),
+            ("asn:1,2", 1),
+            ("created:202*", 1),
             ("created:*", 1),
             ("created:next month", 1),
             ("asn:>100", 1),

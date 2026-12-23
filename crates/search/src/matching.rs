@@ -12,9 +12,9 @@ use std::time::Instant;
 
 use aho_corasick::{AhoCorasick, MatchKind};
 use tantivy::fieldnorm::FieldNormReader;
-use tantivy::postings::Postings;
+use tantivy::postings::{Postings, TermInfo};
 use tantivy::schema::{Field, IndexRecordOption};
-use tantivy::{DocSet, SegmentReader, TERMINATED};
+use tantivy::{DocSet, InvertedIndexReader, SegmentReader, TERMINATED};
 
 use crate::bits::Bits;
 use crate::names::Name;
@@ -272,6 +272,11 @@ impl<'a> Space<'a> {
                     let idf = self.idf(matches.len());
                     self.scored(field, matches, idf, within, scores)?
                 }
+                Term::Letter(letter) => {
+                    let matches = self.letter(field, letter)?;
+                    let idf = self.idf(matches.len());
+                    self.scored(field, matches, idf, within, scores)?
+                }
                 Term::Phrase(phrase) => self.phrase(field, phrase, within, scores)?,
                 Term::Pattern(pattern) => {
                     let mut matches = self.pattern(field, pattern)?;
@@ -300,19 +305,54 @@ impl<'a> Space<'a> {
             let Some(info) = index.terms().get(word.as_bytes())? else {
                 continue;
             };
-            let option = IndexRecordOption::WithFreqs;
-            let mut postings = index.read_block_postings_from_terminfo(&info, option)?;
-            while !postings.docs().is_empty() {
-                for (document, count) in postings.docs().iter().zip(postings.freqs()) {
-                    let position = first + *document as usize;
-                    if self.allowed.contains(position) {
-                        matches.push((position, *count));
-                    }
-                }
-                postings.advance();
-            }
+            self.each_count(&index, &info, *first, |position, count| {
+                matches.push((position, count));
+            })?;
         }
         Ok(matches)
+    }
+
+    /// The same for one Asian letter. Each one begins a token.
+    fn letter(&self, field: TextField, letter: &str) -> Result<Vec<(usize, u32)>, Error> {
+        if let TextField::NameOf(named) = field {
+            return self.named(named, |name| name.count_letter(letter));
+        }
+        let mut counts = vec![0_u32; self.size];
+        for (first, reader) in &self.segments {
+            let index = reader.inverted_index(self.around.fields.text(field).words)?;
+            let mut stream = index.terms().range().ge(letter).into_stream()?;
+            while stream.advance() && stream.key().starts_with(letter.as_bytes()) {
+                self.check_time()?;
+                self.each_count(&index, stream.value(), *first, |position, count| {
+                    counts[position] = counts[position].saturating_add(count);
+                })?;
+            }
+        }
+        let counts = counts.into_iter().enumerate();
+        Ok(counts.filter(|(_, count)| *count > 0).collect())
+    }
+
+    /// Goes through the allowed documents of a word, with the number of times
+    /// that each one has it.
+    fn each_count(
+        &self,
+        index: &InvertedIndexReader,
+        info: &TermInfo,
+        first: usize,
+        mut add: impl FnMut(usize, u32),
+    ) -> Result<(), Error> {
+        let option = IndexRecordOption::WithFreqs;
+        let mut postings = index.read_block_postings_from_terminfo(info, option)?;
+        while !postings.docs().is_empty() {
+            for (document, count) in postings.docs().iter().zip(postings.freqs()) {
+                let position = first + *document as usize;
+                if self.allowed.contains(position) {
+                    add(position, *count);
+                }
+            }
+            postings.advance();
+        }
+        Ok(())
     }
 
     /// The names of one kind that the user may know.
@@ -432,8 +472,11 @@ impl<'a> Space<'a> {
     ) -> Result<Bits, Error> {
         let mut worth = 0.0;
         let mut candidates = self.allowed.clone();
-        for (_, word) in &phrase.tokens {
-            let matches = self.word(field, word)?;
+        let words = phrase.tokens.iter().map(|(_, word)| self.word(field, word));
+        let letter = phrase.letter.iter();
+        let letter = letter.map(|(_, letter)| self.letter(field, letter));
+        for matches in words.chain(letter) {
+            let matches = matches?;
             worth += self.idf(matches.len());
             let mut documents = Bits::new(self.size);
             for (position, _) in matches {
@@ -464,15 +507,29 @@ impl<'a> Space<'a> {
         found: &mut Vec<(usize, u32)>,
     ) -> Result<(), Error> {
         let index = reader.inverted_index(self.around.fields.text(field).words)?;
+        let option = IndexRecordOption::WithFreqsAndPositions;
+        // One list of places for each word, and several ones for a letter that
+        // different tokens begin with.
         let mut words = Vec::new();
         for (distance, word) in &phrase.tokens {
             let Some(info) = index.terms().get(word.as_bytes())? else {
                 return Ok(());
             };
-            let option = IndexRecordOption::WithFreqsAndPositions;
-            words.push((*distance, index.read_postings_from_terminfo(&info, option)?));
+            let postings = index.read_postings_from_terminfo(&info, option)?;
+            words.push((*distance, vec![postings]));
+        }
+        if let Some((distance, letter)) = &phrase.letter {
+            let mut stream = index.terms().range().ge(letter).into_stream()?;
+            let mut tokens = Vec::new();
+            while stream.advance() && stream.key().starts_with(letter.as_bytes()) {
+                tokens.push(index.read_postings_from_terminfo(stream.value(), option)?);
+            }
+            words.push((*distance, tokens));
         }
         let Some(((_, leader), others)) = words.split_first_mut() else {
+            return Ok(());
+        };
+        let Some(leader) = leader.first_mut() else {
             return Ok(());
         };
         let (mut ends, mut places, mut next) = (Vec::new(), Vec::new(), Vec::new());
@@ -484,13 +541,24 @@ impl<'a> Space<'a> {
                 self.check_time()?;
             }
             if candidates.contains(first + document as usize) {
+                if phrase.letter.is_some() {
+                    self.check_time()?;
+                }
                 leader.positions(&mut ends);
                 let mut last = 0;
-                for (distance, postings) in &mut *others {
-                    if postings.doc() < document {
-                        postings.seek(document);
+                for (distance, tokens) in &mut *others {
+                    places.clear();
+                    for postings in &mut *tokens {
+                        if postings.doc() < document {
+                            postings.seek(document);
+                        }
+                        if postings.doc() == document {
+                            postings.append_positions_with_offset(0, &mut places);
+                        }
                     }
-                    postings.positions(&mut places);
+                    if tokens.len() > 1 {
+                        places.sort_unstable();
+                    }
                     let nearest = *distance - last;
                     reachable(
                         &ends,
@@ -535,12 +603,10 @@ impl<'a> Space<'a> {
             return Ok(found);
         }
         let forms = self.around.fields.text(field);
-        let fixed = pattern.fixed_part();
         // The base forms, and the words as the text has them.
-        let mut found = self.scan(forms.words, |word| {
-            word.contains(fixed) && pattern.matches(word)
-        })?;
+        let mut found = self.scan(forms.words, |base| pattern.matches_base(base))?;
         if let Some(chunks) = forms.chunks {
+            let fixed = pattern.fixed_part();
             found.add(&self.scan(chunks, |chunk| {
                 chunk.contains(fixed) && words(chunk).any(|word| pattern.matches(word.text))
             })?);
@@ -573,8 +639,8 @@ impl<'a> Space<'a> {
     /// Adds the documents of a word to several sets.
     fn insert_all(
         &self,
-        index: &tantivy::InvertedIndexReader,
-        info: &tantivy::postings::TermInfo,
+        index: &InvertedIndexReader,
+        info: &TermInfo,
         first: usize,
         sets: &mut [&mut Bits],
     ) -> Result<(), Error> {
@@ -689,22 +755,13 @@ impl<'a> Space<'a> {
         if letters.len() > 1 {
             let phrase = Phrase {
                 tokens: (0..).zip(&mut pairs).collect(),
+                letter: None,
                 reach: 1,
             };
             return self.phrase(field, &phrase, within, None);
         }
-        // Each letter begins one token.
-        let letter = String::from_iter(letters);
-        let mut found = Bits::new(self.size);
-        for (first, reader) in &self.segments {
-            let index = reader.inverted_index(self.around.fields.text(field).words)?;
-            let mut stream = index.terms().range().ge(&letter).into_stream()?;
-            while stream.advance() && stream.key().starts_with(letter.as_bytes()) {
-                self.insert_all(&index, stream.value(), *first, &mut [&mut found])?;
-            }
-        }
-        found.keep(within);
-        Ok(found)
+        let matches = self.letter(field, &String::from_iter(letters))?;
+        self.scored(field, matches, 0.0, within, None)
     }
 }
 

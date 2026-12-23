@@ -259,11 +259,15 @@ impl TokenStream for WordTokens<'_> {
     }
 }
 
+/// Whether the index leaves out this folded word.
+pub(crate) fn is_too_long(folded: &str) -> bool {
+    folded.len() > LONGEST_WORD && folded.chars().count() > LONGEST_WORD
+}
+
 /// The base form of a folded word, or nothing for one that the index leaves
 /// out.
 pub(crate) fn base_form(language: Option<Language>, folded: &str) -> Option<String> {
-    let is_right = !folded.is_empty()
-        && (folded.len() <= LONGEST_WORD || folded.chars().count() <= LONGEST_WORD);
+    let is_right = !folded.is_empty() && !is_too_long(folded);
     is_right.then(|| match language {
         Some(language) => language.base_form(folded),
         None => folded.into(),

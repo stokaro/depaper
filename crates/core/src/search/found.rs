@@ -2,17 +2,22 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use depaper_database::Connection;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
-use depaper_search::{Context, Hit, Index, LONGEST, Named, Names, Search, Within};
+use depaper_search::{Context, Hit, LONGEST, Named, Names, Passages, Search, Within};
 use jiff::Timestamp;
+use tokio::time::timeout_at;
 
-use super::turns::Turn;
 use super::{SearchIndex, blocking};
 use crate::document::{Document, Text, parts};
 use crate::object::{Filter, List, Reading, Selection, filtered, ids, read, sort, visible};
 use crate::{Action, Actor, Archive, Error, Found, Kind, Problems, Right};
+
+/// After this time, a search ends with an error, and the documents that have no
+/// passage yet get an empty one.
+const LONGEST_WORK: Duration = Duration::from_secs(10);
 
 /// How much of a text the passage for a document can come from, in characters.
 /// These are about 100 pages.
@@ -38,6 +43,8 @@ pub struct SearchResult {
     /// The best one first.
     hits: Vec<Hit>,
     has_note_passages: bool,
+    /// The end of the time for the passages.
+    until: Instant,
     /// What the result can miss, in words for the user.
     pub warning: Option<String>,
 }
@@ -104,9 +111,14 @@ impl Archive {
         let (mut among, names) = self.read(false, work).await?;
         among.sort_unstable();
         let mut hits = Vec::new();
+        let until = Instant::now() + LONGEST_WORK;
         if let Some(index) = index {
-            let found = search_index.find(turn, index, Arc::clone(&search), among, names);
-            match found.await? {
+            let search = Arc::clone(&search);
+            let find = move || {
+                let _turn = turn;
+                index.find(&search, &among, &names, until)
+            };
+            match search_index.result_of(find).await? {
                 Ok(found) => hits = found,
                 Err(problem) => warning = Some(problem),
             }
@@ -115,6 +127,7 @@ impl Archive {
             search,
             hits,
             has_note_passages: text.query.is_some() && sees_notes,
+            until,
             warning,
         })
     }
@@ -145,8 +158,9 @@ impl Archive {
         };
         let scores = result.scores();
         let mut rank = (list.page - 1) * page_size;
+        let passages = Arc::new(result.search.passages(result.until)?);
         for part in list.objects.chunks_mut(TEXTS_AT_ONCE) {
-            let passages = self.passages(actor, result, text, part).await?;
+            let passages = self.passages(actor, result, &passages, text, part).await?;
             for (found, (content, notes)) in part.iter_mut().zip(passages) {
                 let score = scores.get(&found.object.id).copied().unwrap_or(0.0);
                 rank += 1;
@@ -162,15 +176,21 @@ impl Archive {
     }
 
     /// Where the words of the search are in the text and in the notes of each
-    /// document.
+    /// document. Nobody has to know that to work with the documents, so there is
+    /// no error if the time is over.
     async fn passages(
         &self,
         actor: &Actor,
         result: &SearchResult,
+        passages: &Arc<Passages>,
         text: Text,
         documents: &[Found<Document>],
     ) -> Result<Vec<(String, Option<String>)>, Error> {
         let index = self.search_index().ok_or(Error::NoSearch)?;
+        let without = vec![Default::default(); documents.len()];
+        if Instant::now() >= result.until {
+            return Ok(without);
+        }
         let documents = documents.iter().map(|found| &found.object);
         let mut texts = match text {
             // They are already here.
@@ -193,20 +213,24 @@ impl Archive {
             (content, result.has_note_passages.then(|| notes.join("\n")))
         });
         let texts: Vec<_> = texts.collect();
-        let search = Arc::clone(&result.search);
-        let turn = index.0.turns.take(actor.user_id()).await?;
-        let passages = blocking(move || {
+        let passages = Arc::clone(passages);
+        let turn = index.0.turns.take(actor.user_id());
+        let Ok(turn) = timeout_at(result.until.into(), turn).await else {
+            return Ok(without);
+        };
+        let turn = turn?;
+        let work = blocking(move || {
             let _turn = turn;
-            let passages = texts.iter().map(|(content, notes)| {
-                let notes = notes.as_ref().map(|notes| search.note_passage(notes));
+            let of_documents = texts.iter().map(|(content, notes)| {
+                let notes = notes.as_ref().map(|notes| passages.of_notes(notes));
                 (
-                    search.content_passage(content),
+                    passages.of_content(content),
                     notes.filter(|notes| !notes.is_empty()),
                 )
             });
-            Ok(passages.collect())
+            Ok(of_documents.collect())
         });
-        passages.await
+        work.await
     }
 }
 
@@ -246,19 +270,11 @@ impl SearchIndex {
     }
 
     /// Asks the index, or returns a warning if it has a problem.
-    async fn find(
+    async fn result_of(
         &self,
-        turn: Turn,
-        index: Index,
-        search: Arc<Search>,
-        among: Vec<i64>,
-        names: Names,
+        find: impl FnOnce() -> Result<Vec<Hit>, depaper_search::Error> + Send + 'static,
     ) -> Result<Result<Vec<Hit>, String>, Error> {
-        let work = move || {
-            let _turn = turn;
-            index.find(&search, &among, &names)
-        };
-        match blocking(work).await {
+        match blocking(find).await {
             Ok(hits) => Ok(Ok(hits)),
             Err(Error::SearchIndex(depaper_search::Error::TooExpensive)) => {
                 let problem = "This search takes too long. Use fewer words, or fewer of the \

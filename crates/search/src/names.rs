@@ -59,15 +59,23 @@ impl Name {
         count(&self.places(word))
     }
 
+    /// How many tokens begin with this letter.
+    pub fn count_letter(&self, letter: &str) -> u32 {
+        count(&self.places_of_letter(letter))
+    }
+
     pub fn count_phrase(&self, phrase: &Phrase) -> u32 {
         let Some(((_, first), others)) = phrase.tokens.split_first() else {
             return 0;
         };
         let (mut last, mut ends, mut next) = (0, self.places(first), Vec::new());
-        for (distance, word) in others {
+        let words = others.iter().map(|(at, word)| (at, self.places(word)));
+        let letter = phrase.letter.iter();
+        let letter = letter.map(|(at, letter)| (at, self.places_of_letter(letter)));
+        for (distance, places) in words.chain(letter) {
             let nearest = *distance - last;
             let farthest = nearest + phrase.reach - 1;
-            reachable(&ends, &self.places(word), nearest, farthest, &mut next);
+            reachable(&ends, &places, nearest, farthest, &mut next);
             std::mem::swap(&mut ends, &mut next);
             last = *distance;
         }
@@ -75,12 +83,19 @@ impl Name {
     }
 
     pub fn fits(&self, pattern: &Pattern) -> bool {
-        let tokens = self.tokens.iter().map(|(_, word)| word);
-        tokens.chain(&self.words).any(|word| pattern.matches(word))
+        let mut tokens = self.tokens.iter();
+        tokens.any(|(_, base)| pattern.matches_base(base))
+            || self.words.iter().any(|word| pattern.matches(word))
     }
 
     fn places(&self, word: &str) -> Vec<u32> {
         let tokens = self.tokens.iter().filter(|(_, token)| token == word);
+        tokens.map(|(place, _)| *place).collect()
+    }
+
+    fn places_of_letter(&self, letter: &str) -> Vec<u32> {
+        let tokens = self.tokens.iter();
+        let tokens = tokens.filter(|(_, token)| token.starts_with(letter));
         tokens.map(|(place, _)| *place).collect()
     }
 }

@@ -7,6 +7,7 @@ use common::{NewDocument, NewFile, Server, TestDatabase, User, grants, insert, m
 use depaper_core::{Date, Month};
 use depaper_database::System;
 use serde_json::{Value, json};
+use std::time::{Duration, Instant};
 
 async fn server() -> Server {
     Server::new(TestDatabase::create(System::Sqlite).await).await
@@ -198,6 +199,37 @@ async fn a_hit_shows_where_the_words_are() {
     let reader = server.user("reader", &["view_document"]).await;
     let of_note = hit(&reader, "query=script+OR+notes:zebra").await;
     assert_eq!(of_note["note_highlights"], Value::Null);
+}
+
+/// The passages have the same end time as the search.
+#[tokio::test]
+async fn long_texts_and_many_words_do_not_block_the_server() {
+    let server = server().await;
+    let admin = server.superuser("admin").await;
+    let database = &server.test.database;
+    let first = document("Pelican", "A pelican").insert(database).await;
+    let long = "aaaaaaaaaaaaaaaaaaaaaaaa ".repeat(12_000) + "pelican";
+    for _ in 0..20 {
+        document("Long", &long).insert(database).await;
+    }
+    admin.get("/api/documents/?query=pelican").await.ok();
+    // None of the patterns fits, and each word needs a comparison with all.
+    let query = format!("pelican{}", "+OR+*aa*b".repeat(450));
+    let start = Instant::now();
+    let path = format!("/api/documents/?query={query}&fields=id&page_size=100000");
+    let list = admin.get(&path).await;
+    assert!(
+        start.elapsed() < Duration::from_secs(25),
+        "{:?}",
+        start.elapsed()
+    );
+    assert_eq!(list.ok()["count"], 21);
+    let results = list.results();
+    assert_eq!((results.len(), &results[0]["id"]), (21, &json!(first)));
+    let hits: Vec<_> = results.iter().map(|one| &one["__search_hit__"]).collect();
+    assert_eq!(hits[0]["highlights"], "A <b>pelican</b>");
+    assert_eq!(hits[20]["highlights"], "");
+    assert_eq!(hits[20]["rank"], 21);
 }
 
 #[tokio::test]

@@ -1,11 +1,13 @@
 //! Words with the wildcards `?`, `*` and `[...]`.
 
-use crate::text::folded;
+use crate::Language;
+use crate::text::{base_form, folded};
 
 #[derive(Clone, Debug, PartialEq)]
-enum Item {
-    One(char),
-    Any,
+enum Piece {
+    /// Letters and digits, and their base form if it is a different one.
+    Fixed(String, Option<String>),
+    One,
     Several,
     Set {
         ranges: Vec<(char, char)>,
@@ -16,9 +18,11 @@ enum Item {
 /// A pattern for one complete word.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Pattern {
-    items: Vec<Item>,
+    pieces: Vec<Piece>,
     /// The longest part without wildcards. A word without it cannot match.
     fixed: String,
+    /// The same part for a base form.
+    fixed_base: Option<String>,
 }
 
 impl Pattern {
@@ -38,43 +42,40 @@ impl Pattern {
         !text.is_empty() && text.chars().all(|character| character == '*')
     }
 
-    pub fn read(text: &str) -> Self {
-        let mut items = Vec::new();
-        let mut fixed = String::new();
-        let mut longest = String::new();
+    /// The language is for `matches_base`.
+    pub fn read(text: &str, language: Option<Language>) -> Self {
+        let mut pieces = Vec::new();
         let mut rest = text;
         while let Some(character) = rest.chars().next() {
-            let (item, length) = match character {
-                '*' => (Item::Several, 1),
-                '?' => (Item::Any, 1),
-                '[' if let Some((item, length)) = set(rest) => (item, length),
+            let (piece, length) = match character {
+                '*' => (Piece::Several, 1),
+                '?' => (Piece::One, 1),
+                '[' if let Some((piece, length)) = set(rest) => (piece, length),
                 _ => {
                     let end = rest[character.len_utf8()..].find(['*', '?', '[']);
                     let end = end.map_or(rest.len(), |end| end + character.len_utf8());
                     // A text without a wildcard as a whole, because an accent
                     // can be a character of its own.
                     let text = folded(&rest[..end]);
-                    items.extend(text.chars().map(Item::One));
-                    fixed.push_str(&text);
-                    rest = &rest[end..];
-                    continue;
+                    let base = base_form(language, &text).filter(|base| *base != text);
+                    (Piece::Fixed(text, base), end)
                 }
             };
-            if fixed.len() > longest.len() {
-                longest.clone_from(&fixed);
-            }
-            fixed.clear();
-            if item != Item::Several || items.last() != Some(&Item::Several) {
-                items.push(item);
+            if piece != Piece::Several || pieces.last() != Some(&Piece::Several) {
+                pieces.push(piece);
             }
             rest = &rest[length..];
         }
-        if fixed.len() > longest.len() {
-            longest = fixed;
-        }
+        let fixed = pieces.iter().filter_map(|piece| match piece {
+            Piece::Fixed(text, base) => Some((text.clone(), base.clone())),
+            _ => None,
+        });
+        let longest = fixed.max_by_key(|(text, _)| text.len());
+        let (fixed, fixed_base) = longest.unwrap_or_default();
         Self {
-            items,
-            fixed: longest,
+            pieces,
+            fixed,
+            fixed_base,
         }
     }
 
@@ -84,45 +85,62 @@ impl Pattern {
 
     /// Whether the folded word fits as a whole.
     pub fn matches(&self, word: &str) -> bool {
-        let mut item = 0;
-        let mut rest = word;
-        // Where to go on after the last `*`, if the next items do not fit.
-        let mut again: Option<(usize, &str)> = None;
-        loop {
-            let next = rest.chars().next();
-            match (self.items.get(item), next) {
-                (Some(Item::Several), _) => {
-                    item += 1;
-                    again = Some((item, rest));
-                    continue;
+        word.contains(&self.fixed) && self.fits(word, false)
+    }
+
+    /// Whether the base form of a word fits. Each part without wildcards
+    /// matches as it is or in its own base form, so `invoices*` finds "invoice"
+    /// too. v3.6.3 compares patterns in this way.
+    pub fn matches_base(&self, word: &str) -> bool {
+        let has_base = |base: &String| word.contains(base);
+        (word.contains(&self.fixed) || self.fixed_base.as_ref().is_some_and(has_base))
+            && self.fits(word, true)
+    }
+
+    fn fits(&self, word: &str, has_bases: bool) -> bool {
+        // All places in the word that the pieces up to now can end at. So the
+        // time is limited, whatever the number of wildcards is.
+        let mut ends = vec![0];
+        let mut next = Vec::new();
+        for piece in &self.pieces {
+            next.clear();
+            match piece {
+                Piece::Several => {
+                    let first = ends[0];
+                    next.extend((first..=word.len()).filter(|end| word.is_char_boundary(*end)));
                 }
-                (None, None) => return true,
-                (Some(expected), Some(character)) if expected.fits(character) => {
-                    item += 1;
-                    rest = &rest[character.len_utf8()..];
-                    continue;
+                Piece::Fixed(text, base) => {
+                    let base = base.as_ref().filter(|_| has_bases);
+                    for text in [Some(text), base].into_iter().flatten() {
+                        let ends = ends.iter().filter(|end| word[**end..].starts_with(&**text));
+                        next.extend(ends.map(|end| end + text.len()));
+                    }
+                    if base.is_some() {
+                        next.sort_unstable();
+                        next.dedup();
+                    }
                 }
-                _ => {}
+                Piece::One | Piece::Set { .. } => {
+                    let characters = ends.iter().filter_map(|end| {
+                        let character = word[*end..].chars().next()?;
+                        piece.fits(character).then(|| end + character.len_utf8())
+                    });
+                    next.extend(characters);
+                }
             }
-            let Some((after, from)) = again else {
+            if next.is_empty() {
                 return false;
-            };
-            let Some(skipped) = from.chars().next() else {
-                return false;
-            };
-            rest = &from[skipped.len_utf8()..];
-            item = after;
-            again = Some((after, rest));
+            }
+            std::mem::swap(&mut ends, &mut next);
         }
+        ends.last() == Some(&word.len())
     }
 }
 
-impl Item {
+impl Piece {
+    /// Whether a piece for one character fits.
     fn fits(&self, character: char) -> bool {
         match self {
-            Self::One(expected) => *expected == character,
-            Self::Any => true,
-            Self::Several => false,
             Self::Set {
                 ranges,
                 is_excluded,
@@ -130,13 +148,14 @@ impl Item {
                 let mut ranges = ranges.iter();
                 ranges.any(|(from, to)| (*from..=*to).contains(&character)) != *is_excluded
             }
+            _ => true,
         }
     }
 }
 
 /// A set of characters such as `[ab]`, `[a-f]` or `[!ab]` at the start of the
 /// text, and its length.
-fn set(text: &str) -> Option<(Item, usize)> {
+fn set(text: &str) -> Option<(Piece, usize)> {
     let inside = text.strip_prefix('[')?;
     let (inside, _) = inside.split_once(']')?;
     let length = inside.len() + 2;
@@ -159,11 +178,11 @@ fn set(text: &str) -> Option<(Item, usize)> {
         ranges.push((*from, *to));
         rest = others;
     }
-    let item = Item::Set {
+    let piece = Piece::Set {
         ranges,
         is_excluded,
     };
-    Some((item, length))
+    Some((piece, length))
 }
 
 /// The end of a word with wildcards at the start of the text.
@@ -202,15 +221,58 @@ mod tests {
             ("[!kl]arden", ["garden", "harden"], ["karden", "arden"]),
             ("*a*b*c", ["abc", "xaxbbxcc"], ["acb", "abcd"]),
             ("Caf\u{e9}*", ["cafe", "cafes"], ["caf", "acafe"]),
+            ("*ab?b*", ["ababab", "xabcb"], ["abba", "abb"]),
+            ("?", ["a", "語"], ["", "ab"]),
         ] {
             assert!(Pattern::has_wildcard(pattern), "{pattern}");
-            let read = Pattern::read(pattern);
+            let read = Pattern::read(pattern, None);
             assert!(right.iter().all(|word| read.matches(word)), "{pattern}");
             assert!(!wrong.iter().any(|word| read.matches(word)), "{pattern}");
             for word in right {
                 assert!(word.contains(read.fixed_part()), "{pattern}");
             }
         }
+    }
+
+    /// Taken from answers of v3.6.3.
+    #[test]
+    fn each_part_can_be_a_base_form() {
+        for (language, pattern, right, wrong) in [
+            (Language::English, "invoices*", "invoic", "invo"),
+            (Language::English, "*ganize", "organiz", "organ"),
+            (Language::English, "unive?sities", "universiti", "univers"),
+            (Language::English, "gas*", "gas", "ga"),
+            (Language::German, "Rechnungen*", "rechnung", "rechn"),
+            // One part is a base form, and the other one is not.
+            (
+                Language::German,
+                "Frühlings?itter*",
+                "fruhlingsritt",
+                "fruhling",
+            ),
+            (
+                Language::German,
+                "aufge?chaltet",
+                "aufgeschaltet",
+                "aufgabe",
+            ),
+        ] {
+            let read = Pattern::read(pattern, Some(language));
+            assert!(read.matches_base(right), "{pattern}");
+            assert!(!read.matches_base(wrong), "{pattern}");
+        }
+        let read = Pattern::read("invoices*", Some(Language::English));
+        assert!(read.matches("invoices") && !read.matches("invoice"));
+    }
+
+    #[test]
+    fn many_wildcards_are_no_problem() {
+        let start = std::time::Instant::now();
+        let pattern = Pattern::read(&"*a?".repeat(1300), Some(Language::English));
+        assert!(!pattern.matches_base(&"a".repeat(128)));
+        let pattern = Pattern::read(&"*runs".repeat(800), Some(Language::English));
+        assert!(!pattern.matches_base(&"run".repeat(42)));
+        assert!(start.elapsed() < std::time::Duration::from_secs(1));
     }
 
     #[test]

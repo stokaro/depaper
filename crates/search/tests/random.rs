@@ -5,7 +5,7 @@ mod common;
 use std::collections::BTreeSet;
 use std::time::Instant;
 
-use common::{entry, index};
+use common::{entry, in_a_minute, index};
 use depaper_search::{Language, Search, Within};
 
 /// The numbers of the generator xorshift64.
@@ -127,7 +127,7 @@ fn no_text_breaks_the_search() {
                     "{query}"
                 );
                 let content = &entries[random.below(entries.len())].content;
-                let passage = search.content_passage(content);
+                let passage = search.passages(in_a_minute()).unwrap().of_content(content);
                 assert_eq!(
                     passage.matches("<b>").count(),
                     passage.matches("</b>").count()
@@ -142,7 +142,10 @@ fn no_text_breaks_the_search() {
         let simple = Search::of_words(&query, Within::TitleAndContent);
         for hit in index.hits(&simple) {
             let entry = &entries[usize::try_from(hit.id).unwrap() - 1];
-            simple.content_passage(&entry.content);
+            simple
+                .passages(in_a_minute())
+                .unwrap()
+                .of_content(&entry.content);
         }
     }
     assert!(

@@ -7,7 +7,7 @@ use std::path::Path;
 use std::pin::Pin;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::task::{Context, Poll, Waker};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Instant, SystemTime};
 
 use serde::{Deserialize, Serialize};
 use tantivy::index::{SegmentId, SegmentMeta};
@@ -22,9 +22,6 @@ use crate::matching::{Around, Space};
 use crate::query::{NumberField, Search};
 use crate::schema::{Entry, Fields, ID, STAMP, VERSION, tokenizers};
 use crate::{Error, Language, Names};
-
-/// A search that needs longer than this ends with an error.
-pub const LONGEST_SEARCH: Duration = Duration::from_secs(10);
 
 /// The file that says who can read the index.
 const DESCRIPTION: &str = "depaper.json";
@@ -197,12 +194,8 @@ impl Index {
 
     /// Finds documents, the best ones first. Only the ones with the IDs in
     /// `among` count, for the scores too. The IDs must be sorted. `names` has
-    /// the ones of `Search::names`.
-    pub fn find(&self, search: &Search, among: &[i64], names: &Names) -> Result<Vec<Hit>, Error> {
-        self.find_until(search, among, names, Instant::now() + LONGEST_SEARCH)
-    }
-
-    fn find_until(
+    /// the ones of `Search::names`. After `until`, the search is too expensive.
+    pub fn find(
         &self,
         search: &Search,
         among: &[i64],

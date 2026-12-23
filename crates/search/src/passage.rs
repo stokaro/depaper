@@ -1,10 +1,15 @@
 //! The part of a text that shows why a document was found.
 
+use std::collections::HashMap;
 use std::ops::Range;
+use std::time::Instant;
+
+use aho_corasick::{AhoCorasick, MatchKind};
 
 use crate::pattern::Pattern;
 use crate::query::{Node, Phrase, Places, Search, Term, TextField};
-use crate::text::{base_form, folded, letters, words};
+use crate::text::{base_form, folded, is_too_long, letters, words};
+use crate::{Error, Language};
 
 /// The length of a passage in characters.
 const LENGTH: usize = 150;
@@ -13,181 +18,258 @@ const LENGTH: usize = 150;
 /// longer than the passage.
 const BEFORE: usize = 50;
 
-/// A word that a passage shows in bold.
-#[derive(Clone, Debug, PartialEq)]
-enum Mark {
-    /// The word itself, without other forms of it.
-    Word(String),
-    Base(String),
-    Letters(String),
-    Pattern(Pattern),
+/// How many words of a text a search reads before it looks at the time. Each
+/// one can need a comparison with thousands of patterns.
+const WORDS_AT_ONCE: usize = 64;
+
+/// Shows why documents were found.
+#[derive(Debug)]
+pub struct Passages {
+    language: Option<Language>,
+    content: Marks,
+    notes: Marks,
+    until: Instant,
+}
+
+/// What a passage shows in bold. Each word, pattern or row of letters has a
+/// number.
+#[derive(Debug, Default)]
+struct Marks {
+    count: usize,
+    /// Words as they are, without other forms of them.
+    words: HashMap<String, usize>,
+    bases: HashMap<String, usize>,
+    patterns: Vec<(Pattern, usize)>,
+    /// Asian letters that stand together.
+    letters: Vec<String>,
+    /// The number of each one of them.
+    letter_numbers: Vec<usize>,
+    letter_finder: Option<AhoCorasick>,
 }
 
 impl Search {
+    /// The passages for all documents of this search. After `until`, each one
+    /// is empty, because a long text and a search with many words need much
+    /// time together.
+    pub fn passages(&self, until: Instant) -> Result<Passages, Error> {
+        Ok(Passages {
+            language: self.language,
+            content: Marks::read(&self.node, TextField::Content)?,
+            notes: Marks::read(&self.node, TextField::Note)?,
+            until,
+        })
+    }
+}
+
+impl Passages {
     /// One passage of the content as HTML, with the found words inside of
     /// `<b>`. It is empty without a complete word.
-    pub fn content_passage(&self, content: &str) -> String {
-        self.passage(content, TextField::Content)
+    pub fn of_content(&self, content: &str) -> String {
+        self.of(content, &self.content)
     }
 
     /// The same for the notes of a document. A word without the name of a field
     /// does not look for documents there, but it is marked, like in v3.6.3.
-    pub fn note_passage(&self, notes: &str) -> String {
-        self.passage(notes, TextField::Note)
+    pub fn of_notes(&self, notes: &str) -> String {
+        self.of(notes, &self.notes)
     }
 
-    fn passage(&self, text: &str, field: TextField) -> String {
-        let mut marks = Vec::new();
-        collect(&self.node, field, &mut marks);
-        if marks.is_empty() {
+    fn of(&self, text: &str, marks: &Marks) -> String {
+        if marks.count == 0 {
             return String::new();
         }
-        let found = self.found(text, &marks);
-        passage(text, &found, marks.len()).unwrap_or_default()
+        let found = self.found(text, marks);
+        let passage = found.and_then(|found| passage(text, &found, marks.count));
+        passage.unwrap_or_default()
     }
 
-    /// The places of the marks in the text, with the number of the mark.
-    fn found(&self, text: &str, marks: &[Mark]) -> Vec<(Range<usize>, usize)> {
-        let has_base = marks.iter().any(|mark| matches!(mark, Mark::Base(_)));
+    /// The places of the marks in the text, with the number of the mark, or
+    /// nothing if there is no time left.
+    fn found(&self, text: &str, marks: &Marks) -> Option<Vec<(Range<usize>, usize)>> {
         let mut found = Vec::new();
-        for word in words(text) {
+        for (count, word) in words(text).enumerate() {
+            if count % WORDS_AT_ONCE == 0 && Instant::now() >= self.until {
+                return None;
+            }
             if word.is_asian {
-                find_letters(word.text, word.start, marks, &mut found);
+                marks.find_letters(word.text, word.start, &mut found);
                 continue;
             }
-            let folded = folded(word.text);
-            let base = has_base
-                .then(|| base_form(self.language, &folded))
-                .flatten();
-            let mark = marks.iter().position(|mark| match mark {
-                Mark::Word(text) => *text == folded,
-                Mark::Base(text) => Some(text) == base.as_ref(),
-                Mark::Pattern(pattern) => {
-                    pattern.matches(&folded)
-                        || base.as_ref().is_some_and(|base| pattern.matches(base))
-                }
-                Mark::Letters(_) => false,
-            });
+            let mark = marks.of_word(&folded(word.text), self.language);
             found.extend(mark.map(|mark| (word.start..word.end(), mark)));
         }
-        found
+        Some(found)
     }
 }
 
-fn find_letters(text: &str, first: usize, marks: &[Mark], found: &mut Vec<(Range<usize>, usize)>) {
-    let letters = letters(text);
-    let mut position = 0;
-    while position < letters.len() {
-        let rest = &letters[position..];
-        let length = marks.iter().enumerate().find_map(|(number, mark)| {
-            let Mark::Letters(wanted) = mark else {
-                return None;
-            };
-            let length = wanted.chars().count();
-            let is_here = rest.len() >= length
-                && wanted
-                    .chars()
-                    .zip(rest)
-                    .all(|(wanted, (letter, _))| wanted == *letter);
-            is_here.then_some((number, length))
-        });
-        let Some((number, length)) = length.filter(|(_, length)| *length > 0) else {
-            position += 1;
-            continue;
-        };
-        let start = position
-            .checked_sub(1)
-            .map_or(0, |before| letters[before].1);
-        let end = letters[position + length - 1].1;
-        found.push((first + start..first + end, number));
-        position += length;
+impl Marks {
+    /// The words that a document must have in this field.
+    fn read(node: &Node, field: TextField) -> Result<Self, Error> {
+        let mut marks = Self::default();
+        marks.collect(node, field);
+        if !marks.letters.is_empty() {
+            // The first one that fits, in the order of the search.
+            let finder = AhoCorasick::builder()
+                .match_kind(MatchKind::LeftmostFirst)
+                .build(&marks.letters)
+                .map_err(|_| Error::TooExpensive)?;
+            marks.letter_finder = Some(finder);
+        }
+        Ok(marks)
     }
+
+    fn collect(&mut self, node: &Node, field: TextField) {
+        match node {
+            Node::Term(places, term) if is_marked(*places, field) => match term {
+                Term::Word(word) => self.add_base(word),
+                Term::Letter(letter) => self.add_letters(letter.clone()),
+                Term::Phrase(phrase) => self.add_phrase(phrase),
+                Term::Pattern(pattern) => {
+                    self.patterns.push((pattern.clone(), self.count));
+                    self.count += 1;
+                }
+                Term::Any => {}
+            },
+            Node::Simple(simple) if simple.fields().iter().any(|(known, _)| *known == field) => {
+                for word in simple.marked_words() {
+                    add(&mut self.words, word, &mut self.count);
+                }
+                let letters = simple.words.iter().flat_map(|word| &word.letters);
+                letters.for_each(|letters| self.add_letters(letters.clone()));
+            }
+            Node::And(nodes) | Node::Or(nodes) => {
+                nodes.iter().for_each(|node| self.collect(node, field));
+            }
+            Node::Maybe(nodes) | Node::Require(nodes) => {
+                nodes.iter().for_each(|node| self.collect(node, field));
+            }
+            Node::Boost(node, _) => self.collect(node, field),
+            _ => {}
+        }
+    }
+
+    fn add_base(&mut self, word: &str) {
+        add(&mut self.bases, word.to_owned(), &mut self.count);
+    }
+
+    /// The letters are never empty.
+    fn add_letters(&mut self, letters: String) {
+        self.letters.push(letters);
+        self.letter_numbers.push(self.count);
+        self.count += 1;
+    }
+
+    /// The words of a phrase. Several Asian letters are there in pairs, and the
+    /// next pair begins with the end of the last one.
+    fn add_phrase(&mut self, phrase: &Phrase) {
+        let mut letters = String::new();
+        let mut last = None;
+        for (position, token) in phrase.tokens.iter().chain(&phrase.letter) {
+            let is_asian = words(token).any(|word| word.is_asian);
+            let goes_on = is_asian
+                && token.chars().nth(1).is_some()
+                && token.chars().next() == letters.chars().last()
+                && last.is_some_and(|last| last + 1 == *position);
+            if !goes_on && !letters.is_empty() {
+                self.add_letters(std::mem::take(&mut letters));
+            }
+            last = Some(*position);
+            match (is_asian, goes_on) {
+                (true, true) => letters.extend(token.chars().last()),
+                (true, false) => letters.push_str(token),
+                (false, _) => self.add_base(token),
+            }
+        }
+        if !letters.is_empty() {
+            self.add_letters(letters);
+        }
+    }
+
+    fn of_word(&self, word: &str, language: Option<Language>) -> Option<usize> {
+        // The index leaves such a word out too.
+        if is_too_long(word) {
+            return None;
+        }
+        if let Some(mark) = self.words.get(word) {
+            return Some(*mark);
+        }
+        if self.bases.is_empty() && self.patterns.is_empty() {
+            return None;
+        }
+        let base = base_form(language, word)?;
+        if let Some(mark) = self.bases.get(&base) {
+            return Some(*mark);
+        }
+        let mut patterns = self.patterns.iter();
+        let fits = |pattern: &Pattern| pattern.matches(word) || pattern.matches_base(&base);
+        let (_, mark) = patterns.find(|(pattern, _)| fits(pattern))?;
+        Some(*mark)
+    }
+
+    fn find_letters(&self, text: &str, first: usize, found: &mut Vec<(Range<usize>, usize)>) {
+        let Some(finder) = &self.letter_finder else {
+            return;
+        };
+        let mut folded = String::with_capacity(text.len());
+        // Where each letter begins in the folded text, and ends in the other.
+        let mut places = Vec::new();
+        for (letter, end) in letters(text) {
+            places.push((folded.len(), end));
+            folded.push(letter);
+        }
+        let letter_at = |position| places.partition_point(|(start, _)| *start < position);
+        for part in finder.find_iter(&folded) {
+            let (from, to) = (letter_at(part.start()), letter_at(part.end()));
+            let start = from.checked_sub(1).map_or(0, |before| places[before].1);
+            let end = places[to - 1].1;
+            let number = self.letter_numbers[part.pattern().as_usize()];
+            found.push((first + start..first + end, number));
+        }
+    }
+}
+
+/// Gives a new word the next number.
+fn add(marks: &mut HashMap<String, usize>, word: String, count: &mut usize) {
+    marks.entry(word).or_insert_with(|| {
+        *count += 1;
+        *count - 1
+    });
 }
 
 fn is_marked(places: Places, field: TextField) -> bool {
     places.includes(field) || (places == Places::Usual && field == TextField::Note)
 }
 
-/// The words that a document must have in this field.
-fn collect(node: &Node, field: TextField, marks: &mut Vec<Mark>) {
-    let mut add = |mark: Mark| {
-        if !marks.contains(&mark) {
-            marks.push(mark);
-        }
-    };
-    match node {
-        Node::Term(places, term) if is_marked(*places, field) => match term {
-            Term::Word(word) => add(Mark::Base(word.clone())),
-            Term::Phrase(phrase) => add_phrase(phrase, &mut add),
-            Term::Pattern(pattern) => add(Mark::Pattern(pattern.clone())),
-            Term::Any => {}
-        },
-        Node::Simple(simple) if simple.fields().iter().any(|(known, _)| *known == field) => {
-            simple
-                .marked_words()
-                .into_iter()
-                .map(Mark::Word)
-                .for_each(&mut add);
-            let letters = simple.words.iter().flat_map(|word| &word.letters);
-            letters.cloned().map(Mark::Letters).for_each(&mut add);
-        }
-        Node::And(nodes) | Node::Or(nodes) => {
-            nodes.iter().for_each(|node| collect(node, field, marks));
-        }
-        Node::Maybe(nodes) | Node::Require(nodes) => {
-            nodes.iter().for_each(|node| collect(node, field, marks));
-        }
-        Node::Boost(node, _) => collect(node, field, marks),
-        _ => {}
-    }
-}
-
-/// The words of a phrase. Asian letters are there in pairs.
-fn add_phrase(phrase: &Phrase, add: &mut impl FnMut(Mark)) {
-    let mut letters = String::new();
-    let mut last = None;
-    for (position, token) in &phrase.tokens {
-        let is_pair = words(token).any(|word| word.is_asian);
-        let goes_on = is_pair && last.is_some_and(|last| last + 1 == *position);
-        if !goes_on && !letters.is_empty() {
-            add(Mark::Letters(std::mem::take(&mut letters)));
-        }
-        last = is_pair.then_some(*position);
-        match (is_pair, goes_on) {
-            (true, true) => letters.extend(token.chars().last()),
-            (true, false) => letters.push_str(token),
-            (false, _) => add(Mark::Base(token.clone())),
-        }
-    }
-    if !letters.is_empty() {
-        add(Mark::Letters(letters));
-    }
-}
-
 /// Chooses the part of the text with the most different marks, the first one if
 /// several have the same number.
 fn passage(text: &str, found: &[(Range<usize>, usize)], marks: usize) -> Option<String> {
     let mut best: Option<(usize, usize, usize)> = None;
-    for (first, (range, _)) in found.iter().enumerate() {
+    // How often each mark is in the part from `first` to `end`.
+    let mut counts = vec![0_usize; marks];
+    let (mut different, mut end) = (0, 0);
+    for (first, (range, mark)) in found.iter().enumerate() {
         let limit = after(text, range.start, LENGTH);
-        let near = found[first..]
-            .iter()
-            .take_while(|(range, _)| range.end <= limit);
-        let mut different: Vec<_> = near.clone().map(|(_, mark)| *mark).collect();
-        let count = different.len();
-        different.sort_unstable();
-        different.dedup();
-        let is_better = best.is_none_or(|(most, ..)| different.len() > most);
-        if is_better && count > 0 {
-            best = Some((different.len(), first, first + count));
+        while let Some((_, mark)) = found.get(end).filter(|(range, _)| range.end <= limit) {
+            different += usize::from(counts[*mark] == 0);
+            counts[*mark] += 1;
+            end += 1;
         }
-        if different.len() == marks {
+        if end <= first {
+            // One word that is longer than a passage.
+            end = first + 1;
+            continue;
+        }
+        if best.is_none_or(|(most, ..)| different > most) {
+            best = Some((different, first, end));
+        }
+        if different == marks {
             break;
         }
+        counts[*mark] -= 1;
+        different -= usize::from(counts[*mark] == 0);
     }
     let (first, last) = match best {
         Some((_, first, last)) => (first, last),
-        // One word that is longer than a passage.
         None => (0, found.len().min(1)),
     };
     let found = &found[first..last];
@@ -268,8 +350,10 @@ fn escape(text: &str, html: &mut String) {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
-    use crate::{Context, Language, Within};
+    use crate::{Context, Within};
 
     fn query(text: &str) -> Search {
         let context = Context {
@@ -282,6 +366,20 @@ mod tests {
 
     fn simple(text: &str) -> Search {
         Search::of_words(text, Within::TitleAndContent)
+    }
+
+    fn passages(search: &Search) -> Passages {
+        search
+            .passages(Instant::now() + Duration::from_secs(60))
+            .unwrap()
+    }
+
+    fn in_content(search: &Search, content: &str) -> String {
+        passages(search).of_content(content)
+    }
+
+    fn in_notes(search: &Search, notes: &str) -> String {
+        passages(search).of_notes(notes)
     }
 
     #[test]
@@ -313,16 +411,13 @@ mod tests {
             (simple("house"), "A lighthouse", ""),
             (simple("house"), "Houses, a house", "Houses, a <b>house</b>"),
         ] {
-            assert_eq!(search.content_passage(content), expected, "{content}");
+            assert_eq!(in_content(&search, content), expected, "{content}");
         }
-        assert_eq!(
-            query("notes:zebra").note_passage("A zebra"),
-            "A <b>zebra</b>"
-        );
-        assert_eq!(query("zebra").note_passage("A zebra"), "A <b>zebra</b>");
-        assert_eq!(query("title:zebra").note_passage("A zebra"), "");
+        assert_eq!(in_notes(&query("notes:zebra"), "A zebra"), "A <b>zebra</b>");
+        assert_eq!(in_notes(&query("zebra"), "A zebra"), "A <b>zebra</b>");
+        assert_eq!(in_notes(&query("title:zebra"), "A zebra"), "");
         let title = Search::of_words("cafe", Within::Title);
-        assert_eq!(title.content_passage("Café"), "");
+        assert_eq!(in_content(&title, "Café"), "");
     }
 
     #[test]
@@ -330,7 +425,7 @@ mod tests {
         let content = "Annual report 2017 of the garden club\nMembers: 48\nFinances\n\
                        Income: 1,204.50 EUR\nExpenses: 987.10 EUR\nPlans for 2018\n\
                        A new greenhouse and a summer party";
-        let passage = query("greenhouse").content_passage(content);
+        let passage = in_content(&query("greenhouse"), content);
         let (start, end) = passage.split_once("<b>greenhouse</b>").unwrap();
         assert!(start.starts_with("Annual report"));
         assert_eq!(end, " and a summer");
@@ -339,7 +434,7 @@ mod tests {
     #[test]
     fn a_long_text_is_cut_between_words() {
         let content = format!("{} needle {}", "word ".repeat(100), "word ".repeat(100));
-        let passage = simple("needle").content_passage(&content);
+        let passage = in_content(&simple("needle"), &content);
         let text = passage.replace("<b>", "").replace("</b>", "");
         assert!((130..=LENGTH).contains(&text.len()), "{passage}");
         assert!(passage.starts_with("word ") && passage.trim_end().ends_with(" word"));
@@ -353,19 +448,85 @@ mod tests {
             "x ".repeat(200),
             "x ".repeat(200)
         );
-        let passage = simple("one two").content_passage(&content);
+        let passage = in_content(&simple("one two"), &content);
         assert!(passage.contains("<b>one</b> <b>two</b> x"), "{passage}");
     }
 
     #[test]
     fn strange_texts_are_fine() {
         let long = "ä".repeat(400);
-        assert_eq!(simple(&long).content_passage(&long), "");
+        assert_eq!(in_content(&simple(&long), &long), "");
         let word = "ä".repeat(40);
         let content = format!("{long} {word} {long}");
         let expected = format!("<b>{word}</b>");
-        assert!(simple(&word).content_passage(&content).contains(&expected));
-        assert_eq!(simple("a").content_passage(""), "");
-        assert_eq!(query("NOT a").content_passage("a b"), "");
+        assert!(in_content(&simple(&word), &content).contains(&expected));
+        assert_eq!(in_content(&simple("a"), ""), "");
+        assert_eq!(in_content(&query("NOT a"), "a b"), "");
+    }
+    #[test]
+    fn the_first_letters_of_the_search_win() {
+        for (search, expected) in [
+            (query("東京 OR 東京都"), "これは<b>東京</b>都の報告"),
+            (query("東京都 OR 東京"), "これは<b>東京都</b>の報告"),
+            (query("京都 OR 東京"), "これは<b>東京</b>都の報告"),
+            (query("告 OR 京都の"), "これは東<b>京都の</b>報<b>告</b>"),
+        ] {
+            assert_eq!(in_content(&search, "これは東京都の報告"), expected);
+        }
+        // The second letter has its mark as a character of its own.
+        let search = query("カガ");
+        let content = "aカカ\u{3099}b";
+        assert_eq!(in_content(&search, content), "a<b>カカ\u{3099}</b>b");
+    }
+
+    /// 1,300 pairs of letters that are nowhere, in the order of their codes.
+    fn many_pairs() -> String {
+        let letters: Vec<_> = ('\u{5000}'..).take(2600).collect();
+        let pairs = letters
+            .chunks(2)
+            .map(|pair| format!("{}{}", pair[0], pair[1]));
+        format!("\"{}\"", pairs.collect::<Vec<_>>().join("a"))
+    }
+
+    #[test]
+    fn many_letters_cost_no_more_than_a_few() {
+        let query = many_pairs();
+        assert!(query.chars().count() < 4096);
+        let search = self::query(&format!("和平 OR {query}"));
+        let mut content: String = ('\u{4e00}'..).take(300).cycle().take(300_000).collect();
+        content.push_str("和平");
+        let start = Instant::now();
+        let passage = in_content(&search, &content);
+        assert!(passage.ends_with("<b>和平</b>"), "{passage}");
+        assert!(start.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn without_time_a_passage_is_empty() {
+        let search = query("fox OR notes:fox");
+        let late = search.passages(Instant::now()).unwrap();
+        assert_eq!(late.of_content("A fox"), "");
+        assert_eq!(late.of_notes("A fox"), "");
+
+        // Each word needs a comparison with each pattern.
+        let patterns = vec!["*aa*b"; 400];
+        let search = query(&patterns.join(" OR "));
+        let content = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ".repeat(100_000);
+        let start = Instant::now();
+        let passages = search.passages(start + Duration::from_millis(100)).unwrap();
+        assert_eq!(passages.of_content(&content), "");
+        assert!(start.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn a_text_full_of_matches_is_fast() {
+        let content = "a b ".repeat(200_000);
+        let start = Instant::now();
+        let passage = in_content(&simple("a b c"), &content);
+        assert!(
+            passage.starts_with("<b>a</b> <b>b</b> <b>a</b>"),
+            "{passage}"
+        );
+        assert!(start.elapsed() < Duration::from_secs(10));
     }
 }

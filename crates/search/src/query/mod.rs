@@ -99,6 +99,9 @@ pub(crate) enum Places {
 pub(crate) enum Term {
     /// The base form of a word.
     Word(String),
+    /// One Asian letter. The tokens of the index are pairs of them, and each
+    /// letter begins one.
+    Letter(String),
     Phrase(Phrase),
     Pattern(Pattern),
     /// Any word at all.
@@ -107,8 +110,11 @@ pub(crate) enum Term {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Phrase {
-    /// The tokens, each one with its distance to the first.
+    /// The tokens, each one with its distance to the first. There is always
+    /// one.
     pub tokens: Vec<(u32, String)>,
+    /// One Asian letter at the end, like in `Term::Letter`.
+    pub letter: Option<(u32, String)>,
     /// How far a word may be away from the one before it. 1 is the next word.
     pub reach: u32,
 }
