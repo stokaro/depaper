@@ -365,6 +365,15 @@ async fn storage_paths_can_be_read() {
     anna.get(&format!("{PATHS}3/")).await.refused(404);
     bert.get(PATHS).await.refused(403);
     let one = format!("{PATHS}1/");
-    let refused = anna.send("PATCH", &one, json!({ "name": "x" })).await;
-    refused.refused(405);
+    let admin = server.superuser("admin").await;
+    let body = json!({ "name": "x", "path": "x" });
+    for (user, method, path, status) in [
+        (&anna, "PATCH", one.as_str(), 405),
+        (&bert, "PATCH", &one, 403),
+        (&anna, "POST", PATHS, 403),
+        (&admin, "POST", PATHS, 405),
+    ] {
+        let answer = user.send(method, path, body.clone()).await;
+        answer.refused(status);
+    }
 }
