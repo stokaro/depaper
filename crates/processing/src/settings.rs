@@ -61,17 +61,18 @@ impl Default for Settings {
     }
 }
 
+/// A page of the size A4 with 1000 dpi has 97 million. A picture with twice as
+/// many still fits into the memory of one process.
+pub(crate) const USUAL_PIXELS: u64 = 100_000_000;
+
 impl Settings {
     /// The most pixels of a picture that comes with a file. A picture with more
     /// gives a warning, and one with more than twice this number is refused.
     pub(crate) fn pixel_limit(&self) -> Option<u64> {
-        /// A page of the size A4 with 1000 dpi has 97 million. A picture with
-        /// twice as many still fits into the memory of one process.
-        const USUAL: u64 = 100_000_000;
         match self.max_image_pixels {
             Some(limit) if limit >= 1.0 => Some(limit as u64),
             Some(limit) if limit >= 0.0 => None,
-            _ => Some(USUAL),
+            _ => Some(USUAL_PIXELS),
         }
     }
 }

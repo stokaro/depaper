@@ -141,7 +141,8 @@ fn main() -> ExitCode {
         }
         (Command::Health, Ok(container)) => {
             start_log(false);
-            return end(container::listen(environment, container).and_then(health::check));
+            let address = container::listen(environment, container);
+            return end(address.and_then(|(listen, unread)| health::check(listen, &unread)));
         }
         _ => {}
     }

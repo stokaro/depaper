@@ -111,9 +111,13 @@ pub fn load(environment: Environment, _: &Container, _: Step) -> anyhow::Result<
     Ok((environment.load(Files::All), false))
 }
 
-/// The address of the server, for the health check. No secret is needed for it,
-/// so this gives up root before it reads a file.
-pub fn listen(environment: Environment, container: &Container) -> anyhow::Result<Listen> {
+/// The address of the server, for the health check, and which files with a part
+/// of it cannot be read. No secret is needed for it, so this gives up root
+/// before it reads a file.
+pub fn listen(
+    environment: Environment,
+    container: &Container,
+) -> anyhow::Result<(Listen, Vec<String>)> {
     #[cfg(target_os = "linux")]
     if container.is_container && geteuid().is_root() {
         leave_root(container.user.into())?;

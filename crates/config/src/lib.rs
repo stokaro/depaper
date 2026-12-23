@@ -106,11 +106,17 @@ impl Environment {
     }
 
     /// The address of the server, also if other settings are wrong or cannot be
-    /// read.
-    pub fn listen(self, files: Files) -> Listen {
+    /// read. The texts say which files with a part of the address cannot be read.
+    pub fn listen(self, files: Files) -> (Listen, Vec<String>) {
         let Self(mut values) = self;
         values.read_files(&FILES.map(PathBuf::from), files == Files::AllWithoutRoot);
-        Listen::read(&mut values)
+        let mut unread = std::mem::take(&mut values.warnings);
+        unread.retain(|warning| {
+            ["PAPERLESS_PORT_FILE", "PAPERLESS_BIND_ADDR_FILE"]
+                .iter()
+                .any(|name| warning.starts_with(&format!("{name} has no effect")))
+        });
+        (Listen::read(&mut values), unread)
     }
 
     pub fn load(self, files: Files) -> Loaded {

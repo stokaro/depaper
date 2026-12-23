@@ -107,7 +107,7 @@ The server listens on all addresses, for IPv4 and IPv6. `PAPERLESS_BIND_ADDR` or
 
 Kubernetes writes an address such as `tcp://10.0.0.5:8000` into `PAPERLESS_PORT` if a service has the name `paperless`. Depaper ignores it. `GRANIAN_PORT` sets another port there.
 
-The health check asks the server on the configured port, and the server asks its database. In paperless-ngx v3.6.3 the check always uses port 8000. A start that changes a large database can take longer than five checks, so failures count only after ten minutes or after the first success.
+The health check asks the server on the configured port, and the server asks its database. In paperless-ngx v3.6.3 the check always uses port 8000. The check does not read files as root. If `PAPERLESS_PORT_FILE` or `PAPERLESS_BIND_ADDR_FILE` names a file that only root can read, the server uses it, but the check asks at the usual address and calls the container unhealthy. So write the port and the address into `PAPERLESS_PORT` and `PAPERLESS_BIND_ADDR`, which are no secrets. A start that changes a large database can take longer than five checks, so failures count only after ten minutes or after the first success.
 
 A stop takes less than ten seconds, also during an import. The next start begins this import again, see [imports](imports.md#a-stop-at-any-moment). The same holds after `docker kill` and after a power failure.
 

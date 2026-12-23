@@ -17,6 +17,7 @@ use super::profile;
 use super::tiff_file::{FrameFile, Lists};
 use crate::error::{Error, FileError, Result};
 use crate::processing::cannot_read;
+use crate::settings::USUAL_PIXELS;
 
 /// Width of an A4 page in inches.
 const PAGE_WIDTH: f32 = 595.276 / 72.0;
@@ -403,8 +404,13 @@ fn frame(
     if !is_square((x, y)) {
         let side = |pixels: u32, dpi: f32| (pixels as f32 * x.max(y) / dpi).round() as u32;
         let larger = (side(size.0, x), side(size.1, y));
-        // A mistake in these two numbers must not fill the memory.
-        if rules.check(larger.0, larger.1).is_ok() {
+        // A mistake in these two numbers must not fill the memory, also if the
+        // settings have no limit.
+        let limited = Rules {
+            pixels: rules.pixels.or(Some(USUAL_PIXELS)),
+            ..*rules
+        };
+        if limited.check(larger.0, larger.1).is_ok() {
             size = larger;
         } else {
             notes.push(format!(
@@ -938,6 +944,13 @@ mod tests {
             };
             assert_eq!(page(own, &set).1, 150.0);
         }
+        // Without a limit for the file.
+        assert_eq!(page((204.0, 98.0), &RULES).0.dimensions(), (100, 125));
+        let (pixels, _, notes) = page((1.0, 1e6), &RULES);
+        assert!(
+            pixels == gray && notes[0].contains("is not used"),
+            "{notes:?}"
+        );
     }
 
     #[test]

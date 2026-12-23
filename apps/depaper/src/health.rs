@@ -11,7 +11,24 @@ use depaper_config::Listen;
 const LIMIT: Duration = Duration::from_secs(8);
 
 /// Asks the server on the configured port, and fails if it does not work.
-pub fn check(listen: Listen) -> anyhow::Result<()> {
+/// `unread` says which files with a part of the address cannot be read. The
+/// server may have read them as root, and then it listens somewhere else.
+pub fn check(listen: Listen, unread: &[String]) -> anyhow::Result<()> {
+    let result = ask(listen);
+    if unread.is_empty() {
+        return result;
+    }
+    result.with_context(|| {
+        format!(
+            "the health check does not read files as root, so it may not know the address of the \
+             server; write the address and the port into the environment itself, or give the file \
+             to the user of the server; {}",
+            unread.join("; ")
+        )
+    })
+}
+
+fn ask(listen: Listen) -> anyhow::Result<()> {
     let address = match listen.address {
         // It means all addresses of the container.
         address if address.is_unspecified() => IpAddr::from(Ipv4Addr::LOCALHOST),

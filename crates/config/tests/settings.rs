@@ -153,6 +153,20 @@ fn one_newline_at_the_end_of_a_secret_file_does_not_count() {
     }
 }
 
+/// The health check says why it may ask at the wrong address.
+#[test]
+fn the_address_comes_with_the_files_that_cannot_be_read() {
+    let names = ["PAPERLESS_PORT_FILE", "PAPERLESS_BIND_ADDR_FILE"];
+    let variables = [names[0], names[1], "PAPERLESS_SECRET_KEY_FILE"];
+    let variables = variables.map(|name| (name.into(), "/nonexistent".into()));
+    let (listen, unread) = Environment::new(variables).listen(SettingsFiles::All);
+    assert_eq!(listen.port, 8000);
+    assert_eq!(unread.len(), 2, "{unread:?}");
+    for name in names {
+        assert!(unread.iter().any(|text| text.starts_with(name)), "{name}");
+    }
+}
+
 /// A container runtime creates a directory for a file that is not there.
 #[test]
 fn a_secret_file_that_cannot_be_read_has_no_effect() {

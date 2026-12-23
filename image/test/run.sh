@@ -406,6 +406,10 @@ PAPERLESS_APP_TITLE=from the file
     # Root could read this port, and no server listens there.
     inside title env PAPERLESS_PORT_FILE=/run/titles/secrets/port \
         /usr/local/lib/depaper/depaper health || fail "the health check reads a file as root"
+    found=$(inside title env PAPERLESS_PORT=8123 \
+        PAPERLESS_BIND_ADDR_FILE=/run/titles/secrets/port \
+        /usr/local/lib/depaper/depaper health 2>&1) && fail "the health check asks another port"
+    contains "$found" "PAPERLESS_BIND_ADDR_FILE has no effect"
 }
 
 test_changes_nothing_before_the_check() {
@@ -442,7 +446,7 @@ test_changes_nothing_before_the_check() {
         equal "the exit code" 1 "$(docker wait "$run-for-root")"
         contains "$(log for-root)" "$denied"
         equal "the files of root" "$before" "$(shell of-root "$list")"
-        docker rm "$run-for-root" >/dev/null
+        docker rm --volumes "$run-for-root" >/dev/null
         docker volume rm "$run-of-root" >/dev/null
     done
 

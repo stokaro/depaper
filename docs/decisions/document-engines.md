@@ -189,7 +189,7 @@ TIFF is a frame for many kinds of data. Depaper reads those that v3.6.3 reads. T
 - 10 are right only in Depaper: colors with 16 bits, a BigTIFF file with the high byte first, compression 32771, and a fax with the normal resolution, which v3.6.3 shows with half the height.
 - 13 are not right in v3.6.3. Depaper refuses two of them that v3.6.3 imports. Both are faxes whose file describes its compression wrongly, and v3.6.3 finds no word in them. Signed values other than gray with 8 bits are not supported in both.
 
-The two numbers of a resolution can be different, as in a fax. Then Depaper makes the picture longer on one side, so that its pixels are square. If a mistake in the numbers would make it larger than `PAPERLESS_OCR_MAX_IMAGE_PIXELS` allows, Depaper does not use them, and the report says so. This holds for all kinds of pictures.
+The two numbers of a resolution can be different, as in a fax. Then Depaper makes the picture longer on one side, so that its pixels are square. If a mistake in the numbers would make it larger than `PAPERLESS_OCR_MAX_IMAGE_PIXELS` allows, Depaper does not use them, and the report says so. With 0, which is no limit for the file itself, the usual 100 million pixels count here. This holds for all kinds of pictures.
 
 A fax can lose lines on the telephone network. A line that cannot be read looks like the line above it, missing lines are white, and the report has their number.
 
