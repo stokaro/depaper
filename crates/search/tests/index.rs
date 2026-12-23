@@ -282,17 +282,48 @@ fn a_new_index_counts_when_it_is_published() {
     assert_eq!(folder.open().unwrap().len(), 1);
 }
 
+/// What a hard kill leaves.
 #[test]
 fn an_unfinished_index_goes_away() {
     let place = tempfile::tempdir().unwrap();
     let folder = folder(place.path());
     folder.begin().unwrap().publish().unwrap();
-    drop(folder.begin().unwrap());
+    fs::create_dir(folder.path().join("index-1")).unwrap();
+    fs::write(folder.path().join("index-1.lock"), "").unwrap();
     fs::create_dir(folder.path().join("something else")).unwrap();
     assert_eq!(indexes(&folder), 3);
     folder.remove_others().unwrap();
     assert_eq!(indexes(&folder), 2);
+    assert!(!folder.path().join("index-1.lock").exists());
     folder.open().unwrap();
+}
+
+/// A server tries again and again, for example on a full disk.
+#[test]
+fn a_failed_build_leaves_nothing() {
+    let place = tempfile::tempdir().unwrap();
+    let folder = folder(place.path());
+    let index = folder.begin().unwrap().publish().unwrap();
+    let files = || {
+        let files = fs::read_dir(folder.path()).unwrap();
+        let names = files.map(|file| file.unwrap().file_name().into_string().unwrap());
+        names.collect::<BTreeSet<_>>()
+    };
+    let expected = ["current", "folder.lock", index.name()];
+    let expected = BTreeSet::from(expected.map(String::from));
+    assert_eq!(files(), expected);
+
+    drop(folder.begin().unwrap());
+    assert_eq!(files(), expected);
+    // The file for the new name cannot be written.
+    let new = folder.path().join("current.new");
+    fs::create_dir(&new).unwrap();
+    for _ in 0..3 {
+        assert!(folder.begin().unwrap().publish().is_err());
+    }
+    fs::remove_dir(new).unwrap();
+    assert_eq!(files(), expected);
+    assert_eq!(folder.current().as_deref(), Some(index.name()));
 }
 
 /// A server can still write into the old index when a command removes it.

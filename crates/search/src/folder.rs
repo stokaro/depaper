@@ -24,13 +24,30 @@ pub struct Folder {
     archive: String,
 }
 
-/// A new index that does not count yet. Dropping it leaves its files to
-/// `Folder::remove_others`.
+/// A new index that does not count yet. Dropping it removes its files.
 pub struct NewIndex {
     pub index: Index,
     folder: Folder,
+    files: NewFiles,
+}
+
+struct NewFiles {
+    index: PathBuf,
+    filling: PathBuf,
     /// The lock ends with the file.
-    _filling: File,
+    _lock: File,
+    is_published: bool,
+}
+
+/// Nobody hears about a problem here. If a file stays, for example after a hard
+/// kill, `Folder::remove_others` finds it.
+impl Drop for NewFiles {
+    fn drop(&mut self) {
+        if !self.is_published {
+            let _ = fs::remove_dir_all(&self.index);
+        }
+        let _ = fs::remove_file(&self.filling);
+    }
 }
 
 impl Folder {
@@ -72,13 +89,20 @@ impl Folder {
             number += 1;
         }
         let path = self.path.join(name(number));
-        let filling = File::create(self.path.join(name(number) + FILLING))?;
-        filling.lock()?;
+        let filling = self.path.join(name(number) + FILLING);
+        let lock = File::create(&filling)?;
+        lock.lock()?;
+        let files = NewFiles {
+            index: path.clone(),
+            filling,
+            _lock: lock,
+            is_published: false,
+        };
         fs::create_dir(&path)?;
         Ok(NewIndex {
             index: Index::create(&path, self.language, &self.archive)?,
             folder: self.clone(),
-            _filling: filling,
+            files,
         })
     }
 
@@ -143,7 +167,7 @@ fn name(number: u128) -> String {
 
 impl NewIndex {
     /// Makes this index the one that counts. It keeps working for its caller.
-    pub fn publish(self) -> Result<Index, Error> {
+    pub fn publish(mut self) -> Result<Index, Error> {
         let folder = &self.folder.path;
         let _lock = self.folder.lock()?;
         let new = folder.join("current.new");
@@ -151,6 +175,7 @@ impl NewIndex {
         file.write_all(self.index.name().as_bytes())?;
         file.sync_all()?;
         fs::rename(&new, folder.join(CURRENT))?;
+        self.files.is_published = true;
         File::open(folder)?.sync_all()?;
         Ok(self.index)
     }
