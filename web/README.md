@@ -194,7 +194,7 @@ What the list looks like (`src/documents/display.ts`) is no part of the address:
 | `ListLine`               | the line below the list with the numbers and the pages                                                                                                                      |
 | `RemovalQuestion`        | the question before something is removed. No button has the focus, so one Enter too much removes nothing.                                                                   |
 
-- **A question with a number is about exactly the objects that it has counted.** The page reads their IDs before the question opens, and sends these IDs. What comes to the list meanwhile stays, because nobody has agreed to it. If one of them is gone, the server refuses the request, and the page says so.
+- **A question with a number is about exactly the objects that it has counted.** The page reads their IDs before the question opens, and sends these IDs. What comes to the list meanwhile stays, because nobody has agreed to it. If one of them is gone, the server refuses the request with it, and the page says so.
 - **Many objects go in portions.** `src/trash/work.ts` sends 200 at once, one request after the other. The work goes on when the user opens another page. If something fails, the message says how many are gone for good, and only then what went wrong.
 
 ### The preview of a file

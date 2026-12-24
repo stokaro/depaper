@@ -8,8 +8,8 @@ The page "Trash" lists what this user can restore or remove for good. What was d
 
 - **Restore** works at once. A message then leads to the document.
 - **Delete for good** asks first, for one document or for the selected ones of the page.
-- **Empty the trash** is for all pages. The question says how many documents go, and exactly these go. A document that comes to the trash while the question is open stays there. If somebody has restored one of them in the meantime, nothing is deleted, and the page says so.
-- The page sends 200 documents at once and shows how far it is. You can open other pages meanwhile. If you close the tab, the rest stays in the trash. When something goes wrong in the middle, the message says how many documents are gone already.
+- **Empty the trash** is for all pages. The question says how many documents go, and exactly these go. A document that comes to the trash while the question is open stays there. If somebody has restored one of them in the meantime, the server refuses the request, and the page says so.
+- The page sends 200 documents at once and shows how far it is. A refused request deletes none of its 200, and the page sends no more. You can open other pages meanwhile. If you close the tab, the rest stays in the trash. When something goes wrong in the middle, the message says how many documents are gone already.
 - If the connection breaks before the answer comes, nobody knows whether the server has done it. The page says this too, and loads the list again.
 - When the [clean-up is switched off](#settings), the page says so and shows no days.
 
