@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { type FormEvent, type ReactNode, useState } from 'react';
+import { type FormEvent, type ReactNode, useMemo, useState } from 'react';
 import { useHref } from 'react-router';
 import { api, body, type Document, type Name } from '../api/client.ts';
 import { notify } from '../notices/store.ts';
@@ -21,7 +21,8 @@ import { CustomFieldsSection } from './custom-fields-section.tsx';
 import styles from './document-form.module.css';
 import { Line } from './line.tsx';
 import type { Names } from './names.ts';
-import type { CustomFields } from './use-custom-fields.ts';
+import { tagWords } from './tag-words.ts';
+import type { CustomFields, SeenFields } from './use-custom-fields.ts';
 import type { DocumentFormState, Fields, OwnFields } from './use-document-form.ts';
 
 type Hidden = PreferenceValue<Extract<Preference, 'document_details.hidden_fields'>>[number];
@@ -57,6 +58,8 @@ interface FormProps {
   names: Names;
   /** The custom fields that this user can see. */
   fields: CustomFields;
+  /** Also the custom fields that somebody has deleted meanwhile. */
+  seenFields: SeenFields;
   mayChange: boolean;
 }
 
@@ -79,7 +82,7 @@ function NextNumber({ onNumber }: { onNumber: (next: number) => void }) {
   );
 }
 
-export function DetailsSection({ document, form, names, fields, mayChange }: FormProps) {
+export function DetailsSection({ document, form, names, fields, seenFields, mayChange }: FormProps) {
   const { text } = useLanguage();
   const myself = useMyself();
   const hidden = usePreference('document_details.hidden_fields');
@@ -152,6 +155,7 @@ export function DetailsSection({ document, form, names, fields, mayChange }: For
   };
 
   const tags = names.tag;
+  const tagList = useMemo(() => sorted(tags), [tags]);
   const mayCreateTag = mayChange && may(myself, 'add_tag');
   const privateTags = tags ? values.tags.filter((id) => !tags.has(id)).length : 0;
   return (
@@ -189,12 +193,18 @@ export function DetailsSection({ document, form, names, fields, mayChange }: For
               )}
             </>
           }
-          help={mayCreateTag && missing('tag', 'tags', sorted(tags))}
+          help={mayCreateTag && missing('tag', 'tags', tagList)}
         >
-          <TagsField {...field('tags')} {...typing('tags')} items={sorted(tags)} />
+          <TagsField {...field('tags')} {...typing('tags')} items={tagList} />
         </Line>
       )}
-      <CustomFieldsSection document={document.id} form={form} fields={fields} mayChange={mayChange} />
+      <CustomFieldsSection
+        document={document.id}
+        form={form}
+        fields={fields}
+        seen={seenFields}
+        mayChange={mayChange}
+      />
       {creates && (
         <CreateLabel
           kind={creates.kind}
@@ -217,7 +227,7 @@ const sorted = <Item extends Name>(
   items: ReadonlyMap<number, Item> | null | undefined,
 ): Item[] | undefined => (items ? [...items.values()] : undefined);
 
-export function ContentSection({ form, names, mayChange }: Omit<FormProps, 'fields'>) {
+export function ContentSection({ form, names, mayChange }: Omit<FormProps, 'fields' | 'seenFields'>) {
   const { text } = useLanguage();
   return (
     <Line name="content" form={form} names={names}>
@@ -248,8 +258,8 @@ export function SaveButtons({
   hasNext: boolean;
 }) {
   const { text } = useLanguage();
-  const { isChanged, isSaving, isSaved, save, discard } = form;
-  const isIdle = !isChanged || isSaving;
+  const { isChanged, canSave, isSaving, isSaved, save, discard } = form;
+  const isIdle = !canSave || isSaving;
   return (
     <div className={styles.actions}>
       <ActionButton main type="submit" form={formId} isDisabled={isIdle}>
@@ -268,23 +278,46 @@ export function SaveButtons({
 
 export const formId = 'document-form';
 
-/** What stands in the way of a save. The entries are still in the fields. */
-export function SaveFailure({
-  form,
-  fields,
-  section,
-}: {
+interface MessageProps {
   form: DocumentFormState;
-  fields: CustomFields;
+  fields: SeenFields;
   section: string | undefined;
-}) {
+}
+
+/** What the last save did, and what stands in the way of the next one. */
+export const SaveMessages = ({ tags, ...props }: MessageProps & { tags: Names['tag'] }) => (
+  <>
+    <SaveFailure {...props} />
+    <DeletedFields {...props} />
+    <SavedTags form={props.form} tags={tags} />
+  </>
+);
+
+/** Custom fields that somebody has deleted while the user was changing them. Everything else can be saved. */
+function DeletedFields({ form: { deleted, seek }, fields }: MessageProps) {
+  const { text } = useLanguage();
+  const [first] = deleted;
+  if (!first) return null;
+  const names = deleted.map((key) => fields.get(customIdOf(key) ?? 0)?.name ?? text('title-custom-fields'));
+  return (
+    <Message
+      kind="info"
+      actions={<ActionButton onPress={() => seek(first)}>{text('show-field')}</ActionButton>}
+    >
+      {text('fields-deleted', { count: names.length, fields: names.join(', ') })}
+    </Message>
+  );
+}
+
+/** What stands in the way of a save. The entries are still in the fields. */
+function SaveFailure({ form, fields, section }: MessageProps) {
   const { text } = useLanguage();
   const labelOf = (name: keyof Fields) =>
     isOwn(name)
       ? text(labels[name] as 'field-title')
-      : (fields?.get(customIdOf(name) ?? 0)?.name ?? text('title-custom-fields'));
+      : (fields.get(customIdOf(name) ?? 0)?.name ?? text('title-custom-fields'));
   const listed = (names: (keyof Fields)[]) => names.map(labelOf).join(', ');
-  const { error, conflicts, open, stop, reasons, save, seek } = form;
+  const { error, isUnanswered, conflicts, open, stop, reasons, save, seek } = form;
   const [first] = conflicts;
   const [firstOpen] = open;
   if (stop === 'open' && firstOpen) {
@@ -309,6 +342,13 @@ export function SaveFailure({
       </Message>
     );
   }
+  if (isUnanswered) {
+    return (
+      <Message kind="alarm" actions={<ActionButton onPress={() => save()}>{text('try-again')}</ActionButton>}>
+        {text('save-unanswered')}
+      </Message>
+    );
+  }
   if (!error) return null;
   const names = Object.keys(reasons);
   if (names.length && names.every((name): name is keyof Fields => isOwn(name) || isCustomKey(name))) {
@@ -319,6 +359,19 @@ export function SaveFailure({
     <Failure error={error} {...(!names.length && { onRetry: () => save() })}>
       <p>{text('entries-kept')}</p>
     </Failure>
+  );
+}
+
+/** What the server did to the tags with the last save, beyond what the user wanted. */
+function SavedTags({ form, tags }: { form: DocumentFormState; tags: Names['tag'] }) {
+  const { text } = useLanguage();
+  if (!form.tagChanges.length) return null;
+  return (
+    <Message kind="info">
+      {tagWords(form.tagChanges, tags, text).map((words) => (
+        <p key={words}>{words}</p>
+      ))}
+    </Message>
   );
 }
 

@@ -18,7 +18,7 @@ import { violations } from './violations.ts';
 
 /** The rules of docs/accessibility.md. The pages and dialogs come from views.ts. */
 
-test.use({ expectedMessages: [/400|401|404/] });
+test.use({ expectedMessages: [/400|401|404|504/] });
 
 const sizes = [
   { colorScheme: 'light', width: 1440 },

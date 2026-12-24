@@ -190,7 +190,7 @@ export function ChoiceInput({
  * is not in the list, because the user may not see it, stays until the user picks another one or takes it
  * away.
  */
-export function ChoiceField<Id extends string | number>({
+export function ChoiceField<Id extends string | number, Item extends Choice<Id> = Choice<Id>>({
   label,
   value,
   onChange,
@@ -200,12 +200,19 @@ export function ChoiceField<Id extends string | number>({
   typed,
   onTyped,
   isReadOnly = false,
-}: ChoiceProps<Id | null, Choice<Id>>) {
+  fullName,
+  option,
+}: ChoiceProps<Id | null, Item> & {
+  /** What the search looks at, if it is more than the name. */
+  fullName?: (item: Item) => string;
+  /** How an entry of the list looks. */
+  option?: (item: Item) => ReactNode;
+}) {
   const { text } = useLanguage();
   const field = useRef<HTMLDivElement>(null);
   const [asks, setAsks] = useState(false);
   const chosen = items?.find(({ id }) => id === value);
-  const { settle, reason } = useTyped<Id, Choice<Id>>({ items, typed, onTyped, onTake: onChange });
+  const { settle, reason } = useTyped<Id, Item>({ items, typed, onTyped, onTake: onChange, fullName });
   const empty = () => {
     // The button goes away with the value.
     field.current?.querySelector('input')?.focus();
@@ -256,7 +263,7 @@ export function ChoiceField<Id extends string | number>({
           )}
         </ChoiceInput>
         <Notes hint={hint} error={error ?? reason} />
-        <Choices<Choice<Id>> />
+        <Choices<Item> fullName={fullName}>{option}</Choices>
       </ComboBox>
       <HiddenQuestion
         entry={label}

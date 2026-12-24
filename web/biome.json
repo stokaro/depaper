@@ -20,7 +20,20 @@
       "preset": "recommended",
       "a11y": { "preset": "recommended" },
       "correctness": { "useExhaustiveDependencies": "error", "useHookAtTopLevel": "error" },
-      "style": { "noJsxLiterals": "error" }
+      "style": {
+        "noJsxLiterals": "error",
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "paths": {
+              "react": {
+                "importNames": ["lazy"],
+                "message": "Use LaterPart of src/parts/later-part.tsx. A script that does not load must not take the entries of the user away."
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

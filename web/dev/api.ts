@@ -13,7 +13,8 @@ import { filtered, selectionData, sorted, withHit } from './list.ts';
 import type { Listen } from './live.ts';
 
 const json = (body: unknown, status = 200): Response => Response.json(body, { status });
-const missing = (): Response => json({ detail: 'No such object.' }, 404);
+const missing = (): Response => json({ detail: 'Not found.' }, 404);
+const forbidden = (): Response => json({ detail: 'Your rights for this object do not allow this.' }, 403);
 
 function listAnswer(results: unknown[], url: URL, more: object = {}): Response {
   const size = Number(url.searchParams.get('page_size')) || 25;
@@ -72,6 +73,20 @@ function createField(
   const created = { ...field, id, extra_data } as CustomField;
   archive.customFields.push(created);
   return json(created, 201);
+}
+
+/** The values go away with the field. */
+function deleteField(archive: Archive, id: number): Response {
+  const place = archive.customFields.findIndex((field) => field.id === id);
+  if (place < 0) return missing();
+  archive.customFields.splice(place, 1);
+  for (const document of archive.documents) {
+    if (document.custom_fields.some(({ field }) => field === id))
+      changeDocument(archive, document, {
+        custom_fields: document.custom_fields.filter(({ field }) => field !== id),
+      });
+  }
+  return new Response(null, { status: 204 });
 }
 
 /** Everything that an administrator may do. A test that needs less replaces the answer. */
@@ -152,6 +167,7 @@ export function createApi(archive = createArchive()): {
     if (resource === 'groups') return listAnswer(archive.groups, url);
     if (resource === 'custom_fields') {
       if (request.method === 'POST') return createField(archive, await request.json());
+      if (request.method === 'DELETE') return deleteField(archive, Number(id));
       const { compare } = new Intl.Collator('en');
       return listAnswer(
         archive.customFields.toSorted((one, other) => compare(one.name, other.name)),
@@ -173,13 +189,16 @@ export function createApi(archive = createArchive()): {
       const key = request.headers.get('Idempotency-Key');
       return imports.receive(await request.formData(), userOf(request), key);
     }
+    const { id: reader, rights } = rightsOf(request);
     if (id === 'next_asn') {
       const numbers = archive.documents.map((document) => document.archive_serial_number ?? 0);
       return json(numbers.reduce((highest, number) => Math.max(highest, number), 0) + 1);
     }
     if (!id) {
       const { searchParams: query } = url;
-      const found = sorted(archive, filtered(archive, query), query.get('ordering') || '-created');
+      const documents = archive.documents.filter((one) => accessOf(one, reader, rights).view);
+      const seen = rights ? { ...archive, documents } : archive;
+      const found = sorted(archive, filtered(seen, query), query.get('ordering') || '-created');
       // The start of the text is enough for a card.
       const cut = found.map((document) =>
         withHit(
@@ -195,22 +214,26 @@ export function createApi(archive = createArchive()): {
       archive.documents.find((candidate) => String(candidate.id) === id) ??
       imports.document(Number(id)) ??
       sampleDocument(Number(id));
-    if (!document) return missing();
+    if (!document || !accessOf(document, reader, rights).view) return missing();
     if (action === 'root') return json({ root_id: document.id });
     const sender = archive.correspondents.find(({ id: key }) => key === document.correspondent)?.name ?? '';
     const file = fileAnswer(document, sender, action, request);
     if (file) return file;
+    const may = accessOf(document, reader, rights);
     if (request.method === 'DELETE') {
+      if (!may.delete) return forbidden();
       archive.documents.splice(archive.documents.indexOf(document), 1);
       return new Response(null, { status: 204 });
     }
     if (request.method === 'PATCH') {
-      const refusal = change(archive, document, await request.json(), url);
+      const body = (await request.json()) as object;
+      const isShared = 'owner' in body || 'set_permissions' in body;
+      if (!may.change || (isShared && !may.share)) return forbidden();
+      const refusal = change(archive, document, body, url);
       if (refusal) return refusal;
     }
     const { permissions: shared = nobody, ...answered } = document;
     const asks = (name: string) => url.searchParams.get(name) === 'true';
-    const { id: reader, rights } = rightsOf(request);
     return json({
       ...answered,
       ...(asks('full_perms') && { permissions: shared }),

@@ -142,6 +142,7 @@ export interface Messages {
   'missing-page': undefined;
   'title-failed': undefined;
   'dialog-failed': undefined;
+  'part-failed': undefined;
   'failed-page': undefined;
   'load-again': undefined;
   'object-id': { id: string | number };
@@ -391,6 +392,9 @@ export interface Messages {
   'saved-title': { title: string | number };
   'saved-no-access': undefined;
   'entries-kept': undefined;
+  'save-unanswered': undefined;
+  'fields-deleted': { count: number; fields: string | number };
+  'field-deleted': undefined;
   'reasons-at-fields': { fields: string | number };
   'conflict': { fields: string | number };
   'conflict-stops': { fields: string | number };
@@ -400,6 +404,17 @@ export interface Messages {
   'conflict-take': undefined;
   'conflict-keep': undefined;
   'conflict-gone': undefined;
+  'tags-new-below': { tags: string | number; parents: string | number };
+  'tags-keep-all': undefined;
+  'tags-remove-all': undefined;
+  'tags-added': { tags: string | number };
+  'tags-added-with': { others: string | number; tags: string | number };
+  'tags-removed': { tags: string | number };
+  'tags-removed-with': { others: string | number; tags: string | number };
+  'tags-removed-inbox': { tags: string | number };
+  'tags-stay': { tags: string | number };
+  'tags-stay-for': { others: string | number; tags: string | number };
+  'tags-stay-hidden': { count: number; tags: string | number };
   'document-gone': undefined;
   'document-missing': undefined;
   'read-only': undefined;
@@ -428,6 +443,7 @@ export interface Messages {
   'number-digits': { count: string | number };
   'money-decimals': undefined;
   'money-currency': undefined;
+  'money-unreadable': undefined;
   'money-currency-of': { field: string | number };
   'open-link': { field: string | number };
   'option-gone': undefined;
@@ -466,6 +482,7 @@ export interface Messages {
   'access-title': { name: string | number };
   'access-title-many': { count: number };
   'access-no-owner': undefined;
+  'access-given-away': undefined;
   'access-view': undefined;
   'access-change': undefined;
   'access-change-hint': undefined;

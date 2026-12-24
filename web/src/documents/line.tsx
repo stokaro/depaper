@@ -3,10 +3,12 @@ import type { CustomField, CustomValue } from '../api/client.ts';
 import { ActionButton } from '../parts/button.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { useFormats } from '../text/use-formats.ts';
+import { isCustomKey } from './custom-fields.ts';
 import { customText } from './custom-text.ts';
 import { placeOfDifference } from './difference.ts';
 import styles from './document-form.module.css';
 import type { Names } from './names.ts';
+import { tagNames } from './tag-words.ts';
 import type { DocumentFormState, Fields } from './use-document-form.ts';
 
 /** The input of a field. One with several inputs marks the most important one. */
@@ -36,15 +38,18 @@ export function Line({
 }) {
   const { text } = useLanguage();
   const dates = useFormats();
-  const { stored, values, conflicts, change, keepOwn, sought, onFound } = form;
+  const { stored, values, conflicts, deleted, change, keepOwn, sought, onFound } = form;
+  const newTags = name === 'tags' ? form.newTags : undefined;
   const line = useRef<HTMLDivElement>(null);
   const question = useRef<HTMLFieldSetElement>(null);
   const questionId = useId();
   const isConflict = conflicts.includes(name);
-  const isSought = sought === name && (isConflict || form.open.includes(name));
+  const isDeleted = isCustomKey(name) && deleted.includes(name);
+  const isSought = sought === name && (isConflict || isDeleted || form.open.includes(name));
   const show = useEffectEvent(() => {
     const wrong = line.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
-    const target = form.open.includes(name) ? (wrong ?? inputOf(line.current)) : question.current;
+    const hasQuestion = isConflict && !form.open.includes(name);
+    const target = hasQuestion ? question.current : (wrong ?? inputOf(line.current));
     target?.scrollIntoView({ block: 'center' });
     target?.focus({ preventScroll: true });
     onFound();
@@ -66,6 +71,13 @@ export function Line({
       return names?.[name]?.get(Number(value))?.name ?? text('private');
     return placeOfDifference(String(value), String(values[name] ?? ''));
   };
+  const asked = () => {
+    if (newTags) {
+      const [tags, parents] = [newTags.tags, newTags.parents].map((ids) => tagNames(ids, names?.tag, text));
+      return text('tags-new-below', { tags: tags ?? '', parents: parents ?? '' });
+    }
+    return stored[name] === undefined ? text('conflict-gone') : text('conflict-value', { value: theirs() });
+  };
   return (
     <div
       ref={line}
@@ -81,13 +93,13 @@ export function Line({
         <fieldset ref={question} tabIndex={-1} className={styles.conflict} aria-labelledby={questionId}>
           {/* No legend: WebKit draws the box from the middle of a legend. */}
           <p id={questionId} role="status">
-            {stored[name] === undefined ? text('conflict-gone') : text('conflict-value', { value: theirs() })}
+            {asked()}
           </p>
-          <ActionButton onPress={decide(() => change(name, stored[name]))}>
-            {text('conflict-take')}
+          <ActionButton onPress={decide(newTags?.keep ?? (() => change(name, stored[name])))}>
+            {text(newTags ? 'tags-keep-all' : 'conflict-take')}
           </ActionButton>
-          <ActionButton onPress={decide(() => keepOwn(name, stored[name]))}>
-            {text('conflict-keep')}
+          <ActionButton onPress={decide(newTags?.remove ?? (() => keepOwn(name, stored[name])))}>
+            {text(newTags ? 'tags-remove-all' : 'conflict-keep')}
           </ActionButton>
         </fieldset>
       )}

@@ -1,5 +1,5 @@
 import { keepPreviousData, queryOptions } from '@tanstack/react-query';
-import { api, body, type Name } from './client.ts';
+import { api, body, type Document, type Name } from './client.ts';
 import { answerLimit } from './server-state.ts';
 import { namesOfUsers } from './user-names.ts';
 
@@ -121,6 +121,13 @@ export const listStateQuery = (filters: ListQuestion['filters']) =>
 /** The page of a document asks what the user may do with it, so that it offers nothing that the server refuses. */
 export const withAccess = { user_access: true } as const;
 
+/**
+ * Whether the user still sees the document that is in the answer to a change. Whoever gives the own document
+ * away sees it for the last time there. Without the right to see documents, the answer has only the ID.
+ */
+export const isStillSeen = (answer: Document | { id: number }): answer is Document =>
+  'title' in answer && answer.user_access?.view !== false;
+
 export const documentQuery = (id: number) =>
   queryOptions({
     queryKey: ['document', id],
@@ -161,18 +168,31 @@ export const storagePathsQuery = queryOptions({
   ...names,
 });
 
+export const loadTags = async (signal?: AbortSignal) => {
+  const params = { query: { page_size: everything } };
+  return byId(body(await api.GET('/api/tags/', { params, ...(signal && { signal }) })));
+};
+
 export const tagsQuery = queryOptions({
   queryKey: ['tags'],
-  queryFn: async () =>
-    byId(body(await api.GET('/api/tags/', { params: { query: { page_size: everything } } }))),
+  queryFn: () => loadTags(),
   ...names,
 });
 
 /** The custom fields with their types, their options and their currency. */
+export const loadCustomFields = async (signal?: AbortSignal) =>
+  byId(
+    body(
+      await api.GET('/api/custom_fields/', {
+        params: { query: { page_size: everything } },
+        ...(signal && { signal }),
+      }),
+    ),
+  );
+
 export const customFieldsQuery = queryOptions({
   queryKey: ['custom-fields'],
-  queryFn: async () =>
-    byId(body(await api.GET('/api/custom_fields/', { params: { query: { page_size: everything } } }))),
+  queryFn: () => loadCustomFields(),
   ...names,
 });
 

@@ -119,3 +119,37 @@ export function refresh<Fields extends object>(
   }
   return next;
 }
+
+/** The draft without the changes of these fields. */
+export const leaveOut = <Fields extends object>(
+  { stored, edits, bases }: Draft<Fields>,
+  gone: readonly (keyof Fields)[],
+): Draft<Fields> => ({
+  stored,
+  edits: gone.reduce<Partial<Fields>>(without, edits),
+  bases: gone.reduce<Partial<Fields>>(without, bases),
+});
+
+/** Nobody knows whether the server has these changes, because no answer came to the request. */
+export class Unanswered<Fields extends object> extends Error {
+  readonly sent: Draft<Fields>;
+
+  constructor(sent: Draft<Fields>) {
+    super('The server did not answer to a change');
+    this.sent = sent;
+  }
+}
+
+/** Whether the server has all changes of a request to which no answer came. */
+export const hasArrived = <Fields extends object>(sent: Draft<Fields>, answer: Fields): boolean =>
+  !isChanged(refresh(sent, answer));
+
+/**
+ * Takes over a newer state of the server after a request without an answer. If the changes are there, they are
+ * the own ones, and not those of somebody else.
+ */
+export const refreshAfter = <Fields extends object>(
+  draft: Draft<Fields>,
+  answer: Fields,
+  lost: Draft<Fields> | undefined,
+): Draft<Fields> => refresh(draft, answer, lost && hasArrived(lost, answer) ? lost.edits : {});

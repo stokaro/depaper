@@ -128,6 +128,46 @@ test.describe('the owner and the access of a document', () => {
     expect((await stored(request, id)).permissions.view).toEqual({ users: [2], groups: [2] });
   });
 
+  test('find people by their user names too', async ({ page }) => {
+    await open(page, ownDocument(253));
+    const users = part(page, 'see').getByRole('combobox', { name: 'Users' });
+    // Only the user name has this word, and the list shows it beside the full name.
+    await users.fill('office');
+    await expect(page.getByRole('option')).toHaveText(['Clara Birch office']);
+    await page.keyboard.press('Enter');
+    await expect(chosen(page, 'see', 'Users')).toHaveText(['Clara Birch']);
+    await owner(page).fill('office');
+    await page.keyboard.press('Enter');
+    await expect(owner(page)).toHaveValue('Clara Birch');
+  });
+
+  test('begin again when somebody else saves in the middle of it', async ({ page, request }) => {
+    const id = ownDocument(254);
+    await change(request, id, { owner: 1 });
+    const changes = await open(page, id);
+    let isFirst = true;
+    await page.route(requestsOf(id), async (route) => {
+      if (route.request().method() === 'PATCH' && isFirst) {
+        isFirst = false;
+        // Between the question of the dialog for the newest state and its change.
+        await change(request, id, { owner: 2 });
+      }
+      await route.fallback();
+    });
+    await owner(page).fill('');
+    await part(page, 'see').getByRole('combobox', { name: 'Users' }).fill('bert');
+    await page.keyboard.press('Enter');
+    await save(page).click();
+    await expect(
+      dialog(page)
+        .getByRole('alert')
+        .filter({ hasText: /set another owner: \W*bert/ }),
+    ).toBeVisible();
+    // The server has refused the first request, so the other owner is still there.
+    expect(changes).toHaveLength(1);
+    expect((await stored(request, id)).owner).toBe(2);
+  });
+
   test('stay in the dialog when the server fails, and the buttons wait for its answer', async ({ page }) => {
     const id = ownDocument(230);
     await open(page, id);
@@ -140,7 +180,7 @@ test.describe('the owner and the access of a document', () => {
     await page.route(requestsOf(id), async (route) => {
       if (route.request().method() !== 'PATCH') return route.fallback();
       await waiting;
-      await route.fulfill({ status: 500, json: {} });
+      await route.fulfill({ status: 500, contentType: 'text/plain', body: 'Something went wrong.' });
     });
     await save(page).click();
     const saving = dialog(page).getByRole('button', { name: 'Saving' });
@@ -152,6 +192,33 @@ test.describe('the owner and the access of a document', () => {
     await expect(dialog(page).getByRole('alert')).toBeVisible();
     await expect(owner(page)).toHaveValue('bert');
     await expect(save(page)).toBeEnabled();
+  });
+
+  test.describe('without an answer of the server', () => {
+    test.use({
+      expectedMessages: [/Failed to load|Failed to fetch|Load failed|NetworkError|access control/],
+    });
+
+    test('are saved if the server has them, and stay in the dialog if not', async ({ page, request }) => {
+      const id = ownDocument(255);
+      await open(page, id);
+      let reaches = false;
+      await page.route(requestsOf(id), async (route) => {
+        if (route.request().method() !== 'PATCH') return route.fallback();
+        if (reaches) await route.fetch();
+        await route.abort();
+      });
+      await part(page, 'see').getByRole('combobox', { name: 'Users' }).fill('bert');
+      await page.keyboard.press('Enter');
+      await save(page).click();
+      await expect(dialog(page).getByRole('alert')).toContainText('nobody knows yet');
+      await expect(chosen(page, 'see', 'Users')).toHaveText(['bert']);
+      reaches = true;
+      await save(page).click();
+      await isSaved(page);
+      await expect(dialog(page)).toHaveCount(0);
+      expect((await stored(request, id)).permissions.view.users).toEqual([2]);
+    });
   });
 
   test('cannot be saved with a name that nobody has', async ({ page }) => {
@@ -170,17 +237,38 @@ test.describe('the owner and the access of a document', () => {
     await expect(dialog(page).getByRole('alert')).toHaveCount(0);
   });
 
-  test('can end the own access, and then the page closes', async ({ page }) => {
+  test('warn a user who gives the own document away, before anything is saved', async ({ page, request }) => {
     const id = ownDocument(232);
-    await open(page, id);
+    await change(request, id, { owner: 1 });
+    const changes = await open(page, id);
+    const warning = dialog(page).getByRole('status').filter({ hasText: 'you may lose your own access' });
+    await expect(warning).toHaveCount(0);
     await owner(page).fill('bert');
     await page.keyboard.press('Enter');
-    await page.route(requestsOf(id), (route) =>
-      route.request().method() === 'PATCH' ? route.fulfill({ json: { id } }) : route.fallback(),
-    );
-    await save(page).click();
-    await expect(page).toHaveURL(/\/documents$/);
-    await expect(page.getByText('Saved. You cannot see this document anymore.')).toBeVisible();
+    await expect(warning).toBeVisible();
+    // Without an owner, everybody has access.
+    await dialog(page)
+      .getByRole('button', { name: /^Empty the field: \W*Owner/ })
+      .click();
+    await expect(warning).toHaveCount(0);
+    await expect(dialog(page)).toContainText('Without an owner, everybody');
+    await owner(page).fill('bert');
+    await page.keyboard.press('Enter');
+    await expect(warning).toBeVisible();
+    await owner(page).fill('Anna');
+    await page.keyboard.press('Enter');
+    await expect(warning).toHaveCount(0);
+    expect(changes).toEqual([]);
+
+    // An object without an owner belongs to everybody, and then only to the new owner.
+    await page.keyboard.press('Escape');
+    await change(request, id, { owner: null });
+    await button(page).click();
+    await expect(owner(page)).toHaveValue('');
+    await expect(warning).toHaveCount(0);
+    await owner(page).fill('bert');
+    await page.keyboard.press('Enter');
+    await expect(warning).toBeVisible();
   });
 
   test('leave the entries of the page alone', async ({ page, request }) => {
@@ -207,7 +295,10 @@ test.describe('the rights for one document', () => {
     request,
   }) => {
     const id = ownDocument(234);
-    await change(request, id, { owner: 2 });
+    await change(request, id, {
+      owner: 2,
+      set_permissions: { view: { users: [], groups: [] }, change: { users: [1], groups: [] } },
+    });
     await asUser(page, { permissions: [...lists, ...everything] });
     await page.goto(`documents/${id}/details`);
     await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeVisible();
@@ -226,11 +317,6 @@ test.describe('the rights for one document', () => {
     await dialog(page)
       .getByRole('button', { name: /^Empty the field: \W*Owner/ })
       .click();
-    await page.route(requestsOf(id), (route) =>
-      route.request().method() === 'PATCH'
-        ? route.fulfill({ status: 403, json: { detail: 'You have not the right.' } })
-        : route.fallback(),
-    );
     await asUser(page, { permissions: [...lists, 'view_document'] });
     await save(page).click();
     await expect(dialog(page).getByRole('alert')).toContainText(/right/);

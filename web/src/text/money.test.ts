@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { currencyOf, isCurrency, readAmount, readTypedAmount, writeAmount } from './money.ts';
+import { currencyOf, isCurrency, readAmount, readTypedAmount, typedCurrency, writeAmount } from './money.ts';
 import { numberSigns } from './typed-number.ts';
 
 const german = numberSigns(['de-DE']);
@@ -10,6 +10,24 @@ describe('an amount', () => {
     expect(writeAmount({ currency: 'EUR', number })).toBe('EUR99.90');
     expect(readTypedAmount('-5', german)).toEqual({ number: '-5.00' });
     expect(readTypedAmount('12.345.678.901.234.567,89', german)).toEqual({ number: '12345678901234567.89' });
+  });
+
+  it.each(['1,234.567 EUR', '12.345', 'eur5', 'twelve', ''])(
+    'that is stored as %j has no guess',
+    (stored) => {
+      expect(readAmount(stored)).toBeUndefined();
+    },
+  );
+
+  it.each([
+    ['eur', 'EUR', true],
+    ['euro', 'EURO', false],
+    ['us$', 'US$', false],
+    ['groß', 'GROß', false],
+    ['e u', 'E U', false],
+  ])('keeps the currency %j as typed, in capital letters', (typed, shown, isRight) => {
+    expect(typedCurrency(typed)).toBe(shown);
+    expect(isCurrency(typedCurrency(typed))).toBe(isRight);
   });
 
   it('is never rounded or guessed', () => {

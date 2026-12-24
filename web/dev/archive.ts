@@ -214,7 +214,7 @@ export function createArchive(count = 10_000): Archive {
   }));
 
   // The tests that change documents need more of them than the list above has numbers for.
-  const more = Array.from({ length: count / 10 }, (_, index) =>
+  const more = Array.from({ length: (count / 100) * 15 }, (_, index) =>
     completeDocument({
       id: count + index + 1,
       title: `Delivery note ${index + 1}`,
@@ -231,6 +231,7 @@ export function createArchive(count = 10_000): Archive {
     users: [
       { id: 1, username: 'anna', first_name: 'Anna', last_name: 'Example' },
       { id: 2, username: 'bert', first_name: '', last_name: '' },
+      { id: 3, username: 'office', first_name: 'Clara', last_name: 'Birch' },
     ],
     tags,
     groups: ['Accounting', 'Family'].map((name, index) => ({ id: index + 1, name, permissions: [] })),

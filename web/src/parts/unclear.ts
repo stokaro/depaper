@@ -6,6 +6,8 @@ import { useState } from 'react';
  */
 export interface Unclear {
   readonly typed: string;
+  /** The text of the small field for the currency, in front of an amount. */
+  readonly currency?: string;
 }
 
 export const isUnclear = (value: unknown): value is Unclear =>

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { useState } from 'react';
 import {
   Button,
   Dialog,
@@ -13,18 +13,15 @@ import { useLanguage } from '../text/language.tsx';
 import type { DateForm } from '../text/languages.ts';
 import { readTyped, writeDate, type Years, years } from '../text/typed-date.ts';
 import { useFormats } from '../text/use-formats.ts';
-import { Boundary } from './boundary.tsx';
 import styles from './fields.module.css';
 import { type FieldProps, isEnd, Notes } from './fields.tsx';
 import { CalendarIcon } from './icons.tsx';
 import { LabelText } from './label-text.tsx';
-import { Loading } from './loading.tsx';
+import { LaterPart } from './later-part.tsx';
 import { isUnclear, type Unclear } from './unclear.ts';
 
 // Most people type a date, so the calendar comes when somebody opens it.
-const MonthCalendar = lazy(() =>
-  import('./month-calendar.tsx').then((part) => ({ default: part.MonthCalendar })),
-);
+const loadCalendar = async () => (await import('./month-calendar.tsx')).MonthCalendar;
 
 const useDateLocale = (): string =>
   new Intl.DateTimeFormat(useFormats().dateLocales).resolvedOptions().locale;
@@ -131,21 +128,18 @@ export function DateField({
             <Popover className={styles.popover} placement="bottom end">
               <Dialog className={styles.calendar} aria-label={label}>
                 {({ close }) => (
-                  <Boundary fallback={<p>{text('dialog-failed')}</p>}>
-                    <Suspense fallback={<Loading />}>
-                      <MonthCalendar
-                        locale={dateLocale}
-                        value={date}
-                        onChange={(day) => {
-                          setTyped(undefined);
-                          setOwn(false);
-                          setLeft(true);
-                          report(day.toString());
-                          close();
-                        }}
-                      />
-                    </Suspense>
-                  </Boundary>
+                  <LaterPart
+                    load={loadCalendar}
+                    locale={dateLocale}
+                    value={date}
+                    onChange={(day) => {
+                      setTyped(undefined);
+                      setOwn(false);
+                      setLeft(true);
+                      report(day.toString());
+                      close();
+                    }}
+                  />
                 )}
               </Dialog>
             </Popover>

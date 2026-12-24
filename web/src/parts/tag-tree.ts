@@ -5,7 +5,7 @@ export interface InTree {
   parent: number | null;
 }
 
-type Known<Tag extends InTree> = ReadonlyMap<number, Tag>;
+export type Known<Tag extends InTree> = ReadonlyMap<number, Tag>;
 
 /** A tag with everything above it, the highest first. Damaged data could have a circle. */
 export function tagPath<Tag extends InTree>(tag: Tag, tags: Known<Tag>): Tag[] {
@@ -40,6 +40,16 @@ const above = (id: number, tags: Known<InTree>): number[] => {
   const tag = tags.get(id);
   return tag ? tagPath(tag, tags).map((one) => one.id) : [id];
 };
+
+/** Whether a tag lies below another one, on any level. The other one can be without a name here. */
+export function isBelow(id: number, other: number, tags: Known<InTree>): boolean {
+  const passed = new Set<number>();
+  for (let next = tags.get(id)?.parent; next != null && !passed.has(next); next = tags.get(next)?.parent) {
+    if (next === other) return true;
+    passed.add(next);
+  }
+  return false;
+}
 
 /** Chooses a tag, and the ones above it. */
 export const withTag = (chosen: number[], id: number, tags: Known<InTree>): number[] => [

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { lazy, type ReactNode, Suspense, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Link,
@@ -17,7 +17,6 @@ import { documentQuery } from '../api/queries.ts';
 import { useKeys } from '../keys/use-keys.ts';
 import { notify } from '../notices/store.ts';
 import { type Gone, type SectionName, sections } from '../pages/documents.ts';
-import { Boundary } from '../parts/boundary.tsx';
 import { ActionButton, IconButton } from '../parts/button.tsx';
 import { CopyId } from '../parts/copy-id.tsx';
 import { Dialog } from '../parts/dialog.tsx';
@@ -32,6 +31,7 @@ import {
   TrashIcon,
 } from '../parts/icons.tsx';
 import { LaterDialog } from '../parts/later-dialog.tsx';
+import { LaterPart } from '../parts/later-part.tsx';
 import { Loading } from '../parts/loading.tsx';
 import { useNarrow } from '../parts/media.ts';
 import { Action, MenuOf } from '../parts/menu.tsx';
@@ -48,7 +48,7 @@ import {
   DetailsSection,
   DocumentForm,
   SaveButtons,
-  SaveFailure,
+  SaveMessages,
   sectionOf,
 } from './document-form.tsx';
 import styles from './document-page.module.css';
@@ -61,9 +61,7 @@ import { useCustomFields } from './use-custom-fields.ts';
 import { useDocumentForm } from './use-document-form.ts';
 
 // The fields come first, and they stay when the preview cannot be loaded.
-const FilePreview = lazy(() =>
-  import('../viewer/file-preview.tsx').then((part) => ({ default: part.FilePreview })),
-);
+const loadPreview = async () => (await import('../viewer/file-preview.tsx')).FilePreview;
 
 /** How the user goes from one document to another. A save at the end of the list leads back to the list. */
 const steps = ['next', 'previous', 'save'] as const;
@@ -246,15 +244,18 @@ function DocumentView({
   const state: unknown = useLocation().state;
   const words = useMemo(() => wordsToMark(filtersFrom(new URLSearchParams(from))), [from]);
   const { names, failed: failedNames } = useNames([document]);
-  const { fields, failed: failedFields } = useCustomFields(true, [document]);
+  const { fields, seen, failed: failedFields } = useCustomFields(true, [document]);
   const failed = [...failedNames, ...failedFields];
   const isLeaving = useIsLeaving(`/documents/${id}`, true);
   const form = useDocumentForm(document, {
     onNoAccess: onClose,
-    knowsTag: (tag) => !names.tag || names.tag.has(tag),
+    tags: names.tag,
+    fields,
     // Also when the section seems to be right: the user can have changed it a moment ago.
     onSeek: (field) => navigate(`/documents/${id}/${sectionOf(field)}`, { state, replace: true }),
   });
+
+  const saveMessages = <SaveMessages form={form} fields={seen} section={section} tags={names.tag} />;
 
   // The server knows the rules. It says for each document what this user may do with it.
   const access = isGone ? undefined : document.user_access;
@@ -313,7 +314,7 @@ function DocumentView({
         {failed.length > 0 && (
           <Failure error={failed[0]?.error} onRetry={() => failed.forEach((query) => void query.refetch())} />
         )}
-        {!isPhone && <SaveFailure form={form} fields={fields} section={section} />}
+        {!isPhone && saveMessages}
         {planned && (
           <Message
             kind="info"
@@ -346,12 +347,13 @@ function DocumentView({
                 form={form}
                 names={names}
                 fields={fields}
+                seenFields={seen}
                 mayChange={mayChange}
               />
             )}
             {isPhone && buttons && (
               <div className={styles.end}>
-                <SaveFailure form={form} fields={fields} section={section} />
+                {saveMessages}
                 {buttons}
               </div>
             )}
@@ -359,17 +361,7 @@ function DocumentView({
         </div>
       </div>
       {(!isNarrow || isPreview) && (
-        <Boundary
-          fallback={
-            <div className={styles.message}>
-              <Message kind="alarm">{text('preview-failed')}</Message>
-            </div>
-          }
-        >
-          <Suspense fallback={<Loading />}>
-            <FilePreview document={document} words={words} />
-          </Suspense>
-        </Boundary>
+        <LaterPart load={loadPreview} document={document} words={words} failedClass={styles.message} />
       )}
     </>
   );

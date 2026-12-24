@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { api, body, type Document, RequestError } from '../api/client.ts';
-import { documentQuery, withAccess } from '../api/queries.ts';
+import { documentQuery, isStillSeen, withAccess } from '../api/queries.ts';
 import { notify } from '../notices/store.ts';
 import { ActionButton } from '../parts/button.tsx';
 import type { Typed } from '../parts/choice-fields.tsx';
@@ -10,7 +10,19 @@ import { usePeople } from '../parts/people.ts';
 import { readSharing, type Sharing, type SharingTyped, writeSharing } from '../parts/sharing.ts';
 import { SharingDialog } from '../parts/sharing-dialog.tsx';
 import { useLanguage } from '../text/language.tsx';
-import { conflicts, type Draft, edit, isChanged, keepOwn, newDraft, refresh, shown } from './draft.ts';
+import {
+  conflicts,
+  type Draft,
+  edit,
+  hasArrived,
+  isChanged,
+  keepOwn,
+  newDraft,
+  refresh,
+  refreshAfter,
+  shown,
+  Unanswered,
+} from './draft.ts';
 
 /** So often a save begins again because somebody else was faster. */
 const mostTries = 5;
@@ -59,37 +71,47 @@ export function AccessDialog({ document: { id }, title, isOpen, onClose, onNoAcc
   if (isOpen && !draft && access.data && !access.isFetching) setDraft(newDraft(readSharing(access.data)));
 
   const save = useMutation({
-    mutationFn: async (entries: Draft<Sharing>) => {
+    mutationFn: async ({ entries, lost }: { entries: Draft<Sharing>; lost: Draft<Sharing> | undefined }) => {
       let latest = entries;
       for (let tries = 1; ; tries += 1) {
         const now = await readAccess(id);
-        latest = refresh(latest, readSharing(now));
+        latest = refreshAfter(latest, readSharing(now), lost);
         const { edits } = latest;
         // The dialog goes the same step, so that it shows what is sent now.
-        setDraft((present) => present && refresh(present, readSharing(now)));
+        setDraft((present) => present && refreshAfter(present, readSharing(now), lost));
         if (conflicts(latest).length > 0) throw new Stop();
         if (!isChanged(latest)) return { answer: undefined, sharing: readSharing(now), sent: edits };
         const query = { ...withAccess, unchanged_since: now.modified };
-        const saved = await api.PATCH('/api/documents/{id}/', {
-          params: { path: { id }, query },
-          body: writeSharing(edits),
-        });
-        if (saved.response.status === 409 && tries < mostTries) continue;
-        return { answer: body(saved), sharing: shown(latest), sent: edits };
+        try {
+          const saved = await api.PATCH('/api/documents/{id}/', {
+            params: { path: { id }, query },
+            body: writeSharing(edits),
+          });
+          if (saved.response.status === 409 && tries < mostTries) continue;
+          return { answer: body(saved), sharing: shown(latest), sent: edits };
+        } catch (error) {
+          if (!(error instanceof RequestError && error.kind === 'away')) throw error;
+          // The server can have the changes, although no answer came.
+          const after = await readAccess(id).catch(() => undefined);
+          if (!after || !hasArrived(latest, readSharing(after))) throw new Unanswered(latest);
+          return { answer: undefined, sharing: readSharing(after), sent: edits };
+        }
       }
     },
     onSuccess: async ({ answer, sharing, sent }) => {
       queries.invalidateQueries({ queryKey: ['documents'] });
-      if (answer && !('title' in answer)) {
+      const { queryKey } = documentQuery(id);
+      if (answer && !isStillSeen(answer)) {
+        // The way back asks the server again.
+        queries.invalidateQueries({ queryKey, refetchType: 'none' });
         notify({ kind: 'good', text: text('saved-no-access') });
         close();
         return onNoAccess();
       }
       if (answer) {
-        const { queryKey } = documentQuery(id);
         await queries.cancelQueries({ queryKey });
         queries.setQueryData(queryKey, answer);
-      }
+      } else queries.invalidateQueries({ queryKey });
       const next = current.current && refresh(current.current, sharing, sent);
       // The user can go on while the request runs.
       if (next && isChanged(next)) return setDraft(next);
@@ -114,13 +136,19 @@ export function AccessDialog({ document: { id }, title, isOpen, onClose, onNoAcc
       onClose={close}
       onSave={() => {
         setTried(isOpenEntry);
-        if (draft && !isOpenEntry) save.mutate(draft);
+        const lost = error instanceof Unanswered ? error.sent : undefined;
+        if (draft && !isOpenEntry) save.mutate({ entries: draft, lost });
       }}
       isSaving={save.isPending}
-      error={error instanceof Stop ? undefined : (error ?? access.error ?? undefined)}
+      error={
+        error instanceof Stop || error instanceof Unanswered
+          ? undefined
+          : (error ?? access.error ?? undefined)
+      }
       fields={
         draft && {
           value: shown(draft),
+          storedOwner: draft.stored.owner,
           onChange: (field, value) => setDraft((present) => present && edit(present, field, value)),
           typed,
           onTyped: (field, next: Typed | undefined) =>
@@ -131,6 +159,7 @@ export function AccessDialog({ document: { id }, title, isOpen, onClose, onNoAcc
       }
     >
       {hasTried && isOpenEntry && <Message kind="alarm">{text('access-incomplete')}</Message>}
+      {error instanceof Unanswered && <Message kind="alarm">{text('save-unanswered')}</Message>}
       {draft && foreign !== undefined && (
         <Message
           kind="alarm"

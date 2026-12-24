@@ -8,6 +8,7 @@ import { GrowingTextField, TextInputField } from '../parts/fields.tsx';
 import { Failure } from '../parts/message.tsx';
 import { SelectField } from '../parts/select-field.tsx';
 import { useLanguage } from '../text/language.tsx';
+import { isCurrency, typedCurrency } from '../text/money.ts';
 import { typeNames } from './custom-text.ts';
 import styles from './document-form.module.css';
 
@@ -45,8 +46,8 @@ export function CreateFieldDialog({ suggested, isOpen, onClose, onCreated }: Cre
       const extra_data =
         type === 'select'
           ? { select_options: labels }
-          : type === 'monetary' && currency
-            ? { default_currency: currency }
+          : type === 'monetary' && currency.trim()
+            ? { default_currency: currency.trim() }
             : null;
       const field = { name: name.trim(), data_type: type, ...(extra_data && { extra_data }) };
       return body(await api.POST('/api/custom_fields/', { body: field }));
@@ -56,12 +57,16 @@ export function CreateFieldDialog({ suggested, isOpen, onClose, onCreated }: Cre
   });
   const { error } = creation;
   const reasons = error instanceof RequestError ? error.reasons : {};
+  /** The reason stands at the currency when the user wants to save, and not after its first letter. */
+  const [hasTried, setTried] = useState(false);
+  const isRightCurrency = type !== 'monetary' || !currency.trim() || isCurrency(currency.trim());
   const isComplete = !!name.trim() && (type !== 'select' || linesOf(options).length > 0);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     // The dialog is inside of the form of the document, as React sees it.
     event.stopPropagation();
-    if (!isComplete || creation.isPending) return;
+    setTried(true);
+    if (!isComplete || !isRightCurrency || creation.isPending) return;
     creation.mutate(undefined, {
       // This runs only while the dialog is open. After "cancel" nobody waits for the field.
       onSuccess: ({ id }) => {
@@ -108,16 +113,9 @@ export function CreateFieldDialog({ suggested, isOpen, onClose, onCreated }: Cre
           <TextInputField
             label={text('field-currency')}
             value={currency}
-            onChange={(typed) =>
-              setCurrency(
-                typed
-                  .replace(/[^a-z]/gi, '')
-                  .slice(0, 3)
-                  .toUpperCase(),
-              )
-            }
+            onChange={(typed) => setCurrency(typedCurrency(typed))}
             hint={text('field-currency-hint')}
-            error={reasons.extra_data}
+            error={hasTried && !isRightCurrency ? text('money-currency') : reasons.extra_data}
           />
         )}
         {creation.isError && Object.keys(reasons).length === 0 && <Failure error={error} />}

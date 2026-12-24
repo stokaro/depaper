@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { CustomField, Document } from '../api/client.ts';
 import { customFieldsQuery } from '../api/queries.ts';
 import { may } from '../pages/table.ts';
@@ -7,6 +7,9 @@ import { useMyself } from '../start/app.tsx';
 
 /** Null means that the user may not see custom fields, and undefined that they are still on their way. */
 export type CustomFields = ReadonlyMap<number, CustomField> | null | undefined;
+
+/** The fields that this page has known since it is open, also when somebody has deleted them meanwhile. */
+export type SeenFields = ReadonlyMap<number, CustomField>;
 
 /**
  * The names and types of all custom fields. A document can have a field that is newer than the list, so this
@@ -26,5 +29,15 @@ export function useCustomFields(
   useEffect(() => {
     if (hasNew) refetch();
   }, [hasNew, refetch]);
-  return { fields: (isAllowed ? data : null) as CustomFields, failed: fields.isError ? [fields] : [] };
+  const [last, setLast] = useState(data);
+  const [seen, setSeen] = useState<SeenFields>(() => new Map(data));
+  if (data !== last) {
+    setLast(data);
+    setSeen(new Map([...seen, ...(data ?? [])]));
+  }
+  return {
+    fields: (isAllowed ? data : null) as CustomFields,
+    seen,
+    failed: fields.isError ? [fields] : [],
+  };
 }

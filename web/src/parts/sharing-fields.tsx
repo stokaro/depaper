@@ -1,14 +1,33 @@
-import type { Name } from '../api/client.ts';
+import type { Name, Person } from '../api/client.ts';
 import { useLanguage } from '../text/language.tsx';
 import { ChoiceField, type Typed } from './choice-fields.tsx';
+import fieldStyles from './fields.module.css';
 import { ManyField } from './many-field.tsx';
 import { Failure, Message } from './message.tsx';
 import type { People } from './people.ts';
 import type { Sharing, SharingTyped } from './sharing.ts';
 import styles from './sharing-fields.module.css';
 
-const items = (names: ReadonlyMap<number, Name> | null | undefined) =>
+const items = <Item,>(names: ReadonlyMap<number, Item> | null | undefined) =>
   names ? [...names.values()] : undefined;
+
+const hasOtherName = ({ name, username }: Person) => !name.includes(username);
+
+/** The search finds people by their user names too, and the list shows these, so that the reason is visible. */
+const byBothNames = {
+  fullName: (person: Person) => (hasOtherName(person) ? `${person.name} ${person.username}` : person.name),
+  option: (person: Person) => (
+    <span dir="auto">
+      <bdi>{person.name}</bdi>
+      {hasOtherName(person) && (
+        <span className={fieldStyles.above}>
+          {' '}
+          <bdi>{person.username}</bdi>
+        </span>
+      )}
+    </span>
+  ),
+};
 
 /**
  * The owner of an object, and the users and groups that may see or change it. Users and groups without a name
@@ -16,6 +35,7 @@ const items = (names: ReadonlyMap<number, Name> | null | undefined) =>
  */
 export function SharingFields({
   value,
+  storedOwner,
   onChange,
   typed,
   onTyped,
@@ -23,6 +43,8 @@ export function SharingFields({
   reasons = {},
 }: {
   value: Sharing;
+  /** The present owner of one object. The user gets a warning before giving away an own object or a free one. */
+  storedOwner?: number | null;
   onChange: <Field extends keyof Sharing>(field: Field, value: Sharing[Field]) => void;
   typed: SharingTyped;
   onTyped: (field: keyof Sharing, typed: Typed | undefined) => void;
@@ -41,10 +63,14 @@ export function SharingFields({
   // Who may not see the users can still take an object or give it up.
   const owners = users === null ? [myself] : items(users);
   const isPrivate = value.owner !== null && !!owners && !owners.some(({ id }) => id === value.owner);
+  // Without an owner, the user has access as everybody else. This says only what can happen, and the server decides.
+  const isGivenAway =
+    (storedOwner === null || storedOwner === myself.id) && value.owner !== null && value.owner !== myself.id;
   const holders = (way: 'view' | 'change') => (
     <fieldset className={styles.holders}>
       <legend>{text(way === 'view' ? 'access-view' : 'access-change')}</legend>
-      <ManyField<Name>
+      <ManyField<Person>
+        {...byBothNames}
         label={text('access-users')}
         value={value[`${way}_users`]}
         onChange={(next) => onChange(`${way}_users`, next)}
@@ -72,7 +98,8 @@ export function SharingFields({
     <div className={styles.fields}>
       {failed && <Failure error={failed.error} onRetry={failed.again} />}
       {unseen && <Message kind="info">{text('access-unseen', { lists: unseen })}</Message>}
-      <ChoiceField<number>
+      <ChoiceField<number, Person>
+        {...byBothNames}
         label={text('column-owner')}
         value={value.owner}
         onChange={(next) => onChange('owner', next)}
@@ -80,6 +107,7 @@ export function SharingFields({
         items={owners}
         hint={isPrivate ? text('private-value') : value.owner === null ? text('access-no-owner') : undefined}
       />
+      {isGivenAway && <Message kind="info">{text('access-given-away')}</Message>}
       {holders('view')}
       {holders('change')}
     </div>

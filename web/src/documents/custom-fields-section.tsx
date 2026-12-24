@@ -12,7 +12,7 @@ import type { CreateFieldProps } from './create-field-dialog.tsx';
 import { type CustomKey, customIdOf, customKey, isCustomKey } from './custom-fields.ts';
 import styles from './document-form.module.css';
 import { inputOf, Line } from './line.tsx';
-import type { CustomFields } from './use-custom-fields.ts';
+import type { CustomFields, SeenFields } from './use-custom-fields.ts';
 import type { DocumentFormState } from './use-document-form.ts';
 
 const loadCreateField = async () => (await import('./create-field-dialog.tsx')).CreateFieldDialog;
@@ -25,16 +25,19 @@ export function CustomFieldsSection({
   document,
   form,
   fields,
+  seen,
   mayChange,
 }: {
   document: number;
   form: DocumentFormState;
   fields: CustomFields;
+  /** The name and the type of a field that somebody has deleted meanwhile. */
+  seen: SeenFields;
   mayChange: boolean;
 }) {
   const { text } = useLanguage();
   const myself = useMyself();
-  const { stored, values, conflicts, reasons, change, typed, type } = form;
+  const { stored, values, conflicts, deleted, reasons, change, typed, type } = form;
   const area = useRef<HTMLElement>(null);
   const [isAdding, setAdding] = useState(false);
   const [newest, setNewest] = useState<CustomKey>();
@@ -58,8 +61,11 @@ export function CustomFieldsSection({
   const all = Object.keys({ ...stored, ...values }).filter(isCustomKey);
   const present = all.filter((key) => values[key] !== undefined || conflicts.includes(key));
   const known = present.flatMap((key) => {
-    const field = fields?.get(customIdOf(key) ?? 0);
-    return field ? [{ key, field }] : [];
+    const id = customIdOf(key) ?? 0;
+    // The entry in a deleted field stays, so that the user can copy it.
+    const isDeleted = deleted.includes(key);
+    const field = fields?.get(id) ?? (isDeleted ? seen.get(id) : undefined);
+    return field ? [{ key, field, isDeleted }] : [];
   });
   const unknown = fields === undefined ? 0 : present.length - known.length;
   if (!known.length && !unknown && (!mayChange || !fields)) return null;
@@ -84,7 +90,7 @@ export function CustomFieldsSection({
   return (
     <section ref={area} className={styles.custom} aria-label={text('title-custom-fields')}>
       <h2>{text('title-custom-fields')}</h2>
-      {known.map(({ key, field }) => (
+      {known.map(({ key, field, isDeleted }) => (
         <Line
           key={key}
           name={key}
@@ -103,6 +109,7 @@ export function CustomFieldsSection({
               </span>
             )
           }
+          help={isDeleted && <p role="status">{text('field-deleted')}</p>}
         >
           {values[key] === undefined ? (
             <p>{text('field-removed', { name: field.name })}</p>
@@ -115,7 +122,7 @@ export function CustomFieldsSection({
               typed={typed[key]}
               onTyped={(next) => type(key, next)}
               error={reasons[key]}
-              isReadOnly={!mayChange}
+              isReadOnly={!mayChange || isDeleted}
             />
           )}
         </Line>

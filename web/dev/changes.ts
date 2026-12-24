@@ -51,7 +51,6 @@ function problemOf(
   { field, value }: Document['custom_fields'][number],
 ): string | undefined {
   const type = archive.customFields.find(({ id }) => id === field)?.data_type;
-  if (!type) return 'There is no such custom field.';
   if (type === 'string' && typeof value === 'string' && value.length > 128)
     return 'Use at most 128 characters.';
   if (type === 'url' && typeof value === 'string' && !/^[a-z][a-z\d+.-]*:./i.test(value))
@@ -71,7 +70,9 @@ export function changeDocument(archive: Archive, document: Document, body: Chang
     (other) => other.id !== document.id && serial != null && other.archive_serial_number === serial,
   );
   if (holder) refused.archive_serial_number = [`Document ${holder.id} has this number already.`];
-  const wrong = (values ?? []).flatMap((value, place) => {
+  const wrong = (values ?? []).flatMap((value, place): [number, object][] => {
+    if (!archive.customFields.some(({ id }) => id === value.field))
+      return [[place, { field: [`There is no custom field with the ID ${value.field}.`] }]];
     const problem = problemOf(archive, value);
     return problem ? [[place, { non_field_errors: [problem] }]] : [];
   });
@@ -95,8 +96,15 @@ export const nobody = { view: { users: [], groups: [] }, change: { users: [], gr
 
 /** What this user may do, as the parameter `user_access` asks for it. `rights` is missing for an administrator. */
 export function accessOf(document: Document, user: number, rights: string[] | undefined) {
-  if (!rights) return { change: true, delete: true, share: true };
-  const isOwn = document.owner === null || document.owner === user;
-  const change = rights.includes('change_document') && document.user_can_change;
-  return { change, delete: isOwn && rights.includes('delete_document'), share: isOwn && change };
+  if (!rights) return { view: true, change: true, delete: true, share: true };
+  const { owner, permissions = nobody } = document;
+  const isOwn = owner === null || owner === user;
+  const holds = (way: 'view' | 'change') => permissions[way]?.users?.includes(user) === true;
+  const change = rights.includes('change_document') && (isOwn || holds('change'));
+  return {
+    view: rights.includes('view_document') && (isOwn || holds('view') || holds('change')),
+    change,
+    delete: rights.includes('delete_document') && isOwn,
+    share: change && isOwn,
+  };
 }

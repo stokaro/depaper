@@ -24,6 +24,10 @@ export function readAmount(stored: string): Amount | undefined {
 
 export const writeAmount = ({ currency, number }: Amount): string => currency + number;
 
+/** A currency as somebody types it. Only the case changes, so that nothing goes away without a word. */
+export const typedCurrency = (typed: string): string =>
+  typed.replace(/[a-z]+/g, (letters) => letters.toUpperCase());
+
 export const isCurrency = (text: string): boolean => /^[A-Z]{3}$/.test(text);
 
 /** The number that a user has typed, or what is wrong with it. More than two decimals would need rounding. */

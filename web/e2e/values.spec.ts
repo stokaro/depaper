@@ -194,6 +194,110 @@ test.describe('custom fields', () => {
     expect(await valuesOf(request, id)).toMatchObject({ 4: '2026-02-28', 6: 12, 7: 1.23, 8: 'CHF1234.00' });
   });
 
+  test('keep a currency as the user has typed it, and stop the save when it is none', async ({
+    page,
+    request,
+  }) => {
+    const id = ownDocument(250);
+    await change(request, id, { custom_fields: [{ field: 8, value: 'EUR5.00' }] });
+    const changes = await open(page, id);
+    const currency = section(page).getByRole('textbox', { name: /^Currency:/ });
+    for (const [typed, shown] of [
+      ['euro', 'EURO'],
+      ['US$', 'US$'],
+      ['e u', 'E U'],
+    ] as const) {
+      await currency.fill(typed);
+      await expect(currency).toHaveValue(shown);
+      // Nothing is wrong while the user still types.
+      await expect(field(page, 'Amount')).not.toHaveAttribute('aria-invalid', 'true');
+      await title(page).click();
+      await expect(currency).toHaveAttribute('aria-invalid', 'true');
+      await expect(field(page, 'Amount')).toHaveAccessibleDescription(/three letters/);
+      await save(page).click();
+      await expect(page.getByRole('alert').filter({ hasText: 'Amount' })).toBeVisible();
+      await expect(currency).toHaveValue(shown);
+      await expect(field(page, 'Amount')).toHaveValue('5.00');
+    }
+    expect(changes).toEqual([]);
+    await currency.fill(' usd ');
+    await saves(page);
+    await expect(currency).toHaveValue('USD');
+    expect(changes).toEqual([{ custom_fields: [{ field: 8, value: 'USD5.00' }] }]);
+
+    // Also without an amount, an entry that is no currency does not go away in silence.
+    await field(page, 'Amount').fill('');
+    await currency.fill('EURO');
+    await save(page).click();
+    await expect(field(page, 'Amount')).toHaveAccessibleDescription(/three letters/);
+    await currency.fill('');
+    await saves(page);
+    expect(await valuesOf(request, id)).toEqual({ 8: null });
+  });
+
+  test('show a stored amount in an unknown form as it is, and keep it', async ({ page, request }) => {
+    const id = ownDocument(251);
+    // The real server accepts such an amount no more, but it keeps the ones of an old installation.
+    await change(request, id, { custom_fields: [{ field: 8, value: '1,234.567 EUR' }] });
+    const changes = await open(page, id);
+    await expect(field(page, 'Amount')).toHaveValue('1,234.567 EUR');
+    await expect(field(page, 'Amount')).toHaveAccessibleDescription(/a form that Depaper does not know/);
+    await field(page, 'Amount').focus();
+    await title(page).fill('Another title');
+    await saves(page);
+    await add(page, 'Contract number');
+    await field(page, 'Contract number').fill('K-1');
+    await saves(page);
+    expect(await valuesOf(request, id)).toEqual({ 1: 'K-1', 8: '1,234.567 EUR' });
+    expect(changes).toHaveLength(2);
+    await expect(field(page, 'Amount')).toHaveValue('1,234.567 EUR');
+
+    await field(page, 'Amount').fill('1,234.57');
+    await section(page)
+      .getByRole('textbox', { name: /^Currency:/ })
+      .fill('eur');
+    await saves(page);
+    expect(await valuesOf(request, id)).toEqual({ 1: 'K-1', 8: 'EUR1234.57' });
+  });
+
+  test('that somebody deletes keep the entry to copy, and the rest is saved', async ({ page, request }) => {
+    const id = ownDocument(252);
+    const create = async (name: string) =>
+      (await request.post('api/custom_fields/', { data: { name, data_type: 'string' } })).json();
+    const mark = `${test.info().project.name} ${Math.random()}`;
+    // All tests share the list of fields. These names come last in it, so the first ones are the same for everybody.
+    const [before, added] = [await create(`Zz before ${mark}`), await create(`Zz added ${mark}`)];
+    await change(request, id, { custom_fields: [{ field: before.id, value: 'old' }] });
+    const changes = await open(page, id);
+    await add(page, added.name);
+    await field(page, added.name).fill('Do not lose this');
+    await field(page, before.name).fill('Do not lose that');
+    await title(page).fill('Saved without the fields');
+    for (const { id } of [before, added])
+      expect((await request.delete(`api/custom_fields/${id}/`)).ok()).toBe(true);
+    await saves(page);
+    expect((await stored(request, id)).title).toBe('Saved without the fields');
+    expect(changes.at(-1)).toEqual({ title: 'Saved without the fields' });
+
+    await expect(page.getByText(/^These custom fields were deleted: /)).toBeVisible();
+    for (const [name, entry] of [
+      [added.name, 'Do not lose this'],
+      [before.name, 'Do not lose that'],
+    ]) {
+      await expect(field(page, name)).toHaveValue(entry);
+      await expect(field(page, name)).toHaveAttribute('readonly');
+    }
+    await expect(section(page).getByText(/You can still copy your entry/)).toHaveCount(2);
+    await expect(save(page)).toBeDisabled();
+    // The entries are still on the page only, so nobody leaves without a question.
+    await page.getByRole('link', { name: 'Documents', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Stay here' }).click();
+    await removeField(page, added.name).click();
+    await removeField(page, before.name).click();
+    await expect(page.getByText(/custom fields? .*deleted/)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Discard' })).toBeDisabled();
+  });
+
   test('that the server refuses have its reason at the field', async ({ page, request }) => {
     const id = ownDocument(206);
     await change(request, id, {
@@ -440,6 +544,129 @@ test.describe('a save', () => {
   });
 });
 
+test.describe('a script that does not load', () => {
+  test.use({
+    expectedMessages: [/Failed to load|Failed to fetch|Load failed|NetworkError|dynamically imported/],
+  });
+
+  test('leaves the page and all entries alone, and comes at the next try', async ({ page, request }) => {
+    const id = ownDocument(245);
+    await open(page, id);
+    const scripts = ['**/document-links-field*.js', '**/month-calendar*.js', '**/pdf-viewer*.js'];
+    for (const script of scripts) await page.route(script, (route) => route.abort());
+    await title(page).fill('Do not lose this');
+    await add(page, 'Contract number', 'Belongs to');
+    const broken = section(page).getByRole('alert').filter({ hasText: 'Belongs to' });
+    await expect(broken).toContainText('This part of the page did not load.');
+    await field(page, 'Contract number').fill('K-1');
+    await expect(title(page)).toHaveValue('Do not lose this');
+
+    await page
+      .getByRole('button', { name: /^Show calendar/ })
+      .first()
+      .click();
+    const calendar = page.getByRole('dialog');
+    await expect(calendar.getByRole('alert')).toContainText('did not load');
+    await page.unroute('**/month-calendar*.js');
+    await calendar.getByRole('button', { name: 'Try again' }).click();
+    await expect(calendar.getByRole('grid')).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    await page.unroute('**/document-links-field*.js');
+    await broken.getByRole('button', { name: 'Try again' }).click();
+    await expect(section(page).getByRole('combobox', { name: 'Belongs to' })).toBeVisible();
+    await expect(field(page, 'Contract number')).toHaveValue('K-1');
+    await saves(page);
+    expect(await valuesOf(request, id)).toEqual({ 1: 'K-1', 9: null });
+  });
+
+  test('for the pages of a file has its own message in their place', async ({ page }) => {
+    await page.route('**/pdf-viewer*.js', (route) => route.abort());
+    await open(page, ownDocument(246));
+    await title(page).fill('Do not lose this');
+    const preview = page.getByRole('region', { name: 'Preview' });
+    await expect(preview.getByRole('alert')).toContainText('did not load');
+    await page.unroute('**/pdf-viewer*.js');
+    await preview.getByRole('button', { name: 'Try again' }).click();
+    await expect(preview.getByRole('region', { name: /^Page/ }).first()).toBeVisible();
+    await expect(title(page)).toHaveValue('Do not lose this');
+  });
+});
+
+test.describe('a save without an answer', () => {
+  test.use({ expectedMessages: [/Failed to load|Failed to fetch|Load failed|NetworkError|access control/] });
+  const unanswered = (page: Page) => page.getByRole('alert').filter({ hasText: 'nobody knows yet' });
+
+  test('is a success when the server has the changes', async ({ page, request }) => {
+    const id = ownDocument(247);
+    await change(request, id, { tags: [8] });
+    const changes = await open(page, id);
+    await page.route(requestsOf(id), async (route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback();
+      await route.fetch();
+      await route.abort();
+    });
+    await title(page).fill('The server has it');
+    await page.getByRole('combobox', { name: 'Tags' }).fill('Kitchen');
+    await page.keyboard.press('Enter');
+    await saves(page);
+    await expect(unanswered(page)).toHaveCount(0);
+    await expect(chosen(page, 'Tags')).toHaveCount(3);
+    expect(changes).toHaveLength(1);
+    expect((await stored(request, id)).title).toBe('The server has it');
+  });
+
+  test('keeps the entries when the server does not have them, and says what is known', async ({
+    page,
+    request,
+  }) => {
+    const id = ownDocument(248);
+    const changes = await open(page, id);
+    await page.route(requestsOf(id), (route) =>
+      route.request().method() === 'PATCH' ? route.abort() : route.fallback(),
+    );
+    await title(page).fill('On its way');
+    await save(page).click();
+    await expect(unanswered(page)).toBeVisible();
+    await expect(page.getByText('Nothing was saved')).toHaveCount(0);
+    await expect(saved(page)).toHaveCount(0);
+    await expect(title(page)).toHaveValue('On its way');
+    await page.unroute(requestsOf(id));
+    await unanswered(page).getByRole('button', { name: 'Try again' }).click();
+    await expect(saved(page)).toBeVisible();
+    expect(changes).toHaveLength(2);
+    expect((await stored(request, id)).title).toBe('On its way');
+  });
+
+  test('turns out to be one later, and what the user has typed since is no conflict', async ({
+    page,
+    request,
+  }) => {
+    const id = ownDocument(249);
+    await open(page, id);
+    let isAway = false;
+    await page.route(requestsOf(id), async (route) => {
+      if (route.request().method() === 'PATCH' && !isAway) {
+        isAway = true;
+        await route.fetch();
+        return route.abort();
+      }
+      return isAway ? route.abort() : route.fallback();
+    });
+    await title(page).fill('Sent without an answer');
+    await save(page).click();
+    await expect(unanswered(page)).toBeVisible();
+    await title(page).fill('Typed since then');
+    await page.unroute(requestsOf(id));
+    await comeBack(page);
+    await expect(unanswered(page)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Keep my entry' })).toHaveCount(0);
+    await expect(title(page)).toHaveValue('Typed since then');
+    await saves(page);
+    expect((await stored(request, id)).title).toBe('Typed since then');
+  });
+});
+
 test.describe('tags', () => {
   test('come with their parents, and go with them', async ({ page, request }) => {
     const id = ownDocument(216);
@@ -470,6 +697,75 @@ test.describe('tags', () => {
     expect((await stored(request, id)).tags.sort((one, other) => one - other)).toEqual([4, 10, 11, 12]);
   });
 
+  test('that came below a removed one are a question, and nothing goes away in silence', async ({
+    page,
+    request,
+  }) => {
+    const id = ownDocument(239);
+    await change(request, id, { tags: [8, 10] });
+    const changes = await open(page, id);
+    const tags = chosen(page, 'Tags');
+    await tags.filter({ hasText: 'Flat' }).getByRole('button', { name: 'Remove' }).click();
+    await page.getByRole('link', { name: 'Content', exact: true }).click();
+    await change(request, id, { tags: [8, 10, 11] });
+    await save(page).click();
+    // The page goes to the question.
+    const question = page.getByRole('group', {
+      name: /^New in the meantime: \W*Kitchen\W* This belongs to \W*Flat\W*, which you have removed/,
+    });
+    await expect(question).toBeFocused();
+    await expect(
+      page.getByRole('alert').filter({ hasText: /Decide first what to keep: \W*Tags/ }),
+    ).toBeVisible();
+    await question.getByRole('button', { name: 'Keep all of them' }).click();
+    await expect(question).toHaveCount(0);
+    await expect(tags).toHaveCount(3);
+    await expect(save(page)).toBeDisabled();
+    expect(changes).toEqual([]);
+
+    // The user sees the new tag now, so its removal is no surprise.
+    await tags.filter({ hasText: 'Flat' }).getByRole('button', { name: 'Remove' }).click();
+    await expect(tags).toHaveText(['Warranty']);
+    await saves(page);
+    expect(changes).toEqual([{ tags: [8] }]);
+    await expect(page.getByText(/^Removed together/)).toHaveCount(0);
+  });
+
+  test('that came below a removed one go away with it when the user says so', async ({ page, request }) => {
+    const id = ownDocument(240);
+    await change(request, id, { tags: [8, 10] });
+    await open(page, id);
+    const tags = chosen(page, 'Tags');
+    await tags.filter({ hasText: 'Flat' }).getByRole('button', { name: 'Remove' }).click();
+    await change(request, id, { tags: [5, 8, 10, 11] });
+    await comeBack(page);
+    await page.getByRole('button', { name: 'Remove all of them' }).click();
+    await expect(tags.filter({ hasText: 'Kitchen' })).toHaveCount(0);
+    await saves(page);
+    // The other new tag has nothing to do with it.
+    expect((await stored(request, id)).tags.sort()).toEqual([5, 8]);
+  });
+
+  test('that the server removes with a save are named, with the reason', async ({ page, request }) => {
+    const id = ownDocument(241);
+    await asUser(page, { settings: { document_editing: { remove_inbox_tags: true } } });
+    await change(request, id, { tags: [1, 4] });
+    await open(page, id);
+    await title(page).fill('Not new anymore');
+    await saves(page);
+    const words = /Removed, because your settings take inbox tags away with each save: \W*Inbox/;
+    await expect(page.getByRole('status').filter({ hasText: words })).toBeVisible();
+    await expect(chosen(page, 'Tags')).toHaveText(['House']);
+
+    // The page is gone after this save, so the popup says it.
+    await change(request, id, { tags: [1, 4] });
+    await title(page).fill('Not new for the second time');
+    await page.getByRole('button', { name: 'Save and go to list' }).click();
+    await expect(page).toHaveURL(/\/documents$/);
+    const popup = page.getByRole('alertdialog').filter({ hasText: 'Not new for the second time' });
+    await expect(popup).toContainText(words);
+  });
+
   test('that the user may not see stay, and only a confirmed question removes them', async ({
     page,
     request,
@@ -479,7 +775,7 @@ test.describe('tags', () => {
     await page.route('**/api/tags/*', async (route) => {
       const answer = await (await route.fetch()).json();
       const results = answer.results.filter((tag: { id: number }) => tag.id !== 2 && tag.id !== 5);
-      await route.fulfill({ json: { ...answer, results } });
+      await route.fulfill({ json: { ...answer, count: results.length, results } });
     });
     const changes = await open(page, id);
     const tags = chosen(page, 'Tags');
@@ -489,6 +785,8 @@ test.describe('tags', () => {
     await page.keyboard.press('Enter');
     await tags.filter({ hasText: 'House' }).getByRole('button', { name: 'Remove' }).click();
     await saves(page);
+    // A visible tag never comes into `remove_tags`: the server would remove hidden tags below it too.
+    expect(changes).toEqual([{ tags: [2, 5, 8] }]);
     expect((await stored(request, id)).tags.sort()).toEqual([2, 5, 8]);
 
     await hidden.getByRole('button', { name: 'Remove' }).click();

@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { conflicts, edit, isChanged, keepOwn, newDraft, refresh, shown } from './draft.ts';
+import {
+  conflicts,
+  edit,
+  hasArrived,
+  isChanged,
+  keepOwn,
+  leaveOut,
+  newDraft,
+  refresh,
+  refreshAfter,
+  shown,
+} from './draft.ts';
 
 interface Fields {
   title: string;
@@ -169,4 +180,36 @@ describe('a field that can be missing', () => {
   it('has no change between no value and an empty list', () => {
     expect(isChanged(edit(newDraft<Custom>({ links: [] }), 'links', null))).toBe(false);
   });
+});
+
+describe('a request without an answer', () => {
+  const sent = edit(edit(fresh, 'title', 'mine'), 'tags', [2, 5]);
+
+  it('has arrived when the server has all changes, whatever else is new there', () => {
+    expect(hasArrived(sent, { title: 'mine', serial: 7, tags: [2, 5, 9] })).toBe(true);
+    expect(hasArrived(sent, stored)).toBe(false);
+    expect(hasArrived(sent, { title: 'mine', serial: null, tags: [1, 2] })).toBe(false);
+    // The server has put a removed tag back.
+    expect(hasArrived(sent, { title: 'mine', serial: null, tags: [1, 2, 5] })).toBe(false);
+  });
+
+  it('that has arrived makes no conflict with what the user has typed since', () => {
+    const later = edit(edit(sent, 'title', 'mine too'), 'tags', [2, 5, 6]);
+    const answer = { title: 'mine', serial: null, tags: [2, 5] };
+    const next = refreshAfter(later, answer, sent);
+    expect(next.edits).toEqual({ title: 'mine too', tags: [2, 5, 6] });
+    expect(conflicts(next)).toEqual([]);
+    expect(conflicts(refreshAfter(later, answer, undefined))).toEqual(['title']);
+  });
+
+  it('that has not arrived leaves a change of somebody else a conflict', () => {
+    const theirs = { title: 'theirs', serial: null, tags: [1, 2] };
+    expect(conflicts(refreshAfter(sent, theirs, sent))).toEqual(['title']);
+  });
+});
+
+it('a draft without some fields still has the others', () => {
+  const draft = edit(edit(fresh, 'title', 'mine'), 'serial', 7);
+  expect(leaveOut(draft, ['title'])).toEqual(edit(fresh, 'serial', 7));
+  expect(isChanged(leaveOut(draft, ['title', 'serial']))).toBe(false);
 });

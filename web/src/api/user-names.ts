@@ -1,4 +1,4 @@
-import type { Name } from './client.ts';
+import type { Person } from './client.ts';
 
 interface User {
   id: number;
@@ -15,12 +15,14 @@ export const nameOfUser = (user: Omit<User, 'id'>): string =>
  * The names of all users by their IDs. Two people with the same name also show their user names, so that
  * nobody shares something with the wrong one.
  */
-export function namesOfUsers(users: readonly User[]): Map<number, Name> {
+export function namesOfUsers(users: readonly User[]): Map<number, Person> {
   const counts = new Map<string, number>();
   for (const user of users) counts.set(nameOfUser(user), (counts.get(nameOfUser(user)) ?? 0) + 1);
   const nameOf = (user: User) => {
     const name = nameOfUser(user);
     return (counts.get(name) ?? 0) > 1 && name !== user.username ? `${name} (${user.username})` : name;
   };
-  return new Map(users.map((user) => [user.id, { id: user.id, name: nameOf(user) }]));
+  return new Map(
+    users.map((user) => [user.id, { id: user.id, name: nameOf(user), username: user.username }]),
+  );
 }

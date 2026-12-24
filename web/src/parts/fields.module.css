@@ -274,6 +274,11 @@
   text-decoration: underline;
 }
 
+/* The button to remove it makes the room at the end otherwise. */
+.tag:not(:has(button)) {
+  padding-inline-end: var(--space-2);
+}
+
 /* The end of a long name goes away, and not the button behind it. */
 .tagName {
   overflow: hidden;

@@ -881,14 +881,13 @@ test.describe('the rights of the user', () => {
     await expect(page.getByRole('textbox', { name: 'Content' })).toHaveAttribute('readonly');
   });
 
-  test('for one document: the server says that it may not be changed', async ({ page }) => {
-    const access = { change: false, delete: false, share: false };
-    await page.route(requestsOf(), async (route) =>
-      route.fulfill({
-        json: { ...(await (await route.fetch()).json()), user_can_change: false, user_access: access },
-      }),
-    );
-    await page.goto(`documents/${ownDocument(31)}/details`);
+  test('for one document: the server says that it may not be changed', async ({ page, request }) => {
+    const id = ownDocument(31);
+    const set_permissions = { view: { users: [1], groups: [] }, change: { users: [], groups: [] } };
+    await request.patch(`api/documents/${id}/`, { data: { owner: 2, set_permissions } });
+    const document = ['view', 'change', 'delete'].map((action) => `${action}_document`);
+    await asUser(page, { permissions: ['view_uisettings', ...document] });
+    await page.goto(`documents/${id}/details`);
     await expect(page.getByText('You can read this document, but not change it.')).toBeVisible();
     await expect(save(page)).toHaveCount(0);
   });
@@ -911,6 +910,8 @@ test.describe('the rights of the user', () => {
   test('that end with a save: the page closes and says so', async ({ page }) => {
     const id = ownDocument(33);
     await page.goto(`documents/${id}/details`);
+    // The user has lost the right to see documents since the page was loaded. The change is still allowed then,
+    // and the server answers it with the ID alone.
     await page.route(`**/api/documents/${id}/*`, (route) =>
       route.request().method() === 'PATCH' ? route.fulfill({ json: { id } }) : route.fallback(),
     );

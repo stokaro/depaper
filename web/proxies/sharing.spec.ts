@@ -296,6 +296,168 @@ test('who may not see the users keeps the shared access of an own document', asy
   await other.page.close();
 });
 
+test('who gives the own document away reads that first, and the page closes when the access is gone', async ({
+  page,
+  request,
+  browser,
+}) => {
+  const other = await another(browser, request);
+  const archive = await Archive.open(page, request, base, nameRights);
+  const own = mark();
+  const [given, kept] = [
+    await archive.import('given.txt', `Given ${own}\n`, { title: 'Given' }),
+    await archive.import('kept.txt', `Kept ${own}\n`, { title: 'Kept' }),
+  ];
+  const giveAway = async (id: number) => {
+    await page.goto(`${base}/documents/${id}/details`);
+    await access(page).click();
+    await expect(dialog(page).getByText('you may lose your own access')).toHaveCount(0);
+    const owner = dialog(page).getByRole('combobox', { name: 'Owner' });
+    await owner.fill(other.archive.user.username);
+    await owner.press('Enter');
+    await expect(dialog(page).getByText('you may lose your own access')).toBeVisible();
+  };
+
+  await giveAway(kept);
+  const changers = dialog(page)
+    .getByRole('group', { name: 'Who may change it' })
+    .getByRole('combobox', { name: 'Users' });
+  await changers.fill(archive.user.username);
+  await changers.press('Enter');
+  await dialog(page).getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText(/^Access saved: \W*Kept/)).toBeVisible();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(access(page)).toHaveCount(0);
+  await title(page).fill('Kept and changed');
+  await button(page, 'Save').click();
+  await expect(saved(page)).toBeVisible();
+
+  await giveAway(given);
+  await dialog(page).getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Saved. You cannot see this document anymore.')).toBeVisible();
+  await expect(page).toHaveURL(/\/documents$/);
+  await expect(cards(page)).toHaveCount(1);
+  await expect(cards(page)).toContainText('Kept and changed');
+  await page.goto(`${base}/documents/${given}/details`);
+  await expect(page.getByRole('heading', { name: 'Nothing is here' })).toBeVisible();
+  expect((await other.archive.read(given)).owner).toBe(other.archive.user.id);
+  await other.page.close();
+});
+
+test('tags that the server keeps, and tags that come while the user edits, are never a silent surprise', async ({
+  page,
+  request,
+  browser,
+}) => {
+  test.slow();
+  const ben = await another(browser, request);
+  const own = mark();
+  const tag = (name: string, more: object = {}) =>
+    ben.archive.create('tags', { name: `${name} ${own}`, owner: null, ...more });
+  const [parent, single, moved] = [await tag('Parent'), await tag('Single'), await tag('Moved')];
+  const secret = await tag('Secret', { owner: ben.archive.user.id, parent });
+  const id = await ben.archive.import('tags.txt', `Tags ${own}\n`, { title: `Tags ${own}` });
+  const { user } = await Archive.open(page, request, base);
+  await ben.archive.change(id, { ...share([], [user.id]), tags: [secret, single] });
+
+  const chip = (name: string) => chosen(page, 'Tags').filter({ hasText: `${name} ${own}` });
+  const remove = (name: string) => chip(name).getByRole('button', { name: 'Remove' }).click();
+  const save = async () => {
+    await button(page, 'Save').click();
+    await expect(saved(page)).toBeVisible();
+  };
+  const sorted = async () => (await ben.archive.read(id)).tags.sort((one: number, two: number) => one - two);
+  await page.goto(`${base}/documents/${id}/details`);
+  await remove('Parent');
+  await expect(chip('Parent')).toHaveCount(0);
+  await save();
+  const stays = page.getByText(/^\W*Parent \w+\W* stays, because a tag that you cannot see belongs to it\.$/);
+  await expect(stays).toBeVisible();
+  await expect(chip('Parent')).toBeVisible();
+  expect(await sorted()).toEqual([parent, single, secret]);
+  expect(await page.content()).not.toContain(`Secret ${own}`);
+
+  // The private tag is gone, and another one comes that this page has never heard of.
+  await ben.archive.change(id, { tags: [parent, single] });
+  await page.reload();
+  await remove('Parent');
+  const child = await tag('Child', { parent });
+  await ben.archive.change(id, { tags: [parent, single, child] });
+  await button(page, 'Save').click();
+  const question = page.getByRole('group', { name: /^New in the meantime/ });
+  await expect(question).toBeFocused();
+  await expect(question).toContainText(new RegExp(`Child ${own}.*belongs to.*Parent ${own}`));
+  expect(await sorted()).toEqual([parent, single, child]);
+  await question.getByRole('button', { name: 'Keep all of them' }).click();
+  await expect(chip('Parent')).toBeVisible();
+  await remove('Parent');
+  await save();
+  expect(await sorted()).toEqual([single]);
+
+  // The page knows both tags, but not that one of them belongs to the other one now.
+  await ben.archive.change(id, { tags: [parent, single, moved] });
+  await page.reload();
+  await expect(chip('Moved')).toBeVisible();
+  const answer = await request.patch(`${base}/api/tags/${moved}/`, { headers: ofAdmin, data: { parent } });
+  expect(answer.status()).toBe(200);
+  await remove('Parent');
+  await save();
+  await expect(
+    page.getByText(new RegExp(`^Removed together with \\W*Parent ${own}\\W*Moved ${own}`)),
+  ).toBeVisible();
+  await expect(chip('Moved')).toHaveCount(0);
+  expect(await sorted()).toEqual([single]);
+  await ben.page.close();
+});
+
+test('an entry in a deleted field stays to copy, the rest is saved, and a lost answer is no failure', async ({
+  page,
+  request,
+}) => {
+  const archive = await Archive.open(page, request, base, [...fieldRights, 'delete_customfield']);
+  const own = mark();
+  const field = async (name: string) => {
+    const id = await archive.create('custom_fields', { name: `${name} ${own}`, data_type: 'string' });
+    return { id, name: `${name} ${own}`, input: page.getByRole('textbox', { name: `${name} ${own}` }) };
+  };
+  const [old, added, kept] = [await field('Old'), await field('Added'), await field('Kept')];
+  const id = await archive.import('fields.txt', `Fields ${own}\n`, { title: 'Fields' });
+  await archive.change(id, { custom_fields: [old, kept].map(({ id }) => ({ field: id, value: 'before' })) });
+  await page.goto(`${base}/documents/${id}/details`);
+  await button(page, 'Add a field').click();
+  const search = page.getByRole('searchbox', { name: /^Search in/ });
+  await search.fill(added.name);
+  await expect(page.getByRole('option')).toHaveCount(1);
+  await search.press('Enter');
+  await page.keyboard.press('Escape');
+  for (const { input } of [old, added, kept]) await input.fill('mine');
+  for (const { id } of [old, added]) {
+    const answer = await request.delete(`${base}/api/custom_fields/${id}/`, { headers: ofAdmin });
+    expect(answer.status()).toBe(204);
+  }
+  await button(page, 'Save').click();
+  await expect(saved(page)).toBeVisible();
+  expect((await archive.read(id)).custom_fields).toEqual([{ field: kept.id, value: 'mine' }]);
+  await expect(page.getByText(/^These custom fields were deleted: /)).toBeVisible();
+  for (const { input } of [old, added]) {
+    await expect(input).toHaveValue('mine');
+    await expect(input).toHaveAttribute('readonly');
+  }
+
+  const document = new RegExp(`/api/documents/${id}/\\?`);
+  await page.route(document, async (route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback();
+    await route.fetch();
+    await route.abort();
+  });
+  await title(page).fill(`Arrived ${own}`);
+  await button(page, 'Save').click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Arrived ${own}`);
+  await expect(saved(page)).toBeVisible();
+  await expect(page.getByText(/nobody knows yet/)).toHaveCount(0);
+  expect((await archive.read(id)).title).toBe(`Arrived ${own}`);
+});
+
 test('a right that goes away while the user is signed in gives a message, and its button goes', async ({
   page,
   request,

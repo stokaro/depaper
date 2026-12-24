@@ -62,8 +62,16 @@ export function ManyField<Item extends Choice>({
   const [news, setNews] = useState('');
   const offered = useMemo(() => items && new Map(items.map((item) => [item.id, item])), [items]);
   const names = search ? known : offered;
-  const chosen = value.flatMap((id) => names?.get(id) ?? []);
-  const unseen = names ? value.filter((id) => !names.has(id)) : [];
+  const [chosen, unseen, chips] = useMemo(() => {
+    const chosen = value.flatMap((id) => names?.get(id) ?? []);
+    const unseen = names ? value.filter((id) => !names.has(id)) : [];
+    // React Aria draws an entry again when it is another object.
+    const chips: { id: number | string; item?: Item }[] = [
+      ...chosen.map((item) => ({ id: item.id, item })),
+      ...(unseen.length ? [{ id: hiddenKey }] : []),
+    ];
+    return [chosen, unseen, chips];
+  }, [value, names]);
 
   const take = (id: number) => value.includes(id) || onChange(add(value, id));
   const { settle, reason } = useTyped<number, Item>({
@@ -91,10 +99,6 @@ export function ManyField<Item extends Choice>({
     field.current?.querySelector('input')?.focus();
   }, [isRemoved]);
 
-  const chips: { id: number | string; item?: Item }[] = [
-    ...chosen.map((item) => ({ id: item.id, item })),
-    ...(unseen.length ? [{ id: hiddenKey }] : []),
-  ];
   return (
     <>
       <ComboBox

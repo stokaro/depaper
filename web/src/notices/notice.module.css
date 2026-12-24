@@ -22,11 +22,14 @@
   display: grid;
   gap: var(--space-1);
   justify-items: start;
+  white-space: pre-line;
 }
 
 .text summary {
   color: var(--ink-soft);
   font-size: var(--text-small);
+  /* The least height of a control that a finger can hit beside another one. */
+  line-height: 1.5rem;
   cursor: pointer;
 }
 

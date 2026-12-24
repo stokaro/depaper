@@ -10,7 +10,9 @@ type Schemas = components['schemas'];
 export type Document = Schemas['Document'];
 /** What a field with choices needs from a correspondent, a document type or a tag. */
 export type Name = Pick<Schemas['Correspondent'], 'id' | 'name'>;
-export type Tag = Name & Pick<Schemas['Tag'], 'color' | 'text_color' | 'parent'>;
+/** A user has another word for the search: the user name. */
+export type Person = Name & { username: string };
+export type Tag = Name & Pick<Schemas['Tag'], 'color' | 'text_color' | 'parent' | 'is_inbox_tag'>;
 export type CustomField = Schemas['CustomField'];
 /** What a document has in a custom field. The type of the field says which of these it can be. */
 export type CustomValue = Schemas['DocumentCustomField']['value'];

@@ -175,6 +175,8 @@ title-missing = Hier ist nichts
 missing-page = Diese Adresse gibt es nicht, oder Sie dürfen nicht sehen, was dort ist.
 title-failed = Diese Seite lädt nicht
 dialog-failed = Dieser Dialog konnte nicht geladen werden. Prüfen Sie die Verbindung, und versuchen Sie es noch einmal.
+# In the place of a field, a calendar or a preview whose script did not load. The rest of the page still works.
+part-failed = Dieser Teil der Seite wurde nicht geladen. Wenn ein neuer Versuch nicht hilft, wurde Depaper vielleicht aktualisiert: Speichern Sie Ihre Änderungen, und öffnen Sie die Seite neu.
 failed-page = Die Verbindung ist unterbrochen, oder Depaper wurde inzwischen aktualisiert.
 load-again = Neu laden
 
@@ -480,9 +482,19 @@ discard = Änderungen verwerfen
 saved-title = Gespeichert: { $title }
 saved-no-access = Gespeichert. Sie können dieses Dokument nicht mehr sehen.
 entries-kept = Nichts wurde gespeichert. Ihre Eingaben sind noch hier.
+# After a save. The connection broke before the answer came.
+save-unanswered = Der Server hat nicht geantwortet. Noch ist nicht klar, ob er Ihre Änderungen hat. Ihre Eingaben sind noch hier.
+# Above the form. $fields are the names of custom fields.
+fields-deleted =
+    { $count ->
+        [one] Das eigene Feld { $fields } wurde gelöscht. Ihre Eingabe dort kann nicht gespeichert werden, alles andere schon.
+       *[other] Diese eigenen Felder wurden gelöscht: { $fields }. Ihre Eingaben dort können nicht gespeichert werden, alles andere schon.
+    }
+# At a custom field that somebody has deleted.
+field-deleted = Dieses eigene Feld wurde gelöscht. Sie können Ihre Eingabe noch kopieren.
 reasons-at-fields = Nichts wurde gespeichert. Der Grund steht beim Feld: { $fields }
 conflict = Jemand anderes hat dasselbe Feld geändert: { $fields }
-conflict-stops = Nichts wurde gespeichert. Wählen Sie zuerst einen der beiden Werte: { $fields }
+conflict-stops = Nichts wurde gespeichert. Entscheiden Sie zuerst, was bleiben soll: { $fields }
 open-stops = Nichts wurde gespeichert. Vervollständigen Sie zuerst diese Felder: { $fields }
 show-field = Feld zeigen
 conflict-value = Jemand anderes hat gespeichert: { $value }
@@ -490,6 +502,21 @@ conflict-take = Übernehmen
 conflict-keep = Meine Eingabe behalten
 # In the place of the value, when somebody else has taken the custom field away.
 conflict-gone = Jemand anderes hat dieses Feld vom Dokument entfernt.
+tags-new-below = Inzwischen neu: { $tags }. Das gehört zu { $parents }, und das haben Sie entfernt.
+tags-keep-all = Alle behalten
+tags-remove-all = Alle entfernen
+tags-added = Vom Server ergänzt: { $tags }
+tags-added-with = Zusammen mit { $others } ergänzt: { $tags }
+tags-removed = Vom Server entfernt: { $tags }
+tags-removed-with = Zusammen mit { $others } entfernt: { $tags }
+tags-removed-inbox = Entfernt, weil Ihre Einstellungen Schlagwörter des Posteingangs bei jedem Speichern entfernen: { $tags }
+tags-stay = Vom Server nicht entfernt: { $tags }
+tags-stay-for = Wegen { $others } noch da: { $tags }
+tags-stay-hidden =
+    { $count ->
+        [one] { $tags } bleibt, weil ein Schlagwort dazugehört, das Sie nicht sehen dürfen.
+       *[other] Diese Schlagwörter bleiben, weil ein Schlagwort dazugehört, das Sie nicht sehen dürfen: { $tags }
+    }
 document-gone = Dieses Dokument wurde gelöscht, oder Sie dürfen es nicht mehr sehen. Ihre Eingaben sind noch auf dieser Seite.
 document-missing = Dieses Dokument wurde gelöscht, oder Sie dürfen es nicht mehr sehen.
 read-only = Sie können dieses Dokument lesen, aber nicht ändern.
@@ -528,6 +555,8 @@ number-range = Geben Sie eine Zahl von { $first } bis { $last } ein.
 number-digits = Diese Zahl hat zu viele Stellen. Möglich sind { $count }.
 money-decimals = Ein Betrag hat höchstens zwei Nachkommastellen.
 money-currency = Geben Sie die Währung mit drei Buchstaben ein, zum Beispiel EUR.
+# At an amount that another program or an old version has stored in another form.
+money-unreadable = Dieser gespeicherte Betrag hat eine Form, die Depaper nicht kennt. Er bleibt, wie er ist, bis Sie ihn ändern.
 # The small field in front of an amount. $field is the name of the amount.
 money-currency-of = Währung: { $field }
 # $field is the name of a field with an address.
@@ -602,6 +631,7 @@ access-title-many =
        *[other] Eigentümer und Zugriff für { $count } Objekte
     }
 access-no-owner = Ohne Eigentümer sehen und ändern es alle, die das Recht für diese Art von Objekten haben.
+access-given-away = Wenn Sie dies jemand anderem geben, können Sie Ihren eigenen Zugriff verlieren.
 access-view = Wer darf es sehen?
 access-change = Wer darf es ändern?
 access-change-hint = Wer es ändern darf, darf es auch sehen.

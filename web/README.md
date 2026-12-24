@@ -11,7 +11,7 @@ You need Node.js 24.12 or later and [pnpm](https://pnpm.io) in the version that 
 ```sh
 cd web
 pnpm install
-pnpm dev                       # http://localhost:5173 with 11,000 synthetic documents
+pnpm dev                       # http://localhost:5173 with 11,500 synthetic documents
 pnpm check                     # format, lint, types, generated files, translations, licenses, unit tests
 pnpm exec playwright install   # once, downloads the browsers
 pnpm e2e                       # browser and accessibility tests, on the port of DEPAPER_E2E_PORT or 4321
@@ -114,6 +114,10 @@ useKeys(text('title-documents'), [
 - **A save never lands on a state that nobody has seen.** The change goes with `unchanged_since`, the time of the state that the page has read. If somebody else was faster, the server answers 409, and the page begins again with the newer state. [The additions of Depaper](../docs/api-resources.md#additions-of-depaper) describe the parameter.
 - **What the user cannot see stays.** A tag, a linked document, a user or a group without a name for this user is one entry, for example "2 private tags". It goes away only after a question. A removal of tags goes as `remove_tags`, so that the server also keeps a private tag that came in the meantime.
 - **Nothing replaces the value of somebody else without a decision.** If somebody else has saved the same field, the field shows the other value with two buttons, one for each value. Until the user has pressed one, no save is sent. The page then shows the section of the field and gives it the focus, because the user may look at another section. A decision counts only for the value that was on the screen.
+- **The page says what the server made of a save.** `tag-changes.ts` compares the tags of the answer with the ones that the page showed, and `SavedTags` names each difference with the reason. Before a save, it also finds tags that somebody else has added below a tag that the user has removed. They would go away with it, so the user decides.
+- **A request without an answer is neither saved nor lost.** The form then reads the object once more. `hasArrived()` in `draft.ts` compares it with what was sent: if everything is there, this was a save. If not, `save-unanswered` says that nobody knows yet. When a newer state shows the changes later, they are the own ones, and no conflict with somebody else.
+- **An entry in a custom field that somebody has deleted stays on the page**, to be read and copied. The form leaves it out of the request, so the rest can be saved.
+- **An answer with the object does not mean that the user still sees it.** Whoever gives the own document away gets it for the last time in this answer. `isStillSeen()` from `src/api/queries.ts` reads `user_access.view`, and the page closes if it is false.
 - **What is typed is an entry, also when it is no value yet.** A name that is not in the list and a date without a year stay in their field. They stop a save with a message, lead to the field, and count as unsaved. `DateField` gives an empty text while its date is not complete. `ChoiceField` and `TagsField` give the open text to the form through `onTyped`. A control of a library can throw such a text away or make a value of it: check what it does with half of an entry.
 - **An entry stays until the server has it.** A newer state of the object changes only the fields that the user has not touched. What is typed while a save is running stays too.
 - **`useUnsaved(changed, path)`** from `src/parts/unsaved.tsx` asks before entries get lost: after a link, the back button, a reload, a closed tab, and another object in the same page. `path` is the address of the form. Nobody is asked while the address stays the same or goes below it. It returns a function that the form calls before it leaves by itself, for example after a save. The entries of other forms stay protected.
@@ -138,9 +142,10 @@ Each input is a part of its own in `src/parts/`. It takes `label`, `value`, `onC
 | `CustomValueField`         | the value of a custom field, with the input for its type                                          |
 | `SharingFields`            | the owner, and who may see and change an object. `SharingDialog` has them for one object or many  |
 
+- **A field never cuts what the user has typed, and never hides what is stored.** A currency with four letters stays in the field and stops the save. An amount of an old installation in an unknown form stands there as it is, with a note, and goes back unchanged.
 - **A guess is never saved.** A text that is no date, number or amount comes back as `Unclear`, with the typed text. The field shows the reason when the user leaves it. A form must stop the save while `isUnclear()` is true for one of its values.
 - `src/text/typed-date.ts`, `typed-number.ts` and `money.ts` read what a user has typed. Their tests have the table of cases. `1.234` is a different number in English and in German, so they follow the language of the user and accept only what is clear.
-- The rights for one object come from the server, in `user_access`. Do not work them out from the owner and the groups.
+- The rights for one object come from the server, in `user_access`. Do not work them out from the owner and the groups. `SharingFields` warns before a user gives an object away, and says only that the access can end.
 
 ### Requests
 
@@ -242,9 +247,11 @@ At the start, `src/start/load.ts` asks the server who the user is, before anythi
 
 `e2e/` runs against `dev/server.ts`, and all tests share this server and its documents.
 
-- **A test that changes a document takes its own number**, `ownDocument(number)` from `e2e/test.ts`. No other test may use the same number. The comment there says which ones are free. Numbers from 200 on are plain documents without tags or an owner, so a test writes into them what it needs.
+- **All tests share one server, also its names.** A tag or a custom field that a test creates gets a name that comes last, for example `Zz` and a random number. `ownTag()` does this for tags. Otherwise another test finds it at the first place of a list.
+- **A test that changes a document takes its own number**, `ownDocument(number)` from `e2e/test.ts`. No other test may use the same number. The comment there says which ones are free. Numbers from 200 to 259 are plain documents without tags or an owner, so a test writes into them what it needs.
 - **A test waits for what a person sees**, for example the message "Saved.", and then asks the server. It does not wait for a time or for a request.
-- `asUser(page, { permissions })` signs in a user with only these rights. The server of the tests then also answers `user_access` for them.
+- `asUser(page, { permissions })` signs in a user with only these rights. The server of the tests then follows these rights for documents, and answers 403 and 404 as the real one does.
+- **An answer that a test invents is one that the real server gives.** Look at the real answer first. A test about a rule of the server, for example who loses access with a change, belongs in `proxies/`, because an invented answer proves only itself.
 
 ### Tests with the real server
 
@@ -256,7 +263,7 @@ At the start, `src/start/load.ts` asks the server who the user is, before anythi
 
 ## Size
 
-`pnpm build` fails when the interface becomes too large. A dialog of the frame loads with `LaterDialog`, and a page with `lazy`. The limits and their reasons are at `sizeLimits` in `vite.config.ts`.
+`pnpm build` fails when the interface becomes too large. A dialog loads with `LaterDialog`, a part of a page with `LaterPart`, and a page with `lazy` in the router. **Do not use `lazy` of React.** When its script does not load, everything up to the next error boundary goes away, with the entries of the user, and there is no second try. `pnpm check` refuses it. `LaterPart` shows a message in the place of the part, with a button to try again. The limits and their reasons are at `sizeLimits` in `vite.config.ts`.
 
 ## Dependencies
 

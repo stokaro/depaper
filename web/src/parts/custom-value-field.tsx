@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo } from 'react';
+import { useMemo } from 'react';
 import type { CustomField, CustomValue } from '../api/client.ts';
 import { useLanguage } from '../text/language.tsx';
 import { allYears } from '../text/typed-date.ts';
@@ -6,16 +6,14 @@ import { ChoiceField, type Typed } from './choice-fields.tsx';
 import { DateField } from './date-field.tsx';
 import { type FieldProps, GrowingTextField, TextInputField } from './fields.tsx';
 import { UserLabels } from './label-text.tsx';
+import { LaterPart } from './later-part.tsx';
 import { LinkField } from './link-field.tsx';
-import { Loading } from './loading.tsx';
 import { MoneyField } from './money-field.tsx';
 import { NumberField } from './number-field.tsx';
 import { isUnclear, type Unclear } from './unclear.ts';
 import { YesNoField } from './yes-no-field.tsx';
 
-const DocumentLinksField = lazy(() =>
-  import('./document-links-field.tsx').then((part) => ({ default: part.DocumentLinksField })),
-);
+const loadLinks = async () => (await import('./document-links-field.tsx')).DocumentLinksField;
 
 export type CustomEntry = CustomValue | Unclear;
 
@@ -91,16 +89,16 @@ function FieldOfType({
     }
     case 'documentlink':
       return (
-        <Suspense fallback={<Loading />}>
-          <DocumentLinksField
-            {...common}
-            value={Array.isArray(value) ? value : []}
-            onChange={(next) => onChange(next.length ? next : null)}
-            typed={typed}
-            onTyped={onTyped}
-            without={document}
-          />
-        </Suspense>
+        <LaterPart
+          load={loadLinks}
+          {...common}
+          value={Array.isArray(value) ? value : []}
+          onChange={(next) => onChange(next.length ? next : null)}
+          typed={typed}
+          onTyped={onTyped}
+          without={document}
+          failedLabel={field.name}
+        />
       );
   }
 }

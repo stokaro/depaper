@@ -219,6 +219,8 @@ missing-page = This address does not exist, or you may not see what is there.
 title-failed = This page could not be loaded
 # A dialog comes from the server when somebody opens it for the first time.
 dialog-failed = This dialog could not be loaded. Check the connection and try again.
+# In the place of a field, a calendar or a preview whose script did not load. The rest of the page still works.
+part-failed = This part of the page did not load. If trying again does not help, Depaper may have been updated: save your changes, and open the page again.
 failed-page = The connection may be down, or Depaper was updated in the meantime.
 load-again = Load again
 
@@ -574,12 +576,22 @@ discard = Discard changes
 saved-title = Saved: { $title }
 saved-no-access = Saved. You cannot see this document anymore.
 entries-kept = Nothing was saved. Your entries are still here.
+# After a save. The connection broke before the answer came.
+save-unanswered = The server did not answer, so nobody knows yet whether it has your changes. Your entries are still here.
+# Above the form. $fields are the names of custom fields.
+fields-deleted =
+    { $count ->
+        [one] The custom field { $fields } was deleted. Your entry in it cannot be saved. Everything else can.
+       *[other] These custom fields were deleted: { $fields }. Your entries in them cannot be saved. Everything else can.
+    }
+# At a custom field that somebody has deleted.
+field-deleted = This custom field was deleted. You can still copy your entry.
 # $fields has the names of the fields that have the reason below them.
 reasons-at-fields = Nothing was saved. The reason is at the field: { $fields }
 # Somebody else has saved the same document. $fields has the names of the fields.
 conflict = Somebody else has changed the same field: { $fields }
 # After a try to save.
-conflict-stops = Nothing was saved. Choose one of the two values first: { $fields }
+conflict-stops = Nothing was saved. Decide first what to keep: { $fields }
 # After a try to save, when a date has no year or a name does not exist.
 open-stops = Nothing was saved. Complete these fields first: { $fields }
 # Leads from the message to the field.
@@ -590,6 +602,24 @@ conflict-take = Use this
 conflict-keep = Keep my entry
 # In the place of the value, when somebody else has taken the custom field away.
 conflict-gone = Somebody else has removed this field from the document.
+# While the user was editing, tags came to the document that lie below tags that the user has removed. Both have names.
+tags-new-below = New in the meantime: { $tags }. This belongs to { $parents }, which you have removed.
+tags-keep-all = Keep all of them
+tags-remove-all = Remove all of them
+# After a save, the document has other tags than the user wanted. $tags has their names, and $others has the names
+# of the tags that are the reason.
+tags-added = Added by the server: { $tags }
+tags-added-with = Added together with { $others }: { $tags }
+tags-removed = Removed by the server: { $tags }
+tags-removed-with = Removed together with { $others }: { $tags }
+tags-removed-inbox = Removed, because your settings take inbox tags away with each save: { $tags }
+tags-stay = Not removed by the server: { $tags }
+tags-stay-for = Still here because of { $others }: { $tags }
+tags-stay-hidden =
+    { $count ->
+        [one] { $tags } stays, because a tag that you cannot see belongs to it.
+       *[other] These tags stay, because a tag that you cannot see belongs to them: { $tags }
+    }
 document-gone = This document was deleted, or you may not see it anymore. Your entries are still on this page.
 document-missing = This document was deleted, or you may not see it anymore.
 read-only = You can read this document, but not change it.
@@ -631,6 +661,8 @@ number-range = Type a number from { $first } to { $last }.
 number-digits = This number has too many digits. { $count } are possible.
 money-decimals = An amount has at most two decimals.
 money-currency = Type the currency with three letters, for example EUR.
+# At an amount that another program or an old version has stored in another form.
+money-unreadable = This stored amount has a form that Depaper does not know. It stays as it is until you change it.
 # The small field in front of an amount. $field is the name of the amount.
 money-currency-of = Currency: { $field }
 # $field is the name of a field with an address.
@@ -705,6 +737,8 @@ access-title-many =
        *[other] Owner and access of { $count } objects
     }
 access-no-owner = Without an owner, everybody with the right for this kind of object can see and change it.
+# Below the owner, when users give their own object to somebody else.
+access-given-away = If you give this to somebody else, you may lose your own access.
 access-view = Who may see it
 access-change = Who may change it
 access-change-hint = Whoever may change it may also see it.

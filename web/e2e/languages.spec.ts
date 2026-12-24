@@ -8,7 +8,7 @@ test.describe('in German', () => {
     await page.goto('documents?sort=created&reverse=1');
     await expect(page.locator('html')).toHaveAttribute('lang', 'de-DE');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dokumente');
-    await expect(documentCount(page)).toHaveText(/^\u2068(?:10\.\d{3}|9\.9\d\d)\u2069 Dokumente$/);
+    await expect(documentCount(page)).toHaveText(/^\u206811\.\d{3}\u2069 Dokumente$/);
     await expect(page.locator('[data-document]').first()).toContainText(/\d{1,2}\. ?(\S+ |\d{2}\.)20\d\d/);
   });
 });

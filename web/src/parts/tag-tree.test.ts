@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type InTree, tagPath, tagsBelow, withoutTag, withTag } from './tag-tree.ts';
+import { type InTree, isBelow, tagPath, tagsBelow, withoutTag, withTag } from './tag-tree.ts';
 
 /** House > (Rent > 2026, Repairs), and Car alone. */
 const tags = new Map<number, InTree>(
@@ -17,6 +17,20 @@ describe('the tree of tags', () => {
     expect(tagPath(tags.get(3) as InTree, tags).map(({ id }) => id)).toEqual([1, 2, 3]);
     expect(tagsBelow(1, tags).sort()).toEqual([2, 3, 4]);
     expect(tagsBelow(5, tags)).toEqual([]);
+  });
+
+  it('knows on every level whether a tag is below another one', () => {
+    expect([1, 2].map((id) => isBelow(3, id, tags))).toEqual([true, true]);
+    expect([3, 4, 5].map((id) => isBelow(3, id, tags))).toEqual([false, false, false]);
+    expect(isBelow(99, 1, tags)).toBe(false);
+    // The tag above can be private, and damaged data can have a circle.
+    const odd = new Map([
+      [6, { id: 6, parent: 98 }],
+      [7, { id: 7, parent: 8 }],
+      [8, { id: 8, parent: 7 }],
+    ]);
+    expect(isBelow(6, 98, odd)).toBe(true);
+    expect(isBelow(7, 5, odd)).toBe(false);
   });
 
   it('chooses the parents with a tag', () => {

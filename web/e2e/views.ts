@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
 import { createPdf } from '../dev/pdf.ts';
 import { pages as table } from '../src/pages/table.ts';
-import { asUser, expect, ownDocument, ownUser, showAs } from './test.ts';
+import { asUser, comeBack, expect, ownDocument, ownUser, requestsOf, showAs } from './test.ts';
 
 /**
  * Everything that the accessibility checks look at. A page of `src/pages/table.ts` comes here by itself. Add
@@ -292,6 +292,90 @@ const documentViews: View[] = [
       await page.locator(':focus').scrollIntoViewIfNeeded();
       await page.keyboard.press('Enter');
       await expect(page.getByRole('dialog')).toBeVisible();
+    },
+  },
+  {
+    name: 'a document with a tag that came below a removed one',
+    prepare: async (page) => {
+      const id = ownDocument(242);
+      await page.request.patch(`api/documents/${id}/`, { data: { tags: [8, 10] } });
+      await page.goto(`documents/${id}/details`);
+      await page
+        .getByRole('row', { name: 'Flat', exact: true })
+        .getByRole('button', { name: 'Remove' })
+        .click();
+      await page.request.patch(`api/documents/${id}/`, { data: { tags: [8, 10, 11] } });
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(page.getByRole('button', { name: 'Keep all of them' })).toBeVisible();
+    },
+  },
+  {
+    name: 'a document after a save where the server has removed a tag',
+    prepare: async (page) => {
+      const id = ownDocument(243);
+      await asUser(page, { settings: { document_editing: { remove_inbox_tags: true } } });
+      await page.request.patch(`api/documents/${id}/`, { data: { tags: [1, 4] } });
+      await page.goto(`documents/${id}/details`);
+      await page.getByRole('textbox', { name: 'Title' }).fill(`Not new ${Math.random()}`);
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(page.getByText(/^Removed, because your settings/)).toBeVisible();
+    },
+  },
+  {
+    name: 'the access of an own document that goes to somebody else',
+    prepare: async (page) => {
+      const id = ownDocument(244);
+      await page.request.patch(`api/documents/${id}/`, { data: { owner: 1 } });
+      await page.goto(`documents/${id}/details`);
+      await page.getByRole('button', { name: 'Owner and access' }).click();
+      await page.getByRole('combobox', { name: 'Owner' }).fill('bert');
+      await page.keyboard.press('Enter');
+      await expect(page.getByText(/you may lose your own access/)).toBeVisible();
+    },
+  },
+  {
+    name: 'a document with a part that did not load',
+    prepare: async (page) => {
+      const id = ownDocument(256);
+      const custom_fields = [{ field: 9, value: [id] }];
+      await page.request.patch(`api/documents/${id}/`, { data: { custom_fields } });
+      // The answer for the files of an older version, after an update.
+      await page.route('**/document-links-field*.js', (route) => route.fulfill({ status: 404 }));
+      await page.goto(`documents/${id}/details`);
+      await expect(page.getByText(/^This part of the page did not load/)).toBeVisible();
+    },
+  },
+  {
+    name: 'a document after a save without an answer',
+    prepare: async (page) => {
+      const id = ownDocument(257);
+      await page.route(requestsOf(id), (route) =>
+        // A proxy says this when the server takes too long.
+        route.request().method() === 'PATCH' ? route.fulfill({ status: 504 }) : route.fallback(),
+      );
+      await page.goto(`documents/${id}/details`);
+      await page.getByRole('textbox', { name: 'Title' }).fill('On its way');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(page.getByText(/nobody knows yet/)).toBeVisible();
+    },
+  },
+  {
+    name: 'a document with an entry in a deleted custom field, and with an amount that is not clear',
+    prepare: async (page) => {
+      const id = ownDocument(258);
+      const name = `Zz deleted ${Math.random()}`;
+      const created = await page.request.post('api/custom_fields/', { data: { name, data_type: 'string' } });
+      const { id: field } = await created.json();
+      const custom_fields = [
+        { field: 8, value: '1,234.567 EUR' },
+        { field, value: 'K-1' },
+      ];
+      await page.request.patch(`api/documents/${id}/`, { data: { custom_fields } });
+      await page.goto(`documents/${id}/details`);
+      await page.getByRole('textbox', { name }).fill('K-2');
+      await page.request.delete(`api/custom_fields/${field}/`);
+      await comeBack(page);
+      await expect(page.getByText(/You can still copy your entry/)).toBeVisible();
     },
   },
   {
