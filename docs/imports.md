@@ -7,7 +7,7 @@ Every new document comes into the archive in the same way, whatever brings its f
 1. The source gives the file and what it knows about the document. The server checks both, writes a task and answers.
 2. The queue takes the oldest task and starts the import, one after the other.
 3. The import calculates the checksum of the file, and looks for documents with the same one.
-4. It finds the type from the content. The name of the file does not matter, except for a PDF whose first bytes are damaged.
+4. It finds the type from the content. The name of the file matters only for a PDF whose first bytes are damaged, and for a [text that looks like something else](#texts).
 5. It reads the text, and makes the archive file and the thumbnail. [document-engines.md](decisions/document-engines.md) has the details.
 6. It stores the files in the media folder under the number of the new document.
 7. One transaction creates the document with its text, tags, fields, permissions and history, leaves the mark for the search index, and gives the task the status `success`.
@@ -31,6 +31,10 @@ A damaged PDF is read as far as possible, and the original in the archive is alw
 The recognition reads a tilted scan on a level copy. The page in the archive file becomes level too, but not with `PAPERLESS_OCR_DESKEW=false` and not with `PAPERLESS_OCR_MODE=redo`. This mode keeps the page as it lies in the scanner, because its other text would not be level after that. The words are at their places in all cases, but over a tilted page they stay level. A page that is turned gets level before Depaper compares the directions, so it can be turned and tilted. paperless-ngx v3.6.3 loses text with `redo`: on a page that is tilted by 3 degrees (`scan-tilted.pdf` of `crates/test-documents`) it finds 441 of 920 letters.
 
 `PAPERLESS_OCR_CLEAN` removes small dots, dark borders and shadows at the edges of a scan before the recognition. A dark area stays if something light stands in it, because it can be a part of the page with words. With `clean-final`, the archive file shows the page without the dots and without the dark lid of the scanner: a border that is nearly black and runs along a whole side of the page. Shadows, photos and other dark parts of the page stay there. An empty black bar along a whole side looks like the lid, so it goes too, also if it is a redaction or the head of a letter. The option `--no-noisefilter` in `unpaper_args` of `PAPERLESS_OCR_USER_ARGS` keeps the dots, and `--no-blackfilter` keeps the borders and shadows.
+
+### Texts
+
+A text can begin like the file of another program. A letter with the first line "C is the first letter" looks like Fortran, and one that begins with "MOVIE" like a film. So the name counts in this case: a file with the ending `.txt`, `.text`, `.asc` or `.log`, or without an ending, is a text if all of it is text. The source code `notes.py` is refused, and so is a picture with the name `letter.txt`.
 
 ### Values
 

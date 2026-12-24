@@ -27,7 +27,22 @@ pub struct Identified {
 }
 
 pub(crate) const PDF: &str = "application/pdf";
+pub(crate) const PLAIN_TEXT: &str = "text/plain";
 const UNKNOWN: &str = "application/octet-stream";
+
+/// Formats that are texts themselves and that nobody begins by chance.
+const TEXT_FORMATS: [&str; 10] = [
+    "application/hta",
+    "application/json",
+    "application/pgp-encrypted",
+    "application/pgp-keys",
+    "application/pgp-signature",
+    "application/postscript",
+    "application/x-mswinurl",
+    "application/x-ndjson",
+    "application/x-subrip",
+    "application/xml-sitemap",
+];
 
 /// The types that can be imported, each with the extensions that the
 /// consumption folder accepts.
@@ -43,7 +58,7 @@ const TYPES: &[(&str, &[&str], Processor)] = {
         ("image/webp", &["webp"], Depaper(Source::Picture)),
         #[cfg(feature = "heic")]
         ("image/heic", &["heic"], Depaper(Source::Picture)),
-        ("text/plain", &["txt"], Depaper(Source::Text)),
+        (PLAIN_TEXT, &["txt"], Depaper(Source::Text)),
         ("text/csv", &["csv"], Depaper(Source::Text)),
         ("application/csv", &["csv"], Depaper(Source::Text)),
         ("message/rfc822", &["eml"], Mail),
@@ -99,6 +114,33 @@ pub fn processor(media_type: &str, office: bool) -> Option<Processor> {
     processor.filter(|processor| office || *processor != Processor::Office)
 }
 
+/// Whether a text can have this type only because of its first words. `file`
+/// takes a letter to the company OTTO for a font, and one that begins with "C "
+/// for a program in Fortran. A type that Depaper processes is right, and so is
+/// one of a format that is a text itself. The names of all others that begin
+/// with `text/x-` are kinds of source code, scripts and settings.
+pub(crate) fn can_be_a_guess(media_type: &str) -> bool {
+    let is_format = match media_type.strip_prefix("text/") {
+        // It needs only a point at the start of a line.
+        Some("troff") => false,
+        Some(name) => !name.starts_with("x-"),
+        None => media_type.ends_with("+xml") || TEXT_FORMATS.contains(&media_type),
+    };
+    !is_format && processor(media_type, true).is_none()
+}
+
+/// Whether the name of a file fits to a text: its ending says so, or it has
+/// none. In "Letter to Dr. Smith" and "Notes 24.12" nothing is an ending.
+pub(crate) fn is_name_of_text(name: &str) -> bool {
+    let Some((_, ending)) = name.rsplit_once('.') else {
+        return true;
+    };
+    let is_ending = ending.bytes().all(|sign| sign.is_ascii_alphanumeric())
+        && ending.bytes().any(|sign| sign.is_ascii_alphabetic());
+    let of_text = ["asc", "log", "text", "txt"];
+    !is_ending || of_text.iter().any(|own| ending.eq_ignore_ascii_case(own))
+}
+
 /// Whether the upload endpoint takes a file with this type and this name. A
 /// PDF with damage at its start has no known type, and the import repairs it.
 /// The contract of the endpoint knows this case only with a name in lower case.
@@ -145,6 +187,53 @@ mod tests {
         }
         assert!(!is_accepted("application/zip", "a.pdf", false));
         assert!(is_accepted("application/pdf", "letter.txt", false));
+    }
+
+    #[test]
+    fn only_a_guess_of_the_first_words_can_be_wrong() {
+        for guess in [
+            "text/x-fortran",
+            "text/x-shellscript",
+            "text/troff",
+            "application/vnd.ms-opentype",
+            "application/javascript",
+            "application/mbox",
+        ] {
+            assert!(can_be_a_guess(guess), "{guess}");
+        }
+        for right in [
+            PLAIN_TEXT,
+            PDF,
+            "text/csv",
+            "text/html",
+            "text/rtf",
+            "text/xml",
+            "image/svg+xml",
+            "message/rfc822",
+            "application/json",
+            "application/postscript",
+        ] {
+            assert!(!can_be_a_guess(right), "{right}");
+        }
+    }
+
+    #[test]
+    fn an_ending_of_something_else_is_no_name_of_a_text() {
+        for name in [
+            "letter.txt",
+            "LETTER.TXT",
+            "letter",
+            "",
+            "Letter to Dr. Smith",
+            "Notes 24.12",
+            "end.",
+            "server.log",
+        ] {
+            assert!(is_name_of_text(name), "{name}");
+        }
+        for name in ["notes.py", "letter.txt.sh", "run.C", "font.otf", "a.7z"] {
+            assert!(!is_name_of_text(name), "{name}");
+        }
     }
 
     #[test]

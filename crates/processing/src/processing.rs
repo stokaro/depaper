@@ -7,7 +7,7 @@ use crate::child::{self, Bounds, Call, DOCUMENT, Ended, Gate, Places, Stop, plai
 use crate::error::{Error, FileError, InstallationError, Result};
 use crate::folder::{ArchiveFile, PrivateFolder, is_full};
 use crate::job::{self, Answer, Contents, Converted, LogoKind, Property, Request, Task};
-use crate::media_type::{self, Identified, PDF, Source};
+use crate::media_type::{self, Identified, PDF, PLAIN_TEXT, Source};
 use crate::plain_text;
 use crate::programs::Programs;
 use crate::report::Report;
@@ -27,6 +27,13 @@ const DRAWING_TIME: Duration = Duration::from_secs(10);
 /// For the properties of all files of a document, whose user waits too. qpdf
 /// needs longer only if it has to look through a large damaged file.
 const PROPERTIES_TIME: Duration = Duration::from_secs(5);
+
+/// The answer of `file`.
+struct Detected {
+    media_type: String,
+    /// The start of the file has only letters, in any encoding.
+    is_text: bool,
+}
 
 /// What the child processes may use.
 #[derive(Clone, Debug, PartialEq)]
@@ -156,16 +163,31 @@ impl Processing {
         }
     }
 
-    /// The media type of the content. The name of the file does not matter.
-    pub fn media_type(&self, file: &Path, stop: &Stop) -> Result<String> {
+    /// The media type of the content.
+    ///
+    /// `name` is the one from the upload. It matters only for a text that looks
+    /// like something else, for example like a program: it is a plain text,
+    /// unless its name says something else too.
+    pub fn media_type(&self, file: &Path, name: &str, stop: &Stop) -> Result<String> {
         let _place = enter(&self.type_gate, 1, stop)?;
-        let folder = self.folder()?;
-        self.detect(file, folder.path(), self.short_end(), stop)
+        let detected = {
+            let folder = self.folder()?;
+            self.detect(file, folder.path(), self.short_end(), stop)?
+        };
+        let media_type = detected.media_type;
+        if detected.is_text
+            && media_type::can_be_a_guess(&media_type)
+            && media_type::is_name_of_text(name)
+            && plain_text::is_text(file)?
+        {
+            return Ok(PLAIN_TEXT.into());
+        }
+        Ok(media_type)
     }
 
     /// Says who processes the file, and with which type it is stored.
     ///
-    /// `name` is the one from the upload. It matters only for a PDF whose start
+    /// `name` matters as in [`Processing::media_type`], and for a PDF whose start
     /// is damaged: its content has no known type. Then the answer is a PDF, if
     /// a repair works. The caller goes on with the file as it is.
     ///
@@ -180,7 +202,7 @@ impl Processing {
         office: bool,
         stop: &Stop,
     ) -> Result<Identified> {
-        let mut media_type = self.media_type(file, stop)?;
+        let mut media_type = self.media_type(file, name, stop)?;
         if media_type::can_be_damaged_pdf(&media_type, name) {
             let facts = {
                 let _place = enter(&self.type_gate, 1, stop)?;
@@ -562,7 +584,7 @@ impl Processing {
         Ok(PrivateFolder::create(&self.limits.folder)?)
     }
 
-    fn detect(&self, file: &Path, folder: &Path, end: Instant, stop: &Stop) -> Result<String> {
+    fn detect(&self, file: &Path, folder: &Path, end: Instant, stop: &Stop) -> Result<Detected> {
         let file = std::path::absolute(file)?;
         let size = std::fs::metadata(&file)
             .map_err(|error| cannot_read(&error))?
@@ -570,16 +592,19 @@ impl Processing {
         if size == 0 {
             return Err(FileError::Empty.into());
         }
-        let arguments = ["--brief", "--mime-type", "--dereference"].map(Into::into);
+        let arguments = ["--brief", "--mime", "--dereference"].map(Into::into);
         let arguments = arguments.into_iter().chain([file.into()]).collect();
         let program = &self.programs.file;
         let ended = self.run("file", program, arguments, folder, end, 1, stop)?;
         let ended = not_silent(ended, folder)?;
         let answer = String::from_utf8_lossy(&ended.output);
         let answer = answer.trim();
+        let (media_type, encoding) = answer
+            .split_once("; charset=")
+            .unwrap_or((answer, "binary"));
         // The program also ends with 0 when it cannot read the file, and then
         // its answer is a sentence.
-        let is_type = answer.split_once('/').is_some_and(|(group, kind)| {
+        let is_type = media_type.split_once('/').is_some_and(|(group, kind)| {
             let is_part = |part: &str| {
                 let mut signs = part.bytes();
                 !part.is_empty() && signs.all(|sign| sign.is_ascii_graphic() && sign != b'/')
@@ -587,7 +612,10 @@ impl Processing {
             is_part(group) && is_part(kind)
         });
         if ended.code == 0 && is_type {
-            Ok(answer.into())
+            Ok(Detected {
+                media_type: media_type.into(),
+                is_text: encoding != "binary",
+            })
         } else {
             Err(Error::answer("file", plain(answer)))
         }

@@ -92,7 +92,7 @@ fn short_calls_do_not_wait_for_a_long_one() {
         let stop = Stop::default();
         let small = &sample("text-51-letters.pdf").file;
         assert_eq!(
-            processing.media_type(small, &stop).unwrap(),
+            processing.media_type(small, "small", &stop).unwrap(),
             "application/pdf"
         );
         assert_eq!(processing.facts(small, &stop).unwrap().pages.len(), 1);
@@ -199,7 +199,7 @@ fn the_type_of_a_file_does_not_wait_for_pictures() {
                 .unwrap();
         });
         let kind = waiting(&|| {
-            let kind = processing.media_type(file, &own).unwrap();
+            let kind = processing.media_type(file, "file", &own).unwrap();
             assert_eq!(kind, "application/pdf");
         });
         let repair = waiting(&|| {

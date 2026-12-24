@@ -36,9 +36,92 @@ fn a_text_that_only_has_the_name_of_an_option_is_a_file() {
     let file = folder("option").join("--files-from");
     std::fs::write(&file, "a normal text\n").unwrap();
     assert_eq!(
-        PROCESSING.media_type(&file, &Stop::default()).unwrap(),
+        PROCESSING
+            .media_type(&file, "--files-from", &Stop::default())
+            .unwrap(),
         "text/plain"
     );
+}
+
+/// `file` looks at the first words, and takes many texts for something else.
+#[test]
+fn a_text_is_a_text_whatever_its_first_words_are() {
+    let folder = folder("first-words");
+    let texts = [
+        ("fortran", "C 4711 is the number of your contract.\n"),
+        ("shell", "#!/bin/sh\necho Hello\n"),
+        ("python", "#!/usr/bin/python3\nprint(4711)\n"),
+        ("c", "#include <stdio.h>\nint main(void) { return 0; }\n"),
+        (
+            "patch",
+            "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-1\n+2\n",
+        ),
+        ("tex", "\\documentclass{letter}\n\\begin{document}\nHello\n"),
+        ("man", ".TH LETTER 1\nThe letter.\n"),
+        ("font", "OTTO GmbH, Hamburg\nYour order from Monday.\n"),
+        ("plotter", "PS The keys are in the kitchen.\n"),
+        ("picture", "P1 The first page is missing.\n"),
+        ("mails", "From the house in the street you see the sea.\n"),
+        ("news", "Article 5 of the contract is new.\n"),
+    ];
+    let mut unchanged = Vec::new();
+    for (name, text) in texts {
+        let file = folder.join(name);
+        std::fs::write(&file, text).unwrap();
+        if type_of_file(&file) == "text/plain" {
+            unchanged.push(name);
+        }
+        for name in ["letter.txt", "Letter to Dr. Smith"] {
+            let identified = PROCESSING.identify(&file, name, false, &Stop::default());
+            let identified = identified.unwrap_or_else(|error| panic!("{text:?}: {error}"));
+            assert_eq!(identified.media_type, "text/plain", "{text:?}");
+            assert_eq!(identified.processor, Processor::Depaper(Source::Text));
+        }
+        let processed =
+            PROCESSING.process(&file, Source::Text, &Settings::default(), &Stop::default());
+        assert_eq!(processed.unwrap().text, text);
+        // Its name says that it is not a letter.
+        let identified = PROCESSING.identify(&file, "file.sh", false, &Stop::default());
+        assert_eq!(identified.is_err(), !unchanged.contains(&name), "{text:?}");
+    }
+    // Another version of `file` can have better rules, but not for everything.
+    assert!(unchanged.len() < texts.len() / 2, "{unchanged:?}");
+}
+
+#[test]
+fn a_name_makes_no_text_of_another_file() {
+    let folder = folder("no-text");
+    let sample = |name| sample(name).facts.content.clone();
+    let program = std::fs::read(env!("CARGO_BIN_EXE_depaper-processing")).unwrap();
+    // The start is a script, and `file` does not look at the end of a large file.
+    let mut archive = b"#!/bin/sh\nexit 0\n".to_vec();
+    archive.extend(b"# a comment\n".repeat(1 << 20));
+    let end = archive.len();
+    archive.extend([0, 1, 2, 3]);
+    let files = [
+        ("program", program[..1 << 20].to_vec(), None),
+        ("picture", sample("page.png"), Some("image/png")),
+        ("document", sample("text.pdf"), Some("application/pdf")),
+        ("page", b"<!DOCTYPE html><html><p>Hello</p></html>".to_vec(), None),
+        ("data", br#"{"name": "letter", "number": 4711}"#.to_vec(), None),
+        ("drawing", br#"<svg xmlns="http://www.w3.org/2000/svg"/>"#.to_vec(), None),
+        ("script", archive.clone(), None),
+        ("comments", archive[..end].to_vec(), Some("text/plain")),
+        ("table", b"a,b,c\n1,2,3\n4,5,6\n7,8,9\n".to_vec(), Some("text/csv")),
+        (
+            "mail",
+            b"From: a@example.org\nTo: b@example.org\nSubject: Hello\nDate: Mon, 23 Dec 2013 10:00:00 +0000\n\nHello\n"
+                .to_vec(),
+            Some("message/rfc822"),
+        ),
+    ];
+    for (name, content, wanted) in files {
+        let file = folder.join(name);
+        std::fs::write(&file, content).unwrap();
+        let identified = PROCESSING.identify(&file, "letter.txt", true, &Stop::default());
+        let found = identified.as_ref().ok().map(|found| &*found.media_type);
+        assert_eq!(found, wanted, "{name}: {identified:?}");
+    }
 }
 
 #[test]

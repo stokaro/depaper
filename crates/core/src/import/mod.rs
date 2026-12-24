@@ -310,7 +310,7 @@ impl Imports {
         } = source;
         let name = clean_name(name);
         let is_upload = matches!(trigger, Trigger::ApiUpload | Trigger::WebUi);
-        let media_type = self.media_type(&path).await;
+        let media_type = self.media_type(&path, &name).await;
         let media_type = match media_type {
             Ok(media_type) if is_upload && !is_possible(&media_type, &name) => {
                 let problem = Text::ImpossibleFileType { media_type };
@@ -370,9 +370,13 @@ impl Imports {
         Ok(added.task_id)
     }
 
-    async fn media_type(&self, file: &Path) -> Result<String, depaper_processing::Error> {
-        let (imports, file) = (self.clone(), file.to_owned());
-        self.with_files(move || imports.0.processing.media_type(&file, &Stop::new()))
+    async fn media_type(
+        &self,
+        file: &Path,
+        name: &str,
+    ) -> Result<String, depaper_processing::Error> {
+        let (imports, file, name) = (self.clone(), file.to_owned(), name.to_owned());
+        self.with_files(move || imports.0.processing.media_type(&file, &name, &Stop::new()))
             .await
     }
 
