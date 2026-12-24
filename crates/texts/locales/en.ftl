@@ -145,15 +145,15 @@ new-password-closed = This server cannot send mail, so there is no link for a ne
 # $title is the name of the installation, for example "Depaper". It also stands
 # in square brackets before each subject. $link is an address.
 mail-new-password-subject = Choose a new password
-# $name is the user name.
+# It must not have the user name, because a stranger could have chosen it.
 mail-new-password =
-    Somebody asked for a new password for the account { $name } in { $title }.
+    Somebody asked for a new password for your account in { $title }.
 
     If this was you, open this link and choose one:
 
     { $link }
 
-    The link works once and for one hour. If this was not you, you can ignore this mail. Your password stays the same.
+    The page shows your user name. The link works once and for one hour. If this was not you, you can ignore this mail. Your password stays the same.
 mail-no-account-subject = There is no account with this address
 # Somebody entered an address that belongs to no account.
 mail-no-account =

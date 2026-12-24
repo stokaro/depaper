@@ -2,13 +2,17 @@
 //! accounts after it, and the confirmation of a mail address (#75).
 
 mod common;
+#[path = "../../core/tests/common/log.rs"]
+mod log;
 #[path = "common/mailbox.rs"]
 mod mailbox;
 
 use axum::http::StatusCode;
 use common::browser::{Browser, LOGIN};
 use common::{Answer, Server, TestDatabase, random_password};
+use depaper_core::{User, UserInput};
 use depaper_database::System;
+use log::Log;
 use mailbox::{Behavior, Catcher, NAME, PUBLIC, letters, server_with_mail};
 
 const SIGN_UP: &str = "/accounts/signup/";
@@ -419,6 +423,130 @@ async fn a_new_user_can_confirm_the_address() {
         reader.get("/accounts/confirm-email/").await.leads_to(),
         LOGIN
     );
+}
+
+#[tokio::test]
+async fn a_page_of_another_server_confirms_nothing() {
+    let catcher = Catcher::start(Behavior::default()).await;
+    let server = server_with_mail(&catcher, &[("PAPERLESS_URL", PUBLIC), OPEN, MANDATORY]).await;
+    let browser = Browser::at(&server, NAME);
+    let password = random_password();
+    sign_up(&browser, "anna", "anna@example.org", &password).await;
+    let letter = letters(&catcher, 1).await.remove(0);
+    let path = letter.path();
+    let page = browser.get(path).await;
+    let without_token = browser.request("POST", path).form(&[]);
+    let token = page.field("csrfmiddlewaretoken");
+    let foreign = browser.request("POST", path);
+    let foreign = foreign.form(&[("csrfmiddlewaretoken", &token)]);
+    for call in [without_token, foreign.header("origin", "https://evil.test")] {
+        assert_eq!(browser.send(call).await.status, StatusCode::FORBIDDEN);
+        let answer = browser.sign_in(LOGIN, "anna", &password).await;
+        assert!(answer.cookie("sessionid").is_none());
+    }
+    browser.fill_in(&page, &[]).await.leads_to();
+    let answer = browser.sign_in(LOGIN, "anna", &password).await;
+    assert_eq!(answer.leads_to(), "/dashboard");
+}
+
+/// The text of the page for somebody who has to confirm the address.
+fn confirm_first(answer: &Answer) -> &str {
+    assert_eq!(answer.status, StatusCode::OK);
+    let content = answer.content();
+    assert!(
+        content.contains("<h1>Confirm your mail address</h1>"),
+        "{content}"
+    );
+    content
+}
+
+#[tokio::test]
+async fn nobody_floods_a_mailbox_with_links() {
+    let catcher = Catcher::start(Behavior::default()).await;
+    let server = server_with_mail(&catcher, &[("PAPERLESS_URL", PUBLIC), OPEN, MANDATORY]).await;
+    let browser = Browser::at(&server, NAME);
+    let password = random_password();
+    let mut pages = Vec::new();
+    for (name, email) in [
+        ("eve", "anna@example.org"),
+        ("eve1", "anna+1@example.org"),
+        ("eve2", "Anna+2@example.org"),
+        ("eve3", "anna+3@example.org"),
+    ] {
+        let answer = sign_up(&browser, name, email, &password).await;
+        pages.push(confirm_first(&answer).to_owned());
+    }
+    let answer = browser.sign_in(LOGIN, "eve", &password).await;
+    pages.push(confirm_first(&answer).to_owned());
+    letters(&catcher, 3).await;
+    // Nobody sees that a mail is missing.
+    assert!(pages.iter().all(|page| *page == pages[0]));
+
+    // Anna herself still gets a link for a new password.
+    let ask = "/accounts/password/reset/";
+    let page = browser.get(ask).await;
+    let fields = [("email", "anna@example.org")];
+    browser.fill_in(&page, &fields).await.leads_to();
+    let letters = letters(&catcher, 4).await;
+    assert_eq!(letters[3].subject, "[Depaper] Choose a new password");
+
+    // Each sign-in that asks for a mail counts like a form. One account can have
+    // five of them.
+    for name in ["eve1", "eve2", "eve3"] {
+        for _ in 0..5 {
+            confirm_first(&browser.sign_in(LOGIN, name, &password).await);
+        }
+    }
+    let answer = browser
+        .fill_in(&page, &[("email", "bob@example.org")])
+        .await;
+    assert!(answer.alarm().contains("too many requests"));
+}
+
+/// A dead mail server, and strangers who sign up from many addresses.
+#[tokio::test]
+async fn links_for_new_accounts_leave_place_for_new_passwords() {
+    let log = Log::start();
+    let catcher = Catcher::start(Behavior {
+        silent_after: Some(0),
+        ..Behavior::default()
+    })
+    .await;
+    let server = server_with_mail(&catcher, &[("PAPERLESS_URL", PUBLIC), OPEN]).await;
+    let anna = server.user("anna", &[]).await;
+    let input = UserInput {
+        email: Some("anna@example.org".into()),
+        ..Default::default()
+    };
+    server.test.change::<User>(anna.id, input).await;
+    let browser = Browser::at(&server, NAME);
+    let page = browser.get(SIGN_UP).await;
+    let token = page.field("csrfmiddlewaretoken");
+    let password = random_password();
+    let is_full = || !log.lines("others wait already").is_empty();
+    let mut number = 0;
+    while !is_full() {
+        assert!(number < 200, "the queue has no end");
+        let (name, client) = (format!("eve{number}"), format!("10.1.1.{}", number / 20));
+        let fields = [
+            ("csrfmiddlewaretoken", &*token),
+            ("username", &name),
+            ("email", &format!("{name}@example.org")),
+            ("password1", &password),
+            ("password2", &password),
+        ];
+        let call = browser.request("POST", SIGN_UP).form(&fields).from(&client);
+        assert_eq!(call.send().await.leads_to(), "/dashboard");
+        number += 1;
+    }
+    let ask = "/accounts/password/reset/";
+    let page = browser.get(ask).await;
+    let fields = [("email", "anna@example.org")];
+    browser.fill_in(&page, &fields).await.leads_to();
+    // The work for this mail begins with a link in the database.
+    let links = format!("depaper_sessions WHERE user_id = {}", anna.id);
+    server.wait_for(1, &links).await;
+    assert_eq!(log.lines("others wait already").len(), 1);
 }
 
 #[tokio::test]

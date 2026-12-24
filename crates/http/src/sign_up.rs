@@ -271,7 +271,14 @@ pub(crate) async fn ask_again(
     headers: &HeaderMap,
     waiting: Confirmation,
 ) -> Response {
-    send_confirmation(state, visit, headers, waiting).await;
+    // The form for a new account has counted already, but a sign-in has not.
+    match state.account_mail.count_client(visit.client) {
+        Ok(()) => send_confirmation(state, visit, headers, waiting).await,
+        Err(_) => tracing::warn!(
+            "a mail to confirm an address was not sent, because there were too many requests from \
+             the same client"
+        ),
+    }
     confirm_first(state, headers).await
 }
 

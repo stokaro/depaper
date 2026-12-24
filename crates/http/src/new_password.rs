@@ -113,19 +113,12 @@ async fn answer(state: &Arc<State>, step: Step, request: Request) -> Response {
 
 async fn ask(state: &Arc<State>, visitor: &Visitor) -> Response {
     let address = visitor.field("email").trim();
-    let mistake = match visitor.is_sending {
-        true => check_address(state, visitor, address).err(),
-        false => None,
-    };
-    if visitor.is_sending && mistake.is_none() {
-        // Nothing before the answer may look for the account.
-        let (visit, headers) = (&visitor.visit, visitor.headers());
-        send_new_password(state, visit, headers, address.into()).await;
-        return redirect(&format!("{}{SENT}", state.base()));
-    }
-    let (status, mistake) = match mistake {
-        Some((status, mistake)) => (status, Some(mistake)),
-        None => (StatusCode::OK, None),
+    let (status, mistake) = match visitor.is_sending {
+        false => (StatusCode::OK, None),
+        true => match send(state, visitor, address).await {
+            Ok(()) => return redirect(&format!("{}{SENT}", state.base())),
+            Err((status, mistake)) => (status, Some(mistake)),
+        },
     };
     let field = Field {
         name: "email",
@@ -146,8 +139,10 @@ async fn ask(state: &Arc<State>, visitor: &Visitor) -> Response {
     visitor.form_page(state, status, page).await
 }
 
-fn check_address(
-    state: &State,
+/// Nothing here may look for the account, because the visitor waits for the
+/// answer.
+async fn send(
+    state: &Arc<State>,
     visitor: &Visitor,
     address: &str,
 ) -> Result<(), (StatusCode, Mistake)> {
@@ -162,10 +157,12 @@ fn check_address(
         let fields = &["email"];
         return Err((StatusCode::OK, Mistake { text, fields }));
     }
-    let limits = &state.account_mail;
-    let result = limits.count_client(visitor.visit.client);
-    let result = result.and_then(|()| limits.count_address(address));
-    result.map_err(|text| (StatusCode::OK, Mistake::of_no_field(text)))
+    let too_many = |text| (StatusCode::OK, Mistake::of_no_field(text));
+    let (visit, headers) = (&visitor.visit, visitor.headers());
+    let count = state.account_mail.count_client(visit.client);
+    count.map_err(too_many)?;
+    let result = send_new_password(state, visit, headers, address.into()).await;
+    result.map_err(too_many)
 }
 
 /// The page behind the link. A program that looks at the links in a mail opens

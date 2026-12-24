@@ -99,13 +99,13 @@ new-password-closed = Dieser Server kann keine E-Mails senden, deshalb gibt es k
 
 mail-new-password-subject = Neues Passwort wählen
 mail-new-password =
-    Jemand hat in { $title } ein neues Passwort für das Konto { $name } angefordert.
+    Jemand hat in { $title } ein neues Passwort für Ihr Konto angefordert.
 
     Wenn Sie das waren, öffnen Sie diesen Link und wählen Sie eines:
 
     { $link }
 
-    Der Link funktioniert einmal und eine Stunde lang. Wenn Sie es nicht waren, können Sie diese E-Mail ignorieren. Ihr Passwort bleibt gleich.
+    Die Seite zeigt Ihren Benutzernamen. Der Link funktioniert einmal und eine Stunde lang. Wenn Sie es nicht waren, können Sie diese E-Mail ignorieren. Ihr Passwort bleibt gleich.
 mail-no-account-subject = Kein Konto mit dieser Adresse
 mail-no-account =
     Jemand hat in { $title } diese E-Mail-Adresse eingegeben, um ein neues Passwort zu bekommen. Kein aktives Konto dort hat diese Adresse.

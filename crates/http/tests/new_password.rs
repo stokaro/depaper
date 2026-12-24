@@ -15,13 +15,18 @@ use common::{Answer, App, Server, TestDatabase, User, random_password};
 use depaper_core::UserInput;
 use depaper_database::System;
 use log::Log;
-use mailbox::{Behavior, Catcher, NAME, PUBLIC, letters, server_with_mail};
+use mailbox::{Behavior, Catcher, NAME, PUBLIC, letters, server_on, server_with_mail};
+use serde_json::json;
+use tokio::time::timeout;
 
 const ASK: &str = "/accounts/password/reset/";
 const SENT: &str = "/accounts/password/reset/done/";
 const SAVED: &str = "/accounts/password/reset/key/done/";
 const COOKIE: &str = "depaper_new_password";
 const URL: (&str, &str) = ("PAPERLESS_URL", PUBLIC);
+
+/// More than an answer needs, and less than the program waits for a lock.
+const PATIENCE: Duration = Duration::from_secs(10);
 
 async fn user<'a>(server: &'a Server, name: &str, email: &str) -> User<'a> {
     let user = server.user(name, &["view_uisettings"]).await;
@@ -47,7 +52,7 @@ async fn choose(browser: &Browser<'_>, page: &Answer, passwords: [&str; 2]) -> A
 }
 
 /// Opens the link of a mail, up to the form.
-async fn open(browser: &Browser<'_>, link: &str) -> Answer {
+async fn open_link(browser: &Browser<'_>, link: &str) -> Answer {
     let answer = browser.get(link).await;
     let page = browser.get(answer.leads_to()).await;
     assert!(
@@ -74,7 +79,7 @@ fn is_over(page: &Answer) -> bool {
 async fn nobody_learns_who_has_an_account() {
     let catcher = Catcher::start(Behavior::default()).await;
     let server = server_with_mail(&catcher, &[URL]).await;
-    user(&server, "anna", "Anna@example.org").await;
+    user(&server, "www.evil.test", "Anna@example.org").await;
     let browser = Browser::at(&server, NAME);
     let login = browser.get(LOGIN).await;
     assert!(
@@ -115,11 +120,11 @@ async fn nobody_learns_who_has_an_account() {
         ("Anna@example.org", "archive@example.org")
     );
     assert_eq!(of_anna.subject, "[Depaper] Choose a new password");
-    assert!(
-        of_anna.text.contains("account anna in Depaper"),
-        "{}",
-        of_anna.text
-    );
+    // A visitor could have chosen the name, and the address of somebody else.
+    // The page behind the link shows it.
+    for (text, is_there) in [("your account in Depaper", true), ("evil", false)] {
+        assert_eq!(of_anna.text.contains(text), is_there, "{text}");
+    }
     assert!(of_anna.path().starts_with("/accounts/password/reset/key/"));
     assert_eq!(of_nobody.to, "nobody@example.org");
     assert_eq!(
@@ -313,13 +318,13 @@ async fn a_strange_link_leads_to_a_new_one() {
         assert!(is_over(&browser.get(path).await), "the link {number}");
     }
     // Nobody can give the secret of one account to the page of another one.
-    open(&browser, letter.path()).await;
+    open_link(&browser, letter.path()).await;
     let of_bob = format!("{start}{}-set-password/", bob.id);
     assert!(is_over(&browser.get(&of_bob).await));
 
     // A form of another server changes nothing.
     let browser = Browser::at(&server, NAME);
-    let page = open(&browser, letter.path()).await;
+    let page = open_link(&browser, letter.path()).await;
     let password = random_password();
     let fields = [
         ("csrfmiddlewaretoken", &*page.field("csrfmiddlewaretoken")),
@@ -367,7 +372,7 @@ async fn a_new_password_does_not_replace_the_code() {
     for (number, user) in [&anna, &bob].into_iter().enumerate() {
         ask(&browser, &format!("{}@example.org", user.name)).await;
         let letters = letters(&catcher, number + 1).await;
-        let page = open(&browser, letters[number].path()).await;
+        let page = open_link(&browser, letters[number].path()).await;
         assert_eq!(
             choose(&browser, &page, [&password, &password])
                 .await
@@ -398,7 +403,7 @@ async fn a_new_password_does_not_replace_the_code() {
     let browser = Browser::at(&server, NAME);
     ask(&browser, "anna@example.org").await;
     let letter = letters(&catcher, 1).await.remove(0);
-    let page = open(&browser, letter.path()).await;
+    let page = open_link(&browser, letter.path()).await;
     choose(&browser, &page, [&password, &password])
         .await
         .leads_to();
@@ -501,17 +506,133 @@ async fn a_link_can_have_a_name_from_the_settings() {
     }
 }
 
+/// A stranger could stop the mail for an address with such requests, and the
+/// owner of the address would never hear of it.
+#[tokio::test]
+async fn a_form_without_a_mail_does_not_count_for_the_address() {
+    let catcher = Catcher::start(Behavior::default()).await;
+    let hosts = ("PAPERLESS_ALLOWED_HOSTS", NAME);
+    let server = server_with_mail(&catcher, &[hosts]).await;
+    user(&server, "anna", "anna@example.org").await;
+    for host in ["docs.example.org:8000", "localhost"] {
+        let stranger = Browser::at(&server, host);
+        for _ in 0..4 {
+            let answer = ask(&stranger, "anna@example.org").await;
+            assert_eq!(answer.leads_to(), SENT, "{host}");
+        }
+    }
+    let browser = Browser::at(&server, NAME);
+    let answer = ask(&browser, "anna@example.org").await;
+    assert_eq!(answer.leads_to(), SENT);
+    letters(&catcher, 1).await;
+}
+
+/// Nothing can write while this test holds the lock, so a link for the account
+/// cannot come into the database.
+#[tokio::test]
+async fn the_answer_does_not_wait_for_the_link() {
+    let catcher = Catcher::start(Behavior::default()).await;
+    let server = server_with_mail(&catcher, &[URL]).await;
+    user(&server, "anna", "anna@example.org").await;
+    let browser = Browser::at(&server, NAME);
+    let lock = server.test.database.begin().await.unwrap();
+    let answer = timeout(PATIENCE, ask(&browser, "anna@example.org")).await;
+    assert_eq!(answer.expect("the answer waits").leads_to(), SENT);
+    letters(&catcher, 0).await;
+    drop(lock);
+    letters(&catcher, 1).await;
+}
+
+/// The same for the search itself: nothing can even read the accounts.
+#[tokio::test]
+#[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
+async fn the_answer_does_not_wait_for_the_search_on_postgres() {
+    let catcher = Catcher::start(Behavior::default()).await;
+    let database = TestDatabase::create(System::Postgres).await;
+    let server = server_on(database, &catcher, &[URL]).await;
+    user(&server, "anna", "anna@example.org").await;
+    let browser = Browser::at(&server, NAME);
+    let lock = "BEGIN; LOCK TABLE depaper_users IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(60)";
+    let owner = "pg_locks WHERE relation = 'depaper_users'::regclass \
+                 AND mode = 'AccessExclusiveLock' AND granted \
+                 AND database = (SELECT oid FROM pg_database WHERE datname = current_database())";
+    let question = async {
+        server.wait_for(1, owner).await;
+        timeout(PATIENCE, ask(&browser, "anna@example.org")).await
+    };
+    tokio::select! {
+        () = server.test.sql(lock) => panic!("the lock ended too early"),
+        answer = question => assert_eq!(answer.expect("the answer waits").leads_to(), SENT),
+    }
+    letters(&catcher, 0).await;
+    let release = "SELECT pg_terminate_backend(pid) FROM pg_stat_activity \
+                   WHERE datname = current_database() AND wait_event = 'PgSleep'";
+    server.test.sql(release).await;
+    letters(&catcher, 1).await;
+}
+
+/// A visitor can sign up with the address of somebody else, and take a token.
+#[tokio::test]
+async fn the_owner_of_the_address_shuts_the_visitor_out() {
+    let catcher = Catcher::start(Behavior::default()).await;
+    let open = ("PAPERLESS_ACCOUNT_ALLOW_SIGNUPS", "true");
+    let server = server_with_mail(&catcher, &[URL, open]).await;
+    let visitor = Browser::at(&server, NAME);
+    let password = random_password();
+    let page = visitor.get("/accounts/signup/").await;
+    let fields = [
+        ("username", "eve"),
+        ("email", "anna@example.org"),
+        ("password1", &password),
+        ("password2", &password),
+    ];
+    visitor.fill_in(&page, &fields).await.leads_to();
+    letters(&catcher, 1).await;
+    let call = server.request_to(NAME, "POST", "/api/token/");
+    let call = call.json(&json!({ "username": "eve", "password": password }));
+    let token = call.send().await.ok()["token"].clone();
+    let with_token = async || {
+        let call = server.request_to(NAME, "GET", "/api/tags/");
+        let token = format!("Token {}", token.as_str().unwrap());
+        call.header("authorization", token).send().await.status
+    };
+    assert_eq!(with_token().await, StatusCode::OK);
+
+    let anna = Browser::at(&server, NAME);
+    ask(&anna, "anna@example.org").await;
+    let letters = letters(&catcher, 2).await;
+    let page = open_link(&anna, letters[1].path()).await;
+    let own = random_password();
+    choose(&anna, &page, [&own, &own]).await.leads_to();
+    assert_eq!(with_token().await, StatusCode::UNAUTHORIZED);
+    visitor.get("/api/ui_settings/").await.refused(401);
+}
+
 #[tokio::test]
 async fn an_address_gets_only_a_few_mails() {
     let catcher = Catcher::start(Behavior::default()).await;
     let server = server_with_mail(&catcher, &[URL]).await;
     user(&server, "anna", "anna@example.org").await;
     let browser = Browser::at(&server, NAME);
-    for address in ["anna@example.org", "nobody@example.org"] {
-        for _ in 0..3 {
+    // Many servers put the mail for `anna+1` into the mailbox of `anna`.
+    for addresses in [
+        [
+            "anna@example.org",
+            "anna@EXAMPLE.org",
+            "Anna@example.org",
+            "ANNA@example.org",
+        ],
+        [
+            "bob@example.org",
+            "bob+1@example.org",
+            "Bob+2+3@example.org",
+            "bob+@example.org",
+        ],
+    ] {
+        for address in &addresses[..3] {
             assert_eq!(ask(&browser, address).await.leads_to(), SENT);
         }
-        let answer = ask(&browser, &address.to_uppercase()).await;
+        let answer = ask(&browser, addresses[3]).await;
         assert!(
             answer.alarm().contains("too many requests"),
             "{}",

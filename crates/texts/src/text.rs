@@ -112,7 +112,7 @@ texts! {
     "ask-for-link" => AskForLink,
     "new-password-closed" => NewPasswordClosed,
     "mail-new-password-subject" => MailNewPasswordSubject,
-    "mail-new-password" => MailNewPassword { name: String, title: String, link: String },
+    "mail-new-password" => MailNewPassword { title: String, link: String },
     "mail-no-account-subject" => MailNoAccountSubject,
     "mail-no-account" => MailNoAccount { title: String },
     "mail-confirm-subject" => MailConfirmSubject,

@@ -20,27 +20,61 @@ use crate::sign_up::confirmation_address;
 use crate::texts::{self, Language, Text};
 use crate::{Settings, State};
 
-/// Requests that wait for the mail server. More would only fill the memory.
+/// Requests of one kind that wait for the mail server. More would only fill the
+/// memory.
 const MOST_WAITING: usize = 100;
 
-/// How often one address can get a mail for a new password. Somebody else can
-/// ask for it too.
+/// How often one address can get a mail of one kind. Somebody else can ask for
+/// it too.
 const FOR_ONE_ADDRESS: Rate = Rate {
     count: 3,
     period: Duration::from_secs(15 * 60),
 };
 
-/// How many of these forms one client can send. Without the addresses of the
-/// proxies in the settings, all visitors are one client.
+/// How often one client can cause such a mail with a form. Without the addresses
+/// of the proxies in the settings, all visitors are one client.
 const FROM_ONE_CLIENT: Rate = Rate {
     count: 20,
     period: Duration::from_secs(10 * 60),
 };
 
-pub(crate) struct AccountMail {
-    mailer: Mailer,
+/// The mails of one kind. A flood of one kind does not stop the others.
+struct Kind {
     waiting: Arc<Semaphore>,
     addresses: Limit<String>,
+}
+
+impl Kind {
+    fn new() -> Self {
+        Self {
+            waiting: Arc::new(Semaphore::new(MOST_WAITING)),
+            addresses: Limit::new(FOR_ONE_ADDRESS),
+        }
+    }
+
+    /// Counts a mail to this address, whether it belongs to an account or not.
+    fn count(&self, address: &str) -> Result<(), Text> {
+        self.addresses.count(mailbox(address)).map_err(too_many)
+    }
+}
+
+/// Many servers put the mail for `anna+shop@example.org` into the mailbox of
+/// `anna@example.org`. So both have the same result.
+fn mailbox(address: &str) -> String {
+    let address = address.to_lowercase();
+    let Some((name, host)) = address.rsplit_once('@') else {
+        return address;
+    };
+    match name.split_once('+') {
+        Some((name, _)) if !name.is_empty() => format!("{name}@{host}"),
+        _ => address,
+    }
+}
+
+pub(crate) struct AccountMail {
+    mailer: Mailer,
+    new_passwords: Kind,
+    confirmations: Kind,
     clients: Limit<Option<IpAddr>>,
     confirmation: Setting,
     answers_unknown_addresses: bool,
@@ -67,8 +101,8 @@ impl AccountMail {
         };
         Self {
             mailer,
-            waiting: Arc::new(Semaphore::new(MOST_WAITING)),
-            addresses: Limit::new(FOR_ONE_ADDRESS),
+            new_passwords: Kind::new(),
+            confirmations: Kind::new(),
             clients: Limit::new(FROM_ONE_CLIENT),
             confirmation,
             answers_unknown_addresses: settings.accounts.answers_unknown_addresses,
@@ -88,13 +122,6 @@ impl AccountMail {
     pub fn count_client(&self, client: Client) -> Result<(), Text> {
         let result = self.clients.count(client.to_count.map(network));
         result.map_err(too_many)
-    }
-
-    /// Counts a request for a new password, whether there is an account or not.
-    pub fn count_address(&self, address: &str) -> Result<(), Text> {
-        self.addresses
-            .count(address.to_lowercase())
-            .map_err(too_many)
     }
 }
 
@@ -176,8 +203,12 @@ impl Letter {
 
 /// Does the work after the answer. The end of the server waits for it, but only
 /// for a moment.
-async fn afterward(state: &Arc<State>, work: impl Future<Output = ()> + Send + 'static) {
-    let Ok(place) = Arc::clone(&state.account_mail.waiting).try_acquire_owned() else {
+async fn afterward(
+    state: &Arc<State>,
+    kind: &Kind,
+    work: impl Future<Output = ()> + Send + 'static,
+) {
+    let Ok(place) = Arc::clone(&kind.waiting).try_acquire_owned() else {
         tracing::error!("a mail was not sent, because {MOST_WAITING} others wait already");
         return;
     };
@@ -189,16 +220,21 @@ async fn afterward(state: &Arc<State>, work: impl Future<Output = ()> + Send + '
 }
 
 /// Sends the link for a new password to each account with this address. The
-/// caller cannot tell whether there is one, and must not.
+/// caller cannot tell whether there is one, and must not. The error says that
+/// the address had enough mails.
 pub(crate) async fn send_new_password(
     state: &Arc<State>,
     visit: &Visit,
     headers: &HeaderMap,
     address: String,
-) {
+) -> Result<(), Text> {
     let Some(letter) = Letter::begin(state, visit, headers).await else {
-        return;
+        return Ok(());
     };
+    let kind = &state.account_mail.new_passwords;
+    // A request that sends nothing does not count. A stranger could stop the
+    // mail for somebody else with it, and nobody would notice.
+    kind.count(&address)?;
     let archive = Arc::clone(state);
     let work = async move {
         let state = archive;
@@ -217,14 +253,11 @@ pub(crate) async fn send_new_password(
                 .send(&state, address, &Text::MailNoAccountSubject, &text)
                 .await;
         }
-        for NewPasswordLink {
-            username,
-            email,
-            key,
-        } in links
-        {
+        // An account can have a name that a visitor has chosen, and the address
+        // of somebody else. So the name is not in the mail, but only on the page
+        // behind the link.
+        for NewPasswordLink { email, key } in links {
             let text = Text::MailNewPassword {
-                name: username,
                 title: letter.title.clone(),
                 link: format!("{}{}", letter.server, link_address(&key)),
             };
@@ -233,10 +266,12 @@ pub(crate) async fn send_new_password(
                 .await;
         }
     };
-    afterward(state, work).await;
+    afterward(state, kind, work).await;
+    Ok(())
 }
 
-/// Sends the link that confirms the address of a new account.
+/// Sends the link that confirms the address of a new account. The user does not
+/// see when the address had enough mails, because one of them is there already.
 pub(crate) async fn send_confirmation(
     state: &Arc<State>,
     visit: &Visit,
@@ -249,8 +284,17 @@ pub(crate) async fn send_confirmation(
     let Some(letter) = Letter::begin(state, visit, headers).await else {
         return;
     };
-    // The name is a text of a visitor, and the address can belong to somebody
-    // else. So the name is not in the mail.
+    let kind = &state.account_mail.confirmations;
+    if kind.count(&waiting.email).is_err() {
+        tracing::warn!(
+            "a mail to confirm an address was not sent, because the address had {} in the last {} \
+             minutes",
+            FOR_ONE_ADDRESS.count,
+            FOR_ONE_ADDRESS.period.as_secs() / 60
+        );
+        return;
+    }
+    // Without the name of the user, for the same reason as in the other mail.
     let text = Text::MailConfirm {
         title: letter.title.clone(),
         link: format!("{}{}", letter.server, confirmation_address(&waiting.key)),
@@ -262,7 +306,7 @@ pub(crate) async fn send_confirmation(
             .send(&state, waiting.email, &Text::MailConfirmSubject, &text)
             .await;
     };
-    afterward(state, work).await;
+    afterward(state, kind, work).await;
 }
 
 #[cfg(test)]
@@ -284,6 +328,20 @@ mod tests {
                 to_count: None,
             },
             origin: Some(Url::parse(origin).unwrap()),
+        }
+    }
+
+    #[test]
+    fn an_address_with_a_plus_counts_like_the_one_without() {
+        for (address, expected) in [
+            ("Anna@Example.org", "anna@example.org"),
+            ("anna+1@example.org", "anna@example.org"),
+            ("anna+1+2@example.org", "anna@example.org"),
+            ("anna+@example.org", "anna@example.org"),
+            // Not all of these are the same mailbox.
+            ("+1@example.org", "+1@example.org"),
+        ] {
+            assert_eq!(mailbox(address), expected);
         }
     }
 

@@ -7,7 +7,7 @@
 use std::time::Duration;
 
 use depaper_database::sea_query::{
-    Alias, Condition, Expr, ExprTrait, Func, LockType, Order, Query,
+    Alias, Condition, Expr, ExprTrait, Func, LockType, Order, Query, UpdateStatement,
 };
 use depaper_database::{Connection, FromRow, folded};
 use depaper_texts::Text;
@@ -69,7 +69,6 @@ pub struct Confirmation {
 
 /// An account that can get a new password with a link.
 pub struct NewPasswordLink {
-    pub username: String,
     /// The address of the account. Send the link there, and not to the address
     /// that a visitor has typed.
     pub email: String,
@@ -242,13 +241,7 @@ impl Archive {
         let (Some(waiting), Some((user, ..))) = (waiting, read_confirmation(key, seconds())) else {
             return Ok(false);
         };
-        let update = Query::update()
-            .table(Alias::new("depaper_user_email_addresses"))
-            .value(Alias::new("is_confirmed"), true)
-            .and_where(Expr::col(Alias::new("user_id")).eq(user))
-            .and_where(Expr::col(Alias::new("email")).eq(waiting.email))
-            .take();
-        match connection.execute(&update).await {
+        match connection.execute(&confirmed(user, &waiting.email)).await {
             Ok(rows) => Ok(rows == 1),
             // Another account has confirmed the same address.
             Err(error) if error.is_unique_violation() => Ok(false),
@@ -290,7 +283,12 @@ impl Archive {
         if lock_account(&mut transaction, user).await?.is_none() {
             return Ok(None);
         }
-        let Address { username, email } = address_of(&mut transaction, user).await?;
+        let address = Query::select()
+            .column(Alias::new("email"))
+            .from(Alias::new("depaper_users"))
+            .and_where(Expr::col(Alias::new("id")).eq(user))
+            .take();
+        let (email,): (String,) = transaction.fetch_one(&address).await?;
         let purpose = Purpose::NewPassword { address: &email };
         let key = self
             .insert_session(&mut transaction, user, NEW_PASSWORD_LINK, purpose)
@@ -298,7 +296,6 @@ impl Archive {
         transaction.commit().await?;
         Ok(Some(NewPasswordLink {
             key: format!("{user}-{key}"),
-            username,
             email,
         }))
     }
@@ -332,7 +329,8 @@ impl Archive {
     }
 
     /// Gives the account of a link its new password, and ends all sessions of
-    /// the user. The link works once. The second factor stays.
+    /// the user. The link works once. The second factor stays, and so does the
+    /// API token if the address was confirmed or an administrator has set it.
     pub async fn renew_password(
         &self,
         link: &str,
@@ -370,6 +368,9 @@ impl Archive {
             return Ok(None);
         }
         session::end_all(&mut transaction, id).await?;
+        if let Some(waiting) = self.unconfirmed(&mut transaction, id).await? {
+            take_over(&mut transaction, id, &waiting.email).await?;
+        }
         let needs_code = second_factor::is_required(&mut transaction, id).await?;
         transaction.commit().await?;
         Ok(Some(Renewed {
@@ -377,6 +378,36 @@ impl Archive {
             needs_code,
         }))
     }
+}
+
+/// Gives an account to the owner of its mail address. Until now, nobody knew
+/// whether this person has signed up or a stranger has. So the token goes, and
+/// the link from the mail counts as the confirmation.
+async fn take_over(connection: &mut Connection, user: i64, address: &str) -> Result<(), Error> {
+    let tokens = Query::delete()
+        .from_table(Alias::new("depaper_api_tokens"))
+        .and_where(Expr::col(Alias::new("user_id")).eq(user))
+        .take();
+    connection.execute(&tokens).await?;
+    // Only one account can have the confirmed address, and an error of the
+    // database would end the transaction. If another account confirms it in this
+    // moment, the new password fails, and the same link works again.
+    let of_another = Expr::col(Alias::new("confirmed_email")).eq(address);
+    let of_another = Condition::all().add(of_another);
+    if !exists(connection, "depaper_user_email_addresses", of_another).await? {
+        connection.execute(&confirmed(user, address)).await?;
+    }
+    Ok(())
+}
+
+/// Marks an address of a user as confirmed.
+fn confirmed(user: i64, address: &str) -> UpdateStatement {
+    Query::update()
+        .table(Alias::new("depaper_user_email_addresses"))
+        .value(Alias::new("is_confirmed"), true)
+        .and_where(Expr::col(Alias::new("user_id")).eq(user))
+        .and_where(Expr::col(Alias::new("email")).eq(address))
+        .take()
 }
 
 /// Makes two sign-ups wait for each other, so that only one of them is the
@@ -449,15 +480,6 @@ fn is_address(address: &str) -> Condition {
     Condition::any()
         .add(column().eq(address))
         .add(Expr::expr(Func::lower(column())).eq(address.to_lowercase()))
-}
-
-async fn address_of(connection: &mut Connection, user: i64) -> Result<Address, Error> {
-    let address = Query::select()
-        .columns(["username", "email"].map(Alias::new))
-        .from(Alias::new("depaper_users"))
-        .and_where(Expr::col(Alias::new("id")).eq(user))
-        .take();
-    Ok(connection.fetch_one(&address).await?)
 }
 
 /// What the link that confirms an address signs. With another address, the link

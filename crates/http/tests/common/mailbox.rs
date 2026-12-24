@@ -43,6 +43,19 @@ impl Letter {
 
 /// A server with these settings that sends its mail to the catcher.
 pub async fn server_with_mail(catcher: &Catcher, variables: &[(&str, &str)]) -> Server {
+    server_on(
+        TestDatabase::create(System::Sqlite).await,
+        catcher,
+        variables,
+    )
+    .await
+}
+
+pub async fn server_on(
+    database: TestDatabase,
+    catcher: &Catcher,
+    variables: &[(&str, &str)],
+) -> Server {
     let port = catcher.port.to_string();
     let mut all = vec![
         // `localhost` stands for a server without mail.
@@ -51,7 +64,7 @@ pub async fn server_with_mail(catcher: &Catcher, variables: &[(&str, &str)]) -> 
         ("PAPERLESS_EMAIL_FROM", "archive@example.org"),
     ];
     all.extend(variables);
-    Server::with(TestDatabase::create(System::Sqlite).await, &all).await
+    Server::with(database, &all).await
 }
 
 /// Waits for so many mails, and returns all of them.

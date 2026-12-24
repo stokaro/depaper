@@ -160,6 +160,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::stop_listening",
     "Archive::stored_version",
     "Archive::summarize_tasks",
+    "Archive::token_for",
     "Archive::token_of",
     "Archive::turn_off_second_factor",
     "Archive::turn_off_second_factor_of",

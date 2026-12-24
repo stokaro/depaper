@@ -225,7 +225,7 @@ on_every_system! {
 
         // The mail goes to the address of the account.
         let found = links(&test, " anna@EXAMPLE.org ").await;
-        assert_eq!((&*found[0].username, &*found[0].email), ("anna", "Anna@example.org"));
+        assert_eq!(found[0].email, "Anna@example.org");
         let (first, second) = (link(&test, "anna@example.org").await, &found[0].key);
         assert_eq!(test.archive.account_of_link(&first).await.unwrap().as_deref(), Some("anna"));
         // The secret part is no session, and a session is no link.
@@ -317,8 +317,10 @@ on_every_system! {
         for number in 0..7 {
             with_address(&test, &format!("child{number}"), "family@example.org").await;
         }
-        let names: Vec<_> = links(&test, "family@example.org").await;
-        let names: Vec<_> = names.iter().map(|link| &*link.username).collect();
+        let mut names = Vec::new();
+        for link in links(&test, "family@example.org").await {
+            names.extend(test.archive.account_of_link(&link.key).await.unwrap());
+        }
         assert_eq!(names, ["child0", "child1", "child2", "child3", "child4"]);
     }
 
@@ -332,6 +334,69 @@ on_every_system! {
         assert!(renewed.unwrap().unwrap().needs_code);
         let check = check(&test.archive, "anna", &password).await;
         assert!(matches!(check, PasswordCheck::NeedsCode(_)));
+    }
+
+    async fn the_first_new_password_shuts_out_who_signed_up(database: TestDatabase) {
+        let test = Test::new(database).await;
+        let archive = &test.archive;
+        let strict = archive.clone().with_confirmation(true);
+        // A stranger signs up with the address of Anna.
+        let account = archive.sign_up(new("anna", "Anna@example.org"), OPEN).await;
+        let account = account.unwrap().unwrap();
+        let anna = account.actor.user_id().unwrap();
+        let confirmation = account.confirmation.unwrap().key;
+        let of_stranger = archive.token_of(anna).await.unwrap();
+
+        let password = random_password();
+        let link = link(&test, "anna@example.org").await;
+        archive.renew_password(&link, password.clone()).await.unwrap().unwrap();
+        assert!(archive.by_token(&of_stranger).await.unwrap().is_none());
+        // The link has shown that the address belongs to the user.
+        assert!(matches!(check(&strict, "anna", &password).await, PasswordCheck::Right(_)));
+        assert!(archive.confirmation(&confirmation).await.unwrap().is_none());
+
+        // From now on, the tokens are those of the user. An administrator vouches
+        // for the address of other accounts.
+        let bob = with_address(&test, "bob", "bob@example.org").await;
+        for (id, name) in [(anna, "anna"), (bob, "bob")] {
+            let token = archive.token_of(id).await.unwrap();
+            let link = self::link(&test, &format!("{name}@example.org")).await;
+            archive.renew_password(&link, random_password()).await.unwrap().unwrap();
+            assert!(archive.by_token(&token).await.unwrap().is_some(), "{name}");
+        }
+    }
+
+    async fn two_accounts_do_not_confirm_one_address(database: TestDatabase) {
+        let test = Test::new(database).await;
+        let strict = test.archive.clone().with_confirmation(true);
+        let bob = with_address(&test, "bob", "bob@example.org").await;
+        let account = visitor(&test, "anna", "anna@example.org").await;
+        let token = test.archive.token_of(account.actor.user_id().unwrap()).await.unwrap();
+        test.sql(&format!(
+            "INSERT INTO depaper_user_email_addresses (user_id, email, is_primary, is_confirmed) \
+             VALUES ({bob}, 'anna@example.org', FALSE, TRUE)"
+        )).await;
+        let password = random_password();
+        let link = link(&test, "anna@example.org").await;
+        assert!(strict.renew_password(&link, password.clone()).await.unwrap().is_some());
+        assert!(test.archive.by_token(&token).await.unwrap().is_none());
+        assert!(matches!(check(&strict, "anna", &password).await, PasswordCheck::Unconfirmed(_)));
+    }
+
+    async fn a_token_needs_the_password_of_this_moment(database: TestDatabase) {
+        let test = Test::new(database).await;
+        let (anna, password) = test.user("anna", &[]).await;
+        let PasswordCheck::Right(actor) = check(&test.archive, "anna", &password).await else {
+            panic!("the password is wrong");
+        };
+        let token = test.archive.token_for(&actor).await.unwrap().unwrap();
+        assert_eq!(test.archive.token_of(anna).await.unwrap(), token);
+        // The check of the password was before the change, and the token comes
+        // after it.
+        test.sql("DELETE FROM depaper_api_tokens").await;
+        let password = Some(NewPassword::new(random_password()));
+        test.change::<User>(anna, UserInput { password, ..Default::default() }).await;
+        assert!(test.archive.token_for(&actor).await.unwrap().is_none());
     }
 
     async fn somebody_who_signed_up_confirms_the_address(database: TestDatabase) {
