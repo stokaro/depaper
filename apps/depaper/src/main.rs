@@ -359,6 +359,7 @@ async fn run(
             if settings.administrator.name.is_some() {
                 administrator::from_settings(&archive, &settings.administrator).await?;
             }
+            administrator::explain_first_account(&archive).await?;
             let Parts { engines, web } = parts.expect("the server needs the installation");
             let engines = engines.expect("the checks found no error");
             let imports = engines.imports(archive, settings).await?;

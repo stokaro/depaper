@@ -116,8 +116,8 @@ async fn add_own_values(call: &Call, settings: &mut Map<String, Value>) -> Resul
         "app_logo": state.logo(appearance.logo.as_deref()),
         "trash_delay": own.trash_delay,
         "auditlog_enabled": own.audit_log,
-        // Depaper has none of these functions yet: #126, #200 and #209.
-        "email_enabled": false,
+        "email_enabled": own.mail.is_configured(),
+        // Depaper has none of these functions yet: #200 and #209.
         "remote_ocr": { "configured": false, "mode": ocr_mode.unwrap_or("always") },
         "ai_enabled": false,
     });

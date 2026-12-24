@@ -7,9 +7,10 @@ use std::fmt::{self, Write};
 
 /// No message shows them. To hide them in other places could tell what they
 /// are: a password is often the same word as the user or the database.
-const PASSWORDS: [&str; 3] = [
+const PASSWORDS: [&str; 4] = [
     "PAPERLESS_DBPASS",
     "PAPERLESS_ADMIN_PASSWORD",
+    "PAPERLESS_EMAIL_HOST_PASSWORD",
     "DJANGO_SUPERUSER_PASSWORD",
 ];
 
@@ -161,6 +162,7 @@ mod tests {
         for name in [
             "PAPERLESS_DBPASS",
             "PAPERLESS_ADMIN_PASSWORD",
+            "PAPERLESS_EMAIL_HOST_PASSWORD",
             "DJANGO_SUPERUSER_PASSWORD",
         ] {
             let loaded = crate::load([

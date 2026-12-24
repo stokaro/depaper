@@ -46,6 +46,16 @@ main > :last-child,
   margin-block-end: 0;
 }
 
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+
+form + .links {
+  margin-block-start: var(--space-4);
+}
+
 /* The alternative text of a logo that cannot be loaded looks like the name. */
 .name,
 .logo {

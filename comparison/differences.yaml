@@ -201,6 +201,28 @@
   depaper: max-age=0, no-cache, no-store, must-revalidate, private
   issue: 28
   reason: No page of the server stays in a cache.
+- case: "auth/pages about accounts: *"
+  field: headers.cache-control
+  depaper: max-age=0, no-cache, no-store, must-revalidate, private
+  issue: 75
+  reason: No page of the server stays in a cache.
+- case: "auth/pages about accounts: GET /accounts/password/reset/*"
+  field: headers.set-cookie
+  reference: csrftoken; Expires; Max-Age=31449600; Path=/; SameSite=Lax
+  issue: 75
+  reason: Without a server for mail, the pages for a new password have no form, and a page without a form needs no cookie.
+- case: "auth/pages about accounts: GET /accounts/confirm-email/"
+  field: headers.location
+  reference: /accounts/login/?next=/accounts/confirm-email/
+  depaper: /accounts/login/
+  issue: 75
+  reason: There is nothing to see at this address, so the sign-in does not lead back to it.
+- case: "auth/pages about accounts: POST /accounts/signup/*"
+  field: status
+  reference: 403
+  depaper: 200
+  issue: 75
+  reason: While nobody can sign up, each request gets the page that says so. Both servers create no account.
 - case: "auth/pages of other origins: *"
   field: headers.access-control-allow-origin
   reference: http://localhost:8000

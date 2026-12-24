@@ -18,13 +18,14 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 pub use depaper_database::Password;
+pub use depaper_mail::MailSettings;
 pub use depaper_search::Language;
 pub use depaper_tasks::Schedule;
 pub use hidden::Hidden;
 pub use jiff::tz::TimeZone;
 pub use settings::{
-    Administrator, Container, ContainerFolder, ContainerUser, Directories, Import, Listen, Ocr,
-    Proxy, Settings, SignIn,
+    Accounts, Administrator, Confirmation, Container, ContainerFolder, ContainerUser, Directories,
+    Import, Listen, Ocr, Proxy, Settings, SignIn,
 };
 pub use url::Url;
 pub use value::{

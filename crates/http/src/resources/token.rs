@@ -83,13 +83,18 @@ async fn create(request: ApiRequest, body: Body<Credentials>) -> Result<Json<Tok
         (PasswordCheck::NeedsCode(_), None) => {
             return Err(needs_code(MISSING_CODE));
         }
-        (PasswordCheck::Wrong | PasswordCheck::Inactive, _) => {
-            return Err(Failure::invalid("non_field_errors", Text::WrongPassword));
+        (PasswordCheck::Wrong | PasswordCheck::Inactive | PasswordCheck::Unconfirmed(_), _) => {
+            return Err(wrong_password());
         }
     };
-    let user = actor.user_id().ok_or_else(Failure::not_found)?;
-    let token = state.archive.token_of(user).await?;
+    // Without a token, somebody has changed the password in this moment.
+    let token = state.archive.token_for(&actor).await?;
+    let token = token.ok_or_else(wrong_password)?;
     Ok(Json(Token { token }))
+}
+
+fn wrong_password() -> Failure {
+    Failure::invalid("non_field_errors", Text::WrongPassword)
 }
 
 fn needs_code(text: &str) -> Failure {

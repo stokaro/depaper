@@ -20,8 +20,9 @@ use crate::api::{self, Query, Values};
 use crate::authentication::Untrusted;
 use crate::pages::{Field, FieldKind, Form, Page, not_stored, server_problem};
 use crate::random::random_text;
+use crate::sign_up::{self, Offer, SIGN_UP};
 use crate::texts::Text;
-use crate::{State, authentication, limit, redirect, second_step};
+use crate::{State, authentication, limit, new_password, redirect, second_step};
 
 pub(crate) const LOGIN: [&str; 2] = ["/accounts/login/", "/api/auth/login/"];
 const LOGOUT: [&str; 2] = ["/accounts/logout/", "/api/auth/logout/"];
@@ -31,6 +32,9 @@ const START: &str = "/dashboard";
 
 /// The parameter for a sign-in whose second step is over.
 pub(crate) const OVER: &str = "signin_over";
+
+/// The parameter after the confirmation of a mail address.
+pub(crate) const CONFIRMED: &str = "address_confirmed";
 
 /// How often somebody may try a wrong password or a wrong code for one account
 /// on the pages. The API counts only the wrong codes, and apart from the pages.
@@ -137,7 +141,7 @@ impl Destination {
     }
 }
 
-async fn sign_in(state: &State, request: Request) -> Response {
+async fn sign_in(state: &Arc<State>, request: Request) -> Response {
     not_stored(match *request.method() {
         Method::GET | Method::HEAD => show_form(state, request).await,
         Method::POST => check_form(state, request).await,
@@ -151,6 +155,12 @@ pub(crate) fn only(methods: &'static str, method: &Method) -> Response {
         _ => StatusCode::METHOD_NOT_ALLOWED,
     };
     (status, [(ALLOW, methods)]).into_response()
+}
+
+/// The answer to a method that a page does not have.
+pub(crate) fn page_methods(method: &Method) -> Option<Response> {
+    let is_possible = [Method::GET, Method::HEAD, Method::POST].contains(method);
+    (!is_possible).then(|| only("GET, POST, HEAD, OPTIONS", method))
 }
 
 async fn show_form(state: &State, request: Request) -> Response {
@@ -167,17 +177,13 @@ async fn show_form(state: &State, request: Request) -> Response {
     for (parameter, note) in [
         ("loggedout", Text::SignedOut),
         (OVER, Text::SignInOver),
+        (CONFIRMED, Text::AddressConfirmed),
         ("sharelink_notfound", Text::ShareLinkMissing),
         ("sharelink_expired", Text::ShareLinkExpired),
     ] {
         if query.get(parameter).is_some() {
             notes.push(note);
         }
-    }
-    match state.archive.is_new().await {
-        Ok(true) => notes.push(Text::NoAccountYet),
-        Ok(false) => {}
-        Err(error) => return server_problem(state, headers, error.into()),
     }
     let form = Attempt {
         state,
@@ -197,8 +203,28 @@ struct Attempt<'a> {
 }
 
 impl Attempt<'_> {
-    async fn again(self, status: StatusCode, alarm: Option<Text>, notes: Vec<Text>) -> Response {
+    async fn again(
+        self,
+        status: StatusCode,
+        alarm: Option<Text>,
+        mut notes: Vec<Text>,
+    ) -> Response {
         let (state, headers) = (self.state, self.headers);
+        let offer = match Offer::now(state).await {
+            Ok(offer) => offer,
+            Err(error) => return server_problem(state, headers, error.into()),
+        };
+        let mut links = Vec::new();
+        if offer != Offer::Closed {
+            links.push((self.to.after(state, SIGN_UP), offer.title()));
+        }
+        if offer == Offer::First {
+            notes.push(Text::NoAccountYet);
+        }
+        if new_password::is_offered(state) {
+            let address = format!("{}{}", state.base(), new_password::ASK);
+            links.push((address, Text::NewPassword));
+        }
         let token = state.cookies.csrf_token(headers).map(str::to_owned);
         let Some(token) = token.or_else(random_text) else {
             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
@@ -207,6 +233,7 @@ impl Attempt<'_> {
         let mut page = Page {
             alarm,
             notes,
+            links,
             ..Page::new(Text::SignIn)
         };
         if state.settings.sign_in.disable_passwords {
@@ -278,7 +305,7 @@ pub(crate) fn start_attempt<'a>(
     })
 }
 
-async fn check_form(state: &State, request: Request) -> Response {
+async fn check_form(state: &Arc<State>, request: Request) -> Response {
     let visit = state.visit(request.headers(), request.extensions());
     let (parts, content) = request.into_parts();
     let headers = &parts.headers;
@@ -350,6 +377,9 @@ async fn check_form(state: &State, request: Request) -> Response {
         }
         Ok(PasswordCheck::Inactive) => {
             return redirect(&format!("{}{INACTIVE}", state.base()));
+        }
+        Ok(PasswordCheck::Unconfirmed(waiting)) => {
+            return sign_up::ask_again(state, &visit, headers, waiting).await;
         }
         Ok(PasswordCheck::Wrong) => Ok(None),
         Err(failure) => return server_problem(state, headers, failure),

@@ -320,13 +320,15 @@ pub fn problem(password: &str, personal: &[&str]) -> Option<Text> {
     None
 }
 
-/// Whether not much is left of the password without the personal text or a
-/// word of it.
+/// Whether not much is left of the password without the personal text, a part
+/// of the mail address or a word.
 fn is_similar(password: &str, personal: &str) -> bool {
     let simple = |text: &str| -> String { text.chars().filter(|c| c.is_alphanumeric()).collect() };
     let (password, personal) = (simple(password), personal.to_lowercase());
     let words = personal.split(|c: char| !c.is_alphanumeric());
-    let mut words = words.map(str::to_owned).chain([simple(&personal)]);
+    // The part of a mail address before the `@` is often a name of two words.
+    let parts = personal.split('@').chain([&*personal]);
+    let mut words = words.map(str::to_owned).chain(parts.map(simple));
     words.any(|word| {
         word.chars().count() >= 3
             && password.contains(&word)

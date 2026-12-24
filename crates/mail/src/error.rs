@@ -1,0 +1,52 @@
+use std::path::PathBuf;
+use std::time::Duration;
+
+/// Why a mail was not sent. No text has the password.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error(
+        "PAPERLESS_EMAIL_USE_TLS and PAPERLESS_EMAIL_USE_SSL are both on, so Depaper sends no \
+         mail; keep PAPERLESS_EMAIL_USE_TLS for STARTTLS, which is common on port 587, or \
+         PAPERLESS_EMAIL_USE_SSL for TLS from the start, which is common on port 465"
+    )]
+    TwoEncryptions,
+
+    #[error("PAPERLESS_EMAIL_FROM is not a mail address, so Depaper sends no mail: {0:?}")]
+    Sender(String),
+
+    #[error("this is not a mail address: {0:?}")]
+    Recipient(String),
+
+    #[error("the mail has no recipient")]
+    NoRecipient,
+
+    #[error("cannot read the certificates in {file:?}: {reason}")]
+    Certificates { file: PathBuf, reason: String },
+
+    #[error("the mail cannot be written: {0}")]
+    Format(#[from] lettre::error::Error),
+
+    #[error("the mail server {server} gave no answer to {step} within {patience:?}")]
+    Silent {
+        server: String,
+        step: String,
+        patience: Duration,
+    },
+
+    #[error("the mail server {server} did not take the mail within {limit:?}")]
+    Slow { server: String, limit: Duration },
+
+    /// The reason is often a text of the server.
+    #[error("the mail server {server} failed at {step}: {reason}")]
+    Failed {
+        server: String,
+        step: String,
+        reason: String,
+    },
+
+    #[error("the encryption cannot start: {0}")]
+    Encryption(String),
+
+    #[error("the encryption has a defect: {0}")]
+    Defect(#[from] tokio::task::JoinError),
+}

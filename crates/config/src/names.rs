@@ -11,7 +11,7 @@
 //! The tests of this crate fail when one of the two is missing.
 
 use crate::Schedule;
-use crate::value::{JsonObject, JsonTexts, Port, Refusal, Value, unknown_choice};
+use crate::value::{JsonObject, JsonTexts, Refusal, Value, unknown_choice};
 
 pub(crate) struct Setting {
     pub name: &'static str,
@@ -215,11 +215,11 @@ pub(crate) static SETTINGS: &[Setting] = &[
     used("PAPERLESS_ADMIN_MAIL"),
     used("PAPERLESS_ADMIN_PASSWORD"),
     used("DJANGO_SUPERUSER_PASSWORD"),
-    planned("PAPERLESS_ACCOUNT_ALLOW_SIGNUPS", 75).checked::<bool>(),
-    planned("PAPERLESS_ACCOUNT_DEFAULT_GROUPS", 75),
-    planned("PAPERLESS_ACCOUNT_DEFAULT_HTTP_PROTOCOL", 75),
-    planned("PAPERLESS_ACCOUNT_EMAIL_UNKNOWN_ACCOUNTS", 75).checked::<bool>(),
-    planned("PAPERLESS_ACCOUNT_EMAIL_VERIFICATION", 75),
+    used("PAPERLESS_ACCOUNT_ALLOW_SIGNUPS"),
+    used("PAPERLESS_ACCOUNT_DEFAULT_GROUPS"),
+    used("PAPERLESS_ACCOUNT_DEFAULT_HTTP_PROTOCOL"),
+    used("PAPERLESS_ACCOUNT_EMAIL_UNKNOWN_ACCOUNTS"),
+    used("PAPERLESS_ACCOUNT_EMAIL_VERIFICATION"),
     planned("PAPERLESS_APPS", 77),
     planned("PAPERLESS_SOCIALACCOUNT_PROVIDERS", 77).checked::<JsonObject>(),
     planned("PAPERLESS_SOCIALACCOUNT_ALLOW_SIGNUPS", 77).checked::<bool>(),
@@ -324,14 +324,14 @@ pub(crate) static SETTINGS: &[Setting] = &[
     planned("PAPERLESS_EMPTY_TRASH_DELAY", 86).checked::<i64>(),
     used("PAPERLESS_AUDIT_LOG_ENABLED"),
     // Mail
-    planned("PAPERLESS_EMAIL_HOST", 126),
-    planned("PAPERLESS_EMAIL_PORT", 126).checked::<Port>(),
-    planned("PAPERLESS_EMAIL_HOST_USER", 126),
-    planned("PAPERLESS_EMAIL_HOST_PASSWORD", 126),
-    planned("PAPERLESS_EMAIL_FROM", 126),
-    planned("PAPERLESS_EMAIL_USE_TLS", 126).checked::<bool>(),
-    planned("PAPERLESS_EMAIL_USE_SSL", 126).checked::<bool>(),
-    planned("PAPERLESS_EMAIL_CERTIFICATE_LOCATION", 120),
+    used("PAPERLESS_EMAIL_HOST"),
+    used("PAPERLESS_EMAIL_PORT"),
+    used("PAPERLESS_EMAIL_HOST_USER"),
+    used("PAPERLESS_EMAIL_HOST_PASSWORD"),
+    used("PAPERLESS_EMAIL_FROM"),
+    used("PAPERLESS_EMAIL_USE_TLS"),
+    used("PAPERLESS_EMAIL_USE_SSL"),
+    used("PAPERLESS_EMAIL_CERTIFICATE_LOCATION"),
     planned("PAPERLESS_EMAIL_ALLOW_INTERNAL_HOSTS", 120).checked::<bool>(),
     planned("PAPERLESS_EMAIL_PARSE_DEFAULT_LAYOUT", 117).one_of(&["1", "2", "3", "4"]),
     planned("PAPERLESS_ENABLE_GPG_DECRYPTOR", 224).checked::<bool>(),

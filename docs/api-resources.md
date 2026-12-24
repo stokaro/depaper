@@ -160,7 +160,7 @@ When 100 changes go on without a client, a new change waits. Reads, the health c
 
 ## The address of the server
 
-Links in answers need the address that the client uses. `call.request.origin()` gives it, and `call.request.visit.client` is the client, both after the check of the proxy headers. Never read `Host`, `X-Forwarded-*` or the address of the connection in a handler. A visitor can choose the address from `origin()`, so use it only in the answer to the same request, and never store it. An address that somebody else gets, for example in a mail or a webhook, starts with `PAPERLESS_URL`. [reverse-proxy.md](reverse-proxy.md) explains the rules.
+Links in answers need the address that the client uses. `call.request.origin()` gives it, and `call.request.visit.client` is the client, both after the check of the proxy headers. Never read `Host`, `X-Forwarded-*` or the address of the connection in a handler. A visitor can choose the address from `origin()`, so use it only in the answer to the same request, and never store it. An address that somebody else gets, for example in a mail or a webhook, starts with `PAPERLESS_URL`, or with a name that `PAPERLESS_ALLOWED_HOSTS` has exactly. `public_address` in `crates/http/src/account_mail.rs` has this rule. [reverse-proxy.md](reverse-proxy.md) explains the rules.
 
 ## Texts and errors
 

@@ -9,8 +9,9 @@ use tokio::time::{Instant, timeout_at};
 
 use crate::password::{self, Check, OLD_FORM, Stored};
 use crate::random::random_text;
+use crate::session::lock_account;
 use crate::user::LONGEST_NAME;
-use crate::{Actor, Archive, Error, now, reasons, second_factor};
+use crate::{Actor, Archive, Confirmation, Error, now, reasons, second_factor};
 
 /// How long a sign-in waits until the new form of its password is stored. The
 /// old form is good enough until the next time.
@@ -25,6 +26,9 @@ pub enum PasswordCheck {
     /// The password is right, but the user may not sign in. An app gets the same
     /// answer as for a wrong password.
     Inactive,
+    /// The password is right, but the user must confirm the mail address first.
+    /// An app gets the same answer as for a wrong password.
+    Unconfirmed(Confirmation),
     /// There is no such account, or the password is wrong. A client must not
     /// learn which one it is.
     Wrong,
@@ -139,6 +143,11 @@ impl Archive {
         if current != Some(account.password_hash.as_str()) {
             return Ok(None);
         }
+        if self.needs_confirmation()
+            && let Some(waiting) = self.unconfirmed(&mut connection, account.id).await?
+        {
+            return Ok(Some(PasswordCheck::Unconfirmed(waiting)));
+        }
         let needs_code = second_factor::is_required(&mut connection, account.id).await?;
         Ok(Some(match needs_code {
             true => PasswordCheck::NeedsCode(PasswordOnly(actor)),
@@ -192,30 +201,51 @@ impl Archive {
         }
     }
 
+    /// The API token for somebody who has just signed in. The result is nothing
+    /// if the account has got another password since the check of this one. A
+    /// new password can remove the token, and the old one must not bring it
+    /// back.
+    pub async fn token_for(&self, actor: &Actor) -> Result<Option<String>, Error> {
+        let Some((user, checked)) = actor.account() else {
+            return Ok(None);
+        };
+        let mut transaction = self.database().begin().await?;
+        let current = lock_account(&mut transaction, user).await?;
+        if current.is_none_or(|current| current != checked) {
+            return Ok(None);
+        }
+        let token = token(&mut transaction, user).await?;
+        transaction.commit().await?;
+        Ok(Some(token))
+    }
+
     /// The API token of a user. All devices of the user share it. The first call
     /// makes it.
     pub async fn token_of(&self, user: i64) -> Result<String, Error> {
-        let mut connection = self.database().connection().await?;
-        let insert = Query::insert()
-            .into_table(Alias::new("depaper_api_tokens"))
-            .columns(["user_id", "token", "created_at"].map(Alias::new))
-            .values_panic([user.into(), random_text()?.into(), now().into()])
-            // Another request can be faster.
-            .on_conflict(
-                OnConflict::column(Alias::new("user_id"))
-                    .do_nothing_on([Alias::new("user_id")])
-                    .to_owned(),
-            )
-            .take();
-        connection.execute(&insert).await?;
-        let token = Query::select()
-            .column(Alias::new("token"))
-            .from(Alias::new("depaper_api_tokens"))
-            .and_where(Expr::col(Alias::new("user_id")).eq(user))
-            .take();
-        let (token,) = connection.fetch_one(&token).await?;
-        Ok(token)
+        token(&mut self.database().connection().await?, user).await
     }
+}
+
+async fn token(connection: &mut Connection, user: i64) -> Result<String, Error> {
+    let insert = Query::insert()
+        .into_table(Alias::new("depaper_api_tokens"))
+        .columns(["user_id", "token", "created_at"].map(Alias::new))
+        .values_panic([user.into(), random_text()?.into(), now().into()])
+        // Another request can be faster.
+        .on_conflict(
+            OnConflict::column(Alias::new("user_id"))
+                .do_nothing_on([Alias::new("user_id")])
+                .to_owned(),
+        )
+        .take();
+    connection.execute(&insert).await?;
+    let token = Query::select()
+        .column(Alias::new("token"))
+        .from(Alias::new("depaper_api_tokens"))
+        .and_where(Expr::col(Alias::new("user_id")).eq(user))
+        .take();
+    let (token,) = connection.fetch_one(&token).await?;
+    Ok(token)
 }
 
 /// Whether an account still has a password in the form of an old installation.

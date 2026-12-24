@@ -10,6 +10,7 @@ repository.workspace = true
 
 [dependencies]
 depaper-database = { path = "../database" }
+depaper-mail = { path = "../mail" }
 depaper-search = { path = "../search" }
 depaper-tasks = { path = "../tasks" }
 jiff = { version = "1.0.3", default-features = false, features = ["std", "tzdb-bundle-always"] }

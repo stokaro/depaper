@@ -34,7 +34,7 @@ pub(crate) use accept::{ANY, Version};
 pub(crate) use days::{offsets, times, year};
 pub(crate) use endpoint::{Answer, Caller, Deleted, Endpoint, Other, Permission, WithCookie};
 pub(crate) use failure::Failure;
-pub(crate) use fields::{Fields, Kind as FieldKind};
+pub(crate) use fields::{Fields, Kind as FieldKind, is_mail_address};
 pub(crate) use file::{
     Content, FileAnswer, StoredFile, Use, Validators, blocking, disposition, encoded,
 };

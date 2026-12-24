@@ -40,8 +40,10 @@ share-link-missing = This share link does not exist.
 share-link-expired = This share link has expired. Ask the sender for a new one.
 # The user gave the right password, but not the code of the app in time.
 sign-in-over = This sign-in is over. Enter your password again.
-# "depaper createsuperuser" is a command. Do not translate it.
-no-account-yet = This archive has no account yet. Create the first one with the command “depaper createsuperuser” on the server.
+# Below it is the link "Create the first account".
+no-account-yet = This archive has no account yet. The first one can do everything, so create it before somebody else does.
+# After the link in a mail.
+address-confirmed = Your mail address is confirmed.
 passwords-off = Signing in with a password is turned off on this server. Ask your administrator how to sign in.
 
 ## The code after the password
@@ -79,13 +81,94 @@ inactive-reason = You cannot sign in. Ask your administrator to turn the account
 
 ## Signing up
 
+# Title of the page, and the link to it.
 sign-up = Sign up
+sign-up-lead = Choose a name and a password for your account.
+# Title of the same page while the archive is empty, and the link to it.
+first-account = Create the first account
+first-account-lead = This account can do everything: it manages the archive and all other accounts.
+create-account = Create account
 sign-up-closed = Nobody can sign up on this server. Ask your administrator for an account.
+mail-address = Mail address
+# Below the field.
+mail-address-hint = You can leave this empty. With an address, you can get a new password yourself.
+mail-address-missing = Enter your mail address.
+# Below the field for a new password.
+password-hint = At least 8 characters, and not only digits. Avoid common words and your name.
+new-password-missing = Enter the password in both fields.
+repeat-password = Repeat the password
+passwords-differ = The two passwords are not the same. Enter them again.
+# After too many forms from one place. $minutes is a number from 1 to 60.
+too-many-forms =
+    { $minutes ->
+        [one] There were too many requests. Try again in { $minutes } minute.
+       *[other] There were too many requests. Try again in { $minutes } minutes.
+    }
+
+## Confirming a mail address
+
+# Title of the page.
+confirm-address = Confirm your mail address
+# After signing up, and after a sign-in without a confirmed address.
+confirm-address-first = You get a mail with a link. Open it before you sign in. If nothing arrives, look into your folder for spam, or ask your administrator.
+# After the link in the mail. $email is an address, $name a user name.
+confirm-address-lead = Does the address { $email } belong to you and to the account { $name }?
+confirm = Confirm
+confirm-address-over = This link does not work, or not anymore. Maybe the address is confirmed already. Try to sign in.
 
 ## A forgotten password
 
+# Title of the page, and the link to it on the sign-in page.
 new-password = Get a new password
+new-password-lead = Enter the mail address of your account. You get a mail with a link.
+send-link = Send the link
+# Title of the next page. It is the same for every address, so that nobody
+# learns who has an account.
+link-sent = Look into your mailbox
+link-sent-lead = If an account has this address, a mail with a link is on its way. The link works for one hour. If nothing arrives, look into your folder for spam, or ask your administrator.
+# Title of the page behind the link.
+choose-password = Choose a new password
+# $name is the user name.
+choose-password-lead = This is the new password for the account { $name }.
+save-password = Save the password
+# Title of the last page.
+password-saved = Your new password is saved
+password-saved-lead = All devices are signed out. Sign in with the new password.
+# Title of the page for a link that was used or is too old.
+link-over = This link does not work anymore
+link-over-lead = Each link works once and for one hour. Ask for a new one.
+ask-for-link = Get a new link
 new-password-closed = This server cannot send mail, so there is no link for a new password. Ask your administrator to set one for you.
+
+## Mails about accounts
+
+# $title is the name of the installation, for example "Depaper". It also stands
+# in square brackets before each subject. $link is an address.
+mail-new-password-subject = Choose a new password
+# It must not have the user name, because a stranger could have chosen it.
+mail-new-password =
+    Somebody asked for a new password for your account in { $title }.
+
+    If this was you, open this link and choose one:
+
+    { $link }
+
+    The page shows your user name. The link works once and for one hour. If this was not you, you can ignore this mail. Your password stays the same.
+mail-no-account-subject = There is no account with this address
+# Somebody entered an address that belongs to no account.
+mail-no-account =
+    Somebody entered this mail address to get a new password in { $title }. No active account there has this address.
+
+    If this was you, try another address, or ask your administrator. If not, you can ignore this mail.
+mail-confirm-subject = Confirm your mail address
+mail-confirm =
+    Somebody signed up in { $title } with this mail address.
+
+    If this was you, open this link to confirm the address:
+
+    { $link }
+
+    The link works for three days. If this was not you, you can ignore this mail.
 
 ## Signing in with the account of another service, for example of the company
 
@@ -256,6 +339,7 @@ too-many-levels = Tags can have at most { $levels } levels.
 ## The API: accounts and groups
 
 user-name-taken = Another user has this name.
+mail-address-taken = Another user has this mail address.
 group-name-taken = Another group has this name.
 wrong-user-name = A name has at most 150 characters: letters, digits, and @ . + - _
 # Somebody wants to delete the account, turn it off or take its rights away.

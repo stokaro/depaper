@@ -1,6 +1,7 @@
 //! What somebody with access to the server can do without an account:
 //! administrators that no other administrator creates, and new passwords.
 
+use depaper_database::Connection;
 use depaper_database::sea_query::{Alias, Condition, Expr, ExprTrait, Query};
 
 use crate::{Actor, Archive, Error, NewPassword, SharingInput, User, UserInput, sign_in};
@@ -91,22 +92,6 @@ impl Archive {
         }
     }
 
-    /// Whether nobody has an account and there is no document.
-    pub async fn is_new(&self) -> Result<bool, Error> {
-        let mut connection = self.database().connection().await?;
-        for table in ["depaper_users", "depaper_documents"] {
-            let first = Query::select()
-                .column(Alias::new("id"))
-                .from(Alias::new(table))
-                .limit(1)
-                .take();
-            if connection.fetch_optional::<(i64,)>(&first).await?.is_some() {
-                return Ok(false);
-            }
-        }
-        Ok(true)
-    }
-
     async fn reason_against(&self, username: &str) -> Result<Option<FirstAdministrator>, Error> {
         let mut connection = self.database().connection().await?;
         let accounts = Query::select()
@@ -127,4 +112,24 @@ impl Archive {
             Some(FirstAdministrator::SuperuserExists)
         })
     }
+}
+
+/// Whether nobody has an account and there is no document, also none in the
+/// trash.
+pub(crate) async fn is_new(connection: &mut Connection) -> Result<bool, Error> {
+    let first = |table: &str| {
+        Query::select()
+            .column(Alias::new("id"))
+            .from(Alias::new(table))
+            .limit(1)
+            .take()
+    };
+    let mut accounts = first("depaper_users");
+    accounts.and_where(Expr::col(Alias::new("is_internal")).eq(false));
+    for rows in [accounts, first("depaper_documents")] {
+        if connection.fetch_optional::<(i64,)>(&rows).await?.is_some() {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }

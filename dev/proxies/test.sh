@@ -1,5 +1,6 @@
 #!/bin/sh
-# Signs in and out with a real browser, behind nginx, Traefik and Caddy.
+# Signs in and out with a real browser, behind nginx, Traefik and Caddy. Signs up
+# and gets a new password with a server that catches the mail.
 #
 #   cargo build -p depaper
 #   tools/install-ptah.sh target/ptah

@@ -218,7 +218,7 @@ At the start, `src/start/load.ts` asks the server who the user is, before anythi
 
 ### Tests with the real server
 
-`../dev/proxies/test.sh` starts Depaper behind nginx, Traefik and Caddy and runs the tests of `proxies/`. `sign-in.spec.ts` is about the cookies and addresses behind each proxy. `interface.spec.ts` shows that the interface and the real server agree, in three browsers. [docs/reverse-proxy.md](../docs/reverse-proxy.md) has the configurations. `documents.spec.ts` is about the import, and `editing.spec.ts` finds, changes and shows the documents after it.
+`../dev/proxies/test.sh` starts Depaper behind nginx, Traefik and Caddy and runs the tests of `proxies/`. `sign-in.spec.ts` is about the cookies and addresses behind each proxy. `interface.spec.ts` shows that the interface and the real server agree, in three browsers. `accounts.spec.ts` signs up in an empty archive and gets a new password, with [Mailpit](https://github.com/axllent/mailpit) as the mail server. [docs/reverse-proxy.md](../docs/reverse-proxy.md) has the configurations. `documents.spec.ts` is about the import, and `editing.spec.ts` finds, changes and shows the documents after it.
 
 `dist/licenses/` has the license texts of everything that is part of the build. It must stay in each package of Depaper.
 

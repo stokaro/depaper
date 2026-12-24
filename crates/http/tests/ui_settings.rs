@@ -100,6 +100,22 @@ async fn the_values_of_the_server_win() {
     assert_eq!(update, &json!({ "backend_setting": true }));
 }
 
+/// The interface offers to send documents by mail only then.
+#[tokio::test]
+async fn mail_is_on_with_a_host_or_a_user() {
+    for (variables, expected) in [
+        (&[][..], false),
+        (&[("PAPERLESS_EMAIL_HOST", "localhost")], false),
+        (&[("PAPERLESS_EMAIL_HOST", "mail.example.org")], true),
+        (&[("PAPERLESS_EMAIL_HOST_USER", "archive")], true),
+    ] {
+        let server = server_with(variables).await;
+        let user = server.user("anna", &BOTH).await;
+        let answer = settings(&user).await;
+        assert_eq!(answer["email_enabled"], expected, "{variables:?}");
+    }
+}
+
 #[tokio::test]
 async fn a_wrong_content_changes_nothing() {
     let server = server_with(&[]).await;

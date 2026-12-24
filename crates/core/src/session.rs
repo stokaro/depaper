@@ -2,8 +2,9 @@
 //! code of a second factor.
 //!
 //! Both are rows of one table, so everything that ends a session also ends a
-//! sign-in that waits for its code. The purpose is a part of the hash. So the
-//! key of one never works as the key of the other.
+//! sign-in that waits for its code. The links for a new password are there too,
+//! see `account.rs`. The purpose is a part of the hash. So the key of one never
+//! works as the key of the other.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -22,9 +23,14 @@ pub const SECOND_STEP: Duration = Duration::from_secs(10 * 60);
 
 /// What a key in the browser is good for.
 #[derive(Clone, Copy)]
-enum Purpose {
+pub(crate) enum Purpose<'a> {
     Session,
     SecondStep,
+    /// A link that went to this address. With another address, the account does
+    /// not follow it anymore.
+    NewPassword {
+        address: &'a str,
+    },
 }
 
 /// The result of a code after the right password.
@@ -89,13 +95,10 @@ impl Archive {
         }
         // Another request could end this sign-in before the lock. The row can be
         // deleted only once, so there is one session.
-        let delete = Query::delete()
-            .from_table(Alias::new("depaper_sessions"))
-            .and_where(
-                Expr::col(Alias::new("key_hash")).eq(self.key_hash(key, Purpose::SecondStep)),
-            )
-            .take();
-        if transaction.execute(&delete).await? == 0 {
+        if !self
+            .use_up(&mut transaction, key, Purpose::SecondStep)
+            .await?
+        {
             return Ok(CodeCheck::Over);
         }
         let is_right = second_factor::use_code(&mut transaction, user, code).await?
@@ -105,7 +108,7 @@ impl Archive {
             return Ok(CodeCheck::Wrong);
         }
         let key = self
-            .insert(&mut transaction, user, age, Purpose::Session)
+            .insert_session(&mut transaction, user, age, Purpose::Session)
             .await?;
         transaction.commit().await?;
         Ok(CodeCheck::Right(key))
@@ -129,7 +132,7 @@ impl Archive {
         &self,
         actor: &Actor,
         age: Duration,
-        purpose: Purpose,
+        purpose: Purpose<'_>,
     ) -> Result<Option<String>, Error> {
         let Some((user, checked)) = actor.account() else {
             return Ok(None);
@@ -139,18 +142,20 @@ impl Archive {
         if current.is_none_or(|current| current != checked) {
             return Ok(None);
         }
-        let key = self.insert(&mut transaction, user, age, purpose).await?;
+        let key = self
+            .insert_session(&mut transaction, user, age, purpose)
+            .await?;
         transaction.commit().await?;
         Ok(Some(key))
     }
 
     /// Adds the row for a new key, and returns the key.
-    async fn insert(
+    pub(crate) async fn insert_session(
         &self,
         connection: &mut Connection,
         user: i64,
         age: Duration,
-        purpose: Purpose,
+        purpose: Purpose<'_>,
     ) -> Result<String, Error> {
         // The cleanup by a schedule can be off.
         let old = Query::delete()
@@ -186,11 +191,11 @@ impl Archive {
     }
 
     /// The user whose browser has this key.
-    async fn holder(
+    pub(crate) async fn holder(
         &self,
         connection: &mut Connection,
         key: &str,
-        purpose: Purpose,
+        purpose: Purpose<'_>,
     ) -> Result<Option<i64>, Error> {
         let user = Query::select()
             .column(Alias::new("user_id"))
@@ -202,11 +207,27 @@ impl Archive {
         Ok(user.map(|(user,)| user))
     }
 
+    /// Removes the row of a key that works once. The result is `false` if it was
+    /// used or is too old.
+    pub(crate) async fn use_up(
+        &self,
+        connection: &mut Connection,
+        key: &str,
+        purpose: Purpose<'_>,
+    ) -> Result<bool, Error> {
+        let delete = Query::delete()
+            .from_table(Alias::new("depaper_sessions"))
+            .and_where(Expr::col(Alias::new("key_hash")).eq(self.key_hash(key, purpose)))
+            .and_where(Expr::col(Alias::new("expires_at")).gt(now()))
+            .take();
+        Ok(connection.execute(&delete).await? == 1)
+    }
+
     pub async fn end_session(&self, key: &str) -> Result<(), Error> {
         self.end(key, Purpose::Session).await
     }
 
-    async fn end(&self, key: &str, purpose: Purpose) -> Result<(), Error> {
+    async fn end(&self, key: &str, purpose: Purpose<'_>) -> Result<(), Error> {
         let mut connection = self.database().connection().await?;
         let delete = Query::delete()
             .from_table(Alias::new("depaper_sessions"))
@@ -231,10 +252,11 @@ impl Archive {
         self.key_hash(key, Purpose::Session)
     }
 
-    fn key_hash(&self, key: &str, purpose: Purpose) -> String {
+    fn key_hash(&self, key: &str, purpose: Purpose<'_>) -> String {
         let purpose = match purpose {
             Purpose::Session => "session",
             Purpose::SecondStep => "second step",
+            Purpose::NewPassword { address } => &format!("new password {address}"),
         };
         let text = format!("{purpose} {key}");
         hexadecimal(hmac::sign(self.secret_key(), text.as_bytes()).as_ref())

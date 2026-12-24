@@ -13,6 +13,7 @@ axum = { version = "0.8.9", default-features = false, features = ["http1", "json
 base64 = "0.22.1"
 depaper-config = { path = "../config" }
 depaper-core = { path = "../core" }
+depaper-mail = { path = "../mail" }
 depaper-storage = { path = "../storage" }
 depaper-texts = { path = "../texts" }
 form_urlencoded = "1.2.2"
@@ -36,10 +37,14 @@ url = "2.5.9"
 [dev-dependencies]
 depaper-database = { path = "../database" }
 depaper-processing = { path = "../processing" }
+mail-parser = "1.0.6"
+rcgen = { version = "0.14.12", default-features = false, features = ["crypto", "pem", "ring"] }
 rqrr = { version = "0.11.0", default-features = false }
+rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
 sqlx = { version = "0.9.1", default-features = false, features = ["mysql", "postgres", "regexp", "runtime-tokio", "sqlite-bundled"] }
 tempfile = "3.23.0"
 tokio = { version = "1.55.0", features = ["macros", "rt-multi-thread", "test-util"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
 tokio-tungstenite = { version = "0.29.0", default-features = false, features = ["handshake"] }
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt"] }
 uuid = { version = "1.29.3", features = ["v4"] }

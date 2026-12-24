@@ -1,0 +1,30 @@
+[package]
+name = "depaper-mail"
+description = "Mail that Depaper sends through the SMTP server of the settings"
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+base64 = "0.23.1"
+# Without its feature `tracing`, which writes the password into the log.
+lettre = { version = "0.11.26", default-features = false, features = ["builder", "hostname", "ring", "rustls-native-certs", "smtp-transport", "tokio1-rustls"] }
+thiserror = "2.0.21"
+tokio = { version = "1.55.0", features = ["macros", "rt", "sync", "time"] }
+tracing = "0.1.45"
+uuid = { version = "1.29.3", features = ["v4"] }
+
+[dev-dependencies]
+mail-parser = "1.0.6"
+rcgen = { version = "0.14.12", default-features = false, features = ["crypto", "pem", "ring"] }
+rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
+tempfile = "3.23.0"
+tokio = { version = "1.55.0", features = ["io-util", "net", "rt-multi-thread"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
+tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt"] }
+
+[lints]
+workspace = true

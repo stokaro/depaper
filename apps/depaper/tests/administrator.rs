@@ -97,6 +97,26 @@ async fn an_existing_account_stays_as_it_is() {
     assert_eq!(status(&address, "anna", &password), "403");
 }
 
+/// Everybody who can open the server can take it over until then.
+#[tokio::test]
+async fn the_log_says_who_becomes_the_administrator() {
+    const NOTE: &str = "the first person who signs up at /accounts/signup/ becomes the";
+    let test = TestDatabase::create(System::Sqlite).await;
+    let start = || Server::run(&mut program("serve", &test.settings));
+    let server = start();
+    let (log, address) = server.read_until("listening on ");
+    assert!(log.contains(NOTE), "{log}");
+    let page = get_with(&address, "/accounts/signup/", "");
+    assert!(page.contains("<h1>Create the first account</h1>"), "{page}");
+    drop(server);
+
+    let mut anna = create(&test, &["--noinput", "--username", "anna"]);
+    let (code, log) = output(anna.env("DJANGO_SUPERUSER_PASSWORD", random_password()));
+    assert_eq!(code, Some(0), "{log}");
+    let (log, _) = start().read_until("listening on ");
+    assert!(!log.contains(NOTE), "{log}");
+}
+
 #[tokio::test]
 async fn a_missing_password_does_not_stop_the_start() {
     let test = TestDatabase::create(System::Sqlite).await;

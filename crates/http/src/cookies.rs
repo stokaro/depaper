@@ -15,6 +15,9 @@ const LANGUAGE: &str = "django_language";
 /// The user has given the right password, and the code is missing.
 const SECOND_STEP: &str = "depaper_second_step";
 
+/// The link for a new password, without the start that every link has.
+const NEW_PASSWORD: &str = "depaper_new_password";
+
 /// Tells the web interface what has just happened. It shows one notice and
 /// removes the cookie. The only value is `signed-in`.
 const NOTICE: &str = "depaper_notice";
@@ -111,6 +114,24 @@ impl Cookies {
 
     pub fn no_second_step(&self) -> HeaderValue {
         self.write(SECOND_STEP, "", Some(Duration::ZERO), true)
+    }
+
+    /// The link for a new password that the browser has opened.
+    pub fn new_password<'a>(&self, headers: &'a HeaderMap) -> Option<&'a str> {
+        read(headers, &format!("{}{NEW_PASSWORD}", self.prefix))
+    }
+
+    /// `base` is the path prefix of the server. Only the page for the new
+    /// password gets this cookie.
+    pub fn keep_new_password(&self, link: &str, base: &str) -> HeaderValue {
+        let path = format!("{base}{}", crate::new_password::LINK);
+        let age = Some(depaper_core::NEW_PASSWORD_LINK);
+        self.write_for(&path, NEW_PASSWORD, link, age, true)
+    }
+
+    pub fn no_new_password(&self, base: &str) -> HeaderValue {
+        let path = format!("{base}{}", crate::new_password::LINK);
+        self.write_for(&path, NEW_PASSWORD, "", Some(Duration::ZERO), true)
     }
 
     /// Lets the interface greet the user. Scripts read and remove it, so it is

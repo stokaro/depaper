@@ -86,6 +86,16 @@ impl<'a> Browser<'a> {
         self.send(call).await
     }
 
+    /// Fills in the form of a page, and sends it to the address that it names.
+    pub async fn fill_in(&self, page: &Answer, fields: &[(&str, &str)]) -> Answer {
+        let (_, action) = page.text.split_once(r#"action=""#).unwrap();
+        let action = action.split('"').next().unwrap();
+        let hidden = ["csrfmiddlewaretoken", "next"].map(|name| (name, page.field(name)));
+        let hidden = hidden.iter().map(|(name, value)| (*name, &**value));
+        let fields: Vec<_> = hidden.chain(fields.iter().copied()).collect();
+        self.send(self.request("POST", action).form(&fields)).await
+    }
+
     /// Gives the right password of a user with an authenticator app, and opens
     /// the page for the code.
     pub async fn first_step(&self, page: &str, name: &str, password: &str) -> Answer {
@@ -135,6 +145,13 @@ impl Answer {
             .unwrap_or_else(|| panic!("no field {name} in {}", self.content()));
         let value = rest.split('"').next().unwrap();
         value.replace("&amp;", "&").replace("&#39;", "'")
+    }
+
+    /// The message about a wrong form.
+    pub fn alarm(&self) -> &str {
+        let alarm = self.text.split_once(r#"id="alarm" role="alert">"#);
+        let (_, alarm) = alarm.unwrap_or_else(|| panic!("no alarm in {}", self.content()));
+        alarm.split('<').next().unwrap()
     }
 
     pub fn leads_to(&self) -> &str {

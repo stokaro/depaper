@@ -64,7 +64,9 @@ async fn by_password(state: &State, value: &str, client: Client) -> Result<Actor
     match check_password(state, name, password, client).await? {
         PasswordCheck::Right(actor) => Ok(actor),
         PasswordCheck::NeedsCode(_) => Err(wrong(Text::TokenNeeded)),
-        PasswordCheck::Wrong | PasswordCheck::Inactive => Err(wrong(Text::WrongPassword)),
+        PasswordCheck::Wrong | PasswordCheck::Inactive | PasswordCheck::Unconfirmed(_) => {
+            Err(wrong(Text::WrongPassword))
+        }
     }
 }
 

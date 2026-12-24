@@ -135,6 +135,22 @@
     - {request: POST /accounts/login/, headers: {Cookie: csrftoken=abcdefghijklmnopqrstuvwxyz012345, X-CSRFToken: abcdefghijklmnopqrstuvwxyz012345}, form: {login: inactive, password: "{password.inactive}"}}
     - {request: POST /accounts/login/, form: {login: viewer, password: "{password.viewer}"}}
     - {request: POST /accounts/login/, headers: {Cookie: csrftoken=abcdefghijklmnopqrstuvwxyz012345, X-CSRFToken: abcdefghijklmnopqrstuvwxyz012345, Origin: "http://evil.test"}, form: {login: viewer, password: "{password.viewer}"}}
+# No setting of the comparison opens the form or configures mail. The tests of
+# depaper-http have the forms.
+- case: pages about accounts
+  as: nobody
+  version: 10
+  each:
+    - GET /accounts/signup/
+    - {request: POST /accounts/signup/, headers: {Cookie: csrftoken=abcdefghijklmnopqrstuvwxyz012345, X-CSRFToken: abcdefghijklmnopqrstuvwxyz012345}, form: {username: eve, password1: a-long-word-for-eve, password2: a-long-word-for-eve}}
+    - {request: POST /accounts/signup/, form: {username: eve, password1: a-long-word-for-eve, password2: a-long-word-for-eve}}
+    - GET /accounts/confirm-email/
+    - GET /accounts/confirm-email/abc/
+    - {request: POST /accounts/confirm-email/abc/, headers: {Cookie: csrftoken=abcdefghijklmnopqrstuvwxyz012345}, form: {csrfmiddlewaretoken: abcdefghijklmnopqrstuvwxyz012345}}
+    - GET /accounts/password/reset/
+    - GET /accounts/password/reset/done/
+    - GET /accounts/password/reset/key/1-abcdef/
+    - GET /accounts/password/reset/key/done/
 - case: pages of a user who is signed in
   as: nobody
   version: 10
@@ -144,6 +160,7 @@
     - {request: GET /no/such/page, headers: {Cookie: "{cookie.viewer}"}}
     - {request: POST /dashboard, headers: {Cookie: "{cookie.viewer}", X-CSRFToken: "{csrf.viewer}"}}
     - {request: GET /accounts/login/, headers: {Cookie: "{cookie.viewer}"}}
+    - {request: GET /accounts/signup/, headers: {Cookie: "{cookie.viewer}"}}
     - {request: "GET /accounts/login/?next=/documents", headers: {Cookie: "{cookie.viewer}"}}
     - {request: "GET /accounts/login/?next=https://evil.test/", headers: {Cookie: "{cookie.viewer}"}}
     - {request: GET /api/auth/logout/, headers: {Cookie: "{cookie.viewer}"}}

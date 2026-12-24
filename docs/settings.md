@@ -168,6 +168,10 @@ The other schedules of paperless-ngx (`PAPERLESS_*_CRON`) have no effect yet, be
 
 ## First administrator
 
+While the archive has no account and no document, the sign-in page has a link to a form. **The first person who fills it in becomes the administrator**, so do that before others can open the server. The log has a warning until then. The form does not depend on any setting. After the first account or the first document it is closed, also for two visitors at the same moment.
+
+These settings create the account without the form:
+
 ```sh
 PAPERLESS_ADMIN_USER=admin
 PAPERLESS_ADMIN_PASSWORD_FILE=/run/secrets/administrator
@@ -207,7 +211,7 @@ A check of a password needs 64 MiB of memory. At most four run at the same time,
 
 The pages and the errors of the API use the language in the cookie `django_language`, then the languages of the browser or the app (`Accept-Language`), then English. `POST /api/ui_settings/` sets this cookie when a user saves a `language`, and removes it when the user saves an empty one for the language of the browser. So the sign-in page has the same language after the sign-out. `GET /api/ui_settings/` sets the cookie too, if the user has saved a language and the browser has no cookie or the one of another user. A request with an API token gets no cookie. `PAPERLESS_COOKIE_PREFIX` changes the name of this cookie too. There are texts in English and German.
 
-Signing up, new passwords by mail and other services for the sign-in do not exist yet. Their addresses explain what to do instead.
+Other services for the sign-in do not exist yet. Their addresses explain what to do instead.
 
 **Identity providers do not work yet** ([#77](https://github.com/stokaro/depaper/issues/77)). With `PAPERLESS_DISABLE_REGULAR_LOGIN=true` nobody can sign in with a browser until then. The same happens later when your provider does not work. Set it to `false` and start Depaper again.
 
@@ -219,6 +223,48 @@ Depaper writes the address of each failed attempt to the log. The line for a fai
 2026-12-23T09:15:30.123456+01:00  INFO paperless.auth: Login failed for user `anna` from IP `203.0.113.7`.
 2026-12-23T09:15:42.654321+01:00  INFO paperless.auth: Login failed for user `anna` from private IP `192.168.1.20`.
 ```
+
+### New accounts and forgotten passwords
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `PAPERLESS_ACCOUNT_ALLOW_SIGNUPS` | `false` | With `true`, everybody who can open the server can create an account. It has no permissions of its own. |
+| `PAPERLESS_ACCOUNT_DEFAULT_GROUPS` | empty | The groups of such an account, with commas between the names. The log names a group that does not exist. |
+| `PAPERLESS_ACCOUNT_EMAIL_VERIFICATION` | `optional` | What a new account does with its mail address. `optional` sends a link to confirm it, and the account works without that. With `mandatory`, nobody can sign in before the address is confirmed, also not over the API. `none` sends nothing. |
+| `PAPERLESS_ACCOUNT_EMAIL_UNKNOWN_ACCOUNTS` | `true` | Somebody asks for a new password with an address that no account has. With `true`, this address gets a mail that says so. |
+| `PAPERLESS_ACCOUNT_DEFAULT_HTTP_PROTOCOL` | `https` | The protocol of the links in mails, `https` or `http`, if `PAPERLESS_URL` is not set |
+
+The sign-in page has a link for a new password if the server can send [mail](#mail). The answer to this form is the same for each address. The form for a new account does say that another user has an address, so with `PAPERLESS_ACCOUNT_ALLOW_SIGNUPS=true` a visitor can find out who has an account. A link works once and for one hour. The mail does not have the user name, but the page behind the link shows it. The new password ends all sessions of the user. An authenticator app stays: the next sign-in asks for its code.
+
+API tokens stay valid after a new password, with one exception. Somebody can sign up with the address of another person and take a token. So if nobody has confirmed the address of such an account, the new password removes the token. The link then counts as the confirmation, and the next new password keeps the token. An address that an administrator has set needs no confirmation. An account from paperless-ngx can have an address without a confirmation, and then the same rule applies.
+
+An address gets at most three mails for a new password in 15 minutes, and three to confirm it. Many mail servers put the mail for `anna+1@example.org` into the mailbox of `anna@example.org`. So all addresses with a plus sign that belong to one mailbox get three of each kind together. They take nothing from `anna@example.org` itself. The page does not say when a mail is missing for this reason, but the log does. One client can cause such mails 20 times in ten minutes, with the forms for new passwords and new accounts and with a sign-in that needs a confirmation. Without the [addresses of your proxies](reverse-proxy.md), all visitors behind a proxy count as one client.
+
+`mandatory` needs a server for mail. Without one, Depaper asks nobody to confirm anything. It counts only for accounts from the form, not for those that an administrator or a command creates. If the mail for the first account does not arrive, repair the settings and sign in again with the right password. Another link leaves then, within the limits above. `depaper createsuperuser` works too.
+
+With `PAPERLESS_DISABLE_REGULAR_LOGIN=true`, only the first account of an empty archive is possible, and nobody can get a new password by mail.
+
+## Mail
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `PAPERLESS_EMAIL_HOST` | `localhost` | The SMTP server that takes the mails of Depaper |
+| `PAPERLESS_EMAIL_PORT` | `25` | Its port, often 587 with `PAPERLESS_EMAIL_USE_TLS` and 465 with `PAPERLESS_EMAIL_USE_SSL` |
+| `PAPERLESS_EMAIL_HOST_USER` | empty | The user name. Without it, or without a password, Depaper sends without a login. |
+| `PAPERLESS_EMAIL_HOST_PASSWORD` | empty | The password. A [secret file](#secret-files) keeps it out of the environment. |
+| `PAPERLESS_EMAIL_FROM` | the user name | The sender, for example `Archive <archive@example.com>` |
+| `PAPERLESS_EMAIL_USE_TLS` | `false` | Begin without encryption and change to it with STARTTLS, before the login |
+| `PAPERLESS_EMAIL_USE_SSL` | `false` | Encrypt from the first byte |
+| `PAPERLESS_EMAIL_CERTIFICATE_LOCATION` | empty | A PEM file with more certificates that Depaper trusts, for example the one of your own authority |
+
+Depaper sends mail if `PAPERLESS_EMAIL_HOST` is not `localhost`, or if there is a user name. `GET /api/ui_settings/` says so in `email_enabled`.
+
+- With one of the two settings for encryption, nothing leaves without it, also not if the server does not offer it. With both, Depaper sends nothing, because they exclude each other.
+- The certificate of the server must be valid for the name in `PAPERLESS_EMAIL_HOST`. No setting turns this off. `PAPERLESS_EMAIL_CERTIFICATE_LOCATION` adds certificates and replaces none. A certificate that a server signed itself works if it is not also one for an authority. `openssl req -x509` makes one for both, so add `-addext basicConstraints=critical,CA:FALSE`. paperless-ngx documents this setting only for reading mailboxes.
+- After 30 seconds without a word from the server, Depaper gives up. It does not send the mail again later. The log has the reason, and never the password.
+- Nobody waits for the mail server. The mails about accounts leave after the answer to the visitor.
+
+A link in a mail starts with `PAPERLESS_URL`. Without it, Depaper uses the host name of the request, but only if `PAPERLESS_ALLOWED_HOSTS` has exactly this name. `*` and `.example.com` are not enough, because a stranger could choose the name then. Without such a name, no mail with a link leaves, and the log says why.
 
 ## Imports
 
