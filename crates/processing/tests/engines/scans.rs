@@ -4,6 +4,7 @@
 use depaper_processing::{Clean, Mode, Processed, Settings};
 use depaper_test_documents::Word;
 
+use crate::archive::pdf_of;
 use crate::common::*;
 
 /// The share of dark points in a part of a page, from 0 to 1. The part is
@@ -224,4 +225,32 @@ fn an_option_for_unpaper_keeps_the_borders() {
         .unwrap();
     let page = &archive_pages(&processed, 50)[0];
     assert!(darkness(page, 50, [555.0, 10.0, 590.0, 835.0]) > 0.99);
+}
+
+/// A form without its values, or the back of a sheet, has nothing to read and
+/// nothing to clean.
+#[test]
+fn a_page_without_anything_on_it_is_no_mistake() {
+    let folder = folder("blank");
+    let file = folder.join("blank.pdf");
+    let objects = [
+        "<</Type/Catalog/Pages 2 0 R>>",
+        "<</Type/Pages/Kids[3 0 R]/Count 1/MediaBox[0 0 200 200]>>",
+        "<</Type/Page/Parent 2 0 R>>",
+    ];
+    std::fs::write(&file, pdf_of(&objects.map(|it| it.as_bytes().to_vec()))).unwrap();
+    for mode in [Mode::Auto, Mode::Force] {
+        for clean in [Clean::None, Clean::Input, Clean::Final] {
+            let settings = settings(|settings| {
+                always(settings);
+                (settings.mode, settings.clean) = (mode, clean);
+            });
+            let stop = depaper_processing::Stop::default();
+            let processed = PROCESSING
+                .process(&file, source("blank.pdf"), &settings, &stop)
+                .unwrap();
+            assert_eq!(processed.text.trim(), "");
+            assert!(processed.archive.is_some());
+        }
+    }
 }

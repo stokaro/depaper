@@ -474,7 +474,7 @@ fn usual_paper<'a, P: Pixel<Subpixel = u8> + 'a>(paper: impl Iterator<Item = &'a
         total += 1;
     }
     // Without paper there are no spots.
-    let mut result = result.unwrap_or_else(|| *P::from_slice(&[255; 4]));
+    let mut result = result.unwrap_or_else(|| *P::from_slice(&[255; 4][..P::CHANNEL_COUNT.into()]));
     for (counts, value) in counts.iter().zip(result.channels_mut()) {
         let mut seen = 0;
         let is_middle = |count: &u64| {
@@ -536,6 +536,20 @@ mod tests {
             let clean = picture.without_dots().rgb();
             let is_paper = |pixel: &&Rgb<u8>| **pixel == Rgb([240, 240, 240]);
             assert_eq!(clean.pixels().filter(is_paper).count(), 10_000 - 20);
+        }
+    }
+
+    /// Such a picture has no pixels that are lighter than others.
+    #[test]
+    fn a_picture_of_one_color_stays() {
+        for value in [0, 128, 255] {
+            let gray = GrayImage::from_pixel(300, 300, Luma([value]));
+            let colors = DynamicImage::from(gray.clone()).into_rgb8();
+            for pixels in [Pixels::Gray(gray), Pixels::Rgb(colors)] {
+                let picture = Picture { pixels, dpi: 100.0 };
+                let clean = picture.without_borders().without_dots().rgb();
+                assert!(clean.pixels().all(|pixel| *pixel == Rgb([value; 3])));
+            }
         }
     }
 
