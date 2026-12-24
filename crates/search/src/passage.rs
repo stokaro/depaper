@@ -1,11 +1,12 @@
 //! The part of a text that shows why a document was found.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::time::Instant;
 
 use aho_corasick::{AhoCorasick, MatchKind};
 
+use crate::near::{has_near_words, is_near};
 use crate::pattern::Pattern;
 use crate::query::{Node, Phrase, Places, Search, Term, TextField};
 use crate::text::{base_form, folded, is_too_long, letters, words};
@@ -39,6 +40,8 @@ struct Marks {
     /// Words as they are, without other forms of them.
     words: HashMap<String, usize>,
     bases: HashMap<String, usize>,
+    /// The ones of these words that can have a typing error.
+    near: Vec<(String, usize)>,
     patterns: Vec<(Pattern, usize)>,
     /// Asian letters that stand together.
     letters: Vec<String>,
@@ -86,7 +89,7 @@ impl Passages {
     /// The places of the marks in the text, with the number of the mark, or
     /// nothing if there is no time left.
     fn found(&self, text: &str, marks: &Marks) -> Option<Vec<(Range<usize>, usize)>> {
-        let mut found = Vec::new();
+        let (mut found, mut near) = (Vec::new(), Vec::new());
         for (count, word) in words(text).enumerate() {
             if count % WORDS_AT_ONCE == 0 && Instant::now() >= self.until {
                 return None;
@@ -95,8 +98,22 @@ impl Passages {
                 marks.find_letters(word.text, word.start, &mut found);
                 continue;
             }
-            let mark = marks.of_word(&folded(word.text), self.language);
-            found.extend(mark.map(|mark| (word.start..word.end(), mark)));
+            let range = word.start..word.end();
+            let word = folded(word.text);
+            if let Some(mark) = marks.of_word(&word, self.language) {
+                found.push((range, mark));
+            } else {
+                let marks = marks.near_to(&word, self.language);
+                near.extend(marks.map(|mark| (range.clone(), mark)));
+            }
+        }
+        // The right word is a better reason than a similar one.
+        let exact: HashSet<_> = found.iter().map(|(_, mark)| *mark).collect();
+        near.retain(|(_, mark)| !exact.contains(mark));
+        if !near.is_empty() {
+            near.dedup_by_key(|(range, _)| range.start);
+            found.append(&mut near);
+            found.sort_by_key(|(range, _)| range.start);
         }
         Some(found)
     }
@@ -120,6 +137,12 @@ impl Marks {
 
     fn collect(&mut self, node: &Node, field: TextField) {
         match node {
+            Node::Near(places, term) if is_marked(*places, field) => {
+                self.collect(&Node::Term(*places, term.clone()), field);
+                if places.includes(field) {
+                    self.add_near(term);
+                }
+            }
             Node::Term(places, term) if is_marked(*places, field) => match term {
                 Term::Word(word) => self.add_base(word),
                 Term::Letter(letter) => self.add_letters(letter.clone()),
@@ -150,6 +173,19 @@ impl Marks {
 
     fn add_base(&mut self, word: &str) {
         add(&mut self.bases, word.to_owned(), &mut self.count);
+    }
+
+    /// The words of this term have a number already.
+    fn add_near(&mut self, term: &Term) {
+        let words = match term {
+            Term::Word(word) => vec![word],
+            Term::Phrase(phrase) => phrase.tokens.iter().map(|(_, word)| word).collect(),
+            _ => Vec::new(),
+        };
+        for word in words.into_iter().filter(|word| has_near_words(word)) {
+            let mark = self.bases.get(word);
+            self.near.extend(mark.map(|mark| (word.clone(), *mark)));
+        }
     }
 
     /// The letters are never empty.
@@ -204,6 +240,19 @@ impl Marks {
         let fits = |pattern: &Pattern| pattern.matches(word) || pattern.matches_base(&base);
         let (_, mark) = patterns.find(|(pattern, _)| fits(pattern))?;
         Some(*mark)
+    }
+
+    /// The words that this one can be with a typing error.
+    fn near_to(&self, word: &str, language: Option<Language>) -> impl Iterator<Item = usize> {
+        let base = match self.near.is_empty() || is_too_long(word) {
+            true => None,
+            false => base_form(language, word),
+        };
+        let near = self
+            .near
+            .iter()
+            .filter(move |(word, _)| base.as_deref().is_some_and(|base| is_near(word, base)));
+        near.map(|(_, mark)| *mark)
     }
 
     fn find_letters(&self, text: &str, first: usize, found: &mut Vec<(Range<usize>, usize)>) {
@@ -360,6 +409,7 @@ mod tests {
             language: Some(Language::English),
             now: "2026-05-06T10:20:30+02:00[Europe/Berlin]".parse().unwrap(),
             sees_notes: true,
+            is_tolerant: false,
         };
         Search::of_query(text, &context).unwrap()
     }

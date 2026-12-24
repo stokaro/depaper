@@ -95,7 +95,9 @@ impl SelectionRequest {
                     let status = StatusCode::SERVICE_UNAVAILABLE;
                     return Err(Failure::Refused(status, warning));
                 }
-                filters.push(result.filter());
+                // The operation is for the documents of the list that the user saw.
+                let ordering = self.filters.get("ordering").and_then(filter_text);
+                filters.push(result.filter(search::order(ordering.as_deref())));
             }
             return Ok(DocumentSelection::Matching {
                 filters,
@@ -214,8 +216,8 @@ pub(super) async fn list(call: Call) -> Result<DocumentPage, Failure> {
         None => (archive.list(&call.actor, selection).await?, None),
         Some(text) => {
             let result = search::search(&call, &text).await?;
-            filters.push(result.filter());
-            let order = search::order(query);
+            let order = search::order(query.get("ordering"));
+            filters.push(result.filter(order));
             let list = archive.list_found(&call.actor, &result, order, selection);
             let warning = result.warning.clone();
             (list.await?, Some(PageOfSearch { warning }))

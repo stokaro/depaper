@@ -47,7 +47,12 @@ pub fn folder(settings: &Settings) -> PathBuf {
 
 pub fn index(settings: &Settings) -> SearchIndex {
     let time_zone = settings.time_zone.clone();
-    SearchIndex::new(folder(settings), settings.search_language, time_zone)
+    SearchIndex::new(
+        folder(settings),
+        settings.search_language,
+        time_zone,
+        settings.search_threshold,
+    )
 }
 
 /// Reads a number of megabytes that is enough.

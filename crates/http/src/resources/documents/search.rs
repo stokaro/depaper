@@ -5,7 +5,7 @@ use depaper_core::{Document, SearchHit, SearchOrder, SearchResult, SearchText, W
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::api::{Call, Failure, Filters, Query};
+use crate::api::{Call, Failure, Filters};
 use crate::texts::{Language, Text};
 
 /// Why a document is in the result of a search
@@ -92,10 +92,10 @@ pub(super) async fn search(call: &Call, text: &SearchText) -> Result<SearchResul
     Ok(archive.search(&call.actor, text).await?)
 }
 
-/// `score` counts only alone. Beside other names it is an unknown one, like in
-/// v3.6.3.
-pub(super) fn order(query: &Query) -> SearchOrder {
-    match query.get("ordering") {
+/// The meaning of `ordering`. `score` counts only alone. Beside other names it is
+/// an unknown one, like in v3.6.3.
+pub(super) fn order(ordering: Option<&str>) -> SearchOrder {
+    match ordering {
         None | Some("" | "-score") => SearchOrder::BestFirst,
         Some("score") => SearchOrder::WorstFirst,
         Some(_) => SearchOrder::Usual,

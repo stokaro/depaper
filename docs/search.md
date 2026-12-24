@@ -23,7 +23,7 @@ All filters, orders and pages of the list work together with a search. Without `
 There are three limits, so that nobody can stop the server for others with a hard search:
 
 - A search of more than 4096 characters is refused with the status 400.
-- A search that needs more than 10 seconds ends, also with the status 400. Only queries with hundreds of patterns need that long. The passages with the found words have the same end time. The documents that have none by then come with an empty one, for example on a page with 100,000 documents.
+- A search that needs more than 10 seconds ends, also with the status 400. Only queries with hundreds of patterns, or of words with [typing errors](#typing-errors), need that long. The passages with the found words have the same end time. The documents that have none by then come with an empty one, for example on a page with 100,000 documents.
 - One user can have only half of the searches that run at the same time. There are as many of these as the machine has cores, but at least two. Whoever waits longer than 30 seconds gets the status 503 with `Retry-After`.
 
 ### Languages
@@ -85,6 +85,50 @@ A word without a field looks in the title, in the text, and in the names of the 
 | `asn`, `page_count` | |
 | `created`, `added`, `modified` | in the time zone of the server |
 
+### Dates
+
+| Example | Period |
+| --- | --- |
+| `2025`, `2025-03`, `2025-03-04`, also `2025/03/04`, `2025.03.04`, `202503` and `20250304` | the year, the month or the day |
+| `"2025-03-04 15:30"`, `"2025-03-04T15:30:00Z"`, `20250304153000` | the minute or the second. `Z` is UTC |
+| `today`, `yesterday`, `tomorrow` | the day |
+| `this week`, `previous month`, `last quarter`, `this year` | the week, month, quarter or year of the calendar. A week begins on Monday |
+| `december`, `dec` | the month in this year |
+| `"december 2025"`, `"12 december 2025"`, `"december 12 2025"` | the month or the day. The quotes are needed |
+| `"last monday"`, `"next tuesday"` | the day. The quotes are needed |
+| `now`, `-7d`, `"-1 week"`, `"+2 days"`, `now-1h`, `now+2d` | a moment |
+
+- `[2024 to 2025]` begins with the first day of 2024 and ends with the last day of 2025. One end can be missing: `[2024 to]`. If the start is after the end, they change places. `{` and `}` mean the same as `[` and `]` here.
+- In a range, values of several words need no quotes: `[-1 week to now]`, `[previous month to today]`. An end can have single quotes, but no double ones.
+- `created` is a date without a time, so a moment stands for its day. `added` and `modified` are moments, and `now` alone finds none of them.
+- With a sign, `m` is a minute and `mo` a month: `-10m`, `-10mo`. After `now`, `m` is a minute and `M` a month: `now-1M`.
+- The server reads the clock at each search, so a saved view with `created:today` shows other documents on the next day.
+
+A wrong value has the status 400. The answer lists all wrong values of the query, and says for each what is right.
+
+### Typing errors
+
+With `PAPERLESS_ADVANCED_FUZZY_SEARCH_THRESHOLD`, `query` also finds words with a small typing error. One letter can be missing, too much or wrong, or two neighbors can be swapped: `invoce`, `invoicee`, `invoise` and `invocie` find `invoice`. The rest of the word can go on, so `invoce` finds `invoices` too.
+
+- This is for words and phrases in the title, the text, and the names of the correspondent, the document type and the tags. It is not for patterns, for Asian text, for other fields such as `notes`, and for anything after `NOT`. `NOT invoce` does not leave out the invoices.
+- An exact word always counts more than one with a typing error.
+- `text` and `title_search` tolerate no errors.
+
+The value of the setting is a number, and it also makes results shorter, in all three kinds of search. The best document has the value 1, and the server compares the score of each other one with it. It leaves out the documents below the setting, if the best one comes first or last in the list. With another order, such as the newest first, all documents stay. An operation on all documents of a list changes the ones that the list shows.
+
+The right value depends on the archive and on the query, so there is no good one for all. We asked for made-up documents with random words in an archive of 200, and got these numbers of documents:
+
+| Query | Not set | 0 | 0.5 | 0.7 | 0.9 | 1 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `payment`, in all documents | 200 | 200 | 200 | 200 | 27 | 1 |
+| `lantern`, in 3 titles and 52 other texts | 55 | 55 | 11 | 3 | 3 | 3 |
+| `payment service` | 194 | 194 | 194 | 58 | 23 | 1 |
+| `lantren` | 0 | 55 | 55 | 55 | 55 | 3 |
+
+So a high value hides documents that have the word. Use `0` if you only want to find words with typing errors. An installation that comes from paperless-ngx can keep its value. The numbers there are similar, but not the same.
+
+A phrase with typing errors looks at the 1,024 most similar words of each part of the index, divided by the number of words in the phrase.
+
 ### Differences from v3.6.3
 
 We compared the answers for the queries in `comparison/data/corpus.yaml`, and for 11,000 random patterns with 2,500 words each in English, in German and in a language without word forms. These differences are left:
@@ -97,10 +141,19 @@ We compared the answers for the queries in `comparison/data/corpus.yaml`, and fo
 | `fox\*` | finds nothing | The `\` has no meaning, so this is `fox` and any other word. |
 | `created:2024,invoice` | is refused | The comma works like a space. A second number behind it is refused, as in `created:2024,2025`. |
 | `title:201[2-9]` | is refused | This is a pattern like any other one. |
+| `created:this week`, `last month`, `last week`, `last year` | is refused | This is a period. `last` is the same as `previous`. |
+| `created:[2025 to now]` | finds only the documents of today | The start is the first day of 2025. |
+| `created:[2020 to 2025]` after a change of a document | can miss documents | finds all of them |
+| `tag:[bills,unpaid]` | finds documents with both tags | is refused, because `[` begins a range |
+| `asn:18446744073709551615` | finds nothing | is refused, because no document can have this number |
+| a word with a typing error | has no marked passage | The similar word is marked. |
+| `"annual statment"` with the tolerance | finds the two words anywhere in the document | They must stand together, as in every phrase. |
+| `ORD-2030` with the tolerance | One part is enough, so it finds all documents with `order`. | All parts must be there. |
+| an operation on all documents of a list with another order than the best one first | leaves out weak documents, although the list shows them | changes what the list shows |
 | `税` | finds it only where it stands alone | also finds `所得税` |
 | `dj's*` | finds `dj` | needs a word with `s` too |
 
-`more_like_id` ([#208](https://github.com/stokaro/depaper/issues/208)), the completion of words ([#137](https://github.com/stokaro/depaper/issues/137)) and `PAPERLESS_ADVANCED_FUZZY_SEARCH_THRESHOLD` ([#136](https://github.com/stokaro/depaper/issues/136)) are planned.
+`more_like_id` ([#208](https://github.com/stokaro/depaper/issues/208)) and the completion of words ([#137](https://github.com/stokaro/depaper/issues/137)) are planned.
 
 ## Who sees what
 
@@ -160,6 +213,18 @@ We measured an archive with 100,000 documents of 2,000 words each in SQLite, on 
 | `query=*ba*` | 0.7 to 0.9 s | 0.8 to 1 s |
 | `text`, a part of a word | 0.6 s | 1.3 to 1.9 s |
 | First search after a change of a title | 0.1 s | 0.05 s, but two of five did not find the change |
+
+We measured the tolerance for [typing errors](#typing-errors) without the database, with 100,000 made-up documents of 2,000 words from a list of 300,000, on 6 cores with ARM:
+
+| Query | Exact | With the tolerance |
+| --- | --- | --- |
+| one or two words | 1 to 22 ms | 10 to 59 ms |
+| a word of two letters | 1 ms | 0.4 s |
+| a phrase of two common words | 37 ms | 0.6 s |
+| 452 words with `OR` | 0.1 s | 7.7 s |
+| 679 words of two letters with `OR` | 48 ms | refused after 10 s |
+
+None of these searches needed more than 200 MB of memory.
 
 A new name of a tag needs no new entries. If somebody deletes a tag that 100,000 documents have, all of them get new entries. This takes about a minute, and searches have a warning meanwhile.
 

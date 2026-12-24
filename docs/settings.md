@@ -203,6 +203,8 @@ Depaper writes the address of each failed attempt to the log. The line for a fai
 
 `PAPERLESS_SEARCH_LANGUAGE` is the language whose word forms the search knows, for example `de` or `german`. Without it, the first language of `PAPERLESS_OCR_LANGUAGE` counts. The next start after a change builds a new index, and [search.md](search.md) says what a search finds meanwhile. `PAPERLESS_INDEX_TASK_CRON` has no effect, because the index needs no regular job.
 
+`PAPERLESS_ADVANCED_FUZZY_SEARCH_THRESHOLD` lets the search find words with a small typing error. It is a number, usually between 0 and 1, and it also leaves weak documents out: 0 shows all, and 1 only the best. Without it, the search finds only words without an error, and shows all documents. [search.md](search.md#typing-errors) has examples. A value above 1 counts as 1. An empty value and `0,5` with a comma stop the start.
+
 ## Secret files
 
 A variable with `_FILE` at the end of its name contains the path of a file, and the content of that file becomes the value. This is how Docker secrets work:

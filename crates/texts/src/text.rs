@@ -254,6 +254,7 @@ texts! {
     "query-number-too-large" => QueryNumberTooLarge { field: String, text: String },
     "query-no-number" => QueryNoNumber { field: String, text: String },
     "query-no-date" => QueryNoDate { field: String, text: String },
+    "query-quotes-missing" => QueryQuotesMissing { field: String, text: String },
 
     // The parts of a list inside of a text.
     "list" => List { list: String, next: String },

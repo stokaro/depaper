@@ -2,7 +2,7 @@
 
 use jiff::civil::{Date, DateTime, Time, Weekday};
 use jiff::tz::TimeZone;
-use jiff::{Span, ToSpan, ZonedDateTime};
+use jiff::{Span, Timestamp, ToSpan, ZonedDateTime};
 
 /// A period. The end does not belong to it.
 #[derive(Clone, Debug, PartialEq)]
@@ -41,6 +41,26 @@ pub(super) fn has_two_words(first: &str, second: &str) -> bool {
     let first = first.to_lowercase();
     let is_first = matches!(&*first, "this" | "previous" | "last");
     is_first && Unit::of_calendar(&second.to_lowercase()).is_some()
+}
+
+/// The first words of a text without quotes, if they are a date only with
+/// them: `december 2026`. The user would not know why he finds nothing.
+pub(super) fn without_quotes<'a>(text: &'a str, now: &ZonedDateTime) -> Option<&'a str> {
+    let end = text.find(['(', ')']).unwrap_or(text.len());
+    let text = &text[..end];
+    let ends = text.match_indices(|next: char| next.is_whitespace() || next == ',');
+    let ends = ends.map(|(end, _)| end).chain([text.len()]);
+    // No date has more parts.
+    let mut values: Vec<_> = ends.take(6).map(|end| text[..end].trim_end()).collect();
+    values.reverse();
+    values.into_iter().find(|value| {
+        let words: Vec<_> = value.split_whitespace().collect();
+        match &*words {
+            [_] | [] => false,
+            [first, second] if has_two_words(first, second) => false,
+            _ => read(value, now, true).is_some(),
+        }
+    })
 }
 
 /// Reads one value. `is_quoted` allows values of several words.
@@ -155,17 +175,38 @@ fn digits<T: std::str::FromStr>(text: &str, lengths: &[usize]) -> Option<T> {
     is_right.then(|| text.parse().ok())?
 }
 
+fn year_of(text: &str) -> Option<i16> {
+    digits(text, &[4]).filter(|year| *year > 0)
+}
+
+/// `5`, `05`, `5,` and `5th`
+fn day_of(text: &str) -> Option<i8> {
+    let text = text.strip_suffix(',').unwrap_or(text);
+    let end = text.find(|character: char| !character.is_ascii_digit());
+    let (number, ending) = text.split_at(end.unwrap_or(text.len()));
+    let day = digits(number, &[1, 2])?;
+    let right = match day {
+        1 | 21 | 31 => "st",
+        2 | 22 => "nd",
+        3 | 23 => "rd",
+        _ => "th",
+    };
+    (ending.is_empty() || ending == right).then_some(day)
+}
+
 impl Reader<'_> {
     fn zone(&self) -> &TimeZone {
         self.now.time_zone()
     }
 
     fn period(&self, start: DateTime, length: Span) -> Option<Period> {
-        let end = start.checked_add(length).ok()?;
         let at = |time: DateTime| time.to_zoned_datetime(self.zone().clone()).ok();
+        // People write 9999 for a time that never comes.
+        let last = || Timestamp::MAX.to_zoned_datetime(self.zone().clone());
+        let end = start.checked_add(length).ok().and_then(at);
         Some(Period {
             start: at(start)?,
-            end: at(end)?,
+            end: end.unwrap_or_else(last),
         })
     }
 
@@ -229,7 +270,7 @@ impl Reader<'_> {
 
     fn date(&self, year: &str, month: Option<&str>, day: Option<&str>) -> Option<Period> {
         let first = Date::new(
-            digits(year, &[4])?,
+            year_of(year)?,
             month.map_or(Some(1), |month| digits(month, &[2]))?,
             day.map_or(Some(1), |day| digits(day, &[2]))?,
         );
@@ -258,11 +299,7 @@ impl Reader<'_> {
             3 => 1.second(),
             _ => return None,
         };
-        let date = Date::new(
-            digits(year, &[4])?,
-            digits(month, &[2])?,
-            digits(day, &[2])?,
-        );
+        let date = Date::new(year_of(year)?, digits(month, &[2])?, digits(day, &[2])?);
         let time = Time::new(part(0)?, part(1)?, part(2)?, 0);
         let start = date
             .ok()?
@@ -338,8 +375,6 @@ impl Reader<'_> {
 
     /// The values that need quotes.
     fn words(&self, words: &[&str]) -> Option<Period> {
-        let year = |text: &str| digits::<i16>(text, &[4]);
-        let day = |text: &str| digits::<i8>(text, &[1, 2]);
         match words {
             [which @ ("last" | "next"), name] => {
                 let mut days = WEEKDAYS.iter();
@@ -350,13 +385,13 @@ impl Reader<'_> {
                 self.day(self.now.date().nth_weekday(nth, *weekday).ok()?)
             }
             [sign, ..] if sign.starts_with(['-', '+']) => self.moved(&words.join(" "), long_unit),
-            [name, of_year] => self.month(year(of_year)?, month(name)?),
+            [name, of_year] => self.month(year_of(of_year)?, month(name)?),
             [one, other, of_year] => {
                 let (day, month) = match month(other) {
-                    Some(month) => (day(one)?, month),
-                    None => (day(other)?, month(one)?),
+                    Some(month) => (day_of(one)?, month),
+                    None => (day_of(other)?, month(one)?),
                 };
-                self.day(Date::new(year(of_year)?, month, day).ok()?)
+                self.day(Date::new(year_of(of_year)?, month, day).ok()?)
             }
             _ => None,
         }
@@ -425,6 +460,9 @@ mod tests {
             ("december 2026", "2026-12-01 2027-01-01"),
             ("12 december 2019", "2019-12-12 2019-12-13"),
             ("December 5 2019", "2019-12-05 2019-12-06"),
+            ("December 5, 2019", "2019-12-05 2019-12-06"),
+            ("dec 1st 2019", "2019-12-01 2019-12-02"),
+            ("22nd december 2019", "2019-12-22 2019-12-23"),
             ("last monday", "2026-05-04 2026-05-05"),
             ("last wednesday", "2026-04-29 2026-04-30"),
             ("next tuesday", "2026-05-12 2026-05-13"),
@@ -457,7 +495,11 @@ mod tests {
             "200",
             "foo",
             "2 days ago",
+            "2st december 2019",
+            "december 5,, 2019",
             "next month",
+            "0000",
+            "0000-01-01",
             ">2005",
             "2005-03-04T15:30:00+02:00",
             "2005-03-04T15:30:00.5",

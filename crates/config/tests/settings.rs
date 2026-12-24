@@ -636,6 +636,16 @@ fn numbers_lists_and_json_have_their_types() {
 }
 
 #[test]
+fn the_search_tolerates_errors_only_with_a_threshold() {
+    let threshold = |variables: &[(&str, &str)]| settings(variables).search_threshold;
+    assert_eq!(threshold(&[]), None);
+    let name = "PAPERLESS_ADVANCED_FUZZY_SEARCH_THRESHOLD";
+    for (value, number) in [("0.5", 0.5), (" 1 ", 1.0), ("5e-1", 0.5), ("-1", -1.0)] {
+        assert_eq!(threshold(&[(name, value)]), Some(number), "{value}");
+    }
+}
+
+#[test]
 fn the_search_uses_the_language_of_the_texts_without_its_own() {
     let language = |variables: &[(&str, &str)]| settings(variables).search_language;
     let (ocr, search) = ("PAPERLESS_OCR_LANGUAGE", "PAPERLESS_SEARCH_LANGUAGE");
@@ -656,6 +666,9 @@ fn the_search_uses_the_language_of_the_texts_without_its_own() {
 #[test]
 fn a_wrong_value_names_the_variable() {
     for (name, value) in [
+        ("PAPERLESS_ADVANCED_FUZZY_SEARCH_THRESHOLD", ""),
+        ("PAPERLESS_ADVANCED_FUZZY_SEARCH_THRESHOLD", "0,5"),
+        ("PAPERLESS_ADVANCED_FUZZY_SEARCH_THRESHOLD", "high"),
         ("PAPERLESS_AI_LLM_EXTRA_PARAMS", "[1]"),
         ("PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT", "-1"),
         ("PAPERLESS_ARCHIVE_FILE_GENERATION", "Auto"),

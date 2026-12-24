@@ -43,14 +43,22 @@ impl Bits {
     }
 
     pub fn iter(&self) -> impl Iterator<Item = usize> {
-        self.0.iter().enumerate().flat_map(|(position, word)| {
+        self.between(0, 64 * self.0.len())
+    }
+
+    /// The positions from `start` up to the one before `end`.
+    pub fn between(&self, start: usize, end: usize) -> impl Iterator<Item = usize> {
+        let words = self.0.iter().enumerate().skip(start / 64);
+        let positions = words.flat_map(|(position, word)| {
             let mut rest = *word;
             std::iter::from_fn(move || {
                 let bit = (rest != 0).then(|| rest.trailing_zeros() as usize)?;
                 rest &= rest - 1;
                 Some(position * 64 + bit)
             })
-        })
+        });
+        let positions = positions.skip_while(move |position| *position < start);
+        positions.take_while(move |position| *position < end)
     }
 }
 
@@ -71,6 +79,10 @@ mod tests {
             (one.len(), one.contains(64), one.contains(65)),
             (4, true, false)
         );
+        let between = |start, end| one.between(start, end).collect::<Vec<_>>();
+        assert_eq!(between(63, 129), [63, 64]);
+        assert!(between(1, 63).is_empty());
+        assert_eq!(between(65, 130), [129]);
         let other = set(&[1, 64]);
         let mut both = one.clone();
         both.keep(&other);

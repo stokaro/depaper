@@ -47,7 +47,7 @@ const ENGLISH: Option<Language> = Some(Language::English);
 const LONGEST: Duration = Duration::from_secs(120);
 
 fn archive(test: &Test, folder: &Path, language: Option<Language>) -> Archive {
-    let index = SearchIndex::new(folder.into(), language, TimeZone::UTC);
+    let index = SearchIndex::new(folder.into(), language, TimeZone::UTC, None);
     test.archive.clone().with_search(index)
 }
 

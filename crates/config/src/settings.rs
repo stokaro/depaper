@@ -54,6 +54,10 @@ pub struct Settings {
     /// The search finds all forms of a word in this language. Without it, only
     /// the same form.
     pub search_language: Option<Language>,
+    /// With a value, the search also finds words with a small typing error, and
+    /// leaves out documents that are weaker than this beside the best one, which
+    /// has 1.
+    pub search_threshold: Option<f64>,
     /// The font of the thumbnail of a text file.
     pub thumbnail_font: Option<PathBuf>,
     /// The most pixels of a picture that the server opens. 0 is no limit.
@@ -235,6 +239,7 @@ impl Settings {
             search_language: values
                 .get_filled("PAPERLESS_SEARCH_LANGUAGE")
                 .or_else(|| Language::of_text_recognition(&ocr.language)),
+            search_threshold: values.get("PAPERLESS_ADVANCED_FUZZY_SEARCH_THRESHOLD"),
             ocr,
             import: Import::read(values),
             thumbnail_font: values.get_filled("PAPERLESS_THUMBNAIL_FONT_NAME"),

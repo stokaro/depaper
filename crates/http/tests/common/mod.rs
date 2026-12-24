@@ -20,14 +20,11 @@ use axum::extract::ConnectInfo;
 use axum::http::{HeaderMap, Method, Request, StatusCode};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use depaper_core::{
-    Action, Archive, ImportSettings, Imports, Kind, Language, Right, SearchIndex, UserInput,
-};
+use depaper_core::{Action, Archive, ImportSettings, Imports, Kind, Right, SearchIndex, UserInput};
 use depaper_http::Settings;
 use depaper_processing::{Processing, Programs, ThumbnailSettings};
 use depaper_storage::MediaStore;
 use http_body_util::BodyExt;
-use jiff::tz::TimeZone;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
@@ -86,13 +83,17 @@ fn imports(archive: Archive, folder: &Path, largest_upload: Option<u64>) -> Impo
     Imports::new(archive, media, folder, processing, settings).unwrap()
 }
 
-/// The settings of a server with these variables.
-fn settings(secret_key: &str, variables: &[(&str, &str)]) -> Settings {
+fn config(secret_key: &str, variables: &[(&str, &str)]) -> depaper_config::Settings {
     let secret = ("PAPERLESS_SECRET_KEY".into(), secret_key.into());
     let variables = variables.iter();
     let variables = variables.map(|(name, value)| ((*name).into(), (*value).into()));
     let settings = depaper_config::load(variables.chain([secret])).settings;
-    Settings::new(&settings.unwrap()).unwrap()
+    settings.unwrap()
+}
+
+/// The settings of a server with these variables.
+fn settings(secret_key: &str, variables: &[(&str, &str)]) -> Settings {
+    Settings::new(&config(secret_key, variables)).unwrap()
 }
 
 impl Server {
@@ -113,7 +114,13 @@ impl Server {
         let mut test = Test::new(database).await;
         let folder = tempfile::tempdir().unwrap();
         let index = folder.path().join("search");
-        let index = SearchIndex::new(index, Some(Language::English), TimeZone::UTC);
+        let config = config(&secret_key, variables);
+        let index = SearchIndex::new(
+            index,
+            config.search_language,
+            config.time_zone,
+            config.search_threshold,
+        );
         test.archive = test.archive.with_secret_key(&secret_key).with_search(index);
         let archive = test.archive.clone();
         let keeper = tokio::spawn(async move { archive.keep_search_index().await });

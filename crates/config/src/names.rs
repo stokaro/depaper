@@ -319,7 +319,7 @@ pub(crate) static SETTINGS: &[Setting] = &[
     not_needed("PAPERLESS_FILENAME_PARSE_TRANSFORMS"),
     // Search
     used("PAPERLESS_SEARCH_LANGUAGE"),
-    planned("PAPERLESS_ADVANCED_FUZZY_SEARCH_THRESHOLD", 136).checked::<f64>(),
+    used("PAPERLESS_ADVANCED_FUZZY_SEARCH_THRESHOLD"),
     // Trash and history
     planned("PAPERLESS_EMPTY_TRASH_DELAY", 86).checked::<i64>(),
     used("PAPERLESS_AUDIT_LOG_ENABLED"),

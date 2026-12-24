@@ -6,7 +6,7 @@
 //! any other document.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Instant;
 
@@ -14,10 +14,11 @@ use aho_corasick::{AhoCorasick, MatchKind};
 use tantivy::fieldnorm::FieldNormReader;
 use tantivy::postings::{Postings, TermInfo};
 use tantivy::schema::{Field, IndexRecordOption};
-use tantivy::{DocSet, InvertedIndexReader, SegmentReader, TERMINATED};
+use tantivy::{DocSet, InvertedIndexReader, SegmentReader};
 
 use crate::bits::Bits;
 use crate::names::Name;
+use crate::near::{finder, has_near_words};
 use crate::pattern::Pattern;
 use crate::query::{Named, Node, NumberField, Phrase, Places, Term, TextField};
 use crate::schema::Fields;
@@ -32,6 +33,16 @@ const LENGTH: f32 = 0.75;
 
 /// How many words of the index a search reads before it looks at the time.
 const WORDS_AT_ONCE: usize = 4096;
+
+/// The highest score for a document that has only a word with a typing error.
+/// It gets it if the word is in the title, and half of it otherwise. If an exact
+/// match is worth less, both numbers are lower.
+const NEAR: f32 = 0.1;
+
+/// How many lists of places a phrase reads in one part of the index, if its
+/// words can have typing errors. Each one needs about 2 KB. The words of the
+/// index with the least additional letters count.
+const MOST_LISTS: usize = 1024;
 
 /// The documents of all parts of the index one after the other.
 pub(crate) struct Space<'a> {
@@ -136,6 +147,7 @@ impl<'a> Space<'a> {
             Node::Nothing => Bits::new(self.size),
             Node::All => self.constant(within.clone(), scores),
             Node::Term(places, term) => self.term(*places, term, within, scores)?,
+            Node::Near(places, term) => self.near(*places, term, within, scores)?,
             Node::Has(field) => {
                 let found = self.numbers(*field, within, |_| true)?;
                 self.constant(found, scores)
@@ -204,7 +216,7 @@ impl<'a> Space<'a> {
     ) -> Result<Bits, Error> {
         let is_simple = matches!(
             node,
-            Node::Term(..) | Node::Range(..) | Node::Has(_) | Node::All
+            Node::Term(..) | Node::Near(..) | Node::Range(..) | Node::Has(_) | Node::All
         );
         let (scores, weight) = match scores {
             Some(scores) if !is_simple => scores,
@@ -291,6 +303,115 @@ impl<'a> Space<'a> {
             found.add(&of_field);
         }
         Ok(found)
+    }
+
+    /// Like `term`, but a word can have a typing error. A document without an
+    /// exact match is worth less than all others.
+    fn near(
+        &self,
+        places: Places,
+        term: &Term,
+        within: &Bits,
+        scores: Option<(&mut Vec<f32>, f32)>,
+    ) -> Result<Bits, Error> {
+        let mut own = vec![0.0; self.size];
+        let mut found = self.term(places, term, within, Some((&mut own, 1.0)))?;
+        let of_exact = found.iter().map(|position| own[position]);
+        let highest = of_exact.fold(2.0 * NEAR, f32::min) / 2.0;
+        for (field, _) in places.fields() {
+            let mut near = match term {
+                Term::Word(word) => self.near_word(field, word)?,
+                Term::Phrase(phrase) => self.near_phrase(field, phrase)?,
+                _ => continue,
+            };
+            near.keep(within);
+            near.remove(&found);
+            let worth = match field {
+                TextField::Title => highest,
+                _ => highest / 2.0,
+            };
+            near.iter().for_each(|position| own[position] = worth);
+            found.add(&near);
+        }
+        if let Some((scores, weight)) = scores {
+            for position in found.iter() {
+                scores[position] += weight * own[position];
+            }
+        }
+        Ok(found)
+    }
+
+    /// The allowed documents with a word that is near to this one.
+    fn near_word(&self, field: TextField, word: &str) -> Result<Bits, Error> {
+        let mut found = Bits::new(self.size);
+        if let TextField::NameOf(named) = field {
+            for (position, _) in self.named(named, |name| u32::from(name.has_near(word)))? {
+                found.insert(position);
+            }
+            return Ok(found);
+        }
+        let field = self.around.fields.text(field).words;
+        for (first, reader) in &self.segments {
+            let index = reader.inverted_index(field)?;
+            self.each_near(field, &index, word, |_, info| {
+                self.insert_all(&index, info, *first, &mut [&mut found])
+            })?;
+        }
+        Ok(found)
+    }
+
+    /// Goes through the near words in one part of the index.
+    fn each_near(
+        &self,
+        field: Field,
+        index: &InvertedIndexReader,
+        word: &str,
+        mut visit: impl FnMut(&[u8], &TermInfo) -> Result<(), Error>,
+    ) -> Result<(), Error> {
+        let mut stream = index.terms().search(finder(field, word)?).into_stream()?;
+        while stream.advance() {
+            self.check_time()?;
+            visit(stream.key(), stream.value())?;
+        }
+        Ok(())
+    }
+
+    fn near_phrase(&self, field: TextField, phrase: &Phrase) -> Result<Bits, Error> {
+        let mut found = Bits::new(self.size);
+        if let TextField::NameOf(named) = field {
+            let is_there = |name: &Name| u32::from(name.has_near_phrase(phrase));
+            for (position, _) in self.named(named, is_there)? {
+                found.insert(position);
+            }
+            return Ok(found);
+        }
+        let mut candidates = self.allowed.clone();
+        let words: HashSet<_> = phrase.tokens.iter().map(|(_, word)| word).collect();
+        for word in words {
+            if candidates.is_empty() {
+                return Ok(found);
+            }
+            candidates.keep(&match has_near_words(word) {
+                true => self.near_word(field, word)?,
+                false => positions(self.word(field, word)?, self.size),
+            });
+        }
+        if let Some((_, letter)) = &phrase.letter {
+            candidates.keep(&positions(self.letter(field, letter)?, self.size));
+        }
+        let mut counts = Vec::new();
+        for (first, reader) in &self.segments {
+            self.phrase_in(
+                field,
+                phrase,
+                true,
+                &candidates,
+                *first,
+                reader,
+                &mut counts,
+            )?;
+        }
+        Ok(positions(counts, self.size))
     }
 
     /// The allowed documents with this word, and how often each one has it.
@@ -394,6 +515,15 @@ impl<'a> Space<'a> {
         Ok(matches)
     }
 
+    /// How near a document with this score is to one with the best score,
+    /// between 0 and 1. Each found document has something in common with the
+    /// others, so the relation of the scores alone would be too low. It counts as
+    /// much as a word that only one document has.
+    pub fn relation(&self, score: f32, best: f32) -> f32 {
+        let common = self.idf(1);
+        (common + score) / (common + best)
+    }
+
     /// How much a word is worth that this many documents have.
     #[expect(clippy::cast_precision_loss, reason = "a score is not exact")]
     fn idf(&self, count: usize) -> f32 {
@@ -478,11 +608,7 @@ impl<'a> Space<'a> {
         for matches in words.chain(letter) {
             let matches = matches?;
             worth += self.idf(matches.len());
-            let mut documents = Bits::new(self.size);
-            for (position, _) in matches {
-                documents.insert(position);
-            }
-            candidates.keep(&documents);
+            candidates.keep(&positions(matches, self.size));
         }
         candidates.keep(within);
         let mut found = Vec::new();
@@ -490,94 +616,129 @@ impl<'a> Space<'a> {
             found = self.named(named, |name| name.count_phrase(phrase))?;
         } else if !candidates.is_empty() {
             for (first, reader) in &self.segments {
-                self.phrase_in(field, phrase, &candidates, *first, reader, &mut found)?;
+                self.phrase_in(
+                    field,
+                    phrase,
+                    false,
+                    &candidates,
+                    *first,
+                    reader,
+                    &mut found,
+                )?;
             }
         }
         self.scored(field, found, worth, within, scores)
     }
 
-    /// Counts the phrase in the documents of one part of the index.
+    /// Counts the phrase in the candidates of one part of the index. If it
+    /// `is_near`, its words can have typing errors.
+    #[expect(clippy::too_many_arguments, reason = "all of them are different")]
     fn phrase_in(
         &self,
         field: TextField,
         phrase: &Phrase,
+        is_near: bool,
         candidates: &Bits,
         first: usize,
         reader: &SegmentReader,
         found: &mut Vec<(usize, u32)>,
     ) -> Result<(), Error> {
-        let index = reader.inverted_index(self.around.fields.text(field).words)?;
-        let option = IndexRecordOption::WithFreqsAndPositions;
-        // One list of places for each word, and several ones for a letter that
-        // different tokens begin with.
-        let mut words = Vec::new();
-        for (distance, word) in &phrase.tokens {
-            let Some(info) = index.terms().get(word.as_bytes())? else {
-                return Ok(());
-            };
-            let postings = index.read_postings_from_terminfo(&info, option)?;
-            words.push((*distance, vec![postings]));
+        let end = first + reader.max_doc() as usize;
+        let mut documents = candidates.between(first, end).peekable();
+        if documents.peek().is_none() {
+            return Ok(());
         }
-        if let Some((distance, letter)) = &phrase.letter {
-            let mut stream = index.terms().range().ge(letter).into_stream()?;
-            let mut tokens = Vec::new();
-            while stream.advance() && stream.key().starts_with(letter.as_bytes()) {
-                tokens.push(index.read_postings_from_terminfo(stream.value(), option)?);
+        let field = self.around.fields.text(field).words;
+        let index = reader.inverted_index(field)?;
+        // The words of the index that each token stands for. There are several ones
+        // for a letter that begins them, and for a word with typing errors.
+        let most = Ord::max(MOST_LISTS / phrase.tokens.len(), 1);
+        let mut words: HashMap<&str, Vec<TermInfo>> = HashMap::new();
+        for (_, word) in &phrase.tokens {
+            if !words.contains_key(&**word) {
+                let infos = match is_near && has_near_words(word) {
+                    true => self.nearest(field, &index, word, most)?,
+                    false => Vec::from_iter(index.terms().get(word.as_bytes())?),
+                };
+                words.insert(word, infos);
             }
-            words.push((*distance, tokens));
         }
-        let Some(((_, leader), others)) = words.split_first_mut() else {
-            return Ok(());
-        };
-        let Some(leader) = leader.first_mut() else {
-            return Ok(());
-        };
+        let mut of_letter = Vec::new();
+        if let Some((_, letter)) = &phrase.letter {
+            let mut stream = index.terms().range().ge(letter).into_stream()?;
+            while stream.advance() && stream.key().starts_with(letter.as_bytes()) {
+                of_letter.push(stream.value().clone());
+            }
+        }
+        let tokens = phrase.tokens.iter();
+        let tokens = tokens.map(|(distance, word)| (*distance, &words[&**word]));
+        let letter = phrase.letter.iter();
+        let letter = letter.map(|(distance, _)| (*distance, &of_letter));
+        let mut lists = Vec::new();
+        for (distance, infos) in tokens.chain(letter) {
+            let option = IndexRecordOption::WithFreqsAndPositions;
+            let postings = infos.iter();
+            let postings = postings.map(|info| index.read_postings_from_terminfo(info, option));
+            lists.push((distance, postings.collect::<Result<Vec<_>, _>>()?));
+        }
         let (mut ends, mut places, mut next) = (Vec::new(), Vec::new(), Vec::new());
-        let mut document = leader.doc();
-        let mut count = 0;
-        while document != TERMINATED {
-            count += 1;
-            if count % WORDS_AT_ONCE == 0 {
+        for (count, position) in documents.enumerate() {
+            if is_near || phrase.letter.is_some() || count % WORDS_AT_ONCE == 0 {
                 self.check_time()?;
             }
-            if candidates.contains(first + document as usize) {
-                if phrase.letter.is_some() {
-                    self.check_time()?;
+            let document = local(position - first);
+            let mut last = None;
+            for (distance, lists) in &mut lists {
+                places.clear();
+                for postings in &mut *lists {
+                    if postings.doc() < document {
+                        postings.seek(document);
+                    }
+                    if postings.doc() == document {
+                        postings.append_positions_with_offset(0, &mut places);
+                    }
                 }
-                leader.positions(&mut ends);
-                let mut last = 0;
-                for (distance, tokens) in &mut *others {
-                    places.clear();
-                    for postings in &mut *tokens {
-                        if postings.doc() < document {
-                            postings.seek(document);
-                        }
-                        if postings.doc() == document {
-                            postings.append_positions_with_offset(0, &mut places);
-                        }
-                    }
-                    if tokens.len() > 1 {
-                        places.sort_unstable();
-                    }
+                if lists.len() > 1 {
+                    places.sort_unstable();
+                }
+                if let Some(last) = last {
                     let nearest = *distance - last;
-                    reachable(
-                        &ends,
-                        &places,
-                        nearest,
-                        nearest + phrase.reach - 1,
-                        &mut next,
-                    );
+                    let farthest = nearest + phrase.reach - 1;
+                    reachable(&ends, &places, nearest, farthest, &mut next);
                     std::mem::swap(&mut ends, &mut next);
-                    last = *distance;
+                } else {
+                    std::mem::swap(&mut ends, &mut places);
                 }
-                if !ends.is_empty() {
-                    let count = u32::try_from(ends.len()).unwrap_or(u32::MAX);
-                    found.push((first + document as usize, count));
-                }
+                last = Some(*distance);
             }
-            document = leader.advance();
+            if !ends.is_empty() {
+                let count = u32::try_from(ends.len()).unwrap_or(u32::MAX);
+                found.push((position, count));
+            }
         }
         Ok(())
+    }
+
+    /// The words of one part of the index that are nearest to this one.
+    fn nearest(
+        &self,
+        field: Field,
+        index: &InvertedIndexReader,
+        word: &str,
+        most: usize,
+    ) -> Result<Vec<TermInfo>, Error> {
+        let mut nearest = Vec::new();
+        self.each_near(field, index, word, |other, info| {
+            nearest.push((other.len(), info.clone()));
+            if nearest.len() == 2 * most {
+                nearest.select_nth_unstable_by_key(most, |(length, _)| *length);
+                nearest.truncate(most);
+            }
+            Ok(())
+        })?;
+        nearest.sort_by_key(|(length, _)| *length);
+        nearest.truncate(most);
+        Ok(nearest.into_iter().map(|(_, info)| info).collect())
     }
 
     /// The allowed documents that have a value in this field.
@@ -800,6 +961,15 @@ impl PartFinder {
             }
         }
     }
+}
+
+/// The set of these documents.
+fn positions(matches: Vec<(usize, u32)>, size: usize) -> Bits {
+    let mut documents = Bits::new(size);
+    for (position, _) in matches {
+        documents.insert(position);
+    }
+    documents
 }
 
 /// The places among `places` that are near enough behind one of `starts`.
