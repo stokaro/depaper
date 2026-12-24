@@ -132,6 +132,51 @@ async fn an_error_deep_in_the_content_keeps_its_place() {
     assert_eq!(problems["fly"], "Dieses Feld gibt es nicht.");
 }
 
+#[tokio::test]
+async fn the_errors_of_custom_fields_are_in_the_language_of_the_browser() {
+    let server = server().await;
+    let admin = server.superuser("anna").await;
+    let send = async |method: &str, path: &str, json: Value| {
+        let call = admin.request(method, path).header(GERMAN.0, GERMAN.1);
+        let answer = call.json(&json).send().await;
+        assert_eq!(answer.status, 400, "{answer:?}");
+        is_in(&answer, "de");
+        answer.json
+    };
+    let fields = "/api/custom_fields/";
+    for (data_type, data, problem) in [
+        (
+            "monetary",
+            json!({ "default_currency": "EURO" }),
+            "Die Währung in `default_currency` muss 3 Zeichen haben.",
+        ),
+        (
+            "select",
+            json!({ "select_options": [{ "label": " " }] }),
+            "Jede Auswahlmöglichkeit braucht einen Text in `label`.",
+        ),
+    ] {
+        let field = json!({ "name": "Test", "data_type": data_type, "extra_data": data });
+        let problems = send("POST", fields, field).await;
+        assert_eq!(problems, json!({ "error": [problem] }));
+    }
+
+    let field = json!({ "name": "Test", "data_type": "date" });
+    let field = admin.create(fields, field).await["id"].clone();
+    let document = NewDocument::titled("a");
+    let document = document.insert(&server.test.database).await;
+    let values = json!([{ "field": field, "value": "1.2.24" }, { "field": 99, "value": null }]);
+    let path = format!("/api/documents/{document}/");
+    let problems = send("PATCH", &path, json!({ "custom_fields": values })).await;
+    let date = format!("Das Feld {field} braucht ein Datum in der Form JJJJ-MM-TT.");
+    let missing = "Es gibt kein eigenes Feld mit der ID 99.";
+    let expected = json!({ "custom_fields": {
+        "0": { "non_field_errors": [date] },
+        "1": { "field": [missing] },
+    } });
+    assert_eq!(problems, expected);
+}
+
 /// The key `error` has one text and no list.
 #[tokio::test]
 async fn a_list_in_a_sentence_has_its_words_in_one_language() {
