@@ -99,7 +99,7 @@ So the way back is complete only as long as nothing changed in Depaper. The migr
 
 ## Versions
 
-The first release reads databases of v3.6.3. It stops at any other version and changes nothing. #73 decides about older versions and about later versions of the reference.
+Depaper reads databases with the tables of v3.6.3. It stops at any other version and changes nothing. [The record about the versions](reference-versions.md) has the list, the reasons and the way to a newer version.
 
 ## Measurement
 
