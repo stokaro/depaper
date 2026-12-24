@@ -23,6 +23,7 @@ mod keep;
 mod known;
 mod layer;
 mod links;
+mod logo;
 mod loops;
 mod losses;
 mod lost_letters;
@@ -38,6 +39,7 @@ mod public_lists;
 mod qpdf;
 mod scan;
 mod source;
+mod svg;
 mod tesseract;
 mod text_picture;
 mod tiff_file;
@@ -55,6 +57,7 @@ use serde::{Deserialize, Serialize};
 
 use self::context::{Context, Wishes};
 pub use self::convert::Converted;
+pub use self::logo::LogoKind;
 pub use self::named_fonts::UNKNOWN;
 pub use self::text_picture::read_font;
 use self::viewer::Viewer;
@@ -71,6 +74,7 @@ const REQUEST: &str = "request.json";
 const ANSWER: &str = "answer.json";
 pub const ARCHIVE: &str = "archive.pdf";
 pub const PICTURE: &str = "picture.webp";
+pub const LOGO: &str = "logo";
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Request {
@@ -105,6 +109,11 @@ pub enum Task {
         /// For a text.
         font: Option<PathBuf>,
     },
+    /// Checks a logo and writes it again.
+    Logo {
+        /// The most pixels.
+        pixels: Option<u64>,
+    },
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -113,6 +122,8 @@ pub enum Answer {
     Converted(Converted),
     /// The picture is in the folder. This is its size.
     Picture(u32, u32),
+    /// The logo is in the folder.
+    Logo(LogoKind),
 }
 
 impl Task {
@@ -120,6 +131,7 @@ impl Task {
         match self {
             Self::Facts => true,
             Self::Convert { source, .. } | Self::Picture { source, .. } => *source == Source::Pdf,
+            Self::Logo { .. } => false,
         }
     }
 }
@@ -291,6 +303,11 @@ fn work() -> Result<Answer> {
             let written = pixels.write_with_encoder(encoder);
             written.map_err(|error| Error::answer("the WebP writer", error))?;
             Ok(Answer::Picture(width, height))
+        }
+        Task::Logo { pixels } => {
+            let (kind, content) = logo::read(input, pixels)?;
+            std::fs::write(LOGO, content)?;
+            Ok(Answer::Logo(kind))
         }
     }
 }

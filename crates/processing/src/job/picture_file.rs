@@ -23,7 +23,7 @@ use crate::settings::USUAL_PIXELS;
 const PAGE_WIDTH: f32 = 595.276 / 72.0;
 /// A picture with more pixels does not fit into the memory of one process, also
 /// if the settings have no limit.
-const MOST_BYTES: u64 = 4 << 30;
+pub const MOST_BYTES: u64 = 4 << 30;
 const RARE_JPEG: &str = "it is a JPEG of a rare kind";
 
 pub struct PictureFile {
@@ -84,7 +84,7 @@ pub fn not_supported(reason: impl std::fmt::Display) -> Error {
 }
 
 /// The libraries tell a file with a mistake from one that they cannot read.
-fn image_error(error: ImageError) -> Error {
+pub fn image_error(error: ImageError) -> Error {
     match error {
         ImageError::Unsupported(error) => not_supported(error),
         error => unreadable(error),
@@ -355,7 +355,7 @@ pub fn preview(
 
 /// The decoder fills a part that is missing with one color. The marks for the
 /// start and the end of the pixels cannot stand between them.
-fn has_end(data: &[u8]) -> bool {
+pub fn has_end(data: &[u8]) -> bool {
     let last = |mark: [u8; 2]| data.windows(2).rposition(|pair| pair == mark);
     last([0xff, 0xda]) < last([0xff, 0xd9])
 }

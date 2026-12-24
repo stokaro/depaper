@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use crate::child::{self, Bounds, Call, DOCUMENT, Ended, Gate, Places, Stop, plain};
 use crate::error::{Error, FileError, InstallationError, Result};
 use crate::folder::{ArchiveFile, PrivateFolder, is_full};
-use crate::job::{self, Answer, Converted, Request, Task};
+use crate::job::{self, Answer, Converted, LogoKind, Request, Task};
 use crate::media_type::{self, Identified, PDF, Source};
 use crate::plain_text;
 use crate::programs::Programs;
@@ -96,6 +96,13 @@ pub struct PagePicture {
     pub width: u32,
     pub height: u32,
     pub webp: Vec<u8>,
+}
+
+/// A checked logo of an installation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Logo {
+    pub kind: LogoKind,
+    pub content: Vec<u8>,
 }
 
 /// What a caller wants to see of a page.
@@ -385,6 +392,24 @@ impl Processing {
             width,
             height,
             webp: std::fs::read(folder.path().join(job::PICTURE))?,
+        })
+    }
+
+    /// Checks a file that everybody will load as the logo. The result is safe in
+    /// a browser, and JPEG and PNG files have nothing but their pixels in it.
+    pub fn logo(&self, content: &[u8], pixels: Option<u64>, stop: &Stop) -> Result<Logo> {
+        let _place = enter(&self.short_gate, 1, stop)?;
+        let folder = self.folder()?;
+        let file = folder.path().join("sent");
+        std::fs::write(&file, content)?;
+        let end = self.short_end();
+        let answer = self.work(&file, folder.path(), Task::Logo { pixels }, 1, end, stop)?;
+        let Answer::Logo(kind) = answer else {
+            return Err(unexpected());
+        };
+        Ok(Logo {
+            kind,
+            content: std::fs::read(folder.path().join(job::LOGO))?,
         })
     }
 

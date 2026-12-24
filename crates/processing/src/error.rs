@@ -53,6 +53,16 @@ pub enum FileError {
          previews"
     )]
     PictureTooLarge { pixels: u64, limit: u64 },
+    #[error("a logo must be a JPEG, PNG, GIF or SVG file")]
+    NoLogo,
+    #[error(
+        "the logo has {pixels} pixels, which is more than the limit of {limit}; \
+         PAPERLESS_MAX_IMAGE_PIXELS sets the limit"
+    )]
+    LogoTooLarge { pixels: u64, limit: u64 },
+    /// An SVG file with something that does not only draw.
+    #[error("this SVG file is not allowed: {reason}")]
+    SvgNotAllowed { reason: String },
     #[error("a picture has CMYK colors without a color profile, so its colors are not known")]
     ColorsNotKnown,
     #[error("the text has more than {limit} bytes")]
