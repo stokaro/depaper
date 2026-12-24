@@ -155,25 +155,27 @@ pub(super) fn date_range(
     range: &Range<'_>,
     now: &ZonedDateTime,
 ) -> Result<Node, Text> {
-    let read = |text: &str| {
-        let value = text
-            .strip_prefix('\'')
-            .and_then(|text| text.strip_suffix('\''));
-        match value.unwrap_or(text) {
-            "" => Ok(None),
-            value => match dates::read(value, now, true) {
-                Some(period) => Ok(Some(period)),
-                None => Err(wrong_date(name, text)),
-            },
-        }
+    let plain = |text| {
+        let inside = str::strip_prefix(text, '\'').and_then(|text| text.strip_suffix('\''));
+        inside.unwrap_or(text)
     };
-    let (start, end) = (read(range.start)?, read(range.end)?);
-    Ok(match (&start, &end) {
-        (Some(first), Some(last)) if first.start > last.start => {
-            within(field, Some(last), Some(first))
-        }
-        _ => within(field, start.as_ref(), end.as_ref()),
-    })
+    let (start, end) = (plain(range.start), plain(range.end));
+    let ends = dates::read_range(start, end, now);
+    let [first, last] = ends.map_err(|text| wrong_date(name, text))?;
+    // v3.6.3 takes the one or the other year here, depending on the day of the
+    // search.
+    if let (Some(first), Some(last)) = (&first, &last)
+        && first.lacks_year
+        && last.is_year()
+    {
+        return Err(Text::QueryYearMissing {
+            field: name.into(),
+            text: start.into(),
+            year: last.last_year().to_string(),
+            end: end.into(),
+        });
+    }
+    Ok(within(field, first.as_ref(), last.as_ref()))
 }
 
 fn wrong_date(name: &str, text: &str) -> Text {
@@ -205,4 +207,122 @@ fn days(time: &ZonedDateTime) -> i64 {
     let first = jiff::civil::Date::constant(1970, 1, 1);
     let span = first.until(time.date());
     span.map_or(0, |span| i64::from(span.get_days()))
+}
+
+#[cfg(test)]
+mod tests {
+    use jiff::ToSpan;
+    use jiff::civil::Date;
+
+    use super::*;
+
+    /// The first and the last day of a range.
+    fn days_of(range: &str, today: &str) -> String {
+        let now = format!("{today}T10:20:30[Europe/Berlin]").parse().unwrap();
+        let (start, end) = range.split_once(" to ").unwrap();
+        let includes = [true, true];
+        let range = Range {
+            start,
+            end,
+            includes,
+        };
+        match date_range("created", NumberField::Created, &range, &now) {
+            Ok(Node::Range(_, first, last)) => {
+                let day = |days: i64| Date::constant(1970, 1, 1) + days.days();
+                format!("{} {}", day(first), day(last))
+            }
+            Ok(other) => format!("{other:?}"),
+            Err(problem) => problem.to_string(),
+        }
+    }
+
+    #[test]
+    fn only_a_start_behind_the_end_changes_its_place() {
+        for (range, expected) in [
+            ("2024-05 to 2024", "2024-05-01 2024-12-31"),
+            ("2024-05-31 to 2024", "2024-05-31 2024-12-31"),
+            ("2024 to 2024-05", "2024-01-01 2024-05-31"),
+            ("2024 to 2024", "2024-01-01 2024-12-31"),
+            ("today to this month", "2026-05-06 2026-05-31"),
+            ("yesterday to this month", "2026-05-05 2026-05-31"),
+            ("this month to today", "2026-05-01 2026-05-06"),
+            ("now to december", "2026-05-06 2026-12-31"),
+            ("now to may", "2026-05-06 2026-05-31"),
+            ("today to 2026-12", "2026-05-06 2026-12-31"),
+            ("today to 2026-05", "2026-05-06 2026-05-31"),
+            ("today to 2026-04", "2026-04-01 2026-05-06"),
+            ("today to yesterday", "2026-05-05 2026-05-06"),
+            ("2025 to 2024", "2024-01-01 2025-12-31"),
+            ("2024-05 to 2023", "2023-01-01 2024-05-31"),
+        ] {
+            assert_eq!(days_of(range, "2026-05-06"), expected, "{range}");
+        }
+    }
+
+    /// The rule fits about 4,900 answers of v3.6.3, with its clock on five days of
+    /// 2026.
+    #[test]
+    fn a_month_without_a_year_follows_the_other_end() {
+        for (today, range, expected) in [
+            // This year, and a start that is later goes back.
+            ("2026-05-20", "february to june", "2026-02-01 2026-06-30"),
+            ("2026-05-20", "october to march", "2025-10-01 2026-03-31"),
+            ("2026-12-24", "october to march", "2025-10-01 2026-03-31"),
+            ("2026-02-10", "december to january", "2025-12-01 2026-01-31"),
+            ("2026-05-20", "may to may", "2026-05-01 2026-05-31"),
+            // The start gets the year of the end.
+            ("2026-05-20", "may to june 2024", "2024-05-01 2024-06-30"),
+            (
+                "2026-05-20",
+                "december to january 2024",
+                "2023-12-01 2024-01-31",
+            ),
+            ("2026-05-20", "october to 2026-03", "2025-10-01 2026-03-31"),
+            ("2026-05-20", "october to today", "2025-10-01 2026-05-20"),
+            ("2026-05-20", "march 2024 to 2024", "2024-03-01 2024-12-31"),
+            ("2026-05-20", "2025 to march", "2025-01-01 2026-03-31"),
+            // The end gets this year, and goes on if it is too early.
+            ("2026-05-20", "june 2024 to may", "2024-06-01 2026-05-31"),
+            ("2026-05-20", "2026-10 to march", "2026-10-01 2027-03-31"),
+            (
+                "2026-05-20",
+                "october 2027 to march",
+                "2027-10-01 2028-03-31",
+            ),
+            (
+                "2026-05-20",
+                "march 2028 to october",
+                "2028-03-01 2028-10-31",
+            ),
+            ("2026-12-24", "today to january", "2026-12-24 2027-01-31"),
+            // The same for days.
+            ("2026-12-24", "dec 24 to dec 25", "2026-12-24 2026-12-25"),
+            ("2026-12-24", "'1 jan' to '31 dec'", "2026-01-01 2026-12-31"),
+            ("2026-12-24", "dec 24 to jan 5", "2025-12-24 2026-01-05"),
+            (
+                "2026-12-24",
+                "dec 24 to jan 5 2025",
+                "2024-12-24 2025-01-05",
+            ),
+            ("2026-12-24", "2025-12-24 to jan 5", "2025-12-24 2026-01-05"),
+            ("2026-05-20", "may 15 to may", "2026-05-15 2026-05-31"),
+            ("2026-05-20", "feb 29 to 2024-05", "2024-02-29 2024-05-31"),
+        ] {
+            assert_eq!(days_of(range, today), expected, "{range} on {today}");
+        }
+        let wrong = days_of("feb 29 to may", "2026-05-20");
+        assert!(wrong.contains("\"feb 29\" is not a date."), "{wrong}");
+        for (range, right) in [
+            ("november to 2026", "[november 2026 to 2026]"),
+            ("mar 5 to last year", "[mar 5 2025 to last year]"),
+            ("'24 dec' to 'this year'", "[24 dec 2026 to this year]"),
+        ] {
+            let wrong = days_of(range, "2026-05-20");
+            assert!(wrong.contains(right), "{range}: {wrong}");
+            let right = days_of(right.trim_matches(['[', ']']), "2026-05-20");
+            assert!(right.starts_with("202"), "{range}: {right}");
+        }
+        let wrong = days_of("february to foo", "2026-05-20");
+        assert!(wrong.contains("\"foo\" is not a date."), "{wrong}");
+    }
 }

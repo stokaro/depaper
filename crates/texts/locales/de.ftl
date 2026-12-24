@@ -313,6 +313,7 @@ query-number-too-large = { $field }: „{ $text }“ ist zu groß.
 query-no-number = { $field }: „{ $text }“ ist keine ganze Zahl. Schreiben Sie zum Beispiel 100, [100 to 200] oder *.
 query-no-date = { $field }: „{ $text }“ ist kein Datum. Schreiben Sie zum Beispiel 2005, 2005-03, 2005-03-04, today, "last monday" oder [2005 to 2009].
 query-quotes-missing = { $field }: Setzen Sie mehrere Wörter in Anführungszeichen: { $field }:"{ $text }".
+query-year-missing = { $field }: „{ $text }“ braucht ein Jahr, weil am Ende des Bereichs ein Jahr allein steht. Schreiben Sie zum Beispiel [{ $text } { $year } to { $end }].
 
 ## Lists
 

@@ -264,7 +264,11 @@ impl<'a> Lexer<'a, '_> {
                 let (field, text) = (name.into(), value.into());
                 return self.result(Err(Text::QueryQuotesMissing { field, text }));
             }
-            text = &self.rest[..end_of_value(self.rest, is_date)];
+            // The comma in `created:24,dec` belongs to the date.
+            let is_whole = is_date && text.contains(',');
+            if !(is_whole && dates::read(text, &context.now, false).is_some()) {
+                text = &self.rest[..end_of_value(self.rest, is_date)];
+            }
             // `created:previous month`
             let after = &self.rest[text.len()..];
             let second = after.trim_start();
@@ -389,11 +393,11 @@ fn everything(text: &str) -> Option<&str> {
 }
 
 /// The words of `[fox]`. Whoever copies them from a text does not look for a word
-/// of one letter. `[a-f]` and `[!ab]` are sets of characters.
+/// of one letter. `[a-f]` and `[!a-f]` are sets of characters.
 fn in_brackets(text: &str) -> Option<&str> {
     let inside = text.strip_prefix('[')?.strip_suffix(']')?;
-    let is_range = inside.chars().count() == 3 && inside.chars().nth(1) == Some('-');
-    let is_set = is_range || inside.starts_with('!') || inside.contains('[');
+    let letters: Vec<_> = inside.trim_start_matches('!').chars().collect();
+    let is_set = matches!(*letters, [_, '-', _]) || inside.contains('[');
     (!is_set).then_some(inside)
 }
 
@@ -830,6 +834,16 @@ mod tests {
             ("created:\"last monday\"", "Created:20577..20577"),
             ("created:december a", "and(Created:20788..20818 a)"),
             ("created:today 2005", "and(Created:20579..20579 2005)"),
+            ("created:january,1970", "Created:0..30"),
+            ("created:2,jan,1970 a", "and(Created:1..1 a)"),
+            (
+                "created:jan,2,1970,tag:a",
+                "and(Created:1..1 NameOf(Tag):a)",
+            ),
+            ("created:may,6^2", "Created:20579..20579^2"),
+            ("created:\"6 may\" a", "and(Created:20579..20579 a)"),
+            ("created:[2 jan, 1970 to jan 5, 1970]", "Created:1..4"),
+            ("created:december,a", "and(Created:20788..20818 a)"),
             ("created:[2005 to 9999]", "Created:12784..2932895"),
             ("added:1970-01-02", "Added:82800000000..169199999999"),
             (
@@ -859,7 +873,10 @@ mod tests {
             ("title:[fox]", "Title:fox"),
             ("tag:[a] b", "and(NameOf(Tag):a b)"),
             ("[a-f]", "~"),
-            ("[!ab]", "~"),
+            ("[!a-f]", "~"),
+            ("[!ab]", "ab"),
+            ("title:[!a]", "Title:a"),
+            ("[!ab]c", "~c"),
             ("東京都", "\"0東京 1京都\"1"),
             ("東", "東?"),
             ("\"東\"", "東?"),
@@ -888,6 +905,10 @@ mod tests {
             ("created:next month", 1),
             ("created:december 2026", 1),
             ("created:december 12 2019", 1),
+            ("created:december 12", 1),
+            ("created:24 dec a", 1),
+            ("created:december,2019,a", 1),
+            ("created:december, 2019", 1),
             ("created:12 december 2019 a", 1),
             ("created:last monday,a", 1),
             ("(created:-1 week)", 1),
