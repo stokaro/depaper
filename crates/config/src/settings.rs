@@ -49,6 +49,8 @@ pub struct Settings {
     pub update_check: Option<bool>,
     /// How many days a deleted document stays in the trash.
     pub trash_delay: i64,
+    /// When the server looks for documents that have been there for so long.
+    pub trash_schedule: Schedule,
     /// Whether the archive keeps the history of documents.
     pub audit_log: bool,
     pub ocr: Ocr,
@@ -118,6 +120,8 @@ pub struct Directories {
     pub media: PathBuf,
     pub consumption: PathBuf,
     pub scratch: PathBuf,
+    /// Gets the originals of removed documents. Without it, they are deleted.
+    pub trash: Option<PathBuf>,
     /// The folders that must exist before a start, with their settings: those
     /// that every installation has, and those that a setting names.
     pub needed: Vec<(&'static str, PathBuf)>,
@@ -268,6 +272,7 @@ impl Settings {
             trash_delay: values
                 .get("PAPERLESS_EMPTY_TRASH_DELAY")
                 .map_or(30, |days: i64| days.max(1)),
+            trash_schedule: values.get_or("PAPERLESS_EMPTY_TRASH_TASK_CRON", "0 1 * * *"),
             audit_log: values.get("PAPERLESS_AUDIT_LOG_ENABLED").unwrap_or(true),
             search_language: values
                 .get_filled("PAPERLESS_SEARCH_LANGUAGE")
@@ -341,7 +346,7 @@ impl Directories {
             ("PAPERLESS_MEDIA_ROOT", media.clone()),
         ];
         needed.extend(Some("PAPERLESS_CONSUMPTION_DIR").zip(consumption.clone()));
-        needed.extend(trash);
+        needed.extend(trash.clone());
         Self {
             data,
             media,
@@ -349,6 +354,7 @@ impl Directories {
             scratch: values
                 .get_filled("PAPERLESS_SCRATCH_DIR")
                 .unwrap_or_else(scratch),
+            trash: trash.map(|(_, folder)| folder),
             needed,
         }
     }

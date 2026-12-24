@@ -350,6 +350,7 @@ export interface Messages {
   'field-title': undefined;
   'field-serial': undefined;
   'field-serial-hint': undefined;
+  'next-serial': undefined;
   'field-created': undefined;
   'field-correspondent': undefined;
   'field-type': undefined;

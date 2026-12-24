@@ -50,9 +50,6 @@ impl StandIn {
             ("POST", ["api", "documents", document, "notes"]) => {
                 self.run(note(self.database()?, request, document.parse()?))
             }
-            ("POST", ["api", "trash"]) if request.body["action"] == "empty" => {
-                self.run(empty_trash(self.database()?, request))
-            }
             _ => return Ok(None),
         };
         answer.map(Some)
@@ -124,20 +121,6 @@ async fn note(database: &Database, request: &Missing<'_>, document: i64) -> Resu
     insert(&mut connection, "depaper_notes", values).await;
     mark(&mut connection, document).await?;
     Ok(json!([{ "id": newest(&mut connection, "depaper_notes").await? }]))
-}
-
-/// Until #86. The files of the documents stay.
-async fn empty_trash(database: &Database, request: &Missing<'_>) -> Result<Value> {
-    let documents = request.body["documents"].as_array();
-    let documents = documents.context("this needs a list of documents")?;
-    let ids: Vec<_> = documents.iter().filter_map(Value::as_i64).collect();
-    let delete = Query::delete()
-        .from_table(Alias::new("depaper_documents"))
-        .and_where(Expr::col(Alias::new("id")).is_in(ids))
-        .and_where(Expr::col(Alias::new("deleted_at")).is_not_null())
-        .take();
-    database.connection().await?.execute(&delete).await?;
-    Ok(json!({}))
 }
 
 fn text(value: &Value) -> Result<&str> {

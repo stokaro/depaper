@@ -44,7 +44,7 @@ Messages go to the standard error output, line by line and without control chara
 
 `depaper serve` starts the server. `depaper old-database` is about the old data of a [takeover](decisions/takeover.md). Its three commands work without the checks of the installation, because they are a way out when something is wrong:
 
-- `report` prints the files that the last start did not find, and the documents that only the old database has. It writes to the standard output and changes nothing.
+- `report` prints the files that the last start did not find, the documents that only the old database has, and the files of [removed documents](trash.md#beside-an-old-installation) that wait for the end of the old data. It writes to the standard output and changes nothing.
 - `ignore` ends the messages of the start about them.
 - `take-over` removes the data of Depaper and takes the old data over at the next start. It asks for a confirmation of each loss with an option.
 

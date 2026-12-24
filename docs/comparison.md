@@ -85,7 +85,6 @@ Quote a request in `{ }` if its address has a name in it.
 | `files` | Compares the names, sizes and checksums of the files below a folder of `media` or `export`. |
 | `run` | Runs a maintenance command such as `document_exporter ../export`, and compares its exit code. Nobody sees what it prints. |
 | `settings` | Settings such as `PAPERLESS_FILENAME_FORMAT` that only the command in `run` has. The server keeps its own. |
-| `clean_up` | `true` for a step that only removes what the case made. It is not compared as long as Depaper does not have the endpoint, see [below](#endpoints-that-do-not-exist-yet). |
 | `variables` | Compares the variables that the scripts before and after an import got: `after-import/{task.new}`. |
 
 Rules for cases:
@@ -164,7 +163,7 @@ Many cases need synthetic objects whose endpoint Depaper does not have yet. So `
 
 When the endpoint exists, the suite uses it and never calls the function for it. The pull request that adds the endpoint removes this function. The last one removes the file.
 
-A case that uploads a file removes the document at its end, also from the trash. Depaper cannot empty the trash yet (#86). A step with `clean_up: true` only removes what the case made, so the stand-in removes the rows, and the step is not compared. Everything before it is. Do not mark a step that proves something about the trash.
+A case that uploads a file removes the document at its end, also from the trash.
 
 ## Recorded answers
 

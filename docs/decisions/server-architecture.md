@@ -52,7 +52,7 @@ What exists now: the server with its [settings](../settings.md), the three datab
 | `depaper-config` | All settings with their names, defaults and files | started, most settings have no effect yet |
 | `depaper-mail` | Mails to an SMTP server, see [mail](../settings.md#mail). It knows no accounts and no documents | started, used for the mails about accounts |
 | `depaper-tasks` | Queue, claims, schedules and progress | started. The messages about the progress are in `depaper-core` |
-| `depaper-storage` | Files of documents: names, checksums, moves, trash | started, without filename formats and trash |
+| `depaper-storage` | Files of documents: names, checksums, moves, trash | started, without filename formats |
 | `depaper-processing` | Child processes with limits, OCR, conversion, thumbnails | started, see [document-engines.md](document-engines.md) |
 | `depaper-search` | Full-text index and query language, see [search.md](../search.md). It knows no permissions and no database | started, without similar documents (#208) and completion of words (#137) |
 | `depaper-texts` | The texts that a person reads in an answer, in all languages, and the choice of the language | started, English and German |

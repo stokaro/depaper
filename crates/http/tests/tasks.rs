@@ -380,6 +380,27 @@ on_every_system! {
         assert_eq!(old(&bert, "/api/tasks/2/").await.ok()["result"], sentence);
     }
 
+    /// Only somebody who sees the document can do something about it.
+    async fn a_task_says_that_the_duplicate_is_in_the_trash(database: TestDatabase) {
+        let server = Server::new(database).await;
+        let ada = server.user("ada", &READER).await;
+        let own = document(&server, "Letter", Some(ada.id)).await;
+        Row::duplicate(ada.id, own, true).insert(&server, 1).await;
+        Row::duplicate(ada.id, own, false).insert(&server, 2).await;
+        let result = async |id: i64| {
+            let task = ada.get(&format!("/api/tasks/{id}/")).await;
+            task.ok()["result_data"].clone()
+        };
+        let in_trash = result(1).await;
+        assert_eq!(in_trash["duplicate_of"], own);
+        assert_eq!(in_trash["duplicate_in_trash"], true);
+        let message = "Größe.pdf: The archive has this file already. Its document was in the \
+                       trash. Restore it there, or empty the trash and send the file again.";
+        assert_eq!(in_trash["error_message"], message);
+        let message = "Größe.pdf: The archive has this file already.";
+        assert_eq!(result(2).await["error_message"], message);
+    }
+
     async fn the_numbers_follow_the_visible_tasks(database: TestDatabase) {
         let server = Server::with(database, &[("PAPERLESS_TIME_ZONE", "Europe/Berlin")]).await;
         let ada = server.user("ada", &READER).await;

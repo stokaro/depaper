@@ -155,6 +155,7 @@ The database has points in time in UTC. So another zone changes how they are sho
 | Setting | Default | Job |
 | --- | --- | --- |
 | `PAPERLESS_SESSION_CLEANUP_TASK_CRON` | `0 3 * * *` | Remove the sessions that are over |
+| `PAPERLESS_EMPTY_TRASH_TASK_CRON` | `0 1 * * *` | Remove documents for good that have been in the [trash](trash.md) for too long |
 
 An expression has five fields: minute, hour, day of the month, month, and day of the week. A field is `*`, a number, a range such as `1-5`, a step such as `*/10`, or a list of these with commas. Months and days of the week also have English names, short or in full, such as `jan`, `january` and `sun`. `0 3 * * mon` is every Monday at 03:00. `disable` turns the job off.
 
@@ -272,11 +273,20 @@ A link in a mail starts with `PAPERLESS_URL`. Without it, Depaper uses the host 
 
 | Setting | Meaning |
 | --- | --- |
-| `PAPERLESS_CONSUMER_DELETE_DUPLICATES` | `true` refuses a file that the archive has already, and deletes it. By default it becomes a second document. |
+| `PAPERLESS_CONSUMER_DELETE_DUPLICATES` | `true` refuses a file that the archive has already, and deletes it. By default it becomes a second document. The only copy in the archive can be [in the trash](imports.md#the-same-file-again). |
 | `PAPERLESS_WORKER_TIMEOUT` | Seconds until an import ends with a failure, 1800 by default. 0 is no limit. |
 | `PAPERLESS_MAX_IMAGE_PIXELS` | The largest picture of a page for a thumbnail, 100 million pixels by default. 0 is no limit. |
 | `PAPERLESS_THUMBNAIL_FONT_NAME` | The font file for the thumbnails of texts. Depaper has a font of its own, and uses it with a warning if this file does not work. |
 | `DEPAPER_MAX_UPLOAD_SIZE` | The largest upload in MiB, for example `200`. By default, and with 0, there is no limit. Only Depaper has this setting. |
+
+## Trash
+
+[trash.md](trash.md) explains what happens with a deleted document.
+
+| Setting | Meaning |
+| --- | --- |
+| `PAPERLESS_EMPTY_TRASH_DELAY` | Days until the server removes a deleted document for good, 30 by default and at least 1. `PAPERLESS_EMPTY_TRASH_TASK_CRON` with `disable` stops this. |
+| `PAPERLESS_EMPTY_TRASH_DIR` | A folder that gets the originals of removed documents. Without it, they are deleted. It must exist. The older name `PAPERLESS_TRASH_DIR` works too. |
 
 ## Search
 

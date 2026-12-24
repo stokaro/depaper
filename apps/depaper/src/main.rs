@@ -24,7 +24,7 @@ use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use commands::{Chosen, StopSignal, Work};
 use container::{Start, Step};
 use depaper_config::{Environment, Files, Listen, Loaded, Problems, Settings};
-use depaper_core::Archive;
+use depaper_core::{Archive, Imports, OldFiles, Trash, reasons};
 use depaper_database::{Database, Ptah};
 use depaper_http::WebFiles;
 use depaper_processing::{CHILD_PROCESS, child_process};
@@ -363,7 +363,9 @@ async fn run(
             let Parts { engines, web } = parts.expect("the server needs the installation");
             let engines = engines.expect("the checks found no error");
             let imports = engines.imports(archive, settings).await?;
-            let jobs = jobs::jobs(settings, imports.archive());
+            let trash = trash(settings, &imports);
+            jobs::announce_removal(settings, &trash).await;
+            let jobs = jobs::jobs(settings, imports.archive(), &trash);
             let kinds = jobs.kinds().collect();
             let queue = imports.queue(imports::limits(settings), jobs).await?;
             let listener = listen(settings.listen).await?;
@@ -374,7 +376,11 @@ async fn run(
             // nothing to forget.
             let forgetting = tokio::spawn(async move { live.forget_live_events().await });
             let indexing = tokio::spawn(async move { archive.keep_search_index().await });
+            let last_trash = trash.clone();
+            // The last server can have stopped in the middle of its work.
+            let removing = tokio::spawn(async move { last_trash.finish().await });
             let mut settings = depaper_http::Settings::new(settings)?;
+            settings.trash = Some(trash);
             settings.web = web;
             settings.jobs = kinds;
             let work = |stop: oneshot::Receiver<()>| {
@@ -387,6 +393,8 @@ async fn run(
             forgetting.abort();
             // The index can lose its last changes. The next start finds them.
             indexing.abort();
+            // Its notes stay, and the next start goes on.
+            removing.abort();
         }
         Command::Maintenance(Chosen::Here(command)) => {
             let work = Work {
@@ -450,6 +458,22 @@ fn places(settings: &Settings) -> Places {
         data_directory: settings.directories.data.clone(),
         media_directory: settings.directories.media.clone(),
     }
+}
+
+/// The trash. Before it deletes a file, it asks the database of an old
+/// installation whether paperless-ngx still needs the file.
+fn trash(settings: &Settings, imports: &Imports) -> Trash {
+    let places = places(settings);
+    let old_files = OldFiles::new(move |files| {
+        let places = places.clone();
+        async move {
+            let named = depaper_takeover::named_files(&places, files).await;
+            named.map_err(|error| reasons(&error))
+        }
+    });
+    let folder = settings.directories.trash.clone();
+    let (archive, media) = (imports.archive().clone(), imports.media().clone());
+    Trash::new(archive, media, folder, Some(old_files))
 }
 
 async fn decide(decision: &OldDatabase, places: &Places) -> anyhow::Result<()> {

@@ -100,6 +100,8 @@ Custom fields come before documents: `custom_field::hold` locks the fields first
 
 Only one document can have a number, and documents in the trash keep theirs. The error says that another document has the number. It says that this document is in the trash only if the user can see it. The same rule holds for each new message about another document.
 
+`GET /api/documents/next_asn/` suggests a number: the highest one of all documents plus 1, or 1 in an empty archive. Documents that the user cannot see count too, as in v3.6.3, because their numbers are taken. So each user with the permission to view documents can learn the highest number of the archive, and nothing else. Depaper also counts the documents in the trash. v3.6.3 does not, and can suggest a number that it refuses then. Gaps are not filled. The number is only a suggestion: if somebody else saves it first, the change is refused with 400. The largest number is 4294967295. After it, the suggestion is one that no document can have, and the change is refused with the reason.
+
 ### Tags
 
 - A document with a tag also has all tags above it. A new tag brings them along.

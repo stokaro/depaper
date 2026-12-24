@@ -4,25 +4,22 @@
 #[path = "../../../crates/core/tests/common/mod.rs"]
 mod common;
 mod importer;
+mod killed;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use common::TestDatabase;
 use depaper_core::{Actor, Archive, ImportValues, Imports};
 use depaper_database::sea_query::{Alias, Query};
-use depaper_database::{Database, DatabaseSettings, Password, ServerSettings, System};
+use depaper_database::{Database, DatabaseSettings, System};
 use depaper_storage::MediaStore;
 use depaper_tasks::{Jobs, Limits, Patience};
 use importer::{Importer, Record, consume, open, programs, settings, upload};
+use killed::{Server, read_database, server_settings, write_database};
 use serde_json::{Value, json};
-
-/// Tells a copy of this test program to be the server. It has the folder and
-/// the database.
-const SERVER: &str = "DEPAPER_TEST_IMPORT_SERVER";
 
 const LIMITS: Limits = Limits {
     at_once: 2,
@@ -38,15 +35,14 @@ const LIMITS: Limits = Limits {
 /// Only a server that imports nothing needs so long until a kill hits an import.
 const LONGEST: Duration = Duration::from_mins(2);
 
-/// Without the variable it is an empty test.
+/// Without the settings it is an empty test.
 #[tokio::test(flavor = "multi_thread")]
 async fn server_process() {
-    let Ok(server) = std::env::var(SERVER) else {
+    let Some(server) = server_settings() else {
         return;
     };
-    let server: Value = serde_json::from_str(&server).unwrap();
     let folder = Path::new(server["folder"].as_str().unwrap());
-    let database = Database::connect(&read_settings(&server["database"]))
+    let database = Database::connect(&read_database(&server["database"]))
         .await
         .unwrap();
     // As the start of the real server does it.
@@ -61,61 +57,11 @@ async fn server_process() {
     queue.run(std::future::pending()).await;
 }
 
-fn write_settings(settings: &DatabaseSettings) -> Value {
-    match settings {
-        DatabaseSettings::Sqlite { file, .. } => json!({ "file": file }),
-        DatabaseSettings::Postgres(server) | DatabaseSettings::MariaDb(server) => json!({
-            "is_postgres": settings.system() == System::Postgres,
-            "host": server.host,
-            "port": server.port,
-            "name": server.name,
-            "user": server.user,
-            "password": server.password.expose(),
-        }),
-    }
-}
-
-fn read_settings(value: &Value) -> DatabaseSettings {
-    let text = |name: &str| value[name].as_str().unwrap();
-    if value["file"].is_string() {
-        return DatabaseSettings::sqlite(PathBuf::from(text("file")));
-    }
-    let port = value["port"].as_u64().unwrap().try_into().unwrap();
-    let password = Password::new(text("password"));
-    let server = ServerSettings::new(text("host"), port, text("name"), text("user"), password);
-    match value["is_postgres"].as_bool().unwrap() {
-        true => DatabaseSettings::Postgres(server),
-        false => DatabaseSettings::MariaDb(server),
-    }
-}
-
-struct Server(Child);
-
-impl Server {
-    fn start(importer: &Importer, database: &DatabaseSettings) -> Self {
-        let server = json!({
-            "folder": importer.folder.path(),
-            "database": write_settings(database),
-        });
-        let child = Command::new(std::env::current_exe().unwrap())
-            .args(["server_process", "--exact", "--nocapture"])
-            .env(SERVER, server.to_string())
-            .stdout(Stdio::null())
-            .spawn();
-        Self(child.unwrap())
-    }
-
-    fn kill(&mut self) {
-        self.0.kill().unwrap();
-        self.0.wait().unwrap();
-    }
-}
-
-impl Drop for Server {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
+fn start(importer: &Importer, database: &DatabaseSettings) -> Server {
+    Server::start(&json!({
+        "folder": importer.folder.path(),
+        "database": write_database(database),
+    }))
 }
 
 /// A file that somebody gave to Depaper.
@@ -293,7 +239,7 @@ on_every_system! {
             }
             let before = at_work(&importer).await;
             let files = importer.files("media");
-            let mut server = Server::start(&importer, &settings);
+            let mut server = start(&importer, &settings);
             // On a database server, the next attempt begins after some seconds.
             let attempt = if round % 4 == 3 && !before.is_empty() { 2 } else { 1 };
             let start = Instant::now();
@@ -333,7 +279,7 @@ on_every_system! {
             after_commit += usize::from(sources > given.len() - documents.len());
         }
 
-        let mut server = Server::start(&importer, &settings);
+        let mut server = start(&importer, &settings);
         let records = wait_for_rest(&importer).await;
         assert!(importer.is_tidy().await);
         server.kill();

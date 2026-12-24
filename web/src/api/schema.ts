@@ -145,6 +145,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/documents/next_asn/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["documents_next_asn_next_asn_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/documents/post_document/": {
         parameters: {
             query?: never;
@@ -491,6 +507,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["token_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trash/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["trash_list"];
+        put?: never;
+        post: operations["trash_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -879,7 +911,8 @@ export interface components {
             };
             /**
              * Format: int64
-             * @description Null, because only main documents have an address
+             * @description Null, because only main documents have an address. In the trash, a version
+             *     that was deleted alone has the ID of its document here.
              */
             root_document: number | null;
             /** Format: int64 */
@@ -1719,6 +1752,18 @@ export interface components {
             code?: string;
             password: string;
             username: string;
+        };
+        TrashRequest: {
+            /** @enum {string} */
+            action: "restore" | "empty";
+            /** @description The IDs of entries in the trash. `restore` needs them. Without them, `empty` removes everything that you see in the trash. */
+            documents?: number[];
+        };
+        TrashResult: {
+            /** @description The IDs that were restored, or that are gone now */
+            doc_ids: number[];
+            /** @description `OK` */
+            result: string;
         };
         UiSettings: {
             /** @description Codes such as `view_document`, with the ones of the groups */
@@ -3084,6 +3129,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginatedDocumentList"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    documents_next_asn_next_asn_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": number;
                 };
             };
             /** @description The request has no success */
@@ -4761,6 +4844,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Token"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    trash_list: {
+        parameters: {
+            query?: {
+                /** @description A number from 1, or `last` */
+                page?: string;
+                /** @description Entries on one page, 25 without it */
+                page_size?: number;
+                /** @description One or more of deleted_at, with commas. A minus in front reverses the order. Without it, the newest document comes first. */
+                ordering?: string;
+                /** @description Shows `permissions` in place of `user_can_change` */
+                full_perms?: boolean;
+                /** @description Names of fields with commas. The answer has only these fields. */
+                fields?: string;
+                /** @description Shortens `content` to 550 characters */
+                truncate_content?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedDocumentList"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    trash_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["TrashRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["TrashRequest"];
+                "multipart/form-data": components["schemas"]["TrashRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrashResult"];
                 };
             };
             /** @description The request has no success */

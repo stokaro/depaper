@@ -57,6 +57,9 @@ const MOST_SKIPPED: usize = 100_000;
 enum End {
     /// The step is the last message for the browsers.
     Failed(Failure, Fate, ImportStep),
+    /// Somebody has removed the document with the same content for good. So the
+    /// file is perhaps the only copy, and its import begins again.
+    IsNew,
     /// The server stops, the time is over, or another server has the work now.
     /// The queue finds the words for the record.
     Stopped,
@@ -69,8 +72,9 @@ enum End {
 enum Fate {
     /// It stays, and the record says where.
     Stays,
-    /// The archive has a file with the same content.
-    Goes(Identity),
+    /// The archive has a file with the same content. The transaction with the
+    /// failure looks whether this is still true.
+    Goes(Identity, Box<Match>),
     /// It is not there.
     IsMissing,
 }
@@ -171,15 +175,25 @@ impl Imports {
         // An earlier attempt with the same file can have left something.
         self.tidy_up(stop).await;
         let mut traces = Traces::default();
-        let end = match self.import(task, stop, &mut traces).await {
-            Err(End::Failed(failure, fate, step)) => {
-                let failure = match fate {
-                    Fate::Stays => self.with_place(task, failure),
-                    Fate::Goes(_) | Fate::IsMissing => failure,
-                };
-                self.write_failure(task, failure, fate, step).await
+        let end = loop {
+            let end = match self.import(task, stop, &mut traces).await {
+                Err(End::Failed(failure, fate, step)) => {
+                    let failure = match fate {
+                        Fate::Stays => self.with_place(task, failure),
+                        Fate::Goes(..) | Fate::IsMissing => failure,
+                    };
+                    self.write_failure(task, failure, fate, step).await
+                }
+                end => end,
+            };
+            if !matches!(end, Err(End::IsNew)) {
+                break end;
             }
-            end => end,
+            tracing::info!(
+                task = task.task_id,
+                "a document with the same content was just removed for good, so the import begins \
+                 again"
+            );
         };
         match end {
             Ok(outcome) => {
@@ -190,6 +204,7 @@ impl Imports {
                 self.tidy_up(stop).await;
                 Err(failure)
             }
+            Err(End::IsNew) => unreachable!("the import began again"),
             Err(End::Stopped) => {
                 // The note about the files can be gone already, when another
                 // server took this one for dead.
@@ -208,6 +223,7 @@ impl Imports {
         traces: &mut Traces,
     ) -> Result<Outcome, End> {
         let name = file_name(task);
+        self.remove_traces(&name, stop, traces).await?;
         let values = ImportValues::of_task(task);
         self.tell(task, ImportStep::NewFile).await;
         self.look_for_media(task, &name).await?;
@@ -274,6 +290,22 @@ impl Imports {
         self.commit(task, &name, &new, &file, &lost, traces).await?;
         tracing::info!(document = new.id, file = %escaped(&name), "imported a document");
         Ok(outcome(new.id))
+    }
+
+    /// Deletes the files that the import has stored before it began again. The
+    /// next note does not name them.
+    async fn remove_traces(&self, name: &str, stop: &Stop, traces: &mut Traces) -> Result<(), End> {
+        if traces.files.is_empty() {
+            return Ok(());
+        }
+        let lock = self.lock_media(name, stop).await?;
+        let (media, files) = (self.0.media.clone(), traces.files.clone());
+        let removed =
+            blocking(move || files.iter().try_for_each(|file| file.delete(&media, &lock)));
+        let removed = removed.await;
+        removed.map_err(|error| self.cannot_store(name, &error))?;
+        traces.files.clear();
+        Ok(())
     }
 
     /// Tells the browsers which step begins. The import goes on without the
@@ -792,14 +824,17 @@ impl Imports {
     ) -> Result<Outcome, End> {
         let place = task.private_input.as_deref().and_then(Place::read);
         let source = match fate {
-            Fate::Goes(identity) => place.zip(Some(identity)),
+            Fate::Goes(identity, found) => place.map(|place| (place, identity, found)),
             Fate::Stays | Fate::IsMissing => None,
         };
         let database = self.0.archive.database();
         let name = file_name(task);
-        let is_ours = self.persist(task, &name, || async {
+        let end = self.persist(task, &name, || async {
             let mut transaction = database.begin().await?;
-            if let Some((place, identity)) = source.clone() {
+            if let Some((place, identity, found)) = source.clone() {
+                if !found.is_still_there(&mut transaction).await? {
+                    return Ok(End::IsNew);
+                }
                 // An attempt that has stored files has a note already.
                 let note = notes::of_task(&mut transaction, task.id).await?;
                 let note = Note {
@@ -810,18 +845,15 @@ impl Imports {
             }
             match task.fail(&mut transaction, &failure).await {
                 Ok(()) => {}
-                Err(depaper_tasks::Error::Lost) => return Ok(false),
+                Err(depaper_tasks::Error::Lost) => return Ok(End::Stopped),
                 Err(depaper_tasks::Error::Database(error)) => return Err(error.into()),
             }
             progress::end(&mut transaction, task, step, None).await?;
             transaction.commit().await?;
             self.0.archive.ring();
-            Ok(true)
+            Ok(End::Failed(failure.clone(), Fate::Stays, step))
         });
-        match is_ours.await? {
-            true => Err(End::Failed(failure, Fate::Stays, step)),
-            false => Err(End::Stopped),
-        }
+        Err(end.await?)
     }
 
     /// Repeats a step while the database does not answer, until the import has
@@ -1144,7 +1176,8 @@ fn refused(name: &str, file: &Opened, found: &Match, step: ImportStep) -> End {
     let failure = failure("ConsumerError", name, "The archive has this file already.")
         .with("duplicate_of", found.id)
         .with("duplicate_in_trash", found.is_in_trash);
-    End::Failed(failure, Fate::Goes(file.identity.clone()), step)
+    let fate = Fate::Goes(file.identity.clone(), Box::new(found.clone()));
+    End::Failed(failure, fate, step)
 }
 
 fn end_of(name: &str, error: &ProcessingError) -> End {

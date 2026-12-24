@@ -2,16 +2,63 @@
 //! the setting for its schedule.
 
 use depaper_config::Settings;
-use depaper_core::Archive;
-use depaper_tasks::Jobs;
+use depaper_core::{Archive, TaskKind, Trash, reasons};
+use depaper_database::counted;
+use depaper_tasks::{Failure, Jobs, Outcome, Schedule};
+use jiff::Timestamp;
 
-pub fn jobs(settings: &Settings, archive: &Archive) -> Jobs {
+pub fn jobs(settings: &Settings, archive: &Archive, trash: &Trash) -> Jobs {
     let sessions = archive.clone();
-    Jobs::new(settings.time_zone.clone()).with_silent(
-        "session_cleanup",
-        settings.sign_in.session_cleanup,
-        move || clean_sessions(sessions.clone()),
-    )
+    let (trash, days) = (trash.clone(), settings.trash_delay);
+    Jobs::new(settings.time_zone.clone())
+        .with_silent(
+            "session_cleanup",
+            settings.sign_in.session_cleanup,
+            move || clean_sessions(sessions.clone()),
+        )
+        .with(TaskKind::EmptyTrash, settings.trash_schedule, move |_| {
+            empty_trash(trash.clone(), days)
+        })
+}
+
+/// Says how many documents the next run removes for good. After an update, or
+/// with a clock that is wrong, this can be a surprise.
+pub async fn announce_removal(settings: &Settings, trash: &Trash) {
+    let Schedule::At(cron) = settings.trash_schedule else {
+        return;
+    };
+    let zone = &settings.time_zone;
+    let now = Timestamp::now().to_zoned_datetime(zone.clone());
+    let Some(next) = cron.next_after(&now) else {
+        return;
+    };
+    let count = trash.count_old(settings.trash_delay, next.as_microsecond());
+    match count.await {
+        Ok(0) => {}
+        Ok(count) => tracing::info!(
+            "the schedule removes {} from the trash for good, on {} at the latest; \
+             PAPERLESS_EMPTY_TRASH_TASK_CRON=disable stops it",
+            counted(count, "document"),
+            next.to_zoned_datetime(zone.clone())
+                .strftime("%Y-%m-%d at %H:%M")
+        ),
+        Err(error) => tracing::warn!("cannot look into the trash: {}", reasons(&error)),
+    }
+}
+
+/// Removes what has been in the trash for too long. The administrator sees the
+/// number in the list of tasks.
+async fn empty_trash(trash: Trash, days: i64) -> Result<Outcome, Failure> {
+    match trash.empty_old(days).await {
+        Ok(count) => Ok(Outcome::default().with("deleted_count", count)),
+        Err(error) => {
+            tracing::error!("cannot empty the trash: {}", reasons(&error));
+            Err(Failure::new(
+                "TrashError",
+                "Depaper cannot empty the trash. Its log has the reason.",
+            ))
+        }
+    }
 }
 
 /// The server does not accept a session that is over in any case, so a run that

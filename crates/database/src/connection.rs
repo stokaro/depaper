@@ -196,7 +196,10 @@ impl Database {
                     // as saved. The faster level NORMAL allows that with WAL.
                     .synchronous(SqliteSynchronous::Full)
                     .busy_timeout(*timeout)
-                    .foreign_keys(true);
+                    .foreign_keys(true)
+                    // Without this, the texts of a removed document stay in the
+                    // file until something else needs their place.
+                    .pragma("secure_delete", "ON");
                 let first = SqliteConnection::connect_with(&options).await;
                 first
                     .map_err(|source| connect_error(settings, source))?

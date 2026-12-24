@@ -53,6 +53,12 @@
 //! The database is a second system. The caller stores a file first and commits
 //! its record then, and deletes a record first and its file then. A crash
 //! between the two leaves a file without a record, never the opposite.
+//!
+//! # The folder for removed originals
+//!
+//! An administrator can name a folder that gets the originals of removed
+//! documents, see [`TrashFolder`]. It is not a part of the media folder, but the
+//! same lock protects it, and an unfinished copy there has a temporary name too.
 
 mod checksum;
 mod error;
@@ -63,6 +69,7 @@ mod names;
 mod place;
 mod rename;
 mod space;
+mod trash;
 mod write;
 
 pub use checksum::StoredFile;
@@ -72,4 +79,5 @@ pub use lock::{LOCK_LIMIT, MediaLock};
 pub use media::{Folder, LoadedFile, MediaStore};
 pub use names::{bundle_name, default_name, extension, thumbnail_name};
 pub use space::free_space;
+pub use trash::TrashFolder;
 pub use write::{Leftovers, PreparedFile, is_temporary_name};

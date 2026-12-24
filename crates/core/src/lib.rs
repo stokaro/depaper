@@ -36,6 +36,7 @@ mod sign_in;
 mod storage_path;
 mod tag;
 mod task;
+mod trash;
 mod tree;
 mod user;
 mod workflow;
@@ -88,6 +89,7 @@ pub use storage_path::StoragePath;
 pub use tag::{Tag, TagInput};
 pub use task::{DuplicateOfTask, TaskCounts, TaskDetails, TaskRecord, TaskSummary, words};
 pub use time::{Date, Month};
+pub use trash::{FilePlace, OldFiles, Trash, TrashOrder, TrashSelection};
 pub use user::{NewPassword, User, UserInput, is_username};
 
 /// Makes a text safe for a line of the log. The queue for background work needs

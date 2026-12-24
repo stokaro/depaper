@@ -1078,7 +1078,7 @@
             "type": "object"
           },
           "root_document": {
-            "description": "Null, because only main documents have an address",
+            "description": "Null, because only main documents have an address. In the trash, a version\nthat was deleted alone has the ID of its document here.",
             "format": "int64",
             "nullable": true,
             "type": "integer"
@@ -3713,6 +3713,49 @@
         "required": [
           "username",
           "password"
+        ],
+        "type": "object"
+      },
+      "TrashRequest": {
+        "properties": {
+          "action": {
+            "enum": [
+              "restore",
+              "empty"
+            ],
+            "type": "string"
+          },
+          "documents": {
+            "description": "The IDs of entries in the trash. `restore` needs them. Without them, `empty` removes everything that you see in the trash.",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      "TrashResult": {
+        "properties": {
+          "doc_ids": {
+            "description": "The IDs that were restored, or that are gone now",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "result": {
+            "description": "`OK`",
+            "type": "string"
+          }
+        },
+        "required": [
+          "result",
+          "doc_ids"
         ],
         "type": "object"
       },
@@ -6803,6 +6846,59 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PaginatedDocumentList"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/documents/next_asn/": {
+      "get": {
+        "operationId": "documents_next_asn_next_asn_retrieve",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "format": "int64",
+                  "type": "integer"
                 }
               }
             },
@@ -9965,6 +10061,176 @@
         "security": [],
         "tags": [
           "token"
+        ]
+      }
+    },
+    "/api/trash/": {
+      "get": {
+        "operationId": "trash_list",
+        "parameters": [
+          {
+            "description": "A number from 1, or `last`",
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Entries on one page, 25 without it",
+            "in": "query",
+            "name": "page_size",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "One or more of deleted_at, with commas. A minus in front reverses the order. Without it, the newest document comes first.",
+            "in": "query",
+            "name": "ordering",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Shows `permissions` in place of `user_can_change`",
+            "in": "query",
+            "name": "full_perms",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Names of fields with commas. The answer has only these fields.",
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Shortens `content` to 550 characters",
+            "in": "query",
+            "name": "truncate_content",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedDocumentList"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "trash"
+        ]
+      },
+      "post": {
+        "operationId": "trash_create",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrashRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/TrashRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/TrashRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrashResult"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "trash"
         ]
       }
     },

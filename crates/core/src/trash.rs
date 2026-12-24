@@ -1,0 +1,289 @@
+//! The trash: documents, and single versions, that somebody deleted. They stay
+//! there until somebody restores them or removes them for good, or until the
+//! server does it after some days.
+//!
+//! `docs/trash.md` explains the rules, and the order of the steps when an
+//! original goes for good. In short: first the database is final, and then the
+//! files go.
+
+mod entries;
+mod files;
+mod notes;
+mod removal;
+
+use std::path::PathBuf;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::time::Duration;
+
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, Query};
+use depaper_database::{Connection, counted};
+use depaper_storage::{Folder, MediaStore, TrashFolder};
+use tokio::sync::Mutex;
+use tokio::time::timeout;
+
+use crate::document::parts::FILES;
+use crate::document::{these, touch};
+use crate::live::Event;
+use crate::object::repeated;
+use crate::{Action, Actor, Archive, Error, Kind, Right, now, search};
+use entries::{Entry, hold};
+pub use entries::{TrashOrder, TrashSelection};
+use removal::Removed;
+
+/// How long a request waits for the files after the database is final. An import
+/// or another server can have the lock of the media folder. The work goes on
+/// without the request.
+const LONGEST_WAIT: Duration = Duration::from_secs(10);
+
+/// How many entries one transaction removes.
+const AT_ONCE: usize = 200;
+
+const MICROSECONDS_OF_DAY: i64 = 24 * 60 * 60 * 1_000_000;
+
+/// A file in the media folder: its folder, and its path below that.
+pub type FilePlace = (Folder, String);
+
+type Answer = Pin<Box<dyn Future<Output = Result<Vec<FilePlace>, String>> + Send>>;
+
+/// The question to the database of an old installation: which of these files does
+/// it name, for any of its documents? Without an old database, it names none.
+/// The error says why nobody knows it.
+#[derive(Clone)]
+pub struct OldFiles(Arc<dyn Fn(Vec<FilePlace>) -> Answer + Send + Sync>);
+
+impl OldFiles {
+    pub fn new<F>(question: impl Fn(Vec<FilePlace>) -> F + Send + Sync + 'static) -> Self
+    where
+        F: Future<Output = Result<Vec<FilePlace>, String>> + Send + 'static,
+    {
+        Self(Arc::new(move |files| Box::pin(question(files))))
+    }
+}
+
+/// The trash of an archive. Clones share one state.
+#[derive(Clone)]
+pub struct Trash(Arc<Inner>);
+
+struct Inner {
+    archive: Archive,
+    media: MediaStore,
+    /// Gets the originals that would be deleted otherwise.
+    folder: Option<TrashFolder>,
+    old_files: Option<OldFiles>,
+    /// Only one at a time works on the files.
+    turn: Mutex<()>,
+}
+
+impl std::fmt::Debug for Trash {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let folder = &self.0.folder;
+        formatter
+            .debug_struct("Trash")
+            .field("folder", folder)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Trash {
+    /// Without `old_files`, no file goes in an installation that has seen an old
+    /// database.
+    pub fn new(
+        archive: Archive,
+        media: MediaStore,
+        folder: Option<PathBuf>,
+        old_files: Option<OldFiles>,
+    ) -> Self {
+        Self(Arc::new(Inner {
+            archive,
+            media,
+            folder: folder.map(TrashFolder::new),
+            old_files,
+            turn: Mutex::new(()),
+        }))
+    }
+
+    /// Brings these entries back as they were, or none of them if there is a
+    /// problem with one.
+    pub async fn restore(&self, actor: &Actor, ids: &[i64]) -> Result<(), Error> {
+        actor.require(Right::To(Action::Delete, Kind::Document))?;
+        let archive = &self.0.archive;
+        repeated(|| async {
+            let mut transaction = archive.database().begin().await?;
+            let entries = hold(&mut transaction, actor, ids).await?;
+            restore(&mut transaction, &entries).await?;
+            Ok::<_, Error>(transaction.commit().await?)
+        })
+        .await?;
+        archive.ring();
+        Ok(())
+    }
+
+    /// Removes these entries for good. Without a list, it is everything that the
+    /// actor sees in the trash. The result has the IDs of what is gone: somebody
+    /// else can restore or remove an entry at the same moment.
+    ///
+    /// When this returns, the database is final. The files are gone too, unless
+    /// something holds them up. Then a later run removes them.
+    pub async fn empty(&self, actor: &Actor, ids: Option<&[i64]>) -> Result<Vec<i64>, Error> {
+        actor.require(Right::To(Action::Delete, Kind::Document))?;
+        let mut connection = self.0.archive.database().connection().await?;
+        let ids = match ids {
+            Some(ids) => {
+                entries::check(&mut connection, actor, ids).await?;
+                ids.to_vec()
+            }
+            None => entries::all_of(&mut connection, actor, None).await?,
+        };
+        drop(connection);
+        let mut removed = Removed::default();
+        let result = self.remove(actor, ids, None, &mut removed).await;
+        // After an error, the documents of the first portions are gone too.
+        let Removed {
+            entries,
+            versions,
+            lost,
+        } = removed;
+        let trash = self.clone();
+        let files = tokio::spawn(async move {
+            trash.name_lost(lost).await;
+            trash.remove_files(Some(&versions)).await;
+        });
+        if timeout(LONGEST_WAIT, files).await.is_err() {
+            tracing::info!("the files of removed documents go as soon as the media folder is free");
+        }
+        result.map(|()| entries)
+    }
+
+    /// How many documents and versions [`Trash::empty_old`] removes if it runs
+    /// at this time, in microseconds since 1970.
+    pub async fn count_old(&self, days: i64, time: i64) -> Result<usize, Error> {
+        let mut connection = self.0.archive.database().connection().await?;
+        let before = days_before(time, days);
+        let ids = entries::all_of(&mut connection, &Actor::system(), Some(before)).await?;
+        Ok(ids.len())
+    }
+
+    /// Removes what has been in the trash of any user for more than these days,
+    /// and finishes everything that earlier runs have left. Returns the number
+    /// of documents and versions.
+    pub async fn empty_old(&self, days: i64) -> Result<usize, Error> {
+        let before = days_before(now(), days);
+        let actor = Actor::system();
+        let database = self.0.archive.database();
+        let corrected = repeated(|| async {
+            let mut transaction = database.begin().await?;
+            let corrected = entries::correct_times(&mut transaction).await?;
+            transaction.commit().await?;
+            Ok::<_, Error>(corrected)
+        });
+        let corrected = corrected.await?;
+        if corrected > 0 {
+            tracing::warn!(
+                "{} in the trash had a time of deletion that cannot be right, because the clock was \
+                 wrong; the time of deletion is now",
+                counted(corrected, "document")
+            );
+        }
+        let mut connection = database.connection().await?;
+        let ids = entries::all_of(&mut connection, &actor, Some(before)).await?;
+        drop(connection);
+        let mut removed = Removed::default();
+        let result = self.remove(&actor, ids, Some(before), &mut removed);
+        let result = result.await;
+        self.name_lost(removed.lost).await;
+        self.finish().await;
+        result?;
+        let count = removed.entries.len();
+        let (documents, days) = (counted(count, "document"), counted(days, "day"));
+        tracing::info!("removed {documents} from the trash after {days}");
+        Ok(count)
+    }
+
+    /// Removes the files of all documents that are gone from the database. A
+    /// server calls this at its start, because the last one can have stopped in
+    /// the middle of it.
+    pub async fn finish(&self) {
+        self.remove_files(None).await;
+    }
+
+    /// Adds what is gone to `removed`, also if an error follows.
+    async fn remove(
+        &self,
+        actor: &Actor,
+        mut ids: Vec<i64>,
+        before: Option<i64>,
+        removed: &mut Removed,
+    ) -> Result<(), Error> {
+        ids.sort_unstable();
+        ids.dedup();
+        for portion in ids.chunks(AT_ONCE) {
+            let archive = &self.0.archive;
+            let done = repeated(|| async {
+                let mut transaction = archive.database().begin().await?;
+                let mut change = archive.change(&mut transaction, actor);
+                let done = removal::remove(&mut change, portion, before).await?;
+                transaction.commit().await?;
+                Ok::<_, Error>(done)
+            });
+            removed.extend(done.await?);
+            archive.ring();
+        }
+        Ok(())
+    }
+}
+
+fn days_before(time: i64, days: i64) -> i64 {
+    time.saturating_sub(days.saturating_mul(MICROSECONDS_OF_DAY))
+}
+
+async fn restore(connection: &mut Connection, entries: &[Entry]) -> Result<(), Error> {
+    let system = connection.system();
+    let (versions, documents): (Vec<&Entry>, Vec<&Entry>) =
+        entries.iter().partition(|entry| entry.is_version());
+    let documents: Vec<_> = documents.iter().map(|entry| entry.id).collect();
+    if !documents.is_empty() {
+        let update = Query::update()
+            .table(Alias::new(Kind::Document.place().table))
+            .value(Alias::new("deleted_at"), Option::<i64>::None)
+            .and_where(system.id_in_set(Expr::col(Alias::new("id")), &documents))
+            .take();
+        connection.execute(&update).await?;
+        // The time of the last change stays, like every other value.
+        search::update_later(connection, these(system, &documents)).await?;
+        Event::documents_changed(connection, &documents).await?;
+    }
+    if versions.is_empty() {
+        return Ok(());
+    }
+    let ids: Vec<_> = versions.iter().map(|entry| entry.id).collect();
+    let update = Query::update()
+        .table(Alias::new(FILES))
+        .value(Alias::new("deleted_at"), Option::<i64>::None)
+        .and_where(system.id_in_set(Expr::col(Alias::new("id")), &ids))
+        .take();
+    connection.execute(&update).await?;
+    let mut documents: Vec<_> = versions.iter().map(|entry| entry.document_id).collect();
+    documents.sort_unstable();
+    documents.dedup();
+    for document in &documents {
+        let newest = Query::select()
+            .column(Alias::new("id"))
+            .from(Alias::new(FILES))
+            .and_where(Expr::col(Alias::new("document_id")).eq(*document))
+            .and_where(Expr::col(Alias::new("deleted_at")).is_null())
+            .order_by(Alias::new("version_number"), Order::Desc)
+            .limit(1)
+            .take();
+        let (newest,): (i64,) = connection.fetch_one(&newest).await?;
+        let update = Query::update()
+            .table(Alias::new(Kind::Document.place().table))
+            .value(Alias::new("current_file_id"), newest)
+            .and_where(Expr::col(Alias::new("id")).eq(*document))
+            .take();
+        connection.execute(&update).await?;
+    }
+    let documents = these(system, &documents);
+    touch(connection, documents.clone()).await?;
+    search::update_later(connection, documents).await
+}

@@ -2,6 +2,8 @@
 //! change and every accident.
 
 mod common;
+#[path = "common/files.rs"]
+mod files;
 #[path = "common/log.rs"]
 mod log;
 
@@ -19,6 +21,7 @@ use depaper_core::{
     SearchStatus, SearchText, SharingInput, Tag, TagInput, Within,
 };
 use depaper_database::sea_query::{Alias, Query};
+use files::Files;
 use jiff::tz::TimeZone;
 use log::Log;
 use serde_json::{Value, json};
@@ -495,6 +498,56 @@ on_every_system! {
         assert_eq!(server.find(&test.system, &query("pelican")).await, [new, ids[0]]);
         // It was a repair and not a new index.
         assert_eq!(indexes(folder.path()), index);
+    }
+
+    /// A removed document has no words in the files of the index. The engine
+    /// has a file with marks for each part of the index with entries that are
+    /// gone but still there.
+    async fn the_index_forgets_a_removed_document(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let folder = tempfile::tempdir().unwrap();
+        copy(&test, letter(1).insert(&test.database).await, 60).await;
+        // This version was the newest one for some time.
+        let version = letter(2).file.insert_version(&test.database, 8).await;
+        let marks = || {
+            let files = indexes(folder.path()).into_iter();
+            let files = files.flat_map(|index| fs::read_dir(index).unwrap());
+            let names = files.map(|file| file.unwrap().file_name().into_string().unwrap());
+            names.filter(|name| name.ends_with(".del")).count()
+        };
+        let server = start(&test, folder.path(), ENGLISH);
+        server.ready().await;
+        assert_eq!(marks(), 0);
+        test.archive.move_to_trash(&test.system, 7).await.unwrap();
+        test.sql("UPDATE depaper_documents SET current_file_id = 8 WHERE id = 8").await;
+        test.sql(&format!(
+            "UPDATE depaper_document_files SET deleted_at = 5 WHERE id = {version}"
+        )).await;
+        mark(&test, 8).await;
+        assert_eq!(server.find(&test.system, &query("pelican")).await.len(), 59);
+        assert_ne!(marks(), 0);
+
+        // The comparison of all documents finds out that something is gone. A
+        // server makes one at its start and every five minutes.
+        let trash = Files::new().trash(&test.archive);
+        let next = async |server: Server| {
+            drop(server);
+            let server = start(&test, folder.path(), ENGLISH);
+            let begin = Instant::now();
+            while marks() != 0 {
+                assert!(begin.elapsed() < LONGEST, "{} marks", marks());
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            assert_eq!(server.find(&test.system, &query("pelican")).await.len(), 59);
+            server
+        };
+        trash.empty(&test.system, Some(&[7])).await.unwrap();
+        let server = next(server).await;
+        change(&test, 9, title("other")).await;
+        assert_eq!(server.find(&test.system, &query("other")).await, [9]);
+        assert_ne!(marks(), 0);
+        trash.empty(&test.system, Some(&[version])).await.unwrap();
+        next(server).await;
     }
 
     async fn two_servers_have_an_index_each(test: TestDatabase) {

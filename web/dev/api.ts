@@ -163,6 +163,10 @@ export function createApi(archive = createArchive()): {
       const key = request.headers.get('Idempotency-Key');
       return imports.receive(await request.formData(), userOf(request), key);
     }
+    if (id === 'next_asn') {
+      const numbers = archive.documents.map((document) => document.archive_serial_number ?? 0);
+      return json(numbers.reduce((highest, number) => Math.max(highest, number), 0) + 1);
+    }
     if (!id) {
       const { searchParams: query } = url;
       const found = sorted(archive, filtered(archive, query), query.get('ordering') || '-created');

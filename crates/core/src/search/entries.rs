@@ -61,6 +61,20 @@ pub(super) async fn changed(connection: &mut Connection, since: i64) -> Result<V
     Ok(states)
 }
 
+/// The highest stamp of a document or version that is gone for good, or 0.
+pub(super) async fn last_removal(connection: &mut Connection) -> Result<i64, Error> {
+    let documents = Kind::Document.place().table;
+    let is_same = Kind::Document.column("id").equals((STAMPS, "document_id"));
+    let last = Query::select()
+        .expr(Func::max(column(STAMPS, "stamp")))
+        .from(Alias::new(STAMPS))
+        .left_join(Alias::new(documents), is_same)
+        .and_where(Kind::Document.column("id").is_null())
+        .take();
+    let (last,): (Option<i64>,) = connection.fetch_one(&last).await?;
+    Ok(last.unwrap_or(0))
+}
+
 async fn states(
     connection: &mut Connection,
     documents: &SelectStatement,

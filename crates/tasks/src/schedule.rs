@@ -1,5 +1,6 @@
 use std::str::FromStr;
 
+use jiff::civil::Date;
 use jiff::{Timestamp, ZonedDateTime};
 use uuid::Uuid;
 
@@ -74,13 +75,9 @@ impl Cron {
     /// out moves to the hour after it, and a time that comes twice in autumn
     /// counts only the first time.
     pub fn last_until(&self, time: &ZonedDateTime) -> Option<Timestamp> {
-        let has = |set: u64, number: i8| set >> number & 1 == 1;
         let mut day = time.date();
         for _ in 0..DAYS {
-            let is_day = has(self.days, day.day())
-                && has(self.months, day.month())
-                && has(self.weekdays, day.weekday().to_sunday_zero_offset());
-            if is_day {
+            if self.has_day(day) {
                 let hours = (0..24).rev().filter(|hour| has(self.hours, *hour));
                 let mut times = hours.flat_map(|hour| {
                     let minutes = (0..60).rev().filter(|minute| has(self.minutes, *minute));
@@ -98,6 +95,40 @@ impl Cron {
         }
         None
     }
+
+    /// The first time after `time`, with the same rules.
+    pub fn next_after(&self, time: &ZonedDateTime) -> Option<Timestamp> {
+        let mut day = time.date();
+        for _ in 0..DAYS {
+            if self.has_day(day) {
+                let hours = (0..24).filter(|hour| has(self.hours, *hour));
+                let times = hours.flat_map(|hour| {
+                    let minutes = (0..60).filter(|minute| has(self.minutes, *minute));
+                    minutes.map(move |minute| day.at(hour, minute, 0, 0))
+                });
+                let next = times.filter_map(|next| {
+                    let next = next.to_zoned_datetime(time.time_zone().clone()).ok()?;
+                    (next > *time).then(|| next.timestamp())
+                });
+                // A time that summer time leaves out can come after a later one.
+                if let Some(next) = next.min() {
+                    return Some(next);
+                }
+            }
+            day = day.tomorrow().ok()?;
+        }
+        None
+    }
+
+    fn has_day(&self, day: Date) -> bool {
+        has(self.days, day.day())
+            && has(self.months, day.month())
+            && has(self.weekdays, day.weekday().to_sunday_zero_offset())
+    }
+}
+
+fn has(set: u64, number: i8) -> bool {
+    set >> number & 1 == 1
 }
 
 /// The text is not `disable` and not a cron expression.
@@ -209,6 +240,36 @@ mod tests {
         let time: ZonedDateTime = format!("{time}[Europe/Berlin]").parse().unwrap();
         let last = cron(expression).unwrap().last_until(&time);
         last.map(|last| last.to_zoned_datetime(berlin).datetime().to_string())
+    }
+
+    #[test]
+    fn the_next_time_is_the_first_one_that_comes() {
+        let berlin = TimeZone::get("Europe/Berlin").unwrap();
+        for (expression, time, expected) in [
+            ("0 1 * * *", "2026-12-23T00:59:59", "2026-12-23T01:00:00"),
+            // The time itself does not count.
+            ("0 1 * * *", "2026-12-23T01:00:00", "2026-12-24T01:00:00"),
+            (
+                "*/20 3-4 * * *",
+                "2026-12-23T04:40:00",
+                "2026-12-24T03:00:00",
+            ),
+            ("5 4 1 jan *", "2026-12-23T03:00:00", "2027-01-01T04:05:00"),
+            ("0 0 29 feb *", "2026-12-23T03:00:00", "2028-02-29T00:00:00"),
+            // In this night, 2:30 is 3:30.
+            (
+                "0,30 2-3 * * *",
+                "2026-03-29T01:59:00",
+                "2026-03-29T03:00:00",
+            ),
+        ] {
+            let time: ZonedDateTime = format!("{time}[Europe/Berlin]").parse().unwrap();
+            let next = cron(expression).unwrap().next_after(&time).unwrap();
+            let next = next.to_zoned_datetime(berlin.clone()).datetime();
+            assert_eq!(next.to_string(), expected, "{expression}");
+        }
+        let time: ZonedDateTime = "2026-12-23T03:00:00[Europe/Berlin]".parse().unwrap();
+        assert_eq!(cron("0 0 30 feb *").unwrap().next_after(&time), None);
     }
 
     #[test]

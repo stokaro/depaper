@@ -14,4 +14,4 @@
     - variables: before-import/{task.script}
     - variables: after-import/{task.script}
     - DELETE /api/documents/{document.script}/
-    - {request: POST /api/trash/, json: {documents: ["{document.script}"], action: empty}, clean_up: true}
+    - {request: POST /api/trash/, json: {documents: ["{document.script}"], action: empty}}

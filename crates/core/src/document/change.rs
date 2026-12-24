@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use depaper_database::sea_query::{
-    Alias, Expr, ExprTrait, LockType, Order, Query, SelectStatement,
+    Alias, Expr, ExprTrait, Func, LockType, Order, Query, SelectStatement,
 };
 use depaper_database::{Connection, System, folded, sort_key};
 use depaper_texts::Text as Message;
@@ -345,6 +345,25 @@ pub(crate) async fn problem_of_number(
     }))
 }
 
+impl Archive {
+    /// The archive serial number for the next paper original: the highest one in
+    /// use plus one, or 1. It covers the documents of all users, and the trash.
+    /// Otherwise the number could be taken already.
+    ///
+    /// Nobody holds the number. If two users get the same one, the second save
+    /// is refused, and so is a number above the highest possible one.
+    pub async fn next_serial_number(&self, actor: &Actor) -> Result<i64, Error> {
+        actor.require(Right::To(Action::View, Kind::Document))?;
+        let highest = Query::select()
+            .expr(Func::max(Expr::col(Alias::new("archive_serial_number"))))
+            .from(Alias::new("depaper_documents"))
+            .take();
+        let mut connection = self.database().connection().await?;
+        let (highest,): (Option<i64>,) = connection.fetch_one(&highest).await?;
+        Ok(highest.unwrap_or(0) + 1)
+    }
+}
+
 pub(super) async fn write_text(
     connection: &mut Connection,
     file: i64,
@@ -374,7 +393,7 @@ pub(super) async fn write_text(
 }
 
 /// A query for documents, with their IDs in its only column.
-pub(super) fn these(system: System, documents: &[i64]) -> SelectStatement {
+pub(crate) fn these(system: System, documents: &[i64]) -> SelectStatement {
     Query::select()
         .expr(Kind::Document.column("id"))
         .from(Alias::new(Kind::Document.place().table))

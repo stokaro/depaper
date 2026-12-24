@@ -192,6 +192,10 @@ impl<'a> Keeper<'a> {
             .compared
             .is_none_or(|time| time.elapsed() >= COMPARE_EVERY);
         let mut connection = self.archive.database().connection().await?;
+        let last_removal = match is_full {
+            true => entries::last_removal(&mut connection).await?,
+            false => 0,
+        };
         let states = match is_full {
             true => entries::all(&mut connection).await?,
             false => entries::changed(&mut connection, self.search.since()).await?,
@@ -212,6 +216,9 @@ impl<'a> Keeper<'a> {
             // Or it ended its work a moment ago.
             work = after_others(&index, &states, is_full).await?;
             self.write(writer, work, all).await?;
+        }
+        if last_removal > index.cleaned_until() {
+            self.clean(&index, last_removal).await?;
         }
         if is_full {
             self.compared = Some(Instant::now());
@@ -323,6 +330,22 @@ impl<'a> Keeper<'a> {
         self.writer = Some(writer);
         self.written += work.len();
         Ok(())
+    }
+
+    /// Lets no text of a document that is gone for good stay in the files of the
+    /// index. The end of the server can interrupt it, and then the next
+    /// comparison finds that it is still to do.
+    async fn clean(&mut self, index: &Index, last_removal: i64) -> Result<(), Error> {
+        match self.writer(index, 0, 0).await {
+            Ok(mut writer) => {
+                writer.clean(last_removal);
+                self.writer = Some(writer);
+                Ok(())
+            }
+            // Another server works on the same folder, and does this too.
+            Err(Error::SearchIndex(depaper_search::Error::Busy)) => Ok(()),
+            Err(error) => Err(error),
+        }
     }
 
     async fn tidy(&mut self) -> Result<Next, Error> {

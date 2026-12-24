@@ -8,7 +8,7 @@ pub(crate) mod custom_field;
 mod filter;
 pub(crate) mod parts;
 mod selection;
-mod stored;
+pub(crate) mod stored;
 mod tags;
 
 use depaper_database::sea_query::{Expr, ExprTrait};
@@ -16,7 +16,7 @@ use depaper_database::{Connection, FromRow};
 
 pub use bulk::BulkInput;
 pub use change::DocumentInput;
-pub(crate) use change::{NumberProblem, problem_of_number, touch};
+pub(crate) use change::{NumberProblem, problem_of_number, these, touch};
 pub use filter::{Offsets, Related, TimeOf};
 pub use parts::{CustomValue, Duplicate, FieldValue, Note, NoteAuthor, Version};
 pub use selection::{DocumentCounts, DocumentSelection};
@@ -69,6 +69,10 @@ pub struct Document {
     /// Only in the list of a search.
     #[sqlx(skip)]
     pub hit: Option<SearchHit>,
+    /// Only in the trash: the version that somebody has deleted without its
+    /// document. Then `id` is the number of the version.
+    #[sqlx(skip)]
+    pub deleted_version: Option<Version>,
 }
 
 /// What a reader wants to know beyond the simple values. The default leaves out
@@ -132,6 +136,40 @@ impl Document {
 
     pub fn version(&self, id: i64) -> Option<&Version> {
         self.versions.iter().find(|version| version.id == id)
+    }
+
+    /// The entry in the trash for one version of this document. It has the names
+    /// of the document, so that a person finds it, and nothing else of it.
+    pub(crate) fn deleted_version(
+        &self,
+        version: Version,
+        deleted_at: i64,
+        content: Option<String>,
+    ) -> Self {
+        Self {
+            id: version.id,
+            title: self.title.clone(),
+            created: self.created,
+            added_at: version.added_at,
+            modified_at: version.added_at,
+            deleted_at: Some(deleted_at),
+            correspondent_id: None,
+            document_type_id: None,
+            storage_path_id: None,
+            archive_serial_number: None,
+            current_file_id: self.current_file_id,
+            is_shared_by_reader: self.is_shared_by_reader,
+            correspondent_name: self.correspondent_name.clone(),
+            tags: Vec::new(),
+            versions: self.versions.clone(),
+            notes: Vec::new(),
+            custom_fields: Vec::new(),
+            content: content.unwrap_or_default(),
+            page_count: version.page_count,
+            duplicates: Vec::new(),
+            hit: None,
+            deleted_version: Some(version),
+        }
     }
 
     /// The name for a client who saves a file of this document: the date, the

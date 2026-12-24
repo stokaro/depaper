@@ -26,6 +26,9 @@ use crate::{Error, Language, Names};
 /// The file that says who can read the index.
 const DESCRIPTION: &str = "depaper.json";
 
+/// The file with the value of the last `Writer::clean` that came to its end.
+const CLEANED: &str = "cleaned";
+
 /// The least memory for each thread that writes. The engine refuses less.
 const LEAST_MEMORY: usize = 16 << 20;
 
@@ -148,6 +151,13 @@ impl Index {
         name.unwrap_or_default()
     }
 
+    /// The value of the last `Writer::clean`, or 0. A file that nobody can read
+    /// only means that somebody does the work again.
+    pub fn cleaned_until(&self) -> i64 {
+        let value = fs::read_to_string(self.path.join(CLEANED)).ok();
+        value.and_then(|value| value.parse().ok()).unwrap_or(0)
+    }
+
     /// The time of the last change on the disk.
     pub fn last_change(&self) -> Option<SystemTime> {
         let file = fs::metadata(self.path.join("meta.json"));
@@ -246,6 +256,7 @@ impl Index {
             writer,
             waiting: Arc::default(),
             merges: Vec::new(),
+            cleaning: None,
         })
     }
 }
@@ -259,6 +270,14 @@ pub struct Writer {
     writer: IndexWriter<Waiting>,
     waiting: Arc<Amount>,
     merges: Vec<FutureResult<Option<SegmentMeta>>>,
+    cleaning: Option<Cleaning>,
+}
+
+/// How far `Writer::clean` is.
+enum Cleaning {
+    /// Other work has to end first.
+    Wanted(i64),
+    Begun(i64),
 }
 
 impl Writer {
@@ -291,6 +310,13 @@ impl Writer {
         self.index.refresh()
     }
 
+    /// Writes every part of the index again that has entries that are gone. A
+    /// removed entry only gets a mark at first, and its text stays in the files.
+    /// `tidy` does the work. At its end, `Index::cleaned_until` has this value.
+    pub fn clean(&mut self, until: i64) {
+        self.cleaning = Some(Cleaning::Wanted(until));
+    }
+
     /// Joins small parts of the index to larger ones, in the background. It
     /// returns whether there is still work.
     pub fn tidy(&mut self) -> Result<bool, Error> {
@@ -306,9 +332,16 @@ impl Writer {
                     false
                 }
             });
+        if let (Err(_), Some(Cleaning::Begun(until))) = (&result, &self.cleaning) {
+            // A part of the index can still have old entries.
+            self.cleaning = Some(Cleaning::Wanted(*until));
+        }
         result?;
         if self.merges.len() < count {
             self.index.refresh()?;
+        }
+        if self.merges.is_empty() {
+            self.go_on_cleaning()?;
         }
         if self.merges.is_empty() {
             let mut policy = LogMergePolicy::default();
@@ -324,6 +357,30 @@ impl Writer {
             }
         }
         Ok(!self.merges.is_empty())
+    }
+
+    /// The next step of `clean`. No other work is under way.
+    fn go_on_cleaning(&mut self) -> Result<(), Error> {
+        let until = match self.cleaning.take() {
+            None => return Ok(()),
+            Some(Cleaning::Begun(until)) => until,
+            Some(Cleaning::Wanted(until)) => {
+                let segments = self.index.engine.searchable_segment_metas()?;
+                let old = segments.iter().filter(|segment| segment.has_deletes());
+                let merges = old.map(|segment| self.writer.merge(&[segment.id()]));
+                self.merges = merges.collect();
+                if !self.merges.is_empty() {
+                    self.cleaning = Some(Cleaning::Begun(until));
+                    return Ok(());
+                }
+                until
+            }
+        };
+        // The end of a merge deletes the old files too, but nobody hears of a
+        // problem with it.
+        self.writer.garbage_collect_files().wait()?;
+        fs::write(self.index.path.join(CLEANED), until.to_string())?;
+        Ok(())
     }
 }
 

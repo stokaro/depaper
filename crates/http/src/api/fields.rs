@@ -122,17 +122,22 @@ impl<'a> Fields<'a> {
         matches!(source, Source::Request { is_partial, .. } if *is_partial)
     }
 
-    /// Makes every field an error that no code has read. Use it where a typing
-    /// mistake would be dangerous. Other places ignore unknown fields.
+    /// Makes every field an error that no code has read, and every file. Use it
+    /// where a typing mistake would be dangerous, and where no field is a file.
+    /// Other places ignore unknown fields.
     pub fn refuse_others(&mut self) {
         let Source::Request { values, .. } = self.source else {
             return;
         };
-        for name in values.names() {
-            if !self.known.contains(&name.as_str()) {
-                let problem = Texts::One(Text::FieldUnknown);
-                self.problems.insert(name.clone(), problem);
-            }
+        let names = values.names().map(|name| (name, false));
+        let files = values.small_file_names().map(|name| (name, true));
+        for (name, is_file) in names.chain(files) {
+            let problem = match self.known.contains(&name.as_str()) {
+                false => Texts::One(Text::FieldUnknown),
+                true if is_file => Texts::List(vec![Text::NoText]),
+                true => continue,
+            };
+            self.problems.insert(name.clone(), problem);
         }
     }
 }

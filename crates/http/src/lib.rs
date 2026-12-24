@@ -34,7 +34,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get};
 use axum::{Json, Router};
 use depaper_config::{Accounts, MailSettings, Problems, Proxy, SecretKey, SignIn, TimeZone};
-use depaper_core::{Appearance, Archive, Imports, TaskKind};
+use depaper_core::{Appearance, Archive, Imports, TaskKind, Trash};
 use depaper_storage::MediaStore;
 use serde_json::json;
 use tokio::net::TcpListener;
@@ -78,11 +78,14 @@ pub struct Settings {
     pub mail: MailSettings,
     /// The kinds of tasks that the queue of this server can do as regular jobs.
     pub jobs: Vec<TaskKind>,
+    /// The regular job and the requests share it. Without it, the server has one
+    /// that deletes the originals.
+    pub trash: Option<Trash>,
 }
 
 impl Settings {
-    /// Takes over what the server needs. The files of the web interface and the
-    /// jobs are no settings, so the caller adds them.
+    /// Takes over what the server needs. The files of the web interface, the
+    /// jobs and the trash are no settings, so the caller adds them.
     pub fn new(settings: &depaper_config::Settings) -> Result<Self, Problems> {
         Ok(Self {
             secret_key: settings.secret_key()?.clone(),
@@ -99,6 +102,7 @@ impl Settings {
             accounts: settings.accounts.clone(),
             mail: settings.mail.clone(),
             jobs: Vec::new(),
+            trash: None,
         })
     }
 }
@@ -107,6 +111,7 @@ impl Settings {
 pub(crate) struct State {
     archive: Archive,
     imports: Imports,
+    trash: Trash,
     media: MediaStore,
     settings: Settings,
     requests: Requests,
@@ -226,8 +231,11 @@ fn router_for(imports: Imports, mut settings: Settings, requests: &Requests) -> 
     let archive = archive
         .with_secret_key(settings.secret_key.expose())
         .with_confirmation(account_mail.needs_confirmation());
+    let trash = settings.trash.take();
     let state = Arc::new(State {
         account_mail,
+        trash: trash
+            .unwrap_or_else(|| Trash::new(archive.clone(), imports.media().clone(), None, None)),
         addresses: Addresses::new(&settings.proxy),
         cookies: Cookies::new(&settings.proxy),
         web: Web::new(settings.web.take(), &settings),

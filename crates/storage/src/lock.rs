@@ -27,6 +27,13 @@ pub struct MediaLock {
     file: File,
 }
 
+impl MediaLock {
+    /// The folder that is locked.
+    pub fn media(&self) -> &MediaStore {
+        &self.media
+    }
+}
+
 impl MediaStore {
     /// Waits for the lock, at most as long as `limit`. See [`LOCK_LIMIT`].
     pub fn lock(&self, limit: Duration) -> Result<MediaLock, Error> {

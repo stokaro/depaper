@@ -985,6 +985,18 @@ tables:
       # A JSON object with the place of the source and the stored files.
       note: { type: TEXT, not_null: true, platform: { mariadb: { type: LONGTEXT } } }
 
+  # The files of a removed version that are still in the media folder. The row
+  # comes in the transaction that removes the version, and goes when nothing is
+  # left to do. The program can end at any moment in between.
+  depaper_unfinished_removals:
+    platform: *table
+    columns:
+      # The number that the version had. No other one ever gets it.
+      file_id: { type: BIGINT, primary: true, platform: { sqlite: { type: INTEGER } } }
+      # A JSON object with the paths and what tells whether a file is still the
+      # right one.
+      note: { type: TEXT, not_null: true, platform: { mariadb: { type: LONGTEXT } } }
+
   # The last time of each regular job that was given out. The process that
   # moves the time forward does the run or gives it to the queue. The first row
   # of a job only marks the start, and nothing runs for it.

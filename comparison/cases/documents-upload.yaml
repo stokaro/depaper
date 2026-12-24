@@ -10,7 +10,7 @@
       name: {document.upload: "results[0].related_document_ids[0]"}
     - {request: "GET /api/documents/{document.upload}/", only: [title, content, tags, owner, correspondent, original_file_name, archived_file_name, mime_type, page_count]}
     - DELETE /api/documents/{document.upload}/
-    - {request: POST /api/trash/, json: {documents: ["{document.upload}"], action: empty}, clean_up: true}
+    - {request: POST /api/trash/, json: {documents: ["{document.upload}"], action: empty}}
 - case: with metadata
   version: 10
   steps:
@@ -32,7 +32,7 @@
       name: {document.upload: "results[0].related_document_ids[0]"}
     - GET /api/documents/{document.upload}/
     - DELETE /api/documents/{document.upload}/
-    - {request: POST /api/trash/, json: {documents: ["{document.upload}"], action: empty}, clean_up: true}
+    - {request: POST /api/trash/, json: {documents: ["{document.upload}"], action: empty}}
 - case: same file twice
   version: 10
   steps:
@@ -42,7 +42,7 @@
       name: {document.upload: "results[0].related_document_ids[0]"}
     - {request: "GET /api/documents/{document.upload}/", only: [duplicate_documents]}
     - DELETE /api/documents/{document.upload}/
-    - {request: POST /api/trash/, json: {documents: ["{document.upload}"], action: empty}, clean_up: true}
+    - {request: POST /api/trash/, json: {documents: ["{document.upload}"], action: empty}}
 # The key is a header of Depaper, and the reference does not know it.
 - case: sent again with the same key
   version: 10
@@ -64,8 +64,9 @@
       only: ["results[].status"]
     - {request: GET /api/documents/?original_filename__istartswith=sent-again, only: [count]}
     - DELETE /api/documents/{document.first}/
-    - {request: "DELETE /api/documents/{document.second}/", clean_up: true}
-    - {request: POST /api/trash/, json: {documents: ["{document.first}", "{document.second}"], action: empty}, clean_up: true}
+    - DELETE /api/documents/{document.second}/
+    - {request: POST /api/trash/, json: {documents: ["{document.first}"], action: empty}}
+    - {request: POST /api/trash/, json: {documents: ["{document.second}"], action: empty}}
 - case: one of two copies in the trash
   version: 10
   steps:
@@ -86,7 +87,7 @@
     - DELETE /api/documents/{document.second}/
     - {request: "GET /api/documents/{document.first}/", only: [duplicate_documents]}
     - DELETE /api/documents/{document.first}/
-    - {request: POST /api/trash/, json: {documents: ["{document.first}", "{document.second}"], action: empty}, clean_up: true}
+    - {request: POST /api/trash/, json: {documents: ["{document.first}", "{document.second}"], action: empty}}
 # The text and the archive file depend on the program for text recognition.
 - case: scan
   version: 10
@@ -101,7 +102,7 @@
       only: [title, mime_type, original_file_name, archived_file_name, page_count, tags]
     - GET /api/documents/{document.scan}/thumb/
     - DELETE /api/documents/{document.scan}/
-    - {request: POST /api/trash/, json: {documents: ["{document.scan}"], action: empty}, clean_up: true}
+    - {request: POST /api/trash/, json: {documents: ["{document.scan}"], action: empty}}
 - case: picture
   version: 10
   steps:
@@ -114,7 +115,7 @@
     - request: GET /api/documents/{document.picture}/
       only: [title, mime_type, original_file_name, archived_file_name, page_count, tags]
     - DELETE /api/documents/{document.picture}/
-    - {request: POST /api/trash/, json: {documents: ["{document.picture}"], action: empty}, clean_up: true}
+    - {request: POST /api/trash/, json: {documents: ["{document.picture}"], action: empty}}
 - case: values that are refused
   version: 10
   each:
@@ -155,4 +156,4 @@
     - DELETE /api/documents/{document.upload}/versions/{document.upload}/
     - DELETE /api/documents/{document.upload}/versions/{document.version}/
     - DELETE /api/documents/{document.upload}/
-    - {request: POST /api/trash/, json: {documents: ["{document.upload}"], action: empty}, clean_up: true}
+    - {request: POST /api/trash/, json: {documents: ["{document.upload}"], action: empty}}

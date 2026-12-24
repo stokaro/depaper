@@ -342,6 +342,7 @@ fields:
   - {on: /api/search/, field: documents, sorted: true}
   # A list sorts the counts by name and a selection by ID. Clients look for the
   # ID.
+  - {on: /api/trash/, field: doc_ids, sorted: true}
   - {field: "**.selected_correspondents", sorted: true}
   - {field: "**.selected_tags", sorted: true}
   - {field: "**.selected_document_types", sorted: true}

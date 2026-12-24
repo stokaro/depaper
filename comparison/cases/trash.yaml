@@ -17,6 +17,119 @@
     - {request: POST /api/trash/, json: {action: burn}}
     - {request: POST /api/trash/, json: {documents: [4711], action: restore}}
     - {request: POST /api/trash/, as: viewer, json: {documents: ["{document.old-offer}"], action: restore}}
+    - {request: POST /api/trash/, json: {documents: ["{document.contract}"], action: empty}}
+    - {request: POST /api/trash/, json: {documents: ["{document.old-offer}", "{document.contract}"], action: restore}}
+    - {request: POST /api/trash/, json: {documents: ["{document.old-offer}", 4711], action: empty}}
+    - {request: POST /api/trash/, as: editor, json: {documents: ["{document.old-offer}"], action: empty}}
+    - {request: POST /api/trash/, as: editor, json: {documents: ["{document.old-offer}"], action: restore}}
+    - {request: POST /api/trash/, as: stranger, json: {action: empty}}
+    - {request: POST /api/trash/, json: {documents: x, action: empty}}
+    - {request: POST /api/trash/, json: {documents: [x], action: empty}}
+    - {request: POST /api/trash/, json: {documents: null, action: burn}}
+# Nothing in the trash changes with an empty list.
+- case: an empty list of documents
+  version: 10
+  steps:
+    - {request: POST /api/trash/, json: {documents: [], action: empty}}
+    - {request: POST /api/trash/, json: {documents: [], action: restore}}
+    - {request: GET /api/trash/, only: [count, "results[].title"]}
+# The trash of the editor is empty, so nothing goes. In the field `documents`, this ID is an error.
+- case: a field with a wrong name
+  version: 10
+  as: editor
+  each:
+    - {request: POST /api/trash/, json: {document: [4711], action: empty}}
+    - {request: POST /api/trash/, form: {"documents[]": "4711", action: empty}}
+- case: values of a document in the trash
+  version: 10
+  steps:
+    - request: POST /api/documents/post_document/
+      multipart: {document: {file: values.txt, pages: ["A document with many values"]}, title: Many values, created: "2016-05-04", correspondent: "{correspondent.finch}", document_type: "{document_type.contract}", tags: ["{tag.paid}", "{tag.travel}"], archive_serial_number: "4100"}
+      name: {task.values: $}
+    - request: GET /api/tasks/?task_id={task.values}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.values: "results[0].related_document_ids[0]"}
+    - request: PATCH /api/documents/{document.values}/
+      json: {custom_fields: [{field: "{custom_field.pages}", value: 42}, {field: "{custom_field.related}", value: ["{document.contract}"]}]}
+      only: [custom_fields]
+    - DELETE /api/documents/{document.values}/
+    - GET /api/documents/{document.values}/
+    - GET /api/trash/
+    - GET /api/documents/next_asn/
+    - {request: "PATCH /api/documents/{document.tax}/", json: {archive_serial_number: 4100}}
+    - {request: POST /api/trash/, json: {documents: ["{document.values}"], action: restore}}
+    - GET /api/documents/{document.values}/
+    - {request: GET /api/trash/, only: [count, "results[].title"]}
+    - DELETE /api/documents/{document.values}/
+    - {request: POST /api/trash/, json: {documents: ["{document.values}", "{document.values}"], action: empty}}
+    - GET /api/documents/{document.values}/
+    - {request: POST /api/trash/, json: {documents: ["{document.values}"], action: empty}}
+    - {request: POST /api/trash/, json: {documents: ["{document.values}"], action: restore}}
+    - GET /api/documents/next_asn/
+    - request: PATCH /api/documents/{document.contract}/
+      json: {custom_fields: [{field: "{custom_field.website}", value: "https://example.org/contract"}, {field: "{custom_field.pages}", value: 2}, {field: "{custom_field.state}", value: "{option.open}"}]}
+      only: [custom_fields]
+- case: link to a removed document
+  version: 10
+  steps:
+    - request: POST /api/documents/post_document/
+      multipart: {document: {file: end.txt, pages: ["The other end of a link"]}}
+      name: {task.end: $}
+    - request: GET /api/tasks/?task_id={task.end}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.end: "results[0].related_document_ids[0]"}
+    - request: POST /api/documents/post_document/
+      multipart: {document: {file: begin.txt, pages: ["The start of a link"]}}
+      name: {task.begin: $}
+    - request: GET /api/tasks/?task_id={task.begin}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.begin: "results[0].related_document_ids[0]"}
+    - request: PATCH /api/documents/{document.begin}/
+      json: {custom_fields: [{field: "{custom_field.related}", value: ["{document.end}", "{document.contract}"]}]}
+      only: [custom_fields]
+    - {request: "GET /api/documents/{document.contract}/", only: [custom_fields]}
+    - DELETE /api/documents/{document.end}/
+    - {request: "GET /api/documents/{document.begin}/", only: [custom_fields]}
+    - {request: POST /api/trash/, json: {documents: ["{document.end}"], action: empty}}
+    - {request: "GET /api/documents/{document.begin}/", only: [custom_fields]}
+    - DELETE /api/documents/{document.begin}/
+    - {request: "GET /api/documents/{document.contract}/", only: [custom_fields]}
+    - {request: POST /api/trash/, json: {documents: ["{document.begin}"], action: empty}}
+    - {request: "GET /api/documents/{document.contract}/", only: [custom_fields]}
+    - request: PATCH /api/documents/{document.contract}/
+      json: {custom_fields: [{field: "{custom_field.website}", value: "https://example.org/contract"}, {field: "{custom_field.pages}", value: 2}, {field: "{custom_field.state}", value: "{option.open}"}]}
+      only: [custom_fields]
+# The old offer belongs to another user, so it stays.
+- case: everything in the trash of a user
+  version: 10
+  steps:
+    - request: POST /api/documents/post_document/
+      as: editor
+      multipart: {document: {file: mine.txt, pages: ["A document of the editor"]}}
+      name: {task.mine: $}
+    - request: GET /api/tasks/?task_id={task.mine}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.mine: "results[0].related_document_ids[0]"}
+    - request: POST /api/documents/post_document/
+      as: editor
+      multipart: {document: {file: shared.txt, pages: ["A document without an owner"]}}
+      name: {task.shared: $}
+    - request: GET /api/tasks/?task_id={task.shared}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.shared: "results[0].related_document_ids[0]"}
+    - {request: "PATCH /api/documents/{document.shared}/", json: {owner: null}, only: [owner]}
+    - {request: "DELETE /api/documents/{document.mine}/", as: editor}
+    - {request: "DELETE /api/documents/{document.shared}/", as: editor}
+    - {request: GET /api/trash/, as: editor, only: [count, "results[].title"]}
+    - {request: GET /api/trash/, as: viewer, only: [count, "results[].title"]}
+    - {request: GET /api/trash/, only: [count, "results[].title"]}
+    - {request: POST /api/trash/, as: editor, json: {action: empty}}
+    - {request: GET /api/trash/, only: [count, "results[].title"]}
 - case: rights to delete a document
   version: 10
   as: [viewer, stranger]

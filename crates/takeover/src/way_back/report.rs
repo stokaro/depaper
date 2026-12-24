@@ -6,6 +6,7 @@ use depaper_database::{DatabaseSettings, Snapshot, System, escaped};
 
 use super::LastLook;
 use super::hints::OldDocuments;
+use super::removed::waiting_files;
 use super::versions::{FILES, IDENTITIES, IN_ORDER, IS_LOST, Part, Version};
 use crate::check::{OldDatabase, place};
 use crate::{Error, Places};
@@ -101,6 +102,7 @@ pub async fn report(places: &Places, is_taken_over: bool) -> Result<String, Erro
         );
     }
 
+    text.push_str(&waiting_files(&places.database, &places.media_directory).await?);
     if !is_taken_over {
         return Ok(text);
     }

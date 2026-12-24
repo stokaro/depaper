@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use depaper_database::sea_query::{Alias, Expr, ExprTrait, Func, Order, Query};
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Func, Order, Query, SelectStatement};
 use depaper_database::{Connection, FromRow};
 
 use super::{Document, Text};
@@ -20,7 +20,7 @@ pub(crate) const FIELDS: &str = "depaper_custom_fields";
 #[derive(Clone, Debug, PartialEq, Eq, FromRow)]
 pub struct Version {
     pub id: i64,
-    document_id: i64,
+    pub document_id: i64,
     /// 0 for the first file.
     pub version_number: i32,
     pub version_label: Option<String>,
@@ -142,6 +142,20 @@ async fn correspondents(
     Ok(names.into_iter().collect())
 }
 
+/// The versions that somebody has deleted without their document. The others of
+/// these are missing in the result.
+pub(crate) async fn versions_in_trash(
+    connection: &mut Connection,
+    versions: &[i64],
+) -> Result<Vec<Version>, Error> {
+    let these = connection.system().id_in_set(column(FILES, "id"), versions);
+    let files = version_rows()
+        .and_where(these)
+        .and_where(column(FILES, "deleted_at").is_not_null())
+        .take();
+    Ok(connection.fetch_all(&files).await?)
+}
+
 async fn versions(
     connection: &mut Connection,
     documents: &[i64],
@@ -149,7 +163,25 @@ async fn versions(
     let of_documents = connection
         .system()
         .id_in_set(column(FILES, "document_id"), documents);
-    let files = Query::select()
+    let files = version_rows()
+        .and_where(of_documents)
+        // A version that is in the trash alone. The first file is never there
+        // without its document.
+        .and_where(column(FILES, "deleted_at").is_null())
+        .order_by_expr(column(FILES, "version_number"), Order::Desc)
+        .take();
+    let mut versions: BTreeMap<_, Vec<_>> = BTreeMap::new();
+    for version in connection.fetch_all::<Version>(&files).await? {
+        versions
+            .entry(version.document_id)
+            .or_default()
+            .push(version);
+    }
+    Ok(versions)
+}
+
+fn version_rows() -> SelectStatement {
+    Query::select()
         .columns(
             [
                 "id",
@@ -166,20 +198,7 @@ async fn versions(
             .map(Alias::new),
         )
         .from(Alias::new(FILES))
-        .and_where(of_documents)
-        // A version that is in the trash alone. The first file is never there
-        // without its document.
-        .and_where(column(FILES, "deleted_at").is_null())
-        .order_by_expr(column(FILES, "version_number"), Order::Desc)
-        .take();
-    let mut versions: BTreeMap<_, Vec<_>> = BTreeMap::new();
-    for version in connection.fetch_all::<Version>(&files).await? {
-        versions
-            .entry(version.document_id)
-            .or_default()
-            .push(version);
-    }
-    Ok(versions)
+        .take()
 }
 
 /// The tags of several documents, by the ID of the document.

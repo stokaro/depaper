@@ -27,7 +27,7 @@ Each message is an object with a `type` and, except for the first one here, with
 | --- | --- | --- |
 | `heartbeat` | at once, and then every 30 seconds | every connection |
 | `status_update` | at each step of an import | who can see the new document. Before it exists: the owner of the import, superusers, and for an import without an owner everybody with the permission to view documents |
-| `document_updated` | after a change of a document, also when the change of another object caused it: a tag that gets a parent gives it to all of its documents, a link between two documents changes both, and a custom field or a choice that is deleted takes the values with it | who can see the document |
+| `document_updated` | after a change of a document, also when the change of another object caused it: a tag that gets a parent gives it to all of its documents, a link between two documents changes both, and a custom field or a choice that is deleted takes the values with it. A document that comes back from the trash, or loses a link because the other document goes for good, counts as changed too | who can see the document |
 | `documents_deleted` | after a move to the trash | who could see the document |
 | `bulk_operation_status` | at the end of an operation for many documents. No function of the server sends it yet ([#91](https://github.com/stokaro/depaper/issues/91)). | who started the operation |
 

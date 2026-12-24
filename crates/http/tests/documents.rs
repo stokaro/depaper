@@ -712,3 +712,61 @@ async fn the_history_has_the_address_of_the_client() {
     assert_eq!(history[0].remote_address.as_deref(), Some("192.0.2.7"));
     assert_eq!(history[0].changes(), json!({ "title": ["Letter", "New"] }));
 }
+
+/// The number is on the paper original, so it counts for all users.
+#[tokio::test]
+async fn the_next_serial_number_is_above_all_others() {
+    let server = server().await;
+    let admin = server.superuser("admin").await;
+    let ben = server.user("ben", &["view_document"]).await;
+    let next = async |user: &common::User<'_>| {
+        let answer = user.get("/api/documents/next_asn/").await;
+        answer.ok().as_i64().unwrap()
+    };
+    let change = async |id: i64, number: Value| {
+        let change = json!({ "archive_serial_number": number });
+        admin.send("PATCH", &path(id), change).await
+    };
+    assert_eq!(next(&admin).await, 1);
+    let of_admin = || NewDocument {
+        owner: Some(admin.id),
+        ..Default::default()
+    };
+    let first = insert_document(&server, of_admin()).await;
+    let second = insert_document(&server, of_admin()).await;
+    change(first, json!(0)).await.ok();
+    assert_eq!(next(&admin).await, 1);
+    change(first, json!(41)).await.ok();
+    assert_eq!([next(&admin).await, next(&ben).await], [42, 42]);
+    change(first, json!(5)).await.ok();
+    change(second, json!(100)).await.ok();
+    assert_eq!([next(&admin).await, next(&ben).await], [101, 101]);
+
+    let field = "archive_serial_number";
+    change(second, json!(5)).await.wrong(&[field]);
+    for wrong in [json!(-1), json!(4_294_967_296_i64), json!("abc"), json!("")] {
+        change(second, wrong).await.wrong(&[field]);
+    }
+    assert_eq!(admin.get(&path(second)).await.ok()[field], 100);
+
+    // The highest number stays taken in the trash, and is free after it.
+    admin.delete(&path(second)).await;
+    assert_eq!(next(&admin).await, 101);
+    let refused = change(first, json!(100)).await;
+    refused.wrong(&[field]);
+    assert!(refused.text.contains("in the trash"), "{}", refused.text);
+    let empty = json!({ "action": "empty" });
+    admin.send("POST", "/api/trash/", empty).await.ok();
+    assert_eq!(next(&admin).await, 6);
+    change(first, json!(100)).await.ok();
+    // Nobody can store the number after the last possible one.
+    change(first, json!(4_294_967_295_i64)).await.ok();
+    let number = next(&admin).await;
+    assert_eq!(number, 4_294_967_296);
+    change(first, json!(number)).await.wrong(&[field]);
+
+    let path = "/api/documents/next_asn/";
+    server.get(path).send().await.refused(401);
+    let nobody = server.user("nobody", &["change_document"]).await;
+    nobody.get(path).await.refused(403);
+}

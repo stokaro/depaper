@@ -13,7 +13,7 @@ use std::time::Duration;
 use common::{Installation, Log, open_sqlite};
 use depaper_database::{DatabaseSettings, System};
 use depaper_storage::{Folder, Identity, MediaStore};
-use depaper_takeover::{Confirmed, ignore, report, take_over};
+use depaper_takeover::{Confirmed, ignore, named_files, report, take_over};
 use sqlx::{Connection, Executor};
 
 const FILES: &str = "depaper_document_files WHERE id IN (1, 2, 3, 4, 5) ORDER BY id";
@@ -777,6 +777,61 @@ on_both_systems! {
         assert!(lines[0].contains("with the ID 101. "), "{lines:?}");
     }
 
+    /// Before a file of a removed document goes, Depaper asks this.
+    async fn the_old_database_names_its_files(old: Installation) {
+        old.run_old("UPDATE documents_document SET filename = NULL WHERE id = 6").await;
+        let originals = |names: &[&str]| -> Vec<_> {
+            names.iter().map(|name| (Folder::Originals, (*name).to_owned())).collect()
+        };
+        let media_type = &old.old_rows("mime_type", "documents_document WHERE id = 6").await[0];
+        assert_eq!(media_type, "text/plain");
+        // The last one is a decomposed letter, as macOS writes it.
+        let named = originals(&[TEXT, "1999/a TEXT.txt", "0000006.txt", &WORKFLOW.replace('Ä', "A\u{308}")]);
+        let mut asked = named.clone();
+        asked.extend(originals(&["0000003.txt", "2026/Invoice 2.txt", "none.txt"]));
+        // The same name in another folder is another file.
+        asked.push((Folder::ArchiveFiles, TEXT.into()));
+        asked.push((Folder::Thumbnails, "0000001.webp".into()));
+        assert_eq!(named_files(&old.places, asked.clone()).await.unwrap(), named);
+        // The number alone names a thumbnail.
+        let thumbnail = |name: &str| (Folder::OldThumbnails, name.to_owned());
+        let of_nobody = thumbnail("0000099.webp");
+        let thumbnails = vec![thumbnail("0000001.webp"), of_nobody];
+        let named = named_files(&old.places, thumbnails).await.unwrap();
+        assert_eq!(named, [thumbnail("0000001.webp")]);
+        let archived = "documents_document WHERE archive_filename IS NOT NULL";
+        let archived = old.old_rows("archive_filename", archived).await;
+        let archived: Vec<_> = archived.into_iter().map(|name| (Folder::ArchiveFiles, name)).collect();
+        assert!(!archived.is_empty());
+        assert_eq!(named_files(&old.places, archived.clone()).await.unwrap(), archived);
+
+        old.run_old("ALTER TABLE documents_document RENAME TO away").await;
+        assert_eq!(named_files(&old.places, asked).await.unwrap(), []);
+    }
+
+    /// Somebody who empties the trash believes that the files are gone.
+    async fn the_report_names_the_files_that_wait(old: Installation) {
+        start(&old).await;
+        let none = report(&old.places).await.unwrap();
+        assert!(!none.contains("removed for good"), "{none}");
+        let note = |waits: bool, name: &str| format!(
+            r#"{{"files":[{{"folder":"originals","path":"{name}"}},{{"folder":"archive","path":"{name}"}}],"waits":{waits}}}"#
+        );
+        old.test.run_sql(&format!(
+            "INSERT INTO depaper_unfinished_removals (file_id, note) VALUES (70, '{}'), (71, '{}')",
+            note(true, "Waits.pdf"), note(false, "Goes.pdf")
+        )).await;
+        for takeover in ["'finished'", "'declined'"] {
+            old.test.run_sql(&format!("UPDATE depaper_installation SET takeover = {takeover}")).await;
+            let text = report(&old.places).await.unwrap();
+            for folder in ["originals", "archive"] {
+                let line = format!("  70: {:?}\n", file(&old, folder, "Waits.pdf"));
+                assert!(text.contains(&line), "{text}");
+            }
+            assert!(!text.contains("Goes.pdf"), "{text}");
+        }
+    }
+
     /// The import was stopped before its files had their names, and v3.6.3 took
     /// these names for its own documents.
     async fn an_unfinished_import_does_not_own_the_files_of_old_documents(old: Installation) {
@@ -829,6 +884,22 @@ async fn an_unfinished_import_does_not_own_the_files_of_paperless_on_mariadb() {
              UPDATE depaper_installation SET takeover = 'declined'"
         ))
         .await;
+    old.test
+        .run_sql(
+            "ALTER TABLE documents_document ADD mime_type VARCHAR(256) NOT NULL DEFAULT 'image/png'",
+        )
+        .await;
+    let files = |names: &[&str], folder| -> Vec<_> {
+        names
+            .iter()
+            .map(|name| (folder, (*name).to_owned()))
+            .collect()
+    };
+    let mut named = files(&["0000001.PDF", "0000002.png"], Folder::Originals);
+    named.extend(files(&["a.pdf"], Folder::ArchiveFiles));
+    let mut asked = named.clone();
+    asked.extend(files(&["a.pdf"], Folder::Originals));
+    assert_eq!(named_files(&old.places, asked).await.unwrap(), named);
     // The first document has its original, and the second one has not.
     write(&old.original("0000001.txt"), "text");
     let checksum = checksum(&old, Folder::Originals, "0000001.txt");

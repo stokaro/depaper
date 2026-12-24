@@ -108,6 +108,13 @@ impl MediaLock {
         Ok(())
     }
 
+    /// Removes the empty folders above a file that is gone. An interrupted
+    /// deletion can have left them.
+    pub fn remove_empty_folders(&self, folder: Folder, name: &str) -> Result<(), Error> {
+        Place::new(&self.media.folder(folder), name)?.remove_empty_folders();
+        Ok(())
+    }
+
     /// Removes the unfinished files of interrupted processes. Nobody writes such
     /// a file now, because this process has the lock.
     pub fn remove_leftovers(&self) -> Leftovers {
@@ -135,7 +142,7 @@ pub struct Leftovers {
 }
 
 /// A document with a temporary name would later be deleted as a leftover.
-fn refuse_temporary(place: &Place) -> Result<(), Error> {
+pub(crate) fn refuse_temporary(place: &Place) -> Result<(), Error> {
     if is_temporary_name(place.file) {
         return Err(place.refused(Refusal::Temporary));
     }
@@ -272,7 +279,7 @@ impl Drop for Entry {
     }
 }
 
-fn rename(
+pub(crate) fn rename(
     from: &Place,
     from_folder: &File,
     file: &Stat,
@@ -361,6 +368,26 @@ fn has_entry(folder: &File, name: &str) -> Result<bool, Errno> {
         }
     }
     Ok(false)
+}
+
+/// Deletes the unfinished files in one folder, and not those below it.
+pub(crate) fn remove_leftovers_in(path: &Path) -> Result<u64, Error> {
+    let failed = |errno| Error::at(path, errno);
+    let folder = File::open(path).map_err(|source| Error::at(path, source))?;
+    let entries = Dir::read_from(&folder).and_then(Iterator::collect::<Result<Vec<_>, _>>);
+    let mut removed = 0;
+    for entry in entries.map_err(failed)? {
+        let name = entry.file_name();
+        if !name.to_str().is_ok_and(is_temporary_name) {
+            continue;
+        }
+        let stat = statat(&folder, name, AtFlags::SYMLINK_NOFOLLOW).map_err(failed)?;
+        if FileType::from_raw_mode(stat.st_mode) == FileType::RegularFile {
+            unlinkat(&folder, name, AtFlags::empty()).map_err(failed)?;
+            removed += 1;
+        }
+    }
+    Ok(removed)
 }
 
 impl Leftovers {
