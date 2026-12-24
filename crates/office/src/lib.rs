@@ -99,7 +99,7 @@ impl Kind {
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document" => Self::Docx,
             "application/msword" => Self::Doc,
             "application/vnd.oasis.opendocument.text" => Self::Odt,
-            "application/rtf" | "text/rtf" => Self::Rtf,
+            "text/rtf" => Self::Rtf,
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" => Self::Xlsx,
             "application/vnd.ms-excel" => Self::Xls,
             "application/vnd.oasis.opendocument.spreadsheet" => Self::Ods,
