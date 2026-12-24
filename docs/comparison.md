@@ -201,7 +201,7 @@ The suite keeps lines of the source of the reference away from everybody who wor
 
 Two search engines cannot give the same scores. `data/corpus.yaml` describes 623 documents and more than 250 queries, and the names of these cases begin with `corpus/`. This part has its own server, because the documents would change the other cases. [search-engine.md](decisions/search-engine.md) has the rules for an equal result. Add a query to the group that fits, and run `cargo xtask compare record corpus/`.
 
-Some documents have a date that counts back from the day of the run, for queries such as `created:[-1 week to now]`. The queries in `near` have [typing errors](search.md#typing-errors). They come last, after a new start of the server with `PAPERLESS_ADVANCED_FUZZY_SEARCH_THRESHOLD`.
+Some documents have a date that counts back from the day of the run, for queries such as `created:[-1 week to now]`. So a reference that `--keep` left is good for this part only until midnight in its time zone. Run `cargo xtask compare stop` after that. The queries in `near` have [typing errors](search.md#typing-errors). They come last, after a new start of the server with `PAPERLESS_ADVANCED_FUZZY_SEARCH_THRESHOLD`.
 
 This part imports all documents each time, and its CI job ends after 15 minutes. The suite gives the import eight minutes and then fails with a message. That is less than a second for each of these short texts. The imports of the other cases took between 0.06 and 3.1 seconds in a debug build, with a median of 0.08 seconds. Most of them are short texts, and the slow ones are scans. If Depaper cannot keep this time one day, move the job from `ci.yml` to `comparison.yml`, which runs every week.
 
