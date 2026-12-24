@@ -152,6 +152,7 @@ texts! {
     // Rights.
     "permission-needed" => PermissionNeeded { permission: String },
     "object-not-allowed" => ObjectNotAllowed,
+    "changed-meanwhile" => ChangedMeanwhile,
     "document-hidden" => DocumentHidden,
     "document-of-list-hidden" => DocumentOfListHidden,
     "tags-of-others" => TagsOfOthers,

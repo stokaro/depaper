@@ -18,6 +18,10 @@ pub enum Error {
     #[error("the input is wrong: {0}")]
     Invalid(Problems),
 
+    /// Somebody saved the object after the caller read it.
+    #[error("the object changed in the meantime")]
+    ChangedMeanwhile,
+
     #[error("too many sign-ins wait for the check of their password")]
     Busy,
 

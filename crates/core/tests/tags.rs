@@ -5,7 +5,7 @@ mod common;
 use common::{NewDocument, Test, TestDatabase, everything, named, owned_by};
 use depaper_core::{
     Actor, Archive, BulkInput, Document, DocumentInput, Error, Found, Order, Page, Selection,
-    SharingInput, Tag, TagInput,
+    SharingDetails, SharingInput, Tag, TagInput,
 };
 use serde_json::json;
 
@@ -22,7 +22,10 @@ async fn move_tag(archive: &Archive, tag: i64, parent: Option<i64>) -> Result<()
     let system = Actor::system();
     let opened = archive.open::<Tag>(&system, tag).await?;
     let sharing = SharingInput::default();
-    opened.save(below(parent), sharing, false).await.map(drop)
+    opened
+        .save(below(parent), sharing, Default::default())
+        .await
+        .map(drop)
 }
 
 async fn tags_of(test: &Test, document: i64) -> Vec<i64> {
@@ -103,7 +106,7 @@ on_every_system! {
                 page: Page::Number(1),
                 page_size,
                 with_all_ids: true,
-                with_grants: true,
+                sharing: SharingDetails::GRANTS,
                 details: (),
             };
             test.archive.list(&test.system, selection).await.unwrap()
@@ -196,7 +199,7 @@ on_every_system! {
         // a client sends back what it got.
         let save = async |tag, input| {
             let opened = test.archive.open::<Tag>(&as_bert, tag).await?;
-            opened.save(input, SharingInput::default(), false).await
+            opened.save(input, SharingInput::default(), Default::default()).await
         };
         let message = async |parent: i64| {
             let refused = save(below_child, below(Some(parent))).await.unwrap_err();

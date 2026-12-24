@@ -19,18 +19,26 @@ impl Tags {
     /// of some more tags.
     ///
     /// A new tag brings the ones above it. A tag that goes away takes the ones
-    /// below it along, also when the list still has them.
+    /// below it along, also when the list still has them. A hidden tag goes
+    /// away only by its ID among the unwanted ones.
     pub fn after(&self, list: Option<&[i64]>, unwanted: &[i64]) -> BTreeSet<i64> {
         let list: BTreeSet<_> = match list {
             Some(list) => list.iter().copied().collect(),
             None => self.current.clone(),
         };
         let added = self.with_ancestors(list.difference(&self.current));
-        let hidden = self.with_ancestors(self.hidden.intersection(&self.current));
+        let mut unwanted: Vec<_> = unwanted
+            .iter()
+            .copied()
+            .filter(|tag| !added.contains(tag))
+            .collect();
+        self.tree.add_descendants(&mut unwanted);
+        let hidden = self.hidden.intersection(&self.current);
+        let hidden = self.with_ancestors(hidden.filter(|tag| !unwanted.contains(tag)));
         let missing = self.current.difference(&list).copied();
         let missing = missing.filter(|tag| !added.contains(tag) && !hidden.contains(tag));
         let mut removed: Vec<_> = missing.collect();
-        removed.extend(unwanted.iter().filter(|tag| !added.contains(tag)));
+        removed.extend(unwanted);
         self.tree.add_descendants(&mut removed);
         let mut tags = self.current.clone();
         tags.retain(|tag| !removed.contains(tag));
@@ -121,5 +129,16 @@ mod tests {
         assert_eq!(after(&[P, Q, X], &[Q], Some(&[]), &[]), [P, Q]);
         assert_eq!(after(&[P, Q, X], &[P, Q], Some(&[X]), &[]), [P, Q, X]);
         assert_eq!(after(&[X, I], &[I], Some(&[X]), &[I]), [X]);
+    }
+
+    #[test]
+    fn a_hidden_tag_goes_away_only_by_its_id() {
+        // The hidden Q was the only reason for P.
+        assert_eq!(after(&[P, Q, X], &[Q], Some(&[X]), &[Q]), [X]);
+        assert_eq!(after(&[P, Q, X], &[Q], Some(&[P, X]), &[Q]), [P, X]);
+        assert_eq!(after(&[P, Q, X], &[Q], None, &[Q]), [P, X]);
+        assert_eq!(after(&[P, Q, S], &[Q, S], Some(&[P]), &[Q]), [P]);
+        assert_eq!(after(&[P, Q, S], &[Q, S], Some(&[]), &[S]), [P, Q]);
+        assert_eq!(after(&[P, Q, J, I], &[Q, J], Some(&[I]), &[Q]), [I, J]);
     }
 }

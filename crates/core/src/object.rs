@@ -15,7 +15,7 @@ use depaper_database::{Connection, FromRow, Record, System, folded};
 use depaper_texts::Text;
 
 use crate::access::not_allowed;
-use crate::sharing::{self, Sharing, SharingInput};
+use crate::sharing::{self, Allowed, Sharing, SharingDetails, SharingInput};
 use crate::tree::Tree;
 use crate::{Access, Action, Actor, Archive, Error, Kind, Problems, Right, workflow};
 
@@ -131,7 +131,7 @@ pub struct Reading<'a, T: Object> {
     pub actor: &'a Actor,
     /// The order of the list. Objects inside of others follow it too.
     pub order: &'a [Order<T>],
-    pub with_grants: bool,
+    pub sharing: SharingDetails,
     pub details: T::Details,
 }
 
@@ -346,8 +346,7 @@ pub struct Selection<T: Object> {
     pub page_size: u64,
     /// Whether the result has the IDs of all pages.
     pub with_all_ids: bool,
-    /// Whether the result has the grants of each object.
-    pub with_grants: bool,
+    pub sharing: SharingDetails,
     pub details: T::Details,
 }
 
@@ -390,6 +389,9 @@ struct Row<T: Record> {
     object: T,
     sharing_owner: Option<i64>,
     sharing_may_change: bool,
+    sharing_change: bool,
+    sharing_delete: bool,
+    sharing_share: bool,
 }
 
 impl Archive {
@@ -414,7 +416,11 @@ impl Archive {
         id: i64,
         with_grants: bool,
     ) -> Result<Found<T>, Error> {
-        self.get_details(actor, id, with_grants, Default::default())
+        let sharing = SharingDetails {
+            grants: with_grants,
+            access: false,
+        };
+        self.get_details(actor, id, sharing, Default::default())
             .await
     }
 
@@ -423,7 +429,7 @@ impl Archive {
         &self,
         actor: &Actor,
         id: i64,
-        with_grants: bool,
+        sharing: SharingDetails,
         details: T::Details,
     ) -> Result<Found<T>, Error> {
         actor.require(Right::To(Action::View, T::KIND))?;
@@ -431,7 +437,7 @@ impl Archive {
         let reading = Reading {
             actor,
             order: &[],
-            with_grants,
+            sharing,
             details,
         };
         one(&mut connection, &reading, id, visible::<T>(actor)).await
@@ -548,17 +554,17 @@ impl<T: Editable> Opened<'_, T> {
         self,
         mut input: T::Input,
         sharing: SharingInput,
-        with_grants: bool,
+        shown: SharingDetails,
     ) -> Result<Written<T>, Error> {
         T::prepare(self.archive, Some(&self.old.object), &mut input).await?;
-        repeated(|| self.try_to_save(input.clone(), &sharing, with_grants)).await
+        repeated(|| self.try_to_save(input.clone(), &sharing, shown)).await
     }
 
     async fn try_to_save(
         &self,
         input: T::Input,
         sharing: &SharingInput,
-        with_grants: bool,
+        shown: SharingDetails,
     ) -> Result<Written<T>, Error> {
         let (actor, id) = (self.actor, self.old.object.id());
         let mut transaction = self.archive.database().begin().await?;
@@ -590,7 +596,7 @@ impl<T: Editable> Opened<'_, T> {
             sharing::write(&mut transaction, kind, id, grants).await?;
         }
         let reading = Reading {
-            with_grants,
+            sharing: shown,
             ..plain(actor)
         };
         let written = written(&mut transaction, &reading, id).await?;
@@ -680,7 +686,7 @@ async fn list<T: Object>(
     let reading = Reading {
         actor,
         order: &selection.order,
-        with_grants: selection.with_grants,
+        sharing: selection.sharing,
         details: selection.details.clone(),
     };
     let objects = read(connection, &reading, rows).await?;
@@ -724,7 +730,7 @@ pub(crate) fn plain<T: Object>(actor: &Actor) -> Reading<'_, T> {
     Reading {
         actor,
         order: &[],
-        with_grants: false,
+        sharing: SharingDetails::default(),
         details: Default::default(),
     }
 }
@@ -817,9 +823,22 @@ pub(crate) async fn read_rows<T: Object>(
     let may_change = Expr::case(actor.condition(Access::Change, T::KIND), true).finally(false);
     rows.expr_as(owner, Alias::new("sharing_owner"))
         .expr_as(may_change, Alias::new("sharing_may_change"));
+    for (access, name) in [
+        (Access::Change, "sharing_change"),
+        (Access::Delete, "sharing_delete"),
+        (Access::Share, "sharing_share"),
+    ] {
+        let is_allowed: Expr = match reading.sharing.access && actor.may_ever(access, T::KIND) {
+            true => Expr::case(actor.condition(access, T::KIND), true)
+                .finally(false)
+                .into(),
+            false => Expr::val(false),
+        };
+        rows.expr_as(is_allowed, Alias::new(name));
+    }
     let rows: Vec<Row<T>> = connection.fetch_all(&rows).await?;
     let mut all_grants = match grants {
-        Some(kind) if reading.with_grants => {
+        Some(kind) if reading.sharing.grants => {
             let ids: Vec<_> = rows.iter().map(|row| row.object.id()).collect();
             sharing::read(connection, kind, &ids).await?
         }
@@ -830,6 +849,11 @@ pub(crate) async fn read_rows<T: Object>(
             owner: row.sharing_owner,
             may_change: row.sharing_may_change,
             grants: all_grants.remove(&row.object.id()),
+            access: reading.sharing.access.then_some(Allowed {
+                change: row.sharing_change,
+                delete: row.sharing_delete,
+                share: row.sharing_share,
+            }),
         }),
         object: row.object,
     });

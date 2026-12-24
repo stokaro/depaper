@@ -55,6 +55,7 @@ impl From<depaper_core::Error> for Failure {
         use depaper_core::Error;
         match error {
             Error::NotFound => Self::not_found(),
+            Error::ChangedMeanwhile => Self::Refused(StatusCode::CONFLICT, Text::ChangedMeanwhile),
             Error::Forbidden(detail) => Self::Refused(StatusCode::FORBIDDEN, detail),
             Error::Invalid(problems) => {
                 let mut fields = BTreeMap::new();

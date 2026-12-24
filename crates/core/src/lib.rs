@@ -84,7 +84,9 @@ pub use search::{
     SearchText,
 };
 pub use session::{CodeCheck, SECOND_STEP};
-pub use sharing::{Grants, GrantsInput, Holders, HoldersInput, Sharing, SharingInput};
+pub use sharing::{
+    Allowed, Grants, GrantsInput, Holders, HoldersInput, Sharing, SharingDetails, SharingInput,
+};
 pub use sign_in::{PasswordCheck, PasswordOnly, same_account};
 pub use storage_path::StoragePath;
 pub use tag::{Tag, TagInput};

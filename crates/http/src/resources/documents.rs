@@ -21,6 +21,9 @@ use crate::api::{
     Query, Resource, Target, common_parameters, digits, is_wanted, readable, sharing,
 };
 
+/// The parameter of a change that must not overwrite another one.
+const UNCHANGED_SINCE: &str = "unchanged_since";
+
 /// The characters of `content` with `truncate_content`.
 const BEGINNING: u32 = 550;
 
@@ -168,7 +171,13 @@ pub(super) fn endpoints() -> [Endpoint<Call>; 10] {
         .get("list", selection::list)
         .parameters(selection::parameters());
     let [_, one] = readable::<Document>();
-    let parameters = || common_parameters::<Document>(Target::One);
+    let parameters = || {
+        let mut parameters = common_parameters::<Document>(Target::One);
+        let text = "The `modified` that the client knows. If the document changed since, the \
+                    answer is 409, and nothing changes. Only Depaper has it.";
+        parameters.push(Parameter::time(UNCHANGED_SINCE, text));
+        parameters
+    };
     let one = one
         .put("update", update)
         .parameters(parameters())
@@ -196,10 +205,13 @@ async fn update(
         duplicates: false,
         ..Document::details(&call.request.query, Target::One)?
     };
+    let unchanged_since = call.request.time(UNCHANGED_SINCE)?;
     let archive = &call.request.state.archive;
     let opened = archive.open::<Document>(&call.actor, id).await?;
-    let request = body.read(&call.request).await?;
-    let written = opened.change(&request.input, &request.sharing, details);
+    let mut request = body.read(&call.request).await?;
+    request.input.unchanged_since = unchanged_since;
+    let shown = (details, call.request.query.is_on("user_access"));
+    let written = opened.change(&request.input, &request.sharing, shown);
     Changed::new(written.await?, &call).map(Json)
 }
 
@@ -243,6 +255,9 @@ impl Input for DocumentRequest {
         let remove_inbox_tags = fields
             .field("remove_inbox_tags")
             .or_null(|field| field.boolean());
+        // Clients send back the tags that they know, so a tag that the user
+        // cannot see goes away only by its ID in here.
+        let remove_tags = fields.field("remove_tags").or_null(|field| field.ids());
         let custom_fields = fields.field("custom_fields").objects(|fields| {
             let field = fields.field("field").required().id();
             let value = fields.field("value").required().any();
@@ -261,7 +276,9 @@ impl Input for DocumentRequest {
                     .number_or_null(0..=Document::LARGEST_SERIAL_NUMBER),
                 tags: fields.field("tags").required().ids(),
                 remove_inbox_tags: remove_inbox_tags.flatten().unwrap_or(false),
+                remove_tags: remove_tags.flatten().unwrap_or_default(),
                 custom_fields,
+                unchanged_since: None,
             },
             sharing: sharing(fields),
         }

@@ -4,8 +4,9 @@ mod common;
 
 use common::{Test, TestDatabase, all_of, everything, grants, holders, input, named, owned_by};
 use depaper_core::{
-    Access, Action, Actor, DocumentType, Error, Filter, GrantsInput, HoldersInput, Kind,
-    LabelInput, Object, Order, Page, Right, Selection, SharingInput, User, UserInput, Written,
+    Access, Action, Actor, Allowed, DocumentType, Error, Filter, GrantsInput, HoldersInput, Kind,
+    LabelInput, Object, Order, Page, Right, Selection, SharingDetails, SharingInput, User,
+    UserInput, Written,
 };
 
 /// What a user or a group got for one object. The last two come only from an
@@ -144,11 +145,16 @@ async fn compare(test: &Test, actor: &Actor, cases: &[Case], is_superuser: bool,
     assert_eq!(ids, visible);
     for found in &list.objects {
         let case = cases.iter().find(|case| case.id == found.object.id());
-        let expected = case
-            .unwrap()
-            .allows(Access::Change, is_superuser, is_member);
+        let case = case.unwrap();
+        let may = |access| case.allows(access, is_superuser, is_member);
         let sharing = found.sharing.as_ref().unwrap();
-        assert_eq!(sharing.may_change, expected, "{case:?}");
+        assert_eq!(sharing.may_change, may(Access::Change), "{case:?}");
+        let expected = Allowed {
+            change: may(Access::Change),
+            delete: may(Access::Delete),
+            share: may(Access::Share),
+        };
+        assert_eq!(sharing.access, Some(expected), "{case:?}");
     }
 
     for case in cases {
@@ -176,7 +182,9 @@ async fn compare(test: &Test, actor: &Actor, cases: &[Case], is_superuser: bool,
             owner: None,
             grants: Some(input(&current)),
         };
-        let shared = opened.save(Default::default(), sharing, false).await;
+        let shared = opened
+            .save(Default::default(), sharing, Default::default())
+            .await;
         assert_eq!(shared.is_ok(), may(Access::Share), "{case:?}");
         assert!(shared.is_ok() || is_forbidden(&shared), "{case:?}");
     }
@@ -253,6 +261,15 @@ on_every_system! {
             let list = archive.list(&actor, everything::<DocumentType>()).await;
             assert_eq!(list.is_ok(), view);
             assert!(view || is_forbidden(&list));
+            if let Ok(list) = list {
+                let own = list.objects.iter().find(|found| found.object.id() == id);
+                let expected = Allowed {
+                    change: missing != Action::Change,
+                    delete: missing != Action::Delete,
+                    share: missing != Action::Change,
+                };
+                assert_eq!(own.unwrap().sharing.as_ref().unwrap().access, Some(expected));
+            }
             // A missing object is no different.
             for id in [id, 999] {
                 let one = archive.get::<DocumentType>(&actor, id, false).await;
@@ -262,7 +279,7 @@ on_every_system! {
             }
             if missing != Action::Change {
                 let opened = archive.open::<DocumentType>(&actor, id).await.unwrap();
-                let saved = opened.save(Default::default(), Default::default(), true).await;
+                let saved = opened.save(Default::default(), Default::default(), SharingDetails::GRANTS).await;
                 assert_eq!(saved.unwrap().shown().is_some(), view);
             }
             let created = archive
@@ -303,7 +320,7 @@ on_every_system! {
         let change = async |grants: GrantsInput| {
             let opened = test.archive.open::<DocumentType>(&actor, id).await.unwrap();
             let sharing = SharingInput { owner: None, grants: Some(grants) };
-            let saved = opened.save(Default::default(), sharing, true).await;
+            let saved = opened.save(Default::default(), sharing, SharingDetails::GRANTS).await;
             saved.map(|saved| saved.shown().unwrap().sharing.unwrap().grants.unwrap())
         };
 
@@ -360,7 +377,7 @@ on_every_system! {
 
         let give = async |actor: &Actor, owner| {
             let opened = test.archive.open::<DocumentType>(actor, id).await?;
-            opened.save(named("Bill"), owned_by(owner), false).await
+            opened.save(named("Bill"), owned_by(owner), Default::default()).await
         };
         for owner in [None, Some(bert)] {
             assert!(is_forbidden(&give(&as_bert, owner).await));
@@ -401,7 +418,7 @@ on_every_system! {
         test.sql("DELETE FROM depaper_documents").await;
         for id in [first, second] {
             let opened = test.archive.open::<DocumentType>(&system, id).await.unwrap();
-            let given = opened.save(Default::default(), owned_by(Some(bert)), false);
+            let given = opened.save(Default::default(), owned_by(Some(bert)), Default::default());
             given.await.unwrap();
         }
         delete().await.unwrap();
@@ -550,7 +567,7 @@ on_every_system! {
                 page,
                 page_size: 4,
                 with_all_ids: true,
-                with_grants: false,
+                sharing: SharingDetails::default(),
                 details: (),
             };
             let list = test.archive.list(&as_bert, selection).await?;
@@ -660,7 +677,7 @@ on_every_system! {
                 let users = HoldersInput { users: Some(vec![user]), groups: None };
                 let grants = GrantsInput { view: users.clone(), change: users };
                 let sharing = SharingInput { owner: None, grants: Some(grants) };
-                opened.save(LabelInput::default(), sharing, false).await.map(|_| ())
+                opened.save(LabelInput::default(), sharing, Default::default()).await.map(|_| ())
             };
             let (deleted, one, two, three, four) = tokio::join!(
                 archive.delete::<User>(&test.system, user),
@@ -694,7 +711,7 @@ on_every_system! {
         let system = Actor::system();
         let rename = async |name: String| {
             let opened = test.archive.open::<DocumentType>(&system, id).await?;
-            opened.save(named(&name), SharingInput::default(), false).await
+            opened.save(named(&name), SharingInput::default(), Default::default()).await
         };
         let to_match = async |text: &str| {
             let opened = test.archive.open::<DocumentType>(&system, id).await?;
@@ -702,7 +719,7 @@ on_every_system! {
                 match_text: Some(text.into()),
                 ..Default::default()
             };
-            opened.save(input, SharingInput::default(), false).await
+            opened.save(input, SharingInput::default(), Default::default()).await
         };
         for round in 1..10 {
             let text = round.to_string();

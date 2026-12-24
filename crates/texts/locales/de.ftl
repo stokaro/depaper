@@ -172,6 +172,7 @@ name-or-password-missing = Der Benutzername oder das Passwort fehlt.
 
 permission-needed = Dafür brauchen Sie das Recht { $permission }.
 object-not-allowed = Ihre Rechte für dieses Objekt erlauben das nicht.
+changed-meanwhile = Jemand anders hat dieses Dokument inzwischen gespeichert. Es wurde nichts geändert. Lesen Sie das Dokument neu und wiederholen Sie die Änderung.
 document-hidden = Sie können dieses Dokument nicht sehen.
 document-of-list-hidden = Sie können eines dieser Dokumente nicht sehen.
 tags-of-others = Unter diesem Schlagwort sind Schlagwörter anderer Benutzer, die Sie nicht löschen können. Es wurde nichts gelöscht.

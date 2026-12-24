@@ -334,7 +334,7 @@ async fn by_score(
     let reading = Reading {
         actor,
         order: &selection.order,
-        with_grants: selection.with_grants,
+        sharing: selection.sharing,
         details: selection.details,
     };
     let objects = read(connection, &reading, rows).await?;

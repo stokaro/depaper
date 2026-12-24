@@ -476,6 +476,7 @@ async fn wrong_values_change_nothing() {
             vec![json!({ "view": null }), json!({ "read": {} }), json!(null)],
         ),
         ("remove_inbox_tags", vec![json!("x")]),
+        ("remove_tags", vec![json!("x"), json!(["x"]), json!(1)]),
         (
             "custom_fields",
             vec![json!(null), json!([{ "field": 1, "value": 2 }])],
@@ -490,6 +491,81 @@ async fn wrong_values_change_nothing() {
         }
     }
     assert_eq!(user.get(&path(id)).await.json, before);
+}
+
+#[tokio::test]
+async fn a_client_asks_that_nobody_saved_in_between() {
+    let zone = [("PAPERLESS_TIME_ZONE", "Asia/Kolkata")];
+    let server = Server::with(TestDatabase::create(System::Sqlite).await, &zone).await;
+    let user = server.superuser("admin").await;
+    let id = insert_document(&server, NewDocument::default()).await;
+    let since = |time: &Value| {
+        let time = time.as_str().unwrap().replace('+', "%2B");
+        format!("{}?unchanged_since={time}", path(id))
+    };
+    let known = user.get(&path(id)).await.json["modified"].clone();
+    let title = |title: &str| json!({ "title": title });
+    let first = user.send("PATCH", &since(&known), title("first")).await;
+    let newer = first.ok()["modified"].clone();
+    // The answer has all digits of the time, so the next change can name it.
+    assert!(newer.as_str().unwrap().contains('.'), "{newer}");
+    let late = user.send("PATCH", &since(&known), title("late")).await;
+    assert_eq!(late.status, StatusCode::CONFLICT);
+    let message = late.json["detail"].as_str().unwrap();
+    assert!(message.contains("Somebody else saved"), "{message}");
+    assert_eq!(user.get(&path(id)).await.json["title"], "first");
+    let next = user.send("PATCH", &since(&newer), title("next")).await;
+    assert_eq!(next.ok()["title"], "next");
+    let wrong = format!("{}?unchanged_since=yesterday", path(id));
+    let answer = user.send("PATCH", &wrong, title("wrong")).await;
+    answer.wrong(&["unchanged_since"]);
+    assert_eq!(user.get(&path(id)).await.json["title"], "next");
+}
+
+#[tokio::test]
+async fn a_client_learns_what_the_user_may_do() {
+    let server = server().await;
+    let anna = server.user("anna", &EDITOR).await;
+    let bert = server.user("bert", &EDITOR).await;
+    let id = insert_document(&server, owned(anna.id)).await;
+    let asked = format!("{}?user_access=true", path(id));
+    let access = |change: bool, delete: bool, share: bool| json!({ "change": change, "delete": delete, "share": share });
+    let of_owner = anna.get(&asked).await;
+    assert_eq!(of_owner.ok()["user_access"], access(true, true, true));
+    assert_eq!(of_owner.json["user_can_change"], true);
+    assert!(anna.get(&path(id)).await.ok().get("user_access").is_none());
+
+    let shared = |change: &[i64]| {
+        json!({ "set_permissions": {
+            "view": { "users": [bert.id], "groups": [] },
+            "change": { "users": change, "groups": [] },
+        } })
+    };
+    let answer = anna.send("PATCH", &asked, shared(&[])).await;
+    assert_eq!(answer.ok()["user_access"], access(true, true, true));
+    assert_eq!(
+        answer.json["permissions"]["view"]["users"],
+        json!([bert.id])
+    );
+    let list = bert
+        .get("/api/documents/?user_access=true&full_perms=true")
+        .await;
+    assert_eq!(
+        list.ok()["results"][0]["user_access"],
+        access(false, false, false)
+    );
+    anna.send("PATCH", &path(id), shared(&[bert.id])).await.ok();
+    let answer = bert.get(&asked).await;
+    assert_eq!(answer.ok()["user_access"], access(true, false, false));
+    let answer = bert
+        .send("PATCH", &asked, json!({ "title": "By Bert" }))
+        .await;
+    assert_eq!(answer.ok()["user_access"], access(true, false, false));
+    // Whoever gives a document away sees the new state in the answer.
+    let answer = anna
+        .send("PATCH", &asked, json!({ "owner": bert.id }))
+        .await;
+    assert_eq!(answer.ok()["user_access"], access(false, false, false));
 }
 
 #[tokio::test]

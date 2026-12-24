@@ -53,7 +53,9 @@ async fn choice(test: &Test, name: &str, labels: &[&str]) -> i64 {
 
 async fn save(test: &Test, id: i64, input: CustomFieldInput) -> Result<CustomField, Error> {
     let opened = test.archive.open::<CustomField>(&test.system, id).await?;
-    let written = opened.save(input, SharingInput::default(), false).await?;
+    let written = opened
+        .save(input, SharingInput::default(), Default::default())
+        .await?;
     Ok(written.shown().unwrap().object)
 }
 

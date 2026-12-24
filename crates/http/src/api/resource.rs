@@ -8,7 +8,7 @@ use axum::Json;
 use axum::http::Method;
 use depaper_core::{
     Action, Editable, Error, Found, Grants, GrantsInput, Holders, HoldersInput, List, Object,
-    Order, Page, Right, Selection, SharingInput, Written,
+    Order, Page, Right, Selection, SharingDetails, SharingInput, Written,
 };
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::{Serialize, Serializer};
@@ -127,7 +127,7 @@ pub(crate) fn list_selection<T: Resource>(call: &Call) -> Result<Selection<T>, F
         page: page(query)?,
         page_size: page_size(query),
         with_all_ids: call.request.version < Version::V10,
-        with_grants: query.is_on("full_perms"),
+        sharing: sharing_details(query),
         details: T::details(query, Target::List)?,
     })
 }
@@ -144,7 +144,7 @@ pub(crate) async fn whole_list<T: Resource>(
         page: Page::Number(1),
         page_size: LARGEST_PAGE,
         with_all_ids: false,
-        with_grants: false,
+        sharing: SharingDetails::default(),
         details,
     };
     let archive = &call.request.state.archive;
@@ -153,10 +153,10 @@ pub(crate) async fn whole_list<T: Resource>(
 
 async fn retrieve<T: Resource>(call: Call) -> Result<Json<Shown<T>>, Failure> {
     let id = call.request.id()?;
-    let with_grants = call.request.query.is_on("full_perms");
+    let sharing = sharing_details(&call.request.query);
     let details = T::details(&call.request.query, Target::One)?;
     let archive = &call.request.state.archive;
-    let found = archive.get_details::<T>(&call.actor, id, with_grants, details);
+    let found = archive.get_details::<T>(&call.actor, id, sharing, details);
     Shown::new(found.await?, &call).map(Json)
 }
 
@@ -182,8 +182,8 @@ async fn update<T: EditableResource>(
     if call.request.parts.method == Method::PUT {
         input.sharing.owner.get_or_insert(None);
     }
-    let with_grants = call.request.query.is_on("full_perms");
-    let written = opened.save(input.input, input.sharing, with_grants).await?;
+    let shown = sharing_details(&call.request.query);
+    let written = opened.save(input.input, input.sharing, shown).await?;
     Changed::new(written, &call).map(Json)
 }
 
@@ -273,12 +273,22 @@ fn link(call: &Call, page: u64) -> Result<String, Failure> {
     Ok(format!("{address}?{query}"))
 }
 
+/// Which parts of the rights for each object the client asks for.
+pub(crate) fn sharing_details(query: &Query) -> SharingDetails {
+    SharingDetails {
+        grants: query.is_on("full_perms"),
+        access: query.is_on("user_access"),
+    }
+}
+
 /// The parameters that a list and a single object have.
 pub(crate) fn common_parameters<T: Resource>(target: Target) -> Vec<Parameter> {
     let mut parameters = Vec::new();
     if T::KIND.has_owner() {
         let text = "Shows `permissions` in place of `user_can_change`";
         parameters.push(Parameter::boolean("full_perms", text));
+        let text = "Adds `user_access`. Only Depaper has it.";
+        parameters.push(Parameter::boolean("user_access", text));
     }
     if T::SELECTS_FIELDS {
         let text = "Names of fields with commas. The answer has only these fields.";
@@ -404,6 +414,13 @@ impl<T: Resource> Shown<T> {
                 Some(grants) => json["permissions"] = grants_json(grants),
                 None => json["user_can_change"] = sharing.may_change.into(),
             }
+            if let Some(access) = sharing.access {
+                json["user_access"] = json!({
+                    "change": access.change,
+                    "delete": access.delete,
+                    "share": access.share,
+                });
+            }
         }
         if let (true, Some(fields)) = (T::SELECTS_FIELDS, json.as_object_mut()) {
             fields.retain(|name, _| {
@@ -452,6 +469,15 @@ impl<T: Resource> JsonSchema for Shown<T> {
                 "description": "Only with `full_perms`",
                 "required": ["view", "change"],
                 "properties": { "view": holders, "change": holders },
+            });
+            let is_allowed = json!({ "type": "boolean" });
+            schema["properties"]["user_access"] = json!({
+                "type": "object",
+                "description": "Only with the parameter `user_access`. What the user may do with \
+                                this object: change it, delete it, and give it another owner or \
+                                share it. The rights for the kind count too.",
+                "required": ["change", "delete", "share"],
+                "properties": { "change": is_allowed, "delete": is_allowed, "share": is_allowed },
             });
             if let Some(Value::Array(required)) = schema.get_mut("required") {
                 required.push("owner".into());

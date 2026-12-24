@@ -141,6 +141,7 @@ Only one document can have a number, and documents in the trash keep theirs. The
 - A tag that goes away takes the tags below it along.
 - A client sends the complete list. If the document has a tag that the client cannot see, and the list does not have it, the tag stays. The answer has it. The same is true for the tags above it.
 - `remove_inbox_tags` removes all inbox tags, also hidden ones, except those that the same request adds.
+- `remove_tags` removes the tags that it names, also hidden ones, see [Additions of Depaper](api-resources.md#additions-of-depaper).
 - When a tag moves below another one, all documents with this tag get the new tags above it, also the ones in the trash.
 - When somebody deletes a tag, the tags below it are deleted too. If one of them belongs to somebody else, nothing is deleted.
 

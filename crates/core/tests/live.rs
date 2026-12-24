@@ -8,9 +8,9 @@ use common::documents::insert;
 use common::live::{browser, mark, next, reader, session, superuser, tell, write};
 use common::{NewDocument, Test, TestDatabase, holders, owned_by, random_password};
 use depaper_core::{
-    Archive, Audience, BulkEnd, BulkOperation, Document, DocumentDetails, DocumentInput,
-    GrantsInput, HoldersInput, ImportProgress, ImportStep, ListenerEnd, LiveMessage, NewPassword,
-    SharingInput, Tag, TagInput, User, UserInput,
+    Archive, Audience, BulkEnd, BulkOperation, Document, DocumentInput, GrantsInput, HoldersInput,
+    ImportProgress, ImportStep, ListenerEnd, LiveMessage, NewPassword, SharingInput, Tag, TagInput,
+    User, UserInput,
 };
 use depaper_database::System;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
@@ -33,7 +33,7 @@ async fn change(test: &Test, id: i64, sharing: SharingInput) {
         ..Default::default()
     };
     let document = document.unwrap();
-    let changed = document.change(&input, &sharing, DocumentDetails::default());
+    let changed = document.change(&input, &sharing, Default::default());
     changed.await.unwrap();
 }
 
