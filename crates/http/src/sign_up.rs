@@ -7,7 +7,7 @@ use axum::extract::{Path, Request};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::routing::any;
-use depaper_core::{Confirmation, Error, NewAccount, SignUp, SignUpRules, SignedUp, escaped};
+use depaper_core::{Confirmation, Error, NewAccount, SignUp, SignUpRules, escaped};
 
 use crate::account_mail::send_confirmation;
 use crate::address::Visit;
@@ -133,9 +133,9 @@ async fn sign_up(state: &Arc<State>, request: Request) -> Response {
         return page.answer(StatusCode::OK, Some(mistake)).await;
     }
     match state.archive.sign_up(new, rules(state)).await {
-        Ok(SignedUp::Done(account)) => finish(state, &visitor, account, &page.to).await,
+        Ok(Some(account)) => finish(state, &visitor, account, &page.to).await,
         // Somebody else was faster.
-        Ok(SignedUp::Closed) => page.closed().await,
+        Ok(None) => page.closed().await,
         Err(Error::Invalid(problems)) => {
             let mistake = Mistake::of_input(problems);
             page.answer(StatusCode::OK, Some(mistake)).await

@@ -48,12 +48,6 @@ pub struct SignUpRules<'a> {
     pub groups: &'a [String],
 }
 
-pub enum SignedUp {
-    /// Nobody can sign up, or not anymore.
-    Closed,
-    Done(NewAccount),
-}
-
 pub struct NewAccount {
     pub actor: Actor,
     /// The first account can do everything.
@@ -104,12 +98,16 @@ impl Archive {
         is_new(&mut self.database().connection().await?).await
     }
 
-    /// Creates an account for a visitor. The caller has checked that the mail
-    /// address can be one.
-    pub async fn sign_up(&self, new: SignUp, rules: SignUpRules<'_>) -> Result<SignedUp, Error> {
+    /// Creates an account for a visitor. There is none if nobody can sign up,
+    /// or not anymore. The caller has checked that the mail address can be one.
+    pub async fn sign_up(
+        &self,
+        new: SignUp,
+        rules: SignUpRules<'_>,
+    ) -> Result<Option<NewAccount>, Error> {
         // The hash of a password is slow, so a closed form makes none.
         if !rules.is_open && !self.is_new().await? {
-            return Ok(SignedUp::Closed);
+            return Ok(None);
         }
         let mut input = UserInput {
             username: Some(new.username),
@@ -125,12 +123,12 @@ impl Archive {
         &self,
         mut input: UserInput,
         rules: SignUpRules<'_>,
-    ) -> Result<SignedUp, Error> {
+    ) -> Result<Option<NewAccount>, Error> {
         let mut transaction = self.database().begin().await?;
         lock_sign_ups(&mut transaction).await?;
         let is_first = is_new(&mut transaction).await?;
         if !is_first && !rules.is_open {
-            return Ok(SignedUp::Closed);
+            return Ok(None);
         }
         let (groups, missing_groups) = groups(&mut transaction, rules.groups).await?;
         input.groups = Some(groups);
@@ -166,7 +164,7 @@ impl Archive {
         let actor = Actor::of_user(&mut transaction, id).await?;
         let actor = actor.ok_or(Error::NotFound)?;
         transaction.commit().await?;
-        Ok(SignedUp::Done(NewAccount {
+        Ok(Some(NewAccount {
             actor,
             is_first,
             missing_groups,

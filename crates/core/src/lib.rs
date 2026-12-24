@@ -43,7 +43,7 @@ mod workflow;
 pub use access::Access;
 pub use account::{
     CONFIRMATION_LINK, Confirmation, NEW_PASSWORD_LINK, NewAccount, NewPasswordLink, Renewed,
-    SignUp, SignUpRules, SignedUp,
+    SignUp, SignUpRules,
 };
 pub use actor::Actor;
 pub use administrator::{FirstAdministrator, NewAdministrator};

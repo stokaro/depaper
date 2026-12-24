@@ -9,7 +9,7 @@ use common::app::App;
 use common::{NewDocument, Test, TestDatabase, random_password};
 use depaper_core::{
     Actor, Archive, Confirmation, Error, NewAccount, NewPassword, NewPasswordLink, PasswordCheck,
-    SignUp, SignUpRules, SignedUp, User, UserInput,
+    SignUp, SignUpRules, User, UserInput,
 };
 use depaper_database::System;
 use depaper_database::sea_query::{Alias, Expr, LockType, Query};
@@ -35,20 +35,9 @@ fn new(name: &str, email: &str) -> SignUp {
     }
 }
 
-async fn sign_up(
-    archive: &Archive,
-    new: SignUp,
-    rules: SignUpRules<'_>,
-) -> Result<Option<NewAccount>, Error> {
-    Ok(match archive.sign_up(new, rules).await? {
-        SignedUp::Closed => None,
-        SignedUp::Done(account) => Some(account),
-    })
-}
-
 /// The account of a visitor who may sign up.
 async fn visitor(test: &Test, name: &str, email: &str) -> NewAccount {
-    let account = sign_up(&test.archive, new(name, email), OPEN).await;
+    let account = test.archive.sign_up(new(name, email), OPEN).await;
     account.unwrap().unwrap()
 }
 
@@ -116,18 +105,18 @@ on_every_system! {
         }
         assert!(test.archive.is_new().await.unwrap());
 
-        let account = sign_up(&test.archive, new("root", "root@example.org"), CLOSED).await;
+        let account = test.archive.sign_up(new("root", "root@example.org"), CLOSED).await;
         let account = account.unwrap().unwrap();
         assert!(account.is_first);
         let root = user(&test, account.actor.user_id().unwrap()).await;
         assert!(root.is_superuser && root.is_staff && root.is_active);
         assert_eq!((&*root.username, &*root.email), ("root", "root@example.org"));
 
-        let second = sign_up(&test.archive, new("eve", ""), CLOSED).await;
+        let second = test.archive.sign_up(new("eve", ""), CLOSED).await;
         assert!(second.unwrap().is_none());
         // Not even the rules for passwords say something then.
         let weak = SignUp { password: "short".into(), ..new("eve", "") };
-        assert!(sign_up(&test.archive, weak, CLOSED).await.unwrap().is_none());
+        assert!(test.archive.sign_up(weak, CLOSED).await.unwrap().is_none());
         // With the two of the old installation.
         assert_eq!(users(&test).await, 3);
     }
@@ -135,10 +124,10 @@ on_every_system! {
     async fn an_archive_with_a_document_is_not_new(database: TestDatabase) {
         let test = Test::new(database).await;
         let document = NewDocument::titled("A").insert(&test.database).await;
-        assert!(sign_up(&test.archive, new("eve", ""), CLOSED).await.unwrap().is_none());
+        assert!(test.archive.sign_up(new("eve", ""), CLOSED).await.unwrap().is_none());
         test.sql(&format!("UPDATE depaper_documents SET deleted_at = 1 WHERE id = {document}")).await;
         assert!(!test.archive.is_new().await.unwrap());
-        assert!(sign_up(&test.archive, new("eve", ""), CLOSED).await.unwrap().is_none());
+        assert!(test.archive.sign_up(new("eve", ""), CLOSED).await.unwrap().is_none());
         assert_eq!(users(&test).await, 0);
 
         // While everybody can sign up, the first one is like the others.
@@ -156,7 +145,7 @@ on_every_system! {
                 let archive = test.archive.clone();
                 visitors.spawn(async move {
                     let rules = SignUpRules { is_open, groups: &[] };
-                    sign_up(&archive, new(&format!("visitor{number}"), ""), rules).await
+                    archive.sign_up(new(&format!("visitor{number}"), ""), rules).await
                 });
             }
             let accounts = visitors.join_all().await;
@@ -180,7 +169,7 @@ on_every_system! {
         test.group("other", &["delete_document"]).await;
         let groups = ["new".into(), "missing".into()];
         let rules = SignUpRules { groups: &groups, ..OPEN };
-        let account = sign_up(&test.archive, new("anna", ""), rules).await.unwrap().unwrap();
+        let account = test.archive.sign_up(new("anna", ""), rules).await.unwrap().unwrap();
         assert_eq!(account.missing_groups, ["missing"]);
         let anna = user(&test, account.actor.user_id().unwrap()).await;
         assert_eq!(anna.groups, [group]);
@@ -198,7 +187,7 @@ on_every_system! {
             ("carl", "BOB@example.org", vec!["email"]),
             ("BOB", "anna@example.ORG", vec!["username", "email"]),
         ] {
-            let result = sign_up(&test.archive, new(name, email), OPEN).await;
+            let result = test.archive.sign_up(new(name, email), OPEN).await;
             assert_eq!(fields(result), expected, "{name} {email}");
         }
         assert_eq!(users(&test).await, 2);
@@ -207,7 +196,7 @@ on_every_system! {
         let mut visitors = JoinSet::new();
         for name in ["dora", "Dora", "DORA"] {
             let archive = test.archive.clone();
-            visitors.spawn(async move { sign_up(&archive, new(name, ""), OPEN).await });
+            visitors.spawn(async move { archive.sign_up(new(name, ""), OPEN).await });
         }
         let results = visitors.join_all().await;
         assert_eq!(results.iter().filter(|result| result.is_ok()).count(), 1);
@@ -221,9 +210,9 @@ on_every_system! {
                 password: password.into(),
                 ..new("anna", "anna.smith@example.org")
             };
-            assert_eq!(fields(sign_up(&test.archive, weak, CLOSED).await), ["password"]);
+            assert_eq!(fields(test.archive.sign_up(weak, CLOSED).await), ["password"]);
         }
-        let wrong_name = sign_up(&test.archive, new("an na", ""), CLOSED).await;
+        let wrong_name = test.archive.sign_up(new("an na", ""), CLOSED).await;
         assert_eq!(fields(wrong_name), ["username"]);
         assert!(test.archive.is_new().await.unwrap());
     }
@@ -357,7 +346,7 @@ on_every_system! {
 
         let anna = new("anna", "Anna@example.org");
         let password = anna.password.clone();
-        let account = sign_up(&strict, anna, OPEN).await.unwrap().unwrap();
+        let account = strict.sign_up(anna, OPEN).await.unwrap().unwrap();
         let Some(Confirmation { username, email, key }) = account.confirmation else {
             panic!("the address waits for nothing");
         };
@@ -370,7 +359,7 @@ on_every_system! {
         // With other settings, the address can wait.
         assert!(matches!(check(&archive, "anna", &password).await, PasswordCheck::Right(_)));
 
-        let other = sign_up(&strict, new("bob", "bob@example.org"), OPEN).await.unwrap().unwrap();
+        let other = strict.sign_up(new("bob", "bob@example.org"), OPEN).await.unwrap().unwrap();
         let bob = other.confirmation.unwrap().key;
         let anna = account.actor.user_id().unwrap();
         let (_, of_bob) = bob.split_once('-').unwrap();
@@ -404,7 +393,7 @@ on_every_system! {
         let input = UserInput { email: Some("new@example.org".into()), ..Default::default() };
         test.change::<User>(other.actor.user_id().unwrap(), input).await;
         assert!(!strict.confirm_address(&bob).await.unwrap());
-        let without = sign_up(&strict, new("carl", ""), OPEN).await.unwrap().unwrap();
+        let without = strict.sign_up(new("carl", ""), OPEN).await.unwrap().unwrap();
         assert!(without.confirmation.is_none());
     }
 }
@@ -431,7 +420,7 @@ async fn two_at_the_same_point(system: System, waiting: &str) {
                 groups: &groups,
                 ..CLOSED
             };
-            sign_up(&archive, new(name, ""), rules).await.unwrap()
+            archive.sign_up(new(name, ""), rules).await.unwrap()
         });
     }
     test.wait_for(2, waiting).await;

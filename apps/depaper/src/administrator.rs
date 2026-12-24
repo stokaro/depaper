@@ -64,6 +64,19 @@ pub async fn from_settings(archive: &Archive, settings: &Administrator) -> anyho
     Ok(())
 }
 
+/// Says who becomes the administrator. That is the first visitor, so nobody
+/// should make a new server public before.
+pub async fn explain_first_account(archive: &Archive) -> anyhow::Result<()> {
+    if archive.is_new().await? {
+        tracing::warn!(
+            "this archive has no account yet; the first person who signs up at /accounts/signup/ \
+             becomes the administrator, so do that before others can open the server, or run the \
+             command createsuperuser"
+        );
+    }
+    Ok(())
+}
+
 /// Create an account with all permissions
 #[derive(Args)]
 pub struct NewSuperuser {

@@ -16,11 +16,6 @@ use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader
 use tokio::net::TcpListener;
 use tokio_rustls::TlsAcceptor;
 
-#[path = "../../../database/tests/common/password.rs"]
-mod password;
-
-pub use password::{random_password, reveals};
-
 /// What the server does.
 #[derive(Clone)]
 pub struct Behavior {

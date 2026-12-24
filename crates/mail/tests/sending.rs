@@ -1,4 +1,6 @@
 mod common;
+#[path = "../../database/tests/common/password.rs"]
+mod password;
 
 use std::io::{self, Write};
 use std::sync::{Arc, Mutex};
@@ -6,9 +8,10 @@ use std::time::{Duration, Instant};
 
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
-use common::{Behavior, Server, random_password, reveals};
+use common::{Behavior, Server};
 use depaper_mail::{Attachment, Encryption, Mail, MailSettings, Mailer, Password};
 use mail_parser::MessageParser;
+use password::{random_password, reveals};
 use tokio::net::TcpListener;
 use tracing::Level;
 
