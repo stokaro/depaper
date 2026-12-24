@@ -193,6 +193,9 @@ pub(crate) async fn close(
     }
     let end = end(&task, process, Status::Failure, &outcome);
     transaction.execute(&end).await?;
+    if !starts_again {
+        work.failed(&mut transaction, &task).await?;
+    }
     transaction.commit().await?;
     Ok(Some((task, starts_again)))
 }

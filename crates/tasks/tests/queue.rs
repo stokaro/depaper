@@ -7,11 +7,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use common::{TestDatabase, prepare, ptah};
-use depaper_database::sea_query::{Alias, Order, Query};
-use depaper_database::{Database, DatabaseSettings};
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, Query};
+use depaper_database::{Connection, Database, DatabaseSettings, Error};
 use depaper_tasks::{
     Added, Bell, Cause, Failure, Jobs, Kind, Limits, NewTask, Outcome, Patience, Queue, Running,
-    Task, Trigger, Work, add,
+    Schedule, Task, Trigger, Work, add,
 };
 use serde_json::{Value, json};
 use tokio::io::copy_bidirectional;
@@ -25,6 +25,8 @@ struct Script {
     journal: Arc<Mutex<Vec<String>>>,
     /// How often the queue asked for a cleanup.
     cleanups: Arc<Mutex<usize>>,
+    /// The failures that the queue wrote.
+    failures: Arc<Mutex<Vec<String>>>,
     database: Option<Database>,
 }
 
@@ -103,6 +105,20 @@ impl Work for Script {
             cause.error_type(),
             format!("{name}: {}", cause.message(task)),
         )
+    }
+
+    async fn failed(&self, connection: &mut Connection, task: &Task) -> Result<(), Error> {
+        // It is one transaction, so the record has its end already.
+        let status = Query::select()
+            .column(Alias::new("status"))
+            .from(Alias::new("depaper_tasks"))
+            .and_where(Expr::col(Alias::new("id")).eq(task.id))
+            .take();
+        let (status,): (String,) = connection.fetch_one(&status).await?;
+        let name = task.input_value("filename").unwrap();
+        let line = format!("{} {} {status}", name.as_str().unwrap(), task.attempt);
+        self.failures.lock().unwrap().push(line);
+        Ok(())
     }
 
     fn clean_up(&self) {
@@ -184,7 +200,9 @@ impl Test {
             ..script.clone()
         };
         let bell = Bell::default();
-        let queue = Queue::open(database, script, Jobs::default(), limits, bell.clone());
+        let job = |_| async { Err(Failure::new("Test", "a broken job")) };
+        let jobs = Jobs::default().with(Kind::TrainClassifier, Schedule::Disabled, job);
+        let queue = Queue::open(database, script, jobs, limits, bell.clone());
         let queue = queue.await.unwrap();
         let (stop, stopped) = oneshot::channel();
         let run = async {
@@ -345,6 +363,19 @@ on_every_system! {
         server.stop().await;
     }
 
+    async fn the_work_hears_of_its_own_failures_only(raw: TestDatabase) {
+        let test = Test::new(raw).await;
+        let script = Script::default();
+        let server = test.serve(&script, ONE).await;
+        test.add_kind(Kind::TrainClassifier, "job", json!({})).await;
+        test.add("import", json!({"do": "fail"})).await;
+        server.bell.ring();
+        test.wait_for(&["failure", "failure"]).await;
+        assert_eq!(test.records().await[0].message(), "a broken job");
+        assert_eq!(*script.failures.lock().unwrap(), ["import 1 failure"]);
+        server.stop().await;
+    }
+
     async fn the_work_cleans_up_after_each_end_that_the_queue_writes(raw: TestDatabase) {
         let test = Test::new(raw).await;
         let script = Script::default();
@@ -358,6 +389,7 @@ on_every_system! {
         server.stop().await;
         // One is for the start. What the work writes itself is its own business.
         assert_eq!(*script.cleanups.lock().unwrap(), 3);
+        assert_eq!(*script.failures.lock().unwrap(), ["a 1 failure", "c 1 failure", "d 1 failure"]);
         let records = test.records().await;
         assert_eq!(records[1].message(), "recorded");
         assert_eq!(records[2].result()["error_type"], "InternalError");
@@ -454,6 +486,8 @@ on_every_system! {
         test.wait_for(&["failure"; 4]).await;
         assert_eq!(test.records().await[3].message(), "a: The server ended during this task.");
         server.stop().await;
+        // An import that starts again has not failed yet.
+        assert_eq!(*script.failures.lock().unwrap(), ["bulk 1 failure", "a 3 failure"]);
     }
 
     async fn a_repeated_import_runs_alone(raw: TestDatabase) {
@@ -488,7 +522,9 @@ on_every_system! {
         let test = Test::new(raw).await;
         test.add("a", json!({"do": "commit", "ms": 15000})).await;
         let script = Script::default();
-        test.serve(&script, ONE).await.vanish_after(&test, &["started"]).await;
+        let first = test.serve(&script, ONE).await;
+        script.journal_with(1).await;
+        first.vanish().await;
         let server = test.serve(&script, ONE).await;
         test.wait_for(&["failure", "started"]).await;
         test.wait_for(&["failure", "success"]).await;

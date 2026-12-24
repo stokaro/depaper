@@ -39,6 +39,18 @@ pub trait Work: Send + Sync + 'static {
         Failure::new(cause.error_type(), cause.message(task))
     }
 
+    /// Adds what follows from a failure to the transaction that writes it. The
+    /// queue calls it for each failure that it writes itself, unless the task
+    /// starts again. After [`Running::fail`], this is the business of the work.
+    ///
+    /// There is no default, so that a type around another `Work` cannot forget
+    /// to pass it on.
+    fn failed(
+        &self,
+        connection: &mut Connection,
+        task: &Task,
+    ) -> impl Future<Output = Result<(), depaper_database::Error>> + Send;
+
     /// Starts to remove what ended tasks left behind, and does not wait for it.
     /// The queue calls it when it starts, and after each end that it wrote.
     fn clean_up(&self) {}
@@ -68,6 +80,17 @@ impl<W: Work> Work for Everything<W> {
             return self.work.explain(task, cause);
         }
         Failure::new(cause.error_type(), cause.message(task))
+    }
+
+    async fn failed(
+        &self,
+        connection: &mut Connection,
+        task: &Task,
+    ) -> Result<(), depaper_database::Error> {
+        match self.work.kinds().contains(&task.kind) {
+            true => self.work.failed(connection, task).await,
+            false => Ok(()),
+        }
     }
 
     fn clean_up(&self) {
@@ -534,8 +557,10 @@ impl<W: Work> Supervisor<W> {
         loop {
             let written = async {
                 let mut transaction = self.database.begin().await?;
-                let end = self.running.end(&mut transaction, status, outcome);
-                end.await?;
+                let is_written = self.running.end(&mut transaction, status, outcome).await?;
+                if is_written && end.is_err() {
+                    self.work.failed(&mut transaction, &self.running).await?;
+                }
                 transaction.commit().await
             };
             let Err(error) = written.await else { return };

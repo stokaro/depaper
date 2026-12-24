@@ -8,10 +8,10 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use common::{TestDatabase, prepare, ptah};
-use depaper_database::Database;
 use depaper_database::sea_query::{Alias, Order, Query};
+use depaper_database::{Connection, Database, Error};
 use depaper_tasks::{
-    Bell, Failure, Jobs, Kind, Limits, NewTask, Outcome, Patience, Queue, Running, Schedule,
+    Bell, Failure, Jobs, Kind, Limits, NewTask, Outcome, Patience, Queue, Running, Schedule, Task,
     Trigger, Work, add,
 };
 use jiff::tz::TimeZone;
@@ -41,6 +41,10 @@ impl Work for Import {
     async fn run(&self, _: Running) -> Result<Outcome, Failure> {
         self.0.clone().wait_for(|may_end| *may_end).await.unwrap();
         Ok(Outcome::default())
+    }
+
+    async fn failed(&self, _: &mut Connection, _: &Task) -> Result<(), Error> {
+        Ok(())
     }
 }
 
