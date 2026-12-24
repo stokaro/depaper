@@ -11,13 +11,13 @@ use uuid::Uuid;
 use crate::task::TABLE;
 use crate::{Cause, Failure, Kind, Outcome, Status, Task, Work, now};
 
-fn column(name: &str) -> Expr {
+pub(crate) fn column(name: &str) -> Expr {
     Expr::col(Alias::new(name))
 }
 
 /// Waits for the other processes. The row is the only one of its table.
 /// SQLite has one writer at a time already.
-async fn line_up(connection: &mut Connection) -> Result<(), Error> {
+pub(crate) async fn line_up(connection: &mut Connection) -> Result<(), Error> {
     let lock = Query::select()
         .column(Alias::new("id"))
         .from(Alias::new("depaper_installation"))

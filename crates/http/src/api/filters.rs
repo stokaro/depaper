@@ -115,7 +115,7 @@ impl<'a, T: Object> Filters<'a, T> {
         filters.finish()
     }
 
-    pub(super) fn describe(read: impl FnOnce(&mut Filters<'_, T>)) -> Vec<Parameter> {
+    pub(crate) fn describe(read: impl FnOnce(&mut Filters<'_, T>)) -> Vec<Parameter> {
         let (query, zone) = (Query::default(), TimeZone::UTC);
         let mut filters = Filters::new(&query, &zone, None);
         read(&mut filters);

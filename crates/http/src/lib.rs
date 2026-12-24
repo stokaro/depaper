@@ -30,7 +30,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get};
 use axum::{Json, Router};
 use depaper_config::{Problems, Proxy, SecretKey, SignIn, TimeZone};
-use depaper_core::{Archive, Imports};
+use depaper_core::{Archive, Imports, TaskKind};
 use depaper_storage::MediaStore;
 use serde_json::json;
 use tokio::net::TcpListener;
@@ -68,11 +68,13 @@ pub struct Settings {
     pub update_check: Option<bool>,
     pub trash_delay: i64,
     pub audit_log: bool,
+    /// The kinds of tasks that the queue of this server can do as regular jobs.
+    pub jobs: Vec<TaskKind>,
 }
 
 impl Settings {
-    /// Takes over what the server needs. The files of the web interface are not
-    /// a setting, so the caller adds them.
+    /// Takes over what the server needs. The files of the web interface and the
+    /// jobs are no settings, so the caller adds them.
     pub fn new(settings: &depaper_config::Settings) -> Result<Self, Problems> {
         Ok(Self {
             secret_key: settings.secret_key()?.clone(),
@@ -86,6 +88,7 @@ impl Settings {
             update_check: settings.update_check,
             trash_delay: settings.trash_delay,
             audit_log: settings.audit_log,
+            jobs: Vec::new(),
         })
     }
 }

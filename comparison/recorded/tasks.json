@@ -1,4 +1,297 @@
 {
+  "tasks/a task that nobody can start by hand: GET /api/tasks/run/": {
+    "checksum": "5c27128272a014f2",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "viewer v9",
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 405,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v9",
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/a task that nobody can start by hand: POST /api/tasks/run/ {\"task_type\":\"consume_file\"}": {
+    "checksum": "f6783669fef6a65d",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "error": "<text>"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v9",
+          "stranger v9",
+          "viewer v10",
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/a task that nobody can start by hand: POST /api/tasks/run/ {\"task_type\":\"nonsense\"}": {
+    "checksum": "5d37b7971dd4e694",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "task_type": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v9",
+          "stranger v9",
+          "viewer v10",
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/a task that nobody can start by hand: POST /api/tasks/run/ {\"task_type\":null}": {
+    "checksum": "a9cacc85ac8eeeb0",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "task_type": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v9",
+          "stranger v9",
+          "viewer v10",
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/a task that nobody can start by hand: POST /api/tasks/run/ {}": {
+    "checksum": "a251881d7093cfdc",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "task_type": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v9",
+          "stranger v9",
+          "viewer v10",
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/empty filter: GET /api/tasks/?status=&task_id={task.contract}": {
+    "checksum": "f0761c5bdbfe3541",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "status": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/empty filter: GET /api/tasks/?task_type=&task_id={task.contract}": {
+    "checksum": "4d16b8372bf5fcc4",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "task_type": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
   "tasks/filter of version 9: GET /api/tasks/": {
     "checksum": "c834ad28beef6a85",
     "results": [
@@ -144,6 +437,62 @@
       }
     ]
   },
+  "tasks/filter of version 9: GET /api/tasks/?is_complete=false": {
+    "checksum": "0e8946259ba27bab",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[].status": [],
+              "[].task_file_name": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter of version 9: GET /api/tasks/?name=INVOICE": {
+    "checksum": "f4f0a4e746742c00",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[].status": [
+                "SUCCESS",
+                "SUCCESS"
+              ],
+              "[].task_file_name": [
+                "Invoice April 2019.pdf",
+                "invoice-2019-03.pdf"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
   "tasks/filter of version 9: GET /api/tasks/?status=SUCCESS&task_id={task.contract}": {
     "checksum": "8a83bc0e4348154e",
     "results": [
@@ -256,6 +605,31 @@
       }
     ]
   },
+  "tasks/filter of version 9: GET /api/tasks/?task_name=&task_id={task.contract}": {
+    "checksum": "5f41ef0ebd271e16",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[].status": [],
+              "[].task_file_name": []
+            }
+          }
+        ]
+      }
+    ]
+  },
   "tasks/filter of version 9: GET /api/tasks/?task_name=check_sanity": {
     "checksum": "4dbd953cd7f33e9a",
     "results": [
@@ -338,6 +712,137 @@
       }
     ]
   },
+  "tasks/filter of version 9: GET /api/tasks/?task_name=nonsense": {
+    "checksum": "39b3fd661b161c8a",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[].status": [],
+              "[].task_file_name": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter of version 9: GET /api/tasks/?task_type=consume_file": {
+    "checksum": "0b584c6176738108",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[].status": [
+                "FAILURE",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS"
+              ],
+              "[].task_file_name": [
+                "damaged.pdf",
+                "old offer.txt",
+                "recipe.txt",
+                "ticket.csv",
+                "tax-2019.pdf",
+                "recipe.txt",
+                "report.pdf",
+                "washing machine.txt",
+                "payslip-2021-01.pdf",
+                "Brief an Frau Müller.pdf",
+                "contract.pdf",
+                "Invoice April 2019.pdf",
+                "invoice-2019-03.pdf"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter of version 9: GET /api/tasks/?trigger_source=api_upload": {
+    "checksum": "a850b407423d5cea",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[].status": [
+                "FAILURE",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS"
+              ],
+              "[].task_file_name": [
+                "damaged.pdf",
+                "old offer.txt",
+                "recipe.txt",
+                "ticket.csv",
+                "tax-2019.pdf",
+                "recipe.txt",
+                "report.pdf",
+                "washing machine.txt",
+                "payslip-2021-01.pdf",
+                "Brief an Frau Müller.pdf",
+                "contract.pdf",
+                "Invoice April 2019.pdf",
+                "invoice-2019-03.pdf"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
   "tasks/filter of version 9: GET /api/tasks/?type=auto_task": {
     "checksum": "123a54625d6bf1ef",
     "results": [
@@ -365,6 +870,90 @@
   },
   "tasks/filter of version 9: GET /api/tasks/?type=manual_task": {
     "checksum": "3603ce626b7419ae",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[].status": [
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "FAILURE",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS",
+                "SUCCESS"
+              ],
+              "[].task_file_name": [
+                null,
+                null,
+                null,
+                "damaged.pdf",
+                "old offer.txt",
+                "recipe.txt",
+                "ticket.csv",
+                "tax-2019.pdf",
+                "recipe.txt",
+                "report.pdf",
+                "washing machine.txt",
+                "payslip-2021-01.pdf",
+                "Brief an Frau Müller.pdf",
+                "contract.pdf",
+                "Invoice April 2019.pdf",
+                "invoice-2019-03.pdf"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter of version 9: GET /api/tasks/?type=manual_task&type=auto_task&task_id={task.contract}": {
+    "checksum": "dfca32da7158239f",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[].status": [],
+              "[].task_file_name": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter of version 9: GET /api/tasks/?type=nonsense": {
+    "checksum": "bc7bfd00b9337879",
     "results": [
       {
         "for": [
@@ -4348,6 +4937,550 @@
                 }
               ]
             }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/numbers in version 9: GET /api/tasks/4711/": {
+    "checksum": "679870410946acc3",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/numbers in version 9: GET /api/tasks/active/": {
+    "checksum": "37dc08fb15c6e3ad",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": []
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/numbers in version 9: GET /api/tasks/status_counts/": {
+    "checksum": "78e6dbde4428c1ef",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": 16,
+              "completed": 15,
+              "in_progress": 0,
+              "needs_attention": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/numbers in version 9: GET /api/tasks/summary/": {
+    "checksum": "95e01393afd7947a",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": [
+              {
+                "avg_duration_seconds": "<number>",
+                "avg_wait_time_seconds": "<number>",
+                "failure_count": 0,
+                "last_failure": null,
+                "last_run": "<local time>",
+                "last_success": "<local time>",
+                "pending_count": 0,
+                "success_count": 2,
+                "task_type": "build_share_link",
+                "total_count": 2
+              },
+              {
+                "avg_duration_seconds": "<number>",
+                "avg_wait_time_seconds": "<number>",
+                "failure_count": 1,
+                "last_failure": "<local time>",
+                "last_run": "<local time>",
+                "last_success": "<local time>",
+                "pending_count": 0,
+                "success_count": 12,
+                "task_type": "consume_file",
+                "total_count": 13
+              },
+              {
+                "avg_duration_seconds": "<number>",
+                "avg_wait_time_seconds": "<number>",
+                "failure_count": 0,
+                "last_failure": null,
+                "last_run": "<local time>",
+                "last_success": "<local time>",
+                "pending_count": 0,
+                "success_count": 1,
+                "task_type": "sanity_check",
+                "total_count": 1
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/numbers with parameters: GET /api/tasks/status_counts/?acknowledged=true": {
+    "checksum": "6b17a8914c65cd86",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": 1,
+              "completed": 1,
+              "in_progress": 0,
+              "needs_attention": 0
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/numbers with parameters: GET /api/tasks/status_counts/?is_complete=false": {
+    "checksum": "bbcc20dc60043257",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": 16,
+              "completed": 15,
+              "in_progress": 0,
+              "needs_attention": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/numbers with parameters: GET /api/tasks/status_counts/?name=INVOICE": {
+    "checksum": "8324fcbb232389d5",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": 2,
+              "completed": 2,
+              "in_progress": 0,
+              "needs_attention": 0
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/numbers with parameters: GET /api/tasks/status_counts/?owner=99999": {
+    "checksum": "146f0d83f7255859",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "owner": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/numbers with parameters: GET /api/tasks/status_counts/?status=failure": {
+    "checksum": "2b12828f3b7166d0",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": 16,
+              "completed": 15,
+              "in_progress": 0,
+              "needs_attention": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/numbers with parameters: GET /api/tasks/status_counts/?task_type=nonsense": {
+    "checksum": "478579d4a9c7368f",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "task_type": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/numbers with parameters: GET /api/tasks/status_counts/?task_type=sanity_check": {
+    "checksum": "6f3eceecad404b13",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "all": 1,
+              "completed": 1,
+              "in_progress": 0,
+              "needs_attention": 0
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/numbers with parameters: GET /api/tasks/summary/?days=": {
+    "checksum": "3e570917729dd440",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "days": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/numbers with parameters: GET /api/tasks/summary/?days=-3": {
+    "checksum": "5fa31298e1202354",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": [
+              {
+                "avg_duration_seconds": "<number>",
+                "avg_wait_time_seconds": "<number>",
+                "failure_count": 0,
+                "last_failure": null,
+                "last_run": "<local time>",
+                "last_success": "<local time>",
+                "pending_count": 0,
+                "success_count": 2,
+                "task_type": "build_share_link",
+                "total_count": 2
+              },
+              {
+                "avg_duration_seconds": "<number>",
+                "avg_wait_time_seconds": "<number>",
+                "failure_count": 1,
+                "last_failure": "<local time>",
+                "last_run": "<local time>",
+                "last_success": "<local time>",
+                "pending_count": 0,
+                "success_count": 12,
+                "task_type": "consume_file",
+                "total_count": 13
+              },
+              {
+                "avg_duration_seconds": "<number>",
+                "avg_wait_time_seconds": "<number>",
+                "failure_count": 0,
+                "last_failure": null,
+                "last_run": "<local time>",
+                "last_success": "<local time>",
+                "pending_count": 0,
+                "success_count": 1,
+                "task_type": "sanity_check",
+                "total_count": 1
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/numbers with parameters: GET /api/tasks/summary/?days=0": {
+    "checksum": "aef292e9886f4b8c",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": [
+              {
+                "avg_duration_seconds": "<number>",
+                "avg_wait_time_seconds": "<number>",
+                "failure_count": 0,
+                "last_failure": null,
+                "last_run": "<local time>",
+                "last_success": "<local time>",
+                "pending_count": 0,
+                "success_count": 2,
+                "task_type": "build_share_link",
+                "total_count": 2
+              },
+              {
+                "avg_duration_seconds": "<number>",
+                "avg_wait_time_seconds": "<number>",
+                "failure_count": 1,
+                "last_failure": "<local time>",
+                "last_run": "<local time>",
+                "last_success": "<local time>",
+                "pending_count": 0,
+                "success_count": 12,
+                "task_type": "consume_file",
+                "total_count": 13
+              },
+              {
+                "avg_duration_seconds": "<number>",
+                "avg_wait_time_seconds": "<number>",
+                "failure_count": 0,
+                "last_failure": null,
+                "last_run": "<local time>",
+                "last_success": "<local time>",
+                "pending_count": 0,
+                "success_count": 1,
+                "task_type": "sanity_check",
+                "total_count": 1
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/numbers with parameters: GET /api/tasks/summary/?days=1.5": {
+    "checksum": "6b2c848e9d5c424a",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "days": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/numbers with parameters: GET /api/tasks/summary/?days=1000": {
+    "checksum": "5067b77f96fd45bd",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": [
+              {
+                "avg_duration_seconds": "<number>",
+                "avg_wait_time_seconds": "<number>",
+                "failure_count": 0,
+                "last_failure": null,
+                "last_run": "<local time>",
+                "last_success": "<local time>",
+                "pending_count": 0,
+                "success_count": 2,
+                "task_type": "build_share_link",
+                "total_count": 2
+              },
+              {
+                "avg_duration_seconds": "<number>",
+                "avg_wait_time_seconds": "<number>",
+                "failure_count": 1,
+                "last_failure": "<local time>",
+                "last_run": "<local time>",
+                "last_success": "<local time>",
+                "pending_count": 0,
+                "success_count": 12,
+                "task_type": "consume_file",
+                "total_count": 13
+              },
+              {
+                "avg_duration_seconds": "<number>",
+                "avg_wait_time_seconds": "<number>",
+                "failure_count": 0,
+                "last_failure": null,
+                "last_run": "<local time>",
+                "last_success": "<local time>",
+                "pending_count": 0,
+                "success_count": 1,
+                "task_type": "sanity_check",
+                "total_count": 1
+              }
+            ]
           }
         ]
       }

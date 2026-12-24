@@ -51,7 +51,7 @@ A line that Depaper cannot read has no effect. The log has its number.
 | List | items with commas between them |
 | Choice | one of the listed values, in exactly this spelling |
 | Path | absolute, or relative to the working directory of the program |
-| Schedule | a cron expression with five fields, or `disable` |
+| Schedule | a [cron expression](#regular-jobs) with five fields, or `disable` |
 | JSON | an object or an array, or for `PAPERLESS_OCR_USER_ARGS` any JSON text |
 
 A wrong value stops the start, also for a setting without an effect yet. The log names each variable with a wrong value. For JSON it gives the line and the column. It never shows a value that can be a secret.
@@ -110,6 +110,33 @@ PAPERLESS_DB_OPTIONS=sslmode=verify-full,sslrootcert=/certs/ca.crt,pool.max_size
 
 `PAPERLESS_WEBSERVER_WORKERS` and `GRANIAN_WORKERS` have no effect. One process answers all requests, with a thread for each processor.
 
+## Time zone
+
+`PAPERLESS_TIME_ZONE` is a name from the IANA time zone database, for example `Europe/Berlin`. The default is `UTC`, and an unknown name stops the start. The variable `TZ` of the container has no effect.
+
+- The API returns points in time with the offset of this zone, and the lines of the log begin with such a time. If a wrong setting stops the start, the log uses UTC.
+- "Today" and other days in filters and in the search are days of this zone.
+- A new document gets the day of its file in this zone. The date of a document is only a day. It never moves, whatever the zone of the server or of the browser is.
+- Regular jobs run by the clock of this zone.
+
+The database has points in time in UTC. So another zone changes how they are shown and nothing else.
+
+## Regular jobs
+
+| Setting | Default | Job |
+| --- | --- | --- |
+| `PAPERLESS_SESSION_CLEANUP_TASK_CRON` | `0 3 * * *` | Remove the sessions that are over |
+
+An expression has five fields: minute, hour, day of the month, month, and day of the week. A field is `*`, a number, a range such as `1-5`, a step such as `*/10`, or a list of these with commas. Months and days of the week also have English names, short or in full, such as `jan`, `january` and `sun`. `0 3 * * mon` is every Monday at 03:00. `disable` turns the job off.
+
+- A day counts when the day of the month **and** the day of the week fit, as in paperless-ngx. Many other programs take a day when one of the two fits.
+- After a stop of the server, a job that was due meanwhile runs once, and not once for each missed time. After a change of the schedule or of the time zone, a job can also start at once, if the new schedule has a time since the last run. paperless-ngx does the same.
+- When the clock changes to summer time, a job in the hour that is left out runs one hour later. In the hour that comes twice in autumn, jobs run only the first time.
+- Two servers with one database do each run once. They need the same settings.
+- A job with a record in the list of tasks waits for its turn there. If it still waits at its next time, the older run ends with the status `revoked`.
+
+The other schedules of paperless-ngx (`PAPERLESS_*_CRON`) have no effect yet, because Depaper cannot do their work. Their syntax is checked at the start, and a warning in the log names them. `PAPERLESS_INDEX_TASK_CRON` stays without effect, because the search index needs no regular job.
+
 ## First administrator
 
 ```sh
@@ -134,7 +161,7 @@ Set `PAPERLESS_URL` to the public address, for example `https://docs.example.com
 | --- | --- | --- |
 | `PAPERLESS_SESSION_COOKIE_AGE` | `1814400` | How long a session lasts, in seconds from the sign-in |
 | `PAPERLESS_ACCOUNT_SESSION_REMEMBER` | `true` | With `false`, the session ends with the browser |
-| `PAPERLESS_SESSION_CLEANUP_TASK_CRON` | `0 3 * * *` | When Depaper removes old sessions from the database. It also does so at each start. `disable` turns both off. An old session never works, with or without this job. |
+| `PAPERLESS_SESSION_CLEANUP_TASK_CRON` | `0 3 * * *` | When Depaper removes old sessions from the database, see [regular jobs](#regular-jobs). An old session never works, with or without this job. |
 | `PAPERLESS_LOGOUT_REDIRECT_URL` | empty | Where the browser goes after the sign-out |
 | `PAPERLESS_DISABLE_REGULAR_LOGIN` | `false` | With `true`, nobody can sign in with a password on the page. The API keeps passwords and tokens. |
 | `PAPERLESS_TOKEN_THROTTLE_RATE` | `5/min` | How many requests for a token one address may send |
@@ -156,8 +183,8 @@ A new `PAPERLESS_SECRET_KEY` ends all sessions. Passwords and API tokens stay va
 Depaper writes the address of each failed attempt to the log. The line for a failed attempt is the same as in paperless-ngx, so a filter for the texts works with both. The time and the level before it have another form:
 
 ```
-2026-12-23T08:15:30.123456Z  INFO paperless.auth: Login failed for user `anna` from IP `203.0.113.7`.
-2026-12-23T08:15:42.654321Z  INFO paperless.auth: Login failed for user `anna` from private IP `192.168.1.20`.
+2026-12-23T09:15:30.123456+01:00  INFO paperless.auth: Login failed for user `anna` from IP `203.0.113.7`.
+2026-12-23T09:15:42.654321+01:00  INFO paperless.auth: Login failed for user `anna` from private IP `192.168.1.20`.
 ```
 
 ## Imports

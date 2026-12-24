@@ -944,6 +944,15 @@ tables:
       # A JSON object with the place of the source and the stored files.
       note: { type: TEXT, not_null: true, platform: { mariadb: { type: LONGTEXT } } }
 
+  # The last time of each regular job that was given out. The process that
+  # moves the time forward does the run or gives it to the queue. The first row
+  # of a job only marks the start, and nothing runs for it.
+  depaper_job_runs:
+    platform: *table
+    columns:
+      job: { type: VARCHAR(50), primary: true, not_null: true }
+      due_at: { type: BIGINT, not_null: true }
+
   # Settings that an administrator saved in the web interface. They win over
   # the environment. A setting without a row has no saved value.
   depaper_configuration:

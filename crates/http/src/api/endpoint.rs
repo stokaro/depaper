@@ -30,6 +30,9 @@ pub enum Permission {
     ByMethod(Kind),
     /// One right for all methods.
     Always(Right),
+    /// The first or the second right, for all methods. A refusal names the
+    /// second one.
+    Either(Right, Right),
     /// Every user who is signed in.
     SignedIn,
 }
@@ -83,6 +86,8 @@ impl Caller for Call {
     fn require(&self, permission: &Permission) -> Result<(), Failure> {
         let right = match *permission {
             Permission::SignedIn => return Ok(()),
+            Permission::Either(first, _) if self.actor.may(first) => return Ok(()),
+            Permission::Either(_, second) => second,
             Permission::Always(right) => right,
             Permission::ByMethod(kind) => match action(&self.request.parts.method) {
                 Some(action) => Right::To(action, kind),

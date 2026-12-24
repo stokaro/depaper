@@ -2,17 +2,19 @@
 //! form, for clients that are older than version 10.
 
 use axum::Json;
+use axum::http::StatusCode;
 use depaper_core::{
-    Action, DuplicateOfTask, Kind, Order, Right, TaskDetails, TaskKind, TaskRecord, TaskStatus,
-    Trigger, words,
+    Action, DuplicateOfTask, Kind, Order, Page, Right, Selection, TaskDetails, TaskKind,
+    TaskRecord, TaskStatus, Trigger, words,
 };
+use jiff::{SignedDuration, Timestamp};
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 use crate::api::{
-    Body, Call, Endpoint, Failure, Fields, Filters, Input, PageOf, Permission, Resource, Shown,
-    Target, Version, common_parameters, list_parameters, page_of, whole_list,
+    Body, Call, Endpoint, Failure, Fields, Filters, Input, PageOf, Parameter, Permission, Resource,
+    Shown, Target, Version, common_parameters, list_parameters, page_of, whole_list,
 };
 
 #[derive(Serialize, JsonSchema)]
@@ -109,7 +111,68 @@ struct AcknowledgedJson {
     result: u64,
 }
 
-pub(super) fn endpoints() -> [Endpoint<Call>; 3] {
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "TaskCounts")]
+struct CountsJson {
+    all: i64,
+    /// `failure` and `revoked`
+    needs_attention: i64,
+    /// `pending` and `started`
+    in_progress: i64,
+    completed: i64,
+}
+
+/// The tasks of one kind in the period.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "TaskSummary")]
+struct SummaryJson {
+    task_type: &'static str,
+    total_count: i64,
+    pending_count: i64,
+    success_count: i64,
+    failure_count: i64,
+    avg_duration_seconds: Option<f64>,
+    avg_wait_time_seconds: Option<f64>,
+    /// When the newest task was added
+    #[schemars(extend("format" = "date-time"))]
+    last_run: String,
+    /// When the last one succeeded
+    #[schemars(extend("format" = "date-time"))]
+    last_success: Option<String>,
+    #[schemars(extend("format" = "date-time"))]
+    last_failure: Option<String>,
+}
+
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "StartedTask")]
+struct StartedJson {
+    /// The number of the new task
+    task_id: String,
+}
+
+/// Version 10 and version 9 have the same tasks here.
+#[derive(Serialize, JsonSchema)]
+#[serde(untagged)]
+#[schemars(inline)]
+enum Active {
+    New(Vec<TaskJson>),
+    Old(Vec<OldTaskJson>),
+}
+
+/// The jobs that a superuser can start.
+const BY_HAND: [TaskKind; 3] = [
+    TaskKind::TrainClassifier,
+    TaskKind::SanityCheck,
+    TaskKind::LlmIndex,
+];
+
+/// How many tasks `active` shows.
+const MOST_ACTIVE: u64 = 50;
+
+/// The longest period of a summary.
+const MOST_DAYS: i64 = 365;
+
+pub(super) fn endpoints() -> [Endpoint<Call>; 7] {
     let right = |action| Permission::Always(Right::To(action, Kind::Task));
     let list = Endpoint::new("tasks/", right(Action::View))
         .get("list", list)
@@ -119,7 +182,20 @@ pub(super) fn endpoints() -> [Endpoint<Call>; 3] {
         .parameters(common_parameters::<TaskRecord>(Target::One));
     let acknowledge =
         Endpoint::new("tasks/acknowledge/", right(Action::Change)).post("acknowledge", acknowledge);
-    [list, one, acknowledge]
+    let active = Endpoint::new("tasks/active/", right(Action::View)).get("active_list", active);
+    let counts = Endpoint::new("tasks/status_counts/", right(Action::View))
+        .get("status_counts", status_counts)
+        .parameters(Filters::describe(filters_without_status));
+    let watcher = Right::ViewSystemMonitoring;
+    let permission = Permission::Either(watcher, Right::To(Action::View, Kind::Task));
+    let summary = Endpoint::new("tasks/summary/", permission)
+        .get("summary_list", summary)
+        .parameters(vec![Parameter::number(
+            "days",
+            format!("How far back the tasks go, from 1 to {MOST_DAYS} days. The default is 30"),
+        )]);
+    let run = Endpoint::new("tasks/run/", right(Action::View)).post("run", run);
+    [list, one, acknowledge, active, counts, summary, run]
 }
 
 const OLD_DETAILS: TaskDetails = TaskDetails { duplicates: true };
@@ -149,6 +225,114 @@ async fn retrieve(call: Call) -> Result<Json<One>, Failure> {
         true => One::Old(Box::new(OldTaskJson::new(found.object, &call))),
         false => One::New(Shown::new(found, &call)?),
     }))
+}
+
+/// The tasks that wait or run. It has no filters.
+async fn active(call: Call) -> Result<Json<Active>, Failure> {
+    let is_old = call.request.version < Version::V10;
+    let selection = Selection {
+        filters: vec![TaskRecord::is_complete(false)],
+        order: TaskRecord::DEFAULT_ORDER.into(),
+        page: Page::Number(1),
+        page_size: MOST_ACTIVE,
+        with_all_ids: false,
+        with_grants: false,
+        details: TaskDetails::default(),
+    };
+    let archive = &call.request.state.archive;
+    let tasks = archive.list(&call.actor, selection).await?.objects;
+    let tasks = tasks.into_iter().map(|found| found.object);
+    Ok(Json(if is_old {
+        Active::Old(tasks.map(|task| OldTaskJson::new(task, &call)).collect())
+    } else {
+        let tasks: Result<_, _> = tasks.map(|task| task.json(&call)).collect();
+        Active::New(tasks?)
+    }))
+}
+
+async fn status_counts(call: Call) -> Result<Json<CountsJson>, Failure> {
+    let filters = Filters::read(&call.request, filters_without_status)?;
+    let archive = &call.request.state.archive;
+    let counts = archive.count_tasks(&call.actor, filters).await?;
+    Ok(Json(CountsJson {
+        all: counts.all,
+        needs_attention: counts.needs_attention,
+        in_progress: counts.in_progress,
+        completed: counts.completed,
+    }))
+}
+
+async fn summary(call: Call) -> Result<Json<Vec<SummaryJson>>, Failure> {
+    let days = match call.request.query.get("days") {
+        None => 30,
+        Some(days) => days.trim().parse::<i64>().map_err(|_| {
+            // The reference has no list here.
+            let problem = "This is not a whole number.";
+            Failure::Invalid(Map::from_iter([("days".into(), json!(problem))]))
+        })?,
+    };
+    let period = SignedDuration::from_hours(24 * days.clamp(1, MOST_DAYS));
+    let since = (Timestamp::now() - period).as_microsecond();
+    let archive = &call.request.state.archive;
+    let kinds = archive.summarize_tasks(&call.actor, since).await?;
+    let time = |time: i64| call.local_time(time);
+    let kinds = kinds.into_iter().map(|kind| SummaryJson {
+        task_type: kind.kind.name(),
+        total_count: kind.total,
+        pending_count: kind.pending,
+        success_count: kind.succeeded,
+        failure_count: kind.failed,
+        avg_duration_seconds: kind.average_duration,
+        avg_wait_time_seconds: kind.average_wait,
+        last_run: time(kind.last_run),
+        last_success: kind.last_success.map(time),
+        last_failure: kind.last_failure.map(time),
+    });
+    Ok(Json(kinds.collect()))
+}
+
+async fn run(call: Call, body: Body<Job>) -> Result<Json<StartedJson>, Failure> {
+    let state = &call.request.state;
+    if !call.actor.is_superuser() {
+        let problem = "Only a superuser can start this work.";
+        return Err(Failure::Refused(StatusCode::FORBIDDEN, problem.into()));
+    }
+    let Job { task_type } = body.read(&call.request).await?;
+    let wrong = |field: &str, problem| {
+        let problems = Map::from_iter([(field.into(), problem)]);
+        Err(Failure::Invalid(problems))
+    };
+    let Some(kind) = task_type.as_deref().and_then(TaskKind::from_name) else {
+        return wrong(
+            "task_type",
+            json!(["This is not one of the possible values."]),
+        );
+    };
+    if !BY_HAND.contains(&kind) {
+        return wrong("error", json!("Nobody can start this work by hand."));
+    }
+    if !state.settings.jobs.contains(&kind) {
+        let problem = "This version of Depaper cannot do this work yet.";
+        return wrong("error", json!(problem));
+    }
+    let task_id = state.imports.start_job(&call.actor, kind).await?;
+    Ok(Json(StartedJson { task_id }))
+}
+
+struct Job {
+    task_type: Option<String>,
+}
+
+impl Input for Job {
+    fn name() -> String {
+        "StartTask".into()
+    }
+
+    fn read(fields: &mut Fields<'_>) -> Self {
+        Self {
+            task_type: fields.field("task_type").required().text(50),
+        }
+    }
 }
 
 async fn acknowledge(call: Call, body: Body<SeenTasks>) -> Result<Json<AcknowledgedJson>, Failure> {
@@ -258,82 +442,84 @@ impl Resource for TaskRecord {
     }
 
     fn filters(filters: &mut Filters<'_, Self>) {
-        let ended = "Whether a user has seen the result";
-        filters.text("task_id", "The number from an upload", Self::with_task_id);
-        filters.boolean("acknowledged", ended, Self::is_acknowledged);
-        let new_status = named(TaskStatus::ALL, TaskStatus::name);
-        if filters.are_for(Version::V10) {
-            let kinds = named(TaskKind::ALL, TaskKind::name);
-            let triggers = named(Trigger::ALL, Trigger::name);
-            filters.choices(
-                "task_type",
-                "What the task does",
-                &kinds,
-                false,
-                Self::of_kinds,
-            );
-            filters.choices(
-                "trigger_source",
-                "What started the task",
-                &triggers,
-                false,
-                Self::of_triggers,
-            );
-            filters.choices(
-                "status",
-                "The status",
-                &new_status,
-                false,
-                Self::with_status,
-            );
-            filters.boolean(
-                "is_complete",
-                "Whether the task has ended, with or without success",
-                Self::is_complete,
-            );
-            filters.number("owner", "The ID of a user", Self::of_owner);
-            filters.time(
-                "date_created_after",
-                "Added at this time or later",
-                Self::created_from,
-            );
-            filters.time(
-                "date_created_before",
-                "Added at this time or earlier",
-                Self::created_until,
-            );
-            filters.text(
-                "name",
-                "A part of the file name, or of the words for the kind and for the trigger",
-                Self::named,
-            );
-            filters.text(
-                "result",
-                "A part of the message, or the ID of the document",
-                Self::with_result,
-            );
-        }
+        filters_without_status(filters);
+        let mut status = named(TaskStatus::ALL, TaskStatus::name);
         if filters.are_for(Version::V9) {
-            let kinds = named(TaskKind::ALL, old_kind);
-            filters.choices(
-                "task_name",
-                "What the task does, in version 9",
-                &kinds,
-                false,
-                Self::of_kinds,
-            );
-            let mut status = named(TaskStatus::ALL, old_status);
-            status.extend(new_status);
-            filters.choices("status", "The status", &status, false, Self::with_status);
-            let triggers = named(Trigger::ALL, old_type);
-            filters.choices(
-                "type",
-                "What started the task, in version 9",
-                &triggers,
-                true,
-                Self::of_triggers,
-            );
+            status.extend(named(TaskStatus::ALL, old_status));
         }
+        filters.choices("status", "The status", &status, false, Self::with_status);
+        filters.boolean(
+            "is_complete",
+            "Whether the task has ended, with or without success",
+            Self::is_complete,
+        );
+    }
+}
+
+/// The filters that do not ask how far a task is. Version 9 has all of them, and
+/// two of its own.
+fn filters_without_status(filters: &mut Filters<'_, TaskRecord>) {
+    filters.text(
+        "task_id",
+        "The number from an upload",
+        TaskRecord::with_task_id,
+    );
+    let kinds = named(TaskKind::ALL, TaskKind::name);
+    filters.choices(
+        "task_type",
+        "What the task does",
+        &kinds,
+        false,
+        TaskRecord::of_kinds,
+    );
+    let triggers = named(Trigger::ALL, Trigger::name);
+    filters.choices(
+        "trigger_source",
+        "What started the task",
+        &triggers,
+        false,
+        TaskRecord::of_triggers,
+    );
+    filters.boolean(
+        "acknowledged",
+        "Whether a user has seen the result",
+        TaskRecord::is_acknowledged,
+    );
+    filters.number("owner", "The ID of a user", TaskRecord::of_owner);
+    filters.time(
+        "date_created_after",
+        "Added at this time or later",
+        TaskRecord::created_from,
+    );
+    filters.time(
+        "date_created_before",
+        "Added at this time or earlier",
+        TaskRecord::created_until,
+    );
+    filters.text(
+        "name",
+        "A part of the file name, or of the words for the kind and for the trigger",
+        TaskRecord::named,
+    );
+    filters.text(
+        "result",
+        "A part of the message, or the ID of the document",
+        TaskRecord::with_result,
+    );
+    if filters.are_for(Version::V9) {
+        filters.text("task_name", "What the task does, in version 9", |name| {
+            let mut kinds = TaskKind::ALL.to_vec();
+            kinds.retain(|kind| old_kind(*kind) == name);
+            TaskRecord::of_kinds(kinds)
+        });
+        let triggers = named(Trigger::ALL, old_type);
+        filters.choices(
+            "type",
+            "What started the task, in version 9",
+            &triggers,
+            true,
+            TaskRecord::of_triggers,
+        );
     }
 }
 

@@ -9,7 +9,6 @@ mod database;
 mod file;
 mod hidden;
 mod names;
-mod schedule;
 mod settings;
 mod sources;
 mod value;
@@ -20,9 +19,9 @@ use std::path::{Path, PathBuf};
 
 pub use depaper_database::Password;
 pub use depaper_search::Language;
+pub use depaper_tasks::Schedule;
 pub use hidden::Hidden;
 pub use jiff::tz::TimeZone;
-pub use schedule::{Cron, Schedule};
 pub use settings::{
     Administrator, Container, ContainerFolder, ContainerUser, Directories, Import, Listen, Ocr,
     Proxy, Settings, SignIn,

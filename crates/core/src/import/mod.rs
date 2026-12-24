@@ -23,7 +23,9 @@ use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Connection, counted};
 use depaper_processing::{Processing, Processor, Stop, is_accepted, processor};
 use depaper_storage::MediaStore;
-use depaper_tasks::{Bell, Key, Limits, NewTask, Queue, Status, Trigger, add};
+use depaper_tasks::{
+    Bell, Jobs, Key, Kind as TaskKind, Limits, NewTask, Queue, Status, Trigger, add,
+};
 use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore};
 
 use crate::document::custom_field::read_fields;
@@ -133,13 +135,36 @@ impl Imports {
         &self.0.media
     }
 
-    /// Opens the queue that does the imports. It first closes the records of
-    /// servers that are gone, and looks at the files that they left.
-    pub async fn queue(&self, limits: Limits) -> Result<Queue<Self>, Error> {
+    /// Opens the queue that does the imports and the regular jobs. It first
+    /// closes the records of servers that are gone, and looks at the files that
+    /// they left.
+    pub async fn queue(&self, limits: Limits, jobs: Jobs) -> Result<Queue<Self>, Error> {
         let database = self.0.archive.database().clone();
-        let queue = Queue::open(database, self.clone(), limits, self.0.bell.clone()).await?;
+        let bell = self.0.bell.clone();
+        let queue = Queue::open(database, self.clone(), jobs, limits, bell).await?;
         self.clean_area().await?;
         Ok(queue)
+    }
+
+    /// Starts a regular job now, and returns the number of its task. The record
+    /// belongs to nobody, like those of the schedule.
+    pub async fn start_job(&self, actor: &Actor, kind: TaskKind) -> Result<String, Error> {
+        if !actor.is_superuser() {
+            let message = "Only a superuser can start this work.";
+            return Err(Error::Forbidden(message.into()));
+        }
+        let task = NewTask {
+            kind,
+            trigger: Trigger::Manual,
+            owner: None,
+            input: serde_json::Map::new(),
+            private_input: None,
+        };
+        let mut transaction = self.0.archive.database().begin().await?;
+        let added = add(&mut transaction, &task).await?;
+        transaction.commit().await?;
+        self.0.bell.ring();
+        Ok(added.task_id)
     }
 
     /// Begins to receive a file. The caller writes the content into the result,
@@ -292,7 +317,7 @@ impl Imports {
         let values = checked(&mut transaction, actor, values).await?;
         check_waiting(&mut transaction, actor.user_id()).await?;
         let task = NewTask {
-            kind: depaper_tasks::Kind::ConsumeFile,
+            kind: TaskKind::ConsumeFile,
             trigger,
             owner: values.owner_id,
             input: values.to_input(&name, &media_type),

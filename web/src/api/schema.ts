@@ -353,6 +353,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tasks/active/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["tasks_active_active_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/run/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["tasks_run_run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/status_counts/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["tasks_status_counts_status_counts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/summary/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["tasks_summary_summary_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tasks/{id}/": {
         parameters: {
             query?: never;
@@ -1109,6 +1173,13 @@ export interface components {
             selected_storage_paths: components["schemas"]["DocumentCount"][];
             selected_tags: components["schemas"]["DocumentCount"][];
         };
+        StartTaskRequest: {
+            task_type: string;
+        };
+        StartedTask: {
+            /** @description The number of the new task */
+            task_id: string;
+        };
         StoragePath: {
             /** Format: int64 */
             document_count: number;
@@ -1255,6 +1326,69 @@ export interface components {
              */
             wait_time_seconds: number | null;
         };
+        Task2: {
+            /** @description Whether a user has seen the result */
+            acknowledged: boolean;
+            /** Format: date-time */
+            date_created: string;
+            /** Format: date-time */
+            date_done: string | null;
+            /** Format: date-time */
+            date_started: string | null;
+            /**
+             * Format: double
+             * @description The time of the work
+             */
+            duration_seconds: number | null;
+            /** Format: int64 */
+            id: number;
+            /**
+             * @description What the task got. It is empty if the task is about a document that you
+             *     cannot see.
+             */
+            input_data: {
+                [key: string]: unknown;
+            };
+            /** Format: int64 */
+            owner: number | null;
+            /** @description The new document, or the one that has the file already */
+            related_document_ids: number[];
+            /** @description What came out. Null for a task without a result */
+            result_data: {
+                [key: string]: unknown;
+            } | null;
+            /** @description `pending`, `started`, `success`, `failure` or `revoked` */
+            status: string;
+            status_display: string;
+            /** @description The number that the client got after an upload */
+            task_id: string;
+            task_type: string;
+            task_type_display: string;
+            /** @description What started the task */
+            trigger_source: string;
+            trigger_source_display: string;
+            /**
+             * Format: double
+             * @description The time before the work
+             */
+            wait_time_seconds: number | null;
+        };
+        TaskCounts: {
+            /** Format: int64 */
+            all: number;
+            /** Format: int64 */
+            completed: number;
+            /**
+             * Format: int64
+             * @description `pending` and `started`
+             */
+            in_progress: number;
+            /**
+             * Format: int64
+             * @description `failure` and `revoked`
+             */
+            needs_attention: number;
+        };
         /** @description The form of version 9. */
         TaskOfVersion9: {
             acknowledged: boolean;
@@ -1281,6 +1415,34 @@ export interface components {
             task_name: string;
             /** @description `auto_task`, `scheduled_task` or `manual_task` */
             type: string;
+        };
+        /** @description The tasks of one kind in the period. */
+        TaskSummary: {
+            /** Format: double */
+            avg_duration_seconds: number | null;
+            /** Format: double */
+            avg_wait_time_seconds: number | null;
+            /** Format: int64 */
+            failure_count: number;
+            /** Format: date-time */
+            last_failure: string | null;
+            /**
+             * Format: date-time
+             * @description When the newest task was added
+             */
+            last_run: string;
+            /**
+             * Format: date-time
+             * @description When the last one succeeded
+             */
+            last_success: string | null;
+            /** Format: int64 */
+            pending_count: number;
+            /** Format: int64 */
+            success_count: number;
+            task_type: string;
+            /** Format: int64 */
+            total_count: number;
         };
         Token: {
             token: string;
@@ -3653,16 +3815,12 @@ export interface operations {
                 ordering?: string;
                 /** @description The number from an upload */
                 task_id?: string;
-                /** @description Whether a user has seen the result */
-                acknowledged?: boolean;
                 /** @description What the task does */
                 task_type?: ("apply_ai_suggestions" | "build_share_link" | "bulk_delete" | "bulk_update" | "check_workflows" | "consume_file" | "empty_trash" | "index_optimize" | "llm_index" | "mail_fetch" | "reprocess_document" | "sanity_check" | "train_classifier")[];
                 /** @description What started the task */
                 trigger_source?: ("api_upload" | "email_consume" | "folder_consume" | "manual" | "scheduled" | "system" | "web_ui")[];
-                /** @description The status */
-                status?: ("failure" | "pending" | "revoked" | "started" | "success")[];
-                /** @description Whether the task has ended, with or without success */
-                is_complete?: boolean;
+                /** @description Whether a user has seen the result */
+                acknowledged?: boolean;
                 /** @description The ID of a user */
                 owner?: number;
                 /** @description Added at this time or later */
@@ -3674,9 +3832,13 @@ export interface operations {
                 /** @description A part of the message, or the ID of the document */
                 result?: string;
                 /** @description What the task does, in version 9 */
-                task_name?: ("apply_ai_suggestions" | "build_share_link" | "bulk_delete" | "bulk_update" | "check_sanity" | "check_workflows" | "consume_file" | "empty_trash" | "index_optimize" | "llmindex_update" | "mail_fetch" | "reprocess_document" | "train_classifier")[];
+                task_name?: string;
                 /** @description What started the task, in version 9 */
                 type?: ("auto_task" | "manual_task" | "scheduled_task")[];
+                /** @description The status */
+                status?: ("FAILURE" | "PENDING" | "REVOKED" | "STARTED" | "SUCCESS" | "failure" | "pending" | "revoked" | "started" | "success")[];
+                /** @description Whether the task has ended, with or without success */
+                is_complete?: boolean;
             };
             header?: never;
             path?: never;
@@ -3735,6 +3897,190 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AcknowledgedTasks"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    tasks_active_active_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task2"][] | components["schemas"]["TaskOfVersion9"][];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    tasks_run_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["StartTaskRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["StartTaskRequest"];
+                "multipart/form-data": components["schemas"]["StartTaskRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartedTask"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    tasks_status_counts_status_counts: {
+        parameters: {
+            query?: {
+                /** @description The number from an upload */
+                task_id?: string;
+                /** @description What the task does */
+                task_type?: ("apply_ai_suggestions" | "build_share_link" | "bulk_delete" | "bulk_update" | "check_workflows" | "consume_file" | "empty_trash" | "index_optimize" | "llm_index" | "mail_fetch" | "reprocess_document" | "sanity_check" | "train_classifier")[];
+                /** @description What started the task */
+                trigger_source?: ("api_upload" | "email_consume" | "folder_consume" | "manual" | "scheduled" | "system" | "web_ui")[];
+                /** @description Whether a user has seen the result */
+                acknowledged?: boolean;
+                /** @description The ID of a user */
+                owner?: number;
+                /** @description Added at this time or later */
+                date_created_after?: string;
+                /** @description Added at this time or earlier */
+                date_created_before?: string;
+                /** @description A part of the file name, or of the words for the kind and for the trigger */
+                name?: string;
+                /** @description A part of the message, or the ID of the document */
+                result?: string;
+                /** @description What the task does, in version 9 */
+                task_name?: string;
+                /** @description What started the task, in version 9 */
+                type?: ("auto_task" | "manual_task" | "scheduled_task")[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskCounts"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    tasks_summary_summary_list: {
+        parameters: {
+            query?: {
+                /** @description How far back the tasks go, from 1 to 365 days. The default is 30 */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskSummary"][];
                 };
             };
             /** @description The request has no success */

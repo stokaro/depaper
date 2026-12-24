@@ -134,6 +134,34 @@ test.describe('a document', () => {
     await expect(date).toContainText(`${month}/${day}/${year}`);
   });
 
+  test.describe('with a browser in Los Angeles', () => {
+    test.use({ timezoneId: 'America/Los_Angeles' });
+
+    test('gets a date that is the same in Tokyo', async ({ page, request, browser }) => {
+      const id = ownDocument(16);
+      await request.patch(`api/documents/${id}/`, { data: { created: '2020-05-06' } });
+      const date = (page: Page) => page.getByRole('group', { name: 'Date' });
+      await page.goto(`documents/${id}/details`);
+      await date(page)
+        .getByRole('spinbutton', { name: /^month/ })
+        .click();
+      await page.keyboard.type('01012026');
+      await save(page).click();
+      await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+      const { created }: Document = await (await request.get(`api/documents/${id}/`)).json();
+      expect(created).toBe('2026-01-01');
+
+      const { baseURL, locale } = test.info().project.use;
+      const tokyo = await browser.newContext({ baseURL, locale, timezoneId: 'Asia/Tokyo' });
+      const other = await tokyo.newPage();
+      for (const shown of [page, other]) {
+        await shown.goto(`documents/${id}/details`);
+        await expect(date(shown)).toContainText('01/01/2026');
+      }
+      await tokyo.close();
+    });
+  });
+
   test('shows the reason at the field when the server refuses a number', async ({ page, request }) => {
     const id = ownDocument(3);
     const { results } = await documentsOfServer(request, 'archive_serial_number__isnull=false');
