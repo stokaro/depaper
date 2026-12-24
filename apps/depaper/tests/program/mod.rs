@@ -1,5 +1,6 @@
 //! Runs the program as a container runtime does.
 
+use std::cell::Cell;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::path::Path;
@@ -63,6 +64,7 @@ pub fn program(command: &str, settings: &DatabaseSettings) -> Command {
 pub struct Server {
     pub process: Child,
     log: Receiver<String>,
+    has_signal: Cell<bool>,
     /// The variables that `run` added. Their folders disappear with the
     /// program.
     added: Vec<&'static str>,
@@ -98,6 +100,7 @@ impl Server {
         Self {
             process,
             log,
+            has_signal: Cell::new(false),
             added,
             _folder: folder,
         }
@@ -132,19 +135,23 @@ impl Server {
             .status()
             .unwrap();
         assert!(status.success());
+        self.has_signal.set(true);
     }
 
-    /// Docker kills a container ten seconds after the signal.
+    /// Docker kills a container ten seconds after the signal. A command that ends
+    /// without a signal has more time. The first start of the program in a job of
+    /// CI, with a new database, has needed between one and ten seconds.
     pub fn wait_for_end(&mut self) -> ExitStatus {
+        let limit = match self.has_signal.get() {
+            true => Duration::from_secs(10),
+            false => Duration::from_secs(60),
+        };
         let start = Instant::now();
         loop {
             if let Some(status) = self.process.try_wait().unwrap() {
                 return status;
             }
-            assert!(
-                start.elapsed() < Duration::from_secs(10),
-                "the program still runs"
-            );
+            assert!(start.elapsed() < limit, "the program still runs");
             std::thread::sleep(Duration::from_millis(20));
         }
     }
