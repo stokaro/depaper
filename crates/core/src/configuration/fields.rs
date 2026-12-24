@@ -244,7 +244,7 @@ impl Form {
         match (self, value) {
             (_, Value::Null) => Value::Null,
             (Arguments | Mapping, _) => stored.into(),
-            (Secret, Value::String(secret)) if secret.is_empty() => Value::Null,
+            (Secret | Logo, Value::String(text)) if text.is_empty() => Value::Null,
             (Secret, _) => MASK.into(),
             (Decimal { .. }, value) => value.as_f64().into(),
             (_, value) => value,
@@ -393,6 +393,8 @@ mod tests {
         is_refused("llm_api_key", &[json!("a".repeat(LONGEST_SECRET + 1))]);
         assert_eq!(Secret.shown(r#""a*b""#), json!(MASK));
         assert_eq!(Secret.shown(r#""""#), Value::Null);
+        // v3.6.3 leaves an empty text when somebody removes the logo.
+        assert_eq!(Logo.shown(r#""""#), Value::Null);
     }
 
     #[test]

@@ -115,6 +115,15 @@ on_every_system! {
         assert!(name.starts_with("b_"), "{name}");
         assert_eq!(files(&server), ["a.svg", "b.svg", name]);
 
+        // An old installation without a logo can have an empty text there.
+        server.test.sql("UPDATE depaper_configuration SET value = '\"\"' WHERE name = 'app_logo'").await;
+        assert_eq!(anna.get(ONE).await.json["app_logo"], Value::Null);
+        assert_eq!(server.get("/logo/").send().await.status, 404);
+        let path = format!("logo/{name}");
+        server.test.sql(&format!(
+            "UPDATE depaper_configuration SET value = '\"{path}\"' WHERE name = 'app_logo'"
+        )).await;
+
         // This one is from the takeover: nothing says that Depaper stored it.
         server.test.sql("DELETE FROM depaper_configuration WHERE name = 'depaper_logo_file'").await;
         send(&anna, &[logo("c.svg", SVG.as_bytes())]).await.ok();
