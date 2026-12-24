@@ -44,7 +44,7 @@ We started the releases with a new SQLite database on 2026-12-24, waited until t
 | v3.1.0, v3.1.3 | 242 | `0025_workflowaction_apply_ai_suggestions` |
 | v3.2.0, v3.2.1 | 244 | `0026_alter_document_archive_checksum_and_more` |
 | v3.3.0, v3.3.4, v3.4.0, v3.4.2 | 247 | `0027_documentbarcode` |
-| v3.5.0 | 250 | `0030_note_format` |
+| v3.5.0, v3.5.1 | 250 | `0030_note_format` |
 | v3.6.0, v3.6.1, v3.6.2, v3.6.3 | 251 | `0031_ocrtemplate_ocrtemplatezone` |
 
 The versions of one row have the same list and the same tables.
@@ -53,7 +53,7 @@ The versions of one row have the same list and the same tables.
 
 - **No own conversion of older databases (option B).** The step from version 2 to version 3 changes data: it reads every file for new checksums, and rewrites saved views. paperless-ngx does this itself, and a second implementation could only be wrong in other cases. The price is one more start of paperless-ngx for people who stayed on version 2.
 - **A list and not a promise for newer versions.** A database with an unknown change can have data that Depaper would lose without a word.
-- **paperless-ngx publishes often.** In version 3, five of the seven minor versions changed the tables. So users will arrive with a newer database, and the list has to grow with each release of Depaper.
+- **paperless-ngx publishes often.** Five of the six minor versions after v3.0 changed the tables. So users will arrive with a newer database, and the list has to grow with each release of Depaper.
 
 ## How the list grows
 
