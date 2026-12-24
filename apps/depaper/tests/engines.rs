@@ -75,7 +75,7 @@ fn stored(importer: &Importer, folder: &str, id: i64, extension: &str) -> Option
 }
 
 fn thumbnail(importer: &Importer, id: i64) -> GrayImage {
-    let picture = stored(importer, "thumbnails", id, "webp").unwrap();
+    let picture = stored(importer, "depaper-thumbnails", id, "webp").unwrap();
     image::load_from_memory(&picture).unwrap().to_luma8()
 }
 
@@ -302,7 +302,7 @@ async fn a_pdf_with_a_password_is_a_document_with_a_neutral_picture() {
     );
     let neutral = depaper_processing::neutral_thumbnail().webp;
     assert_eq!(
-        stored(&importer, "thumbnails", document.id, "webp"),
+        stored(&importer, "depaper-thumbnails", document.id, "webp"),
         Some(neutral)
     );
     working.stop().await;

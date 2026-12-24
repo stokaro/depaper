@@ -1,8 +1,14 @@
 //! The files of a document in the media folder, for everybody who sends them to
 //! a client.
 
+use std::fs::Metadata;
+
 use depaper_database::FromRow;
-use depaper_database::sea_query::{Alias, Condition, Expr, ExprTrait, Query};
+use depaper_database::sea_query::{Alias, Condition, Expr, ExprTrait, OnConflict, Query};
+use depaper_storage::{
+    Error as StorageError, Folder, Identity, LoadedFile, MediaStore, default_name, extension,
+    thumbnail_name,
+};
 use depaper_texts::Text;
 
 use super::filter::Related;
@@ -10,8 +16,31 @@ use super::parts::FILES;
 use crate::access::column;
 use crate::{Access, Action, Actor, Archive, Date, Error, Kind, Right};
 
+const IDENTITIES: &str = "depaper_file_identities";
+
 /// In bytes, because file systems count them.
 const LONGEST_FILE_NAME: usize = 255;
+
+/// The place of a file in the media folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Location {
+    /// The name below its folder.
+    At(Folder, String),
+    /// Depaper has looked for the file and has not found it. Another file can
+    /// be at the place, and nobody opens, moves or deletes it for this document.
+    Lost,
+}
+
+/// Whether an open file is the right one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FileCheck {
+    Known,
+    /// It has the right content, but somebody has copied it or put it back. With
+    /// a note about it, nobody has to read it again.
+    Copied(Identity),
+    /// It is another one, and must not be sent.
+    Other,
+}
 
 /// The first file of a document or a newer version, with its place in the media
 /// folder.
@@ -23,11 +52,20 @@ pub struct StoredVersion {
     pub mime_type: String,
     /// SHA-256 of the original.
     pub checksum: String,
-    /// The name below the folder for originals, if it is not the default one.
-    pub original_path: Option<String>,
-    /// The name below the folder for archive files, if there is one.
-    pub archive_path: Option<String>,
+    original_path: Option<String>,
+    archive_path: Option<String>,
     pub archive_checksum: Option<String>,
+    has_own_thumbnail: bool,
+    has_followed_path: bool,
+    lost_files: Option<String>,
+    /// Only in an installation that has taken an old database over, or that
+    /// began beside one.
+    has_notes: bool,
+    /// What the file system said about the files when Depaper saw them.
+    original_identity: Option<String>,
+    archive_identity: Option<String>,
+    thumbnail_identity: Option<String>,
+    thumbnail_checksum: Option<String>,
     /// The last change of the document in microseconds since 1970.
     pub modified_at: i64,
     created: Date,
@@ -38,16 +76,114 @@ pub struct StoredVersion {
 }
 
 impl StoredVersion {
-    /// Whether the document has a label or an owner whose name the reader
-    /// cannot see. The names in the media folder can contain it.
+    pub fn original(&self) -> Location {
+        let default = || default_name(self.id, &extension(&self.mime_type, false));
+        let name = self.original_path.clone().unwrap_or_else(default);
+        self.location(Folder::Originals, name)
+    }
+
+    /// The archive file, if the document has one.
+    pub fn archive(&self) -> Option<Location> {
+        let name = self.archive_path.clone()?;
+        Some(self.location(Folder::ArchiveFiles, name))
+    }
+
+    /// The thumbnail. If Depaper has not made it, it can only be where
+    /// paperless-ngx writes its own.
+    pub fn thumbnail(&self) -> Location {
+        let folder = match self.has_own_thumbnail {
+            true => Folder::Thumbnails,
+            false => Folder::OldThumbnails,
+        };
+        self.location(folder, thumbnail_name(self.id))
+    }
+
+    fn location(&self, folder: Folder, name: String) -> Location {
+        let mut lost = self.lost_files.iter().flat_map(|names| names.split(','));
+        match lost.any(|part| part == part_in(folder)) {
+            true => Location::Lost,
+            false => Location::At(folder, name),
+        }
+    }
+
+    /// Whether an open file is the right one. An old installation can work with
+    /// the same media folder at any time, and give the place of a file to another
+    /// document, whose readers are other people. So only the file that Depaper
+    /// has seen before counts, or one with the same content.
+    ///
+    /// Without an old installation, nobody else writes there. Then a user can
+    /// change a file by hand, as in the reference.
+    ///
+    /// A program that writes over the file later changes what a reader gets. A
+    /// small file can be loaded first, see [`StoredVersion::check_loaded`].
+    pub fn check(
+        &self,
+        media: &MediaStore,
+        folder: Folder,
+        path: &str,
+        file: &Metadata,
+    ) -> Result<FileCheck, StorageError> {
+        self.judge(folder, file, |found| {
+            let (read, content) = media.read_identity(folder, path)?;
+            // Perhaps somebody puts the right one back at this moment.
+            match read == *found && media.identity(folder, path).as_ref() == Some(found) {
+                true => Ok(content),
+                false => Err(media.changed(folder, path)),
+            }
+        })
+    }
+
+    /// The same for a file in the memory, which nobody can change anymore.
+    pub fn check_loaded(&self, folder: Folder, file: &LoadedFile) -> FileCheck {
+        let check = self.judge(folder, &file.metadata, |_| Ok(file.sha256.clone()));
+        check.unwrap_or(FileCheck::Other)
+    }
+
+    fn judge(
+        &self,
+        folder: Folder,
+        file: &Metadata,
+        checksum_of: impl FnOnce(&Identity) -> Result<String, StorageError>,
+    ) -> Result<FileCheck, StorageError> {
+        let (known, checksum) = match folder {
+            Folder::Originals => (&self.original_identity, Some(&self.checksum)),
+            Folder::ArchiveFiles => (&self.archive_identity, self.archive_checksum.as_ref()),
+            _ if file.len() == 0 => return Ok(FileCheck::Other),
+            _ => (&self.thumbnail_identity, self.thumbnail_checksum.as_ref()),
+        };
+        let found = Identity::of(file);
+        if !self.has_notes || known.as_deref() == Some(found.as_str()) {
+            return Ok(FileCheck::Known);
+        }
+        let Some(checksum) = checksum else {
+            return Ok(FileCheck::Other);
+        };
+        Ok(match checksum_of(&found)? == *checksum {
+            true => FileCheck::Copied(found),
+            false => FileCheck::Other,
+        })
+    }
+
+    /// Whether the name in the media folder can contain something that the
+    /// reader cannot see: the name of a label or an owner, or a title that the
+    /// document got in paperless-ngx after the takeover.
     pub fn has_hidden_name(&self) -> bool {
-        self.has_hidden_name
+        self.has_hidden_name || self.has_followed_path
     }
 
     /// The name for a client who saves the file. The extension can be empty.
     pub fn file_name(&self, extension: &str) -> String {
         let correspondent = self.correspondent_name.as_deref();
         file_name(self.created, correspondent, &self.title, extension)
+    }
+}
+
+/// The name of a file in the notes about it.
+fn part_in(folder: Folder) -> &'static str {
+    match folder {
+        Folder::Originals => "original",
+        Folder::ArchiveFiles => "archive",
+        _ => "thumbnail",
     }
 }
 
@@ -152,6 +288,18 @@ impl Archive {
         seen.ok_or(Error::Forbidden(Text::DocumentHidden))?;
 
         let mut found = files;
+        found.left_join(
+            Alias::new(IDENTITIES),
+            column(IDENTITIES, "file_id").equals((Alias::new(FILES), Alias::new("id"))),
+        );
+        for (name, alias) in [
+            ("original", "original_identity"),
+            ("archive", "archive_identity"),
+            ("thumbnail", "thumbnail_identity"),
+            ("thumbnail_checksum", "thumbnail_checksum"),
+        ] {
+            found.expr_as(column(IDENTITIES, name), Alias::new(alias));
+        }
         match version {
             Some(version) => found
                 .and_where(column(FILES, "id").eq(version))
@@ -170,6 +318,9 @@ impl Archive {
                     "original_path",
                     "archive_path",
                     "archive_checksum",
+                    "has_own_thumbnail",
+                    "has_followed_path",
+                    "lost_files",
                 ]
                 .map(|name| column(FILES, name)),
             )
@@ -184,10 +335,66 @@ impl Archive {
             )
             .take();
         let has_hidden_name = Expr::case(hidden_names(actor), true).finally(false);
+        // The start writes the second column as soon as it sees an old database.
+        let old_data = Query::select()
+            .expr(Expr::val(1))
+            .from(Alias::new("depaper_installation"))
+            .cond_where(
+                Condition::any()
+                    .add(Expr::col(Alias::new("takeover")).is_in(["finished", "declined"]))
+                    .add(Expr::col(Alias::new("old_installation_seen")).is_not_null()),
+            )
+            .take();
+        let has_notes = Expr::case(Expr::exists(old_data), true).finally(false);
         found
+            .expr_as(has_notes, Alias::new("has_notes"))
             .expr_as(correspondent, Alias::new("correspondent_name"))
             .expr_as(has_hidden_name, Alias::new("has_hidden_name"));
         let found = connection.fetch_optional(&found).await?;
         found.ok_or(Error::NotFound)
+    }
+
+    /// Notes what a look at an open file has found. So nobody has to read all
+    /// of it again for each request, and the next start names another file as
+    /// lost.
+    pub async fn note_check(
+        &self,
+        version: &StoredVersion,
+        folder: Folder,
+        check: &FileCheck,
+    ) -> Result<(), Error> {
+        let part = part_in(folder);
+        let mut connection = self.database().connection().await?;
+        match check {
+            FileCheck::Copied(identity) => {
+                let update = OnConflict::column(Alias::new("file_id"))
+                    .update_column(Alias::new(part))
+                    .to_owned();
+                let note = Query::insert()
+                    .into_table(Alias::new(IDENTITIES))
+                    .columns(["file_id", part].map(Alias::new))
+                    .values_panic([version.id.into(), identity.as_str().into()])
+                    .on_conflict(update)
+                    .take();
+                connection.execute(&note).await?;
+            }
+            FileCheck::Other if version.has_notes => {
+                // Always in this order, as the start writes them.
+                let lost = version.lost_files.as_deref().unwrap_or_default();
+                let lost: Vec<_> = ["original", "archive", "thumbnail"]
+                    .into_iter()
+                    .filter(|name| *name == part || lost.split(',').any(|lost| lost == *name))
+                    .collect();
+                let note = Query::update()
+                    .table(Alias::new(FILES))
+                    .value(Alias::new("lost_files"), lost.join(","))
+                    .value(Alias::new("loss_is_known"), false)
+                    .and_where(Expr::col(Alias::new("id")).eq(version.id))
+                    .take();
+                connection.execute(&note).await?;
+            }
+            FileCheck::Known | FileCheck::Other => {}
+        }
+        Ok(())
     }
 }

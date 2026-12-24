@@ -190,7 +190,11 @@ async fn check(importer: &Importer, given: &[Given]) -> BTreeMap<String, i64> {
             original == given.content,
             "the document {id} has another file"
         );
-        assert!(media.join(format!("thumbnails/{id:07}.webp")).exists());
+        assert!(
+            media
+                .join(format!("depaper-thumbnails/{id:07}.webp"))
+                .exists()
+        );
         assert!(!importer.test.history(id).await.is_empty());
         let double = documents.insert(name.clone(), id);
         assert_eq!(double, None, "{name} was imported twice");

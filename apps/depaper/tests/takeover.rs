@@ -7,15 +7,16 @@ mod common;
 mod started;
 
 use std::collections::BTreeMap;
-use std::fs;
+use std::fs::{self, File};
 use std::num::NonZeroU32;
 use std::process::{Command, Output, Stdio};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use common::{Installation, ptah_program, random_password};
 use depaper_database::{DatabaseSettings, System};
+use depaper_storage::{Folder, MediaStore};
 use ring::pbkdf2;
 use serde_json::{Value, json};
 use started::{Server, basic, exchange, get_with};
@@ -45,7 +46,11 @@ fn serve(old: &Installation) -> Server {
         program(old, &["serve"])
             .env("PAPERLESS_SECRET_KEY", random_password())
             .env("PAPERLESS_BIND_ADDR", "127.0.0.1")
-            .env("PAPERLESS_PORT", "0"),
+            .env("PAPERLESS_PORT", "0")
+            .env(
+                "PAPERLESS_SCRATCH_DIR",
+                old.places.data_directory.join("scratch"),
+            ),
     )
 }
 
@@ -257,6 +262,19 @@ fn old_hash(password: &str) -> String {
     format!("pbkdf2_sha256${rounds}${salt}${}", STANDARD.encode(hash))
 }
 
+/// Gives an account of the old installation a password and a token.
+async fn give_credentials(old: &Installation, user: i64) -> (String, String) {
+    let (password, token) = (random_password(), random_name());
+    old.run_old(&format!(
+        "UPDATE auth_user SET password = '{}' WHERE id = {user};
+         DELETE FROM authtoken_token WHERE user_id = {user};
+         INSERT INTO authtoken_token VALUES ('{token}', '2026-12-22 23:11:28', {user});",
+        old_hash(&password)
+    ))
+    .await;
+    (password, format!("Token {token}"))
+}
+
 /// The status and the content of an answer.
 fn answer(address: &str, path: &str, credential: &str) -> (u64, Value) {
     let answer = get_with(address, path, credential);
@@ -388,15 +406,8 @@ async fn everybody_signs_in_and_gets_the_same_answers() {
     }
     let mut credentials = Vec::new();
     for (name, id) in [("admin", 2), ("anna", 3), ("bert", 4)] {
-        let (password, token) = (random_password(), random_name());
-        old.run_old(&format!(
-            "UPDATE auth_user SET password = '{}' WHERE id = {id};
-             DELETE FROM authtoken_token WHERE user_id = {id};
-             INSERT INTO authtoken_token VALUES ('{token}', '2026-12-22 23:11:28', {id});",
-            old_hash(&password)
-        ))
-        .await;
-        credentials.push((name, basic(name, &password), format!("Token {token}")));
+        let (password, token) = give_credentials(&old, id).await;
+        credentials.push((name, basic(name, &password), token));
     }
     let server = serve(&old);
     let address = server.wait_for("listening on ");
@@ -435,4 +446,205 @@ async fn everybody_signs_in_and_gets_the_same_answers() {
         assert_eq!(answer(&address, "/api/document_types/", &wrong).0, 401);
     }
     assert!(compared >= 121, "{compared}");
+}
+
+/// The files of one document, as a client gets them. A refused one is its
+/// status.
+fn files_of(address: &str, id: i64, token: &str) -> [Result<Vec<u8>, u16>; 3] {
+    ["download/?original=true", "download/", "thumb/"].map(|name| {
+        let line = format!("GET /api/documents/{id}/{name}");
+        match exchange(address, &line, &[("Authorization", token)], b"").unwrap() {
+            (200, content) => Ok(content),
+            (status, _) => Err(status),
+        }
+    })
+}
+
+/// A document that somebody adds in paperless-ngx, with the files that v3.6.3
+/// writes for it. We saw the names in a running instance: it takes a free one
+/// for the original, and always the number for the thumbnail.
+async fn add_in_paperless(old: &Installation, id: i64, name: &str, content: &str) {
+    old.run_old(&format!(
+        "INSERT INTO documents_document (id, title, content, mime_type, checksum, created, \
+         modified, added, filename, owner_id) VALUES ({id}, 'Payslip', '', 'text/plain', \
+         'other {id}', '2026-12-23', '2026-12-23 10:00:00', '2026-12-23 10:00:00', '{name}', 2)"
+    ))
+    .await;
+    let path = old.original(name);
+    assert!(!path.exists());
+    std::fs::write(path, content).unwrap();
+    let thumbnails = old.places.media_directory.join("documents/thumbnails");
+    std::fs::create_dir_all(&thumbnails).unwrap();
+    std::fs::write(thumbnails.join(format!("{id:07}.webp")), content).unwrap();
+}
+
+on_both_systems! {
+    /// A user tries Depaper, works in v3.6.3 again, and comes back. Both have
+    /// the same media folder and count from the same number, so two documents
+    /// have one number, and two owners.
+    async fn nobody_gets_a_file_of_the_other_program_after_a_way_back(old: Installation) {
+        let (_, anna) = give_credentials(&old, 3).await;
+        let texts = ["2023/Letter of anna.txt", "2023/Note of anna.txt"];
+        for (id, name) in [(3, texts[0]), (5, texts[1])] {
+            std::fs::create_dir_all(old.original(name).parent().unwrap()).unwrap();
+            std::fs::write(old.original(name), format!("text {id} of anna")).unwrap();
+            old.run_old(&format!(
+                "UPDATE documents_document SET owner_id = 3, filename = '{name}' WHERE id = {id}"
+            )).await;
+        }
+        let mut server = serve(&old);
+        let address = server.wait_for("listening on ");
+        for name in ["one", "two"] {
+            let form = format!(
+                "--part\r\nContent-Disposition: form-data; name=\"document\"; \
+                 filename=\"{name}.txt\"\r\n\r\ntext {name} of anna\r\n--part--\r\n"
+            );
+            let headers = [
+                ("Authorization", &*anna),
+                ("Content-Type", "multipart/form-data; boundary=part"),
+            ];
+            let line = "POST /api/documents/post_document/";
+            assert_eq!(exchange(&address, line, &headers, form.as_bytes()).unwrap().0, 200);
+            server.wait_for("imported a document");
+        }
+        let last = old.rows("takeover_last_document_id", "depaper_installation").await;
+        let last: i64 = last[0].parse().unwrap();
+        let own = [last + 1, last + 2];
+        let before = own.map(|id| files_of(&address, id, &anna));
+        for (files, name) in before.iter().zip(["one", "two"]) {
+            assert_eq!(files[0], Ok(format!("text {name} of anna").into_bytes()));
+            assert!(files[2].is_ok());
+        }
+        server.signal("-TERM");
+        assert!(server.wait_for_end().success());
+
+        // The administrator adds two private documents. Anna renames one of her
+        // old ones and deletes the other one, and two more private documents
+        // get the free names.
+        for id in own {
+            add_in_paperless(&old, id, &format!("{id:07}_01.txt"), "private").await;
+        }
+        let new_name = "2023/New name.txt";
+        std::fs::rename(old.original(texts[0]), old.original(new_name)).unwrap();
+        std::fs::remove_file(old.original(texts[1])).unwrap();
+        if old.places.database.system() == System::Postgres {
+            old.drop_foreign_keys().await;
+        }
+        old.run_old(&format!(
+            "UPDATE documents_document SET filename = '{new_name}' WHERE id = 3;
+             DELETE FROM documents_document WHERE id = 5"
+        )).await;
+        for (id, name) in [(last + 3, texts[0]), (last + 4, texts[1])] {
+            add_in_paperless(&old, id, name, "private").await;
+        }
+
+        let mut server = serve(&old);
+        let (log, address) = server.read_until("listening on ");
+        for (id, before) in own.into_iter().zip(before) {
+            assert_eq!(files_of(&address, id, &anna), before, "{id}");
+        }
+        let letter = files_of(&address, 3, &anna);
+        assert_eq!(letter[0], Ok(b"text 3 of anna".into()));
+        assert_eq!(letter[1], letter[0]);
+        assert_eq!(files_of(&address, 5, &anna)[..2], [Err(404), Err(404)]);
+        for name in texts {
+            assert_eq!(std::fs::read(old.original(name)).unwrap(), b"private");
+        }
+        let names = format!("{}, {}, {}, {}", last + 1, last + 2, last + 3, last + 4);
+        assert!(log.contains(&format!("4 documents and versions that paperless-ngx added after \
+                                       the takeover: those with the IDs {names}.")), "{log}");
+        assert!(log.contains("files of 1 document or version are lost: those with the ID 5."), "{log}");
+        server.signal("-TERM");
+        assert!(server.wait_for_end().success());
+    }
+
+    /// v3.6.3 worked with another data folder, so nothing there tells the start
+    /// that it has replaced a file.
+    async fn the_server_sends_no_file_that_it_does_not_know(old: Installation) {
+        let (_, anna) = give_credentials(&old, 3).await;
+        let documents = old.places.media_directory.join("documents");
+        let thumbnail = documents.join("thumbnails/0000003.webp");
+        fs::create_dir_all(thumbnail.parent().unwrap()).unwrap();
+        fs::write(&thumbnail, "page of anna").unwrap();
+        let name = &old.old_rows("filename", "documents_document WHERE id = 3").await[0];
+        let media = MediaStore::find(&old.places.media_directory).unwrap();
+        let checksum = media.checksum(Folder::Originals, name).unwrap().sha256;
+        old.run_old(&format!(
+            "UPDATE documents_document SET owner_id = 3, checksum = '{checksum}' WHERE id = 3"
+        )).await;
+        let mut server = serve(&old);
+        let address = server.wait_for("listening on ");
+        let files = files_of(&address, 3, &anna);
+        assert_eq!(files[2], Ok(b"page of anna".into()));
+
+        fs::write(&thumbnail, "private page").unwrap();
+        let changed = files_of(&address, 3, &anna);
+        assert_eq!(changed, [files[0].clone(), files[1].clone(), Err(404)]);
+        server.wait_for("is not the file that Depaper knows. paperless-ngx has replaced it");// The server has noted it, so the next start names it.
+        server.signal("-TERM");
+        assert!(server.wait_for_end().success());
+        let mut server = serve(&old);
+        let (log, address) = server.read_until("listening on ");
+        assert!(log.contains("files of 1 document or version are lost: those with the ID 3."), "{log}");
+        assert_eq!(files_of(&address, 3, &anna), changed);
+        server.signal("-TERM");
+        assert!(server.wait_for_end().success());
+
+        // The right one is back, with another time.
+        fs::write(&thumbnail, "page of anna").unwrap();
+        let mut server = serve(&old);
+        let (log, address) = server.read_until("listening on ");
+        assert!(!log.contains("are lost"), "{log}");
+        assert_eq!(files_of(&address, 3, &anna), files);
+        let original = File::options().write(true).open(old.original(name)).unwrap();
+        original.set_modified(SystemTime::UNIX_EPOCH).unwrap();
+        let note = "depaper_file_identities WHERE file_id = 3";
+        let before = old.rows("original", note).await;
+        assert_eq!(files_of(&address, 3, &anna), files);
+        assert_ne!(old.rows("original", note).await, before);
+        server.signal("-TERM");
+        assert!(server.wait_for_end().success());
+    }
+
+    /// Somebody downloads the documents there that are missing here, and needs
+    /// their numbers just then.
+    async fn the_report_works_beside_the_old_program(old: Installation) {
+        let run = |arguments: &[&str]| program(&old, arguments).output().unwrap();
+        assert!(run(&["migrate"]).status.success());
+        let schedule = old.places.data_directory.join("celerybeat-schedule.db");
+        let schedule = File::create(schedule).unwrap();
+        add_in_paperless(&old, 100, "new.txt", "private").await;
+        let letter = &old.old_rows("filename", "documents_document WHERE id = 5").await[0];
+        fs::remove_file(old.original(letter)).unwrap();
+        assert!(run(&["migrate"]).status.success());
+
+        schedule.lock().unwrap();
+        let before = old.content().await;
+        let refused = run(&["migrate"]);
+        assert!(!refused.status.success());
+        assert!(log(&refused).contains("another program"), "{}", log(&refused));
+        let output = run(&["old-database", "report"]);
+        assert!(output.status.success(), "{}", log(&output));
+        let report = String::from_utf8(output.stdout).unwrap();
+        assert!(report.contains("  document 5, original: "), "{report}");
+        assert!(report.ends_with(" IDs:\n  100\n"), "{report}");
+        // Another program that reads it can end first.
+        let (reader, writer) = std::io::pipe().unwrap();
+        drop(reader);
+        let mut unread = program(&old, &["old-database", "report"]);
+        let unread = unread.stdout(writer).stderr(Stdio::piped()).spawn().unwrap();
+        let unread = unread.wait_with_output().unwrap();
+        assert_eq!(unread.status.code(), Some(1));
+        assert!(log(&unread).contains("cannot write the report"), "{}", log(&unread));
+        assert!(old.content().await == before);
+
+        let ignored = run(&["old-database", "ignore"]);
+        assert!(ignored.status.success(), "{}", log(&ignored));
+        drop(schedule);
+        let next = run(&["migrate"]);
+        assert!(next.status.success());
+        for text in ["IDs 100", "ID 100", "ID 5"] {
+            assert!(!log(&next).contains(text), "{}", log(&next));
+        }
+    }
 }

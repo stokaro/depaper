@@ -1,4 +1,4 @@
-use sea_query::{Expr, ExprTrait, Iden, Query, SimpleExpr};
+use sea_query::{Alias, Expr, ExprTrait, Iden, Query, SimpleExpr};
 use sqlx::FromRow;
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -16,8 +16,9 @@ enum DepaperInstallation {
     TakeoverAttempt,
     TakeoverStartedAt,
     TakeoverFinishedAt,
-    LastDocumentId,
     TakeoverLastDocumentId,
+    IgnoredOldAddedAt,
+    OldInstallationSeen,
 }
 
 /// What Depaper knows about this installation since its first start.
@@ -94,7 +95,13 @@ impl Attempt {
     /// Writes the mark "takeover finished".
     pub async fn finish(self, connection: &mut Connection) -> Result<(), Error> {
         let finished = Takeover::Finished.name();
-        let last_document = Expr::col(DepaperInstallation::LastDocumentId);
+        // Now there are only the documents of the old database. The last number
+        // that Depaper gave can be higher, because it never goes back.
+        let last_document = Query::select()
+            .expr(Expr::col(Alias::new("id")).max())
+            .from(Alias::new("depaper_document_files"))
+            .take();
+        let last_document = Expr::from(last_document).if_null(0);
         self.change(
             connection,
             [
@@ -147,6 +154,11 @@ async fn mark(
             (
                 DepaperInstallation::TakeoverLastDocumentId,
                 None::<i64>.into(),
+            ),
+            (DepaperInstallation::IgnoredOldAddedAt, None::<i64>.into()),
+            (
+                DepaperInstallation::OldInstallationSeen,
+                None::<String>.into(),
             ),
         ])
         .take();

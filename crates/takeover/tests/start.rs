@@ -43,7 +43,7 @@ on_both_systems! {
         assert!(old.old_content().await == before, "the old tables have changed");
         let content = old.content().await;
 
-        // The next start does not look at the old database.
+        // The next start takes nothing more.
         old.run_old("DROP TABLE documents_paperlesstask; DELETE FROM documents_note").await;
         old.start().await.unwrap().close().await;
         assert!(old.content().await == content, "the second start changed something");

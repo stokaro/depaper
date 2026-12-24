@@ -21,9 +21,19 @@ tables:
       takeover_finished_at: { type: BIGINT }
       # The highest number that a document or a version ever had.
       last_document_id: { type: BIGINT, not_null: true, default: "0" }
-      # The same number at the end of the takeover. Documents with a higher one
-      # exist only in Depaper.
+      # The highest number of the old database at the end of the takeover. A
+      # higher one belongs to a document of Depaper, and to another document in
+      # an old database that paperless-ngx used again.
       takeover_last_document_id: { type: BIGINT }
+      # When paperless-ngx added its newest document, at the moment when an
+      # administrator decided to go on without the documents that only the old
+      # database has. The numbers say nothing, because a restored database gives
+      # them again.
+      ignored_old_added_at: { type: BIGINT }
+      # What the last start saw of the old installation: the size and the time of
+      # files that change when paperless-ngx runs, and the newest change in its
+      # database. Empty if that start could not read the old database.
+      old_installation_seen: { type: VARCHAR(255) }
 
   # Accounts of people, and the two internal accounts of an old installation.
   depaper_users:
@@ -344,6 +354,19 @@ tables:
       # The place below archive. Without a value there is no archive file.
       archive_path: { type: VARCHAR(1024) }
       archive_checksum: { type: VARCHAR(64) }
+      # True if Depaper made the thumbnail. It is in the folder of Depaper then,
+      # and otherwise in the one of paperless-ngx.
+      has_own_thumbnail: { type: BOOLEAN, not_null: true, default: "false" }
+      # True if paperless-ngx renamed a file after the takeover, and Depaper uses
+      # the new place. The name can contain a title that the readers of this
+      # document may not see there, so no answer contains it.
+      has_followed_path: { type: BOOLEAN, not_null: true, default: "false" }
+      # The files that are not at their places, or that are not the right ones:
+      # some of original, archive and thumbnail, with commas. The next start
+      # looks at them again.
+      lost_files: { type: VARCHAR(32) }
+      # True if an administrator knows the loss, so the log does not repeat it.
+      loss_is_known: { type: BOOLEAN, not_null: true, default: "false" }
     indexes:
       depaper_document_files_version: { fields: [document_id, version_number], unique: true }
       depaper_document_files_original_path: { fields: [original_path], unique: true }
@@ -351,6 +374,24 @@ tables:
       depaper_document_files_deleted: { fields: [deleted_at] }
       depaper_document_files_checksum: { fields: [checksum] }
       depaper_document_files_archive_checksum: { fields: [archive_checksum] }
+      depaper_document_files_lost_files: { fields: [lost_files] }
+
+  # What tells whether a file is still the right one: the number, the size and
+  # the time of the last change that the file system gives. A file with other
+  # values must have the right checksum.
+  depaper_file_identities:
+    platform: *table
+    columns:
+      file_id: { type: BIGINT, primary: true, platform: { sqlite: { type: INTEGER } }, foreign: depaper_document_files(id), on_delete: CASCADE }
+      original: { type: VARCHAR(80) }
+      archive: { type: VARCHAR(80) }
+      thumbnail: { type: VARCHAR(80) }
+      # The other two are in the table of the files.
+      thumbnail_checksum: { type: VARCHAR(64) }
+      # Where a lost file was before another document got its place. The path in
+      # the table of the files is a free one then.
+      old_original_path: { type: VARCHAR(1024) }
+      old_archive_path: { type: VARCHAR(1024) }
 
   # The text of a file. It is large and few queries read it.
   depaper_document_texts:

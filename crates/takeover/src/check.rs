@@ -100,6 +100,29 @@ async fn wait_for(places: &Places, names: &[&str]) -> Result<(), Error> {
     Ok(())
 }
 
+/// What shows that paperless-ngx has worked. Each run of v3.6.3 changes the
+/// second file, also with a database on a server. We saw this from outside, for
+/// a start without any work and for a process that was killed.
+///
+/// An administrator can remove both files, use v3.6.3 again with a backup of
+/// them, and remove them again. Only paperless-ngx writes into the folder of
+/// its thumbnails, so that one has another time after each new document.
+pub async fn traces(places: &Places) -> Result<String, Error> {
+    let mut traces = Vec::new();
+    for path in [
+        places.data_directory.join(OLD_DATABASE),
+        places.data_directory.join("celerybeat-schedule.db"),
+        places.media_directory.join("documents/thumbnails"),
+    ] {
+        let identity = files::identity(&path).await?;
+        let trace = identity
+            .as_ref()
+            .and_then(|identity| identity.size_and_time());
+        traces.push(trace.unwrap_or("-").to_owned());
+    }
+    Ok(traces.join(" "))
+}
+
 impl OldDatabase {
     /// Opens the old database, if there is one. Nothing is known about its
     /// version yet.
@@ -314,7 +337,7 @@ fn how_to_restore(ids: &[(i64,)]) -> String {
 }
 
 /// For example "IDs 3, 5".
-fn numbers(ids: &[(i64,)]) -> String {
+pub fn numbers(ids: &[(i64,)]) -> String {
     let named: Vec<_> = ids.iter().take(NAMED).map(|(id,)| id.to_string()).collect();
     let word = if ids.len() == 1 { "ID" } else { "IDs" };
     let more = match ids.len().saturating_sub(NAMED) {

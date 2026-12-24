@@ -37,9 +37,16 @@ const CHUNK: u64 = 128 * 1024;
 /// the styles and pictures that it contains.
 const SANDBOX: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox";
 
+/// Where the bytes of an answer come from.
+pub(crate) enum Content {
+    /// The server reads the file while the client receives it.
+    Open(File),
+    Loaded(Bytes),
+}
+
 /// An open file and what a client learns about it.
 pub(crate) struct StoredFile {
-    pub file: File,
+    pub content: Content,
     /// From the open file. So the answer fits to it, even if somebody replaces
     /// the file on the disk at the same time.
     pub metadata: Metadata,
@@ -106,10 +113,23 @@ impl StoredFile {
         answer.insert(CONTENT_LENGTH, HeaderValue::from(range.end - range.start));
         let content = match *method == Method::HEAD {
             true => Body::empty(),
-            false => read(self.file, range),
+            false => match self.content {
+                Content::Open(file) => read(file, range),
+                Content::Loaded(content) => part(&content, &range).into(),
+            },
         };
         FileAnswer((status, answer, content).into_response())
     }
+}
+
+/// The range is inside the size of the file.
+fn part(content: &Bytes, range: &Range<u64>) -> Bytes {
+    let index = |place: u64| {
+        usize::try_from(place)
+            .unwrap_or(usize::MAX)
+            .min(content.len())
+    };
+    content.slice(index(range.start)..index(range.end))
 }
 
 /// Reads the file while the client receives it. If the file gets shorter, the

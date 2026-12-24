@@ -6,12 +6,12 @@ use std::path::Path;
 use axum::extract;
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::Response;
-use depaper_core::{Action, Kind, Right, StoredVersion};
-use depaper_storage::{Error, Folder, default_name, extension, thumbnail_name};
+use depaper_core::{Action, FileCheck, Kind, Location, Right, StoredVersion};
+use depaper_storage::{Error, Folder, Refusal};
 
 use crate::api::{
-    ANY, Call, Endpoint, Failure, FileAnswer, Parameter, Permission, StoredFile, Use, Validators,
-    blocking, digits, disposition,
+    ANY, Call, Content, Endpoint, Failure, FileAnswer, Parameter, Permission, StoredFile, Use,
+    Validators, blocking, digits, disposition,
 };
 use crate::notices::escaped;
 use crate::redirect;
@@ -79,21 +79,18 @@ async fn send(call: Call, usage: Use) -> Result<FileAnswer, Failure> {
     let query = &call.request.query;
     // Only this spelling counts, as in the reference.
     let wants_original = query.get("original") == Some("true");
-    let archive = version.archive_path.clone().filter(|_| !wants_original);
-    let (folder, path, media_type, checksum) = match archive {
-        Some(path) => (
-            Folder::ArchiveFiles,
-            path,
+    let archive = version.archive().filter(|_| !wants_original);
+    let (location, media_type, checksum) = match archive {
+        Some(archive) => (
+            archive,
             "application/pdf",
             // An archive file without a checksum comes from an old database.
             version.archive_checksum.as_deref().unwrap_or("archive"),
         ),
-        None => (
-            Folder::Originals,
-            original_path(&version),
-            &*version.mime_type,
-            &*version.checksum,
-        ),
+        None => (version.original(), &*version.mime_type, &*version.checksum),
+    };
+    let Location::At(folder, path) = location else {
+        return Err(lost(&version));
     };
     let wants_path = query.get("follow_formatting");
     let wants_path = wants_path.is_some_and(|value| {
@@ -123,10 +120,12 @@ async fn send(call: Call, usage: Use) -> Result<FileAnswer, Failure> {
 
 async fn send_thumbnail(call: Call) -> Result<FileAnswer, Failure> {
     let version = version(&call).await?;
-    let path = thumbnail_name(version.id);
+    let Location::At(folder, path) = version.thumbnail() else {
+        return Err(lost(&version));
+    };
     let disposition = format!("inline; filename=\"{path}\"");
     let file = StoredName {
-        folder: Folder::Thumbnails,
+        folder,
         path,
         media_type: "image/webp",
         disposition: HeaderValue::from_str(&disposition)
@@ -134,11 +133,6 @@ async fn send_thumbnail(call: Call) -> Result<FileAnswer, Failure> {
         checksum: Some(&version.checksum),
     };
     file.send(&call, &version).await
-}
-
-fn original_path(version: &StoredVersion) -> String {
-    let default = || default_name(version.id, &extension(&version.mime_type, false));
-    version.original_path.clone().unwrap_or_else(default)
 }
 
 /// A file that is not open yet.
@@ -153,21 +147,41 @@ struct StoredName<'a> {
 
 impl StoredName<'_> {
     async fn send(self, call: &Call, version: &StoredVersion) -> Result<FileAnswer, Failure> {
-        let media = call.request.state.media.clone();
+        let state = &call.request.state;
+        let media = state.media.clone();
+        let (known, folder) = (version.clone(), self.folder);
+        let path = media.folder(folder).join(&self.path);
         let opened = blocking(move || {
+            // Paperless-ngx writes over a thumbnail in place. The originals can
+            // be too large for the memory.
+            if matches!(folder, Folder::Thumbnails | Folder::OldThumbnails) {
+                let file = media.load(folder, &self.path)?;
+                let check = known.check_loaded(folder, &file);
+                return Ok((check, Content::Loaded(file.content.into()), file.metadata));
+            }
             let file = media.open_file(self.folder, &self.path)?;
             let metadata = file.metadata().map_err(|source| Error::Io {
-                path: self.path.into(),
+                path: self.path.clone().into(),
                 source,
             })?;
-            Ok((file, metadata))
+            let check = known.check(&media, self.folder, &self.path, &metadata)?;
+            Ok((check, Content::Open(file), metadata))
         });
-        let (file, metadata) = opened.await.map_err(|error| missing(version, &error))?;
+        let (check, content, metadata) = opened.await.map_err(|error| missing(version, &error))?;
+        if let Err(error) = state.archive.note_check(version, folder, &check).await {
+            tracing::warn!(
+                "cannot note what is at {}, so the next request reads all of it again: {error}",
+                escaped(path.display().to_string())
+            );
+        }
+        if check == FileCheck::Other {
+            return Err(another(version, folder, &path, metadata.len()));
+        }
         let validators = self
             .checksum
             .map(|checksum| Validators::new(checksum, &metadata, version.modified_at));
         let file = StoredFile {
-            file,
+            content,
             metadata,
             media_type: self.media_type.to_owned(),
             disposition: self.disposition,
@@ -182,14 +196,60 @@ fn missing(version: &StoredVersion, error: &Error) -> Failure {
     let (document, id) = (version.document_id, version.id);
     let text = escaped(error.to_string());
     tracing::error!("cannot send the file {id} of the document {document}: {text}");
-    let (status, detail) = match error {
-        Error::Missing { .. } | Error::OtherUnicodeForm { .. } | Error::NotAFolder { .. } => {
-            (StatusCode::NOT_FOUND, Text::StoredFileMissing)
-        }
-        _ => (
+    match error {
+        Error::Missing { .. }
+        | Error::OtherUnicodeForm { .. }
+        | Error::NotAFolder { .. }
+        | Error::NotAFile { .. }
+        | Error::NameRefused {
+            reason: Refusal::SymbolicLink(_),
+            ..
+        } => not_there(),
+        _ => Failure::Refused(
             StatusCode::INTERNAL_SERVER_ERROR,
             Text::StoredFileUnreadable,
         ),
+    }
+}
+
+/// Another file is at the place of this one. The client does not learn that
+/// there is something.
+fn another(version: &StoredVersion, folder: Folder, path: &Path, size: u64) -> Failure {
+    let path = escaped(path.display().to_string());
+    let reason = match size {
+        0 => "has no content",
+        _ => {
+            "is not the file that Depaper knows. paperless-ngx has replaced it, or somebody has \
+             changed it, and Depaper cannot tell the two apart"
+        }
     };
-    Failure::Refused(status, detail)
+    let other_way = match folder {
+        Folder::Originals => "If the new content is right, upload it as a new document",
+        _ => {
+            "Depaper cannot make it again from the original yet, see \
+             https://github.com/stokaro/depaper/issues/118"
+        }
+    };
+    tracing::error!(
+        "cannot send the file {} of the document {}: {path} {reason}. Put the known file back, for \
+         example from a backup, and start Depaper again. {other_way}",
+        version.id,
+        version.document_id,
+    );
+    not_there()
+}
+
+/// An earlier look did not find the file.
+fn lost(version: &StoredVersion) -> Failure {
+    tracing::error!(
+        "cannot send the file {} of the document {}: it is lost. \"depaper old-database report\" \
+         says where it must be. Put it back and start Depaper again",
+        version.id,
+        version.document_id
+    );
+    not_there()
+}
+
+fn not_there() -> Failure {
+    Failure::Refused(StatusCode::NOT_FOUND, Text::StoredFileMissing)
 }

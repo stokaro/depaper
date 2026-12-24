@@ -1,0 +1,127 @@
+//! The complete lists for the administrator.
+
+use std::fmt::Write as _;
+
+use depaper_database::{DatabaseSettings, Snapshot, System, escaped};
+
+use super::LastLook;
+use super::hints::OldDocuments;
+use super::versions::{FILES, IDENTITIES, IN_ORDER, IS_LOST, Part, Version};
+use crate::check::{OldDatabase, place};
+use crate::{Error, Places};
+
+/// A version with files that are not there.
+#[derive(sqlx::FromRow)]
+pub struct Loss {
+    pub id: i64,
+    lost_files: String,
+    has_archive_note: bool,
+    has_thumbnail_note: bool,
+    old_original_path: Option<String>,
+    old_archive_path: Option<String>,
+}
+
+impl Loss {
+    /// Whether Depaper has ever noted what one of the lost files is. Each
+    /// original has a checksum.
+    pub fn is_known(&self) -> bool {
+        self.lost_files.split(',').any(|name| match name {
+            "archive" => self.has_archive_note,
+            "thumbnail" => self.has_thumbnail_note,
+            _ => true,
+        })
+    }
+
+    pub async fn read(settings: &DatabaseSettings, only_news: bool) -> Result<Vec<Self>, Error> {
+        let mut snapshot = Snapshot::open(settings).await?;
+        let condition = match (only_news, snapshot.system()) {
+            (false, _) => "",
+            (true, System::Postgres) => "AND NOT loss_is_known",
+            (true, _) => "AND loss_is_known = 0",
+        };
+        let sql = format!(
+            "SELECT id, lost_files, old_original_path, old_archive_path, \
+             COALESCE(archive_checksum, archive) IS NOT NULL AS has_archive_note, \
+             COALESCE(thumbnail_checksum, thumbnail) IS NOT NULL AS has_thumbnail_note \
+             FROM {FILES} LEFT JOIN {IDENTITIES} ON file_id = id \
+             WHERE {IS_LOST} {condition} {IN_ORDER}"
+        );
+        Ok(snapshot.all(sql).await?)
+    }
+}
+
+/// Every file that the last look did not find. After a takeover, also every
+/// document that only the old database has.
+pub async fn report(places: &Places, is_taken_over: bool) -> Result<String, Error> {
+    let last = LastLook::read(&places.database).await?;
+    if !is_taken_over && last.seen.is_none() {
+        return Err(Error::NoTakeover);
+    }
+    let mut text = String::new();
+    let lost = Version::read(&places.database, true).await?;
+    let old_places = Loss::read(&places.database, false).await?;
+    if lost.is_empty() {
+        text.push_str("No file of a document is lost.\n");
+    } else {
+        text.push_str("These files are not at their places, or other files are there:\n");
+    }
+    for (version, old) in lost.iter().zip(old_places) {
+        let old_paths = [old.old_original_path, old.old_archive_path, None];
+        for (part, old_path) in Part::ALL.into_iter().zip(old_paths) {
+            let Some(path) = &version.paths[part as usize] else {
+                continue;
+            };
+            if !version.is_lost[part as usize] {
+                continue;
+            }
+            let folder = places.media_directory.join(version.folder(part).path());
+            let _ = write!(text, "  document {}", version.document_id);
+            if version.id != version.document_id {
+                let _ = write!(text, ", version {}", version.id);
+            }
+            let name = match part {
+                Part::Archive => "archive file",
+                part => part.name(),
+            };
+            let _ = write!(text, ", {name}: {}", escaped(folder.join(path).display()));
+            if let Some(old_path) = old_path {
+                let old_path = escaped(folder.join(old_path).display());
+                let _ = write!(
+                    text,
+                    ". It was {old_path} before another document got that place"
+                );
+            }
+            text.push('\n');
+        }
+    }
+    if !lost.is_empty() {
+        text.push_str(
+            "Put a copy at the place that is named first, and start Depaper again. It uses the \
+             copy only if the content is the same.\n",
+        );
+    }
+
+    if !is_taken_over {
+        return Ok(text);
+    }
+    let place = place(places);
+    let Some(mut old) = OldDatabase::find(places).await? else {
+        let _ = writeln!(text, "{place} has no data of paperless-ngx.");
+        return Ok(text);
+    };
+    let versions = Version::read(&places.database, false).await?;
+    let new = OldDocuments::read(&mut old.snapshot, &versions, &last.takeover).await?;
+    let new = new.new;
+    if new.is_empty() {
+        let _ = writeln!(text, "{place} has no document that Depaper does not have.");
+    } else {
+        let _ = writeln!(
+            text,
+            "Only {place} has the documents and versions with these IDs:"
+        );
+    }
+    for (id, _) in new {
+        let _ = writeln!(text, "  {id}");
+    }
+    Ok(text)
+}

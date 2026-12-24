@@ -228,6 +228,13 @@ on_every_system! {
         assert_eq!((&found["count"], &found["results"][0]["id"]), (&json!(1), &json!(id)));
         let (status, picture) = ada.get(&format!("/api/documents/{id}/thumb/"), &[]);
         assert_eq!((status, &picture[..4], &picture[8..12]), (200, &b"RIFF"[..], &b"WEBP"[..]));
+        // After a way back, paperless-ngx has another document with this number.
+        let folder = installation.folder.path().join("media/documents/thumbnails");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join(format!("{id:07}.webp")), b"of another document").unwrap();
+        let again = ada.get(&format!("/api/documents/{id}/thumb/"), &[]);
+        assert_eq!(again, (200, picture));
+        fs::remove_dir_all(folder).unwrap();
 
         // Without the setting, the same file is a second document.
         let task = ada.upload("copy.txt", text.as_bytes()).unwrap();
@@ -464,6 +471,47 @@ on_every_system! {
 }
 
 on_every_system! {
+    /// Depaper was killed after it wrote down the names of its files and before
+    /// a file had its name. Then paperless-ngx gave the number to a document of
+    /// its own.
+    async fn an_interrupted_import_deletes_no_original_of_another_program(database: TestDatabase) {
+        let mut installation = Installation::new(&database.settings);
+        let mut server = installation.start();
+        let ada = installation.client(&server);
+        let task = ada.upload("first.txt", b"a letter").unwrap();
+        assert_eq!(ada.end_of(&task, SOON)["status"], "SUCCESS");
+        server.signal("-TERM");
+        assert!(server.wait_for_end().success());
+
+        let source = installation.uploads_folder().join("a");
+        fs::write(&source, b"the same letter").unwrap();
+        let original = installation.folder.path().join("media/documents/originals/0000009.txt");
+        fs::write(&original, b"the same letter").unwrap();
+        let note = json!({
+            "source": { "file": "a" },
+            "identity": "1-2-3.4",
+            "delete_source": false,
+            "files": [["originals", "0000009.txt", "1-2-3.4"]],
+        });
+        database.run_sql(&format!(
+            "INSERT INTO depaper_unfinished_imports (task_id, note) VALUES (9, '{note}')"
+        )).await;
+        let mut server = installation.start();
+        let (mut log, address) = server.read_until("listening on ");
+        let ada = Client::sign_in(&address, "ada", &installation.password);
+        // The next import begins with what the last ones left.
+        let task = ada.upload("next.txt", b"another letter").unwrap();
+        assert_eq!(ada.end_of(&task, SOON)["status"], "SUCCESS");
+        assert_eq!(fs::read(&original).unwrap(), b"the same letter");
+        assert!(source.exists());
+        server.signal("-TERM");
+        assert!(server.wait_for_end().success());
+        log += &server.rest_of_log();
+        assert!(log.contains("is not the file that an interrupted import"), "{log}");
+    }
+}
+
+on_every_system! {
     async fn a_repeated_upload_leads_to_the_next_attempt(database: TestDatabase) {
         let mut installation = Installation::new(&database.settings);
         let text = "A long letter with many words.\n".repeat(100_000);
@@ -689,7 +737,7 @@ async fn a_new_text_has_the_chosen_font_in_its_thumbnail() {
         let task = ada.end_of(&task, SOON);
         assert_eq!(task["status"], "SUCCESS", "{task}");
         let id = task["related_document"].as_i64().unwrap();
-        let thumbnail = format!("media/documents/thumbnails/{id:07}.webp");
+        let thumbnail = format!("media/documents/depaper-thumbnails/{id:07}.webp");
         installation.folder.path().join(thumbnail)
     };
     let old = import(&mut installation);

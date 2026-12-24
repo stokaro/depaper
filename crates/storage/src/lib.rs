@@ -24,6 +24,9 @@
 //! # What Depaper adds to the media folder
 //!
 //! - The folders of the contract, if they are missing.
+//! - `documents/depaper-thumbnails`, with the thumbnails that Depaper makes.
+//!   Depaper writes nothing into `documents/thumbnails`, because paperless-ngx
+//!   replaces the files there.
 //! - `media.lock`, if it is missing. The file stays empty.
 //! - `.depaper-tmp-` and 32 characters, in the folder of a file that is being
 //!   stored. The name disappears when the file is complete. After a crash,
@@ -53,6 +56,7 @@
 
 mod checksum;
 mod error;
+mod identity;
 mod lock;
 mod media;
 mod names;
@@ -63,8 +67,9 @@ mod write;
 
 pub use checksum::StoredFile;
 pub use error::{Error, Refusal};
+pub use identity::Identity;
 pub use lock::{LOCK_LIMIT, MediaLock};
-pub use media::{Folder, MediaStore};
+pub use media::{Folder, LoadedFile, MediaStore};
 pub use names::{bundle_name, default_name, extension, thumbnail_name};
 pub use space::free_space;
-pub use write::{Leftovers, is_temporary_name};
+pub use write::{Leftovers, PreparedFile, is_temporary_name};

@@ -27,8 +27,8 @@ const OPEN_FILE: OFlags = OFlags::RDONLY
 /// one before it, and no link is followed. So there is no moment between a
 /// check and the use in which another program can lead Depaper out of the root.
 pub(crate) struct Place<'a> {
-    root: &'a Path,
-    name: &'a str,
+    pub root: &'a Path,
+    pub name: &'a str,
     folders: Vec<&'a str>,
     pub file: &'a str,
 }

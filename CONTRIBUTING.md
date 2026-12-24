@@ -32,7 +32,7 @@ cargo xtask check
 
 This runs formatting, the skill checks, Clippy and the tests. rustup installs the pinned toolchain, and the command downloads the pinned version of [Ptah](https://github.com/stokaro/ptah), which applies the database migrations. You need a C compiler for SQLite.
 
-The tests for PostgreSQL and MariaDB need Docker. The tests for a full and a read-only disk need two small file systems, which a script mounts. On Linux it uses `sudo`.
+The tests for PostgreSQL and MariaDB need Docker. The tests for a full disk, a read-only disk and a disk that ignores case need small file systems, which a script mounts. On Linux it uses `sudo`.
 
 ```sh
 docker compose -f dev/compose.yaml up --wait

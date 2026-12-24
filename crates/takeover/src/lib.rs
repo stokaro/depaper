@@ -11,6 +11,7 @@ mod files;
 mod old;
 mod portion;
 mod versions;
+mod way_back;
 
 use std::path::PathBuf;
 
@@ -54,7 +55,8 @@ pub async fn check(places: &Places) -> Result<(), Error> {
     loop {
         // Another start of Depaper can take the old data over at this moment.
         let lock = SetupLock::acquire_existing(&places.database).await?;
-        match find_archives(places).await {
+        let state = State::read(&places.database).await?;
+        match find_archives(places, &state).await {
             // It has begun after the look for its lock.
             Err(Error::InUse { .. }) if lock.is_none() && SetupLock::exists(&places.database) => {}
             Ok(Archives::Old(old)) => return old.check(places).await.map(drop),
@@ -94,7 +96,9 @@ pub async fn prepare(places: &Places, ptah: &Ptah, version: &str) -> Result<Data
     let places = &places.settled().await?;
     wait_until_stopped(places).await?;
     let mut lock = SetupLock::acquire(&places.database).await?;
-    let old = match find_archives(places).await? {
+    let state = State::read(&places.database).await?;
+    let mut is_beside_old_data = state.mark == Some(Takeover::Declined);
+    let old = match find_archives(places, &state).await? {
         Archives::Old(old) => Some(old.check(places).await?),
         Archives::Both => {
             tracing::warn!(
@@ -103,6 +107,7 @@ pub async fn prepare(places: &Places, ptah: &Ptah, version: &str) -> Result<Data
                  the documents of Depaper and take the old data over, run \"{TAKE_OVER}\"",
                 place(places)
             );
+            is_beside_old_data = true;
             None
         }
         Archives::Own => None,
@@ -110,8 +115,10 @@ pub async fn prepare(places: &Places, ptah: &Ptah, version: &str) -> Result<Data
     // Nothing has changed before this line.
     let database = migrate(&places.database, ptah).await?;
     lock.check().await?;
-    let Some(old) = old else {
+    let Some(mut old) = old else {
         register(&mut database.connection().await?, version).await?;
+        let is_taken_over = state.mark == Some(Takeover::Finished);
+        way_back::look(places, &database, is_taken_over, is_beside_old_data).await?;
         return Ok(database);
     };
 
@@ -128,7 +135,10 @@ pub async fn prepare(places: &Places, ptah: &Ptah, version: &str) -> Result<Data
     let mut transaction = writer.begin().await?;
     transaction.empty_all_tables().await?;
     transaction.commit().await?;
+    // If paperless-ngx runs from now on, the next start sees it.
+    let seen = way_back::seen(places, &mut old).await?;
     copy::copy(old, &mut writer).await?;
+    way_back::note_files(places, &mut writer, &seen).await?;
     writer.finish().await?;
     Ok(database)
 }
@@ -144,8 +154,7 @@ enum Archives {
 
 /// Looks at the marks of an earlier start and at the old database. The table in
 /// docs/decisions/takeover.md has all cases.
-async fn find_archives(places: &Places) -> Result<Archives, Error> {
-    let state = State::read(&places.database).await?;
+async fn find_archives(places: &Places, state: &State) -> Result<Archives, Error> {
     match state.mark {
         Some(Takeover::Finished | Takeover::Declined) => Ok(Archives::Own),
         None => {
@@ -190,20 +199,34 @@ async fn find_archives(places: &Places) -> Result<Archives, Error> {
     }
 }
 
-/// Writes the mark that Depaper keeps its data and does not look at the old
-/// database again.
+/// Writes the mark that Depaper keeps its data and does not look for documents
+/// in the old database again. After a takeover, this counts for the documents
+/// that are there now. It also ends the messages about files that are lost now.
 pub async fn ignore(places: &Places) -> Result<(), Error> {
     let places = &places.settled().await?;
     let _lock = SetupLock::acquire(&places.database).await?;
     let state = State::read(&places.database).await?;
     state.can_decide()?;
-    // After a takeover, no start reads the old database anyway.
-    if state.mark != Some(Takeover::Finished) {
-        let database = Database::connect(&places.database).await?;
+    let database = Database::connect(&places.database).await?;
+    if state.mark == Some(Takeover::Finished) {
+        way_back::ignore_documents(places, &database).await?;
+    } else {
         Takeover::decline(&mut database.connection().await?).await?;
-        database.close().await;
     }
+    way_back::ignore_losses(&database).await?;
+    database.close().await;
     Ok(())
+}
+
+/// Names every file that the last start did not find, and every document that
+/// only the old database has. It changes nothing.
+pub async fn report(places: &Places) -> Result<String, Error> {
+    let places = &places.settled().await?;
+    match State::read(&places.database).await?.mark {
+        None => Err(Error::NoTakeover),
+        Some(Takeover::Started) => Err(Error::Unfinished),
+        Some(mark) => way_back::report(places, mark == Takeover::Finished).await,
+    }
 }
 
 /// What the user agrees to lose when the old database is taken over although
@@ -251,6 +274,8 @@ struct State {
     /// The highest number that a document or a version ever had.
     last_document: i64,
     documents: i64,
+    /// The highest number that a document or a version had at the takeover.
+    last_old: Option<i64>,
     /// The documents that are newer than the takeover.
     added: i64,
 }
@@ -262,9 +287,9 @@ impl State {
             mark: None,
             last_document: 0,
             documents: 0,
+            last_old: None,
             added: 0,
         };
-        let mut last_old = None;
         if let DatabaseSettings::Sqlite { file, .. } = settings
             && !files::exists(file).await?
         {
@@ -280,13 +305,13 @@ impl State {
             if let Some((mark, last, last_of_takeover)) = rows.into_iter().next() {
                 state.mark = Some(Takeover::try_from(mark).map_err(Error::Mark)?);
                 state.last_document = last;
-                last_old = last_of_takeover;
+                state.last_old = last_of_takeover;
             }
         }
         if has("depaper_documents", "id") {
             let sql = "SELECT count(*) FROM depaper_documents".to_owned();
             state.documents = snapshot.all::<(i64,)>(sql).await?[0].0;
-            if let Some(last) = last_old {
+            if let Some(last) = state.last_old {
                 let sql = format!("SELECT count(*) FROM depaper_documents WHERE id > {last}");
                 state.added = snapshot.all::<(i64,)>(sql).await?[0].0;
             }

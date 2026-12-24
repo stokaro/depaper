@@ -34,6 +34,7 @@ The last column has the main issues that build on the table.
 | **Documents** | | |
 | `depaper_documents` | Documents, with everything that all versions have in common | #32, #33, #34, #86 |
 | `depaper_document_files` | The files of a document: the first one, and one for each added version | #36, #51, #87 |
+| `depaper_file_identities` | What tells whether a file is still the right one | #87, #118, #140 |
 | `depaper_document_texts` | The text of a file | #43, #48 |
 | `depaper_document_barcodes` | Barcodes on the pages of a file | #196 |
 | `depaper_document_tags` | Tags of documents | #32, #33 |
@@ -75,7 +76,11 @@ The last column has the main issues that build on the table.
 
 **A document and its files are two tables.** The API shows one document with a list of versions. So `depaper_documents` has what belongs to the document, such as title, tags and owner, and `depaper_document_files` has what belongs to one file, such as checksum and name. A list of documents never has to filter versions out. `current_file_id` names the newest file that is not in the trash, so a list needs no search for it.
 
-**Documents and files have one range of numbers.** A version has a number of its own in the API, and its thumbnail is named after it. The first file has the number of the document. The next number comes from `depaper_installation.last_document_id`: change this row first, in the same transaction, and use the result for both tables. A number is never used again, also not after the document was deleted for good, because old links and files can contain it.
+**Documents and files have one range of numbers.** A version has a number of its own in the API, and its thumbnail is named after it. `has_own_thumbnail` says in which folder the thumbnail is: `documents/depaper-thumbnails` if Depaper made it, and otherwise `documents/thumbnails` of paperless-ngx. The first file has the number of the document. The next number comes from `depaper_installation.last_document_id`: change this row first, in the same transaction, and use the result for both tables. A number is never used again, also not after the document was deleted for good, because old links and files can contain it.
+
+**A path can lead to a file of somebody else.** `lost_files` names the files that are not at their paths, or that are not the right ones there, see [the takeover](decisions/takeover.md#files-that-both-programs-name). Code gets a path only from `StoredVersion`, which says `Lost` then. Nobody may open, move or delete such a file for this document. Another document can have the path in the old database also if the file is the right one, so ask the old database before a file moves or goes. `has_followed_path` means that paperless-ngx chose the path after the takeover. It can contain a title that the readers do not know, so no answer contains it.
+
+**Depaper knows its files by more than their paths.** `depaper_file_identities` has the number, the size and the time of the last change of each original, each archive file and each thumbnail, as the file system gives them, and the checksum of the thumbnail. The other two checksums are in `depaper_document_files`. It is a table of its own, because only the answer with a file and the comparison at the start read it. Whoever writes a new file changes the row in the same transaction. A new name needs no change. [takeover.md](decisions/takeover.md#files-that-both-programs-name) has the reasons.
 
 **The text is in a table of its own.** It is often larger than all other columns together, and most queries do not need it.
 

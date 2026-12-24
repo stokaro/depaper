@@ -128,7 +128,7 @@ shapes:
     write: "<folder>/$1"
     sample: /tmp/new/upload.txt
   path of a stored file:
-    like: '<media>/documents/(\w+)/\d{7}\.(\w+)'
+    like: '<media>/documents/([\w-]+)/\d{7}\.(\w+)'
     write: "<media>/documents/$1/<number with seven digits>.$2"
     sample: <media>/documents/originals/0000001.txt
   address of a file:

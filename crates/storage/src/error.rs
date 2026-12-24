@@ -137,6 +137,8 @@ pub enum Refusal {
     SymbolicLink(PathBuf),
     #[error("Depaper uses names of this form for unfinished files and deletes them")]
     Temporary,
+    #[error("the folder belongs to paperless-ngx, and Depaper only reads it")]
+    ReadOnlyFolder,
 }
 
 impl Error {

@@ -4,7 +4,8 @@
 mod common;
 
 use common::{NewDocument, NewFile, Test, TestDatabase, named, owned_by};
-use depaper_core::{Actor, Correspondent, DocumentType, Error, Tag, TagInput};
+use depaper_core::{Actor, Correspondent, DocumentType, Error, Location, Tag, TagInput};
+use depaper_storage::Folder;
 
 const EDITOR: [&str; 3] = ["view_document", "change_document", "delete_document"];
 
@@ -73,7 +74,8 @@ on_every_system! {
         }
         let version = test.archive.stored_version(&anna, first, None).await.unwrap();
         assert_eq!(version.document_id, first);
-        assert_eq!(version.archive_path, Some(format!("{second:07}.pdf")));
+        let archive = Location::At(Folder::ArchiveFiles, format!("{second:07}.pdf"));
+        assert_eq!(version.archive(), Some(archive));
         assert_eq!(version.file_name("pdf"), "2024-03-31 Rent.pdf");
         assert_eq!(version.file_name(""), "2024-03-31 Rent");
     }

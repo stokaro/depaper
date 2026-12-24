@@ -26,8 +26,8 @@ use depaper_core::Archive;
 use crate::administrator::{FromSettings, NewPassword, NewSuperuser};
 use crate::search::IndexCommand;
 
-/// All commands with an own name. `check` and `migrate` are in `main.rs`,
-/// because they do not work with the archive.
+/// All commands with an own name. `check`, `migrate` and `old-database` are in
+/// `main.rs`, because they do not work with the archive.
 const COMMANDS: [Entry; 19] = [
     here::<NewPassword>(),
     here::<NewSuperuser>(),
