@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use depaper_database::Connection;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, OnConflict, Query};
 use depaper_processing::{Error as ProcessingError, FileError, Logo, Stop};
-use depaper_storage::{Error as StorageError, Folder, LOCK_LIMIT, MediaLock};
+use depaper_storage::{Identity, LOCK_LIMIT};
 use depaper_texts::Text;
 use serde_json::Value;
 
@@ -24,8 +24,13 @@ use crate::{Action, Actor, Archive, Error, Imports, Kind, Problems, Right};
 pub(crate) use effect::Saved;
 pub use fields::{CONFIGURATION, Form};
 use fields::{LOGO, New};
+use logo::OwnLogo;
 
 const TABLE: &str = "depaper_configuration";
+
+/// The row that says which file Depaper has stored as the logo. It is no setting,
+/// and clients do not see it.
+const LOGO_FILE: &str = "depaper_logo_file";
 
 /// The changes of a client. A setting that is not here keeps its value.
 #[derive(Default)]
@@ -238,52 +243,47 @@ impl Imports {
         }
         let media = self.media().clone();
         let lock = blocking(move || media.lock(LOCK_LIMIT)).await?;
-        let old = self.logo_path().await?;
+        let saved = self.archive().saved_configuration().await?;
+        let old = saved.text(LOGO).zip(saved.text(LOGO_FILE));
+        let old = old.map(|(path, identity)| OwnLogo {
+            path,
+            identity: Identity::from_text(&identity),
+        });
         let (lock, new) = blocking(move || {
             let new = new.map(|(name, content)| logo::store(&lock, &name, &content));
             new.transpose().map(|new| (lock, new))
         })
         .await?;
-        let text = new
-            .as_ref()
-            .map(|path| Value::from(path.as_str()).to_string());
-        changes.insert(LOGO, text);
+        let texts = new.as_ref().map(|new| (&*new.path, new.identity.as_str()));
+        let (path, identity) = texts.unzip();
+        for (name, text) in [(LOGO, path), (LOGO_FILE, identity)] {
+            changes.insert(name, text.map(|text| Value::from(text).to_string()));
+        }
         let result = self.archive().write_configuration(&changes).await;
         // After a lost connection, nobody knows whether the change is there.
         let current = match &result {
-            Ok(()) => Ok(new.clone()),
-            Err(_) => self.logo_path().await,
+            Ok(()) => Ok(new.as_ref().map(|new| new.path.clone())),
+            Err(_) => self.archive().appearance().await.map(|one| one.logo),
         };
         match current {
             Ok(current) => {
                 let unused = [old, new].into_iter().flatten();
                 let unused: Vec<_> = unused
-                    .filter(|path| Some(path) != current.as_ref())
+                    .filter(|logo| Some(&logo.path) != current.as_ref())
                     .collect();
-                blocking(move || remove(&lock, &unused)).await;
+                let media = self.media().clone();
+                blocking(move || {
+                    for logo in &unused {
+                        logo.delete(&media, &lock);
+                    }
+                })
+                .await;
             }
             Err(_) => {
-                let new = new.unwrap_or_default();
+                let new = new.map(|new| new.path).unwrap_or_default();
                 tracing::warn!("perhaps nobody uses the file {new} in the media folder");
             }
         }
         result
-    }
-
-    async fn logo_path(&self) -> Result<Option<String>, Error> {
-        Ok(self.archive().appearance().await?.logo)
-    }
-}
-
-/// A file that stays is no reason to refuse a change that is saved.
-fn remove(lock: &MediaLock, paths: &[String]) {
-    for path in paths {
-        let Some(name) = logo::name_of(path) else {
-            continue;
-        };
-        match lock.delete(Folder::Logo, name) {
-            Ok(()) | Err(StorageError::Missing { .. }) => {}
-            Err(error) => tracing::warn!("cannot delete an old logo: {}", crate::escaped(error)),
-        }
     }
 }

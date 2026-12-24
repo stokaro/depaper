@@ -632,6 +632,60 @@ on_both_systems! {
         assert!(server.wait_for_end().success());
     }
 
+    /// v3.6.3 keeps its logo in the same folder.
+    async fn a_new_logo_replaces_no_file_of_the_other_program(old: Installation) {
+        let (_, admin) = give_credentials(&old, 2).await;
+        let folder = old.places.media_directory.join("logo");
+        fs::create_dir_all(&folder).unwrap();
+        for name in ["logo.png", "first.svg"] {
+            fs::write(folder.join(name), "old").unwrap();
+        }
+        let send = |address: &str, name: &str| {
+            let form = format!(
+                "--part\r\nContent-Disposition: form-data; name=\"app_logo\"; \
+                 filename=\"{name}\"\r\n\r\n<svg xmlns=\"http://www.w3.org/2000/svg\"/>\r\n--part--\r\n"
+            );
+            let headers = [
+                ("Authorization", &*admin),
+                ("Content-Type", "multipart/form-data; boundary=part"),
+            ];
+            let line = "PATCH /api/config/1/";
+            let (status, content) = exchange(address, line, &headers, form.as_bytes()).unwrap();
+            assert_eq!(status, 200);
+            let saved: Value = serde_json::from_slice(&content).unwrap();
+            let logo = saved["app_logo"].as_str().unwrap();
+            folder.join(logo.rsplit('/').next().unwrap())
+        };
+        let assert_old = |name: &str| {
+            assert_eq!(fs::read(folder.join(name)).unwrap(), b"old", "{name}");
+        };
+
+        let mut server = serve(&old);
+        let address = server.wait_for("listening on ");
+        let first = send(&address, "first.svg");
+        assert!(first.exists());
+        assert_old("logo.png");
+        assert_old("first.svg");
+        let second = send(&address, "second.svg");
+        assert!(second.exists() && !first.exists());
+        server.signal("-TERM");
+        assert!(server.wait_for_end().success());
+
+        // The administrator deletes the logo of Depaper, and v3.6.3 gives its
+        // name to another one.
+        fs::remove_file(&second).unwrap();
+        fs::write(&second, "old").unwrap();
+        let mut server = serve(&old);
+        let address = server.wait_for("listening on ");
+        let third = send(&address, "third.svg");
+        assert!(third.exists());
+        for name in ["logo.png", "first.svg", "second.svg"] {
+            assert_old(name);
+        }
+        server.signal("-TERM");
+        assert!(server.wait_for_end().success());
+    }
+
     /// Somebody downloads the documents there that are missing here, and needs
     /// their numbers just then.
     async fn the_report_works_beside_the_old_program(old: Installation) {

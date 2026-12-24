@@ -21,7 +21,7 @@ impl Saved {
     }
 
     /// An empty text is no value.
-    fn text(&self, name: &str) -> Option<String> {
+    pub(super) fn text(&self, name: &str) -> Option<String> {
         match self.value(name) {
             Value::String(text) if !text.trim().is_empty() => Some(text),
             _ => None,

@@ -93,9 +93,37 @@ on_every_system! {
         assert_eq!(removed.ok()["app_logo"], Value::Null);
         assert_eq!(server.get("/logo/").send().await.status, 404);
         assert_eq!(files(&server), [""; 0]);
+        server.wait_for(0, "depaper_configuration WHERE name LIKE '%logo%'").await;
         send(&anna, &[logo("a.gif", &picture(ImageFormat::Gif))]).await.ok();
         assert_eq!(anna.delete(ONE).await.status, 204);
         assert_eq!(files(&server), [""; 0]);
+        server.wait_for(0, "depaper_configuration").await;
+    }
+
+    /// paperless-ngx v3.6.3 uses the same folder.
+    async fn only_a_file_of_depaper_is_deleted(database: TestDatabase) {
+        let server = Server::new(database).await;
+        let anna = server.superuser("anna").await;
+        send(&anna, &[logo("a.svg", SVG.as_bytes())]).await.ok();
+        let folder = server.folder.path().join("media/logo");
+        // The other program has put its own file there.
+        fs::remove_file(folder.join("a.svg")).unwrap();
+        fs::write(folder.join("a.svg"), "other").unwrap();
+        fs::write(folder.join("b.svg"), "other").unwrap();
+        let saved = send(&anna, &[logo("b.svg", SVG.as_bytes())]).await;
+        let name = saved.ok()["app_logo"].as_str().unwrap().rsplit('/').next().unwrap();
+        assert!(name.starts_with("b_"), "{name}");
+        assert_eq!(files(&server), ["a.svg", "b.svg", name]);
+
+        // This one is from the takeover: nothing says that Depaper stored it.
+        server.test.sql("DELETE FROM depaper_configuration WHERE name = 'depaper_logo_file'").await;
+        send(&anna, &[logo("c.svg", SVG.as_bytes())]).await.ok();
+        assert_eq!(files(&server), ["a.svg", "b.svg", name, "c.svg"]);
+        assert_eq!(anna.delete(ONE).await.status, 204);
+        assert_eq!(files(&server), ["a.svg", "b.svg", name]);
+        for name in ["a.svg", "b.svg"] {
+            assert_eq!(fs::read(folder.join(name)).unwrap(), b"other");
+        }
     }
 
     /// The last one wins, and no file stays that nobody uses.

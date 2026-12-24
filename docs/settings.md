@@ -65,7 +65,9 @@ A language without data for Tesseract can be saved, because only an import finds
 
 The logo is a JPEG, PNG, GIF or SVG file. Depaper looks at the content and not at the name. It writes JPEG and PNG files again without their metadata. `PAPERLESS_MAX_IMAGE_PIXELS` is the limit for the size of the picture. An SVG file may contain only elements and attributes that draw something. A script, an event handler or a reference to another server is refused.
 
-The file is in the folder `logo` of the media folder. A new logo deletes the old one. Without a saved logo, `PAPERLESS_APP_LOGO` can name a file in this folder, such as `/logo/company.svg`. Depaper does not check this file, and it does not follow links. Everybody who can reach the server can load the logo at `/logo/`, because the sign-in page shows it.
+A browser draws each copy inside an SVG file again, so a small file can stop it. For this reason the file with all its copies has at most 1 MiB, and patterns, markers, filters and embedded pictures are refused. A style sheet in the file may refer only to gradients. If a drawing program writes masks or clip paths there, let it export the styles as attributes.
+
+The file is in the folder `logo` of the media folder. A new logo deletes the last one that Depaper stored. A logo from the takeover, and a file that another program has put there, stays. Without a saved logo, `PAPERLESS_APP_LOGO` can name a file in this folder, such as `/logo/company.svg`. Depaper does not check this file, and it does not follow links. Everybody who can reach the server can load the logo at `/logo/`, because the sign-in page shows it.
 
 ## Values
 

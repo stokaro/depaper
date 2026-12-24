@@ -3,7 +3,7 @@
 use std::io::Cursor;
 
 use depaper_processing::LogoKind;
-use depaper_storage::{Error as StorageError, Folder, MediaLock};
+use depaper_storage::{Error as StorageError, Folder, Identity, MediaLock, MediaStore};
 use depaper_texts::Text;
 
 use crate::Error;
@@ -57,13 +57,59 @@ fn is_ending(text: &str) -> bool {
         .any(|ending| text.eq_ignore_ascii_case(ending))
 }
 
-/// Stores the file and returns its path for the database. A file with the same
-/// name stays, because perhaps the change does not come to its end.
-pub fn store(lock: &MediaLock, name: &str, content: &[u8]) -> Result<String, Error> {
+/// A logo that Depaper has stored. paperless-ngx v3.6.3 uses the same folder. So
+/// a logo of the old installation has no identity here, and Depaper never deletes
+/// it.
+#[derive(Clone, Debug)]
+pub struct OwnLogo {
+    /// As it is in the database.
+    pub path: String,
+    pub identity: Identity,
+}
+
+impl OwnLogo {
+    /// Deletes the file, and never another one with its name. A file that stays
+    /// is no reason to refuse a change that is saved.
+    pub fn delete(&self, media: &MediaStore, lock: &MediaLock) {
+        let Some(name) = self.path.strip_prefix(FOLDER) else {
+            return;
+        };
+        match media.identity(Folder::Logo, name) {
+            Some(found) if found == self.identity => {}
+            Some(_) => {
+                tracing::info!(
+                    "{} is not the logo of Depaper anymore, so it stays",
+                    self.path
+                );
+                return;
+            }
+            None => return,
+        }
+        if let Err(error) = lock.delete(Folder::Logo, name) {
+            tracing::warn!("cannot delete an old logo: {}", crate::escaped(error));
+        }
+    }
+}
+
+/// Stores the file under a free name. No file is replaced, also not the present
+/// logo: perhaps the change does not come to its end.
+pub fn store(lock: &MediaLock, name: &str, content: &[u8]) -> Result<OwnLogo, Error> {
     let mut free = name.to_owned();
     loop {
-        match lock.store(Folder::Logo, &free, &mut Cursor::new(content), None) {
-            Ok(_) => return Ok(format!("{FOLDER}{free}")),
+        let stored = lock
+            .prepare(Folder::Logo, &free, &mut Cursor::new(content), None)
+            .and_then(|file| {
+                let metadata = file.metadata()?;
+                file.keep(lock)?;
+                Ok(Identity::of(&metadata))
+            });
+        match stored {
+            Ok(identity) => {
+                return Ok(OwnLogo {
+                    path: format!("{FOLDER}{free}"),
+                    identity,
+                });
+            }
             Err(StorageError::AlreadyExists { .. }) => {
                 let addition = hexadecimal(&random_bytes::<4>()?);
                 let (stem, ending) = name.rsplit_once('.').unwrap_or((name, ""));
@@ -72,11 +118,6 @@ pub fn store(lock: &MediaLock, name: &str, content: &[u8]) -> Result<String, Err
             Err(error) => return Err(error.into()),
         }
     }
-}
-
-/// The name in the folder, if the path is one of a logo.
-pub fn name_of(path: &str) -> Option<&str> {
-    path.strip_prefix(FOLDER).filter(|name| !name.is_empty())
 }
 
 #[cfg(test)]
