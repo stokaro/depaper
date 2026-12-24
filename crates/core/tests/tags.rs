@@ -143,26 +143,43 @@ on_every_system! {
 
         let seen = test.archive.get::<Tag>(&bert, parent, false).await.unwrap();
         assert_eq!(ids(&seen), [parent]);
-        // The answer about the rights knows this rule too, on each level.
         let own = create("own", None, bert.user_id()).await;
         let middle = create("middle", Some(own), bert.user_id()).await;
-        create("lowest", Some(middle), Some(anna)).await;
+        let shared = create("shared", Some(middle), Some(anna)).await;
+        let above = create("above", None, bert.user_id()).await;
+        let hidden = create("hidden", Some(above), Some(anna)).await;
+        let below_hidden = create("below hidden", Some(hidden), Some(anna)).await;
         let free = create("free", None, bert.user_id()).await;
         create("free child", Some(free), bert.user_id()).await;
-        let list = test.archive.list(&bert, everything::<Tag>()).await.unwrap();
-        for tag in &list.objects {
-            let id = tag.object.label.id;
-            let access = tag.sharing.as_ref().unwrap().access.unwrap();
-            assert!(access.change, "{id}");
-            assert_eq!(access.delete, ![parent, own, middle].contains(&id), "{id}");
+        for tag in [shared, below_hidden] {
+            test.sql(&format!(
+                "INSERT INTO depaper_object_user_grants (object_kind, object_id, user_id, \
+                 can_view, can_change, can_delete) VALUES ('tag', {tag}, {}, true, false, false)",
+                bert.user_id().unwrap()
+            )).await;
         }
-        assert_eq!(list.objects.len(), 5);
-        for tag in [parent, own] {
+        let list = test.archive.list(&bert, everything::<Tag>()).await.unwrap();
+        let may_delete = |id| {
+            let mut tags = list.objects.iter();
+            let tag = tags.find(|tag| tag.object.label.id == id).unwrap();
+            tag.sharing.as_ref().unwrap().access.unwrap().delete
+        };
+        // A tag that Bert sees is in the way, on each level.
+        for tag in [own, middle, shared] {
+            assert!(!may_delete(tag), "{tag}");
+        }
+        // Nothing may tell Bert that there is a hidden tag, until a deletion is refused.
+        for tag in [parent, above, free] {
+            assert!(may_delete(tag), "{tag}");
+        }
+        for tag in [own, parent, above] {
             let refused = test.archive.delete::<Tag>(&bert, tag).await.unwrap_err();
             assert!(refused.to_string().contains("other users"), "{refused}");
         }
         test.archive.delete::<Tag>(&bert, free).await.unwrap();
-        test.archive.delete::<Tag>(&test.system, own).await.unwrap();
+        for tag in [own, above] {
+            test.archive.delete::<Tag>(&test.system, tag).await.unwrap();
+        }
         assert_eq!(tags_of(&test, document).await, [parent, child]);
 
         test.sql(&format!(

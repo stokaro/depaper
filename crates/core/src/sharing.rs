@@ -43,6 +43,8 @@ pub struct Allowed {
     /// to that change is the last one that shows it.
     pub see: bool,
     pub change: bool,
+    /// The deletion itself can still be refused because of an object that the
+    /// actor cannot see. This must not tell that there is one.
     pub delete: bool,
     /// Give the object another owner, or share it.
     pub share: bool,

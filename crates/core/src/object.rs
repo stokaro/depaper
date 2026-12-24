@@ -847,7 +847,9 @@ pub(crate) async fn read_rows<T: Object>(
         _ => Default::default(),
     };
     let held = match reading.sharing.access {
-        true => held::<T>(connection, actor).await?,
+        // Only what the reader sees counts here. Otherwise a list would tell
+        // where a hidden object is. A deletion can still be refused for one.
+        true => held::<T>(connection, actor, visible::<T>(actor)).await?,
         false => BTreeSet::new(),
     };
     let found = rows.into_iter().map(|row| Found {
@@ -867,17 +869,19 @@ pub(crate) async fn read_rows<T: Object>(
     Ok(found.collect())
 }
 
-/// The objects with something below them that the actor cannot delete. Whoever
-/// deletes an object of a tree deletes the whole branch, so these ones stay.
+/// The objects of these rows with another one below them that the actor cannot
+/// delete. Whoever deletes an object of a tree deletes the whole branch, so
+/// these ones stay.
 pub(crate) async fn held<T: Object>(
     connection: &mut Connection,
     actor: &Actor,
+    rows: SelectStatement,
 ) -> Result<BTreeSet<i64>, Error> {
     if !T::IS_TREE || actor.limited_user().is_none() {
         return Ok(BTreeSet::new());
     }
-    let tree = Tree::read(connection, existing::<T>(), T::KIND).await?;
-    let mut of_others = existing::<T>();
+    let tree = Tree::read(connection, rows.clone(), T::KIND).await?;
+    let mut of_others = rows;
     of_others.cond_where(actor.condition(Access::Delete, T::KIND).not());
     let of_others = ids::<T>(connection, of_others).await?;
     let held = of_others.into_iter().flat_map(|id| tree.ancestors(id));

@@ -273,13 +273,14 @@ fn problem(tree: &Tree, tag: Option<i64>, parent: i64) -> Option<Text> {
     (tree.level(parent) + height > LEVELS).then_some(Text::TooManyLevels { levels: LEVELS })
 }
 
-/// Whoever deletes a tag deletes all tags below it.
+/// Whoever deletes a tag deletes all tags below it, also the hidden ones. So a
+/// hidden one refuses this too, although `Allowed::delete` does not know it.
 async fn check_deletion(
     connection: &mut Connection,
     actor: &Actor,
     tag: Option<&Tag>,
 ) -> Result<(), Error> {
-    let held = object::held::<Tag>(connection, actor).await?;
+    let held = object::held::<Tag>(connection, actor, existing::<Tag>()).await?;
     match tag.is_some_and(|tag| held.contains(&tag.id())) {
         true => Err(Error::Forbidden(Text::TagsOfOthers)),
         false => Ok(()),
