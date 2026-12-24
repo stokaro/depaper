@@ -516,7 +516,9 @@ fn compound_file(stream: &str, start: &[u8]) -> Vec<u8> {
 /// A person can do something about these files, so the reason is not "damaged".
 #[test]
 fn a_file_with_a_password_and_an_old_file_have_reasons_of_their_own() {
+    const DOC: &str = "application/msword";
     const XLS: &str = "application/vnd.ms-excel";
+    const PPT: &str = "application/vnd.ms-powerpoint";
     let folder = folder("office-reasons");
     let start_of_97 = b"\x09\x08\x10\0\0\x06\x05\0\xbb\x0d\xcc\x07\0\0\0\0\x06\0\0\0";
     let start_of_95 = b"\x09\x08\x08\0\0\x05\x05\0\xbb\x0d\xcc\x07";
@@ -549,14 +551,33 @@ fn a_file_with_a_password_and_an_old_file_have_reasons_of_their_own() {
             "{name}: {reason}"
         );
     }
-    let old = reason("95.xls", XLS, &compound_file("Book", start_of_95));
-    assert!(matches!(old, FileError::OfficeTooOld), "{old}");
-    // Nothing here is for the users of another program.
-    for (name, content) in [
-        ("other.xls", compound_file("WordDocument", b"")),
-        ("damaged.xls", compound_file("Workbook", b"\x01")),
+    for (name, media_type, content) in [
+        ("95.xls", XLS, compound_file("Book", start_of_95)),
+        ("2.doc", DOC, b"\xdb\xa5\x2d\0\x31\x40\x09\x04".to_vec()),
+        (
+            "95.doc",
+            DOC,
+            compound_file("WordDocument", b"\x99\xa6\x68"),
+        ),
+        ("4.ppt", PPT, compound_file("PP40", b"")),
+        ("95.ppt", PPT, compound_file("Text_Content", b"")),
     ] {
-        let reason = reason(name, XLS, &content);
+        let reason = reason(name, media_type, &content);
+        let is_old = matches!(reason, FileError::OfficeTooOld);
+        assert!(is_old, "{name}: {reason}");
+    }
+    // Nothing here is for the users of another program.
+    for (name, media_type, content) in [
+        ("other.xls", XLS, compound_file("WordDocument", b"")),
+        ("damaged.xls", XLS, compound_file("Workbook", b"\x01")),
+        ("damaged.doc", DOC, compound_file("WordDocument", b"\x01")),
+        (
+            "damaged.ppt",
+            PPT,
+            compound_file("PowerPoint Document", b"\x01"),
+        ),
+    ] {
+        let reason = reason(name, media_type, &content);
         let is_damaged = matches!(reason, FileError::OfficeNotReadable { .. });
         let text = reason.to_string();
         assert!(is_damaged && !text.contains("GridCraft"), "{name}: {text}");

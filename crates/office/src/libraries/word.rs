@@ -1,6 +1,7 @@
 //! Text documents.
 
 use wordcraft_doc::{Document, StoryRef};
+use wordcraft_docbin::DocbinError;
 use wordcraft_layout::{LayoutCache, StrictOutput};
 use wordcraft_pdf::PdfOptions;
 
@@ -31,7 +32,7 @@ fn read(content: &[u8], kind: Kind) -> Result<Document> {
         Kind::Docx if wordcraft_docx::is_encrypted(content) => Err(Error::Password),
         Kind::Docx => wordcraft_docx::read(content).map_err(unreadable),
         Kind::Doc if wordcraft_docbin::is_encrypted(content) => Err(Error::Password),
-        Kind::Doc => wordcraft_docbin::read(content).map_err(unreadable),
+        Kind::Doc => wordcraft_docbin::read(content).map_err(|error| refused(content, &error)),
         _ => {
             let name = if kind == Kind::Odt { "odt" } else { "rtf" };
             let document = wordcraft_formats::import(name, content);
@@ -39,6 +40,27 @@ fn read(content: &[u8], kind: Kind) -> Result<Document> {
                 .unwrap_or_else(|| Err("unknown format".into()))
                 .map_err(unreadable)
         }
+    }
+}
+
+/// The library reads most files of Word 6 and 95, and tells the others apart
+/// only in its sentences. The files of Word 1 and 2 are no compound files, and
+/// begin with a number of their own.
+fn refused(content: &[u8], error: &DocbinError) -> Error {
+    let sentence = error.to_string();
+    let is_old = matches!(content, [0x9b | 0xdb, 0xa5, ..])
+        || [
+            "Word 6.0/95",
+            "magic 0xA697",
+            "magic 0xA698",
+            "magic 0xA699",
+        ]
+        .iter()
+        .any(|words| sentence.contains(words));
+    if is_old {
+        Error::TooOld
+    } else {
+        unreadable(error)
     }
 }
 

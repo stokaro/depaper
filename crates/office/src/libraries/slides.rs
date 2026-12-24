@@ -11,6 +11,7 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
         deckcraft_ppt::import_checked(content).map_err(|error| match error {
             deckcraft_ppt::PptError::Encrypted => Error::Password,
             deckcraft_ppt::PptError::TooOld => Error::TooOld,
+            _ if is_old(content) => Error::TooOld,
             error => unreadable(error),
         })?
     } else {
@@ -28,6 +29,15 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
         metadata: metadata(&presentation),
         pdf,
         missing,
+    })
+}
+
+/// PowerPoint 4 and 95 have parts with these names in their files, and later
+/// versions have others. The library calls such a file damaged.
+fn is_old(content: &[u8]) -> bool {
+    ["PP40", "Text_Content"].iter().any(|name| {
+        let name: Vec<u8> = name.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        content.windows(name.len()).any(|part| part == name)
     })
 }
 
