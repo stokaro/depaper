@@ -5,7 +5,7 @@ import type { APIRequestContext, Page } from '@playwright/test';
 import { sample } from '../dev/files.ts';
 import { createPdf } from '../dev/pdf.ts';
 import type { components } from '../src/api/schema.ts';
-import { asUser, expect, ownDocument, requestsOf, test } from './test.ts';
+import { asUser, comeBack, expect, ownDocument, requestsOf, test } from './test.ts';
 import { violations } from './violations.ts';
 
 type Document = components['schemas']['Document'];
@@ -17,7 +17,7 @@ const sheet = (page: Page, number: number) =>
 
 /** Answers each request for a preview with this file. */
 const serve = (page: Page, body: string | Uint8Array, contentType = 'application/pdf') =>
-  page.route('**/preview/', (route) => route.fulfill({ body: Buffer.from(body), contentType }));
+  page.route('**/preview/*', (route) => route.fulfill({ body: Buffer.from(body), contentType }));
 
 /** The color in the middle of each quarter of a picture: top left, top right, bottom left, bottom right. */
 const quarters = (page: Page, selector: string) =>
@@ -128,7 +128,7 @@ test.describe('the pages of a PDF', () => {
         signs.push(`${response.status()} ${await response.headerValue('content-type')}`);
     });
     const body = Buffer.from(createPdf('With a note', 'Depaper', 1, { note: 'Paid on Monday.' }));
-    await page.route('**/preview/', (route) => route.fulfill({ body, contentType: 'application/pdf' }));
+    await page.route('**/preview/*', (route) => route.fulfill({ body, contentType: 'application/pdf' }));
     await page.goto(`documents/${ownDocument(1)}/preview`);
     const sign = page.locator('.textAnnotation img');
     await expect
@@ -183,7 +183,7 @@ test.describe('each kind of file', () => {
     await expect(preview(page).locator('pre')).not.toContainText('The last line');
     await expect(preview(page).getByRole('link', { name: 'Download the file' })).toHaveAttribute(
       'href',
-      `/paperless/api/documents/${sample('longText')}/download/`,
+      `/paperless/api/documents/${sample('longText')}/download/?version=${sample('longText')}`,
     );
     expect(await violations(page)).toEqual([]);
   });
@@ -210,7 +210,8 @@ test.describe('each kind of file', () => {
   test('a mail with an archive file shows the archive file', async ({ page }) => {
     await page.route(requestsOf(sample('mail')), async (route) => {
       const document = await (await route.fetch()).json();
-      await route.fulfill({ json: { ...document, archived_file_name: 'mail.pdf' } });
+      const versions = [{ ...document.versions[0], has_archive_version: true }];
+      await route.fulfill({ json: { ...document, archived_file_name: 'mail.pdf', versions } });
     });
     await serve(page, createPdf('Archived mail', 'Depaper', 1));
     await open(page, 'mail');
@@ -501,7 +502,7 @@ test.describe('the preferences', () => {
     const waiting = new Promise<void>((resolve) => {
       answer = resolve;
     });
-    await page.route('**/preview/', async (route) => {
+    await page.route('**/preview/*', async (route) => {
       await waiting;
       await route.fulfill({
         body: Buffer.from(createPdf('Late', 'Depaper', 1)),
@@ -509,7 +510,7 @@ test.describe('the preferences', () => {
       });
     });
     await page.goto(`documents/${ownDocument(6)}/preview`);
-    const thumbnail = preview(page).locator('img[src$="/thumb/"]');
+    const thumbnail = preview(page).locator('img[src*="/thumb/"]');
     await expect(thumbnail).toBeVisible();
     await expect(preview(page).getByText('Loading')).toBeVisible();
     answer();
@@ -518,11 +519,230 @@ test.describe('the preferences', () => {
 
     await asUser(page, { settings: { document_editing: { overlay_thumbnail: false } } });
     const asked: string[] = [];
-    page.on('request', (request) => request.url().endsWith('/thumb/') && asked.push(request.url()));
+    page.on('request', (request) => request.url().includes('/thumb/') && asked.push(request.url()));
     await page.reload();
     await expect(sheet(page, 1).getByText('Late')).toBeVisible();
     expect(asked).toEqual([]);
   });
+});
+
+test.describe('a new version of the file', () => {
+  const word = (page: Page, text: string) => preview(page).getByText(text, { exact: true });
+
+  test('takes the place of the old one on an open page, with its own kind', async ({ page }) => {
+    const id = sample('hostilePdf');
+    const original = { id, mime_type: 'application/pdf', has_archive_version: true };
+    const versions = [original];
+    await page.route(requestsOf(id), async (route) => {
+      const document: Document = await (await route.fetch()).json();
+      const [first] = document.versions;
+      const json = {
+        ...document,
+        archived_file_name: 'first.pdf',
+        versions: versions.map((version) => ({ ...first, ...version })),
+      };
+      await route.fulfill({ json });
+    });
+    await page.route('**/preview/*', (route) => {
+      const version = new URL(route.request().url()).searchParams.get('version');
+      if (version === String(id)) {
+        return route.fulfill({
+          body: Buffer.from(createPdf('Draft', 'Depaper', 1)),
+          contentType: 'application/pdf',
+        });
+      }
+      return route.fulfill({ body: 'The signed one', contentType: 'text/plain; charset=utf-8' });
+    });
+    await page.goto(`documents/${id}/details`);
+    await expect(word(page, 'Draft')).toBeVisible();
+    const archive = page.getByRole('menuitem', { name: 'Archive file (PDF)' });
+    const download = page.getByRole('button', { name: 'Download' });
+    await download.click();
+    await expect(archive).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    versions.unshift({ id: id + 5000, mime_type: 'text/plain', has_archive_version: false });
+    await comeBack(page);
+    await expect(preview(page).getByText('The signed one')).toBeVisible();
+    await expect(page.locator('.page')).toHaveCount(0);
+    await download.click();
+    await expect(page.getByRole('menuitem', { name: 'Original file' })).toBeVisible();
+    await expect(archive).toHaveCount(0);
+    await page.keyboard.press('Escape');
+
+    // Nobody can print a mail without an archive file.
+    await expect(page.getByRole('button', { name: 'Print' })).toBeVisible();
+    versions.unshift({ id: id + 6000, mime_type: 'message/rfc822', has_archive_version: false });
+    await comeBack(page);
+    await expect(preview(page).getByRole('link', { name: 'Download the file' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Print' })).toHaveCount(0);
+  });
+
+  /** The newest version of the document has so many pages. */
+  const withVersions = async (page: Page, id: number) => {
+    const counts = [20];
+    const newest = () => id + counts.length - 1;
+    await page.route(requestsOf(id), async (route) => {
+      const document: Document = await (await route.fetch()).json();
+      const versions = counts.map((_, index) => ({ ...document.versions[0], id: id + index })).reverse();
+      await route.fulfill({ json: { ...document, versions } });
+    });
+    await page.route('**/preview/*', (route) => {
+      const version = Number(new URL(route.request().url()).searchParams.get('version'));
+      const body = Buffer.from(createPdf(`Version ${version - id}`, 'Depaper', counts[version - id] ?? 1));
+      return route.fulfill({ body, contentType: 'application/pdf' });
+    });
+    return { add: (pages: number) => void counts.push(pages), newest };
+  };
+
+  test('opens at the page of the old one, or at its last page', async ({ page }) => {
+    const id = sample('hostilePdf');
+    const versions = await withVersions(page, id);
+    await page.goto(`documents/${id}/preview`);
+    const number = page.getByRole('textbox', { name: 'Page' });
+    await expect(page.getByText(/^of \W*20\W*$/)).toBeVisible();
+    await number.fill('12');
+    await number.press('Enter');
+    await expect(sheet(page, 12).getByText('Version 0', { exact: true })).toBeVisible();
+    for (const [pages, expected] of [
+      [30, 12],
+      [4, 4],
+    ] as const) {
+      versions.add(pages);
+      await comeBack(page);
+      const title = `Version ${versions.newest() - id}`;
+      await expect(sheet(page, expected).getByText(title, { exact: true })).toBeInViewport();
+      await expect(number).toHaveValue(String(expected));
+    }
+  });
+
+  interface Served {
+    file: Buffer;
+    /** Names the content. */
+    mark: string;
+    /** Names the content and the title. */
+    tag: string;
+  }
+
+  /**
+   * Sends a file in parts of this size, as the server does. The first part arrives. The parts between the
+   * bytes of `held` wait for `change`, and then they belong to what the server has after it.
+   */
+  const inParts = async (page: Page, before: Served, size: number, held: [number, number]) => {
+    let now = before;
+    let release = () => {};
+    const changed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const asked: string[] = [];
+    await page.route('**/preview/*', async (route) => {
+      const { range = '' } = route.request().headers();
+      const [, first, last] = /^bytes=(\d+)-(\d*)$/.exec(range) ?? [];
+      const start = Number(first);
+      asked.push(range);
+      if (start >= held[0] && start < held[1]) await changed;
+      const { file, mark, tag } = now;
+      const headers = {
+        'Content-Type': 'application/pdf',
+        'Accept-Ranges': 'bytes',
+        'Depaper-File-Mark': mark,
+        ETag: tag,
+      };
+      if (start >= file.length) {
+        await route.fulfill({
+          status: 416,
+          headers: { 'Content-Range': `bytes */${file.length}` },
+          json: {},
+        });
+        return;
+      }
+      const end = Math.min(last ? Number(last) + 1 : start + size, file.length);
+      const place = `bytes ${start}-${end - 1}/${file.length}`;
+      const body = file.subarray(start, end);
+      await route.fulfill({ status: 206, body, headers: { ...headers, 'Content-Range': place } });
+    });
+    const change = (next: Partial<Served>) => {
+      now = { ...now, ...next };
+      release();
+    };
+    return {
+      change,
+      asked,
+      /** How often the page has begun with the file. PDF.js can ask for its first bytes too, with an end. */
+      times: () => asked.filter((range) => range === 'bytes=0-').length,
+    };
+  };
+  const pdf = (title: string, pages: number) => Buffer.from(createPdf(title, 'Depaper', pages));
+
+  test.describe('or another file for the same one', () => {
+    test.use({ expectedMessages: [/status of 416/] });
+
+    for (const [name, count, expected] of [
+      ['a file with as many pages', 300, 150],
+      ['a much shorter file', 5, 5],
+    ] as const) {
+      test(`never gives the pages of two files: ${name}`, async ({ page }) => {
+        const before = { file: pdf('Before', 300), mark: 'before', tag: '"1"' };
+        // The beginning and the end arrive. The part between them waits.
+        const { change } = await inParts(page, before, 100_000, [100_000, 300_000]);
+        await page.goto(`documents/${sample('slowPdf')}/preview`);
+        await expect(sheet(page, 1).getByText('Before', { exact: true })).toBeVisible();
+        const number = page.getByRole('textbox', { name: 'Page' });
+        await number.fill('150');
+        await number.press('Enter');
+        change({ file: pdf('After', count), mark: 'after', tag: '"2"' });
+        await expect(sheet(page, expected).getByText('After', { exact: true })).toBeVisible();
+        await expect(number).toHaveValue(String(expected));
+        await expect(number).toBeFocused();
+        await number.fill('1');
+        await number.press('Enter');
+        await expect(sheet(page, 1).getByText('After', { exact: true })).toBeVisible();
+      });
+    }
+  });
+
+  test('is not there when somebody saves another title while the file loads', async ({ page }) => {
+    const before = { file: pdf('Contract', 300), mark: 'same', tag: '"1"' };
+    const { times, change } = await inParts(page, before, 100_000, [100_000, 300_000]);
+    await page.goto(`documents/${sample('slowPdf')}/preview`);
+    await expect(sheet(page, 1).getByText('Contract', { exact: true })).toBeVisible();
+    await sheet(page, 1).evaluate((element) => element.setAttribute('data-first', ''));
+    const number = page.getByRole('textbox', { name: 'Page' });
+    await number.fill('150');
+    await number.press('Enter');
+    change({ tag: '"2"' });
+    await expect(sheet(page, 150).getByText('Contract', { exact: true })).toBeVisible();
+    // The pages are still the first ones, and nothing was loaded again.
+    await expect(page.locator('.page[data-first]')).toHaveCount(1);
+    expect(times()).toBe(1);
+  });
+
+  for (const [name, next] of [
+    ['prints on after a new title', { tag: '"2"' }],
+    ['never prints the pages of two files', { file: pdf('After', 20), mark: 'after', tag: '"2"' }],
+  ] as const) {
+    test(name, async ({ page }) => {
+      await catchPrint(page);
+      const before = { file: pdf('Before', 20), mark: 'before', tag: '"1"' };
+      const { asked, times, change } = await inParts(page, before, 10_000, [10_000, before.file.length]);
+      // On a narrow page the preview is not open, so all requests are from the printer.
+      await page.setViewportSize({ width: 700, height: 800 });
+      await page.goto(`documents/${sample('slowPdf')}/details`);
+      await page.getByRole('button', { name: 'Print' }).click();
+      await expect.poll(() => asked.length).toBeGreaterThan(1);
+      change(next);
+      if ('file' in next) {
+        const message = page
+          .getByRole('alertdialog')
+          .filter({ hasText: /was not printed, because its file has/ });
+        await expect(message).toBeVisible();
+        expect(await printed(page)).toBe(0);
+        await page.getByRole('button', { name: 'Print' }).click();
+      }
+      await expect.poll(() => printed(page)).toBe(20);
+      expect(times()).toBe('file' in next ? 2 : 1);
+    });
+  }
 });
 
 test.describe('a slow or broken way to the file', () => {
@@ -531,10 +751,10 @@ test.describe('a slow or broken way to the file', () => {
     let isComplete = false;
     page.on('request', (request) => {
       const range = request.headers().range;
-      if (range && request.url().endsWith('/preview/')) parts.push(range);
+      if (range && request.url().includes('/preview/')) parts.push(range);
     });
     page.on('requestfinished', (request) => {
-      if (request.url().endsWith('/preview/') && !request.headers().range) isComplete = true;
+      if (request.url().includes('/preview/') && !request.headers().range) isComplete = true;
     });
     await page.goto(`documents/${sample('slowPdf')}/preview`);
     await expect(sheet(page, 1).getByText('Slow', { exact: true })).toBeVisible();
@@ -567,7 +787,7 @@ test.describe('a slow or broken way to the file', () => {
     });
 
     test('says when the file is missing, for each kind', async ({ page }) => {
-      await page.route('**/preview/', (route) =>
+      await page.route('**/preview/*', (route) =>
         route.fulfill({ status: 404, json: { detail: 'Not found.' } }),
       );
       for (const name of ['hostilePdf', 'picture', 'text', 'tiff'] as const) {
@@ -576,19 +796,19 @@ test.describe('a slow or broken way to the file', () => {
           'The file of this document is missing on the server.',
         );
       }
-      await page.unroute('**/preview/');
+      await page.unroute('**/preview/*');
       await preview(page).getByRole('button', { name: 'Try again' }).click();
       await expect(page.locator('.page')).toHaveCount(3);
     });
 
     test('goes on by itself when the server is back', async ({ page }) => {
       await page.route('**/healthz', (route) => route.abort());
-      await page.route('**/preview/', (route) => route.abort());
+      await page.route('**/preview/*', (route) => route.abort());
       for (const name of ['picture', 'hostilePdf'] as const) {
         await page.goto(`documents/${sample(name)}/preview`);
         await expect(preview(page).getByRole('alert')).toContainText('The server does not answer.');
       }
-      await page.unroute('**/preview/');
+      await page.unroute('**/preview/*');
       await page.unroute('**/healthz');
       await expect(sheet(page, 1).getByText('Hostile')).toBeVisible();
       await expect(preview(page).getByRole('alert')).toHaveCount(0);
@@ -596,7 +816,7 @@ test.describe('a slow or broken way to the file', () => {
 
     test('does not ask without a pause for a file that never comes', async ({ page }) => {
       let requests = 0;
-      await page.route('**/preview/', (route) => {
+      await page.route('**/preview/*', (route) => {
         requests += 1;
         return route.fulfill({ status: 502 });
       });
@@ -609,7 +829,7 @@ test.describe('a slow or broken way to the file', () => {
     test('keeps the pages when the server goes away in the middle', async ({ page }) => {
       await page.route('**/healthz', (route) => route.abort());
       // The connection breaks after the first pages, and nothing from the middle arrives.
-      await page.route('**/preview/', (route) => {
+      await page.route('**/preview/*', (route) => {
         const [, first] = /^bytes=(\d+)-/.exec(route.request().headers().range ?? '') ?? [];
         const isLost = Number(first) > 90_000 && Number(first) < 390_000;
         return isLost ? route.abort() : route.continue();
@@ -622,7 +842,7 @@ test.describe('a slow or broken way to the file', () => {
       const number = page.getByRole('textbox', { name: 'Page' });
       await number.fill('150');
       await number.press('Enter');
-      await page.unroute('**/preview/');
+      await page.unroute('**/preview/*');
       await page.unroute('**/healthz');
       await expect(sheet(page, 150).getByText('Broken', { exact: true })).toBeVisible();
       await expect(preview(page).getByRole('alert')).toHaveCount(0);

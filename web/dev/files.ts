@@ -190,11 +190,15 @@ export function fileAnswer(
   const whole = Buffer.from(content());
   // A browser would save a table and not show it.
   const shown = type === 'text/csv' && action === 'preview' ? 'text/plain' : type;
+  const mark = `${crc32(whole).toString(16)}-${whole.length}`;
   const headers: Record<string, string> = {
     'Content-Type': shown.startsWith('text/') ? `${shown}; charset=utf-8` : shown,
     'Content-Disposition': action === 'download' ? 'attachment; filename="file"' : 'inline; filename="file"',
     'X-Content-Type-Options': 'nosniff',
     'Accept-Ranges': 'bytes',
+    // A new title is another file for the disk of the reader, and the same one for a page that loads it.
+    'Depaper-File-Mark': mark,
+    ...(action !== 'download' && { ETag: `"${mark}-${crc32(document.title).toString(16)}"` }),
     ...(type !== 'application/pdf' && { 'Content-Security-Policy': sandbox }),
     ...(action !== 'download' && { 'Cache-Control': 'no-cache' }),
   };

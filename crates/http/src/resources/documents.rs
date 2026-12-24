@@ -157,6 +157,12 @@ struct VersionJson {
     added: String,
     /// SHA-256 of the original
     checksum: String,
+    /// The type of the original. The one of the document belongs to the first
+    /// file. Only Depaper has it.
+    mime_type: String,
+    /// Whether clients get the archive file of this version. Only Depaper has
+    /// it.
+    has_archive_version: bool,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -428,6 +434,8 @@ impl VersionJson {
             version_label: version.version_label,
             added: call.utc_time(version.added_at),
             checksum: version.checksum,
+            mime_type: version.mime_type,
+            has_archive_version: version.archive_path.is_some(),
         }
     }
 }

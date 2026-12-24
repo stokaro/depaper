@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react';
 import { Cell, Column, Row, Table, TableBody, TableHeader } from 'react-aria-components';
 import type { CustomField, Document } from '../../api/client.ts';
 import { RowCheck } from '../../parts/check-field.tsx';
+import styles from '../../parts/choice-table.module.css';
 import { UserText } from '../../parts/user-text.tsx';
 import { useLanguage } from '../../text/language.tsx';
 import { useFormats } from '../../text/use-formats.ts';
@@ -11,7 +12,6 @@ import type { Order, OrderField } from '../list-address.ts';
 import { useList } from './context.tsx';
 import { CustomCell } from './custom.tsx';
 import { Attribute, Notes, Preview, Serial, Shared, Tags, TitleLink, useTitle } from './parts.tsx';
-import styles from './table.module.css';
 import type { FormProps } from './types.ts';
 
 const isNumber = (id: FieldId) => id === 'pagecount';

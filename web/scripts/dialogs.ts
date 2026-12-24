@@ -55,7 +55,7 @@ function titlesIn(title: Node, file: SourceFile): string[] | undefined {
 
 export function dialogsIn(code: string): Dialogs {
   const file = parse(code);
-  const ours = imported(file, /\/dialog\.tsx$/, /^Dialog$/);
+  const ours = imported(file, /\/(?:dialog|removal-question)\.tsx$/, /^(?:Dialog|RemovalQuestion)$/);
   const own = imported(file, /^react-aria-components$/, /^(?:Dialog|Modal|ModalOverlay)$/);
   const result: Dialogs = { titles: [], unclear: [], hasOwn: false };
   for (const element of nodesOf(file).filter(isJsxOpeningLikeElement)) {

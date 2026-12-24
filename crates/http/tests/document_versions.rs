@@ -64,8 +64,10 @@ async fn a_client_changes_a_label() {
         let expected = [
             "added",
             "checksum",
+            "has_archive_version",
             "id",
             "is_root",
+            "mime_type",
             "version_index",
             "version_label",
         ];

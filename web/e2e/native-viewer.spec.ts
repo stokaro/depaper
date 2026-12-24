@@ -22,7 +22,7 @@ test('the preference shows a PDF in the viewer of the browser', async ({ page, b
   });
   await page.goto(`documents/${sample('hostilePdf')}/preview`);
   const frame = page.getByRole('region', { name: 'Preview', exact: true }).locator('iframe');
-  await expect(frame).toHaveAttribute('src', /\/preview\/$/);
+  await expect(frame).toHaveAttribute('src', /\/preview\/\?version=\d+$/);
   if (browserName === 'chromium') {
     await expect
       .poll(() => page.frames().some((one) => one.url().startsWith('chrome-extension:')))

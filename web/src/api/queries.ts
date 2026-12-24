@@ -144,6 +144,55 @@ export const documentQuery = (id: number) =>
     refetchOnWindowFocus: 'always',
   });
 
+/** What the page of the trash shows of an entry. */
+const trashFields = [
+  'id',
+  'title',
+  'deleted_at',
+  'root_document',
+  'original_file_name',
+  'mime_type',
+  'archived_file_name',
+  'versions',
+  'user_access',
+] as const satisfies (keyof Document)[];
+
+/** A document in the trash, or a single version. Then `root_document` is its document. */
+export type TrashEntry = Pick<Document, (typeof trashFields)[number]>;
+
+/** Everything that shows the trash begins with this key. */
+export const trash = 'trash';
+export const trashPageSize = 25;
+
+/** One page of the trash. What somebody has deleted last comes first, because people look for that. */
+export const trashQuery = (page: number) =>
+  queryOptions({
+    queryKey: [trash, 'page', page],
+    queryFn: async ({ client, queryKey, signal }) => {
+      const isRepeated = client.getQueryData(queryKey) !== undefined;
+      const limited = isRepeated ? AbortSignal.any([signal, answerLimit()]) : signal;
+      const query = {
+        ...withAccess,
+        page: String(page),
+        page_size: trashPageSize,
+        ordering: '-deleted_at',
+        fields: trashFields.join(),
+      };
+      const { count, results } = body(await api.GET('/api/trash/', { params: { query }, signal: limited }));
+      const entries: TrashEntry[] = results;
+      return { count, entries };
+    },
+    placeholderData: keepPreviousData,
+    // No message tells that somebody has removed a document for good.
+    refetchInterval: 20_000,
+  });
+
+/** Everything that is in the trash of this user now. */
+export async function allInTrash(): Promise<Pick<TrashEntry, 'id' | 'root_document'>[]> {
+  const query = { page_size: everything, fields: 'id,root_document' };
+  return body(await api.GET('/api/trash/', { params: { query } })).results;
+}
+
 const names = { staleTime: 60_000 };
 
 /** Loads all names of one kind. */

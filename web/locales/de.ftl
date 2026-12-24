@@ -542,6 +542,113 @@ delete-entries = Die Eingaben auf dieser Seite, die nicht gespeichert sind, gehe
 delete-confirm = In den Papierkorb
 document-deleted = Im Papierkorb: { $title }
 
+## Trash
+
+# Below the heading. $days is the setting of the server.
+trash-help =
+    { $days ->
+        [one] Ein gelöschtes Dokument bleibt { $days } Tag hier. Danach löscht es der Server endgültig.
+       *[other] Ein gelöschtes Dokument bleibt { $days } Tage hier. Danach löscht es der Server endgültig.
+    }
+trash-help-off = Gelöschte Dokumente bleiben hier, bis jemand sie endgültig löscht. Der Server macht das nicht von selbst.
+trash-read-only = Sie haben nicht das Recht, diese Dokumente wiederherzustellen oder zu löschen.
+trash-is-empty = Der Papierkorb ist leer.
+trash-is-empty-help = Ein Dokument, das Sie löschen, kommt zuerst hierher. So können Sie es zurückholen.
+trash-empty = Papierkorb leeren
+trash-selected = Ausgewählte Dokumente
+trash-restore-selected = Wiederherstellen
+trash-delete-selected = Endgültig löschen
+trash-restore = { $title } wiederherstellen
+trash-delete = { $title } endgültig löschen
+select-rows = Alle Zeilen der Seite auswählen
+trash-deleted-at = Gelöscht
+trash-left = Restzeit
+trash-actions = Aktionen
+trash-days =
+    { $days ->
+        [one] noch { $days } Tag
+       *[other] noch { $days } Tage
+    }
+trash-last-day = noch weniger als ein Tag
+trash-due = Verschwindet beim nächsten Aufräumen
+trash-version = Eine Version dieses Dokuments
+trash-version-file = Eine Version dieses Dokuments: { $file }
+trash-ask = Endgültig löschen?
+trash-ask-one = { $title } verschwindet mit seiner Datei und allen Daten.
+trash-ask-version = Eine Version von { $title } verschwindet mit ihrer Datei. Das Dokument bleibt.
+trash-ask-many =
+    { $count ->
+        [one] { $count } Dokument verschwindet mit seiner Datei und allen Daten.
+       *[other] { $count } Dokumente verschwinden mit ihren Dateien und allen Daten.
+    }
+trash-ask-only-versions =
+    { $count ->
+        [one] { $count } Version verschwindet mit ihrer Datei. Ihr Dokument bleibt.
+       *[other] { $count } Versionen verschwinden mit ihren Dateien. Ihre Dokumente bleiben.
+    }
+trash-ask-versions =
+    { $versions ->
+        [one] { $versions } davon ist nur eine Version. Ihr Dokument bleibt.
+       *[other] { $versions } davon sind nur Versionen. Ihre Dokumente bleiben.
+    }
+trash-ask-forever = Niemand kann das rückgängig machen.
+trash-confirm = Endgültig löschen
+trash-restoring = Wird wiederhergestellt
+trash-deleting = { $done } von { $total } endgültig gelöscht
+trash-progress = Fortschritt beim Löschen
+trash-progress-help = Sie können inzwischen andere Seiten öffnen. Wenn Sie diesen Tab schließen, bleibt der Rest im Papierkorb.
+trash-restored = Wiederhergestellt: { $title }
+trash-restored-version = Wiederhergestellt: eine Version von { $title }
+trash-restored-many =
+    { $count ->
+        [one] { $count } Dokument wiederhergestellt
+       *[other] { $count } Dokumente wiederhergestellt
+    }
+trash-restored-versions =
+    { $count ->
+        [one] { $count } Version wiederhergestellt
+       *[other] { $count } Versionen wiederhergestellt
+    }
+trash-deleted = Endgültig gelöscht: { $title }
+trash-deleted-version = Endgültig gelöscht: eine Version von { $title }
+trash-deleted-many =
+    { $count ->
+        [one] { $count } Dokument endgültig gelöscht
+       *[other] { $count } Dokumente endgültig gelöscht
+    }
+trash-deleted-versions =
+    { $count ->
+        [one] { $count } Version endgültig gelöscht
+       *[other] { $count } Versionen endgültig gelöscht
+    }
+trash-less-deleted = { $done } von { $total } Dokumenten endgültig gelöscht. Die anderen waren nicht mehr im Papierkorb.
+trash-restore-changed = Nichts wurde wiederhergestellt, weil sich der Papierkorb inzwischen geändert hat. Sehen Sie sich die Liste noch einmal an.
+trash-delete-changed =
+    { $done ->
+        [0] Nichts wurde gelöscht, weil sich der Papierkorb inzwischen geändert hat. Sehen Sie sich die Liste noch einmal an.
+       *[other] { $done } von { $total } Dokumenten sind endgültig gelöscht. Der Rest wurde nicht gelöscht, weil sich der Papierkorb inzwischen geändert hat. Sehen Sie sich die Liste noch einmal an.
+    }
+trash-restore-failed = Nichts wurde wiederhergestellt.
+trash-delete-failed =
+    { $done ->
+        [0] Nichts wurde gelöscht.
+       *[other] { $done } von { $total } Dokumenten sind endgültig gelöscht. Der Rest wurde nicht gelöscht.
+    }
+trash-restore-open = Der Server hat nicht geantwortet. Deshalb weiß noch niemand, ob die Dokumente wiederhergestellt sind. Sehen Sie sich die Liste gleich noch einmal an.
+trash-delete-open =
+    { $done ->
+        [0] Der Server hat nicht geantwortet. Deshalb weiß noch niemand, ob etwas gelöscht wurde. Sehen Sie sich die Liste gleich noch einmal an.
+       *[other] { $done } von { $total } Dokumenten sind endgültig gelöscht. Dann hat der Server nicht mehr geantwortet, und über die anderen weiß noch niemand etwas. Sehen Sie sich die Liste gleich noch einmal an.
+    }
+trash-restore-broken = Beim Wiederherstellen hatte der Server einen Fehler.
+trash-delete-broken =
+    { $done ->
+        [0] Beim Löschen hatte der Server einen Fehler.
+       *[other] { $done } von { $total } Dokumenten sind endgültig gelöscht. Dann hatte der Server einen Fehler.
+    }
+trash-loaded-again = Die Liste wurde neu geladen. Sie zeigt, was noch im Papierkorb ist.
+trash-not-loaded = Die Liste konnte nicht neu geladen werden. Deshalb weiß noch niemand, was noch im Papierkorb ist. Sehen Sie sie sich gleich noch einmal an.
+
 ## Fields for all kinds of values
 
 # Button in a field that takes the value away. $field is the name of the field.
@@ -808,6 +915,7 @@ print-prepares = Die Seiten werden für den Druck vorbereitet.
 print-page = Seite { $page } von { $pages }
 print-failed = { $title } kann nicht gedruckt werden.
 print-long = Dieser Text ist zu lang, um ihn von hier zu drucken. Laden Sie stattdessen die Datei herunter.
+print-changed = { $title } wurde nicht gedruckt, weil sich die Datei inzwischen geändert hat. Drucken Sie noch einmal.
 
 ## Failures
 
@@ -818,5 +926,6 @@ failure-forbidden = Sie haben nicht das Recht dazu.
 failure-missing = Das gibt es nicht, oder Sie dürfen es nicht sehen.
 failure-refused = Der Server nimmt das nicht an.
 failure-busy = Der Server hat zu viel zu tun. Versuchen Sie es gleich noch einmal.
+failure-full = Die Festplatte des Servers ist voll.
 failure-broken = Der Server hat ein Problem. Der Grund steht in seinem Protokoll.
 failure-here = Auf dieser Seite ist etwas schiefgegangen.

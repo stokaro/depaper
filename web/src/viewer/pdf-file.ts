@@ -13,6 +13,7 @@ import {
   version,
 } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerAddress from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
+import type { StoredFile } from './file.ts';
 import { FileParts } from './file-parts.ts';
 
 GlobalWorkerOptions.workerSrc = workerAddress;
@@ -20,8 +21,8 @@ GlobalWorkerOptions.workerSrc = workerAddress;
 /** Character maps, fonts, decoders and signs that PDF.js loads by name. */
 export const pdfParts = () => new URL(`assets/pdf/${version}/`, document.baseURI).href;
 
-/** The ID of a document, whose file is loaded in parts, or the PDF itself. */
-export type PdfSource = number | Uint8Array<ArrayBuffer>;
+/** A file of the server, which is loaded in parts, or the PDF itself. */
+export type PdfSource = StoredFile | Uint8Array<ArrayBuffer>;
 
 export interface PdfOptions {
   source: PdfSource;
@@ -49,10 +50,10 @@ export function loadPdf({ source, password, isSparing = false, onQuestion, onLos
   let loading: PDFDocumentLoadingTask | undefined;
   const load = async () => {
     content =
-      typeof source === 'number'
-        ? await FileParts.open({ id: source, isSparing, signal, onLost })
-        : // PDF.js gives the bytes away to its worker, and this page can need them again.
-          source.slice();
+      source instanceof Uint8Array
+        ? // PDF.js gives the bytes away to its worker, and this page can need them again.
+          source.slice()
+        : await FileParts.open({ file: source, isSparing, signal, onLost });
     signal.throwIfAborted();
     loading = getDocument({
       ...(content instanceof FileParts ? { range: content } : { data: content }),

@@ -115,6 +115,8 @@ async fn add_own_values(call: &Call, settings: &mut Map<String, Value>) -> Resul
         "app_title": appearance.title.as_ref().or(own.app_title.as_ref()),
         "app_logo": state.logo(appearance.logo.as_deref()),
         "trash_delay": own.trash_delay,
+        // Without the regular job, nothing leaves the trash after these days.
+        "trash_cleanup_enabled": own.empties_trash,
         "auditlog_enabled": own.audit_log,
         "email_enabled": own.mail.is_configured(),
         // Depaper has none of these functions yet: #200 and #209.

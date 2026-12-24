@@ -34,6 +34,7 @@ const texts = {
   missing: 'failure-missing',
   refused: 'failure-refused',
   busy: 'failure-busy',
+  full: 'failure-full',
   broken: 'failure-broken',
 } as const satisfies Record<string, MessageId>;
 

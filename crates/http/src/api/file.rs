@@ -39,6 +39,9 @@ const CHUNK: u64 = 128 * 1024;
 /// the styles and pictures that it contains.
 const SANDBOX: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox";
 
+/// Has the mark of the content, see [`mark_of`].
+const FILE_MARK: HeaderName = HeaderName::from_static("depaper-file-mark");
+
 /// Where the bytes of an answer come from.
 pub(crate) enum Content {
     /// The server reads the file while the client receives it.
@@ -56,6 +59,8 @@ pub(crate) struct StoredFile {
     pub media_type: String,
     /// The value of `Content-Disposition`, see [`disposition`].
     pub disposition: HeaderValue,
+    /// Of the content, see [`mark_of`].
+    pub mark: Option<String>,
     pub validators: Option<Validators>,
 }
 
@@ -107,6 +112,9 @@ impl StoredFile {
             .validators
             .map(|validators| validators.named(&self.disposition));
         let mut answer = HeaderMap::new();
+        if let Some(mark) = &self.mark {
+            answer.insert(FILE_MARK, ascii(mark));
+        }
         if let Some(validators) = &validators {
             validators.write(&mut answer);
             if validators.are_current(headers) {
@@ -189,6 +197,27 @@ pub(crate) async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send 
     result.unwrap_or_else(|error| std::panic::resume_unwind(error.into_panic()))
 }
 
+/// Two answers with the same mark have the same file, or parts of it. The mark
+/// does not change with the name of the file. So a client that loads a file in
+/// parts can go on after somebody has saved another title.
+///
+/// The checksum comes from the database, and the file from the disk. If one
+/// changes just before the other, the size and the time tell the copies apart.
+/// A thumbnail has no checksum of its own.
+pub(crate) fn mark_of(checksum: &str, metadata: &Metadata) -> String {
+    let checksum: String = checksum
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .collect();
+    let since = written(metadata).duration_since(UNIX_EPOCH);
+    let since = since.unwrap_or_default().as_micros();
+    format!("{checksum}-{:x}-{since:x}", metadata.len())
+}
+
+fn written(metadata: &Metadata) -> SystemTime {
+    metadata.modified().unwrap_or(UNIX_EPOCH)
+}
+
 /// With these, a client can keep a file and ask whether it is still current.
 pub(crate) struct Validators {
     tag: String,
@@ -196,23 +225,13 @@ pub(crate) struct Validators {
 }
 
 impl Validators {
-    /// The checksum comes from the database, and the file from the disk. If one
-    /// changes just before the other, the size and the time tell the copies
-    /// apart. A thumbnail has no checksum of its own.
-    /// `changed_at` is the last change of the document in microseconds since
-    /// 1970.
-    pub fn new(checksum: &str, metadata: &Metadata, changed_at: i64) -> Self {
-        let written = metadata.modified().unwrap_or(UNIX_EPOCH);
-        let size = metadata.len();
-        let checksum: String = checksum
-            .chars()
-            .filter(char::is_ascii_alphanumeric)
-            .collect();
-        let since = written.duration_since(UNIX_EPOCH).unwrap_or_default();
+    /// `mark` comes from [`mark_of`], and `changed_at` is the last change of the
+    /// document in microseconds since 1970.
+    pub fn new(mark: &str, metadata: &Metadata, changed_at: i64) -> Self {
         let changed = Duration::from_micros(changed_at.max(0).cast_unsigned());
-        let modified = written.max(UNIX_EPOCH + changed);
+        let modified = written(metadata).max(UNIX_EPOCH + changed);
         Self {
-            tag: format!("\"{checksum}-{size:x}-{:x}\"", since.as_micros()),
+            tag: format!("\"{mark}\""),
             // A clock can be wrong, and a time in the future is not allowed.
             modified: modified.min(SystemTime::now()).max(UNIX_EPOCH),
         }

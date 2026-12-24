@@ -106,6 +106,7 @@ async fn a_document_has_the_fields_of_the_contract() {
         text: "newer text".into(),
         page_count: None,
         checksum: Some("cd".repeat(32)),
+        mime_type: "text/plain".into(),
         label: Some("signed".into()),
         ..Default::default()
     };
@@ -167,6 +168,9 @@ async fn a_document_has_the_fields_of_the_contract() {
                 "version_label": "signed",
                 "added": "2023-11-14T22:13:20.000001Z",
                 "checksum": "cd".repeat(32),
+                // The ones above belong to the first file.
+                "mime_type": "text/plain",
+                "has_archive_version": false,
             },
             {
                 "id": id,
@@ -175,6 +179,8 @@ async fn a_document_has_the_fields_of_the_contract() {
                 "version_label": null,
                 "added": "2024-07-03T09:46:40.000001Z",
                 "checksum": "ab".repeat(32),
+                "mime_type": "application/pdf",
+                "has_archive_version": true,
             },
         ],
     });

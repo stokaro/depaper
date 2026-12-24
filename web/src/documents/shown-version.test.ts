@@ -9,6 +9,8 @@ const version = (id: number, version_index: number | null): components['schemas'
   is_root: version_index === null,
   added: '2026-01-01T00:00:00Z',
   checksum: '',
+  mime_type: 'application/pdf',
+  has_archive_version: false,
 });
 
 test('the shown version is the newest one, and not the one with the highest ID', () => {

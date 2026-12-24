@@ -37,6 +37,7 @@ pub(crate) use failure::Failure;
 pub(crate) use fields::{Fields, Kind as FieldKind, is_mail_address};
 pub(crate) use file::{
     Conditional, Content, FileAnswer, StoredFile, Use, Validators, blocking, disposition, encoded,
+    mark_of,
 };
 pub(crate) use filters::{Filters, Parameter, filter_text, names, read_strictly};
 pub(crate) use request::{ApiRequest, Body, Call, Input, Query, digits, local_time};

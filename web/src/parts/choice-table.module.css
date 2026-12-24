@@ -1,3 +1,4 @@
+/* The look of a table whose rows can be chosen. The document list uses it too. */
 .table {
   display: grid;
   grid-template-columns: var(--columns);
@@ -112,6 +113,13 @@
   width: 1px;
   height: 1px;
   clip-path: inset(50%);
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  justify-content: end;
 }
 
 /* The focus of a link or a button must not be cut at the edge of the cell. */

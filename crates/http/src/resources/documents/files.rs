@@ -11,7 +11,7 @@ use depaper_storage::{Error, Folder, Refusal};
 
 use crate::api::{
     ANY, Call, Content, Endpoint, Failure, FileAnswer, Parameter, Permission, StoredFile, Use,
-    Validators, blocking, digits, disposition,
+    Validators, blocking, digits, disposition, mark_of,
 };
 use crate::notices::escaped;
 use crate::redirect;
@@ -119,8 +119,9 @@ async fn send(call: Call, usage: Use) -> Result<FileAnswer, Failure> {
             (_, media_type) => media_type,
         },
         disposition: disposition(usage, &name),
+        checksum,
         // A download is for a disk and not for a cache.
-        checksum: (usage == Use::Show).then_some(checksum),
+        is_kept: usage == Use::Show,
     };
     file.send(&call, &version).await
 }
@@ -137,7 +138,8 @@ async fn send_thumbnail(call: Call) -> Result<FileAnswer, Failure> {
         media_type: "image/webp",
         disposition: HeaderValue::from_str(&disposition)
             .unwrap_or(HeaderValue::from_static("inline")),
-        checksum: Some(&version.checksum),
+        checksum: &version.checksum,
+        is_kept: true,
     };
     file.send(&call, &version).await
 }
@@ -148,8 +150,10 @@ struct StoredName<'a> {
     path: String,
     media_type: &'a str,
     disposition: HeaderValue,
-    /// Of the content, for a client that may keep the file.
-    checksum: Option<&'a str>,
+    /// Of the content. A thumbnail has the one of the original.
+    checksum: &'a str,
+    /// A client may keep the file and ask whether it is still current.
+    is_kept: bool,
 }
 
 impl StoredName<'_> {
@@ -180,14 +184,16 @@ impl StoredName<'_> {
         if check == FileCheck::Other {
             return Err(another(version, folder, &path, metadata.len()));
         }
+        let mark = mark_of(self.checksum, &metadata);
         let validators = self
-            .checksum
-            .map(|checksum| Validators::new(checksum, &metadata, version.modified_at));
+            .is_kept
+            .then(|| Validators::new(&mark, &metadata, version.modified_at));
         let file = StoredFile {
             content,
             metadata,
             media_type: self.media_type.to_owned(),
             disposition: self.disposition,
+            mark: Some(mark),
             validators,
         };
         Ok(call.request.send(file))

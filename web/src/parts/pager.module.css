@@ -1,0 +1,18 @@
+.pager {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.page {
+  min-width: 3rem;
+  height: var(--control);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  color: var(--ink);
+  text-align: center;
+}

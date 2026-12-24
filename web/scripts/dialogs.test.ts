@@ -29,6 +29,11 @@ describe('the search for dialogs', () => {
     expect(dialogsIn(code).titles).toEqual(['print']);
   });
 
+  it('finds a question that is built on it', () => {
+    const code = `import { RemovalQuestion } from '../parts/removal-question.tsx';\nconst a = <RemovalQuestion title={text('print')} />;`;
+    expect(dialogsIn(code).titles).toEqual(['print']);
+  });
+
   it('says where it cannot read a title', () => {
     for (const jsx of [
       '<Dialog title={title} />',

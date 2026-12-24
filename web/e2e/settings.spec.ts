@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { trashSettings } from '../dev/trash.ts';
 import { asUser, expect, ownDocument, ownUser, test } from './test.ts';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -533,7 +534,7 @@ test.describe('new objects', () => {
     await expect(saved(page)).toBeVisible();
     const { settings } = await (await page.request.get('api/ui_settings/')).json();
     // The user is the owner without a choice, and the page does not store one.
-    expect(settings).toEqual({ permissions: { default_view_users: [2] } });
+    expect(settings).toEqual({ ...trashSettings, permissions: { default_view_users: [2] } });
 
     await page.goto(`documents/${ownDocument(278)}/details`);
     await button(page, 'New tag').click();
@@ -691,5 +692,8 @@ test('a change in another tab appears, and is not undone by a save', async ({ co
   await button(second, 'Save').click();
   await expect(saved(second)).toBeVisible();
   const { settings } = await (await second.request.get('api/ui_settings/')).json();
-  expect(settings).toEqual({ notifications: { consumer_success: false, consumer_failed: false } });
+  expect(settings).toEqual({
+    ...trashSettings,
+    notifications: { consumer_success: false, consumer_failed: false },
+  });
 });

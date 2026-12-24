@@ -11,6 +11,7 @@ import { useIsHere } from '../parts/here.ts';
 import { hasMouse } from '../parts/media.ts';
 import { EmptyState, Failure, Message, useFailureText } from '../parts/message.tsx';
 import { PageTitle } from '../parts/page-title.tsx';
+import { Pager } from '../parts/pager.tsx';
 import { tagsBelow } from '../parts/tag-tree.ts';
 import { useMyself, usePreference } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
@@ -30,7 +31,7 @@ import { type ChangeFilters, FilterBar, type MenuName } from './filters/filter-b
 import { useFreshList } from './fresh-list.ts';
 import { DocumentCards } from './list/cards.tsx';
 import { ListContext } from './list/context.tsx';
-import { DisplayMenu, FormSwitch, Pager, SelectMenu, SortMenu } from './list/controls.tsx';
+import { DisplayMenu, FormSwitch, SelectMenu, SortMenu } from './list/controls.tsx';
 import { useLinkedTitles } from './list/custom.tsx';
 import { warningOf } from './list/passages.ts';
 import { DocumentTable } from './list/table.tsx';

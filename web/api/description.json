@@ -1704,6 +1704,10 @@
             "description": "SHA-256 of the original",
             "type": "string"
           },
+          "has_archive_version": {
+            "description": "Whether clients get the archive file of this version. Only Depaper has\nit.",
+            "type": "boolean"
+          },
           "id": {
             "format": "int64",
             "type": "integer"
@@ -1711,6 +1715,10 @@
           "is_root": {
             "description": "Whether it is the first file. It has the ID of the document.",
             "type": "boolean"
+          },
+          "mime_type": {
+            "description": "The type of the original. The one of the document belongs to the first\nfile. Only Depaper has it.",
+            "type": "string"
           },
           "version_index": {
             "description": "Null for the first file",
@@ -1729,7 +1737,9 @@
           "version_index",
           "version_label",
           "added",
-          "checksum"
+          "checksum",
+          "mime_type",
+          "has_archive_version"
         ],
         "type": "object"
       },

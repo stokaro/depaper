@@ -34,6 +34,9 @@ const ready: Record<string, RouteObject> = {
   settings: {
     lazy: async () => ({ Component: (await import('../settings/settings-page.tsx')).SettingsPage }),
   },
+  trash: {
+    lazy: async () => ({ Component: (await import('../trash/trash-page.tsx')).TrashPage }),
+  },
 };
 
 /** All common parts on one page, for contributors and tests. A release does not have it. */
