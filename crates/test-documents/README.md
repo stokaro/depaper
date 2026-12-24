@@ -35,7 +35,7 @@ The names tell the group: `text-`, `scan-`, `page`, `photo-` and `picture-` are 
 | `xelatex.pdf` | XeTeX 0.999996 and xdvipdfmx 20240305 of TeX Live 2025, `SOURCE_DATE_EPOCH=1735689600 xelatex` | OpenType with CFF outlines and Identity-H (`CIDFontType0`) |
 | `cairo.pdf` | cairo 1.18.4 and Pango 1.56.3, `python3 cairo-pages.py cairo.pdf` | TrueType with WinAnsiEncoding, Type 1C |
 
-A file from Microsoft Word is missing, because the program was not available. `text-tagged.pdf` only imitates the constructs that Word usually writes: a simple TrueType font beside a Type 0 font, marked content, a structure tree, graphics states and a transparency group. The code of this crate makes it, so it cannot show what a real file has besides that.
+There is no file of Microsoft Word here, because the program was not available. `text-tagged.pdf` only imitates the constructs that Word usually writes: a simple TrueType font beside a Type 0 font, marked content, a structure tree, graphics states and a transparency group. Real files come from the tests of other projects: `tools/install-word-files.sh` downloads 14 of them from pinned commits. Some of them name their author, and Word embeds parts of fonts that are not free, so they do not enter this repository.
 
 The PDFs contain parts of these fonts: Liberation, Noto Naskh Arabic and Noto Color Emoji under the SIL Open Font License 1.1, and Latin Modern 2.005 under the GUST Font License 1.0.
 

@@ -116,7 +116,9 @@ There is a test file for each usual producer in `crates/test-documents`:
 
 Every page of these files stays as it is in PDF/A-2 and PDF/A-3. In PDF/A-1, the first page of `producer-chrome.pdf` becomes a picture, because Chrome draws its signs with transparency.
 
-There is no file of Microsoft Word, because the program was not available. `text-tagged.pdf` imitates what Word usually writes, and it stays as it is. That is not a proof for real files of Word ([#234](https://github.com/stokaro/depaper/issues/234)).
+Microsoft Word was not available, so its files come from the public tests of other projects (Apache-2.0 and MIT). `tools/install-word-files.sh` downloads 14 of them for the tests: Word 2007, 2013, 2016, 2019 and Microsoft 365 on Windows, two files of Word on macOS and one of an online version, with a footer, tables, pictures, a link, text boxes, Japanese and Chinese letters, and one as PDF/A-3. Every page of them stays as it is in PDF/A-2 ([#234](https://github.com/stokaro/depaper/issues/234)).
+
+This was not a choice of good files only. 69 different public files of Word went through Depaper, with 115 pages. 63 pages stay. 39 pages in 16 files become a picture, because the file names Arial or Times New Roman and does not contain it. That is the reason that a user will see most often ([#274](https://github.com/stokaro/depaper/issues/274)). The other 13 pages belong to two signed files and to files that another program changed or damaged.
 
 ### Fonts that are not in the file
 

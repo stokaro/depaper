@@ -13,3 +13,4 @@ mod limits;
 mod pictures;
 mod scans;
 mod text;
+mod word;

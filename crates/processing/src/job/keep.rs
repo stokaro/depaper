@@ -943,6 +943,8 @@ impl<'a> Keeper<'a> {
                 b"Type" | b"LW" | b"LC" | b"LJ" | b"ML" | b"D" | b"FL" | b"SM" | b"SA" | b"OP"
                 | b"op" | b"AIS" | b"TK" => {}
                 b"OPM" if value.as_integer() == Some(0) => {}
+                // A hint of macOS for its own viewer. Word writes it there.
+                b"AAPL:AA" => {}
                 b"RI" => intent(value)?,
                 b"SMask" if value.as_name() == Some(b"None") => {}
                 b"CA" | b"ca" => {

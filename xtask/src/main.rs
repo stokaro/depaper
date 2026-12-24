@@ -220,6 +220,7 @@ fn import_tests(root: &Path, arguments: &[&str]) -> Result<()> {
 fn engine_tests(root: &Path, arguments: &[&str], environment: &[(&str, &str)]) -> Result<()> {
     install(root, "pdfium")?;
     install(root, "verapdf")?;
+    install(root, "word-files")?;
     let test = "test --package depaper-processing --all-features --locked";
     let mut test: Vec<_> = test.split(' ').collect();
     if !arguments.is_empty() {
