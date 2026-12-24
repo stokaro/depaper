@@ -312,7 +312,7 @@ How to read the numbers:
 - **Seconds cannot be compared directly.** The time of the reference is the whole import, with the thumbnail and the search index. The time of Depaper is only the text and the archive file. The numbers do not show that Depaper is faster.
 - `producer-chrome-arabic.pdf` and `producer-chrome-hebrew.pdf`: Depaper stores all words. poppler finds only about half of them in the archive file. The page is kept and equal to the original, and poppler finds the same number there.
 - The `named-` files do not contain their fonts, apart from the last page of the first three, which is kept. In `named-czech-short.pdf` the reference stores what the recognition reads without the language `ces`, and no word is right. The text of `named-greek.pdf` has all 162 words in the reference if no archive file is made, and 125 with one. Depaper stores the own text in all these cases. The archive files were also compared by eye. In the reference, words are missing on the page in `named-greek.pdf`, four letters in `named-czech-short.pdf`, the whole text in `named-japanese.pdf` and the Georgian line in `named-georgian.pdf`. In Depaper, the first three have all letters, and the fourth has no archive file.
-- `scan-noisy.pdf` has random dots that this project invented. The dot removal was written with this file at hand, and the removal of borders with `scan-borders.pdf`. How they work on real dirty scans is not known.
+- `scan-noisy.pdf` has random dots that this project invented. The dot removal was written with this file at hand, and the removal of borders with `scan-borders.pdf`, `scan-dark-bars.pdf` and pictures of the same kind. How they work on real dirty scans is not known.
 - `scan-long.pdf` and `scan-black-white.pdf`: Depaper finds a few words less than the reference. All of them are French words with a lost accent, such as `à`. Leaving out the cleaning, the leveling or the rotation changes nothing, and a higher resolution did not help on the pages that were tried.
 - `page-transparent.png` is black letters on a transparent background. The reference makes a black page of it, as #45 says. In `page-palette.png` it finds no words either.
 - `page-arabic.png` and the three pages after it have a language that was not configured here. See the next table for them.
@@ -393,7 +393,7 @@ Depaper does not begin with a further page if all pages in work would have more 
 | Patterns, spot colors, JPEG 2000 | not measured | picture | rule 2, the list can grow |
 | Pages with notes, layers or a repaired content | mostly kept, but the file is not always valid | picture, about 350 kB for a full page of text instead of 30 kB | rule 2 |
 | Pictures, and pages that were leveled or cleaned | smaller files | up to 2.3 times as large | none |
-| Dirty scans | unpaper has more filters, for example for blurred and gray areas | small dots, and dark borders and shadows without words in them, are removed | none |
+| Dirty scans | unpaper has more filters, for example for blurred and gray areas | the recognition reads the page without small dots, dark borders and shadows that have no words in them. The archive file loses the dots and the black lid of the scanner. | none |
 | Attachments of a PDF | kept, also where the result is not valid | not in the archive file. The original keeps them. | #44 |
 | A page with some millions of lines | imported | the import fails at the limit of 1 GB for one process, and the reason names the limit | see [The boundary](#the-boundary) |
 | PDFs that everybody can open but not print or copy | archive file without this protection, if one is wanted | never an archive file. The text is the same. | #115 |
@@ -416,7 +416,8 @@ The original has all of these. The archive file does not, also on kept pages, an
 | drawings that contain themselves, or too many others | see [The boundary](#the-boundary) |
 | layers | each page is as a viewer shows it first |
 | signatures and the protection of the file | #115 makes no archive file in these cases. If everybody can open the file, the text recognition reads its scans. |
-| what qpdf could not repair | the report has its first message. A page that is empty after the repair is named, for example in a file that was cut off. |
+| what qpdf could not repair | the report has its first message. A page that is empty after the repair is named, for example in a file that was cut off. If qpdf refuses the file and PDFium opens it, Depaper goes on with a copy of the pages that PDFium can read. The copy has no bookmarks and no form fields, and the report says so. |
+| pages that the file names and does not have | the document has all others, and the report names both numbers |
 | resolution of a large page | see above |
 | default color spaces of a page that became a picture | the picture has the colors that PDFium shows |
 

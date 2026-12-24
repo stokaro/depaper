@@ -30,9 +30,12 @@ while read -r name sum path; do
     if [ -f "$file" ] && echo "$sum  $file" | $check -c - >/dev/null 2>&1; then
         continue
     fi
-    curl --fail --silent --show-error --location --retry 3 --output "$work/$name" \
+    curl --fail --silent --show-error --location --retry 5 --retry-all-errors --output "$work/$name" \
         "https://raw.githubusercontent.com/$path"
-    echo "$sum  $work/$name" | $check -c - >/dev/null
+    if ! echo "$sum  $work/$name" | $check -c - >/dev/null 2>&1; then
+        echo "$name does not have the checksum in this script. It comes from $path." >&2
+        exit 1
+    fi
     mv "$work/$name" "$file"
 done <<FILES
 2007-footer.pdf f7a769a35ba90077d9e96c5bc3847b55235e70fe3e943a4d5aa84f26958598aa $tika_pdf/testPageNumber.pdf

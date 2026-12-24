@@ -188,6 +188,7 @@ fn check_engines(root: &Path) -> Result<()> {
     let clippy = "clippy --package depaper-processing --package depaper --all-targets \
                   --all-features --locked -- -D warnings";
     cargo(root, &clippy.split(' ').collect::<Vec<_>>())?;
+    install(root, "word-files")?;
     engine_tests(root, &[], &[])?;
     import_tests(root, &[])?;
     if std::env::var_os("DEPAPER_SMALL_DISK").is_none() {
@@ -220,7 +221,6 @@ fn import_tests(root: &Path, arguments: &[&str]) -> Result<()> {
 fn engine_tests(root: &Path, arguments: &[&str], environment: &[(&str, &str)]) -> Result<()> {
     install(root, "pdfium")?;
     install(root, "verapdf")?;
-    install(root, "word-files")?;
     let test = "test --package depaper-processing --all-features --locked";
     let mut test: Vec<_> = test.split(' ').collect();
     if !arguments.is_empty() {
