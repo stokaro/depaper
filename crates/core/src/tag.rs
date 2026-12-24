@@ -3,12 +3,13 @@ use std::collections::BTreeMap;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Connection, FromRow};
 
+use crate::document::touch;
 use crate::label::{Label, LabelInput};
 use crate::object::{self, Change, existing, read_rows, visible};
 use crate::tree::Tree;
 use crate::{
     Access, Actor, Column, Editable, Error, Filter, Found, Kind, Object, Order, Problems, Reading,
-    TextMatch, history, label, now, search, sharing,
+    TextMatch, history, label, search, sharing,
 };
 
 /// The levels of the tree, with the root as the first one.
@@ -304,9 +305,9 @@ async fn add_to_documents(change: &mut Change<'_>, tag: i64, added: &[i64]) -> R
     if added.is_empty() {
         return Ok(());
     }
-    label::lock_documents(change.connection, Tag::KIND, &[tag]).await?;
     let system = change.connection.system();
     let documents = label::documents_with(system, Tag::KIND, &[tag]);
+    label::lock_documents(change.connection, documents.clone()).await?;
     search::update_later(change.connection, documents).await?;
     for added in labels(change.connection, added).await? {
         let (tags, id) = (
@@ -326,12 +327,7 @@ async fn add_to_documents(change: &mut Change<'_>, tag: i64, added: &[i64]) -> R
             .take();
         let changes = history::tags(true, &[&added.name]);
         history::record_for_all(change, documents.clone(), &changes).await?;
-        let modified = Query::update()
-            .table(Alias::new(Kind::Document.place().table))
-            .value(Alias::new("modified_at"), now())
-            .and_where(Expr::col(Alias::new("id")).in_subquery(documents.clone()))
-            .take();
-        change.connection.execute(&modified).await?;
+        touch(change.connection, documents.clone()).await?;
         let rows = Query::select()
             .column(Alias::new("id"))
             .expr(Expr::val(added.id))

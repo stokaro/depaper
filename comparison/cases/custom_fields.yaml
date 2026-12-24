@@ -20,7 +20,10 @@
     - GET /api/custom_fields/?id__in={custom_field.state},{custom_field.due}
     - GET /api/custom_fields/?ordering=-name
     - GET /api/custom_fields/?ordering=data_type
-    - GET /api/custom_fields/?ordering=-document_count
+    - GET /api/custom_fields/?ordering=-id
+    # Fields with different counts. The one of a link is different on purpose.
+    - GET /api/custom_fields/?ordering=-document_count&id__in={custom_field.due},{custom_field.reference},{custom_field.state}
+    - GET /api/custom_fields/?id__in={custom_field.due},{custom_field.reference},{custom_field.state}
 - case: one field
   as: [admin, viewer, stranger]
   each: ["GET /api/custom_fields/{custom_field.state}/", "GET /api/custom_fields/{custom_field.amount}/"]
@@ -45,6 +48,43 @@
     - request: PATCH /api/custom_fields/{custom_field.choice}/
       json: {extra_data: {select_options: [{label: a longer, id: "{option.a}"}]}}
     - DELETE /api/custom_fields/{custom_field.choice}/
+- case: currency of an amount
+  version: 10
+  steps:
+    - request: POST /api/custom_fields/
+      json: {name: New amount, data_type: monetary, extra_data: {default_currency: EUR}}
+      name: custom_field.new_amount
+    - {request: "PATCH /api/custom_fields/{custom_field.new_amount}/", json: {extra_data: {default_currency: ""}}}
+    - {request: "PATCH /api/custom_fields/{custom_field.new_amount}/", json: {extra_data: {default_currency: null}}}
+    - {request: "PATCH /api/custom_fields/{custom_field.new_amount}/", json: {data_type: monetary, extra_data: {default_currency: EURO}}}
+    - {request: "GET /api/custom_fields/{custom_field.new_amount}/", only: [extra_data]}
+    - DELETE /api/custom_fields/{custom_field.new_amount}/
+- case: changes that Depaper judges in another way
+  version: 10
+  steps:
+    - request: POST /api/custom_fields/
+      json: {name: Another choice, data_type: select, extra_data: {select_options: [{label: a}]}}
+      name: {custom_field.other_choice: id, option.c: "extra_data.select_options[0].id"}
+    - {request: "PATCH /api/custom_fields/{custom_field.other_choice}/", json: {name: Only a name}, only: [name]}
+    - request: PATCH /api/custom_fields/{custom_field.other_choice}/
+      json: {extra_data: {select_options: [{label: a, id: "{option.c}"}, {label: b, id: "{option.c}"}]}}
+      only: [data_type]
+    - DELETE /api/custom_fields/{custom_field.other_choice}/
+- case: a choice goes away
+  version: 10
+  steps:
+    - request: POST /api/custom_fields/
+      json: {name: Short choice, data_type: select, extra_data: {select_options: [{label: a}, {label: b}]}}
+      name: {custom_field.short: id, option.d: "extra_data.select_options[0].id", option.e: "extra_data.select_options[1].id"}
+    - {request: "PATCH /api/documents/{document.recipe}/", json: {custom_fields: [{field: "{custom_field.short}", value: "{option.e}"}]}, only: [custom_fields]}
+    - request: PATCH /api/custom_fields/{custom_field.short}/
+      json: {extra_data: {select_options: [{label: a, id: "{option.d}"}]}}
+    # The reference does this in the background.
+    - request: GET /api/documents/{document.recipe}/
+      until: {"custom_fields[0].value": [null]}
+      only: [custom_fields]
+    - DELETE /api/custom_fields/{custom_field.short}/
+    - {request: "GET /api/documents/{document.recipe}/", only: [custom_fields]}
 - case: values that are refused
   version: 10
   each:

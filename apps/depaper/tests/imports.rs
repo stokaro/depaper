@@ -612,6 +612,44 @@ on_every_system! {
         working.stop().await;
     }
 
+    async fn a_document_gets_the_inbox_tags_that_its_owner_may_see(database: TestDatabase) {
+        let importer = Importer::new(database).await;
+        let test = &importer.test;
+        // The right for the tag counts, and not the permission to view tags.
+        let (ada, _) = test.user("ada", &["add_document", "view_document"]).await;
+        let (bob, _) = test.user("bob", &UPLOADER).await;
+        let inbox = async |name: &str, owner, parent: Option<i64>| {
+            let input = TagInput {
+                label: named(name),
+                is_inbox_tag: Some(true),
+                parent_id: Some(parent),
+                ..Default::default()
+            };
+            let new = test.archive.create::<Tag>(&test.system, input, owned_by(owner)).await;
+            new.unwrap().shown().unwrap().object.label.id
+        };
+        let parent = test.tag("parent", None).await;
+        let of_all = inbox("of all", None, None).await;
+        let of_ada = inbox("of Ada", Some(ada), Some(parent)).await;
+        let of_bob = inbox("of Bob", Some(bob), None).await;
+        let working = importer.start().await;
+        for (owner_id, expected) in [
+            (Some(ada), vec![parent, of_all, of_ada]),
+            (Some(bob), vec![of_all, of_bob]),
+            (None, vec![parent, of_all, of_ada, of_bob]),
+        ] {
+            let values = ImportValues { owner_id, ..Default::default() };
+            let content = format!("of {owner_id:?}");
+            let task = working.upload(&test.system, "a.txt", content.as_bytes(), values).await;
+            let record = importer.end_of(&task.unwrap()).await;
+            assert_eq!(record.status, "success", "{record:?}");
+            let id = record.result["document_id"].as_i64().unwrap();
+            let tags = importer.document(&test.system, id).await.tags;
+            assert_eq!(BTreeSet::from_iter(tags), BTreeSet::from_iter(expected), "{owner_id:?}");
+        }
+        working.stop().await;
+    }
+
     async fn a_document_of_a_deleted_user_goes_to_the_superuser(database: TestDatabase) {
         let mut importer = Importer::new(database).await;
         let (superuser, _) = importer.test.user("admin", &[]).await;

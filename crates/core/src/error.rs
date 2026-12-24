@@ -98,10 +98,15 @@ pub struct Problems(Vec<Problem>);
 pub struct Problem {
     /// The name of the field in the API, or `error` for a name that is taken.
     pub field: &'static str,
+    /// For a list of objects: the position in the list, and the field there.
+    pub place: Option<(usize, &'static str)>,
     pub message: Cow<'static, str>,
 }
 
 impl Problems {
+    /// The name in the API for a problem with a whole object in a list.
+    pub const WHOLE: &'static str = "non_field_errors";
+
     pub fn one(field: &'static str, message: impl Into<Cow<'static, str>>) -> Self {
         let mut problems = Self::default();
         problems.add(field, message);
@@ -111,12 +116,32 @@ impl Problems {
     /// After the first messages for a field, the others do not help anybody.
     /// Without this limit, a long wrong list has a very long answer.
     pub fn add(&mut self, field: &'static str, message: impl Into<Cow<'static, str>>) {
-        let of_field = self.0.iter().filter(|problem| problem.field == field);
+        self.push(Problem {
+            field,
+            place: None,
+            message: message.into(),
+        });
+    }
+
+    /// A problem with an object in a list.
+    pub(crate) fn add_in_list(
+        &mut self,
+        field: &'static str,
+        position: usize,
+        name: &'static str,
+        message: impl Into<Cow<'static, str>>,
+    ) {
+        self.push(Problem {
+            field,
+            place: Some((position, name)),
+            message: message.into(),
+        });
+    }
+
+    fn push(&mut self, problem: Problem) {
+        let of_field = self.0.iter().filter(|known| known.field == problem.field);
         if of_field.count() < MOST_OF_FIELD {
-            self.0.push(Problem {
-                field,
-                message: message.into(),
-            });
+            self.0.push(problem);
         }
     }
 
@@ -125,8 +150,8 @@ impl Problems {
     }
 
     pub fn extend(&mut self, others: Self) {
-        for Problem { field, message } in others {
-            self.add(field, message);
+        for problem in others {
+            self.push(problem);
         }
     }
 
@@ -167,9 +192,13 @@ impl From<Problems> for Error {
 
 impl std::fmt::Display for Problems {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        for (index, Problem { field, message }) in self.0.iter().enumerate() {
+        for (index, problem) in self.0.iter().enumerate() {
             let separator = if index == 0 { "" } else { " " };
-            write!(formatter, "{separator}{field}: {message}")?;
+            write!(
+                formatter,
+                "{separator}{}: {}",
+                problem.field, problem.message
+            )?;
         }
         Ok(())
     }

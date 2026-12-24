@@ -14,13 +14,14 @@ use common::{
     NewDocument, NewFile, Test, TestDatabase, everything, grants, holders, input, named, owned_by,
 };
 use depaper_core::{
-    Actor, Archive, Correspondent, Document, DocumentInput, Error, Language, Rebuild, SearchHit,
-    SearchIndex, SearchOrder, SearchResult, SearchStatus, SearchText, SharingInput, Tag, TagInput,
-    Within,
+    Actor, Archive, Correspondent, CustomField, CustomFieldInput, DataType, Document,
+    DocumentInput, Error, Language, Rebuild, SearchHit, SearchIndex, SearchOrder, SearchResult,
+    SearchStatus, SearchText, SharingInput, Tag, TagInput, Within,
 };
 use depaper_database::sea_query::{Alias, Query};
 use jiff::tz::TimeZone;
 use log::Log;
+use serde_json::{Value, json};
 use tokio::task::JoinHandle;
 
 /// The part of a server that belongs to the search. It ends like after a hard
@@ -386,6 +387,45 @@ on_every_system! {
         let input = TagInput { parent_id: Some(Some(parent)), ..Default::default() };
         test.change::<Tag>(tag, input).await;
         assert_eq!(server.find(system, &query("tag:upper")).await, [document]);
+    }
+
+    async fn a_change_of_a_field_or_a_link_is_found(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let system = &test.system;
+        let field = |name: &str, data_type, extra_data: Value| CustomFieldInput {
+            name: Some(name.into()),
+            data_type: Some(data_type),
+            extra_data: Some(extra_data),
+        };
+        let choices = |labels: &[(&str, &str)]| {
+            let options = labels.iter().map(|(id, label)| json!({ "id": id, "label": label }));
+            field("State", DataType::Select, json!({ "select_options": options.collect::<Vec<_>>() }))
+        };
+        let state = test.create::<CustomField>(choices(&[("a", "one"), ("b", "two")])).await.object.id;
+        let links = field("Links", DataType::DocumentLink, Value::Null);
+        let links = test.create::<CustomField>(links).await.object.id;
+        let document = letter(1).insert(&test.database).await;
+        let other = letter(2).insert(&test.database).await;
+        let folder = tempfile::tempdir().unwrap();
+        let server = start(&test, folder.path(), ENGLISH);
+        let find = async |text: &str| server.find(system, &query(text)).await;
+        let values = |values: Vec<(i64, Value)>| DocumentInput {
+            custom_fields: Some(values),
+            ..Default::default()
+        };
+        change(&test, document, values(vec![(state, "a".into()), (links, json!([other]))])).await;
+        assert_eq!(find("custom_fields:one").await, [document]);
+        assert_eq!(find(&format!("custom_fields:{document}")).await, [other]);
+        test.change::<CustomField>(state, choices(&[("a", "uno"), ("b", "two")])).await;
+        assert_eq!(find("custom_fields:uno").await, [document]);
+        assert!(find("custom_fields:one").await.is_empty());
+        test.change::<CustomField>(state, choices(&[("b", "two")])).await;
+        assert!(find("custom_fields:uno").await.is_empty());
+        change(&test, document, values(vec![(state, "b".into())])).await;
+        assert_eq!(find("custom_fields:two").await, [document]);
+        assert!(find(&format!("custom_fields:{document}")).await.is_empty());
+        test.archive.delete::<CustomField>(system, state).await.unwrap();
+        assert!(find("custom_fields:two").await.is_empty());
     }
 
     async fn nobody_finds_what_he_cannot_see(test: TestDatabase) {

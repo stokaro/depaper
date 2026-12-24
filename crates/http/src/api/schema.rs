@@ -182,6 +182,7 @@ fn kind(kind: &Kind) -> Value {
                 "description": names.collect::<Vec<_>>().join("\n"),
             })
         }
+        Kind::Word(words) => json!({ "type": "string", "enum": words }),
         Kind::List(item) => json!({ "type": "array", "items": self::kind(item) }),
         Kind::Object(children) => object(children, false),
         Kind::AnyObject => json!({ "type": "object", "additionalProperties": true }),

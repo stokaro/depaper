@@ -11,11 +11,11 @@ use depaper_database::sea_query::{
     TableRef,
 };
 use depaper_database::{Connection, DatePart, FromRow, System, folded};
-use serde_json::Value;
 
 use super::Document;
 use super::parts::{FIELDS, FILES, NOTES, TAGS, VALUES};
 use crate::access::column;
+use crate::custom_field::choices;
 use crate::object::{Filter, TextMatch};
 use crate::{Access, Action, Actor, Column, Date, Error, Kind, Right, sharing};
 
@@ -521,15 +521,9 @@ struct FieldRow {
 impl FieldRow {
     /// The IDs of the choices whose label has the text.
     fn choices(&self, text: &str) -> Vec<String> {
-        let data = self.extra_data.as_deref().unwrap_or("null");
-        let data: Value = serde_json::from_str(data).unwrap_or_default();
-        let choices = data["select_options"].as_array().into_iter().flatten();
-        let found = choices.filter(|choice| {
-            let label = choice["label"].as_str();
-            label.is_some_and(|label| folded(label).contains(text))
-        });
-        let ids = found.filter_map(|choice| choice["id"].as_str());
-        ids.map(str::to_owned).collect()
+        let choices = choices(self.extra_data.as_deref()).into_iter();
+        let found = choices.filter(|(_, label)| folded(label).contains(text));
+        found.map(|(id, _)| id).collect()
     }
 }
 

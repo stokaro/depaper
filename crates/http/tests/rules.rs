@@ -500,6 +500,8 @@ async fn the_description_is_open_and_complete() {
         [
             "/api/correspondents/",
             "/api/correspondents/{id}/",
+            "/api/custom_fields/",
+            "/api/custom_fields/{id}/",
             "/api/document_types/",
             "/api/document_types/{id}/",
             "/api/documents/",

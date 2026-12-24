@@ -355,25 +355,42 @@ impl Actor {
         new: &[i64],
     ) -> Result<Problems, Error> {
         let old: BTreeSet<_> = old.iter().collect();
-        let mut added = new.to_vec();
-        added.retain(|id| !old.contains(id));
-        added.sort_unstable();
-        added.dedup();
-        let of_these = connection.system().id_in_set(kind.column("id"), &added);
+        let added = new.iter().filter(|id| !old.contains(id)).copied().collect();
+        let mut problems = Problems::default();
+        for id in self.unknown(connection, kind, added).await? {
+            problems.add(field, unknown(kind, id));
+        }
+        Ok(problems)
+    }
+
+    /// The IDs without an object that the actor can see.
+    pub(crate) async fn unknown(
+        &self,
+        connection: &mut Connection,
+        kind: Kind,
+        mut ids: BTreeSet<i64>,
+    ) -> Result<BTreeSet<i64>, Error> {
+        if ids.is_empty() {
+            return Ok(ids);
+        }
+        let list: Vec<_> = ids.iter().copied().collect();
+        let of_these = connection.system().id_in_set(kind.column("id"), &list);
         let found = self
             .visible(kind)
             .expr(kind.column("id"))
             .and_where(of_these)
             .take();
         let found: Vec<(i64,)> = connection.fetch_all(&found).await?;
-        let found: BTreeSet<_> = found.into_iter().map(|(id,)| id).collect();
-        let mut problems = Problems::default();
-        for id in added.iter().filter(|id| !found.contains(id)) {
-            let message = format!("There is no {} with the ID {id}.", kind.in_words());
-            problems.add(field, message);
+        for (id,) in found {
+            ids.remove(&id);
         }
-        Ok(problems)
+        Ok(ids)
     }
+}
+
+/// The problem is the same for a missing object and for a hidden one.
+pub(crate) fn unknown(kind: Kind, id: i64) -> String {
+    format!("There is no {} with the ID {id}.", kind.in_words())
 }
 
 pub(crate) fn not_allowed() -> Error {

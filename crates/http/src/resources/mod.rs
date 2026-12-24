@@ -1,6 +1,7 @@
 //! The paths of the API, one file for each resource.
 
 mod correspondents;
+mod custom_fields;
 mod document_types;
 pub(crate) mod documents;
 mod groups;
@@ -16,7 +17,7 @@ mod users;
 use std::sync::Arc;
 
 use axum::Router;
-use depaper_core::{Correspondent, DocumentType, Group, Tag, User};
+use depaper_core::{Correspondent, CustomField, DocumentType, Group, Tag, User};
 
 use crate::State;
 use crate::api::Api;
@@ -36,6 +37,7 @@ pub(crate) fn router(state: Arc<State>) -> Router {
         .resource::<Correspondent>()
         .resource::<DocumentType>()
         .resource::<Tag>()
+        .resource::<CustomField>()
         .resource::<Group>()
         .resource::<User>()
         .router()

@@ -101,7 +101,7 @@ fn input(fields: &mut Fields<'_>) -> GroupInput {
 }
 ```
 
-`Field` has `text`, `text_or_empty`, `long_text`, `secret`, `email_or_empty`, `boolean`, `choice`, `date`, `number_or_null`, `id`, `ids`, `texts`, `time`, `object`, `objects`, `json`, `file` and `any`. `or_null` accepts `null` as a value of its own. If a type is missing, add it there and not in your resource, so that its errors and its description are the same everywhere.
+`Field` has `text`, `text_or_empty`, `long_text`, `secret`, `email_or_empty`, `boolean`, `choice` (for numbers), `word` (for texts), `date`, `number_or_null`, `id`, `ids`, `texts`, `time`, `object`, `objects`, `json`, `file` and `any`. `or_null` accepts `null` as a value of its own. If a type is missing, add it there and not in your resource, so that its errors and its description are the same everywhere.
 
 A filter with a fixed list of words is `Filters::choices`. One word can stand for several values.
 

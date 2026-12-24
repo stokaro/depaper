@@ -1,16 +1,17 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query, SelectStatement};
 use depaper_database::{Connection, folded, sort_key};
 use serde_json::{Map, Value, json};
 use time::OffsetDateTime;
 
+use super::CustomValue;
 use super::change::{DocumentInput, change_document, problem_of_number, write_text};
-use super::custom_field::{CustomField, add_values, read_fields};
-use super::{CustomValue, Document};
+use super::custom_field::{self, Definition, Linked, OtherEnds, Values, hold_fields};
 use crate::history::{CREATE, UPDATE};
-use crate::object::{Change, lock};
-use crate::{Actor, Date, Error, Kind, Problems, SharingInput, history, now, search};
+use crate::label::lock_these;
+use crate::object::{Change, existing};
+use crate::{Access, Actor, Date, Error, Kind, Problems, SharingInput, Tag, history, now, search};
 
 /// A document with its first file. The caller has stored the files already.
 #[derive(Clone, Debug)]
@@ -103,8 +104,12 @@ pub(crate) async fn create_document(
     history::record(change, CREATE, new.id, new.id, &from_nothing(creation)).await?;
 
     add_tags(change, new.id, &new.tags).await?;
-    let fields = custom_fields(change.connection, new).await?;
-    add_values(change, new.id, &fields).await?;
+    let fields: Vec<_> = new.custom_fields.iter().map(|(id, _)| *id).collect();
+    let fields = hold_fields(change.connection, &fields).await?;
+    let fields = custom_fields(change.connection, new, &fields).await?;
+    let (lost, mut ends) = (BTreeMap::new(), OtherEnds::default());
+    custom_field::write(change, new.id, &[], &fields, &lost, &mut ends).await?;
+    ends.finish(change).await?;
     let mut values = references.map(|(name, _, id)| (name, id)).to_vec();
     values.push(("archive_serial_number", new.archive_serial_number));
     values.push(("owner", owner));
@@ -253,8 +258,10 @@ async fn inbox_tags_for(
             None => return Ok(Vec::new()),
         },
     };
-    let tags = actor
-        .visible(Kind::Tag)
+    // Without the permission to view tags, the owner still gets the tag on the
+    // document, as with the reference. Only the rights for the tag count.
+    let tags = existing::<Tag>()
+        .cond_where(actor.condition(Access::See, Kind::Tag))
         .expr(Kind::Tag.column("id"))
         .and_where(Kind::Tag.column("is_inbox_tag").eq(true))
         .take();
@@ -278,7 +285,8 @@ async fn add_tags(change: &mut Change<'_>, document: i64, wanted: &[i64]) -> Res
             tags: Some(current.iter().copied().chain(wanted).collect()),
             ..Default::default()
         };
-        match change_document(change, document, None, &input, &SharingInput::default()).await {
+        let (input, sharing) = ((&input, &Linked::default()), SharingInput::default());
+        match change_document(change, document, None, input, &sharing).await {
             // A tag is gone since the last line. Nothing is written yet.
             Err(Error::Invalid(_)) => {}
             result => return result,
@@ -287,18 +295,19 @@ async fn add_tags(change: &mut Change<'_>, document: i64, wanted: &[i64]) -> Res
 }
 
 /// The fields of the new document. What is gone since the upload is left out.
-async fn custom_fields(
+async fn custom_fields<'a>(
     connection: &mut Connection,
     new: &NewDocument,
-) -> Result<Vec<(CustomField, Option<CustomValue>)>, Error> {
-    let ids: Vec<_> = new.custom_fields.iter().map(|(id, _)| *id).collect();
-    if ids.is_empty() {
-        return Ok(Vec::new());
-    }
-    let mut known = read_fields(connection, &ids).await?;
-    let mut fields = Vec::new();
+    known: &'a BTreeMap<i64, Definition>,
+) -> Result<Values<'a>, Error> {
+    // All other ends of the links, in the order of their IDs.
+    let values = new.custom_fields.iter();
+    let linked = Linked::in_values(values.map(|(field, value)| (*field, value)));
+    let linked: Vec<_> = linked.by(known).into_iter().collect();
+    lock_these(connection, &linked).await?;
+    let mut fields = Values::new();
     for (id, value) in &new.custom_fields {
-        let Some(field) = known.remove(id) else {
+        let Some(field) = known.get(id) else {
             tracing::warn!("the custom field {id} is gone, so the new document does not get it");
             continue;
         };
@@ -308,17 +317,13 @@ async fn custom_fields(
         });
         let value = match value {
             Some(CustomValue::Documents(linked)) => {
-                // Two changes of a document wait for each other, in the order
-                // of the IDs.
-                let in_order: BTreeSet<_> = linked.iter().copied().collect();
-                for document in in_order {
-                    lock::<Document>(connection, document).await?;
-                }
                 let linked = existing_of(connection, Kind::Document, &linked).await?;
                 Some(CustomValue::Documents(linked))
             }
             value => value,
         };
+        // The last value counts.
+        fields.retain(|(other, _)| other.id != *id);
         fields.push((field, value));
     }
     Ok(fields)

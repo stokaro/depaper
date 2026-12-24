@@ -1,6 +1,7 @@
 //! The documents of the archive. `docs/documents.md` explains how other parts
 //! read and change them.
 
+mod bulk;
 mod change;
 pub(crate) mod creation;
 pub(crate) mod custom_field;
@@ -13,8 +14,9 @@ mod tags;
 use depaper_database::sea_query::{Expr, ExprTrait};
 use depaper_database::{Connection, FromRow};
 
+pub use bulk::BulkInput;
 pub use change::DocumentInput;
-pub(crate) use change::problem_of_number;
+pub(crate) use change::{problem_of_number, touch};
 pub use filter::{Offsets, Related, TimeOf};
 pub use parts::{CustomValue, Duplicate, FieldValue, Note, NoteAuthor, Version};
 pub use selection::{DocumentCounts, DocumentSelection};

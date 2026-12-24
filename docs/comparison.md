@@ -33,9 +33,9 @@ All other failing cases are work that is still to do. They are in the report, an
 
 The command also compares the number of objects. It asks both servers for every list of the API that Depaper has, for example `/api/users/`, and fails if a number is different or 0. A new list needs no work here, but the synthetic data must have an object for it.
 
-This proves that the takeover loses no object of these kinds and that the fields in the cases are the same. It does not prove anything about kinds without a list in Depaper, for example storage paths and custom fields today. It also says nothing about fields that no case reads, and nothing about an installation with other data than the synthetic one.
+This proves that the takeover loses no object of these kinds and that the fields in the cases are the same. It does not prove anything about kinds without a list in Depaper, for example mail accounts and workflows today. It also says nothing about fields that no case reads, and nothing about an installation with other data than the synthetic one.
 
-A case that only reads and is in `passing.txt` must also pass here. `comparison/passing-takeover.txt` has the cases that pass only after a takeover, for example because Depaper has no endpoint for custom fields yet. Run the command with `--accept` before the review of each change of the API or of the takeover, and look for lost cases in its output. The weekly run fails for a lost case, but not for one that is missing in the list.
+A case that only reads and is in `passing.txt` must also pass here. `comparison/passing-takeover.txt` has the cases that pass only after a takeover, for example because Depaper has no endpoint for share links yet. Run the command with `--accept` before the review of each change of the API or of the takeover, and look for lost cases in its output. The weekly run fails for a lost case, but not for one that is missing in the list.
 
 ## Add a case
 
@@ -160,7 +160,7 @@ Passwords are new for each run. `{code.<name>}` is the code of an authenticator 
 
 ### Endpoints that do not exist yet
 
-Many cases need synthetic objects whose endpoint Depaper does not have yet. So `comparison/src/stand_in.rs` writes the rows of these objects into the database of Depaper: storage paths (#98), custom fields (#99) and notes (#88). The case in `data/objects.yaml` still fails, but the later cases find the objects. The [search part](#search) uses the same functions.
+Many cases need synthetic objects whose endpoint Depaper does not have yet. So `comparison/src/stand_in.rs` writes the rows of these objects into the database of Depaper: storage paths (#98) and notes (#88). The case in `data/objects.yaml` still fails, but the later cases find the objects. The [search part](#search) uses the same functions.
 
 When the endpoint exists, the suite uses it and never calls the function for it. The pull request that adds the endpoint removes this function. The last one removes the file.
 

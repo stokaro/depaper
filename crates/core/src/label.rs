@@ -10,6 +10,7 @@ use serde_json::json;
 use unicode_normalization::UnicodeNormalization;
 
 use crate::access::column;
+use crate::document::parts::{TAGS, VALUES};
 use crate::object::Change;
 use crate::{Actor, Error, Kind, Problems, history, search, workflow};
 
@@ -130,30 +131,40 @@ fn field(kind: Kind) -> &'static str {
     }
 }
 
-/// The documents that the reader can see and that have the label of the row
+/// The table that says which documents have an object of this kind, and its
+/// column for the object. A document can have several tags and custom fields.
+fn table_between(kind: Kind) -> Option<(&'static str, &'static str)> {
+    match kind {
+        Kind::Tag => Some((TAGS, "tag_id")),
+        Kind::CustomField => Some((VALUES, "field_id")),
+        _ => None,
+    }
+}
+
+/// The documents that the reader can see and that have the object of the row
 /// around this query.
 pub(crate) fn documents_of_row(reader: &Actor, kind: Kind) -> SelectStatement {
     let label = (Alias::new(kind.place().table), Alias::new("id"));
     let mut documents = reader.visible(Kind::Document);
-    if kind == Kind::Tag {
-        documents
+    match table_between(kind) {
+        Some((table, name)) => documents
             .inner_join(
-                Alias::new("depaper_document_tags"),
-                column("depaper_document_tags", "document_id")
+                Alias::new(table),
+                column(table, "document_id")
                     .equals((Alias::new("depaper_documents"), Alias::new("id"))),
             )
-            .and_where(column("depaper_document_tags", "tag_id").equals(label));
-    } else {
-        documents.and_where(Kind::Document.column(field(kind)).equals(label));
-    }
+            .and_where(column(table, name).equals(label)),
+        None => documents.and_where(Kind::Document.column(field(kind)).equals(label)),
+    };
     documents
 }
 
-/// All documents with one of these labels, also the ones in the trash.
+/// All documents with one of these labels or custom fields, also the ones in the
+/// trash.
 pub(crate) fn documents_with(system: System, kind: Kind, ids: &[i64]) -> SelectStatement {
-    let (table, document, label) = match kind {
-        Kind::Tag => ("depaper_document_tags", "document_id", "tag_id"),
-        _ => ("depaper_documents", "id", field(kind)),
+    let (table, document, label) = match table_between(kind) {
+        Some((table, label)) => (table, "document_id", label),
+        None => ("depaper_documents", "id", field(kind)),
     };
     Query::select()
         .distinct()
@@ -163,24 +174,32 @@ pub(crate) fn documents_with(system: System, kind: Kind, ids: &[i64]) -> SelectS
         .take()
 }
 
-/// Keeps everybody from changing the documents with these labels until the end
-/// of the transaction, in the order of the IDs. The caller has locked the
-/// labels before, so no other document can get one of them either.
+/// Keeps everybody from changing these documents until the end of the
+/// transaction, in the order of the IDs. The query has their IDs in its only
+/// column. If it finds the documents of a label, then the caller has locked the
+/// label before, so no other document can get it either.
 pub(crate) async fn lock_documents(
     connection: &mut Connection,
-    kind: Kind,
-    labels: &[i64],
+    documents: SelectStatement,
 ) -> Result<(), Error> {
-    let documents = documents_with(connection.system(), kind, labels);
     // The two statements are apart, because MariaDB refuses to lock a row that
     // changed since the same statement read something else.
     let documents: Vec<(i64,)> = connection.fetch_all(&documents).await?;
     let documents: Vec<_> = documents.into_iter().map(|(id,)| id).collect();
+    lock_these(connection, &documents).await
+}
+
+/// Like `lock_documents`, for a list of IDs. A document that does not exist is
+/// no error.
+pub(crate) async fn lock_these(
+    connection: &mut Connection,
+    documents: &[i64],
+) -> Result<(), Error> {
     let id = || Expr::col(Alias::new("id"));
     let lock = Query::select()
         .expr(id())
         .from(Alias::new(Kind::Document.place().table))
-        .and_where(connection.system().id_in_set(id(), &documents))
+        .and_where(connection.system().id_in_set(id(), documents))
         .order_by(Alias::new("id"), Order::Asc)
         .lock(LockType::Update)
         .take();
@@ -196,8 +215,8 @@ pub(crate) async fn before_deletion(
     labels: &[&Label],
 ) -> Result<(), Error> {
     let ids: Vec<_> = labels.iter().map(|label| label.id).collect();
-    lock_documents(change.connection, kind, &ids).await?;
     let system = change.connection.system();
+    lock_documents(change.connection, documents_with(system, kind, &ids)).await?;
     for label in labels {
         let changes = match kind {
             Kind::Tag => history::tags(false, &[&label.name]),

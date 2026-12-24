@@ -1,4 +1,187 @@
 {
+  "custom_fields/a choice goes away": {
+    "checksum": "7776b81023d39025",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "data_type": "select",
+              "extra_data": {
+                "select_options": [
+                  {
+                    "id": "'{option.d}'",
+                    "label": "a"
+                  },
+                  {
+                    "id": "'{option.e}'",
+                    "label": "b"
+                  }
+                ]
+              },
+              "id": "{custom_field.short}",
+              "name": "Short choice"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "custom_fields": [
+                {
+                  "field": "{custom_field.short}",
+                  "value": "'{option.e}'"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "data_type": "select",
+              "document_count": 1,
+              "extra_data": {
+                "select_options": [
+                  {
+                    "id": "'{option.d}'",
+                    "label": "a"
+                  }
+                ]
+              },
+              "id": "{custom_field.short}",
+              "name": "Short choice"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "custom_fields": [
+                {
+                  "field": "{custom_field.short}",
+                  "value": null
+                }
+              ]
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "custom_fields": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "custom_fields/changes that Depaper judges in another way": {
+    "checksum": "3de631d3dbb7c927",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "data_type": "select",
+              "extra_data": {
+                "select_options": [
+                  {
+                    "id": "'{option.c}'",
+                    "label": "a"
+                  }
+                ]
+              },
+              "id": "{custom_field.other_choice}",
+              "name": "Another choice"
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "error": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "data_type": "select"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
   "custom_fields/create, change and delete": {
     "checksum": "d93c0de6c86ea4bd",
     "results": [
@@ -153,6 +336,107 @@
       }
     ]
   },
+  "custom_fields/currency of an amount": {
+    "checksum": "fb08de1b4cdc1624",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "data_type": "monetary",
+              "extra_data": {
+                "default_currency": "EUR"
+              },
+              "id": "{custom_field.new_amount}",
+              "name": "New amount"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "data_type": "monetary",
+              "document_count": 0,
+              "extra_data": {
+                "default_currency": ""
+              },
+              "id": "{custom_field.new_amount}",
+              "name": "New amount"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "data_type": "monetary",
+              "document_count": 0,
+              "extra_data": {
+                "default_currency": null
+              },
+              "id": "{custom_field.new_amount}",
+              "name": "New amount"
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "error": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "extra_data": {
+                "default_currency": null
+              }
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
   "custom_fields/filter and order: GET /api/custom_fields/": {
     "checksum": "84acf42fc1395454",
     "results": [
@@ -208,6 +492,35 @@
             "body": {
               "count": 1,
               "results[].name": [
+                "State"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "custom_fields/filter and order: GET /api/custom_fields/?id__in={custom_field.due},{custom_field.reference},{custom_field.state}": {
+    "checksum": "ced14fbc472d2d0b",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 3,
+              "results[].name": [
+                "Due date",
+                "Reference",
                 "State"
               ]
             }
@@ -464,8 +777,37 @@
       }
     ]
   },
-  "custom_fields/filter and order: GET /api/custom_fields/?ordering=-document_count": {
-    "checksum": "a4c839b2a26f0fc9",
+  "custom_fields/filter and order: GET /api/custom_fields/?ordering=-document_count&id__in={custom_field.due},{custom_field.reference},{custom_field.state}": {
+    "checksum": "12d5c1da20d5afe8",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 3,
+              "results[].name": [
+                "Reference",
+                "State",
+                "Due date"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "custom_fields/filter and order: GET /api/custom_fields/?ordering=-id": {
+    "checksum": "5e7ce3b6311f9dcf",
     "results": [
       {
         "for": [
@@ -483,16 +825,16 @@
             "body": {
               "count": 10,
               "results[].name": [
-                "Reference",
-                "Amount",
-                "Checked",
+                "Remark",
                 "State",
-                "Website",
-                "Due date",
-                "Pages",
-                "Hours",
                 "Related documents",
-                "Remark"
+                "Amount",
+                "Hours",
+                "Pages",
+                "Checked",
+                "Due date",
+                "Website",
+                "Reference"
               ]
             }
           }

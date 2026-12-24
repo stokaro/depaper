@@ -6,7 +6,7 @@ use axum::Json;
 use axum::http::header::{RETRY_AFTER, SET_COOKIE, WWW_AUTHENTICATE};
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use depaper_core::reasons;
+use depaper_core::{Problem, reasons};
 use serde_json::{Map, Value, json};
 
 type Text = Cow<'static, str>;
@@ -54,15 +54,7 @@ impl From<depaper_core::Error> for Failure {
             Error::Invalid(problems) => {
                 let mut fields = Map::new();
                 for problem in problems {
-                    let message = Value::from(problem.message);
-                    // The only key with one text in place of a list.
-                    if problem.field == "error" {
-                        fields.insert(problem.field.into(), message);
-                    } else if let Value::Array(messages) =
-                        fields.entry(problem.field).or_insert_with(|| json!([]))
-                    {
-                        messages.push(message);
-                    }
+                    add(&mut fields, problem);
                 }
                 Self::Invalid(fields)
             }
@@ -108,6 +100,36 @@ impl From<depaper_core::Error> for Failure {
             }
             error => Self::Broken(error),
         }
+    }
+}
+
+/// Adds a problem in the form that clients know.
+fn add(fields: &mut Map<String, Value>, problem: Problem) {
+    let message = Value::from(problem.message);
+    let messages = match (problem.field, problem.place) {
+        // Labels have one text here in place of a list.
+        ("error", _) => {
+            fields.insert(problem.field.into(), message);
+            return;
+        }
+        ("extra_data", _) => fields.entry("error").or_insert_with(|| json!([])),
+        (field, None) => fields.entry(field).or_insert_with(|| json!([])),
+        (field, Some((position, name))) => {
+            let list = fields.entry(field).or_insert_with(|| json!({}));
+            let Some(list) = list.as_object_mut() else {
+                return;
+            };
+            let object = list
+                .entry(position.to_string())
+                .or_insert_with(|| json!({}));
+            let Some(object) = object.as_object_mut() else {
+                return;
+            };
+            object.entry(name).or_insert_with(|| json!([]))
+        }
+    };
+    if let Value::Array(messages) = messages {
+        messages.push(message);
     }
 }
 

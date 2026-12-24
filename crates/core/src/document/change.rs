@@ -1,9 +1,12 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use depaper_database::sea_query::{Alias, Expr, ExprTrait, LockType, Order, Query};
-use depaper_database::{Connection, folded, sort_key};
+use depaper_database::sea_query::{
+    Alias, Expr, ExprTrait, LockType, Order, Query, SelectStatement,
+};
+use depaper_database::{Connection, System, folded, sort_key};
 use serde_json::{Map, Value};
 
+use super::custom_field::{self, Linked, OtherEnds, Values};
 use super::parts::{self, TAGS};
 use super::tags::Tags;
 use super::{Document, DocumentDetails, Text};
@@ -30,6 +33,9 @@ pub struct DocumentInput {
     pub tags: Option<Vec<i64>>,
     /// Whether the document loses all inbox tags that this change does not add.
     pub remove_inbox_tags: bool,
+    /// The complete new list: the IDs of the fields, and their values in the
+    /// form of the API.
+    pub custom_fields: Option<Vec<(i64, Value)>>,
 }
 
 impl Opened<'_, Document> {
@@ -42,13 +48,15 @@ impl Opened<'_, Document> {
         details: DocumentDetails,
     ) -> Result<Written<Document>, Error> {
         let id = self.current().object.id;
-        repeated(|| self.try_to_change(id, input, sharing, &details)).await
+        let list = input.custom_fields.iter().flatten();
+        let linked = Linked::in_values(list.map(|(field, value)| (*field, value)));
+        repeated(|| self.try_to_change(id, (input, &linked), sharing, &details)).await
     }
 
     async fn try_to_change(
         &self,
         id: i64,
-        input: &DocumentInput,
+        input: (&DocumentInput, &Linked),
         sharing: &SharingInput,
         details: &DocumentDetails,
     ) -> Result<Written<Document>, Error> {
@@ -69,16 +77,26 @@ impl Opened<'_, Document> {
 
 /// Changes a document in the transaction of the caller, with all rules. Whoever
 /// changes several documents in one transaction must lock all of them before,
-/// in the order of their IDs.
-pub(crate) async fn change_document(
+/// in the order of their IDs. The input comes with the links in its values.
+pub(super) async fn change_document(
     change: &mut Change<'_>,
     id: i64,
     version: Option<i64>,
-    input: &DocumentInput,
+    (input, linked): (&DocumentInput, &Linked),
     sharing: &SharingInput,
 ) -> Result<(), Error> {
     let actor = change.actor;
-    lock::<Document>(change.connection, id).await?;
+    let list = input.custom_fields.as_deref();
+    let fields = match list {
+        Some(list) => {
+            let new: Vec<_> = list.iter().map(|(field, _)| *field).collect();
+            custom_field::hold(change.connection, &[id], &new, linked).await?
+        }
+        None => {
+            lock::<Document>(change.connection, id).await?;
+            BTreeMap::new()
+        }
+    };
     let Found {
         object: old,
         sharing: old_sharing,
@@ -88,12 +106,19 @@ pub(crate) async fn change_document(
     if version.is_some() && old.version(file).is_none() {
         return Err(Error::NotFound);
     }
-    problems(change.connection, actor, &old, input, sharing)
-        .await?
-        .into_result(())?;
+    let mut problems = problems(change.connection, actor, &old, input, sharing).await?;
+    let mut custom_fields = Values::new();
+    if let Some(list) = list {
+        let connection = &mut *change.connection;
+        let list = (list, linked);
+        let read = custom_field::read_list(connection, actor, &old, list, &fields, &mut problems);
+        custom_fields = read.await?;
+    }
+    problems.into_result(())?;
+    custom_field::check_new_links(change.connection, actor, &old, &custom_fields).await?;
     let owner = new_owner::<Document>(change.connection, actor, id, &old_sharing, sharing).await?;
 
-    let mut values = Values::default();
+    let mut values = Columns::default();
     if let Some(title) = input.title.as_ref().filter(|title| **title != old.title) {
         values.set("title", &old.title, title);
         values.columns.extend([
@@ -178,7 +203,19 @@ pub(crate) async fn change_document(
             history::record(change, UPDATE, id, file, &changes.into()).await?;
         }
     }
-    change_tags(change, &old, input).await?;
+    if input.tags.is_some() || input.remove_inbox_tags {
+        let unwanted = match input.remove_inbox_tags {
+            true => inbox_tags(change.connection).await?,
+            false => Vec::new(),
+        };
+        let list = input.tags.as_deref();
+        change_tags(change, &old, |tags| tags.after(list, &unwanted)).await?;
+    }
+    if list.is_some() {
+        let (old, mut ends) = (&old.custom_fields, OtherEnds::default());
+        custom_field::write(change, id, old, &custom_fields, &fields, &mut ends).await?;
+        ends.finish(change).await?;
+    }
     if let Some(grants) = &sharing.grants {
         sharing::write(change.connection, "document", id, grants).await?;
     }
@@ -188,12 +225,12 @@ pub(crate) async fn change_document(
 
 /// The new values of columns, and the entry of the history about them.
 #[derive(Default)]
-struct Values {
+struct Columns {
     columns: Vec<(&'static str, Expr)>,
     changes: Map<String, Value>,
 }
 
-impl Values {
+impl Columns {
     fn set(&mut self, name: &str, old: &impl ToString, new: &impl ToString) {
         let change = [old.to_string().into(), new.to_string().into()];
         self.changes
@@ -320,14 +357,37 @@ pub(super) async fn write_text(
     Ok(())
 }
 
-async fn change_tags(
+/// A query for documents, with their IDs in its only column.
+pub(super) fn these(system: System, documents: &[i64]) -> SelectStatement {
+    Query::select()
+        .expr(Kind::Document.column("id"))
+        .from(Alias::new(Kind::Document.place().table))
+        .and_where(system.id_in_set(Kind::Document.column("id"), documents))
+        .take()
+}
+
+/// Everybody can see that these documents changed now. The query has their IDs
+/// in its only column.
+pub(crate) async fn touch(
+    connection: &mut Connection,
+    documents: SelectStatement,
+) -> Result<(), Error> {
+    let update = Query::update()
+        .table(Alias::new(Kind::Document.place().table))
+        .value(Alias::new("modified_at"), now())
+        .and_where(Expr::col(Alias::new("id")).in_subquery(documents))
+        .take();
+    connection.execute(&update).await?;
+    Ok(())
+}
+
+/// Gives a document the tags that a rule says. The rule can run again when
+/// another change moves a tag at the same time.
+pub(super) async fn change_tags(
     change: &mut Change<'_>,
     old: &Document,
-    input: &DocumentInput,
+    rule: impl Fn(&Tags) -> BTreeSet<i64>,
 ) -> Result<(), Error> {
-    if input.tags.is_none() && !input.remove_inbox_tags {
-        return Ok(());
-    }
     let connection = &mut *change.connection;
     let of_document = connection
         .system()
@@ -342,10 +402,6 @@ async fn change_tags(
     let seen: BTreeSet<_> = seen.into_iter().map(|(id,)| id).collect();
     let current: BTreeSet<_> = old.tags.iter().copied().collect();
     let hidden = current.difference(&seen).copied().collect();
-    let unwanted = match input.remove_inbox_tags {
-        true => inbox_tags(connection).await?,
-        false => Vec::new(),
-    };
     let mut tags = Tags {
         tree: Tree::default(),
         current,
@@ -353,7 +409,7 @@ async fn change_tags(
     };
     let (added, removed): (Vec<_>, Vec<_>) = loop {
         tags.tree = Tree::read(connection, existing::<Tag>(), Kind::Tag).await?;
-        let new = tags.after(input.tags.as_deref(), &unwanted);
+        let new = rule(&tags);
         let added: Vec<_> = new.difference(&tags.current).copied().collect();
         // The tags that stay need no hold. Whoever moves or deletes one of them
         // locks all documents that have it, and so waits for this change.

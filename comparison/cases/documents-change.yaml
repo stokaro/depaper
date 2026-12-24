@@ -56,6 +56,74 @@
     - {request: "GET /api/documents/{document.recipe}/", only: [custom_fields]}
     - {request: "PATCH /api/documents/{document.recipe}/", json: {custom_fields: []}, only: [custom_fields]}
     - {request: "GET /api/documents/{document.recipe}/", only: [custom_fields]}
+- case: links between documents
+  version: 10
+  steps:
+    - request: PATCH /api/documents/{document.recipe}/
+      json: {custom_fields: [{field: "{custom_field.related}", value: ["{document.ticket}", "{document.letter}"]}]}
+      only: [custom_fields]
+    - {request: "GET /api/documents/{document.ticket}/", only: [custom_fields]}
+    - {request: "GET /api/documents/{document.letter}/", only: [custom_fields]}
+    - request: PATCH /api/documents/{document.recipe}/
+      json: {custom_fields: [{field: "{custom_field.related}", value: ["{document.letter}"]}]}
+      only: [custom_fields]
+    - {request: "GET /api/documents/{document.ticket}/", only: [custom_fields]}
+    - {request: "PATCH /api/documents/{document.recipe}/", json: {custom_fields: []}, only: [custom_fields]}
+    - {request: "GET /api/documents/{document.letter}/", only: [custom_fields]}
+    - {request: "PATCH /api/documents/{document.ticket}/", json: {custom_fields: []}, only: [custom_fields]}
+    - {request: "PATCH /api/documents/{document.letter}/", json: {custom_fields: []}, only: [custom_fields]}
+- case: link without the right to change
+  version: 10
+  steps:
+    - {request: "PATCH /api/documents/{document.payslip}/", json: {set_permissions: {view: {users: ["{user.editor}"], groups: []}}}, only: [owner]}
+    - {request: "PATCH /api/documents/{document.recipe}/", as: editor, json: {custom_fields: [{field: "{custom_field.related}", value: ["{document.payslip}"]}]}}
+    - {request: "GET /api/documents/{document.recipe}/", only: [custom_fields]}
+    - {request: "GET /api/documents/{document.payslip}/", only: [custom_fields]}
+    - {request: "PATCH /api/documents/{document.payslip}/", json: {set_permissions: {view: {users: [], groups: []}, change: {users: [], groups: []}}}, only: [owner]}
+- case: whole list of values
+  version: 10
+  each:
+    - {request: "PATCH /api/documents/{document.manual}/", json: {custom_fields: null}}
+    - {request: "PATCH /api/documents/{document.manual}/", json: {custom_fields: [{field: "{custom_field.pages}"}]}}
+    - {request: "PATCH /api/documents/{document.manual}/", json: {custom_fields: [{field: "{custom_field.pages}", value: 1}, {field: "{custom_field.pages}", value: x}]}}
+- case: forms of an amount
+  version: 10
+  steps:
+    - {request: "PATCH /api/documents/{document.recipe}/", json: {custom_fields: [{field: "{custom_field.amount}", value: ".5"}]}, only: [custom_fields]}
+    - {request: "PATCH /api/documents/{document.recipe}/", json: {custom_fields: [{field: "{custom_field.amount}", value: "5."}]}, only: [custom_fields]}
+    - {request: "PATCH /api/documents/{document.recipe}/", json: {custom_fields: [{field: "{custom_field.amount}", value: "+5"}]}, only: [custom_fields]}
+    - {request: "PATCH /api/documents/{document.recipe}/", json: {custom_fields: [{field: "{custom_field.amount}", value: " 5 "}]}, only: [custom_fields]}
+    - {request: "GET /api/documents/{document.recipe}/", only: [custom_fields]}
+    - {request: "PATCH /api/documents/{document.recipe}/", json: {custom_fields: []}, only: [custom_fields]}
+- case: custom field values that only paperless-ngx takes
+  version: 10
+  steps:
+    - {request: "PATCH /api/documents/{document.recipe}/", json: {custom_fields: [{field: "{custom_field.amount}", value: "1e2"}]}, only: [custom_fields]}
+    - {request: "PATCH /api/documents/{document.recipe}/", json: {custom_fields: []}, only: [custom_fields]}
+    - {request: "PATCH /api/documents/{document.recipe}/", json: {custom_fields: [{field: "{custom_field.due}", value: "20240229"}]}, only: [custom_fields]}
+    - {request: "PATCH /api/documents/{document.recipe}/", json: {custom_fields: []}, only: [custom_fields]}
+    - {request: "PATCH /api/documents/{document.recipe}/", json: {custom_fields: [{field: "{custom_field.website}", value: "https://example.org/\ta"}]}, only: [custom_fields]}
+    - {request: "PATCH /api/documents/{document.recipe}/", json: {custom_fields: []}, only: [custom_fields]}
+- case: custom field values that only Depaper takes
+  version: 10
+  steps:
+    - {request: "PATCH /api/documents/{document.recipe}/", json: {custom_fields: [{field: "{custom_field.pages}", value: 3.0}]}, only: [custom_fields]}
+    - {request: "PATCH /api/documents/{document.recipe}/", json: {custom_fields: []}, only: [custom_fields]}
+    - {request: "PATCH /api/documents/{document.recipe}/", json: {custom_fields: [{field: "{custom_field.pages}", value: " 7 "}]}, only: [custom_fields]}
+    - {request: "PATCH /api/documents/{document.recipe}/", json: {custom_fields: []}, only: [custom_fields]}
+    - {request: "PATCH /api/documents/{document.recipe}/", json: {custom_fields: [{field: "{custom_field.website}", value: "http:?x"}]}, only: [custom_fields]}
+    - {request: "PATCH /api/documents/{document.recipe}/", json: {custom_fields: []}, only: [custom_fields]}
+- case: custom field that the user cannot see
+  version: 10
+  steps:
+    - {request: "PATCH /api/users/{user.stranger}/", json: {user_permissions: [view_document, change_document]}, only: [username]}
+    - {request: "PATCH /api/documents/{document.recipe}/", json: {owner: null}, only: [owner]}
+    - request: PATCH /api/documents/{document.recipe}/
+      as: stranger
+      json: {custom_fields: [{field: "{custom_field.pages}", value: 1}]}
+      only: [custom_fields]
+    - {request: "PATCH /api/documents/{document.recipe}/", json: {custom_fields: [], owner: "{user.editor}"}, only: [custom_fields, owner]}
+    - {request: "PATCH /api/users/{user.stranger}/", json: {user_permissions: []}, only: [username]}
 - case: custom field values that are refused
   version: 10
   each:

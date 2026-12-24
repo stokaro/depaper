@@ -527,12 +527,14 @@ async fn a_client_can_send_a_whole_document_back() {
     // JavaScript has only one kind of numbers.
     document["custom_fields"][0]["value"] = 3.into();
     user.send("PATCH", &path(id), document.clone()).await.ok();
-    document["custom_fields"][0]["value"] = 4.into();
-    let answer = user.send("PATCH", &path(id), document).await;
-    answer.wrong(&["custom_fields"]);
-    let empty = json!({ "custom_fields": [] });
-    let answer = user.send("PATCH", &path(id), empty).await;
-    answer.wrong(&["custom_fields"]);
+    assert!(
+        server
+            .test
+            .history(id)
+            .await
+            .iter()
+            .all(|entry| { entry.changes().get("custom_fields").is_none() })
+    );
 }
 
 #[tokio::test]

@@ -1,28 +1,36 @@
 //! The values of custom fields: which ones a type allows, and how the tables
 //! have them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use depaper_database::sea_query::{Alias, Expr, ExprTrait, Func, Order, Query};
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, LockType, Order, Query};
 use depaper_database::{Connection, folded_value};
 use serde_json::{Value, json};
 
-use super::CustomValue;
-use crate::history::{CREATE, UPDATE};
+use super::change::these;
+use super::parts::VALUES;
+use super::{CustomValue, Document, FieldValue, touch};
+use crate::custom_field::{DataType, choices};
+use crate::history::{CREATE, NOTHING, UPDATE};
+use crate::label::lock_these;
 use crate::object::Change;
-use crate::{Date, Error, Kind, Month, history, now, search};
+use crate::{
+    Access, Action, Actor, Date, Error, Kind, Month, Problems, Right, access, history, now, search,
+};
 
-const VALUES: &str = "depaper_custom_field_values";
 const LINKS: &str = "depaper_document_links";
 
 const LONGEST_TEXT: usize = 128;
 
-/// A field with what the check of a value needs.
+/// The name of the list in the API, also for problems.
+const LIST: &str = "custom_fields";
+
+/// What the check of a value needs from its field.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct CustomField {
+pub(crate) struct Definition {
     pub id: i64,
     pub name: String,
-    data_type: String,
+    data_type: Option<DataType>,
     /// The IDs and the names of the choices.
     choices: Vec<(String, String)>,
 }
@@ -32,36 +40,52 @@ pub(crate) struct CustomField {
 pub(crate) async fn read_fields(
     connection: &mut Connection,
     ids: &[i64],
-) -> Result<BTreeMap<i64, CustomField>, Error> {
-    let these = connection
-        .system()
-        .id_in_set(Kind::CustomField.column("id"), ids);
-    let rows = Query::select()
+) -> Result<BTreeMap<i64, Definition>, Error> {
+    definitions(connection, ids, false).await
+}
+
+/// Reads the fields, and keeps everybody from changing or deleting them until
+/// the end of the transaction. Two changes of documents with the same field wait
+/// for each other here.
+pub(crate) async fn hold_fields(
+    connection: &mut Connection,
+    ids: &[i64],
+) -> Result<BTreeMap<i64, Definition>, Error> {
+    definitions(connection, ids, true).await
+}
+
+async fn definitions(
+    connection: &mut Connection,
+    ids: &[i64],
+    is_change: bool,
+) -> Result<BTreeMap<i64, Definition>, Error> {
+    if ids.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    let id = || Expr::col(Alias::new("id"));
+    let mut rows = Query::select()
         .columns(["id", "name", "data_type", "extra_data"].map(Alias::new))
         .from(Alias::new(Kind::CustomField.place().table))
-        .and_where(these)
+        .and_where(connection.system().id_in_set(id(), ids))
+        .order_by_expr(id(), Order::Asc)
         .take();
+    if is_change {
+        rows.lock(LockType::Update);
+    }
     let rows: Vec<(i64, String, String, Option<String>)> = connection.fetch_all(&rows).await?;
     let fields = rows.into_iter().map(|(id, name, data_type, extra)| {
-        let extra: Value = extra
-            .and_then(|extra| serde_json::from_str(&extra).ok())
-            .unwrap_or_default();
-        let options = extra["select_options"].as_array().into_iter().flatten();
-        let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
-        let field = CustomField {
+        let field = Definition {
             id,
             name,
-            data_type,
-            choices: options
-                .map(|option| (text(&option["id"]), text(&option["label"])))
-                .collect(),
+            data_type: DataType::of(&data_type),
+            choices: choices(extra.as_deref()),
         };
         (id, field)
     });
     Ok(fields.collect())
 }
 
-impl CustomField {
+impl Definition {
     /// Reads a value in the form of the API. Null means that the field has no
     /// value, and every type allows it. The error is a sentence for the user.
     /// Whether linked documents exist is the business of the caller.
@@ -69,41 +93,42 @@ impl CustomField {
         if value.is_null() {
             return Ok(None);
         }
-        let read = match &*self.data_type {
-            "string" => value
-                .as_str()
+        // PostgreSQL cannot store the character 0.
+        let as_text = || value.as_str().filter(|text| !text.contains('\0'));
+        let read = self.data_type.and_then(|data_type| match data_type {
+            DataType::String => as_text()
                 .filter(|text| text.chars().count() <= LONGEST_TEXT)
                 .map(text),
-            "longtext" => value.as_str().map(text),
-            "url" => value.as_str().filter(|link| is_link(link)).map(text),
-            "date" => value.as_str().and_then(date).map(CustomValue::Date),
-            "boolean" => boolean(value).map(CustomValue::Boolean),
-            "integer" => integer(value).map(CustomValue::Integer),
-            "float" => number(value).map(CustomValue::Number),
-            "monetary" => amount(value).map(CustomValue::Text),
-            "select" => value
-                .as_str()
-                .filter(|id| self.choice(id).is_some())
-                .map(text),
-            "documentlink" => documents(value).map(CustomValue::Documents),
-            _ => None,
-        };
+            DataType::LongText => as_text().map(text),
+            DataType::Url => as_text().filter(|link| is_link(link)).map(text),
+            DataType::Date => value.as_str().and_then(date).map(CustomValue::Date),
+            DataType::Boolean => boolean(value).map(CustomValue::Boolean),
+            DataType::Integer => integer(value).map(CustomValue::Integer),
+            DataType::Float => number(value).map(CustomValue::Number),
+            DataType::Monetary => amount(value).map(CustomValue::Text),
+            DataType::Select => as_text().filter(|id| self.choice(id).is_some()).map(text),
+            DataType::DocumentLink => documents(value).map(CustomValue::Documents),
+        });
         read.map(Some).ok_or_else(|| {
-            let expected = match &*self.data_type {
-                "string" => "a text with at most 128 characters",
-                "longtext" => "a text",
-                "url" => "a link with a scheme, such as https://example.test/",
-                "date" => "a date in the form YYYY-MM-DD",
-                "boolean" => "true or false",
-                "integer" => "a whole number from -2147483648 to 2147483647",
-                "float" => "a number",
-                "monetary" => "an amount such as 11.10 or EUR11.10",
-                "select" => "the ID of one of its choices",
-                "documentlink" => "a list of different document IDs",
-                _ => "a value of another type",
+            let expected = match self.data_type {
+                Some(DataType::String) => "a text with at most 128 characters",
+                Some(DataType::LongText) => "a text",
+                Some(DataType::Url) => "a link with a scheme, such as https://example.test/",
+                Some(DataType::Date) => "a date in the form YYYY-MM-DD",
+                Some(DataType::Boolean) => "true or false",
+                Some(DataType::Integer) => "a whole number from -2147483648 to 2147483647",
+                Some(DataType::Float) => "a number",
+                Some(DataType::Monetary) => "an amount such as 11.10 or EUR11.10",
+                Some(DataType::Select) => "the ID of one of its choices",
+                Some(DataType::DocumentLink) => "a list of different document IDs",
+                None => "a value of another type",
             };
             format!("The field {} needs {expected}.", self.id)
         })
+    }
+
+    fn has_links(&self) -> bool {
+        self.data_type == Some(DataType::DocumentLink)
     }
 
     fn choice(&self, id: &str) -> Option<&str> {
@@ -114,8 +139,8 @@ impl CustomField {
     /// The value in the history, which shows the name of a choice.
     fn in_words(&self, value: Option<&CustomValue>) -> String {
         match value {
-            None => "None".into(),
-            Some(CustomValue::Text(id)) if self.data_type == "select" => {
+            None => NOTHING.into(),
+            Some(CustomValue::Text(id)) if self.data_type == Some(DataType::Select) => {
                 self.choice(id).unwrap_or(id).into()
             }
             Some(CustomValue::Text(text)) => text.clone(),
@@ -130,7 +155,7 @@ impl CustomField {
 }
 
 impl CustomValue {
-    /// The value in the form of the API. [`CustomField::read`] reads it again.
+    /// The value in the form of the API. [`Definition::read`] reads it again.
     pub fn json(&self) -> Value {
         match self {
             Self::Text(text) => text.as_str().into(),
@@ -229,31 +254,37 @@ fn amount(value: &Value) -> Option<String> {
     Some(text)
 }
 
-/// The number of an amount. A plain one has at most ten digits before the
-/// point, and one with a currency has always one or two behind it.
+/// The number of an amount. One with a currency has digits before the point, and
+/// one or two behind it. A plain one is a decimal number with at most ten digits
+/// before the point and two behind it, and can have spaces around it.
 fn amount_in(text: &str) -> Option<f64> {
     let has_currency = text.len() > 3 && text.bytes().take(3).all(|sign| sign.is_ascii_uppercase());
-    let number = if has_currency { &text[3..] } else { text };
-    let digits = number.strip_prefix('-').unwrap_or(number);
-    let (whole, cents) = match digits.split_once('.') {
-        Some((whole, cents)) => (whole, Some(cents)),
-        None => (digits, None),
+    let number = if has_currency {
+        &text[3..]
+    } else {
+        text.trim()
     };
-    let is_number = |part: &str| !part.is_empty() && part.bytes().all(|sign| sign.is_ascii_digit());
-    let has_right_cents = match cents {
-        Some(cents) => is_number(cents) && cents.len() <= 2,
-        None => !has_currency,
+    let digits = match has_currency {
+        true => number.strip_prefix('-'),
+        false => number.strip_prefix(['-', '+']),
     };
-    let is_short = has_currency || whole.len() <= 10;
-    (is_number(whole) && has_right_cents && is_short).then(|| number.parse().ok())?
+    let digits = digits.unwrap_or(number);
+    let (whole, cents) = digits.split_once('.').unwrap_or((digits, ""));
+    let is_right = match has_currency {
+        true => !whole.is_empty() && !cents.is_empty(),
+        false => !(whole.is_empty() && cents.is_empty()) && whole.len() <= 10,
+    };
+    let is_number = |part: &str| part.bytes().all(|sign| sign.is_ascii_digit());
+    let is_right = is_right && cents.len() <= 2 && is_number(whole) && is_number(cents);
+    is_right.then(|| number.parse().ok())?
 }
 
 /// The IDs can be texts, because forms have them as texts.
 fn documents(value: &Value) -> Option<Vec<i64>> {
-    let mut ids = Vec::new();
+    let (mut ids, mut known) = (Vec::new(), BTreeSet::new());
     for id in value.as_array()? {
         let id = id.as_i64().or_else(|| id.as_str()?.parse().ok())?;
-        if ids.contains(&id) {
+        if !known.insert(id) {
             return None;
         }
         ids.push(id);
@@ -261,70 +292,394 @@ fn documents(value: &Value) -> Option<Vec<i64>> {
     Some(ids)
 }
 
-/// Gives a document that has none of these fields their values, in this order.
-/// A linked document gets a link back.
-pub(super) async fn add_values(
+/// The documents in the lists of a request, with the field of each list. Nobody
+/// has checked yet whether the fields have links.
+#[derive(Default)]
+pub(super) struct Linked(Vec<(i64, Vec<i64>)>);
+
+impl Linked {
+    /// Reads the lists. A client can send a very long one, so do this before
+    /// the transaction.
+    pub fn in_values<'v>(values: impl Iterator<Item = (i64, &'v Value)>) -> Self {
+        let linked = values.filter_map(|(field, value)| Some((field, documents(value)?)));
+        Self(linked.collect())
+    }
+
+    /// The documents of the fields that have links.
+    pub fn by(&self, fields: &BTreeMap<i64, Definition>) -> BTreeSet<i64> {
+        let has_links = |field| fields.get(field).is_some_and(Definition::has_links);
+        let linked = self.0.iter().filter(|(field, _)| has_links(field));
+        linked.flat_map(|(_, ids)| ids).copied().collect()
+    }
+}
+
+/// The values of a document, with their fields.
+pub(super) type Values<'a> = Vec<(&'a Definition, Option<CustomValue>)>;
+
+/// Locks everything that a change of the values of these documents needs: first
+/// the custom fields, then the documents and the ones at the other end of a
+/// link, each in the order of their IDs. `new_fields` and `linked` are about the
+/// values that the documents get. The result has these fields and the ones of
+/// the documents.
+///
+/// The lock of a field keeps two changes of its links apart. The locks of the
+/// documents at the other end are for all other changes: between the check of a
+/// link and its row, nobody can take away the right for such a document, move it
+/// to the trash or delete it for good.
+pub(super) async fn hold(
+    connection: &mut Connection,
+    documents: &[i64],
+    new_fields: &[i64],
+    linked: &Linked,
+) -> Result<BTreeMap<i64, Definition>, Error> {
+    let mut fields = BTreeMap::new();
+    let (mut known, mut held) = (BTreeSet::new(), BTreeSet::new());
+    // Until the documents are locked, they can get other fields and links. Then
+    // the next round locks a field after documents, and two changes can wait
+    // for each other. The database stops one of them, and it runs again.
+    loop {
+        let mut needed: BTreeSet<_> = new_fields.iter().copied().collect();
+        needed.extend(ids_of(connection, (VALUES, "field_id"), documents).await?);
+        let needed: Vec<_> = needed.difference(&known).copied().collect();
+        fields.extend(hold_fields(connection, &needed).await?);
+        known.extend(needed);
+
+        let mut needed: BTreeSet<_> = documents.iter().copied().collect();
+        needed.extend(ids_of(connection, (LINKS, "linked_document_id"), documents).await?);
+        needed.extend(linked.by(&fields));
+        let needed: Vec<_> = needed.difference(&held).copied().collect();
+        if needed.is_empty() {
+            return Ok(fields);
+        }
+        lock_these(connection, &needed).await?;
+        held.extend(needed);
+    }
+}
+
+/// The IDs in a column of the rows that belong to these documents.
+async fn ids_of(
+    connection: &mut Connection,
+    (table, column): (&'static str, &'static str),
+    documents: &[i64],
+) -> Result<Vec<i64>, Error> {
+    let of_documents = Expr::col(Alias::new("document_id"));
+    let ids = Query::select()
+        .distinct()
+        .column(Alias::new(column))
+        .from(Alias::new(table))
+        .and_where(connection.system().id_in_set(of_documents, documents))
+        .take();
+    let ids: Vec<(i64,)> = connection.fetch_all(&ids).await?;
+    Ok(ids.into_iter().map(|(id,)| id).collect())
+}
+
+/// Reads the new list of a document. What the document has already is always
+/// right, because an old installation can have values that break the rules. If
+/// the list names a field twice, the last value counts.
+pub(super) async fn read_list<'a>(
+    connection: &mut Connection,
+    actor: &Actor,
+    old: &Document,
+    (list, linked): (&[(i64, Value)], &Linked),
+    fields: &'a BTreeMap<i64, Definition>,
+    problems: &mut Problems,
+) -> Result<Values<'a>, Error> {
+    let sees_fields = actor.may(Right::To(Action::View, Kind::CustomField));
+    // One question for all links, also the ones that the document has already.
+    let unknown = actor.unknown(connection, Kind::Document, linked.by(fields));
+    let unknown = unknown.await?;
+    let mut values = Values::new();
+    for (position, (id, value)) in list.iter().enumerate() {
+        let current = old.custom_fields.iter().find(|field| field.field_id == *id);
+        let field = fields.get(id);
+        let Some(field) = field.filter(|_| sees_fields || current.is_some()) else {
+            let problem = format!("There is no custom field with the ID {id}.");
+            problems.add_in_list(LIST, position, "field", problem);
+            continue;
+        };
+        let current = current.and_then(|current| current.value.as_ref());
+        let read = match current {
+            // The API shows an infinite number of an old installation as null.
+            // A client that sends null wants no value.
+            Some(current) if !value.is_null() && is_same(&current.json(), value) => {
+                Ok(Some(current.clone()))
+            }
+            _ => field.read(value),
+        };
+        let read = match read {
+            Ok(read) => read,
+            Err(problem) => {
+                problems.add_in_list(LIST, position, Problems::WHOLE, problem);
+                continue;
+            }
+        };
+        for id in new_links(current, read.as_ref()) {
+            let problem = match id == old.id {
+                true => "A document cannot have a link to itself.".into(),
+                false if unknown.contains(&id) => access::unknown(Kind::Document, id),
+                false => continue,
+            };
+            problems.add_in_list(LIST, position, Problems::WHOLE, problem);
+        }
+        values.retain(|(other, _)| other.id != *id);
+        values.push((field, read));
+    }
+    Ok(values)
+}
+
+/// A client can write 3.0 as 3.
+fn is_same(one: &Value, other: &Value) -> bool {
+    match (one.as_f64(), other.as_f64()) {
+        (Some(one), Some(other)) => one.total_cmp(&other).is_eq(),
+        _ => one == other,
+    }
+}
+
+fn links_in(value: Option<&CustomValue>) -> &[i64] {
+    match value {
+        Some(CustomValue::Documents(ids)) => ids,
+        _ => &[],
+    }
+}
+
+/// The links that a value has and the current one does not.
+fn new_links(current: Option<&CustomValue>, new: Option<&CustomValue>) -> Vec<i64> {
+    let current: BTreeSet<_> = links_in(current).iter().collect();
+    let new = links_in(new).iter().filter(|id| !current.contains(id));
+    new.copied().collect()
+}
+
+/// A link appears in both documents. So the actor must have the right to change
+/// each document that gets a new one.
+pub(super) async fn check_new_links(
+    connection: &mut Connection,
+    actor: &Actor,
+    old: &Document,
+    new: &Values<'_>,
+) -> Result<(), Error> {
+    let mut added = Vec::new();
+    for (field, value) in new {
+        let current = value_of(&old.custom_fields, field.id).flatten();
+        added.extend(new_links(current, value.as_ref()));
+    }
+    match added.is_empty() {
+        true => Ok(()),
+        false => {
+            let access = Access::Change;
+            actor
+                .require_all(connection, access, Kind::Document, &added)
+                .await
+        }
+    }
+}
+
+/// The value of a field, if the document has the field.
+fn value_of(values: &[FieldValue], field: i64) -> Option<Option<&CustomValue>> {
+    let found = values.iter().find(|value| value.field_id == field);
+    found.map(|value| value.value.as_ref())
+}
+
+/// The documents at the other end of links that changed, with the field of the
+/// links and the action for the history. Many changed documents can link to the
+/// same one, and it gets one entry with its complete list.
+#[derive(Default)]
+pub(super) struct OtherEnds<'a>(BTreeMap<(i64, i64), (&'a Definition, &'static str)>);
+
+impl<'a> OtherEnds<'a> {
+    fn add(&mut self, document: i64, field: &'a Definition, action: &'static str) {
+        // The first action says whether the document had the field before.
+        let end = self.0.entry((document, field.id));
+        end.or_insert((field, action));
+    }
+
+    /// The document gets an entry with its new value now. This one is about
+    /// everything that happened to the field until here.
+    fn replaced(&mut self, document: i64, field: i64, action: &'static str) -> &'static str {
+        let earlier = self.0.remove(&(document, field));
+        earlier.map_or(action, |(_, action)| action)
+    }
+
+    /// Everybody can see that these documents changed. Call this after the last
+    /// [`write`].
+    pub(super) async fn finish(self, change: &mut Change<'_>) -> Result<(), Error> {
+        if self.0.is_empty() {
+            return Ok(());
+        }
+        let documents: BTreeSet<_> = self.0.keys().map(|(document, _)| *document).collect();
+        let documents: Vec<_> = documents.into_iter().collect();
+        let documents = these(change.connection.system(), &documents);
+        touch(change.connection, documents.clone()).await?;
+        search::update_later(change.connection, documents).await?;
+        for ((document, _), (field, action)) in self.0 {
+            let list = links(change.connection, document, field.id).await?;
+            let list = CustomValue::Documents(list);
+            record(change, document, action, field, Some(&list)).await?;
+        }
+        Ok(())
+    }
+}
+
+/// Gives a document its new values in place of the old ones, with the other ends
+/// of all links. The caller has locked the documents, see [`hold`]. `fields` has
+/// at least the fields that the document loses.
+pub(super) async fn write<'a>(
     change: &mut Change<'_>,
     document: i64,
-    fields: &[(CustomField, Option<CustomValue>)],
+    old: &[FieldValue],
+    new: &Values<'a>,
+    fields: &'a BTreeMap<i64, Definition>,
+    ends: &mut OtherEnds<'a>,
 ) -> Result<(), Error> {
-    for (position, (field, value)) in fields.iter().enumerate() {
-        // The time keeps the order of the fields.
-        let added_at = now() + i64::try_from(position).unwrap_or_default();
-        add_row(change.connection, document, field, value.as_ref(), added_at).await?;
-        if let Some(CustomValue::Documents(linked)) = value {
-            for (position, other) in (0..).zip(linked) {
-                add_link(change.connection, field.id, document, *other, position).await?;
+    let lost = old
+        .iter()
+        .filter(|old| new.iter().all(|(field, _)| field.id != old.field_id));
+    for FieldValue { field_id, value } in lost {
+        let Some(field) = fields.get(field_id) else {
+            continue;
+        };
+        let connection = &mut *change.connection;
+        write_links(
+            connection,
+            field,
+            document,
+            links_in(value.as_ref()),
+            &[],
+            ends,
+        )
+        .await?;
+        let delete = Query::delete()
+            .from_table(Alias::new(VALUES))
+            .and_where(of_document(document, *field_id))
+            .take();
+        connection.execute(&delete).await?;
+        ends.replaced(document, field.id, UPDATE);
+        record(change, document, UPDATE, field, None).await?;
+    }
+    for (position, (field, value)) in new.iter().enumerate() {
+        let current = value_of(old, field.id);
+        let value = value.as_ref();
+        let action = match current {
+            Some(current) if current == value => continue,
+            Some(_) => {
+                let update = Query::update()
+                    .table(Alias::new(VALUES))
+                    .values(columns(field, value).map(|(name, value)| (Alias::new(name), value)))
+                    .and_where(of_document(document, field.id))
+                    .take();
+                change.connection.execute(&update).await?;
+                UPDATE
             }
-            for other in linked {
-                link_back(change, field, *other, document).await?;
+            None => {
+                // The time keeps the order of the fields.
+                let added_at = now() + i64::try_from(position).unwrap_or_default();
+                add_row(change.connection, document, field, value, added_at).await?;
+                CREATE
             }
-        }
-        record(change, document, CREATE, field, value.as_ref()).await?;
+        };
+        let (connection, current) = (&mut *change.connection, links_in(current.flatten()));
+        write_links(connection, field, document, current, links_in(value), ends).await?;
+        let action = ends.replaced(document, field.id, action);
+        record(change, document, action, field, value).await?;
     }
     Ok(())
+}
+
+fn of_document(document: i64, field: i64) -> Expr {
+    let of_field = Expr::col(Alias::new("field_id")).eq(field);
+    Expr::col(Alias::new("document_id"))
+        .eq(document)
+        .and(of_field)
+}
+
+/// The columns for a value. A link has a table of its own.
+fn columns(field: &Definition, value: Option<&CustomValue>) -> [(&'static str, Expr); 7] {
+    let (mut text, mut forms) = (None, None);
+    let (mut number, mut date, mut boolean) = (None, None, None);
+    match value {
+        None | Some(CustomValue::Documents(_)) => {}
+        Some(CustomValue::Text(value)) => {
+            text = Some(value.as_str());
+            forms = field
+                .data_type
+                .and_then(|data_type| folded_value(data_type.name(), value));
+            if field.data_type == Some(DataType::Monetary) {
+                number = amount_in(value);
+            }
+        }
+        Some(CustomValue::Date(value)) => date = Some(*value),
+        Some(CustomValue::Boolean(value)) => boolean = Some(*value),
+        #[expect(clippy::cast_precision_loss, reason = "the type has 32 bits")]
+        Some(CustomValue::Integer(value)) => number = Some(*value as f64),
+        Some(CustomValue::Number(value)) => number = Some(*value),
+    }
+    let (fold, sort) = forms.unzip();
+    [
+        ("is_empty", value.is_none().into()),
+        ("text_value", text.into()),
+        ("text_fold", fold.into()),
+        ("text_sort", sort.into()),
+        ("number_value", number.into()),
+        ("date_value", date.into()),
+        ("boolean_value", boolean.into()),
+    ]
 }
 
 async fn add_row(
     connection: &mut Connection,
     document: i64,
-    field: &CustomField,
+    field: &Definition,
     value: Option<&CustomValue>,
     added_at: i64,
 ) -> Result<(), Error> {
-    let mut values: Vec<(&str, Expr)> = vec![
+    let row: [(&str, Expr); 3] = [
         ("document_id", document.into()),
         ("field_id", field.id.into()),
         ("added_at", added_at.into()),
-        ("is_empty", value.is_none().into()),
     ];
-    match value {
-        None | Some(CustomValue::Documents(_)) => {}
-        Some(CustomValue::Text(text)) => {
-            values.push(("text_value", text.as_str().into()));
-            if let Some((fold, sort)) = folded_value(&field.data_type, text) {
-                values.push(("text_fold", fold.into()));
-                values.push(("text_sort", sort.into()));
-            }
-            if field.data_type == "monetary" {
-                values.push(("number_value", amount_in(text).into()));
-            }
-        }
-        Some(CustomValue::Date(date)) => values.push(("date_value", (*date).into())),
-        Some(CustomValue::Boolean(value)) => values.push(("boolean_value", (*value).into())),
-        #[expect(clippy::cast_precision_loss, reason = "the type has 32 bits")]
-        Some(CustomValue::Integer(number)) => {
-            values.push(("number_value", (*number as f64).into()));
-        }
-        Some(CustomValue::Number(number)) => values.push(("number_value", (*number).into())),
-    }
-    let (columns, values): (Vec<_>, Vec<_>) = values.into_iter().unzip();
+    let row = row.into_iter().chain(columns(field, value));
+    let (columns, values): (Vec<_>, Vec<_>) = row.unzip();
     let insert = Query::insert()
         .into_table(Alias::new(VALUES))
         .columns(columns.into_iter().map(Alias::new))
         .values_panic(values)
         .take();
     connection.execute(&insert).await?;
+    Ok(())
+}
+
+/// Replaces the links of a document in one field, and changes the documents at
+/// the other end. An old installation can have a link of a document to itself,
+/// which is both ends at once.
+async fn write_links<'a>(
+    connection: &mut Connection,
+    field: &'a Definition,
+    document: i64,
+    old: &[i64],
+    new: &[i64],
+    ends: &mut OtherEnds<'a>,
+) -> Result<(), Error> {
+    if old == new {
+        return Ok(());
+    }
+    let delete = Query::delete()
+        .from_table(Alias::new(LINKS))
+        .and_where(of_document(document, field.id))
+        .take();
+    connection.execute(&delete).await?;
+    for (position, other) in (0..).zip(new) {
+        add_link(connection, field.id, document, *other, position).await?;
+    }
+    let [before, after] = [old, new].map(|ids| ids.iter().copied().collect::<BTreeSet<_>>());
+    for other in before.difference(&after) {
+        if remove_other_end(connection, field.id, *other, document).await? {
+            ends.add(*other, field, UPDATE);
+        }
+    }
+    for other in after.difference(&before) {
+        if let Some(action) = add_other_end(connection, field, *other, document).await? {
+            ends.add(*other, field, action);
+        }
+    }
     Ok(())
 }
 
@@ -349,77 +704,97 @@ async fn add_link(
     Ok(())
 }
 
-/// The other end of a new link. The document gets the field if it does not
-/// have it, and its list keeps the links that it has.
-async fn link_back(
-    change: &mut Change<'_>,
-    field: &CustomField,
-    document: i64,
-    linked: i64,
-) -> Result<(), Error> {
-    let of_document = || {
-        let field = Expr::col(Alias::new("field_id")).eq(field.id);
-        Expr::col(Alias::new("document_id")).eq(document).and(field)
-    };
-    let connection = &mut *change.connection;
-    let update = Query::update()
-        .table(Alias::new(VALUES))
-        .value(Alias::new("is_empty"), false)
-        .and_where(of_document())
-        .take();
-    let known = Query::select()
-        .column(Alias::new("is_empty"))
-        .from(Alias::new(VALUES))
-        .and_where(of_document())
-        .take();
-    let is_known: Option<(bool,)> = connection.fetch_optional(&known).await?;
-    let action = if is_known.is_some() {
-        connection.execute(&update).await?;
-        UPDATE
-    } else {
-        let value = CustomValue::Documents(Vec::new());
-        add_row(connection, document, field, Some(&value), now()).await?;
-        CREATE
-    };
-    let last = Query::select()
-        .expr(Func::max(Expr::col(Alias::new("position"))))
-        .from(Alias::new(LINKS))
-        .and_where(of_document())
-        .take();
-    let (last,): (Option<i32>,) = connection.fetch_one(&last).await?;
-    let position = last.map_or(0, |last| last + 1);
-    add_link(connection, field.id, document, linked, position).await?;
-    let list = Query::select()
+/// The links of a document in one field, in their order.
+async fn links(connection: &mut Connection, document: i64, field: i64) -> Result<Vec<i64>, Error> {
+    let links = Query::select()
         .column(Alias::new("linked_document_id"))
         .from(Alias::new(LINKS))
-        .and_where(of_document())
+        .and_where(of_document(document, field))
         .order_by(Alias::new("position"), Order::Asc)
         .take();
-    let list: Vec<(i64,)> = connection.fetch_all(&list).await?;
-    let touch = Query::update()
-        .table(Alias::new("depaper_documents"))
-        .value(Alias::new("modified_at"), now())
-        .and_where(Expr::col(Alias::new("id")).eq(document))
+    let links: Vec<(i64,)> = connection.fetch_all(&links).await?;
+    Ok(links.into_iter().map(|(id,)| id).collect())
+}
+
+/// The document gets the field if it does not have it, and its list keeps the
+/// links that it has. Without a change, there is no action for the history. The
+/// list can be long, so this does not read it.
+async fn add_other_end(
+    connection: &mut Connection,
+    field: &Definition,
+    document: i64,
+    linked: i64,
+) -> Result<Option<&'static str>, Error> {
+    let position = || Alias::new("position");
+    let of_list = Query::select()
+        .column(position())
+        .from(Alias::new(LINKS))
+        .and_where(of_document(document, field.id))
         .take();
-    connection.execute(&touch).await?;
-    let this = Query::select().expr(Expr::val(document)).take();
-    search::update_later(connection, this).await?;
-    let list = CustomValue::Documents(list.into_iter().map(|(id,)| id).collect());
-    record(change, document, action, field, Some(&list)).await
+    let link = of_list
+        .clone()
+        .and_where(Expr::col(Alias::new("linked_document_id")).eq(linked))
+        .take();
+    if connection.fetch_optional::<(i32,)>(&link).await?.is_some() {
+        return Ok(None);
+    }
+    let last = of_list
+        .clone()
+        .order_by(position(), Order::Desc)
+        .limit(1)
+        .take();
+    let last: Option<(i32,)> = connection.fetch_optional(&last).await?;
+    let row = Query::select()
+        .column(Alias::new("is_empty"))
+        .from(Alias::new(VALUES))
+        .and_where(of_document(document, field.id))
+        .take();
+    let action = match connection.fetch_optional::<(bool,)>(&row).await? {
+        Some(_) => {
+            let update = Query::update()
+                .table(Alias::new(VALUES))
+                .value(Alias::new("is_empty"), false)
+                .and_where(of_document(document, field.id))
+                .take();
+            connection.execute(&update).await?;
+            UPDATE
+        }
+        None => {
+            let value = CustomValue::Documents(Vec::new());
+            add_row(connection, document, field, Some(&value), now()).await?;
+            CREATE
+        }
+    };
+    let position = last.map_or(0, |(position,)| position + 1);
+    add_link(connection, field.id, document, linked, position).await?;
+    Ok(Some(action))
+}
+
+/// The document keeps the field, perhaps with an empty list. The result says
+/// whether the link was there: an old installation can have a link with one end
+/// only.
+async fn remove_other_end(
+    connection: &mut Connection,
+    field: i64,
+    document: i64,
+    linked: i64,
+) -> Result<bool, Error> {
+    let delete = Query::delete()
+        .from_table(Alias::new(LINKS))
+        .and_where(of_document(document, field))
+        .and_where(Expr::col(Alias::new("linked_document_id")).eq(linked))
+        .take();
+    Ok(connection.execute(&delete).await? > 0)
 }
 
 async fn record(
     change: &mut Change<'_>,
     document: i64,
     action: &'static str,
-    field: &CustomField,
+    field: &Definition,
     value: Option<&CustomValue>,
 ) -> Result<(), Error> {
-    let changes = json!({ "custom_fields": {
-        "type": "custom_field",
-        "field": field.name,
-        "value": field.in_words(value),
-    } });
+    let changes = history::custom_field(&field.name, &field.in_words(value));
     history::record(change, action, document, document, &changes).await
 }
 
@@ -428,10 +803,10 @@ mod tests {
     use super::*;
 
     fn read(data_type: &str, value: Value) -> Result<Option<Value>, String> {
-        let field = CustomField {
+        let field = Definition {
             id: 3,
             name: "Field".into(),
-            data_type: data_type.into(),
+            data_type: DataType::of(data_type),
             choices: vec![("a1".into(), "open".into())],
         };
         let read = field.read(&value)?;
@@ -475,6 +850,10 @@ mod tests {
             ("monetary", json!(7), json!("7")),
             ("monetary", json!("EUR11.10"), json!("EUR11.10")),
             ("monetary", json!("USD-12.5"), json!("USD-12.5")),
+            ("monetary", json!(".5"), json!(".5")),
+            ("monetary", json!("5."), json!("5.")),
+            ("monetary", json!("+5"), json!("+5")),
+            ("monetary", json!(" -5.25 "), json!(" -5.25 ")),
             (
                 "monetary",
                 json!("EUR123456789012.10"),
@@ -493,6 +872,23 @@ mod tests {
             );
             assert_eq!(read(data_type, Value::Null), Ok(None));
         }
+    }
+
+    /// A search and an order use the number of an amount.
+    #[test]
+    fn an_amount_has_a_number() {
+        for (text, number) in [
+            ("EUR11.10", 11.1),
+            ("USD-12.5", -12.5),
+            (".5", 0.5),
+            ("5.", 5.0),
+            ("+5", 5.0),
+            (" -5.25 ", -5.25),
+        ] {
+            let found = amount_in(text).map(|found| found.total_cmp(&number));
+            assert_eq!(found, Some(std::cmp::Ordering::Equal), "{text}");
+        }
+        assert_eq!(amount_in(""), None);
     }
 
     #[test]
@@ -529,6 +925,16 @@ mod tests {
             ("monetary", json!("12345678901")),
             ("monetary", json!("11.105")),
             ("monetary", json!("EUR")),
+            ("monetary", json!("EUR.5")),
+            ("monetary", json!("EUR5.")),
+            ("monetary", json!("EUR+5.00")),
+            ("monetary", json!(" EUR5.00")),
+            ("monetary", json!(" ")),
+            ("monetary", json!(".")),
+            ("monetary", json!("+")),
+            ("monetary", json!("+-5")),
+            ("monetary", json!("1e2")),
+            ("monetary", json!("5 0")),
             ("monetary", json!(true)),
             ("select", json!("open")),
             ("select", json!("")),

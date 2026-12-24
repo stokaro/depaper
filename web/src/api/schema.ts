@@ -33,6 +33,38 @@ export interface paths {
         patch: operations["correspondents_partial_update"];
         trace?: never;
     };
+    "/api/custom_fields/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["custom_fields_list"];
+        put?: never;
+        post: operations["custom_fields_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/custom_fields/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["custom_fields_retrieve"];
+        put: operations["custom_fields_update"];
+        post?: never;
+        delete: operations["custom_fields_destroy"];
+        options?: never;
+        head?: never;
+        patch: operations["custom_fields_partial_update"];
+        trace?: never;
+    };
     "/api/document_types/": {
         parameters: {
             query?: never;
@@ -478,6 +510,44 @@ export interface components {
                 };
             };
         };
+        CustomField: {
+            /** @enum {string} */
+            data_type: "string" | "longtext" | "url" | "date" | "boolean" | "integer" | "float" | "monetary" | "documentlink" | "select";
+            /**
+             * Format: int64
+             * @description Missing in the answer to a creation.
+             */
+            document_count?: number;
+            /** @description The settings of the types `select` and `monetary` */
+            extra_data: components["schemas"]["CustomFieldExtraData"] | (null);
+            /** Format: int64 */
+            id: number;
+            name: string;
+        };
+        /** @description The server keeps keys that it does not know. */
+        CustomFieldExtraData: {
+            /** @description The currency for new values of a `monetary` field */
+            default_currency?: string | null;
+            /** @description The choices of a `select` field */
+            select_options?: components["schemas"]["CustomFieldOption"][];
+        } & {
+            [key: string]: unknown;
+        };
+        CustomFieldOption: {
+            /** @description The value in the documents. The server gives an ID to a new choice. */
+            id: string;
+            label: string;
+        } & {
+            [key: string]: unknown;
+        };
+        CustomFieldRequest: {
+            /** @enum {string} */
+            data_type: "string" | "longtext" | "url" | "date" | "boolean" | "integer" | "float" | "monetary" | "documentlink" | "select";
+            extra_data?: {
+                [key: string]: unknown;
+            } | null;
+            name: string;
+        };
         Document: {
             /** @description Only in a list with a search */
             __search_hit__?: components["schemas"]["SearchHit"];
@@ -606,7 +676,7 @@ export interface components {
             created_date?: string;
             custom_fields?: {
                 field: number;
-                value?: unknown;
+                value: unknown;
             }[];
             document_type: number | null;
             owner?: number | null;
@@ -753,6 +823,16 @@ export interface components {
             previous: string | null;
             results: components["schemas"]["Correspondent"][];
         };
+        PaginatedCustomFieldList: {
+            /** @description The IDs of all pages, in version 9 only */
+            all?: number[];
+            count: number;
+            /** Format: uri */
+            next: string | null;
+            /** Format: uri */
+            previous: string | null;
+            results: components["schemas"]["CustomField"][];
+        };
         PaginatedDocumentList: {
             /** @description The IDs of all pages, in version 9 only */
             all?: number[];
@@ -857,6 +937,14 @@ export interface components {
                 };
             };
         };
+        PatchedCustomFieldRequest: {
+            /** @enum {string} */
+            data_type?: "string" | "longtext" | "url" | "date" | "boolean" | "integer" | "float" | "monetary" | "documentlink" | "select";
+            extra_data?: {
+                [key: string]: unknown;
+            } | null;
+            name?: string;
+        };
         PatchedDocumentRequest: {
             archive_serial_number?: number | null;
             content?: string;
@@ -867,7 +955,7 @@ export interface components {
             created_date?: string;
             custom_fields?: {
                 field: number;
-                value?: unknown;
+                value: unknown;
             }[];
             document_type?: number | null;
             owner?: number | null;
@@ -1524,6 +1612,283 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Correspondent"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    custom_fields_list: {
+        parameters: {
+            query?: {
+                /** @description A number from 1, or `last` */
+                page?: string;
+                /** @description Objects on one page, 25 without it */
+                page_size?: number;
+                /** @description One or more of id, name, data_type, document_count, with commas. A minus in front reverses the order. */
+                ordering?: string;
+                /** @description One ID */
+                id?: number;
+                /** @description Several IDs with commas */
+                id__in?: string;
+                /** @description The name begins with this text */
+                name__istartswith?: string;
+                /** @description The name ends with this text */
+                name__iendswith?: string;
+                /** @description The name contains this text */
+                name__icontains?: string;
+                /** @description The name is this text */
+                name__iexact?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedCustomFieldList"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    custom_fields_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CustomFieldRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["CustomFieldRequest"];
+                "multipart/form-data": components["schemas"]["CustomFieldRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomField"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    custom_fields_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomField"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    custom_fields_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CustomFieldRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["CustomFieldRequest"];
+                "multipart/form-data": components["schemas"]["CustomFieldRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomField"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    custom_fields_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    custom_fields_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedCustomFieldRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedCustomFieldRequest"];
+                "multipart/form-data": components["schemas"]["PatchedCustomFieldRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomField"] | {
                         id: number;
                     };
                 };
