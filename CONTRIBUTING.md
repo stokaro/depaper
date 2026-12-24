@@ -51,7 +51,7 @@ docker run --rm -it -v "$PWD":/work -w /work \
     sh -c 'tools/install-engine-packages.sh && CARGO_TARGET_DIR=/tmp/target cargo xtask check --engines'
 ```
 
-The small disk is for the test of a full disk, which does not run without `DEPAPER_SMALL_DISK`. The command downloads the pinned versions of PDFium and [veraPDF](https://verapdf.org/). `cargo xtask corpus 2` converts the public test files of veraPDF to PDF/A-2 in the same way. CI runs both when a crate, the program or one of these tools changes, because an import uses nearly all of them.
+The small disk is for the test of a full disk, which does not run without `DEPAPER_SMALL_DISK`. The command downloads the pinned versions of PDFium and [veraPDF](https://verapdf.org/). `cargo xtask corpus 2` converts the public test files of veraPDF to PDF/A-2 in the same way. CI runs both when a crate, the program or one of these tools changes, because an import uses nearly all of them. `cargo xtask check --office` tests the conversion of office files in the same container. Its libraries take minutes to build, and no other check builds them.
 
 Run the tests as a normal user, because `root` ignores the rights of files.
 
@@ -72,7 +72,7 @@ A change of the API also needs `cargo xtask compare`. It sends requests to Depap
 
 [Add or correct a translation](docs/translations.md) is for people who translate Depaper. Its rules about the origin of texts also hold for new English texts. A change of the interface follows the [rules for accessibility](docs/accessibility.md), and [web/README.md](web/README.md) shows how to add a page.
 
-[Tables of the database](docs/database-tables.md) lists the tables, and [Database changes](docs/database-changes.md) explains how to change them. A new dependency needs a license from the list in `deny.toml`.
+[Tables of the database](docs/database-tables.md) lists the tables, and [Database changes](docs/database-changes.md) explains how to change them. A new dependency needs a license from the list in `deny.toml`. Look into its code too, because its authors may have taken parts from a program under another license. `cargo xtask licenses target/licenses.txt` searches the comments for that, and [`xtask/origins.md`](xtask/origins.md) has the places that were read.
 
 ## License
 
