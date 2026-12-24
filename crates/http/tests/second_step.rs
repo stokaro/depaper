@@ -270,18 +270,21 @@ async fn a_code_that_ends_before_the_check_does_not_count_on_postgres() {
     let code = codes.code(0);
 
     let lock = "SELECT 1 FROM depaper_users FOR UPDATE; SELECT pg_sleep(60)";
-    // The owner of the rows is the first one, and then come all that wait.
-    let locks = "pg_locks WHERE relation = 'depaper_users'::regclass \
+    let owner = "pg_locks WHERE relation = 'depaper_users'::regclass \
                  AND mode = 'RowShareLock' \
                  AND database = (SELECT oid FROM pg_database WHERE datname = current_database())";
+    // The same lock is no sign that a request waits. PostgreSQL gives it to the
+    // statement before it runs, and a cut at this moment takes it back.
+    let waiting = "pg_stat_activity \
+                   WHERE datname = current_database() AND wait_event_type = 'Lock'";
     let cuts = async {
-        server.wait_for(1, locks).await;
-        for number in 2..=6 {
+        server.wait_for(1, owner).await;
+        for number in 1..=5 {
             tokio::select! {
                 answer = browser.submit_code(&form, &code) => {
                     panic!("nothing waits: {}", answer.content())
                 }
-                () = server.wait_for(number, locks) => {}
+                () = server.wait_for(number, waiting) => {}
             }
         }
     };
