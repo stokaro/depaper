@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Button, Dialog, DialogTrigger, Popover } from 'react-aria-components';
 import type { Document, Tag } from '../../api/client.ts';
 import { IconLink } from '../../parts/button.tsx';
@@ -14,6 +14,7 @@ import {
   PrivateIcon,
 } from '../../parts/icons.tsx';
 import { insideRow, RowButton, RowLink } from '../../parts/row-link.tsx';
+import { tagPath } from '../../parts/tag-tree.ts';
 import { UserText } from '../../parts/user-text.tsx';
 import { useMyself, usePreference } from '../../start/app.tsx';
 import { useLanguage } from '../../text/language.tsx';
@@ -22,7 +23,6 @@ import { downloadAddress, thumbnailAddress } from '../../viewer/file.ts';
 import { PreviewControl } from '../../viewer/preview-control.tsx';
 import type { FieldId } from '../display.ts';
 import { type OneOfField, readOneOf, readTags, tagState } from '../filters/choices.ts';
-import { tagPath } from '../names.ts';
 import { TagLabel } from '../tag-label.tsx';
 import { useList } from './context.tsx';
 import styles from './parts.module.css';
@@ -48,12 +48,12 @@ export function TitleLink({ document }: { document: Document }) {
 }
 
 /** Stands in the place of something that the user may not see. */
-export function Private({ count }: { count?: number }) {
+export function Private({ count, children }: { count?: number; children?: string }) {
   const { text } = useLanguage();
   return (
     <span className={styles.private}>
       <PrivateIcon />
-      {count === undefined ? text('private') : text('private-tags', { count })}
+      {children ?? (count === undefined ? text('private') : text('private-tags', { count }))}
     </span>
   );
 }
@@ -168,7 +168,7 @@ export function DateDetails({ document }: { document: Document }) {
 export const Serial = ({ number }: { number: number }) => <span className={styles.serial}>{number}</span>;
 
 /** Everything about a document that is one short word or a number on a card. */
-export function Facts({ document }: { document: Document }) {
+export function Facts({ document, children }: { document: Document; children?: ReactNode }) {
   const { text } = useLanguage();
   const { user } = useMyself();
   const { visible } = useList();
@@ -198,6 +198,7 @@ export function Facts({ document }: { document: Document }) {
         <Attribute field="owner" id={document.owner} hasIcon />
       )}
       {shows('shared') && document.is_shared_by_requester && <Shared />}
+      {children}
     </div>
   );
 }

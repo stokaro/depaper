@@ -106,3 +106,67 @@ describe('a change of somebody else', () => {
     expect(isChanged(refresh(own, { ...stored, tags: [2, 5] }))).toBe(false);
   });
 });
+
+/** A document can have a custom field or not. Without a value, the field is null. */
+describe('a field that can be missing', () => {
+  interface Custom {
+    text?: string | null | undefined;
+    links?: number[] | null | undefined;
+  }
+  const none = newDraft<Custom>({});
+  const both = newDraft<Custom>({ text: 'old', links: [1, 2] });
+
+  it('can be added without a value, and taken away again', () => {
+    const added = edit(none, 'text', null);
+    expect(added.edits).toEqual({ text: null });
+    expect(isChanged(edit(added, 'text', undefined))).toBe(false);
+  });
+
+  it('can be taken away from the document', () => {
+    const draft = edit(both, 'text', undefined);
+    expect(isChanged(draft)).toBe(true);
+    expect('text' in draft.edits).toBe(true);
+    expect(shown(draft).text).toBeUndefined();
+    expect(isChanged(edit(draft, 'text', 'old'))).toBe(false);
+  });
+
+  it('stays when it was added while the answer was on its way', () => {
+    const sent = edit(none, 'links', [3]).edits;
+    const next = refresh(edit(edit(none, 'links', [3]), 'text', null), { links: [3] }, sent);
+    expect(next.edits).toEqual({ text: null });
+  });
+
+  it('is gone after the answer to its removal', () => {
+    const draft = edit(both, 'text', undefined);
+    expect(isChanged(refresh(draft, { links: [1, 2] }, draft.edits))).toBe(false);
+  });
+
+  it('gets the value of somebody else as long as the user has typed none', () => {
+    const next = refresh(edit(none, 'text', null), { text: 'theirs' });
+    expect(isChanged(next)).toBe(false);
+    expect(conflicts(refresh(edit(none, 'text', 'mine'), { text: 'theirs' }))).toEqual(['text']);
+  });
+
+  it('is a conflict when one person takes it away and the other one changes it', () => {
+    expect(conflicts(refresh(edit(both, 'text', undefined), { text: 'new', links: [1, 2] }))).toEqual([
+      'text',
+    ]);
+    expect(conflicts(refresh(edit(both, 'text', 'mine'), { links: [1, 2] }))).toEqual(['text']);
+    expect(conflicts(refresh(edit(both, 'links', undefined), { text: 'old', links: [1, 2, 3] }))).toEqual([
+      'links',
+    ]);
+    expect(conflicts(refresh(edit(both, 'links', [2]), { text: 'old' }))).toEqual(['links']);
+  });
+
+  it('merges its links with the ones of somebody else, also when one side is empty', () => {
+    const next = refresh(edit(both, 'links', [2, 5]), { text: 'old', links: [1, 2, 8] });
+    expect(shown(next).links).toEqual([2, 8, 5]);
+    expect(conflicts(next)).toEqual([]);
+    expect(shown(refresh(edit(both, 'links', null), { text: 'old', links: [1, 2, 8] })).links).toEqual([8]);
+    expect(shown(refresh(edit(both, 'links', [1, 2, 5]), { text: 'old', links: null })).links).toEqual([5]);
+  });
+
+  it('has no change between no value and an empty list', () => {
+    expect(isChanged(edit(newDraft<Custom>({ links: [] }), 'links', null))).toBe(false);
+  });
+});

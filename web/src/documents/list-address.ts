@@ -82,6 +82,7 @@ const forms = [
   'full_perms',
   'truncate_content',
   'include_selection_data',
+  'user_access',
 ];
 
 /** The server takes these lists only if every part is a number. Otherwise it leaves the filter out. */

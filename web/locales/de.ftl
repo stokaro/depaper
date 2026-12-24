@@ -488,6 +488,8 @@ show-field = Feld zeigen
 conflict-value = Jemand anderes hat gespeichert: { $value }
 conflict-take = Übernehmen
 conflict-keep = Meine Eingabe behalten
+# In the place of the value, when somebody else has taken the custom field away.
+conflict-gone = Jemand anderes hat dieses Feld vom Dokument entfernt.
 document-gone = Dieses Dokument wurde gelöscht, oder Sie dürfen es nicht mehr sehen. Ihre Eingaben sind noch auf dieser Seite.
 document-missing = Dieses Dokument wurde gelöscht, oder Sie dürfen es nicht mehr sehen.
 read-only = Sie können dieses Dokument lesen, aber nicht ändern.
@@ -504,6 +506,135 @@ delete-title = Dieses Dokument löschen?
 delete-reason = { $title } kommt in den Papierkorb.
 delete-confirm = In den Papierkorb
 document-deleted = Im Papierkorb: { $title }
+
+## Fields for all kinds of values
+
+# Button in a field that takes the value away. $field is the name of the field.
+empty-field = Feld leeren: { $field }
+# Question before something goes away that this user cannot see.
+remove-hidden-title = Entfernen, was Sie nicht sehen?
+# $entry is for example "2 private tags".
+remove-hidden-reason = { $entry }: Sie sehen nicht, was Sie entfernen, und können es deshalb nicht wieder hinzufügen.
+# For screen readers, after the last entry of a field was removed with a key.
+removed = Entfernt: { $names }
+yes = Ja
+no = Nein
+# $example is a number with the signs of the language, for example 1,234.5.
+number-unclear = Diese Zahl ist nicht eindeutig. Schreiben Sie sie so: { $example }
+number-whole = Geben Sie eine ganze Zahl ein.
+# $first and $last are numbers.
+number-range = Geben Sie eine Zahl von { $first } bis { $last } ein.
+# $count is the most digits that a number can have.
+number-digits = Diese Zahl hat zu viele Stellen. Möglich sind { $count }.
+money-decimals = Ein Betrag hat höchstens zwei Nachkommastellen.
+money-currency = Geben Sie die Währung mit drei Buchstaben ein, zum Beispiel EUR.
+# The small field in front of an amount. $field is the name of the amount.
+money-currency-of = Währung: { $field }
+# $field is the name of a field with an address.
+open-link = In neuem Tab öffnen: { $field }
+# At a field with fixed choices, when somebody has deleted the chosen one.
+option-gone = Diese Auswahl gibt es nicht mehr. Sie bleibt, bis Sie eine andere treffen.
+option-unknown = Unbekannte Auswahl
+no-links = Keine verknüpften Dokumente
+links-type = Geben Sie mindestens { $count } Buchstaben eines Titels ein.
+links-failed = Die Suche ist fehlgeschlagen. Ändern Sie den Text, um es noch einmal zu versuchen.
+# Below the results of a search. A link appears in both documents.
+links-left-out =
+    { $count ->
+        [one] { $count } Dokument fehlt hier, weil Sie es nicht ändern dürfen.
+       *[other] { $count } Dokumente fehlen hier, weil Sie sie nicht ändern dürfen.
+    }
+links-more = Es gibt weitere Dokumente. Geben Sie mehr vom Titel ein.
+unavailable-documents =
+    { $count ->
+        [one] { $count } nicht verfügbares Dokument
+       *[other] { $count } nicht verfügbare Dokumente
+    }
+linked-documents =
+    { $count ->
+        [one] { $count } verknüpftes Dokument
+       *[other] { $count } verknüpfte Dokumente
+    }
+
+## Custom fields
+
+# Button that opens a list of the custom fields that a document does not have.
+add-field = Feld hinzufügen
+# For screen readers. $name is the name of a custom field.
+field-added = Hinzugefügt: { $name }
+remove-field = Feld { $name } entfernen
+# In the place of a field that the user has removed, while somebody else has changed it.
+field-removed = Sie haben das Feld { $name } entfernt.
+no-more-fields = Es gibt kein weiteres Feld.
+# To a user who may not see the names of custom fields.
+custom-fields-hidden =
+    { $count ->
+        [one] Dieses Dokument hat { $count } eigenes Feld, das Sie nicht sehen dürfen.
+       *[other] Dieses Dokument hat { $count } eigene Felder, die Sie nicht sehen dürfen.
+    }
+new-field = Neues eigenes Feld
+field-kind = Typ
+field-kind-hint = Sobald ein Dokument einen Wert hat, lässt sich der Typ nicht mehr ändern.
+field-options = Auswahl
+field-options-hint = Eine Möglichkeit pro Zeile.
+field-currency = Übliche Währung
+field-currency-hint = Drei Buchstaben, zum Beispiel EUR. Leer bedeutet die Währung der Sprache.
+type-text = Text
+type-long-text = Langer Text
+type-link = Link
+type-date = Datum
+type-yes-no = Ja oder nein
+type-whole-number = Ganze Zahl
+type-number = Zahl
+type-money = Geldbetrag
+type-documents = Links zu Dokumenten
+type-choice = Auswahl
+
+## Shared access
+
+# Button on the page of a document.
+access = Eigentümer und Zugriff
+# $name is the title or the name of an object.
+access-title = Eigentümer und Zugriff: { $name }
+access-title-many =
+    { $count ->
+        [one] Eigentümer und Zugriff für { $count } Objekt
+       *[other] Eigentümer und Zugriff für { $count } Objekte
+    }
+access-no-owner = Ohne Eigentümer sehen und ändern es alle, die das Recht für diese Art von Objekten haben.
+access-view = Wer darf es sehen?
+access-change = Wer darf es ändern?
+access-change-hint = Wer es ändern darf, darf es auch sehen.
+access-users = Benutzer
+access-groups = Gruppen
+no-users = Keine Benutzer
+no-groups = Keine Gruppen
+unknown-users =
+    { $count ->
+        [one] { $count } unbekannter Benutzer
+       *[other] { $count } unbekannte Benutzer
+    }
+unknown-groups =
+    { $count ->
+        [one] { $count } unbekannte Gruppe
+       *[other] { $count } unbekannte Gruppen
+    }
+# To a user who may not see the names of all accounts. $lists says which ones.
+access-unseen =
+    { $lists ->
+        [users] Sie dürfen die Liste der Benutzer nicht sehen. Die bisherigen Benutzer behalten ihren Zugriff.
+        [groups] Sie dürfen die Liste der Gruppen nicht sehen. Die bisherigen Gruppen behalten ihren Zugriff.
+       *[both] Sie dürfen die Listen der Benutzer und Gruppen nicht sehen. Die bisherigen behalten ihren Zugriff.
+    }
+# A switch for several objects. The two hints say what it does in each state.
+access-merge = Bisherigen Zugriff behalten und ergänzen
+access-merge-hint = Die Benutzer und Gruppen kommen dazu, und niemand verliert den Zugriff. Nur Objekte ohne Eigentümer bekommen den neuen.
+access-replace-hint = Alle Objekte bekommen genau diesen Eigentümer und diese Listen. Ein leeres Feld nimmt die bisherigen Einträge weg.
+access-open-warning = Ohne Eigentümer sind diese Objekte für alle Benutzer sichtbar.
+access-saved = Zugriff gespeichert: { $title }
+access-incomplete = Es wurde nichts gespeichert. Einer der Namen steht nicht in seiner Liste.
+# $owner is a name.
+access-other-owner = Es wurde nichts gespeichert. Jemand anderes hat einen anderen Eigentümer eingetragen: { $owner }
 
 ## Preview
 

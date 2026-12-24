@@ -5,6 +5,7 @@
 export interface Draft<Fields extends object> {
   /** What the server had at the last answer. */
   stored: Fields;
+  /** A field that some objects do not have can be undefined here. The user then takes it away. */
   edits: Partial<Fields>;
   /** What the server had when the user began to change each field. */
   bases: Partial<Fields>;
@@ -20,7 +21,20 @@ function same(left: unknown, right: unknown): boolean {
   if (Array.isArray(left) && Array.isArray(right)) {
     return left.length === right.length && left.every((item) => right.includes(item));
   }
-  return left === right;
+  const isEmpty = (value: unknown) => value === null || (Array.isArray(value) && value.length === 0);
+  return left === right || (isEmpty(left) && isEmpty(right));
+}
+
+/**
+ * The values as lists, if the entries of all of them can be merged. Null is an empty list. A field that is
+ * missing is no list: whether it goes away or gets another entry is a question for the user.
+ */
+function lists<Values extends unknown[]>(
+  ...values: Values
+): { [Place in keyof Values]: unknown[] } | undefined {
+  const isList = (value: unknown) => value === null || Array.isArray(value);
+  if (!values.every(isList) || !values.some(Array.isArray)) return undefined;
+  return values.map((value) => value ?? []) as { [Place in keyof Values]: unknown[] };
 }
 
 const names = <Fields extends object>(fields: Partial<Fields>) => Object.keys(fields) as (keyof Fields)[];
@@ -55,7 +69,9 @@ export function edit<Fields extends object, Name extends keyof Fields>(
  * A list has no conflict, because its entries are merged.
  */
 export function conflicts<Fields extends object>({ stored, edits, bases }: Draft<Fields>): (keyof Fields)[] {
-  return names(edits).filter((name) => !Array.isArray(stored[name]) && !same(stored[name], bases[name]));
+  return names(edits).filter(
+    (name) => !same(stored[name], bases[name]) && !lists(bases[name], edits[name], stored[name]),
+  );
 }
 
 /**
@@ -90,10 +106,13 @@ export function refresh<Fields extends object>(
     if (isSent && same(now[name], sent[name])) continue;
     const base = (isSent ? sent[name] : draft.bases[name]) as Fields[keyof Fields];
     const [own, stored] = [now[name], answer[name]];
-    if (Array.isArray(base) && Array.isArray(own) && Array.isArray(stored)) {
-      next = edit(next, name, merged(base, own, stored) as Fields[keyof Fields]);
+    const all = lists(base, own, stored);
+    if (all) {
+      next = edit(next, name, merged(...all) as Fields[keyof Fields]);
       continue;
     }
+    // Two people have added the same field, and this user has not typed a value yet.
+    if (base === undefined && own === null && stored !== undefined) continue;
     next = edit(next, name, own);
     // The answer to the own request is no surprise. Everything else is a conflict.
     if (!isSent && name in next.edits) next = { ...next, bases: { ...next.bases, [name]: base } };

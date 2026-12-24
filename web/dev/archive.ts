@@ -41,6 +41,37 @@ const pathDefinitions = [
   ['House', 'house/{{ title }}'],
 ] as const;
 
+/** The name of a tag, its color, and the name of the tag above it. */
+const treeDefinitions = [
+  ['Flat', '#2f5d62', ''],
+  ['Kitchen', '#a4c3b2', 'Flat'],
+  ['Appliances', '#6b4226', 'Kitchen'],
+] as const;
+
+/** One custom field of each type. */
+const fieldDefinitions = [
+  ['Contract number', 'string'],
+  ['Remarks', 'longtext'],
+  ['Website', 'url'],
+  ['Valid until', 'date'],
+  ['Checked', 'boolean'],
+  ['Meter reading', 'integer'],
+  ['Floor area', 'float'],
+  ['Amount', 'monetary'],
+  ['Belongs to', 'documentlink'],
+  ['Payment', 'select'],
+] as const;
+
+const settings: { [type in Schemas['CustomField']['data_type']]?: Schemas['CustomField']['extra_data'] } = {
+  monetary: { default_currency: 'EUR' },
+  select: {
+    select_options: ['Open', 'Paid', 'Disputed'].map((label, index) => ({
+      id: `payment-${index + 1}`,
+      label,
+    })),
+  },
+};
+
 const sentences = [
   'Please check the amount and the account number before you pay.',
   'The contract runs for one year and goes on if nobody cancels it.',
@@ -85,6 +116,8 @@ export interface Archive {
   documentTypes: Schemas['DocumentType'][];
   storagePaths: Schemas['StoragePath'][];
   tags: Schemas['Tag'][];
+  customFields: Schemas['CustomField'][];
+  groups: Schemas['Group'][];
   users: Pick<Schemas['User'], 'id' | 'username' | 'first_name' | 'last_name'>[];
 }
 
@@ -158,11 +191,40 @@ export function createArchive(count = 10_000): Archive {
       tags,
       archive_serial_number: random() < 0.3 ? id + 1000 : null,
       page_count: 1 + Math.floor(random() ** 3 * 24),
+      custom_fields:
+        id % 17 === 0
+          ? [
+              { field: 8, value: `EUR${id % 400}.${10 + (id % 90)}` },
+              { field: 10, value: `payment-${1 + (id % 3)}` },
+              { field: 5, value: id % 2 === 0 },
+              { field: 9, value: [id - 1, id - 2, id - 3] },
+            ]
+          : [],
     });
   });
 
+  const names: string[] = [...tagDefinitions, ...treeDefinitions].map(([name]) => name);
+  const tags = [...tagDefinitions, ...treeDefinitions].map(([name, color, above], index) => ({
+    ...completeLabel(name, index),
+    is_inbox_tag: index === 0,
+    parent: above ? names.indexOf(above) + 1 : null,
+    children: [],
+    color,
+    text_color: textColorOn(color),
+  }));
+
+  // The tests that change documents need more of them than the list above has numbers for.
+  const more = Array.from({ length: count / 10 }, (_, index) =>
+    completeDocument({
+      id: count + index + 1,
+      title: `Delivery note ${index + 1}`,
+      content: `${sentences[index % sentences.length]}`,
+      created: `${2005 + (index % 5)}-0${1 + (index % 9)}-14`,
+    }),
+  );
+
   return {
-    documents,
+    documents: [...documents, ...more],
     correspondents: correspondentNames.map(completeLabel),
     documentTypes: typeNames.map(completeLabel),
     storagePaths: pathDefinitions.map(([name, path], index) => ({ ...completeLabel(name, index), path })),
@@ -170,13 +232,14 @@ export function createArchive(count = 10_000): Archive {
       { id: 1, username: 'anna', first_name: 'Anna', last_name: 'Example' },
       { id: 2, username: 'bert', first_name: '', last_name: '' },
     ],
-    tags: tagDefinitions.map(([name, color], index) => ({
-      ...completeLabel(name, index),
-      is_inbox_tag: index === 0,
-      parent: null,
-      children: [],
-      color,
-      text_color: textColorOn(color),
+    tags,
+    groups: ['Accounting', 'Family'].map((name, index) => ({ id: index + 1, name, permissions: [] })),
+    customFields: fieldDefinitions.map(([name, data_type], index) => ({
+      id: index + 1,
+      name,
+      data_type,
+      extra_data: settings[data_type] ?? null,
+      document_count: 0,
     })),
   };
 }

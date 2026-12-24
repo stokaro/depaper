@@ -1,0 +1,87 @@
+import type { Name } from '../api/client.ts';
+import { useLanguage } from '../text/language.tsx';
+import { ChoiceField, type Typed } from './choice-fields.tsx';
+import { ManyField } from './many-field.tsx';
+import { Failure, Message } from './message.tsx';
+import type { People } from './people.ts';
+import type { Sharing, SharingTyped } from './sharing.ts';
+import styles from './sharing-fields.module.css';
+
+const items = (names: ReadonlyMap<number, Name> | null | undefined) =>
+  names ? [...names.values()] : undefined;
+
+/**
+ * The owner of an object, and the users and groups that may see or change it. Users and groups without a name
+ * here stay, and the fields say how many there are.
+ */
+export function SharingFields({
+  value,
+  onChange,
+  typed,
+  onTyped,
+  people,
+  reasons = {},
+}: {
+  value: Sharing;
+  onChange: <Field extends keyof Sharing>(field: Field, value: Sharing[Field]) => void;
+  typed: SharingTyped;
+  onTyped: (field: keyof Sharing, typed: Typed | undefined) => void;
+  /** From `usePeople`. */
+  people: People;
+  /** The words of the server, by the names of the fields. */
+  reasons?: Readonly<Partial<Record<keyof Sharing, string>>>;
+}) {
+  const { text } = useLanguage();
+  const { users, groups, myself, failed } = people;
+  const typing = (field: keyof Sharing) => ({
+    typed: typed[field],
+    onTyped: (next: Typed | undefined) => onTyped(field, next),
+    error: reasons[field],
+  });
+  // Who may not see the users can still take an object or give it up.
+  const owners = users === null ? [myself] : items(users);
+  const isPrivate = value.owner !== null && !!owners && !owners.some(({ id }) => id === value.owner);
+  const holders = (way: 'view' | 'change') => (
+    <fieldset className={styles.holders}>
+      <legend>{text(way === 'view' ? 'access-view' : 'access-change')}</legend>
+      <ManyField<Name>
+        label={text('access-users')}
+        value={value[`${way}_users`]}
+        onChange={(next) => onChange(`${way}_users`, next)}
+        {...typing(`${way}_users`)}
+        items={users === null ? [] : items(users)}
+        isReadOnly={users === null}
+        hidden={(count) => text('unknown-users', { count })}
+        empty={text('no-users')}
+      />
+      <ManyField<Name>
+        label={text('access-groups')}
+        value={value[`${way}_groups`]}
+        onChange={(next) => onChange(`${way}_groups`, next)}
+        {...typing(`${way}_groups`)}
+        items={groups === null ? [] : items(groups)}
+        isReadOnly={groups === null}
+        hidden={(count) => text('unknown-groups', { count })}
+        empty={text('no-groups')}
+      />
+      {way === 'change' && <p className={styles.hint}>{text('access-change-hint')}</p>}
+    </fieldset>
+  );
+  const unseen = users === null ? (groups === null ? 'both' : 'users') : groups === null && 'groups';
+  return (
+    <div className={styles.fields}>
+      {failed && <Failure error={failed.error} onRetry={failed.again} />}
+      {unseen && <Message kind="info">{text('access-unseen', { lists: unseen })}</Message>}
+      <ChoiceField<number>
+        label={text('column-owner')}
+        value={value.owner}
+        onChange={(next) => onChange('owner', next)}
+        {...typing('owner')}
+        items={owners}
+        hint={isPrivate ? text('private-value') : value.owner === null ? text('access-no-owner') : undefined}
+      />
+      {holders('view')}
+      {holders('change')}
+    </div>
+  );
+}

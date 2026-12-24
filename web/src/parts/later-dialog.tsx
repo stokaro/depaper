@@ -11,16 +11,16 @@ interface OpenProps {
  * A dialog that the browser loads when somebody opens it, so that the interface starts quickly. If the server
  * is away, a message says so, and the next try loads again.
  */
-export function LaterDialog({
+export function LaterDialog<Props extends OpenProps>({
   load,
-  isOpen,
-  onClose,
-}: OpenProps & {
+  ...props
+}: Props & {
   /** A function outside of the component that imports the dialog. */
-  load: () => Promise<ComponentType<OpenProps>>;
+  load: () => Promise<ComponentType<Props>>;
 }) {
+  const { isOpen, onClose } = props;
   const { text } = useLanguage();
-  const [Loaded, setLoaded] = useState<ComponentType<OpenProps>>();
+  const [Loaded, setLoaded] = useState<ComponentType<Props>>();
   const fail = useEffectEvent(() => {
     notify({ kind: 'alarm', text: text('dialog-failed') });
     onClose();
@@ -37,5 +37,5 @@ export function LaterDialog({
       isWanted = false;
     };
   }, [isMissing, load]);
-  return Loaded ? <Loaded isOpen={isOpen} onClose={onClose} /> : null;
+  return Loaded ? <Loaded {...(props as unknown as Props)} /> : null;
 }

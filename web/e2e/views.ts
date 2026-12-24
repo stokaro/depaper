@@ -156,6 +156,32 @@ const parts: View[] = [
   },
 ];
 
+/** One value for each kind of custom field of dev/archive.ts. */
+export const allValues = [
+  { field: 1, value: 'K-1' },
+  { field: 2, value: 'The first line\nand the second one' },
+  { field: 3, value: 'https://example.test/contract' },
+  { field: 4, value: '9999-12-31' },
+  { field: 5, value: true },
+  { field: 6, value: 48_211 },
+  { field: 7, value: 12.75 },
+  { field: 8, value: 'EUR99.90' },
+  { field: 9, value: [2, 3] },
+  { field: 10, value: 'payment-2' },
+];
+
+/** Documents of dev/archive.ts that have some custom fields, each with another title. */
+const withFields = [17, 34, 51, 68];
+
+/** Shows the list in this form with all custom fields, as if the user had chosen them before. */
+export async function showCustom(page: Page, form: 'table' | 'smallCards' | 'largeCards'): Promise<void> {
+  const fields = Object.fromEntries(allValues.map(({ field }) => [`custom_field_${field}`, true]));
+  await page.addInitScript(
+    (display) => localStorage.setItem('depaper /paperless/ 1 documents', JSON.stringify(display)),
+    { form, fields: { ...fields, tag: false, storagepath: false, note: false, shared: false } },
+  );
+}
+
 const documentViews: View[] = [
   {
     name: 'the document list as a table',
@@ -221,6 +247,62 @@ const documentViews: View[] = [
     },
   },
   {
+    name: 'a document with all kinds of custom fields',
+    prepare: async (page) => {
+      const id = ownDocument(200);
+      await page.request.patch(`api/documents/${id}/`, { data: { custom_fields: allValues } });
+      await page.goto(`documents/${id}/details`);
+      await expect(page.getByRole('textbox', { name: 'Contract number' })).toHaveValue('K-1');
+      await expect(page.getByRole('row', { name: 'Annual water bill', exact: false }).first()).toBeVisible();
+    },
+  },
+  {
+    name: 'a document with entries that are not clear',
+    prepare: async (page) => {
+      const id = ownDocument(201);
+      await page.request.patch(`api/documents/${id}/`, { data: { custom_fields: allValues } });
+      await page.goto(`documents/${id}/details`);
+      for (const [name, typed] of [
+        ['Meter reading', 'many'],
+        ['Amount', '1.234,567'],
+        ['Valid until', '2026-02-31'],
+      ] as const) {
+        await page.getByRole('textbox', { name, exact: true }).fill(typed);
+        await page.keyboard.press('Tab');
+      }
+      await page.getByRole('combobox', { name: 'Payment' }).fill('Never');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(page.getByRole('alert').filter({ hasText: 'Payment' })).toBeVisible();
+    },
+  },
+  {
+    name: 'a document with the list of other custom fields',
+    accepted: behindOpenChoices,
+    prepare: async (page) => {
+      await page.goto('documents/12/details');
+      await page.getByRole('button', { name: 'Add a field' }).click();
+      await expect(page.getByRole('option', { name: 'Amount' })).toBeVisible();
+    },
+  },
+  {
+    name: 'the custom fields in the list',
+    accepted: [...rowHeaders, ...rowChecks],
+    prepare: async (page) => {
+      await showCustom(page, 'table');
+      await page.goto(`documents?id__in=${withFields.join()}`);
+      await expect(page.getByRole('columnheader', { name: 'Belongs to' })).toBeVisible();
+      await expect(page.getByRole('row').filter({ hasText: '€' }).first()).toBeVisible();
+    },
+  },
+  {
+    name: 'the custom fields on small cards',
+    prepare: async (page) => {
+      await showCustom(page, 'smallCards');
+      await page.goto(`documents?id__in=${withFields.join()}`);
+      await expect(page.locator('[data-document]').filter({ hasText: 'Belongs to' }).first()).toBeVisible();
+    },
+  },
+  {
     name: 'a document with an open calendar',
     accepted: behindOpenChoices,
     prepare: async (page) => {
@@ -236,6 +318,7 @@ export const views: View[] = [...documentViews, ...parts];
 
 /** Files with a dialog of React Aria itself, for example in a popover, and the view that opens it. */
 export const popovers: Record<string, string> = {
+  'documents/add-field-menu.tsx': 'a document with the list of other custom fields',
   'documents/filters/choice-menu.tsx': 'the open filter by tags',
   'documents/list/parts.tsx': 'the dates of a card',
   'frame/bell.tsx': 'the list of notifications',
@@ -283,6 +366,44 @@ export const dialogs: Record<string, DialogView> = {
   'new-correspondent': newLabel('New correspondent'),
   'new-type': newLabel('New document type'),
   'new-tag': newLabel('New tag'),
+  'new-field': {
+    opener: async (page) => {
+      await document(page);
+      return page.getByRole('button', { name: 'Add a field' });
+    },
+    open: async (page, opener) => {
+      await opener.press('Enter');
+      await page.getByRole('button', { name: 'New custom field' }).press('Enter');
+    },
+  },
+  'access-title': {
+    opener: async (page) => {
+      await document(page);
+      return page.getByRole('button', { name: 'Owner and access' });
+    },
+    open: async (page, opener) => {
+      await opener.press('Enter');
+      await expect(page.getByRole('group', { name: 'Who may see it' })).toBeVisible();
+    },
+  },
+  'access-title-many': {
+    opener: async (page) => {
+      await page.goto('parts');
+      return page.getByRole('button', { name: 'Share many objects' });
+    },
+    open: async (page, opener) => {
+      await opener.press('Enter');
+      await page.getByRole('checkbox', { name: /^Keep the present access/ }).press('Space');
+      await expect(page.getByText('these objects become visible for all users')).toBeVisible();
+    },
+  },
+  'remove-hidden-title': {
+    opener: async (page) => {
+      await page.goto('parts');
+      return page.getByRole('row', { name: /private tags/ }).getByRole('button', { name: 'Remove' });
+    },
+    open: press,
+  },
   'delete-title': {
     opener: async (page) => {
       await document(page);

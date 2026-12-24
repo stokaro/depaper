@@ -5,7 +5,7 @@ import type { APIRequestContext, Page } from '@playwright/test';
 import { sample } from '../dev/files.ts';
 import { createPdf } from '../dev/pdf.ts';
 import type { components } from '../src/api/schema.ts';
-import { asUser, expect, ownDocument, test } from './test.ts';
+import { asUser, expect, ownDocument, requestsOf, test } from './test.ts';
 import { violations } from './violations.ts';
 
 type Document = components['schemas']['Document'];
@@ -208,7 +208,7 @@ test.describe('each kind of file', () => {
   });
 
   test('a mail with an archive file shows the archive file', async ({ page }) => {
-    await page.route(`**/api/documents/${sample('mail')}/`, async (route) => {
+    await page.route(requestsOf(sample('mail')), async (route) => {
       const document = await (await route.fetch()).json();
       await route.fulfill({ json: { ...document, archived_file_name: 'mail.pdf' } });
     });

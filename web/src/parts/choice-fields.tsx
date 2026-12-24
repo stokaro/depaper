@@ -1,28 +1,36 @@
-import { type KeyboardEvent, type ReactNode, useContext, useEffect, useEffectEvent } from 'react';
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from 'react';
 import {
   Button,
   ComboBox,
   ComboBoxStateContext,
-  ComboBoxValue,
   Input,
   Label,
   ListBox,
   ListBoxItem,
   ListLayout,
   Popover,
-  Tag,
-  TagGroup,
-  TagList,
-  useFilter,
   Virtualizer,
 } from 'react-aria-components';
-import type { Tag as DocumentTag, Name } from '../api/client.ts';
-import { tagColors } from '../preferences/theme.ts';
 import { useLanguage } from '../text/language.tsx';
 import styles from './fields.module.css';
 import { type FieldProps, Notes } from './fields.tsx';
+import { HiddenQuestion } from './hidden-question.tsx';
 import { CrossIcon, DownIcon } from './icons.tsx';
-import { named } from './match.ts';
+import { hasWords, named } from './match.ts';
+
+/** Something with a name that a user can choose. */
+export interface Choice<Id extends string | number = number> {
+  id: Id;
+  name: string;
+}
 
 /** The text of a user that is no choice yet. The form keeps it, so that it does not disappear without a word. */
 export interface Typed {
@@ -31,7 +39,7 @@ export interface Typed {
   isLeft: boolean;
 }
 
-interface ChoiceProps<Value, Item extends Name> extends FieldProps<Value> {
+export interface ChoiceProps<Value, Item extends Choice<string | number>> extends FieldProps<Value> {
   /** Nothing while the names still load. */
   items: Item[] | undefined;
   typed: Typed | undefined;
@@ -39,15 +47,28 @@ interface ChoiceProps<Value, Item extends Name> extends FieldProps<Value> {
 }
 
 /** Whether the user waits for an entry that does not exist, so that the form can offer to create it. */
-export const isMissing = (items: Name[] | undefined, typed: Typed | undefined): typed is Typed =>
-  !!typed?.isLeft && !!items && named(items, typed.text).length === 0;
+export const isMissing = (
+  items: Choice<string | number>[] | undefined,
+  typed: Typed | undefined,
+): typed is Typed => !!typed?.isLeft && !!items && named(items, typed.text).length === 0;
+
+const ownName = ({ name }: Choice<string | number>): string => name;
 
 /** Only the visible choices are in the page, because an archive can have thousands of tags. */
-function Choices<Item extends Name>({
-  children,
+export function Choices<Item extends Choice<string | number>>({
+  fullName = ownName,
+  children = (item) => <bdi>{item.name}</bdi>,
+  nothing,
+  below,
 }: {
-  /** What stands before the name. */
-  children?: (item: Item) => ReactNode;
+  /** What the search looks at. */
+  fullName?: ((item: Item) => string) | undefined;
+  /** How an entry looks. */
+  children?: ((item: Item) => ReactNode) | undefined;
+  /** Stands in the place of an empty list. */
+  nothing?: string | undefined;
+  /** Something about the list, below it. */
+  below?: ReactNode;
 }) {
   const { text } = useLanguage();
   return (
@@ -55,35 +76,45 @@ function Choices<Item extends Name>({
       <Virtualizer layout={ListLayout} layoutOptions={{ estimatedRowHeight: 32, padding: 4 }}>
         <ListBox
           className={styles.choices}
-          renderEmptyState={() => <p className={styles.nothing}>{text('no-match')}</p>}
+          dependencies={[fullName, children]}
+          renderEmptyState={() => (
+            // It is no entry, so a press on it leaves the focus in the field.
+            <p className={styles.nothing} onPointerDown={(event) => event.preventDefault()}>
+              {nothing ?? text('no-match')}
+            </p>
+          )}
         >
           {(item: Item) => (
-            <ListBoxItem className={styles.choice} textValue={item.name}>
-              {children?.(item)}
-              <bdi>{item.name}</bdi>
+            <ListBoxItem className={styles.choice} textValue={fullName(item)}>
+              {children(item)}
             </ListBoxItem>
           )}
         </ListBox>
       </Virtualizer>
+      {below}
     </Popover>
   );
 }
 
 /** What happens to the typed text with Enter, with Escape, and when the user leaves the field. */
-function useTyped<Item extends Name>({
+export function useTyped<Id extends string | number, Item extends Choice<Id>>({
   items,
   typed,
   onTyped,
   onTake,
-}: Pick<ChoiceProps<unknown, Item>, 'items' | 'typed' | 'onTyped'> & { onTake: (id: number) => void }) {
+  fullName = ownName,
+}: Pick<ChoiceProps<unknown, Item>, 'items' | 'typed' | 'onTyped'> & {
+  onTake: (id: Id) => void;
+  fullName?: ((item: Item) => string) | undefined;
+}) {
   const { text } = useLanguage();
-  const { contains } = useFilter({ sensitivity: 'base' });
   /** Takes the entry with this name. Enter also takes the only one that the list shows for a part of a name. */
   const settle = (takesPart: boolean) => {
     if (!typed) return;
     if (!typed.text.trim()) return onTyped(undefined);
     let found = named(items ?? [], typed.text);
-    if (!found.length && takesPart) found = (items ?? []).filter(({ name }) => contains(name, typed.text));
+    if (!found.length && takesPart)
+      found = (items ?? []).filter((item) => hasWords(fullName(item), typed.text));
     const [only] = found;
     if (only && found.length === 1) {
       onTyped(undefined);
@@ -106,19 +137,31 @@ function useTyped<Item extends Name>({
   return { settle, reason: reason() };
 }
 
-function ChoiceInput({
+export function ChoiceInput({
   isReadOnly,
   typed,
   onTyped,
   settle,
+  onBackspace,
+  children,
 }: {
   isReadOnly: boolean;
   settle: (takesPart: boolean) => void;
-} & Pick<ChoiceProps<unknown, Name>, 'typed' | 'onTyped'>) {
+  /** The user presses Backspace, and there is no text to delete. */
+  onBackspace?: (() => void) | undefined;
+  /** Controls in front of the button for the list. */
+  children?: ReactNode;
+} & Pick<ChoiceProps<unknown, Choice>, 'typed' | 'onTyped'>) {
   const { text } = useLanguage();
   const state = useContext(ComboBoxStateContext);
   const press = (event: KeyboardEvent) => {
-    if (!typed || event.nativeEvent.isComposing) return;
+    if (event.nativeEvent.isComposing) return;
+    if (!typed) {
+      const isInput = event.target instanceof HTMLInputElement && event.target.value === '';
+      // Who holds the key to delete a text must not lose the entries too.
+      if (event.key === 'Backspace' && isInput && !event.repeat && !isReadOnly) onBackspace?.();
+      return;
+    }
     if (event.key === 'Escape') onTyped(undefined);
     if (event.key !== 'Enter') return;
     // This Enter is for the text. The next one saves.
@@ -131,6 +174,7 @@ function ChoiceInput({
   return (
     <div className={styles.input} onKeyDownCapture={press}>
       <Input />
+      {children}
       {!isReadOnly && (
         <Button className={styles.inner} aria-label={text('show-choices')}>
           <DownIcon />
@@ -142,9 +186,10 @@ function ChoiceInput({
 
 /**
  * Picks one entry of a list by typing its name or a part of it. An empty text means no entry. A value that
- * is not in the list, because the user may not see it, stays until the user picks another one.
+ * is not in the list, because the user may not see it, stays until the user picks another one or takes it
+ * away.
  */
-export function ChoiceField({
+export function ChoiceField<Id extends string | number>({
   label,
   value,
   onChange,
@@ -154,116 +199,68 @@ export function ChoiceField({
   typed,
   onTyped,
   isReadOnly = false,
-}: ChoiceProps<number | null, Name>) {
-  const chosen = items?.find(({ id }) => id === value);
-  const { settle, reason } = useTyped({ items, typed, onTyped, onTake: onChange });
-  return (
-    <ComboBox
-      className={styles.field}
-      defaultItems={items ?? []}
-      value={value}
-      // React Aria also repeats the present value, for example when the user leaves the field.
-      onChange={(key) => {
-        if (typeof key !== 'number' || key === value) return;
-        onTyped(undefined);
-        onChange(key);
-      }}
-      inputValue={typed?.text ?? chosen?.name ?? ''}
-      onInputChange={(next) => {
-        const isText = next !== '' && next !== chosen?.name;
-        onTyped(isText ? { text: next, isLeft: false } : undefined);
-        if (next === '' && chosen) onChange(null);
-      }}
-      // The list opens for a text of the user, and not when the name of a choice comes into the field.
-      menuTrigger={typed ? 'input' : 'manual'}
-      onBlur={() => settle(false)}
-      isInvalid={!!(error || reason)}
-      isReadOnly={isReadOnly}
-      allowsEmptyCollection
-    >
-      <Label className={styles.label}>{label}</Label>
-      <ChoiceInput isReadOnly={isReadOnly} typed={typed} onTyped={onTyped} settle={settle} />
-      <Notes hint={hint} error={error ?? reason} />
-      <Choices />
-    </ComboBox>
-  );
-}
-
-const isSame = (left: number[], right: number[]) =>
-  left.length === right.length && left.every((id) => right.includes(id));
-
-/** Picks any number of tags. The chosen ones stand below the field and can be removed there. */
-export function TagsField({
-  label,
-  value,
-  onChange,
-  error,
-  hint,
-  items,
-  typed,
-  onTyped,
-  isReadOnly = false,
-}: ChoiceProps<number[], DocumentTag>) {
+}: ChoiceProps<Id | null, Choice<Id>>) {
   const { text } = useLanguage();
-  const add = (id: number) => value.includes(id) || onChange([...value, id]);
-  const { settle, reason } = useTyped({ items, typed, onTyped, onTake: add });
+  const field = useRef<HTMLDivElement>(null);
+  const [asks, setAsks] = useState(false);
+  const chosen = items?.find(({ id }) => id === value);
+  const { settle, reason } = useTyped<Id, Choice<Id>>({ items, typed, onTyped, onTake: onChange });
+  const empty = () => {
+    // The button goes away with the value.
+    field.current?.querySelector('input')?.focus();
+    onTyped(undefined);
+    onChange(null);
+  };
   return (
-    <ComboBox
-      className={styles.field}
-      defaultItems={items ?? []}
-      selectionMode="multiple"
-      value={value}
-      onChange={(keys) => {
-        const next = keys.map(Number);
-        if (isSame(next, value)) return;
-        onTyped(undefined);
-        onChange(next);
-      }}
-      inputValue={typed?.text ?? ''}
-      onInputChange={(next) => onTyped(next === '' ? undefined : { text: next, isLeft: false })}
-      menuTrigger={typed ? 'input' : 'manual'}
-      onBlur={() => settle(false)}
-      isInvalid={!!(error || reason)}
-      isReadOnly={isReadOnly}
-      allowsEmptyCollection
-    >
-      <Label className={styles.label}>{label}</Label>
-      <ChoiceInput isReadOnly={isReadOnly} typed={typed} onTyped={onTyped} settle={settle} />
-      <ComboBoxValue<DocumentTag> className={styles.chosen ?? ''}>
-        {({ selectedItems }) => (
-          <TagGroup
-            aria-label={label}
-            {...(!isReadOnly && {
-              onRemove: (keys) => onChange(value.filter((id) => !keys.has(id))),
-            })}
-          >
-            <TagList
-              className={styles.tags}
-              // The names of the buttons have a language.
-              dependencies={[text]}
-              items={selectedItems.filter((item) => item !== null)}
-              renderEmptyState={() => <span className={styles.hint}>{text('no-tags')}</span>}
+    <>
+      <ComboBox
+        ref={field}
+        className={styles.field}
+        defaultItems={items ?? []}
+        defaultFilter={hasWords}
+        value={value}
+        // React Aria also repeats the present value, for example when the user leaves the field.
+        onChange={(key) => {
+          if (key === null || key === value) return;
+          onTyped(undefined);
+          onChange(key as Id);
+        }}
+        inputValue={typed?.text ?? chosen?.name ?? ''}
+        onInputChange={(next) => {
+          const isText = next !== '' && next !== chosen?.name;
+          onTyped(isText ? { text: next, isLeft: false } : undefined);
+          if (next === '' && chosen) onChange(null);
+        }}
+        // The list opens for a text of the user, and not when the name of a choice comes into the field.
+        menuTrigger={typed ? 'input' : 'manual'}
+        onBlur={() => settle(false)}
+        isInvalid={!!(error || reason)}
+        isReadOnly={isReadOnly}
+        allowsEmptyCollection
+      >
+        <Label className={styles.label}>{label}</Label>
+        <ChoiceInput isReadOnly={isReadOnly} typed={typed} onTyped={onTyped} settle={settle}>
+          {!isReadOnly && value !== null && items && (
+            // Without the slot, it would be another button for the list.
+            <Button
+              slot={null}
+              className={styles.inner}
+              aria-label={text('empty-field', { field: label })}
+              onPress={() => (chosen ? empty() : setAsks(true))}
             >
-              {(tag) => (
-                <Tag className={styles.tag} textValue={tag.name} style={tagColors(tag.color)}>
-                  <span className={styles.tagName} dir="auto" title={tag.name}>
-                    {tag.name}
-                  </span>
-                  {!isReadOnly && (
-                    <Button slot="remove" aria-label={text('remove')}>
-                      <CrossIcon />
-                    </Button>
-                  )}
-                </Tag>
-              )}
-            </TagList>
-          </TagGroup>
-        )}
-      </ComboBoxValue>
-      <Notes hint={hint} error={error ?? reason} />
-      <Choices<DocumentTag>>
-        {(tag) => <span className={styles.swatch} style={{ backgroundColor: tag.color }} />}
-      </Choices>
-    </ComboBox>
+              <CrossIcon />
+            </Button>
+          )}
+        </ChoiceInput>
+        <Notes hint={hint} error={error ?? reason} />
+        <Choices<Choice<Id>> />
+      </ComboBox>
+      <HiddenQuestion
+        entry={label}
+        isOpen={asks}
+        onClose={() => setAsks(false)}
+        onRemove={() => onChange(null)}
+      />
+    </>
   );
 }

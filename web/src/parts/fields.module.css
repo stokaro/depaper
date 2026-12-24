@@ -262,6 +262,18 @@
   font-size: var(--text-small);
 }
 
+/* It stands for tags or people that this user may not see. */
+.unseenTag {
+  gap: var(--space-2);
+  background: var(--well);
+  color: var(--ink-soft);
+}
+
+.tag[href] {
+  color: inherit;
+  text-decoration: underline;
+}
+
 /* The end of a long name goes away, and not the button behind it. */
 .tagName {
   overflow: hidden;
@@ -294,9 +306,41 @@
   background: var(--well);
 }
 
-/* The text takes all the room that the form has. */
-.long {
-  grid-template-rows: auto minmax(0, 1fr);
+/* The names above a tag, in front of its own one. */
+.above {
+  opacity: 0.8;
+}
+
+.belowList {
+  padding: var(--space-2);
+  border-block-start: 1px solid var(--line);
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+.unseen {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.money {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.money .currency {
+  width: 4rem;
+}
+
+.yesNo {
+  display: flex;
+  gap: var(--space-2);
+  align-items: start;
+  justify-content: space-between;
 }
 
 .area {
@@ -308,6 +352,38 @@
   color: var(--ink);
   font: inherit;
   resize: vertical;
+}
+
+/* The text of the field stands here twice. The one that nobody sees gives the height. */
+.growing {
+  display: grid;
+}
+
+.growing::after {
+  content: attr(data-text) " ";
+  visibility: hidden;
+  white-space: pre-wrap;
+}
+
+.growing::after,
+.growing .area {
+  grid-area: 1 / 1;
+  min-height: 0;
+  max-height: 24rem;
+  padding: var(--space-2);
+  border: 1px solid var(--edge);
+  font: inherit;
+  overflow-wrap: anywhere;
+  resize: none;
+}
+
+.growing::after {
+  overflow: hidden;
+}
+
+/* The text takes all the room that the form has. */
+.long {
+  grid-template-rows: auto minmax(0, 1fr);
 }
 
 .area[readonly] {

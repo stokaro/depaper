@@ -17,23 +17,31 @@ import { documentQuery } from '../api/queries.ts';
 import { useKeys } from '../keys/use-keys.ts';
 import { notify } from '../notices/store.ts';
 import { type Gone, type SectionName, sections } from '../pages/documents.ts';
-import { may } from '../pages/table.ts';
 import { Boundary } from '../parts/boundary.tsx';
 import { ActionButton, IconButton } from '../parts/button.tsx';
 import { CopyId } from '../parts/copy-id.tsx';
 import { Dialog } from '../parts/dialog.tsx';
 import { useIsLeaving } from '../parts/here.ts';
-import { BackIcon, CrossIcon, DownIcon, DownloadIcon, ForwardIcon, TrashIcon } from '../parts/icons.tsx';
+import {
+  BackIcon,
+  CrossIcon,
+  DownIcon,
+  DownloadIcon,
+  ForwardIcon,
+  PeopleIcon,
+  TrashIcon,
+} from '../parts/icons.tsx';
+import { LaterDialog } from '../parts/later-dialog.tsx';
 import { Loading } from '../parts/loading.tsx';
 import { useNarrow } from '../parts/media.ts';
 import { Action, MenuOf } from '../parts/menu.tsx';
 import { Failure, Message } from '../parts/message.tsx';
 import { Page } from '../parts/page.tsx';
 import { PageTitle } from '../parts/page-title.tsx';
-import { useMyself } from '../start/app.tsx';
 import type { MessageId } from '../text/catalog.ts';
 import { useLanguage } from '../text/language.tsx';
 import { PrintButton } from '../viewer/print.tsx';
+import type { AccessDialogProps } from './access-dialog.tsx';
 import { useListAddress } from './display.ts';
 import {
   ContentSection,
@@ -49,6 +57,7 @@ import { filtersFrom } from './list-address.ts';
 import { useNames } from './names.ts';
 import { type Neighbor, useNeighbors } from './neighbors.ts';
 import { noteOpened } from './place.ts';
+import { useCustomFields } from './use-custom-fields.ts';
 import { useDocumentForm } from './use-document-form.ts';
 
 // The fields come first, and they stay when the preview cannot be loaded.
@@ -232,21 +241,24 @@ function DocumentView({
   const { id } = document;
   const { section } = useParams();
   const navigate = useNavigate();
-  const myself = useMyself();
   const isNarrow = useNarrow('laptop');
   const isPhone = useNarrow('phone');
   const state: unknown = useLocation().state;
   const words = useMemo(() => wordsToMark(filtersFrom(new URLSearchParams(from))), [from]);
-  const { names, failed } = useNames([document]);
+  const { names, failed: failedNames } = useNames([document]);
+  const { fields, failed: failedFields } = useCustomFields(true, [document]);
+  const failed = [...failedNames, ...failedFields];
   const isLeaving = useIsLeaving(`/documents/${id}`, true);
   const form = useDocumentForm(document, {
     onNoAccess: onClose,
+    knowsTag: (tag) => !names.tag || names.tag.has(tag),
     // Also when the section seems to be right: the user can have changed it a moment ago.
     onSeek: (field) => navigate(`/documents/${id}/${sectionOf(field)}`, { state, replace: true }),
   });
 
-  // What the server says about this user counts. The right alone is not enough.
-  const mayChange = !isGone && may(myself, 'change_document') && document.user_can_change !== false;
+  // The server knows the rules. It says for each document what this user may do with it.
+  const access = isGone ? undefined : document.user_access;
+  const mayChange = access?.change === true;
   const { name, planned }: { name: MessageId; planned?: number } = sections[section as SectionName];
   const isPreview = section === 'preview';
   useKeys(text('keys-document'), [
@@ -271,10 +283,21 @@ function DocumentView({
       <In place={places.tools}>
         {!isGone && <PrintButton document={document} />}
         <DownloadMenu document={document} />
+        <AccessButton
+          document={document}
+          title={title}
+          isAllowed={access?.share === true}
+          onNoAccess={() => {
+            if (!form.isHere()) return;
+            form.forget();
+            onClose();
+          }}
+        />
         {!isGone && (
           <DeleteButton
             document={document}
             title={title}
+            isAllowed={access?.delete === true}
             onDeleted={() => {
               if (!form.isHere()) return;
               form.forget();
@@ -290,7 +313,7 @@ function DocumentView({
         {failed.length > 0 && (
           <Failure error={failed[0]?.error} onRetry={() => failed.forEach((query) => void query.refetch())} />
         )}
-        {!isPhone && <SaveFailure form={form} section={section} />}
+        {!isPhone && <SaveFailure form={form} fields={fields} section={section} />}
         {planned && (
           <Message
             kind="info"
@@ -318,11 +341,17 @@ function DocumentView({
             {section === 'content' ? (
               <ContentSection document={document} form={form} names={names} mayChange={mayChange} />
             ) : (
-              <DetailsSection document={document} form={form} names={names} mayChange={mayChange} />
+              <DetailsSection
+                document={document}
+                form={form}
+                names={names}
+                fields={fields}
+                mayChange={mayChange}
+              />
             )}
             {isPhone && buttons && (
               <div className={styles.end}>
-                <SaveFailure form={form} section={section} />
+                <SaveFailure form={form} fields={fields} section={section} />
                 {buttons}
               </div>
             )}
@@ -400,19 +429,45 @@ function DownloadMenu({ document }: { document: Document }) {
   );
 }
 
-/** Only the owner may delete a document. Everybody owns one without an owner. */
+const loadAccess = async () => (await import('./access-dialog.tsx')).AccessDialog;
+
+/** Opens the dialog with the owner and the shared access. */
+function AccessButton({
+  isAllowed,
+  ...props
+}: Omit<AccessDialogProps, 'isOpen' | 'onClose'> & { isAllowed: boolean }) {
+  const { text } = useLanguage();
+  const [isOpen, setOpen] = useState(false);
+  // An open dialog stays when the right goes away, so that the user can read what the server says.
+  if (!isAllowed && !isOpen) return null;
+  return (
+    <>
+      <IconButton label={text('access')} icon={<PeopleIcon />} onPress={() => setOpen(true)} />
+      <LaterDialog<AccessDialogProps>
+        {...props}
+        load={loadAccess}
+        isOpen={isOpen}
+        onClose={() => setOpen(false)}
+      />
+    </>
+  );
+}
+
+/** Moves the document to the trash, after a question. */
 function DeleteButton({
   document,
   title,
+  isAllowed,
   onDeleted,
 }: {
   document: Document;
   title: string;
+  /** What the server says about this user and this document. */
+  isAllowed: boolean;
   /** The user can have left the page before this comes. */
   onDeleted: () => void;
 }) {
   const { text } = useLanguage();
-  const { user, ...myself } = useMyself();
   const queries = useQueryClient();
   const [asks, setAsks] = useState(false);
   const deletion = useMutation({
@@ -424,8 +479,8 @@ function DeleteButton({
       onDeleted();
     },
   });
-  const isOwner = user.is_superuser || document.owner === null || document.owner === user.id;
-  if (!isOwner || !may({ user, ...myself }, 'delete_document')) return null;
+  // An open question stays when the right goes away, so that the user can read what the server says.
+  if (!isAllowed && !asks) return null;
   const close = () => {
     setAsks(false);
     deletion.reset();

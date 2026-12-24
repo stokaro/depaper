@@ -89,32 +89,3 @@ export function useNames(documents?: Document[], loadedAt = 0): { names: Names; 
     failed: [correspondents, documentTypes, storagePaths, tags, owners].filter((query) => query.isError),
   };
 }
-
-/** A tag with everything above it, the highest first. Damaged data could have a circle. */
-export function tagPath(tag: Tag, tags: ReadonlyMap<number, Tag>): Tag[] {
-  const path = [tag];
-  for (let above = tag.parent; above !== null; above = path[0]?.parent ?? null) {
-    const next = tags.get(above);
-    if (!next || path.includes(next)) break;
-    path.unshift(next);
-  }
-  return path;
-}
-
-/** All tags below this one, on every level. */
-export function tagsBelow(id: number, tags: ReadonlyMap<number, Tag>): number[] {
-  const children = new Map<number, number[]>();
-  for (const { id: child, parent } of tags.values()) {
-    if (parent !== null) children.set(parent, [...(children.get(parent) ?? []), child]);
-  }
-  const below: number[] = [];
-  const open = [id];
-  for (let next = open.pop(); next !== undefined; next = open.pop()) {
-    for (const child of children.get(next) ?? []) {
-      if (child === id || below.includes(child)) continue;
-      below.push(child);
-      open.push(child);
-    }
-  }
-  return below;
-}

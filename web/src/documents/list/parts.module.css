@@ -211,3 +211,23 @@
   height: 2.5rem;
   stroke-width: 0.75;
 }
+
+.link {
+  color: var(--press);
+  overflow-wrap: anywhere;
+}
+
+.links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  align-items: baseline;
+}
+
+.custom > :first-child:not(:last-child)::after {
+  content: ":";
+}
+
+.custom > :last-child:not(:first-child) {
+  color: var(--ink);
+}

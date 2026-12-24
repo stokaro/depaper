@@ -1,25 +1,28 @@
 import { useMutation } from '@tanstack/react-query';
-import { type FormEvent, type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, useState } from 'react';
 import { useHref } from 'react-router';
 import { api, body, type Document, type Name } from '../api/client.ts';
 import { notify } from '../notices/store.ts';
 import { may, type Right } from '../pages/table.ts';
 import { ActionButton, IconButton, IconLink } from '../parts/button.tsx';
-import { ChoiceField, isMissing, TagsField, type Typed } from '../parts/choice-fields.tsx';
+import { type Choice, ChoiceField, isMissing, type Typed } from '../parts/choice-fields.tsx';
 import { DateField } from '../parts/date-field.tsx';
 import { LongTextField, TextInputField, WholeNumberField } from '../parts/fields.tsx';
 import { FilterIcon, NumberIcon, PlusIcon } from '../parts/icons.tsx';
 import { Failure, Message, useFailureText } from '../parts/message.tsx';
+import { TagsField } from '../parts/tags-field.tsx';
 import type { Preference, PreferenceValue } from '../preferences/table.ts';
 import { useMyself, usePreference } from '../start/app.tsx';
 import type { MessageId } from '../text/catalog.ts';
 import { useLanguage } from '../text/language.tsx';
-import { useFormats } from '../text/use-formats.ts';
 import { CreateLabel, type NewKind } from './create-label.tsx';
-import { placeOfDifference } from './difference.ts';
+import { customIdOf, isCustomKey } from './custom-fields.ts';
+import { CustomFieldsSection } from './custom-fields-section.tsx';
 import styles from './document-form.module.css';
+import { Line } from './line.tsx';
 import type { Names } from './names.ts';
-import type { DocumentFormState, Fields, NameField } from './use-document-form.ts';
+import type { CustomFields } from './use-custom-fields.ts';
+import type { DocumentFormState, Fields, OwnFields } from './use-document-form.ts';
 
 type Hidden = PreferenceValue<Extract<Preference, 'document_details.hidden_fields'>>[number];
 
@@ -32,7 +35,12 @@ const labels = {
   storage_path: 'field-path',
   tags: 'field-tags',
   content: 'section-content',
-} as const satisfies Record<keyof Fields, MessageId>;
+} as const satisfies Record<keyof OwnFields, MessageId>;
+
+const isOwn = (name: string): name is keyof OwnFields => Object.hasOwn(labels, name);
+
+/** The fields where the user picks by typing a name. */
+type NameField = 'correspondent' | 'document_type' | 'storage_path' | 'tags';
 
 /** The section of the page that has this field. */
 export const sectionOf = (name: keyof Fields) => (name === 'content' ? 'content' : 'details');
@@ -47,80 +55,9 @@ interface FormProps {
   document: Document;
   form: DocumentFormState;
   names: Names;
+  /** The custom fields that this user can see. */
+  fields: CustomFields;
   mayChange: boolean;
-}
-
-/** Where an entry is not complete: the missing part of a date, then its year, then the only input of a field. */
-const openParts = ['[data-placeholder]', '[data-type="year"]', 'input'];
-
-/** A field with what belongs to it: the controls beside it, and the value that somebody else has saved. */
-function Line({
-  name,
-  form,
-  names,
-  controls,
-  help,
-  children,
-}: Omit<FormProps, 'document' | 'mayChange'> & {
-  name: keyof Fields;
-  controls?: ReactNode;
-  /** A way out when the entry is no value. */
-  help?: ReactNode;
-  children: ReactNode;
-}) {
-  const { text } = useLanguage();
-  const dates = useFormats();
-  const { stored, values, conflicts, change, keepOwn, sought, onFound } = form;
-  const line = useRef<HTMLDivElement>(null);
-  const question = useRef<HTMLFieldSetElement>(null);
-  const questionId = useId();
-  const isConflict = conflicts.includes(name);
-  const isSought = sought === name && (isConflict || form.open.includes(name));
-  const show = useEffectEvent(() => {
-    const parts = openParts.map((part) => line.current?.querySelector<HTMLElement>(part));
-    const target = form.open.includes(name) ? parts.find(Boolean) : question.current;
-    target?.scrollIntoView({ block: 'center' });
-    target?.focus({ preventScroll: true });
-    onFound();
-  });
-  useEffect(() => {
-    if (isSought) show();
-  }, [isSought]);
-  // The question goes away with the decision. The focus stays at the field.
-  const decide = (decision: () => void) => () => {
-    line.current?.focus({ preventScroll: true });
-    decision();
-  };
-  const theirs = () => {
-    const value = stored[name];
-    if (value === null || value === '') return text('no-value');
-    if (name === 'created') return dates.day(String(value));
-    if (name === 'correspondent' || name === 'document_type' || name === 'storage_path')
-      return names[name]?.get(Number(value))?.name ?? text('private');
-    return placeOfDifference(String(value), String(values[name] ?? ''));
-  };
-  return (
-    <div ref={line} tabIndex={-1} className={`${styles.line} ${name === 'content' ? styles.fill : ''}`}>
-      {children}
-      {controls && <div className={styles.controls}>{controls}</div>}
-      {help && <div className={styles.help}>{help}</div>}
-      {isConflict && (
-        // The focus goes to the question and not to an answer, so that Enter decides nothing by accident.
-        <fieldset ref={question} tabIndex={-1} className={styles.conflict} aria-labelledby={questionId}>
-          {/* No legend: WebKit draws the box from the middle of a legend. */}
-          <p id={questionId} role="status">
-            {text('conflict-value', { value: theirs() })}
-          </p>
-          <ActionButton onPress={decide(() => change(name, stored[name]))}>
-            {text('conflict-take')}
-          </ActionButton>
-          <ActionButton onPress={decide(() => keepOwn(name, stored[name]))}>
-            {text('conflict-keep')}
-          </ActionButton>
-        </fieldset>
-      )}
-    </div>
-  );
 }
 
 /** Fills in the number for the next paper original. The user can still change it, and saves it. */
@@ -142,20 +79,20 @@ function NextNumber({ onNumber }: { onNumber: (next: number) => void }) {
   );
 }
 
-export function DetailsSection({ form, names, mayChange }: FormProps) {
+export function DetailsSection({ document, form, names, fields, mayChange }: FormProps) {
   const { text } = useLanguage();
   const myself = useMyself();
   const hidden = usePreference('document_details.hidden_fields');
   const [creates, setCreates] = useState<{ kind: NewKind; name: string }>();
   const { values, reasons, change, typed, type } = form;
-  const field = <Name extends keyof Fields>(name: Name) => ({
+  const field = <Name extends keyof OwnFields>(name: Name) => ({
     label: text(labels[name] as 'field-title'),
     value: values[name],
     onChange: (value: Fields[Name]) => change(name, value),
     error: reasons[name],
     isReadOnly: !mayChange,
   });
-  const line = (name: keyof Fields) => ({ name, form, names });
+  const line = (name: keyof OwnFields) => ({ name, form, names });
   const typing = (name: NameField) => ({
     typed: typed[name],
     onTyped: (next: Typed | undefined) => type(name, next),
@@ -168,7 +105,7 @@ export function DetailsSection({ form, names, mayChange }: FormProps) {
     />
   );
   /** The way out of a name that is not in the list. */
-  const missing = (kind: NewKind, name: NameField, items: Name[] | undefined) => {
+  const missing = (kind: NewKind, name: NameField, items: Choice[] | undefined) => {
     const entry = typed[name];
     if (!isMissing(items, entry)) return undefined;
     const wanted = entry.text.trim();
@@ -254,14 +191,10 @@ export function DetailsSection({ form, names, mayChange }: FormProps) {
           }
           help={mayCreateTag && missing('tag', 'tags', sorted(tags))}
         >
-          <TagsField
-            {...field('tags')}
-            {...typing('tags')}
-            items={sorted(tags)}
-            hint={privateTags ? text('private-tags', { count: privateTags }) : undefined}
-          />
+          <TagsField {...field('tags')} {...typing('tags')} items={sorted(tags)} />
         </Line>
       )}
+      <CustomFieldsSection document={document.id} form={form} fields={fields} mayChange={mayChange} />
       {creates && (
         <CreateLabel
           kind={creates.kind}
@@ -284,7 +217,7 @@ const sorted = <Item extends Name>(
   items: ReadonlyMap<number, Item> | null | undefined,
 ): Item[] | undefined => (items ? [...items.values()] : undefined);
 
-export function ContentSection({ form, names, mayChange }: FormProps) {
+export function ContentSection({ form, names, mayChange }: Omit<FormProps, 'fields'>) {
   const { text } = useLanguage();
   return (
     <Line name="content" form={form} names={names}>
@@ -336,10 +269,21 @@ export function SaveButtons({
 export const formId = 'document-form';
 
 /** What stands in the way of a save. The entries are still in the fields. */
-export function SaveFailure({ form, section }: { form: DocumentFormState; section: string | undefined }) {
+export function SaveFailure({
+  form,
+  fields,
+  section,
+}: {
+  form: DocumentFormState;
+  fields: CustomFields;
+  section: string | undefined;
+}) {
   const { text } = useLanguage();
-  const listed = (names: (keyof Fields)[]) =>
-    names.map((name) => text(labels[name] as 'field-title')).join(', ');
+  const labelOf = (name: keyof Fields) =>
+    isOwn(name)
+      ? text(labels[name] as 'field-title')
+      : (fields?.get(customIdOf(name) ?? 0)?.name ?? text('title-custom-fields'));
+  const listed = (names: (keyof Fields)[]) => names.map(labelOf).join(', ');
   const { error, conflicts, open, stop, reasons, save, seek } = form;
   const [first] = conflicts;
   const [firstOpen] = open;
@@ -367,7 +311,7 @@ export function SaveFailure({ form, section }: { form: DocumentFormState; sectio
   }
   if (!error) return null;
   const names = Object.keys(reasons);
-  if (names.length && names.every((name): name is keyof Fields => Object.hasOwn(labels, name))) {
+  if (names.length && names.every((name): name is keyof Fields => isOwn(name) || isCustomKey(name))) {
     // The field can be in the other section of the page.
     return <Message kind="alarm">{text('reasons-at-fields', { fields: listed(names) })}</Message>;
   }

@@ -7,6 +7,7 @@ export const documentParameters: Readonly<Record<string, ParameterKind>> = {
   page_size: 'integer',
   ordering: 'string',
   full_perms: 'boolean',
+  user_access: 'boolean',
   fields: 'string',
   truncate_content: 'boolean',
   id: 'integer',

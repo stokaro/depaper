@@ -1,12 +1,31 @@
 import { describe, expect, it } from 'vitest';
 import type { DateForm } from './languages.ts';
-import { readTyped, writeDate } from './typed-date.ts';
+import { allYears, readTyped, writeDate } from './typed-date.ts';
 
 const year = 2026;
 const read = (typed: string, form: DateForm = 'dmy.') => readTyped(typed, form, year);
 const date = (value: string) => ({ date: value });
 
 describe('a typed date', () => {
+  it.each<[DateForm, string]>([
+    ['mdy/', '0304'],
+    ['mdy/', '3/4/26'],
+    ['mdy/', '2026-03-04'],
+    ['dmy.', '0403'],
+    ['dmy.', '4.3.26'],
+    ['dmy.', '04032026'],
+    ['dmy.', '040326'],
+  ])('with the form %s, %s is the fourth of March 2026', (form, typed) => {
+    expect(read(typed, form)).toEqual(date('2026-03-04'));
+  });
+
+  it('can have the last year that exists, where this makes sense', () => {
+    expect(read('31.12.9999')).toEqual({ isStrangeYear: true });
+    expect(readTyped('31.12.9999', 'dmy.', year, allYears)).toEqual(date('9999-12-31'));
+    expect(readTyped('31121445', 'dmy.', year, allYears)).toEqual({ isStrangeYear: true });
+    expect(readTyped('31.02.2026', 'dmy.', year, allYears)).toEqual({ noDay: 31 });
+  });
+
   it.each([
     ['9.3.24', '2024-03-09'],
     ['0903', '2026-03-09'],

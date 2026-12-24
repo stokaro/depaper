@@ -11,8 +11,10 @@ import { useIsHere } from '../parts/here.ts';
 import { hasMouse } from '../parts/media.ts';
 import { EmptyState, Failure, Message, useFailureText } from '../parts/message.tsx';
 import { PageTitle } from '../parts/page-title.tsx';
+import { tagsBelow } from '../parts/tag-tree.ts';
 import { useMyself, usePreference } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
+import { customKey } from './custom-fields.ts';
 import { useDisplay, useFields } from './display.ts';
 import {
   clickTag,
@@ -29,6 +31,7 @@ import { useFreshList } from './fresh-list.ts';
 import { DocumentCards } from './list/cards.tsx';
 import { ListContext } from './list/context.tsx';
 import { DisplayMenu, FormSwitch, Pager, SelectMenu, SortMenu } from './list/controls.tsx';
+import { useLinkedTitles } from './list/custom.tsx';
 import { warningOf } from './list/passages.ts';
 import { DocumentTable } from './list/table.tsx';
 import {
@@ -48,10 +51,11 @@ import {
   withPage,
 } from './list-address.ts';
 import styles from './list-page.module.css';
-import { tagsBelow, useNames } from './names.ts';
+import { useNames } from './names.ts';
 import { forgetOpened, lastOpened, noteScroll, restoreScroll } from './place.ts';
 import { isChosen } from './selection/selection.ts';
 import { useSelection } from './selection/use-selection.ts';
+import { useCustomFields } from './use-custom-fields.ts';
 
 /** A list with more documents than this has the pages at its end too. */
 const longList = 10;
@@ -75,7 +79,7 @@ export function DocumentListPage() {
   const myself = useMyself();
   const navigate = useNavigate();
   const [display, changeDisplay] = useDisplay();
-  const { visible } = useFields();
+  const { visible, custom } = useFields();
   const pageSize = usePreference('documentListSize');
 
   const filters = useMemo(() => filtersFrom(address), [address]);
@@ -85,7 +89,14 @@ export function DocumentListPage() {
   const list = useQuery(documentsQuery({ filters, ordering, page, pageSize }));
   const { data, error } = list;
   const documents = data?.results;
-  const { names, failed } = useNames(documents, list.dataUpdatedAt);
+  const { names, failed: failedNames } = useNames(documents, list.dataUpdatedAt);
+  const { fields, failed: failedFields } = useCustomFields(custom.length > 0, documents, list.dataUpdatedAt);
+  const failed = [...failedNames, ...failedFields];
+  const columns = useMemo(
+    () => [...(fields?.values() ?? [])].filter(({ id }) => custom.includes(customKey(id))),
+    [fields, custom],
+  );
+  const titles = useLinkedTitles(documents, columns);
   useFreshList(filters, list.isPlaceholderData ? undefined : data);
 
   // The plain list is the one without a saved view.
@@ -154,8 +165,17 @@ export function DocumentListPage() {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `filterBy` depends on nothing else
   const context = useMemo(
-    () => ({ names, visible, filters, list: search, words: wordsToMark(filters), onFilter: filterBy }),
-    [names, visible, filters, search],
+    () => ({
+      names,
+      visible,
+      columns,
+      titles,
+      filters,
+      list: search,
+      words: wordsToMark(filters),
+      onFilter: filterBy,
+    }),
+    [names, visible, columns, titles, filters, search],
   );
 
   const isFiltered = Object.keys(filters).length > 0;

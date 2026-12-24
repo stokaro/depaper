@@ -77,7 +77,7 @@ export const test = base.extend<Checks>({
 export { expect };
 
 /** Fluent puts invisible marks around inserted values, so that writing directions do not mix. */
-export const allDocuments = /^\u2068(?:10,\d{3}|9,9\d\d)\u2069 documents$/;
+export const allDocuments = /^\u2068(?:11,\d{3}|10,9\d\d)\u2069 documents$/;
 
 /** The number of documents above the list. */
 export const documentCount = (page: Page) => page.locator('h1 + [role=status]');
@@ -87,6 +87,10 @@ export const shownDocuments = (page: Page): Promise<number[]> =>
   page
     .locator('[data-document]')
     .evaluateAll((rows) => rows.map((row) => Number((row as HTMLElement).dataset.document)));
+
+/** The requests for a document itself, or for any one. The page asks with parameters, and the tests without. */
+export const requestsOf = (document?: number): RegExp =>
+  new RegExp(`/api/documents/${document ?? '\\d+'}/(?:\\?.*)?$`);
 
 /** What the server answers for the same list. */
 export async function documentsOfServer(request: APIRequestContext, query: string) {
@@ -121,13 +125,16 @@ export async function showAs(page: Page, form: 'table' | 'smallCards' | 'largeCa
 
 /**
  * An own document for each test and browser, because they share one server. A
- * repeated test gets another one. The numbers go from 0 to 111, and some tests take several with
- * `[45, 46].map(ownDocument)`. Two tests with the same number spoil the work of each other now and then.
+ * repeated test gets another one. The numbers go from 0 to 111 and from 200 to 249, and some tests take
+ * several with `[45, 46].map(ownDocument)`. Two tests with the same number spoil the work of each other now
+ * and then. All numbers below 112 are taken. The documents from 200 on are plain: they have no tags, no
+ * correspondent, no owner and no custom fields.
  */
 export function ownDocument(number: number): number {
   const { project, retry, repeatEachIndex } = test.info();
   const index = ['chromium', 'firefox', 'webkit', 'phone'].indexOf(project.name);
   const place = retry + repeatEachIndex * 2;
+  if (number >= 200) return 10_001 + index * 250 + (number - 200) * 5 + place;
   if (number >= 100) return 1000 + index * 240 + (number - 100) * 20 + place;
   return 2000 + index * 2000 + number * 20 + place;
 }
@@ -178,6 +185,13 @@ interface Account {
 export async function asUser(page: Page | BrowserContext, account: Account) {
   const { permissions, settings = {}, ...user } = account;
   const stored = { settings, writes: 0 };
+  if (permissions) {
+    // The answer about a document says what this user may do with it.
+    const context = 'context' in page ? page.context() : page;
+    const value = [account.id ?? 1, ...permissions].join('.');
+    const url = new URL('/', test.info().project.use.baseURL).href;
+    await context.addCookies([{ name: 'test_rights', value, url }]);
+  }
   await page.route('**/api/ui_settings/', async (route) => {
     if (route.request().method() === 'POST') {
       stored.settings = route.request().postDataJSON().settings;

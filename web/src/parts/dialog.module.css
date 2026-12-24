@@ -3,13 +3,16 @@
   inset: 0;
   z-index: 10;
   display: grid;
+  /* A row of the height of the window, so that a long dialog scrolls and does not end below it. */
+  grid-template-rows: minmax(0, 1fr);
   place-items: center;
   padding: var(--space-4);
   background: var(--veil);
 }
 
 .sheet {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   width: min(100%, 30rem);
   max-height: 100%;
   border-block-start: var(--space-1) solid var(--manila);
@@ -30,7 +33,7 @@
   display: grid;
   gap: var(--space-4);
   overflow: auto;
-  max-height: 100%;
+  min-height: 0;
   padding: var(--space-6);
   outline: none;
   overflow-wrap: anywhere;

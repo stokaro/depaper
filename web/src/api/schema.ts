@@ -832,6 +832,12 @@ export interface components {
                 };
             };
             slug: string;
+            /** @description Only with the parameter `user_access`. What the user may do with this object: change it, delete it, and give it another owner or share it. The rights for the kind count too. */
+            user_access?: {
+                change: boolean;
+                delete: boolean;
+                share: boolean;
+            };
             /** @description Missing with `full_perms` */
             user_can_change?: boolean;
         };
@@ -984,6 +990,12 @@ export interface components {
             storage_path: number | null;
             tags: number[];
             title: string;
+            /** @description Only with the parameter `user_access`. What the user may do with this object: change it, delete it, and give it another owner or share it. The rights for the kind count too. */
+            user_access?: {
+                change: boolean;
+                delete: boolean;
+                share: boolean;
+            };
             /** @description Missing with `full_perms` */
             user_can_change?: boolean;
             /** @description The newest one first */
@@ -1042,6 +1054,7 @@ export interface components {
             document_type: number | null;
             owner?: number | null;
             remove_inbox_tags?: boolean | null;
+            remove_tags?: number[] | null;
             set_permissions?: {
                 change?: {
                     groups?: number[] | null;
@@ -1092,6 +1105,12 @@ export interface components {
                 };
             };
             slug: string;
+            /** @description Only with the parameter `user_access`. What the user may do with this object: change it, delete it, and give it another owner or share it. The rights for the kind count too. */
+            user_access?: {
+                change: boolean;
+                delete: boolean;
+                share: boolean;
+            };
             /** @description Missing with `full_perms` */
             user_can_change?: boolean;
         };
@@ -1432,6 +1451,7 @@ export interface components {
             document_type?: number | null;
             owner?: number | null;
             remove_inbox_tags?: boolean | null;
+            remove_tags?: number[] | null;
             set_permissions?: {
                 change?: {
                     groups?: number[] | null;
@@ -1617,6 +1637,12 @@ export interface components {
                 };
             };
             slug: string;
+            /** @description Only with the parameter `user_access`. What the user may do with this object: change it, delete it, and give it another owner or share it. The rights for the kind count too. */
+            user_access?: {
+                change: boolean;
+                delete: boolean;
+                share: boolean;
+            };
             /** @description Missing with `full_perms` */
             user_can_change?: boolean;
         };
@@ -1658,6 +1684,12 @@ export interface components {
             slug: string;
             /** @description Black or white, whatever is readable on the color */
             text_color: string;
+            /** @description Only with the parameter `user_access`. What the user may do with this object: change it, delete it, and give it another owner or share it. The rights for the kind count too. */
+            user_access?: {
+                change: boolean;
+                delete: boolean;
+                share: boolean;
+            };
             /** @description Missing with `full_perms` */
             user_can_change?: boolean;
         };
@@ -2157,6 +2189,8 @@ export interface operations {
                 ordering?: string;
                 /** @description Shows `permissions` in place of `user_can_change` */
                 full_perms?: boolean;
+                /** @description Adds `user_access`. Only Depaper has it. */
+                user_access?: boolean;
                 /** @description Shows `last_correspondence` in the list */
                 last_correspondence?: boolean;
                 /** @description One ID */
@@ -2258,6 +2292,8 @@ export interface operations {
             query?: {
                 /** @description Shows `permissions` in place of `user_can_change` */
                 full_perms?: boolean;
+                /** @description Adds `user_access`. Only Depaper has it. */
+                user_access?: boolean;
             };
             header?: never;
             path: {
@@ -2718,6 +2754,8 @@ export interface operations {
                 ordering?: string;
                 /** @description Shows `permissions` in place of `user_can_change` */
                 full_perms?: boolean;
+                /** @description Adds `user_access`. Only Depaper has it. */
+                user_access?: boolean;
                 /** @description One ID */
                 id?: number;
                 /** @description Several IDs with commas */
@@ -2817,6 +2855,8 @@ export interface operations {
             query?: {
                 /** @description Shows `permissions` in place of `user_can_change` */
                 full_perms?: boolean;
+                /** @description Adds `user_access`. Only Depaper has it. */
+                user_access?: boolean;
             };
             header?: never;
             path: {
@@ -3000,6 +3040,8 @@ export interface operations {
                 ordering?: string;
                 /** @description Shows `permissions` in place of `user_can_change` */
                 full_perms?: boolean;
+                /** @description Adds `user_access`. Only Depaper has it. */
+                user_access?: boolean;
                 /** @description Names of fields with commas. The answer has only these fields. */
                 fields?: string;
                 /** @description Shortens `content` to 550 characters */
@@ -3394,6 +3436,8 @@ export interface operations {
             query?: {
                 /** @description Shows `permissions` in place of `user_can_change` */
                 full_perms?: boolean;
+                /** @description Adds `user_access`. Only Depaper has it. */
+                user_access?: boolean;
                 /** @description Names of fields with commas. The answer has only these fields. */
                 fields?: string;
                 /** @description Shortens `content` to 550 characters */
@@ -3443,12 +3487,16 @@ export interface operations {
             query?: {
                 /** @description Shows `permissions` in place of `user_can_change` */
                 full_perms?: boolean;
+                /** @description Adds `user_access`. Only Depaper has it. */
+                user_access?: boolean;
                 /** @description Names of fields with commas. The answer has only these fields. */
                 fields?: string;
                 /** @description Shortens `content` to 550 characters */
                 truncate_content?: boolean;
                 /** @description The ID of the version that `content` and `page_count` belong to */
                 version?: number;
+                /** @description The `modified` that the client knows. If the document changed since, the answer is 409, and nothing changes. Only Depaper has it. */
+                unchanged_since?: string;
             };
             header?: never;
             path: {
@@ -3538,12 +3586,16 @@ export interface operations {
             query?: {
                 /** @description Shows `permissions` in place of `user_can_change` */
                 full_perms?: boolean;
+                /** @description Adds `user_access`. Only Depaper has it. */
+                user_access?: boolean;
                 /** @description Names of fields with commas. The answer has only these fields. */
                 fields?: string;
                 /** @description Shortens `content` to 550 characters */
                 truncate_content?: boolean;
                 /** @description The ID of the version that `content` and `page_count` belong to */
                 version?: number;
+                /** @description The `modified` that the client knows. If the document changed since, the answer is 409, and nothing changes. Only Depaper has it. */
+                unchanged_since?: string;
             };
             header?: never;
             path: {
@@ -4404,6 +4456,8 @@ export interface operations {
                 ordering?: string;
                 /** @description Shows `permissions` in place of `user_can_change` */
                 full_perms?: boolean;
+                /** @description Adds `user_access`. Only Depaper has it. */
+                user_access?: boolean;
                 /** @description One ID */
                 id?: number;
                 /** @description Several IDs with commas */
@@ -4457,6 +4511,8 @@ export interface operations {
             query?: {
                 /** @description Shows `permissions` in place of `user_can_change` */
                 full_perms?: boolean;
+                /** @description Adds `user_access`. Only Depaper has it. */
+                user_access?: boolean;
             };
             header?: never;
             path: {
@@ -4506,6 +4562,8 @@ export interface operations {
                 ordering?: string;
                 /** @description Shows `permissions` in place of `user_can_change` */
                 full_perms?: boolean;
+                /** @description Adds `user_access`. Only Depaper has it. */
+                user_access?: boolean;
                 /** @description One ID */
                 id?: number;
                 /** @description Several IDs with commas */
@@ -4607,6 +4665,8 @@ export interface operations {
             query?: {
                 /** @description Shows `permissions` in place of `user_can_change` */
                 full_perms?: boolean;
+                /** @description Adds `user_access`. Only Depaper has it. */
+                user_access?: boolean;
             };
             header?: never;
             path: {

@@ -58,7 +58,7 @@ test.describe('the address', () => {
     await expect(page).toHaveURL(/\?page=7$/);
     await number.fill('99999');
     await number.press('Enter');
-    await expect(page).toHaveURL(/\?page=(200|201)$/);
+    await expect(page).toHaveURL(/\?page=(220|221)$/);
   });
 
   test('says which parameters do nothing', async ({ page }) => {

@@ -17,10 +17,15 @@ import styles from './menu.module.css';
 export function MenuOf<Item extends object>({
   button,
   before,
+  onOpenChange,
   ...props
-}: MenuProps<Item> & { button: ReactNode; before?: ReactNode }) {
+}: MenuProps<Item> & {
+  button: ReactNode;
+  before?: ReactNode;
+  onOpenChange?: (isOpen: boolean) => void;
+}) {
   return (
-    <MenuTrigger>
+    <MenuTrigger {...(onOpenChange && { onOpenChange })}>
       {button}
       <Popover className={styles.popover}>
         {before}

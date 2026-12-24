@@ -5,26 +5,12 @@
  */
 
 import type { IncomingHttpHeaders } from 'node:http';
-import type { components } from '../src/api/schema.ts';
 import { type Archive, createArchive } from './archive.ts';
+import { accessOf, changeDocument, type Document, nobody } from './changes.ts';
 import { fileAnswer, sampleDocument } from './files.ts';
 import { createImports } from './imports.ts';
 import { filtered, selectionData, sorted, withHit } from './list.ts';
 import type { Listen } from './live.ts';
-
-type Document = components['schemas']['Document'];
-
-const changeable = [
-  'title',
-  'created',
-  'correspondent',
-  'document_type',
-  'storage_path',
-  'tags',
-  'archive_serial_number',
-  'content',
-  'owner',
-];
 
 const json = (body: unknown, status = 200): Response => Response.json(body, { status });
 const missing = (): Response => json({ detail: 'No such object.' }, 404);
@@ -48,25 +34,17 @@ function listAnswer(results: unknown[], url: URL, more: object = {}): Response {
   });
 }
 
-function change(archive: Archive, document: Document, body: Record<string, unknown>): Response {
-  const accepted = Object.fromEntries(Object.entries(body).filter(([key]) => changeable.includes(key)));
-  const refused: Record<string, string[]> = {};
-  const { title, archive_serial_number: serial } = accepted;
-  if (typeof title === 'string' && title.length > 128) refused.title = ['Use at most 128 characters.'];
-  const owner = archive.documents.find(
-    (other) => other.id !== document.id && serial != null && other.archive_serial_number === serial,
-  );
-  if (owner) refused.archive_serial_number = [`Document ${owner.id} has this number already.`];
-  if (Object.keys(refused).length) return json(refused, 400);
-  Object.assign(document, accepted, { modified: new Date().toISOString() });
-  if (body.remove_inbox_tags) {
-    const inbox = archive.tags.filter((tag) => tag.is_inbox_tag).map(({ id }) => id);
-    document.tags = document.tags.filter((id) => !inbox.includes(id));
-  }
-  return json(document);
+/** The answer to a change, or the reasons against it. */
+function change(archive: Archive, document: Document, body: object, url: URL): Response | undefined {
+  const since = url.searchParams.get('unchanged_since');
+  if (since && since !== document.modified)
+    return json({ detail: 'Somebody has changed this document in the meantime.' }, 409);
+  const refused = changeDocument(archive, document, body);
+  return refused && json(refused, 400);
 }
 
 type Label = Archive['tags'][number];
+type CustomField = Archive['customFields'][number];
 
 function create(labels: Label[], { name, color }: { name: string; color?: string }): Response {
   if (labels.some((label) => label.name === name))
@@ -77,6 +55,23 @@ function create(labels: Label[], { name, color }: { name: string; color?: string
   const label = { ...example, ...own, ...(color && { color }) } as Label;
   labels.push(label);
   return json(label, 201);
+}
+
+function createField(
+  archive: Archive,
+  field: Pick<CustomField, 'name' | 'data_type' | 'extra_data'>,
+): Response {
+  if (archive.customFields.some(({ name }) => name === field.name))
+    return json({ name: ['There is a custom field with this name already.'] }, 400);
+  const id = Math.max(...archive.customFields.map((one) => one.id)) + 1;
+  const options = field.extra_data?.select_options?.map(({ label }, index) => ({
+    id: `${id}-${index}`,
+    label,
+  }));
+  const extra_data = { ...field.extra_data, ...(options && { select_options: options }) };
+  const created = { ...field, id, extra_data } as CustomField;
+  archive.customFields.push(created);
+  return json(created, 201);
 }
 
 /** Everything that an administrator may do. A test that needs less replaces the answer. */
@@ -128,6 +123,12 @@ export const sentHeaders = ({
 const userWith = (cookies: string) => Number(/\btest_user=(\d+)/.exec(cookies)?.[1] ?? user.id);
 const userOf = (request: Request) => userWith(request.headers.get('Cookie') ?? '');
 
+/** A test with fewer rights writes them down in a cookie: the number of the user, and then the rights. */
+function rightsOf(request: Request): { id: number; rights: string[] | undefined } {
+  const [, id, rights] = /\btest_rights=(\d+)\.([\w.]*)/.exec(request.headers.get('Cookie') ?? '') ?? [];
+  return { id: Number(id ?? user.id), rights: rights?.split('.') };
+}
+
 export function createApi(archive = createArchive()): {
   answer: (request: Request) => Promise<Response>;
   listen: Listen;
@@ -148,6 +149,15 @@ export function createApi(archive = createArchive()): {
     if (labels)
       return request.method === 'POST' ? create(labels, await request.json()) : listAnswer(labels, url);
     if (resource === 'users') return listAnswer(archive.users, url);
+    if (resource === 'groups') return listAnswer(archive.groups, url);
+    if (resource === 'custom_fields') {
+      if (request.method === 'POST') return createField(archive, await request.json());
+      const { compare } = new Intl.Collator('en');
+      return listAnswer(
+        archive.customFields.toSorted((one, other) => compare(one.name, other.name)),
+        url,
+      );
+    }
     if (resource === 'ui_settings') {
       const id = userOf(request);
       if (request.method === 'POST') {
@@ -194,8 +204,18 @@ export function createApi(archive = createArchive()): {
       archive.documents.splice(archive.documents.indexOf(document), 1);
       return new Response(null, { status: 204 });
     }
-    if (request.method === 'PATCH') return change(archive, document, await request.json());
-    return json(document);
+    if (request.method === 'PATCH') {
+      const refusal = change(archive, document, await request.json(), url);
+      if (refusal) return refusal;
+    }
+    const { permissions: shared = nobody, ...answered } = document;
+    const asks = (name: string) => url.searchParams.get(name) === 'true';
+    const { id: reader, rights } = rightsOf(request);
+    return json({
+      ...answered,
+      ...(asks('full_perms') && { permissions: shared }),
+      ...(asks('user_access') && { user_access: accessOf(document, reader, rights) }),
+    });
   };
   return { answer, listen };
 }

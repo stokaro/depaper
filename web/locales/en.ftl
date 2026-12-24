@@ -588,6 +588,8 @@ show-field = Show the field
 conflict-value = Somebody else has saved: { $value }
 conflict-take = Use this
 conflict-keep = Keep my entry
+# In the place of the value, when somebody else has taken the custom field away.
+conflict-gone = Somebody else has removed this field from the document.
 document-gone = This document was deleted, or you may not see it anymore. Your entries are still on this page.
 document-missing = This document was deleted, or you may not see it anymore.
 read-only = You can read this document, but not change it.
@@ -607,6 +609,135 @@ delete-title = Delete this document?
 delete-reason = { $title } goes to the trash.
 delete-confirm = Move to the trash
 document-deleted = In the trash: { $title }
+
+## Fields for all kinds of values
+
+# Button in a field that takes the value away. $field is the name of the field.
+empty-field = Empty the field: { $field }
+# Question before something goes away that this user cannot see.
+remove-hidden-title = Remove what you cannot see?
+# $entry is for example "2 private tags".
+remove-hidden-reason = { $entry }: You cannot see what you remove, so you cannot add it again.
+# For screen readers, after the last entry of a field was removed with a key.
+removed = Removed: { $names }
+yes = Yes
+no = No
+# $example is a number with the signs of the language, for example 1,234.5.
+number-unclear = This number is not clear. Type it like this: { $example }
+number-whole = Type a whole number.
+# $first and $last are numbers.
+number-range = Type a number from { $first } to { $last }.
+# $count is the most digits that a number can have.
+number-digits = This number has too many digits. { $count } are possible.
+money-decimals = An amount has at most two decimals.
+money-currency = Type the currency with three letters, for example EUR.
+# The small field in front of an amount. $field is the name of the amount.
+money-currency-of = Currency: { $field }
+# $field is the name of a field with an address.
+open-link = Open in a new tab: { $field }
+# At a field with fixed choices, when somebody has deleted the chosen one.
+option-gone = The present choice does not exist anymore. It stays until you choose another one.
+option-unknown = Unknown choice
+no-links = No linked documents
+links-type = Type at least { $count } letters of a title.
+links-failed = The search has failed. Change the text to try again.
+# Below the results of a search. A link appears in both documents.
+links-left-out =
+    { $count ->
+        [one] { $count } document is not here, because you may not change it.
+       *[other] { $count } documents are not here, because you may not change them.
+    }
+links-more = There are more documents. Type more of the title.
+unavailable-documents =
+    { $count ->
+        [one] { $count } document that is not available
+       *[other] { $count } documents that are not available
+    }
+linked-documents =
+    { $count ->
+        [one] { $count } linked document
+       *[other] { $count } linked documents
+    }
+
+## Custom fields
+
+# Button that opens a list of the custom fields that a document does not have.
+add-field = Add a field
+# For screen readers. $name is the name of a custom field.
+field-added = Added: { $name }
+remove-field = Remove the field { $name }
+# In the place of a field that the user has removed, while somebody else has changed it.
+field-removed = You have removed the field { $name }.
+no-more-fields = There is no other field.
+# To a user who may not see the names of custom fields.
+custom-fields-hidden =
+    { $count ->
+        [one] This document has { $count } custom field that you may not see.
+       *[other] This document has { $count } custom fields that you may not see.
+    }
+new-field = New custom field
+field-kind = Type
+field-kind-hint = The type cannot change after a document has a value.
+field-options = Choices
+field-options-hint = One choice on each line.
+field-currency = Usual currency
+field-currency-hint = Three letters, for example EUR. Empty means the currency of the language.
+type-text = Text
+type-long-text = Long text
+type-link = Link
+type-date = Date
+type-yes-no = Yes or no
+type-whole-number = Whole number
+type-number = Number
+type-money = Amount of money
+type-documents = Links to documents
+type-choice = Choice
+
+## Shared access
+
+# Button on the page of a document.
+access = Owner and access
+# $name is the title or the name of an object.
+access-title = Owner and access: { $name }
+access-title-many =
+    { $count ->
+        [one] Owner and access of { $count } object
+       *[other] Owner and access of { $count } objects
+    }
+access-no-owner = Without an owner, everybody with the right for this kind of object can see and change it.
+access-view = Who may see it
+access-change = Who may change it
+access-change-hint = Whoever may change it may also see it.
+access-users = Users
+access-groups = Groups
+no-users = No users
+no-groups = No groups
+unknown-users =
+    { $count ->
+        [one] { $count } unknown user
+       *[other] { $count } unknown users
+    }
+unknown-groups =
+    { $count ->
+        [one] { $count } unknown group
+       *[other] { $count } unknown groups
+    }
+# To a user who may not see the names of all accounts. $lists says which ones.
+access-unseen =
+    { $lists ->
+        [users] You may not see the list of users. The present users keep their access.
+        [groups] You may not see the list of groups. The present groups keep their access.
+       *[both] You may not see the lists of users and groups. The present ones keep their access.
+    }
+# A switch for several objects. The two hints say what it does in each state.
+access-merge = Keep the present access and add to it
+access-merge-hint = The users and groups are added, and nobody loses access. Only objects without an owner get the new one.
+access-replace-hint = All objects get exactly this owner and these lists. An empty field takes the present entries away.
+access-open-warning = Without an owner, these objects become visible for all users.
+access-saved = Access saved: { $title }
+access-incomplete = Nothing was saved. One of the names is not in its list.
+# $owner is a name.
+access-other-owner = Nothing was saved. Somebody else has set another owner: { $owner }
 
 ## Preview
 

@@ -8,6 +8,7 @@ import { basePath } from '../address.ts';
 import { may, type Right } from '../pages/table.ts';
 import { useMyself, usePreference } from '../start/app.tsx';
 import type { MessageId } from '../text/catalog.ts';
+import { type CustomKey, isCustomKey } from './custom-fields.ts';
 import type { OrderField } from './list-address.ts';
 
 /** The names are the ones that saved views use. */
@@ -57,10 +58,12 @@ export const fields = {
 export type FieldId = keyof typeof fields;
 export const fieldIds = Object.keys(fields) as FieldId[];
 
+const isField = (name: string) => Object.hasOwn(fields, name) || isCustomKey(name);
+
 export interface Display {
   form: Form;
   /** Only what the user has changed, so that a new field appears for everybody. */
-  fields: Partial<Record<FieldId, boolean>>;
+  fields: Partial<Record<FieldId | CustomKey, boolean>>;
   /** The query of the plain list, with its question mark. */
   list: string;
 }
@@ -74,7 +77,9 @@ export function readDisplay(stored: string | null): Display {
     return {
       form: forms.find((one) => one === form) ?? standard.form,
       fields: Object.fromEntries(
-        fieldIds.filter((id) => typeof chosen?.[id] === 'boolean').map((id) => [id, chosen[id]]),
+        Object.entries<boolean>(chosen ?? {}).filter(
+          ([id, isVisible]) => isField(id) && typeof isVisible === 'boolean',
+        ),
       ),
       list: typeof list === 'string' && list.startsWith('?') ? list : '',
     };
@@ -131,8 +136,11 @@ export function useDisplay(): [Display, (changes: Partial<Display>) => void] {
 /** The address of the plain list with the order and the filters of the last visit. */
 export const useListAddress = (): string => `/documents${useDisplay()[0].list}`;
 
-/** The fields that the user can choose, and the chosen ones among them. */
-export function useFields(): { offered: FieldId[]; visible: FieldId[] } {
+/**
+ * The fields that the user can choose, and the chosen ones among them. A custom field is visible only after
+ * the user has chosen it, and `custom` has these ones.
+ */
+export function useFields(): { offered: FieldId[]; visible: FieldId[]; custom: CustomKey[] } {
   const myself = useMyself();
   const hasNotes = usePreference('notes_enabled');
   const [{ fields: chosen }] = useDisplay();
@@ -141,6 +149,11 @@ export function useFields(): { offered: FieldId[]; visible: FieldId[] } {
       const field: Field = fields[id];
       return (!field.right || may(myself, field.right)) && (id !== 'note' || hasNotes);
     });
-    return { offered, visible: offered.filter((id) => chosen[id] ?? id !== 'added') };
+    const custom = Object.keys(chosen).filter(isCustomKey);
+    return {
+      offered,
+      visible: offered.filter((id) => chosen[id] ?? id !== 'added'),
+      custom: custom.filter((key) => chosen[key]),
+    };
   }, [myself, hasNotes, chosen]);
 }

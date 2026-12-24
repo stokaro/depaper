@@ -48,6 +48,13 @@ export function watchServer(app: App): void {
     if (failure) location.reload();
     else queries.invalidateQueries();
   });
+  // A refused change means that the rights of the user are not the ones that this page knows. With the new
+  // ones, the buttons that the server refuses go away.
+  queries.getMutationCache().subscribe((event) => {
+    if (event.type !== 'updated' || event.action.type !== 'error') return;
+    const { error } = event.action;
+    if (error instanceof RequestError && error.kind === 'forbidden') queries.invalidateQueries();
+  });
   tabs.addEventListener('message', ({ data }: MessageEvent<TabMessage>) => {
     if (data === 'signed-in') checkSession(app);
     // A failure here is no reason for a message: the next change reads the preferences again.

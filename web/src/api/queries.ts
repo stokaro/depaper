@@ -121,6 +121,9 @@ export const listStateQuery = (filters: ListQuestion['filters']) =>
     retry: false,
   });
 
+/** The page of a document asks what the user may do with it, so that it offers nothing that the server refuses. */
+export const withAccess = { user_access: true } as const;
+
 export const documentQuery = (id: number) =>
   queryOptions({
     queryKey: ['document', id],
@@ -128,7 +131,8 @@ export const documentQuery = (id: number) =>
       // The first answer may take its time. After that, the page asks again and again.
       const isRepeated = client.getQueryData(queryKey) !== undefined;
       const limited = isRepeated ? AbortSignal.any([signal, answerLimit()]) : signal;
-      return body(await api.GET('/api/documents/{id}/', { params: { path: { id } }, signal: limited }));
+      const params = { path: { id }, query: withAccess };
+      return body(await api.GET('/api/documents/{id}/', { params, signal: limited }));
     },
     // The guard of the address loads the document, and the page must not ask again a moment later.
     staleTime: 5000,
@@ -166,6 +170,51 @@ export const tagsQuery = queryOptions({
     byId(body(await api.GET('/api/tags/', { params: { query: { page_size: everything } } }))),
   ...names,
 });
+
+/** The custom fields with their types, their options and their currency. */
+export const customFieldsQuery = queryOptions({
+  queryKey: ['custom-fields'],
+  queryFn: async () =>
+    byId(body(await api.GET('/api/custom_fields/', { params: { query: { page_size: everything } } }))),
+  ...names,
+});
+
+export const groupsQuery = queryOptions({
+  queryKey: ['groups'],
+  queryFn: async () =>
+    byId(body(await api.GET('/api/groups/', { params: { query: { page_size: everything } } }))),
+  ...names,
+});
+
+/** The titles of these documents. One that is missing in the answer is gone, or the user may not see it. */
+export const titlesQuery = (ids: readonly number[]) =>
+  queryOptions({
+    queryKey: [lists, 'titles', [...ids].sort((one, other) => one - other)],
+    queryFn: async ({ signal }) => {
+      const parts = Array.from({ length: Math.ceil(ids.length / idsAtOnce) }, (_, index) =>
+        ids.slice(index * idsAtOnce, (index + 1) * idsAtOnce),
+      );
+      const answers = parts.map(async (part) => {
+        const query = { id__in: part.join(), page_size: part.length, fields: 'id,title' };
+        return body(await api.GET('/api/documents/', { params: { query }, signal })).results;
+      });
+      return new Map((await Promise.all(answers)).flat().map(({ id, title }) => [id, title]));
+    },
+    enabled: ids.length > 0,
+    placeholderData: keepPreviousData,
+    ...names,
+  });
+
+/** Documents with these words in the title. The answer is short, because the user reads it in a small list. */
+export const titleSearchQuery = (words: string) =>
+  queryOptions({
+    queryKey: [lists, 'title-search', words],
+    queryFn: async ({ signal }) => {
+      const query = { title_search: words, page_size: 25, fields: 'id,title,user_can_change' };
+      return body(await api.GET('/api/documents/', { params: { query }, signal }));
+    },
+    placeholderData: keepPreviousData,
+  });
 
 /** The users as owners of documents, with the name that others know them by. */
 export const ownersQuery = queryOptions({

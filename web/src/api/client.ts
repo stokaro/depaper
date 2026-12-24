@@ -11,6 +11,9 @@ export type Document = Schemas['Document'];
 /** What a field with choices needs from a correspondent, a document type or a tag. */
 export type Name = Pick<Schemas['Correspondent'], 'id' | 'name'>;
 export type Tag = Name & Pick<Schemas['Tag'], 'color' | 'text_color' | 'parent'>;
+export type CustomField = Schemas['CustomField'];
+/** What a document has in a custom field. The type of the field says which of these it can be. */
+export type CustomValue = Schemas['DocumentCustomField']['value'];
 export type Counts = Schemas['SelectionData'];
 export type Myself = Schemas['UiSettings'];
 

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { asUser, documentCount, expect, ownDocument, showAs, test } from './test.ts';
+import { asUser, documentCount, expect, ownDocument, requestsOf, showAs, test } from './test.ts';
 
 /** The table of #52: the address, and the name of the page in the browser tab. */
 const addresses = {
@@ -137,7 +137,7 @@ test.describe('documents', () => {
     test.use({ expectedMessages: [/status of 40[34]/] });
 
     test('looks like one that does not exist', async ({ page }) => {
-      await page.route('**/api/documents/900002/', (route) => route.fulfill({ status: 404, json: {} }));
+      await page.route(requestsOf(900002), (route) => route.fulfill({ status: 404, json: {} }));
       // The server answers 404 here only when there is no such document.
       await page.route('**/api/documents/900002/root/', (route) => route.fulfill({ status: 403, json: {} }));
       await page.goto('documents/900002/details');
@@ -153,7 +153,7 @@ test.describe('documents', () => {
   });
 
   test('an old version leads to its document, in the same section', async ({ page }) => {
-    await page.route('**/api/documents/900001/', (route) => route.fulfill({ status: 404, json: {} }));
+    await page.route(requestsOf(900001), (route) => route.fulfill({ status: 404, json: {} }));
     await page.route('**/api/documents/900001/root/', (route) => route.fulfill({ json: { root_id: 12 } }));
     await page.goto('documents/900001/notes');
     await endsAt(page, 'documents/12/notes');
@@ -219,7 +219,7 @@ test.describe('documents', () => {
   test('is loaded once when it opens', async ({ page }) => {
     let requests = 0;
     page.on('request', (request) => {
-      if (request.url().endsWith('/api/documents/12/')) requests += 1;
+      if (requestsOf(12).test(request.url())) requests += 1;
     });
     await page.goto('documents/12/details');
     await expect(page.getByRole('textbox', { name: 'Title' })).toBeVisible();

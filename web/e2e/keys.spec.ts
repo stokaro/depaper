@@ -1,5 +1,15 @@
 import type { Page } from '@playwright/test';
-import { asUser, documentCount, expect, modKey, ownDocument, showAs, shownDocuments, test } from './test.ts';
+import {
+  asUser,
+  documentCount,
+  expect,
+  modKey,
+  ownDocument,
+  requestsOf,
+  showAs,
+  shownDocuments,
+  test,
+} from './test.ts';
 
 const sixty = `documents?id__in=${Array.from({ length: 60 }, (_, index) => index + 100).join()}`;
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
@@ -217,7 +227,7 @@ test('who types on while the next document opens does not leave it', async ({ pa
   const [open, next] = await shownDocuments(page);
   await page.locator(`[data-document="${open}"]`).getByRole('link').first().click();
   // The next document comes while the user types.
-  await page.route(`**/api/documents/${next}/`, async (route) => {
+  await page.route(requestsOf(next), async (route) => {
     await new Promise((done) => setTimeout(done, 1000));
     await route.continue();
   });

@@ -1,4 +1,10 @@
-import { CheckboxButton, CheckboxField, type CheckboxFieldProps, Text } from 'react-aria-components';
+import {
+  CheckboxButton,
+  CheckboxField,
+  type CheckboxFieldProps,
+  FieldError,
+  Text,
+} from 'react-aria-components';
 import styles from './check-field.module.css';
 
 /** The box itself. The sign in it shows the state, so that color is not the only difference. */
@@ -17,14 +23,25 @@ export function CheckField({
   hint,
   value,
   onChange,
+  error,
+  isReadOnly = false,
 }: {
   label: string;
   hint?: string;
   value: boolean;
   onChange: (value: boolean) => void;
+  /** Reason why the server refused the value. */
+  error?: string | undefined;
+  isReadOnly?: boolean;
 }) {
   return (
-    <CheckboxField isSelected={value} onChange={onChange} className={styles.field ?? ''}>
+    <CheckboxField
+      isSelected={value}
+      onChange={onChange}
+      isInvalid={!!error}
+      isReadOnly={isReadOnly}
+      className={styles.field ?? ''}
+    >
       <CheckboxButton className={styles.button ?? ''}>
         <Box />
         <span>{label}</span>
@@ -32,6 +49,7 @@ export function CheckField({
       <Text slot="description" className={styles.hint}>
         {hint}
       </Text>
+      <FieldError className={styles.error ?? ''}>{error}</FieldError>
     </CheckboxField>
   );
 }

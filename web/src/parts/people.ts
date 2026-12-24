@@ -1,0 +1,34 @@
+import { useQuery } from '@tanstack/react-query';
+import type { Myself, Name } from '../api/client.ts';
+import { groupsQuery, nameOfUser, ownersQuery } from '../api/queries.ts';
+import { may } from '../pages/table.ts';
+import { useMyself } from '../start/app.tsx';
+
+/** Null means that this user may not see the list, and undefined that it is still on its way. */
+type Known = ReadonlyMap<number, Name> | null | undefined;
+
+export interface People {
+  users: Known;
+  groups: Known;
+  myself: Name;
+  failed: { error: unknown; again: () => void } | undefined;
+}
+
+export const nameOfMyself = ({ user }: Myself): Name => ({ id: user.id, name: nameOfUser(user) });
+
+/** The users and groups that can get access. They are loaded while a form needs them. */
+export function usePeople(isNeeded = true): People {
+  const myself = useMyself();
+  const [seesUsers, seesGroups] = [may(myself, 'view_user'), may(myself, 'view_group')];
+  const users = useQuery({ ...ownersQuery, enabled: isNeeded && seesUsers });
+  const groups = useQuery({ ...groupsQuery, enabled: isNeeded && seesGroups });
+  const broken = [users, groups].filter(({ isError }) => isError);
+  return {
+    users: seesUsers ? users.data : null,
+    groups: seesGroups ? groups.data : null,
+    myself: nameOfMyself(myself),
+    failed: broken.length
+      ? { error: broken[0]?.error, again: () => broken.forEach((query) => void query.refetch()) }
+      : undefined,
+  };
+}

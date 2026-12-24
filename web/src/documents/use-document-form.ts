@@ -1,26 +1,24 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { api, body, type Document, RequestError } from '../api/client.ts';
-import { documentQuery } from '../api/queries.ts';
+import { documentQuery, withAccess } from '../api/queries.ts';
 import { notify } from '../notices/store.ts';
 import type { Typed } from '../parts/choice-fields.tsx';
 import { useIsHere } from '../parts/here.ts';
+import { isUnclear, type Unclear } from '../parts/unclear.ts';
 import { useUnsaved } from '../parts/unsaved.tsx';
 import { usePreference } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
+import { atCustomFields, type CustomEntries, entriesOf, isCustomKey, listWith } from './custom-fields.ts';
 import { conflicts, type Draft, edit, isChanged, keepOwn, newDraft, refresh, shown } from './draft.ts';
 
-export type Fields = Pick<
+/** The fields that each document has. */
+export type OwnFields = Pick<
   Document,
-  | 'title'
-  | 'archive_serial_number'
-  | 'created'
-  | 'correspondent'
-  | 'document_type'
-  | 'storage_path'
-  | 'tags'
-  | 'content'
->;
+  'title' | 'archive_serial_number' | 'correspondent' | 'document_type' | 'storage_path' | 'tags' | 'content'
+> & { created: string | Unclear };
+
+export type Fields = OwnFields & CustomEntries;
 
 const fieldsOf = (document: Document): Fields => ({
   title: document.title,
@@ -31,18 +29,17 @@ const fieldsOf = (document: Document): Fields => ({
   storage_path: document.storage_path,
   tags: document.tags,
   content: document.content,
+  ...entriesOf(document.custom_fields),
 });
 
-/** The fields where the user picks by typing a name. */
-export type NameField = 'correspondent' | 'document_type' | 'storage_path' | 'tags';
-
-/** What the user has typed there and what is no value yet. */
-type AllTyped = Partial<Record<NameField, Typed>>;
+/** What the user has typed into a field with choices and what is no value yet. */
+type AllTyped = { [Name in keyof Fields]?: Typed };
 
 /** The fields with an entry that is no value: a part of a date, or a name that does not exist. */
 function openFields(draft: Draft<Fields>, typed: AllTyped): (keyof Fields)[] {
-  const names = Object.keys(typed) as NameField[];
-  return shown(draft).created === '' ? ['created', ...names] : names;
+  const isOpen = (name: keyof Fields) => isUnclear(draft.edits[name]) || typed[name] !== undefined;
+  const names = Object.keys({ ...draft.edits, ...typed }) as (keyof Fields)[];
+  return names.filter(isOpen);
 }
 
 /** A field needs the user before anything can be saved. Nothing was sent. */
@@ -80,10 +77,29 @@ interface Moves {
   onNoAccess: () => void;
   /** Shows the section of a field. The field then takes the focus. */
   onSeek: (field: keyof Fields) => void;
+  /** Whether the page has the name of a tag. */
+  knowsTag: (id: number) => boolean;
+}
+
+/** So often a save begins again because somebody else was faster. */
+const mostTries = 5;
+
+/** The body of the request for these changes of the newest state of the document. */
+function requestOf(now: Document, edits: Partial<Fields>, knowsTag: Moves['knowsTag']) {
+  const own = Object.fromEntries(Object.entries(edits).filter(([name]) => !isCustomKey(name)));
+  const { tags } = edits;
+  // A list never takes a tag away that this user cannot see. The user has confirmed these ones.
+  const hidden = tags ? now.tags.filter((id) => !tags.includes(id) && !knowsTag(id)) : [];
+  const custom_fields = listWith(now.custom_fields, edits);
+  return {
+    ...(own as Partial<Omit<OwnFields, 'created'>> & { created?: string }),
+    ...(custom_fields && { custom_fields }),
+    ...(hidden.length > 0 && { remove_tags: hidden }),
+  };
 }
 
 /** The entries of the user over a document, and the way to the server. */
-export function useDocumentForm(document: Document, { onNoAccess, onSeek }: Moves) {
+export function useDocumentForm(document: Document, { onNoAccess, onSeek, knowsTag }: Moves) {
   const { text } = useLanguage();
   const queries = useQueryClient();
   const removesInboxTags = usePreference('document_editing.remove_inbox_tags');
@@ -118,18 +134,31 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek }: Move
       stopAt('open', open);
       // The value of somebody else can be in a section that the user does not see. Only a decision counts.
       stopAt('conflict', conflicts(entries));
-      // Somebody else may have saved a moment ago. If it is the same field, the user decides first.
-      // This asks directly: a shared query starts again whenever the server comes back.
-      const now = body(await api.GET('/api/documents/{id}/', { params: { path: { id } } }));
-      const latest = refresh(entries, fieldsOf(now));
-      // The page shows the other value at its field.
-      if (conflicts(latest).length > 0) queries.setQueryData(queryKey, now);
-      stopAt('conflict', conflicts(latest));
-      const { edits } = latest;
-      if (!isChanged(latest)) return { answer: now, sent: edits };
-      const params = { path: { id }, query: { version: shownVersion(now) } };
-      const json = { ...edits, ...(removesInboxTags && { remove_inbox_tags: true }) };
-      return { answer: body(await api.PATCH('/api/documents/{id}/', { params, body: json })), sent: edits };
+      let latest = entries;
+      for (let tries = 1; ; tries += 1) {
+        // Somebody else may have saved a moment ago. If it is the same field, the user decides first.
+        // This asks directly: a shared query starts again whenever the server comes back.
+        const now = body(
+          await api.GET('/api/documents/{id}/', { params: { path: { id }, query: withAccess } }),
+        );
+        latest = refresh(latest, fieldsOf(now));
+        // The page goes the same step. It shows another value at its field, and its merged lists are the ones
+        // that are sent now.
+        queries.setQueryData(queryKey, now);
+        stopAt('conflict', conflicts(latest));
+        const { edits } = latest;
+        if (!isChanged(latest)) return { answer: now, sent: edits };
+        const json = requestOf(now, edits, knowsTag);
+        const query = { ...withAccess, version: shownVersion(now), unchanged_since: now.modified };
+        const saved = await api.PATCH('/api/documents/{id}/', {
+          params: { path: { id }, query },
+          body: { ...json, ...(removesInboxTags && { remove_inbox_tags: true }) },
+        });
+        // Somebody has saved between the two requests. The next round has the new state.
+        if (saved.response.status === 409 && tries < mostTries) continue;
+        const error = atCustomFields(saved.error, json.custom_fields);
+        return { answer: body({ ...saved, error }), sent: edits };
+      }
     },
     onSuccess: async ({ answer, sent }, { then }) => {
       queries.invalidateQueries({ queryKey: ['documents'] });
@@ -167,7 +196,7 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek }: Move
   const enter = (change: () => void) => {
     if (isHere()) change();
   };
-  const type = (name: NameField, next: Typed | undefined) =>
+  const type = (name: keyof Fields, next: Typed | undefined) =>
     enter(() => setTyped(({ [name]: _before, ...others }) => (next ? { ...others, [name]: next } : others)));
   const open = openFields(draft, typed);
   const stop = error instanceof Stop ? error.reason : undefined;
@@ -186,8 +215,11 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek }: Move
     error: stop ? undefined : error,
     /** Why the last save has sent nothing. It goes away when the user has done what was missing. */
     stop: (stop === 'open' ? open : conflicts(draft)).length > 0 ? stop : undefined,
-    change: <Name extends keyof Fields>(name: Name, value: Fields[Name]) =>
-      enter(() => setDraft((present) => edit(present, name, value))),
+    /** Undefined takes a custom field away from the document, with what the user has typed there. */
+    change: <Name extends keyof Fields>(name: Name, value: Fields[Name]) => {
+      if (value === undefined) type(name, undefined);
+      enter(() => setDraft((present) => edit(present, name, value)));
+    },
     addTag: (tag: number) =>
       enter(() =>
         setDraft((present) =>
