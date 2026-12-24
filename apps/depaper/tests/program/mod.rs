@@ -44,7 +44,11 @@ pub fn program(command: &str, settings: &DatabaseSettings) -> Command {
         DatabaseSettings::MariaDb(server) => Some(("mariadb", server)),
     };
     if let Some((engine, server)) = server {
+        // Each database has its own name.
+        let data = Path::new(env!("CARGO_TARGET_TMPDIR")).join(&server.name);
+        std::fs::create_dir_all(&data).unwrap();
         program
+            .env("PAPERLESS_DATA_DIR", data)
             .env("PAPERLESS_DBENGINE", engine)
             .env("PAPERLESS_DBHOST", &server.host)
             .env("PAPERLESS_DBPORT", server.port.to_string())

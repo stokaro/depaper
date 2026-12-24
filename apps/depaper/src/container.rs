@@ -233,10 +233,8 @@ pub fn prepare_folders(settings: &Settings, container: &Container, was_root: boo
              folder yet, see https://github.com/stokaro/depaper/issues/106"
         );
     }
-    let mounts = std::fs::read("/proc/self/mountinfo").unwrap_or_default();
     for folder in &settings.container_folders {
-        let is_real = folder.path.canonicalize();
-        if folder.keeps_documents && is_real.is_ok_and(|path| !is_kept(&path, &mounts)) {
+        if folder.keeps_documents && folder.path.exists() && !is_mounted(&folder.path) {
             tracing::warn!(
                 "the folder {:?} is in no volume with a name and in no folder of the host, so a \
                  new container does not get the files in it; mount a volume or a folder there",
@@ -272,6 +270,15 @@ fn has_files(folder: &Path) -> bool {
     names
         .map(|entry| entry.file_name())
         .any(|name| !name.as_bytes().starts_with(b"."))
+}
+
+/// Whether somebody has mounted a folder of the host or a volume with a name
+/// there. Without `/proc`, nobody knows, and the folder counts as mounted.
+pub fn is_mounted(folder: &Path) -> bool {
+    let mounts = std::fs::read("/proc/self/mountinfo").unwrap_or_default();
+    folder
+        .canonicalize()
+        .is_ok_and(|path| is_kept(&path, &mounts))
 }
 
 /// Whether the files in a folder stay when somebody removes the container. The

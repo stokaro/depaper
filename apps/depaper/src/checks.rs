@@ -93,9 +93,10 @@ pub async fn history(settings: &Settings) -> anyhow::Result<()> {
 fn check_folders(settings: &Settings, responsible: Folders, findings: &mut Findings) {
     let directories = &settings.directories;
     let mut needed = directories.needed.clone();
-    // Outside of a container, the usual folder often does not exist.
+    // Docker makes a volume for the usual folder if nobody mounts one. Without
+    // root, the server cannot write there, and nobody misses it.
     let usual = ("PAPERLESS_CONSUMPTION_DIR", directories.consumption.clone());
-    if !needed.contains(&usual) && usual.1.exists() {
+    if !needed.contains(&usual) && container::is_mounted(&usual.1) {
         needed.push(usual);
     }
     for (setting, folder) in needed {

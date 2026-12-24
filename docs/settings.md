@@ -202,7 +202,7 @@ The server checks the installation before it changes anything. `depaper check` d
 The checks go on after a mistake, so the log has all errors at once. Each of these stops the start:
 
 - A setting has a wrong value, or `PAPERLESS_SECRET_KEY` is missing.
-- The data, media, consumption or trash folder does not exist, or Depaper cannot write to it. The message names the folder and its setting. Outside of a container, the consumption folder counts only if a setting names it or if it exists.
+- The data, media, consumption or trash folder does not exist, or Depaper cannot write to it. The message names the folder and its setting. If no setting names the consumption folder, it counts only when a folder of the host or a volume with a name is mounted at the usual place.
 - Tesseract has no data for a language in `PAPERLESS_OCR_LANGUAGE`.
 - The built web interface is not where `DEPAPER_WEB_DIR` says.
 - The database cannot be reached, belongs to a newer version of Depaper, or has old data that Depaper [cannot take over](migration.md).
