@@ -164,6 +164,31 @@ async fn a_page_of_another_server_cannot_listen() {
     assert!(program.is_ok());
 }
 
+/// What Traefik and other proxies send for a page with HTTPS.
+#[tokio::test]
+async fn a_proxy_can_name_the_protocol_of_the_connection() {
+    let server = server().await;
+    let user = server.superuser("anna").await;
+    let cookie = format!("sessionid={}", session(&server, &user).await);
+    let header = r#"["HTTP_X_FORWARDED_PROTO", "https"]"#;
+    let running = server.run(&[("PAPERLESS_PROXY_SSL_HEADER", header)]).await;
+    let own = format!("https://{}", running.address);
+    for (protocol, expected) in [
+        ("https", None),
+        ("wss", None),
+        ("http", Some(403)),
+        ("ws", Some(403)),
+    ] {
+        let headers = [
+            ("cookie", &*cookie),
+            ("origin", &*own),
+            ("x-forwarded-proto", protocol),
+        ];
+        let refused = open(running.address, PATH, &headers).await.err();
+        assert_eq!(refused, expected, "{protocol}");
+    }
+}
+
 #[tokio::test]
 async fn a_change_arrives_where_it_may_be_seen() {
     let server = server().await;

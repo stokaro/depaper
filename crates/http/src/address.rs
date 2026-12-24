@@ -252,7 +252,11 @@ impl Addresses {
         let is_https = self.https_header.as_ref().is_some_and(|(name, value)| {
             // Each proxy adds a value. The first one is next to the client.
             let first = text(name.as_str()).and_then(|given| given.split(',').next());
-            first.is_some_and(|first| first.trim() == value)
+            first.map(str::trim).is_some_and(|first| {
+                // Traefik names the protocol of the live connection like this. The
+                // address is the same.
+                first == value || (first == "wss" && value == "https")
+            })
         });
         let scheme = if is_https { "https" } else { "http" };
         let host = text(self.host_header(headers))?;

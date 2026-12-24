@@ -103,7 +103,7 @@ For a path, use `location /paperless/`. The path stays in the request with `prox
 
 ## Traefik
 
-Traefik lets the live connection through without a setting. It sets `X-Forwarded-Host`, `X-Forwarded-Proto` and `X-Forwarded-For` itself and ignores the ones of a visitor.
+Traefik lets the live connection through without a setting. For this connection it writes `wss` into `X-Forwarded-Proto`, which means the same to Depaper as `https`. It sets `X-Forwarded-Host`, `X-Forwarded-Proto` and `X-Forwarded-For` itself and ignores the ones of a visitor.
 
 ```yaml
 http:
