@@ -12,6 +12,12 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  CARGO_INCREMENTAL: "0"
+  # Nobody debugs a program of CI. Without this information the cache has
+  # half the size, and the tests compile in half the time.
+  CARGO_PROFILE_DEV_DEBUG: "0"
+
 jobs:
   check:
     # Formatting, skills, Clippy, and all tests that need no database server.
@@ -24,19 +30,32 @@ jobs:
       matrix:
         tests: [a-p, q-z]
     env:
-      CARGO_INCREMENTAL: "0"
+      WRITES_CACHE: ${{ github.ref == 'refs/heads/main' && matrix.tests == 'q-z' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # rustup reads the version and the components from rust-toolchain.toml.
       - run: rustup toolchain install
+      # GitHub keeps 10 GB of caches for all branches. So all jobs that compile
+      # tests or the server use one cache, and only `check (q-z)` on main writes it.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        id: cache
         with:
-          # Both jobs use the same cache. Only this one has the parts for Clippy.
-          save-if: ${{ github.ref == 'refs/heads/main' && matrix.tests == 'q-z' }}
+          shared-key: tests
+          save-if: ${{ env.WRITES_CACHE }}
+      # After a change of Cargo.lock, the action takes the older cache and would
+      # write the old dependencies into the new one too.
+      - if: env.WRITES_CACHE == 'true' && steps.cache.outputs.cache-hit != 'true'
+        run: rm -rf target
       - run: tools/test-disks.sh mount
       - run: cargo xtask check --part rules ${{ matrix.tests }}
+      # Without the tests, the dependencies have other features. The jobs that need
+      # only the programs get their part of the cache from here.
+      - if: env.WRITES_CACHE == 'true' && steps.cache.outputs.cache-hit != 'true'
+        run: |
+          cargo build --locked --package depaper
+          cargo build --locked --package depaper-comparison
 
   server:
     name: ${{ matrix.database.server }} ${{ matrix.database.version }} (${{ matrix.tests }})
@@ -53,7 +72,6 @@ jobs:
           - { server: mariadb, version: "10.11" }
           - { server: mariadb, version: "12.3" }
     env:
-      CARGO_INCREMENTAL: "0"
       # Only one of the two servers starts.
       POSTGRES_VERSION: ${{ matrix.database.version }}
       MARIADB_VERSION: ${{ matrix.database.version }}
@@ -64,7 +82,8 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          shared-key: tests
+          save-if: false
       # Docker Hub sometimes answers with an error for a moment.
       - run: |
           for try in 1 2 3 4 5; do
@@ -86,8 +105,6 @@ jobs:
         include:
           - { part: cases, arguments: --skip-corpus }
           - { part: search, arguments: corpus/ }
-    env:
-      CARGO_INCREMENTAL: "0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -95,7 +112,8 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          shared-key: tests
+          save-if: false
       # The cases import scans and PDF files.
       - run: sudo tools/retry-apt.sh tools/install-engine-packages.sh
       # Two pull requests can each pass, and make one more case pass together.
@@ -133,15 +151,35 @@ jobs:
         with:
           path: target/image-tools
           key: image-tools-${{ matrix.platform }}-${{ steps.date.outputs.week }}-${{ hashFiles('image/Dockerfile', 'image/shells/**', 'tools/install-tesseract.sh') }}
+      # The dependencies of the server are large, so only main writes them. After a
+      # change of a file in the key, Docker still takes what fits.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: dependencies
+        with:
+          path: target/image-dependencies
+          key: image-dependencies-${{ matrix.platform }}-${{ steps.date.outputs.week }}-${{ hashFiles('image/Dockerfile', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml') }}
+          restore-keys: image-dependencies-${{ matrix.platform }}-
       # The builder of Docker itself cannot read or write such a folder.
       - run: docker buildx create --name image
       - run: >-
           docker buildx build --builder image --file image/Dockerfile
-          --cache-from type=local,src=target/image-tools --load --tag depaper:test .
+          --cache-from type=local,src=target/image-tools
+          --cache-from type=local,src=target/image-dependencies
+          --load --tag depaper:test .
       - if: steps.tools.outputs.cache-hit != 'true'
         run: >-
           docker buildx build --builder image --file image/Dockerfile --target tools
           --cache-to type=local,dest=target/image-tools --output type=cacheonly .
+      - if: github.ref == 'refs/heads/main' && steps.dependencies.outputs.cache-hit != 'true'
+        run: |
+          rm -rf target/image-dependencies
+          docker buildx build --builder image --file image/Dockerfile --target dependencies \
+            --cache-to type=local,dest=target/image-dependencies --output type=cacheonly .
+      - if: github.ref == 'refs/heads/main' && steps.dependencies.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/image-dependencies
+          key: ${{ steps.dependencies.outputs.cache-primary-key }}
       - run: rustup toolchain install
       - run: cargo run --locked -p depaper-test-documents -- target/test-documents
       - run: image/test/run.sh depaper:test
@@ -214,8 +252,6 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chromium, firefox, webkit]
-    env:
-      CARGO_INCREMENTAL: "0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -223,7 +259,8 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          shared-key: tests
+          save-if: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: web/package.json
