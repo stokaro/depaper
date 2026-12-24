@@ -8,7 +8,8 @@
 //! seconds.
 //!
 //! The crate knows what a task needs for its way through the queue, and nothing
-//! about the work itself. That is the [`Work`] of the caller.
+//! about the work itself. That is the [`Work`] of the caller. What runs by a
+//! schedule is in [`Jobs`], and the queue starts it.
 //!
 //! # Several processes
 //!
@@ -26,18 +27,22 @@
 
 mod claim;
 mod error;
+mod jobs;
 mod keeper;
 mod key;
 mod names;
 mod outcome;
 mod queue;
+mod schedule;
 mod task;
 
 pub use error::Error;
+pub use jobs::Jobs;
 pub use key::{Key, Known};
 pub use names::{Kind, Status, Trigger};
 pub use outcome::{Cause, Failure, Outcome};
 pub use queue::{Bell, Limits, Patience, Queue, Running, Work};
+pub use schedule::{Cron, NotASchedule, Schedule};
 pub use task::{ATTEMPTS, Added, NewTask, Task, add};
 
 /// Microseconds since 1970-01-01 UTC, as the database has them.

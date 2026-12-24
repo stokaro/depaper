@@ -63,6 +63,7 @@ const OTHER_TABLES: &[&str] = &[
     "depaper_groups",
     "depaper_history_entries",
     "depaper_installation",
+    "depaper_job_runs",
     "depaper_mail_accounts",
     "depaper_mail_rule_tags",
     "depaper_mail_rules",

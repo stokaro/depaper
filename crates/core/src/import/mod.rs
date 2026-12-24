@@ -23,7 +23,7 @@ use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Connection, counted};
 use depaper_processing::{Processing, Processor, Stop, is_accepted, processor};
 use depaper_storage::MediaStore;
-use depaper_tasks::{Bell, Key, Limits, NewTask, Queue, Status, Trigger, add};
+use depaper_tasks::{Bell, Jobs, Key, Limits, NewTask, Queue, Status, Trigger, add};
 use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore};
 
 use crate::document::custom_field::read_fields;
@@ -133,11 +133,13 @@ impl Imports {
         &self.0.media
     }
 
-    /// Opens the queue that does the imports. It first closes the records of
-    /// servers that are gone, and looks at the files that they left.
-    pub async fn queue(&self, limits: Limits) -> Result<Queue<Self>, Error> {
+    /// Opens the queue that does the imports and the regular jobs. It first
+    /// closes the records of servers that are gone, and looks at the files that
+    /// they left.
+    pub async fn queue(&self, limits: Limits, jobs: Jobs) -> Result<Queue<Self>, Error> {
         let database = self.0.archive.database().clone();
-        let queue = Queue::open(database, self.clone(), limits, self.0.bell.clone()).await?;
+        let bell = self.0.bell.clone();
+        let queue = Queue::open(database, self.clone(), jobs, limits, bell).await?;
         self.clean_area().await?;
         Ok(queue)
     }

@@ -6,10 +6,10 @@ mod commands;
 mod container;
 mod health;
 mod imports;
+mod jobs;
 mod log;
 mod processing;
 mod search;
-mod sessions;
 
 use std::collections::BTreeSet;
 use std::ffi::OsString;
@@ -348,13 +348,11 @@ async fn run(
             let Parts { engines, web } = parts.expect("the server needs the installation");
             let engines = engines.expect("the checks found no error");
             let imports = engines.imports(archive, settings).await?;
-            let queue = imports.queue(imports::limits(settings)).await?;
+            let jobs = jobs::jobs(settings, imports.archive());
+            let queue = imports.queue(imports::limits(settings), jobs).await?;
             let listener = listen(settings.listen).await?;
             tracing::info!("listening on {}", listener.local_addr()?);
-            let schedule = settings.sign_in.session_cleanup;
-            let zone = settings.time_zone.clone();
             let archive = imports.archive().clone();
-            let cleaning = tokio::spawn(sessions::clean_up(archive.clone(), schedule, zone));
             let indexing = tokio::spawn(async move { archive.keep_search_index().await });
             let mut settings = depaper_http::Settings::new(settings)?;
             settings.web = web;
@@ -365,7 +363,6 @@ async fn run(
                 })
             };
             depaper_http::serve(listener, imports, settings, work, stop).await?;
-            cleaning.abort();
             // The index can lose its last changes. The next start finds them.
             indexing.abort();
         }

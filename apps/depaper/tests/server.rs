@@ -103,6 +103,8 @@ on_every_system! {
             ))
             .await;
         }
+        // The server was off at the time of the job.
+        test.run_sql("UPDATE depaper_job_runs SET due_at = due_at - 86400000000").await;
         let server = Server::start("serve", &test.settings);
         assert_eq!(server.wait_for("removed the sessions that are over "), "count=2");
     }

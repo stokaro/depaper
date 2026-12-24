@@ -15,7 +15,7 @@ use common::TestDatabase;
 use depaper_core::{Actor, Archive, ImportValues, Imports};
 use depaper_database::{Database, DatabaseSettings, Password, ServerSettings, System};
 use depaper_storage::MediaStore;
-use depaper_tasks::{Limits, Patience};
+use depaper_tasks::{Jobs, Limits, Patience};
 use importer::{Importer, Record, consume, open, programs, settings, upload};
 use serde_json::{Value, json};
 
@@ -56,7 +56,7 @@ async fn server_process() {
         .unwrap()
         .remove_leftovers();
     let imports = open(Archive::new(database), folder, &programs(), &settings());
-    let queue = imports.queue(LIMITS).await.unwrap();
+    let queue = imports.queue(LIMITS, Jobs::default()).await.unwrap();
     queue.run(std::future::pending()).await;
 }
 

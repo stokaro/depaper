@@ -10,8 +10,8 @@ use common::{TestDatabase, prepare, ptah};
 use depaper_database::sea_query::{Alias, Order, Query};
 use depaper_database::{Database, DatabaseSettings};
 use depaper_tasks::{
-    Added, Bell, Cause, Failure, Kind, Limits, NewTask, Outcome, Patience, Queue, Running, Task,
-    Trigger, Work, add,
+    Added, Bell, Cause, Failure, Jobs, Kind, Limits, NewTask, Outcome, Patience, Queue, Running,
+    Task, Trigger, Work, add,
 };
 use serde_json::{Value, json};
 use tokio::io::copy_bidirectional;
@@ -184,7 +184,7 @@ impl Test {
             ..script.clone()
         };
         let bell = Bell::default();
-        let queue = Queue::open(database, script, limits, bell.clone());
+        let queue = Queue::open(database, script, Jobs::default(), limits, bell.clone());
         let queue = queue.await.unwrap();
         let (stop, stopped) = oneshot::channel();
         let run = async {

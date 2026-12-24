@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use depaper_search::Language;
+use depaper_tasks::{NotASchedule, Schedule};
 use jiff::tz::TimeZone;
 use serde_json::Value as Json;
 use url::Url;
@@ -306,6 +307,15 @@ impl Value for TimeZone {
     fn parse(text: &str) -> Result<Self, Refusal> {
         TimeZone::get(text).or_else(|_| {
             Refusal::expected("a name from the IANA time zone database, such as Europe/Berlin")
+        })
+    }
+}
+
+impl Value for Schedule {
+    fn parse(text: &str) -> Result<Self, Refusal> {
+        let schedule = text.parse();
+        schedule.or_else(|NotASchedule| {
+            Refusal::expected("disable or a cron expression with five fields, such as 0 3 * * *")
         })
     }
 }

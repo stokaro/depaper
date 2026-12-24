@@ -51,7 +51,7 @@ A line that Depaper cannot read has no effect. The log has its number.
 | List | items with commas between them |
 | Choice | one of the listed values, in exactly this spelling |
 | Path | absolute, or relative to the working directory of the program |
-| Schedule | a cron expression with five fields, or `disable` |
+| Schedule | a [cron expression](#regular-jobs) with five fields, or `disable` |
 | JSON | an object or an array, or for `PAPERLESS_OCR_USER_ARGS` any JSON text |
 
 A wrong value stops the start, also for a setting without an effect yet. The log names each variable with a wrong value. For JSON it gives the line and the column. It never shows a value that can be a secret.
@@ -110,6 +110,22 @@ PAPERLESS_DB_OPTIONS=sslmode=verify-full,sslrootcert=/certs/ca.crt,pool.max_size
 
 `PAPERLESS_WEBSERVER_WORKERS` and `GRANIAN_WORKERS` have no effect. One process answers all requests, with a thread for each processor.
 
+## Regular jobs
+
+| Setting | Default | Job |
+| --- | --- | --- |
+| `PAPERLESS_SESSION_CLEANUP_TASK_CRON` | `0 3 * * *` | Remove the sessions that are over |
+
+An expression has five fields: minute, hour, day of the month, month, and day of the week. A field is `*`, a number, a range such as `1-5`, a step such as `*/10`, or a list of these with commas. Months and days of the week also have English names, such as `jan` and `sun`. `0 3 * * mon` is every Monday at 03:00. `disable` turns the job off.
+
+- A day counts when the day of the month **and** the day of the week fit, as in paperless-ngx. Many other programs take a day when one of the two fits.
+- After a stop of the server, a job that was due meanwhile runs once, and not once for each missed time.
+- When the clock changes to summer time, a job in the hour that is left out runs one hour later. In the hour that comes twice in autumn, jobs run only the first time.
+- Two servers with one database do each run once. They need the same settings.
+- A job with a record in the list of tasks waits for its turn there. If it still waits at its next time, the older run ends with the status `revoked`.
+
+The other schedules of paperless-ngx (`PAPERLESS_*_CRON`) have no effect yet, because Depaper cannot do their work. Their syntax is checked at the start, and a warning in the log names them. `PAPERLESS_INDEX_TASK_CRON` stays without effect, because the search index needs no regular job.
+
 ## First administrator
 
 ```sh
@@ -134,7 +150,7 @@ Set `PAPERLESS_URL` to the public address, for example `https://docs.example.com
 | --- | --- | --- |
 | `PAPERLESS_SESSION_COOKIE_AGE` | `1814400` | How long a session lasts, in seconds from the sign-in |
 | `PAPERLESS_ACCOUNT_SESSION_REMEMBER` | `true` | With `false`, the session ends with the browser |
-| `PAPERLESS_SESSION_CLEANUP_TASK_CRON` | `0 3 * * *` | When Depaper removes old sessions from the database. It also does so at each start. `disable` turns both off. An old session never works, with or without this job. |
+| `PAPERLESS_SESSION_CLEANUP_TASK_CRON` | `0 3 * * *` | When Depaper removes old sessions from the database, see [regular jobs](#regular-jobs). An old session never works, with or without this job. |
 | `PAPERLESS_LOGOUT_REDIRECT_URL` | empty | Where the browser goes after the sign-out |
 | `PAPERLESS_DISABLE_REGULAR_LOGIN` | `false` | With `true`, nobody can sign in with a password on the page. The API keeps passwords and tokens. |
 | `PAPERLESS_TOKEN_THROTTLE_RATE` | `5/min` | How many requests for a token one address may send |

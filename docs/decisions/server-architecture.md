@@ -50,7 +50,7 @@ What exists now: the server with its [settings](../settings.md), the three datab
 | `depaper-http` | Router, authentication of requests, API versions, translation between JSON and the rules | started, delivers the web interface |
 | `depaper-core` | Documents, tags, users and the other objects, with their rules and permissions, and the [import](../imports.md) of new documents. It has no HTTP and no JSON of the API. [api-resources.md](../api-resources.md) shows how to add a kind of objects | started, with accounts, documents and labels such as tags |
 | `depaper-config` | All settings with their names, defaults and files | started, most settings have no effect yet |
-| `depaper-tasks` | Queue, claims, schedules and progress | started, without schedules (#112) and progress (#113) |
+| `depaper-tasks` | Queue, claims, schedules and progress | started, without progress (#113) |
 | `depaper-storage` | Files of documents: names, checksums, moves, trash | started, without filename formats and trash |
 | `depaper-processing` | Child processes with limits, OCR, conversion, thumbnails | started, see [document-engines.md](document-engines.md) |
 | `depaper-search` | Full-text index and query language, see [search.md](../search.md). It knows no permissions and no database | started, without similar documents (#208), completion of words (#137) and similar spellings (#136) |

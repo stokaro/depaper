@@ -16,7 +16,7 @@ use depaper_core::{
 };
 use depaper_processing::{Processing, Programs, ThumbnailSettings};
 use depaper_storage::MediaStore;
-use depaper_tasks::{Limits, Patience, Status, Trigger};
+use depaper_tasks::{Jobs, Limits, Patience, Status, Trigger};
 use serde_json::Value;
 use tempfile::TempDir;
 use tokio::sync::oneshot;
@@ -167,7 +167,7 @@ impl Importer {
             time: self.time,
             patience: PATIENCE,
         };
-        let queue = imports.queue(limits).await.unwrap();
+        let queue = imports.queue(limits, Jobs::default()).await.unwrap();
         let (stop, stopped) = oneshot::channel();
         let queue = tokio::spawn(queue.run(async {
             let _ = stopped.await;

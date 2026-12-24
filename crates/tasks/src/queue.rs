@@ -12,8 +12,9 @@ use uuid::Uuid;
 
 use crate::claim::{self, Started};
 use crate::error::chain;
+use crate::jobs::Timetable;
 use crate::keeper::{Held, Keeper};
-use crate::{Cause, Error, Failure, Kind, Outcome, Status, Task};
+use crate::{Cause, Error, Failure, Jobs, Kind, Outcome, Status, Task};
 
 /// How often a process looks for tasks that another one has added.
 const LOOK: Duration = Duration::from_secs(2);
@@ -41,6 +42,37 @@ pub trait Work: Send + Sync + 'static {
     /// Starts to remove what ended tasks left behind, and does not wait for it.
     /// The queue calls it when it starts, and after each end that it wrote.
     fn clean_up(&self) {}
+}
+
+/// The work of the caller, and the jobs.
+struct Everything<W> {
+    work: W,
+    jobs: Arc<Jobs>,
+    kinds: Vec<Kind>,
+}
+
+impl<W: Work> Work for Everything<W> {
+    fn kinds(&self) -> &[Kind] {
+        &self.kinds
+    }
+
+    async fn run(&self, task: Running) -> Result<Outcome, Failure> {
+        match self.jobs.run(&task) {
+            Some(job) => job.await,
+            None => self.work.run(task).await,
+        }
+    }
+
+    fn explain(&self, task: &Task, cause: Cause) -> Failure {
+        if self.work.kinds().contains(&task.kind) {
+            return self.work.explain(task, cause);
+        }
+        Failure::new(cause.error_type(), cause.message(task))
+    }
+
+    fn clean_up(&self) {
+        self.work.clean_up();
+    }
 }
 
 /// Tells the queue of this process about a new task.
@@ -168,7 +200,8 @@ impl Running {
 pub struct Queue<W> {
     database: Database,
     keeper: Keeper,
-    work: Arc<W>,
+    work: Arc<Everything<W>>,
+    timetable: Timetable,
     limits: Limits,
     bell: Bell,
     running: JoinSet<Ended>,
@@ -194,13 +227,17 @@ impl<W: Work> Queue<W> {
     pub async fn open(
         database: Database,
         work: W,
+        jobs: Jobs,
         limits: Limits,
         bell: Bell,
     ) -> Result<Self, depaper_database::Error> {
+        let kinds = work.kinds().iter().copied().chain(jobs.kinds()).collect();
+        let jobs = Arc::new(jobs);
         let mut queue = Self {
             keeper: Keeper::start(&database).await?,
+            timetable: Timetable::open(&database, jobs.clone()).await?,
             database,
-            work: Arc::new(work),
+            work: Arc::new(Everything { work, jobs, kinds }),
             limits,
             bell,
             running: JoinSet::new(),
@@ -259,6 +296,11 @@ impl<W: Work> Queue<W> {
                 () = &mut end => break,
             }
         }
+        let silent = self.timetable.end();
+        tokio::select! {
+            () = silent => {}
+            () = &mut end => {}
+        }
         self.end.send_replace(true);
         while let Some(ended) = self.running.join_next().await {
             self.forget(ended);
@@ -285,6 +327,7 @@ impl<W: Work> Queue<W> {
             self.care().await?;
             self.next_care = Instant::now() + CARE;
         }
+        self.timetable.look(&self.database).await?;
         while self.running.len() < self.limits.at_once && !self.is_lock_lost() {
             let kinds = self.work.kinds();
             let next = claim::next(&self.database, self.keeper.process, kinds).await?;
