@@ -210,6 +210,7 @@ const serverValues = [
   'app_title',
   'app_logo',
   'trash_delay',
+  'trash_cleanup_enabled',
   'auditlog_enabled',
   'email_enabled',
   'ai_enabled',

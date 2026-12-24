@@ -11,6 +11,7 @@ import { fileAnswer, sampleDocument } from './files.ts';
 import { createImports } from './imports.ts';
 import { filtered, selectionData, sorted, withHit } from './list.ts';
 import type { Listen } from './live.ts';
+import { createTrash } from './trash.ts';
 
 const json = (body: unknown, status = 200): Response => Response.json(body, { status });
 const missing = (): Response => json({ detail: 'Not found.' }, 404);
@@ -139,10 +140,11 @@ const userWith = (cookies: string) => Number(/\btest_user=(\d+)/.exec(cookies)?.
 const userOf = (request: Request) => userWith(request.headers.get('Cookie') ?? '');
 
 /** A test with fewer rights writes them down in a cookie: the number of the user, and then the rights. */
-function rightsOf(request: Request): { id: number; rights: string[] | undefined } {
-  const [, id, rights] = /\btest_rights=(\d+)\.([\w.]*)/.exec(request.headers.get('Cookie') ?? '') ?? [];
+function rightsWith(cookies: string): { id: number; rights: string[] | undefined } {
+  const [, id, rights] = /\btest_rights=(\d+)\.([\w.]*)/.exec(cookies) ?? [];
   return { id: Number(id ?? user.id), rights: rights?.split('.') };
 }
+const rightsOf = (request: Request) => rightsWith(request.headers.get('Cookie') ?? '');
 
 export function createApi(archive = createArchive()): {
   answer: (request: Request) => Promise<Response>;
@@ -151,7 +153,11 @@ export function createApi(archive = createArchive()): {
   /** The preferences of each user. */
   const stored = new Map<number, Record<string, unknown>>();
   const imports = createImports();
-  const listen: Listen = (cookies, send) => imports.listen(userWith(cookies), send);
+  const trash = createTrash(archive);
+  const listen: Listen = (cookies, send) => {
+    const stops = [imports.listen(userWith(cookies), send), trash.listen(rightsWith(cookies).id, send)];
+    return () => stops.forEach((stop) => void stop());
+  };
   const answer = async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
     const [, , resource, id, action] = url.pathname.split('/');
@@ -181,9 +187,15 @@ export function createApi(archive = createArchive()): {
         stored.set(id, settings);
         return json({ success: true });
       }
-      return json({ user: { ...user, id }, settings: stored.get(id) ?? {}, permissions });
+      const settings = { ...stored.get(id), trash_delay: 30, trash_cleanup_enabled: true };
+      return json({ user: { ...user, id }, settings, permissions });
     }
     if (resource === 'tasks') return listAnswer(imports.tasks(url.searchParams), url);
+    if (resource === 'trash') {
+      const { id, rights } = rightsOf(request);
+      if (request.method !== 'POST') return listAnswer(trash.list(id, rights, url.searchParams), url);
+      return trash.change(id, rights, (await request.json()) as object);
+    }
     if (resource !== 'documents') return missing();
     if (id === 'post_document') {
       const key = request.headers.get('Idempotency-Key');
@@ -213,6 +225,7 @@ export function createApi(archive = createArchive()): {
     const document =
       archive.documents.find((candidate) => String(candidate.id) === id) ??
       imports.document(Number(id)) ??
+      trash.document(Number(id), reader, !!action) ??
       sampleDocument(Number(id));
     if (!document || !accessOf(document, reader, rights).view) return missing();
     if (action === 'root') return json({ root_id: document.id });
@@ -222,7 +235,7 @@ export function createApi(archive = createArchive()): {
     const may = accessOf(document, reader, rights);
     if (request.method === 'DELETE') {
       if (!may.delete) return forbidden();
-      archive.documents.splice(archive.documents.indexOf(document), 1);
+      trash.add(document, reader);
       return new Response(null, { status: 204 });
     }
     if (request.method === 'PATCH') {

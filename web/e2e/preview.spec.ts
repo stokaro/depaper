@@ -5,7 +5,7 @@ import type { APIRequestContext, Page } from '@playwright/test';
 import { sample } from '../dev/files.ts';
 import { createPdf } from '../dev/pdf.ts';
 import type { components } from '../src/api/schema.ts';
-import { asUser, expect, ownDocument, requestsOf, test } from './test.ts';
+import { asUser, comeBack, expect, ownDocument, requestsOf, test } from './test.ts';
 import { violations } from './violations.ts';
 
 type Document = components['schemas']['Document'];
@@ -17,7 +17,7 @@ const sheet = (page: Page, number: number) =>
 
 /** Answers each request for a preview with this file. */
 const serve = (page: Page, body: string | Uint8Array, contentType = 'application/pdf') =>
-  page.route('**/preview/', (route) => route.fulfill({ body: Buffer.from(body), contentType }));
+  page.route('**/preview/*', (route) => route.fulfill({ body: Buffer.from(body), contentType }));
 
 /** The color in the middle of each quarter of a picture: top left, top right, bottom left, bottom right. */
 const quarters = (page: Page, selector: string) =>
@@ -128,7 +128,7 @@ test.describe('the pages of a PDF', () => {
         signs.push(`${response.status()} ${await response.headerValue('content-type')}`);
     });
     const body = Buffer.from(createPdf('With a note', 'Depaper', 1, { note: 'Paid on Monday.' }));
-    await page.route('**/preview/', (route) => route.fulfill({ body, contentType: 'application/pdf' }));
+    await page.route('**/preview/*', (route) => route.fulfill({ body, contentType: 'application/pdf' }));
     await page.goto(`documents/${ownDocument(1)}/preview`);
     const sign = page.locator('.textAnnotation img');
     await expect
@@ -183,7 +183,7 @@ test.describe('each kind of file', () => {
     await expect(preview(page).locator('pre')).not.toContainText('The last line');
     await expect(preview(page).getByRole('link', { name: 'Download the file' })).toHaveAttribute(
       'href',
-      `/paperless/api/documents/${sample('longText')}/download/`,
+      `/paperless/api/documents/${sample('longText')}/download/?version=${sample('longText')}`,
     );
     expect(await violations(page)).toEqual([]);
   });
@@ -210,7 +210,8 @@ test.describe('each kind of file', () => {
   test('a mail with an archive file shows the archive file', async ({ page }) => {
     await page.route(requestsOf(sample('mail')), async (route) => {
       const document = await (await route.fetch()).json();
-      await route.fulfill({ json: { ...document, archived_file_name: 'mail.pdf' } });
+      const versions = [{ ...document.versions[0], has_archive_version: true }];
+      await route.fulfill({ json: { ...document, archived_file_name: 'mail.pdf', versions } });
     });
     await serve(page, createPdf('Archived mail', 'Depaper', 1));
     await open(page, 'mail');
@@ -501,7 +502,7 @@ test.describe('the preferences', () => {
     const waiting = new Promise<void>((resolve) => {
       answer = resolve;
     });
-    await page.route('**/preview/', async (route) => {
+    await page.route('**/preview/*', async (route) => {
       await waiting;
       await route.fulfill({
         body: Buffer.from(createPdf('Late', 'Depaper', 1)),
@@ -509,7 +510,7 @@ test.describe('the preferences', () => {
       });
     });
     await page.goto(`documents/${ownDocument(6)}/preview`);
-    const thumbnail = preview(page).locator('img[src$="/thumb/"]');
+    const thumbnail = preview(page).locator('img[src*="/thumb/"]');
     await expect(thumbnail).toBeVisible();
     await expect(preview(page).getByText('Loading')).toBeVisible();
     answer();
@@ -518,10 +519,103 @@ test.describe('the preferences', () => {
 
     await asUser(page, { settings: { document_editing: { overlay_thumbnail: false } } });
     const asked: string[] = [];
-    page.on('request', (request) => request.url().endsWith('/thumb/') && asked.push(request.url()));
+    page.on('request', (request) => request.url().includes('/thumb/') && asked.push(request.url()));
     await page.reload();
     await expect(sheet(page, 1).getByText('Late')).toBeVisible();
     expect(asked).toEqual([]);
+  });
+});
+
+test.describe('a new version of the file', () => {
+  const word = (page: Page, text: string) => preview(page).getByText(text, { exact: true });
+
+  test('takes the place of the old one on an open page, with its own kind', async ({ page }) => {
+    const id = sample('hostilePdf');
+    const original = { id, mime_type: 'application/pdf', has_archive_version: true };
+    const versions = [original];
+    await page.route(requestsOf(id), async (route) => {
+      const document: Document = await (await route.fetch()).json();
+      const [first] = document.versions;
+      const json = {
+        ...document,
+        archived_file_name: 'first.pdf',
+        versions: versions.map((version) => ({ ...first, ...version })),
+      };
+      await route.fulfill({ json });
+    });
+    await page.route('**/preview/*', (route) => {
+      const version = new URL(route.request().url()).searchParams.get('version');
+      if (version === String(id)) {
+        return route.fulfill({
+          body: Buffer.from(createPdf('Draft', 'Depaper', 1)),
+          contentType: 'application/pdf',
+        });
+      }
+      return route.fulfill({ body: 'The signed one', contentType: 'text/plain; charset=utf-8' });
+    });
+    await page.goto(`documents/${id}/details`);
+    await expect(word(page, 'Draft')).toBeVisible();
+    const archive = page.getByRole('menuitem', { name: 'Archive file (PDF)' });
+    const download = page.getByRole('button', { name: 'Download' });
+    await download.click();
+    await expect(archive).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    versions.unshift({ id: id + 5000, mime_type: 'text/plain', has_archive_version: false });
+    await comeBack(page);
+    await expect(preview(page).getByText('The signed one')).toBeVisible();
+    await expect(page.locator('.page')).toHaveCount(0);
+    await download.click();
+    await expect(page.getByRole('menuitem', { name: 'Original file' })).toBeVisible();
+    await expect(archive).toHaveCount(0);
+    await page.keyboard.press('Escape');
+
+    // Nobody can print a mail without an archive file.
+    await expect(page.getByRole('button', { name: 'Print' })).toBeVisible();
+    versions.unshift({ id: id + 6000, mime_type: 'message/rfc822', has_archive_version: false });
+    await comeBack(page);
+    await expect(preview(page).getByRole('link', { name: 'Download the file' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Print' })).toHaveCount(0);
+  });
+
+  test('never gives the pages of two files', async ({ page }) => {
+    const files = ['Before', 'After'].map((title) => Buffer.from(createPdf(title, 'Depaper', 300)));
+    let now = 0;
+    let change = () => {};
+    const changed = new Promise<void>((resolve) => {
+      change = resolve;
+    });
+    await page.route('**/preview/*', async (route) => {
+      const [, first, last] = /^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range ?? '') ?? [];
+      const start = Number(first);
+      // The beginning and the end arrive. The part between them waits, and then it belongs to the new file.
+      if (start >= 100_000 && start < 300_000) await changed;
+      const file = files[now] ?? Buffer.alloc(0);
+      const end = Math.min(last ? Number(last) + 1 : start + 100_000, file.length);
+      await route.fulfill({
+        status: 206,
+        body: file.subarray(start, end),
+        headers: {
+          'Content-Type': 'application/pdf',
+          'Accept-Ranges': 'bytes',
+          'Content-Range': `bytes ${start}-${end - 1}/${file.length}`,
+          ETag: `"${now}"`,
+        },
+      });
+    });
+    await page.goto(`documents/${sample('slowPdf')}/preview`);
+    await expect(sheet(page, 1).getByText('Before', { exact: true })).toBeVisible();
+    const number = page.getByRole('textbox', { name: 'Page' });
+    await number.fill('150');
+    await number.press('Enter');
+    now = 1;
+    change();
+    await expect(sheet(page, 150).getByText('After', { exact: true })).toBeVisible();
+    await expect(number).toHaveValue('150');
+    await expect(number).toBeFocused();
+    await number.fill('1');
+    await number.press('Enter');
+    await expect(sheet(page, 1).getByText('After', { exact: true })).toBeVisible();
   });
 });
 
@@ -531,10 +625,10 @@ test.describe('a slow or broken way to the file', () => {
     let isComplete = false;
     page.on('request', (request) => {
       const range = request.headers().range;
-      if (range && request.url().endsWith('/preview/')) parts.push(range);
+      if (range && request.url().includes('/preview/')) parts.push(range);
     });
     page.on('requestfinished', (request) => {
-      if (request.url().endsWith('/preview/') && !request.headers().range) isComplete = true;
+      if (request.url().includes('/preview/') && !request.headers().range) isComplete = true;
     });
     await page.goto(`documents/${sample('slowPdf')}/preview`);
     await expect(sheet(page, 1).getByText('Slow', { exact: true })).toBeVisible();
@@ -567,7 +661,7 @@ test.describe('a slow or broken way to the file', () => {
     });
 
     test('says when the file is missing, for each kind', async ({ page }) => {
-      await page.route('**/preview/', (route) =>
+      await page.route('**/preview/*', (route) =>
         route.fulfill({ status: 404, json: { detail: 'Not found.' } }),
       );
       for (const name of ['hostilePdf', 'picture', 'text', 'tiff'] as const) {
@@ -576,19 +670,19 @@ test.describe('a slow or broken way to the file', () => {
           'The file of this document is missing on the server.',
         );
       }
-      await page.unroute('**/preview/');
+      await page.unroute('**/preview/*');
       await preview(page).getByRole('button', { name: 'Try again' }).click();
       await expect(page.locator('.page')).toHaveCount(3);
     });
 
     test('goes on by itself when the server is back', async ({ page }) => {
       await page.route('**/healthz', (route) => route.abort());
-      await page.route('**/preview/', (route) => route.abort());
+      await page.route('**/preview/*', (route) => route.abort());
       for (const name of ['picture', 'hostilePdf'] as const) {
         await page.goto(`documents/${sample(name)}/preview`);
         await expect(preview(page).getByRole('alert')).toContainText('The server does not answer.');
       }
-      await page.unroute('**/preview/');
+      await page.unroute('**/preview/*');
       await page.unroute('**/healthz');
       await expect(sheet(page, 1).getByText('Hostile')).toBeVisible();
       await expect(preview(page).getByRole('alert')).toHaveCount(0);
@@ -596,7 +690,7 @@ test.describe('a slow or broken way to the file', () => {
 
     test('does not ask without a pause for a file that never comes', async ({ page }) => {
       let requests = 0;
-      await page.route('**/preview/', (route) => {
+      await page.route('**/preview/*', (route) => {
         requests += 1;
         return route.fulfill({ status: 502 });
       });
@@ -609,7 +703,7 @@ test.describe('a slow or broken way to the file', () => {
     test('keeps the pages when the server goes away in the middle', async ({ page }) => {
       await page.route('**/healthz', (route) => route.abort());
       // The connection breaks after the first pages, and nothing from the middle arrives.
-      await page.route('**/preview/', (route) => {
+      await page.route('**/preview/*', (route) => {
         const [, first] = /^bytes=(\d+)-/.exec(route.request().headers().range ?? '') ?? [];
         const isLost = Number(first) > 90_000 && Number(first) < 390_000;
         return isLost ? route.abort() : route.continue();
@@ -622,7 +716,7 @@ test.describe('a slow or broken way to the file', () => {
       const number = page.getByRole('textbox', { name: 'Page' });
       await number.fill('150');
       await number.press('Enter');
-      await page.unroute('**/preview/');
+      await page.unroute('**/preview/*');
       await page.unroute('**/healthz');
       await expect(sheet(page, 150).getByText('Broken', { exact: true })).toBeVisible();
       await expect(preview(page).getByRole('alert')).toHaveCount(0);

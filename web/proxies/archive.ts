@@ -48,9 +48,24 @@ export class Archive {
   }
 
   /** Sends a file, and waits until it is a document. */
-  async import(name: string, content: string | Uint8Array, more: Record<string, string> = {}) {
+  import(name: string, content: string | Uint8Array, more: Record<string, string> = {}) {
+    return this.send('documents/post_document/', name, content, more);
+  }
+
+  /** Sends a newer file for a document. */
+  addVersion(id: number, name: string, content: string | Uint8Array) {
+    return this.send(`documents/${id}/update_version/`, name, content);
+  }
+
+  /** Returns the number of the document or the version. */
+  private async send(
+    address: string,
+    name: string,
+    content: string | Uint8Array,
+    more: Record<string, string> = {},
+  ): Promise<number> {
     const mimeType = name.endsWith('.pdf') ? 'application/pdf' : 'text/plain';
-    const answer = await this.request.post(`${this.base}documents/post_document/`, {
+    const answer = await this.request.post(`${this.base}${address}`, {
       headers: this.headers,
       multipart: { document: { name, mimeType, buffer: Buffer.from(content) }, ...more },
     });
@@ -75,6 +90,13 @@ export class Archive {
   async read(id: number) {
     const address = `${this.base}documents/${id}/?full_perms=true`;
     return (await this.request.get(address, { headers: this.headers })).json();
+  }
+
+  /** Moves a document to the trash, or one of its versions. */
+  async remove(id: number, version?: number): Promise<void> {
+    const address = `${this.base}documents/${id}/${version === undefined ? '' : `versions/${version}/`}`;
+    const answer = await this.request.delete(address, { headers: this.headers });
+    expect(answer.ok()).toBe(true);
   }
 
   async change(id: number, data: object): Promise<void> {

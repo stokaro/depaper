@@ -126,6 +126,17 @@ type Named = Pick<Schemas['Document'], 'id' | 'title' | 'created'>;
 /** Fills in what the server also sends and what the interface does not show yet. */
 export function completeDocument(fields: Named & Partial<Schemas['Document']>): Schemas['Document'] {
   const added = `${fields.created}T12:00:00Z`;
+  const mime_type = fields.mime_type ?? 'application/pdf';
+  const first = {
+    id: fields.id,
+    is_root: true,
+    version_index: null,
+    version_label: null,
+    added,
+    checksum: fields.id.toString(16).padStart(64, '0'),
+    mime_type,
+    has_archive_version: !!fields.archived_file_name,
+  };
   return {
     content: '',
     correspondent: null,
@@ -139,14 +150,14 @@ export function completeDocument(fields: Named & Partial<Schemas['Document']>): 
     archive_serial_number: null,
     original_file_name: `${fields.title}.pdf`,
     archived_file_name: null,
-    mime_type: 'application/pdf',
+    mime_type,
     page_count: 1,
     root_document: null,
     is_shared_by_requester: false,
     notes: [],
     custom_fields: [],
     duplicate_documents: [],
-    versions: [],
+    versions: [first],
     owner: null,
     user_can_change: true,
     ...fields,

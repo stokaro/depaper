@@ -2,7 +2,7 @@
 
 The interface is TypeScript with React. It is one application that is loaded once and talks to the HTTP API. [The decision record](../docs/decisions/web-stack.md) explains the choice of the libraries.
 
-It has the frame around all pages: navigation, user menu, notifications, preferences and messages. Every address of paperless-ngx has a page, but most of them only say that their function is planned, and link to its task. Built are the document list with its filters, the page of a document with its fields, its custom fields, its shared access, its text and its file, and the settings of a user.
+It has the frame around all pages: navigation, user menu, notifications, preferences and messages. Every address of paperless-ngx has a page, but most of them only say that their function is planned, and link to its task. Built are the document list with its filters, the page of a document with its fields, its custom fields, its shared access, its text and its file, the trash, and the settings of a user.
 
 ## Work on it
 
@@ -183,9 +183,23 @@ A page itself shows only that its own request failed: with `Failure` in the plac
 
 What the list looks like (`src/documents/display.ts`) is no part of the address: the form, the visible fields and the last filters stay in the browser, for each user. A tab stores only what the user has changed in it, so that two tabs do not overwrite each other. A new field of a document needs an entry in `fields` there, and its place in `list/table.tsx` and `list/parts.tsx`. The custom fields that the user has switched on are in the same object, as `custom_field_<id>`. Their definitions load only then, and the titles of linked documents come with one request for the whole page of the list.
 
+### A short list with actions
+
+`src/trash/trash-page.tsx` is the example, for a list with pages of 25 rows where the user does something with one row or with several.
+
+| Part                     | What it does                                                                                                                                                                |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ChoiceTable`            | a table with a box in front of each row. `isFixed` is for a row that this user cannot change. The arrows go from the row to its buttons, and the table is one stop for Tab. |
+| `useRowSelection(shown)` | the chosen rows. Only rows on the screen can be chosen, and a row that goes away is not chosen anymore. For a selection over all pages see [above](#a-selection).           |
+| `ListLine`               | the line below the list with the numbers and the pages                                                                                                                      |
+| `RemovalQuestion`        | the question before something is removed. No button has the focus, so one Enter too much removes nothing.                                                                   |
+
+- **A question with a number is about exactly the objects that it has counted.** The page reads their IDs before the question opens, and sends these IDs. What comes to the list meanwhile stays, because nobody has agreed to it. If one of them is gone, the server refuses the request, and the page says so.
+- **Many objects go in portions.** `src/trash/work.ts` sends 200 at once, one request after the other. The work goes on when the user opens another page. If something fails, the message says how many are gone for good, and only then what went wrong.
+
 ### The preview of a file
 
-`src/viewer/` shows files. Other pages use three parts of it. Each one takes a document of the API:
+`src/viewer/` shows files. Other pages use three parts of it. Each one takes a document of the API, with its `versions`, and shows the newest file of it. `mime_type` and `archived_file_name` of a document belong to its first file, so nothing but `fileOf()` in `file.ts` reads them. The addresses name the version, so a page never gets a mix of two files:
 
 - **`FilePreview`** is the large preview. It fills its place. `words` are marked in the file from the start.
 - **`PreviewControl`** is a sign for a row or a card. A click opens the file in a new tab. After half a second of rest, a small window shows the file. A row can have it without a cost, because nothing is loaded before that.

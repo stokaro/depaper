@@ -2,7 +2,18 @@
 
 A deleted document goes to the trash first. It can come back unchanged, until somebody removes it for good or the server does it after some days. This page has the rules for users and administrators first, and then what a developer needs.
 
-The pages of the web interface for the trash are planned ([#175](https://github.com/stokaro/depaper/issues/175)). The API has everything already.
+## In the web interface
+
+The page "Trash" lists what this user can restore or remove for good. What was deleted last comes first. Each row shows how many days are left. A sign opens the file, without a restore. A phone shows the days below the title.
+
+- **Restore** works at once. A message then leads to the document.
+- **Delete for good** asks first, for one document or for the selected ones of the page.
+- **Empty the trash** is for all pages. The question says how many documents go, and exactly these go. A document that comes to the trash while the question is open stays there. If somebody has restored one of them in the meantime, nothing is deleted, and the page says so.
+- The page sends 200 documents at once and shows how far it is. You can open other pages meanwhile. If you close the tab, the rest stays in the trash. When something goes wrong in the middle, the message says how many documents are gone already.
+- If the connection breaks before the answer comes, nobody knows whether the server has done it. The page says this too, and loads the list again.
+- When the [clean-up is switched off](#settings), the page says so and shows no days.
+
+The page needs `delete_document` and `view_document`. If an administrator takes one of them away while it is open, the buttons go away.
 
 ## Delete, restore, empty
 
@@ -137,4 +148,4 @@ It looks as if all files were gone already. Then the notes would go, and the fil
 - `trash/removal.rs` has the rows. **Whoever adds a table with data of documents looks here.** A foreign key can remove the rows, but it does not tell the search index, the history or an open page about it.
 - `trash/notes.rs` and `trash/files.rs` have the notes and the files. A new kind of file needs a line in `notes::write`.
 
-The tests: `crates/core/tests/trash.rs` for the rules and for two at once on each database, `trash_files.rs` for the files, `crates/http/tests/trash.rs` for the API, `apps/depaper/tests/killed_trash.rs` for a server that is killed at a random moment, again and again, and `apps/depaper/tests/takeover.rs` for the old database.
+The tests: `crates/core/tests/trash.rs` for the rules and for two at once on each database, `trash_files.rs` for the files, `crates/http/tests/trash.rs` for the API, `web/e2e/trash.spec.ts` for the page, `apps/depaper/tests/killed_trash.rs` for a server that is killed at a random moment, again and again, and `apps/depaper/tests/takeover.rs` for the old database.

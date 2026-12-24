@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
 import { createPdf } from '../dev/pdf.ts';
 import { pages as table } from '../src/pages/table.ts';
-import { asUser, comeBack, expect, ownDocument, ownUser, requestsOf, showAs } from './test.ts';
+import { asUser, comeBack, expect, ownDocument, ownTrash, ownUser, requestsOf, showAs } from './test.ts';
 
 /**
  * Everything that the accessibility checks look at. A page of `src/pages/table.ts` comes here by itself. Add
@@ -16,16 +16,6 @@ import { asUser, comeBack, expect, ownDocument, ownUser, requestsOf, showAs } fr
  * cannot know that Tab closes the list first. A test shows that it does.
  */
 const behindOpenChoices = ['^aria_hidden_nontabbable:'];
-
-/**
- * React Aria makes the title the header of its row, so that a screen reader says it in
- * every column. HTML wants a `th` for that, and React Aria has a `td`. Browsers and
- * screen readers go by the role.
- */
-const rowHeaders = ['^table_aria_descendants: .*<td [^>]*role="rowheader"'];
-
-/** The box of a row gets its name from `aria-labelledby`: "Select", and the title. Its label is only the place to press. */
-const rowChecks = ['^label_content_exists: .*_row_'];
 
 export interface View {
   name: string;
@@ -193,7 +183,6 @@ export async function showCustom(page: Page, form: 'table' | 'smallCards' | 'lar
 const documentViews: View[] = [
   {
     name: 'the document list as a table',
-    accepted: [...rowHeaders, ...rowChecks],
     prepare: async (page) => {
       await showAs(page, 'table');
       await openList(page);
@@ -366,6 +355,58 @@ const documentViews: View[] = [
     },
   },
   {
+    name: 'the trash with chosen documents, a version, and one that goes with the next clean-up',
+    prepare: async (page) => {
+      const first = await ownTrash(page, 31);
+      await page.route('**/api/trash/?*', async (route) => {
+        const answer = await (await route.fetch()).json();
+        const version = answer.results.find(({ id }: { id: number }) => id === first + 25);
+        if (version) Object.assign(version, { root_document: 12, original_file_name: 'signed.pdf' });
+        await route.fulfill({ json: answer });
+      });
+      await page.goto('trash?page=2');
+      await expect(page.getByText('Goes with the next clean-up')).toBeVisible();
+      await page.getByRole('row', { name: /Old letter 27\b/ }).click();
+      await expect(page.getByText(/^\W*1\W* of \W*31\W* selected$/)).toBeVisible();
+    },
+  },
+  {
+    name: 'a long deletion in the trash',
+    prepare: async (page) => {
+      await ownTrash(page, 450);
+      let requests = 0;
+      await page.route('**/api/trash/', async (route) => {
+        requests += 1;
+        if (requests === 1) await route.continue();
+      });
+      await page.goto('trash');
+      await page.getByRole('button', { name: 'Empty the trash' }).click();
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Delete for good' }).click();
+      await expect(page.getByRole('progressbar')).toContainText(/200\W* of \W*450\W* deleted for good/);
+    },
+  },
+  {
+    name: 'the trash without the right to delete',
+    prepare: async (page) => {
+      await ownTrash(page, 3);
+      await page.route('**/api/trash/?*', async (route) => {
+        const answer = await (await route.fetch()).json();
+        for (const entry of answer.results) entry.user_access.delete = false;
+        await route.fulfill({ json: answer });
+      });
+      await page.goto('trash');
+      await expect(page.getByText(/^You do not have the right to restore or delete/)).toBeVisible();
+    },
+  },
+  {
+    name: 'the empty trash, and a server that does not empty it by itself',
+    prepare: async (page) => {
+      await ownTrash(page, 0, { settings: { trash_cleanup_enabled: false } });
+      await page.goto('trash');
+      await expect(page.getByText('The trash is empty.')).toBeVisible();
+    },
+  },
+  {
     name: 'a document with a part that did not load',
     prepare: async (page) => {
       const id = ownDocument(256);
@@ -412,7 +453,6 @@ const documentViews: View[] = [
   },
   {
     name: 'the custom fields in the list',
-    accepted: [...rowHeaders, ...rowChecks],
     prepare: async (page) => {
       await showCustom(page, 'table');
       await page.goto(`documents?id__in=${withFields.join()}`);
@@ -604,11 +644,19 @@ export const dialogs: Record<string, DialogView> = {
     },
     open: press,
   },
+  'trash-ask': {
+    opener: async (page) => {
+      await ownTrash(page, 3);
+      await page.goto('trash');
+      return page.getByRole('button', { name: 'Empty the trash' });
+    },
+    open: press,
+  },
   print: {
     opener: async (page) => {
       const phrase = randomBytes(6).toString('hex');
       const file = createPdf('Payslip', 'Depaper', 1, { phrase });
-      await page.route('**/api/documents/*/preview/', (route) =>
+      await page.route('**/api/documents/*/preview/*', (route) =>
         route.fulfill({ body: Buffer.from(file), contentType: 'application/pdf' }),
       );
       await page.goto(`documents/${ownDocument(29)}/details`);

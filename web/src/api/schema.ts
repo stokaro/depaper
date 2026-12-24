@@ -1149,10 +1149,20 @@ export interface components {
             added: string;
             /** @description SHA-256 of the original */
             checksum: string;
+            /**
+             * @description Whether clients get the archive file of this version. Only Depaper has
+             *     it.
+             */
+            has_archive_version: boolean;
             /** Format: int64 */
             id: number;
             /** @description Whether it is the first file. It has the ID of the document. */
             is_root: boolean;
+            /**
+             * @description The type of the original. The one of the document belongs to the first
+             *     file. Only Depaper has it.
+             */
+            mime_type: string;
             /**
              * Format: int32
              * @description Null for the first file

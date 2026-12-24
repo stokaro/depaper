@@ -233,6 +233,11 @@
   depaper: <version of Depaper>
   issue: 30
   reason: "`version` is the version of paperless-ngx whose contract Depaper follows, because clients look at it. The version of Depaper has its own key."
+- case: ui_settings/*
+  field: body.settings.trash_cleanup_enabled
+  depaper: true
+  issue: 175
+  reason: The page of the trash says how long a document stays there. Without the regular clean-up it stays until somebody removes it, and only the server knows whether there is one.
 - case: ui_settings/write
   field: status
   reference: 200
@@ -479,6 +484,41 @@
   depaper: {"0": {"field": ["<text>"]}}
   issue: 100
   reason: A user without the right to see custom fields can keep and change the fields of a document, but cannot add another one. It is answered like an unknown field.
+- case: "*"
+  field: "body.**.versions[].mime_type"
+  depaper: application/pdf
+  issue: 321
+  reason: The type of the document belongs to its first file. A client that shows the newest one has to know its type and whether it has an archive file.
+- case: "*"
+  field: "body.**.versions[].mime_type"
+  depaper: text/csv
+  issue: 321
+  reason: The type of the document belongs to its first file. A client that shows the newest one has to know its type and whether it has an archive file.
+- case: "*"
+  field: "body.**.versions[].mime_type"
+  depaper: text/plain
+  issue: 321
+  reason: The type of the document belongs to its first file. A client that shows the newest one has to know its type and whether it has an archive file.
+- case: "*"
+  field: "body.**.versions[].has_archive_version"
+  depaper: false
+  issue: 321
+  reason: The type of the document belongs to its first file. A client that shows the newest one has to know its type and whether it has an archive file.
+- case: "*"
+  field: body.mime_type
+  depaper: application/pdf
+  issue: 321
+  reason: The type of the document belongs to its first file. A client that shows the newest one has to know its type and whether it has an archive file.
+- case: "*"
+  field: body.mime_type
+  depaper: text/plain
+  issue: 321
+  reason: The type of the document belongs to its first file. A client that shows the newest one has to know its type and whether it has an archive file.
+- case: "*"
+  field: body.has_archive_version
+  depaper: false
+  issue: 321
+  reason: The type of the document belongs to its first file. A client that shows the newest one has to know its type and whether it has an archive file.
 - case: "*"
   field: "body.**.custom_fields[0].value[0]"
   reference: "3"

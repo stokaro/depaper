@@ -33,7 +33,9 @@ use axum::http::{Extensions, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get};
 use axum::{Json, Router};
-use depaper_config::{Accounts, MailSettings, Problems, Proxy, SecretKey, SignIn, TimeZone};
+use depaper_config::{
+    Accounts, MailSettings, Problems, Proxy, Schedule, SecretKey, SignIn, TimeZone,
+};
 use depaper_core::{Appearance, Archive, Imports, TaskKind, Trash};
 use depaper_storage::MediaStore;
 use serde_json::json;
@@ -70,6 +72,8 @@ pub struct Settings {
     pub app_logo: Option<String>,
     pub update_check: Option<bool>,
     pub trash_delay: i64,
+    /// Whether the regular job removes what is older than that.
+    pub empties_trash: bool,
     pub audit_log: bool,
     /// The names of the variables that are set.
     pub variables: Vec<String>,
@@ -97,6 +101,7 @@ impl Settings {
             app_logo: settings.app_logo.clone(),
             update_check: settings.update_check,
             trash_delay: settings.trash_delay,
+            empties_trash: matches!(settings.trash_schedule, Schedule::At(_)),
             audit_log: settings.audit_log,
             variables: settings.variables.clone(),
             accounts: settings.accounts.clone(),

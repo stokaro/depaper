@@ -356,7 +356,7 @@ test.describe('the preview of a file', () => {
       const first = page.locator('[data-document]').first();
       await expect(first).toContainText('Piano tuning');
       const control = first.getByRole('link', { name: /^Open the file of .*Piano tuning.* in a new tab$/ });
-      await expect(control).toHaveAttribute('href', /\/preview\/#search=%22piano%22$/);
+      await expect(control).toHaveAttribute('href', /\/preview\/\?version=\d+#search=%22piano%22$/);
       const [sign, row] = [await control.boundingBox(), await first.boundingBox()];
       expect(Math.min(sign?.width ?? 0, sign?.height ?? 0)).toBeGreaterThanOrEqual(24);
       if (form === 'table') {

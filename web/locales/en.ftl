@@ -651,6 +651,105 @@ delete-entries = The entries on this page that are not saved get lost.
 delete-confirm = Move to the trash
 document-deleted = In the trash: { $title }
 
+## Trash
+
+# Below the heading. $days is the setting of the server.
+trash-help =
+    { $days ->
+        [one] A deleted document stays here for { $days } day. After that, the server deletes it for good.
+       *[other] A deleted document stays here for { $days } days. After that, the server deletes it for good.
+    }
+# In its place, when an administrator has switched off the regular clean-up.
+trash-help-off = Deleted documents stay here until somebody deletes them for good. The server does not do that by itself.
+trash-read-only = You do not have the right to restore or delete these documents.
+trash-is-empty = The trash is empty.
+trash-is-empty-help = A document that you delete comes here first, so you can bring it back.
+# Button for all pages of the list.
+trash-empty = Empty the trash
+# The group of buttons for the selected documents.
+trash-selected = Selected documents
+trash-restore-selected = Restore
+trash-delete-selected = Delete for good
+# The buttons of one row. $title is the title of a document.
+trash-restore = Restore { $title }
+trash-delete = Delete { $title } for good
+# The box at the top of a table, for all rows of the page.
+select-rows = Select all rows of the page
+# Column titles
+trash-deleted-at = Deleted
+trash-left = Time left
+trash-actions = Actions
+trash-days =
+    { $days ->
+        [one] { $days } day left
+       *[other] { $days } days left
+    }
+# In the same column, when the time is over.
+trash-due = Goes with the next clean-up
+# Below the title: the entry is one file version of a document, and the document itself is not in the trash.
+trash-version = A version of this document
+trash-version-file = A version of this document: { $file }
+# The question before something goes for good
+trash-ask = Delete for good?
+trash-ask-one = { $title } disappears with its file and all its data.
+trash-ask-version = A version of { $title } disappears with its file. The document stays.
+trash-ask-many =
+    { $count ->
+        [one] { $count } document disappears with its file and all its data.
+       *[other] { $count } documents disappear with their files and all their data.
+    }
+# After the sentence with the number.
+trash-ask-versions =
+    { $versions ->
+        [one] { $versions } of them is only a version. Its document stays.
+       *[other] { $versions } of them are only versions. Their documents stay.
+    }
+trash-ask-forever = Nobody can undo this.
+trash-confirm = Delete for good
+# In the line below the list, while the server works
+trash-restoring = Restoring
+trash-deleting = { $done } of { $total } deleted for good
+# The name of the bar that shows how far it is.
+trash-progress = Progress of the deletion
+trash-progress-help = You can open other pages meanwhile. If you close this tab, the rest stays in the trash.
+# Notices about what the server has done. $title is the title of a document.
+trash-restored = Restored: { $title }
+trash-restored-version = Restored: a version of { $title }
+trash-restored-many =
+    { $count ->
+        [one] { $count } document restored
+       *[other] { $count } documents restored
+    }
+trash-deleted = Deleted for good: { $title }
+trash-deleted-version = Deleted for good: a version of { $title }
+trash-deleted-many =
+    { $count ->
+        [one] { $count } document deleted for good
+       *[other] { $count } documents deleted for good
+    }
+trash-less-deleted = { $done } of { $total } documents deleted for good. The others were not in the trash anymore.
+# Somebody else has restored or deleted one of the documents, so the server did nothing.
+trash-restore-changed = Nothing was restored, because the trash has changed in the meantime. Look at the list again.
+trash-delete-changed =
+    { $done ->
+        [0] Nothing was deleted, because the trash has changed in the meantime. Look at the list again.
+       *[other] { $done } of { $total } documents are deleted for good. The rest was not deleted, because the trash has changed in the meantime. Look at the list again.
+    }
+# The reason follows, for example that the right is missing.
+trash-restore-failed = Nothing was restored.
+trash-delete-failed =
+    { $done ->
+        [0] Nothing was deleted.
+       *[other] { $done } of { $total } documents are deleted for good. The rest was not deleted.
+    }
+# The connection broke before the answer came.
+trash-restore-open = The server did not answer, so nobody knows yet whether the documents are restored. Look at the list again in a moment.
+trash-delete-open =
+    { $done ->
+        [0] The server did not answer, so nobody knows yet whether something was deleted. Look at the list again in a moment.
+       *[other] { $done } of { $total } documents are deleted for good. Then the server did not answer, so nobody knows yet about the others. Look at the list again in a moment.
+    }
+
 ## Fields for all kinds of values
 
 # Button in a field that takes the value away. $field is the name of the field.

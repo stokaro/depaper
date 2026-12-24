@@ -6,11 +6,13 @@ import { usePreference } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import {
   displayOf,
-  type FileOf,
   fetchFile,
+  numberOf,
   previewAddress,
   previewWithWords,
   reasonOfFailure,
+  type ShownFile,
+  type StoredFile,
   UnreadableFile,
 } from './file.ts';
 import { CutText, FileFailure, NoPreview, Waiting } from './file-message.tsx';
@@ -22,13 +24,13 @@ import { splitAtWords } from './words.ts';
 const loadPdfViewer = async () => (await import('./pdf-viewer.tsx')).default;
 
 interface Props {
-  file: FileOf;
+  file: ShownFile;
   words: string[];
   /** Without controls, for a small window beside something else. */
   isSmall: boolean;
 }
 
-/** A file does not change while it is visible, so nothing asks for it again. */
+/** Another file gets another key, so nothing asks for the same one again. */
 const once = { staleTime: 'static', gcTime: 0 } as const;
 
 /** Chooses how a file is shown, and loads only what this file needs. */
@@ -40,7 +42,7 @@ export function FileView({ file, words, isSmall }: Props) {
       // Phones have no viewer that could stand in a page.
       return wantsNative && !isSmall && navigator.pdfViewerEnabled !== false ? (
         <div className={styles.desk}>
-          <iframe className={styles.native} src={previewWithWords(file.id, words)} title={text('viewer')} />
+          <iframe className={styles.native} src={previewWithWords(file, words)} title={text('viewer')} />
         </div>
       ) : (
         <Pages file={file} words={words} isSmall={isSmall} />
@@ -54,7 +56,7 @@ export function FileView({ file, words, isSmall }: Props) {
     case 'none':
       return (
         <Notice>
-          <NoPreview id={file.id} />
+          <NoPreview file={file} />
         </Notice>
       );
   }
@@ -66,42 +68,42 @@ const Notice = ({ children }: { children: React.ReactNode }) => (
   </div>
 );
 
-const Arriving = ({ id }: { id: number }) => (
+const Arriving = ({ file }: { file: StoredFile }) => (
   <div className={styles.desk}>
-    <Waiting id={id} />
+    <Waiting file={file} />
   </div>
 );
 
-const Pages = ({ file: { id }, ...props }: Props & { content?: Uint8Array<ArrayBuffer> }) => (
+const Pages = ({ file, ...props }: Props & { content?: Uint8Array<ArrayBuffer> }) => (
   <LaterPart
-    key={id}
+    key={numberOf(file)}
     load={loadPdfViewer}
-    id={id}
+    file={file}
     {...props}
-    waiting={<Arriving id={id} />}
+    waiting={<Arriving file={file} />}
     failedClass={styles.message}
   />
 );
 
 function TiffFile(props: Props) {
-  const { id } = props.file;
+  const { file } = props;
   const pdf = useQuery({
-    queryKey: ['file', id, 'tiff'],
+    queryKey: ['file', numberOf(file), 'tiff'],
     queryFn: async ({ signal }) => {
-      const [file, { pdfFromTiff }] = await Promise.all([
-        fetchFile(id, signal).then((response) => response.arrayBuffer()),
+      const [content, { pdfFromTiff }] = await Promise.all([
+        fetchFile(file, signal).then((response) => response.arrayBuffer()),
         import('./tiff.ts'),
       ]);
-      return pdfFromTiff(new Uint8Array(file));
+      return pdfFromTiff(new Uint8Array(content));
     },
     ...once,
   });
   if (pdf.data) return <Pages {...props} content={pdf.data} />;
-  if (!pdf.error) return <Arriving id={id} />;
+  if (!pdf.error) return <Arriving file={file} />;
   if (pdf.error instanceof RequestError) {
     return (
       <Notice>
-        <FileFailure id={id} error={pdf.error} onRetry={() => pdf.refetch()} />
+        <FileFailure file={file} error={pdf.error} onRetry={() => pdf.refetch()} />
       </Notice>
     );
   }
@@ -109,7 +111,7 @@ function TiffFile(props: Props) {
   return <Picture {...props} />;
 }
 
-function Picture({ file: { id, title }, isSmall }: Pick<Props, 'file' | 'isSmall'>) {
+function Picture({ file, isSmall }: Pick<Props, 'file' | 'isSmall'>) {
   const { text } = useLanguage();
   const [attempt, setAttempt] = useState(0);
   const [isShown, setShown] = useState(false);
@@ -122,9 +124,9 @@ function Picture({ file: { id, title }, isSmall }: Pick<Props, 'file' | 'isSmall
     return (
       <Notice>
         {error instanceof UnreadableFile ? (
-          <NoPreview id={id} />
+          <NoPreview file={file} />
         ) : (
-          <FileFailure id={id} error={error} onRetry={retry} />
+          <FileFailure file={file} error={error} onRetry={retry} />
         )}
       </Notice>
     );
@@ -135,13 +137,13 @@ function Picture({ file: { id, title }, isSmall }: Pick<Props, 'file' | 'isSmall
         <img
           key={attempt}
           className={styles.picture}
-          src={previewAddress(id)}
-          alt={title || text('untitled', { id })}
+          src={previewAddress(file)}
+          alt={file.title || text('untitled', { id: file.id })}
           onLoad={() => setShown(true)}
-          onError={async () => setError(await reasonOfFailure(id))}
+          onError={async () => setError(await reasonOfFailure(file))}
         />
       </Scroller>
-      {!isShown && <Waiting id={id} />}
+      {!isShown && <Waiting file={file} />}
     </div>
   );
 }
@@ -165,12 +167,12 @@ function Scroller({ isSmall, children }: { isSmall: boolean; children: React.Rea
 /** Bytes of a text that are shown at most. A browser gets slow with much more. */
 const longest = { page: 1_000_000, window: 20_000 };
 
-function PlainText({ file: { id }, words, isSmall }: Props) {
+function PlainText({ file, words, isSmall }: Props) {
   const area = useRef<HTMLPreElement>(null);
   const limit = isSmall ? longest.window : longest.page;
   const answer = useQuery({
-    queryKey: ['file', id, 'text', limit],
-    queryFn: ({ signal }) => readText(id, limit, signal),
+    queryKey: ['file', numberOf(file), 'text', limit],
+    queryFn: ({ signal }) => readText(file, limit, signal),
     ...once,
   });
   const content = answer.data?.content;
@@ -185,16 +187,16 @@ function PlainText({ file: { id }, words, isSmall }: Props) {
   if (answer.error) {
     return (
       <Notice>
-        <FileFailure id={id} error={answer.error} onRetry={() => answer.refetch()} />
+        <FileFailure file={file} error={answer.error} onRetry={() => answer.refetch()} />
       </Notice>
     );
   }
-  if (!answer.data) return <Arriving id={id} />;
+  if (!answer.data) return <Arriving file={file} />;
   return (
     <>
       {answer.data.isCut && !isSmall && (
         <div className={styles.message}>
-          <CutText id={id} />
+          <CutText file={file} />
         </div>
       )}
       <div className={styles.desk}>

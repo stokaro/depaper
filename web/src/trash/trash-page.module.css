@@ -1,0 +1,42 @@
+.list {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+/* The old rows stay until the next ones are here. */
+.list[aria-busy="true"] > table {
+  opacity: 0.55;
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Somebody who decides about a document has to see its whole title. */
+.title {
+  display: grid;
+  padding-block: var(--space-2);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.more {
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+.bar {
+  overflow: hidden;
+  height: var(--space-1);
+  margin-block: var(--space-2) var(--space-1);
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.filled {
+  height: 100%;
+  background: var(--press);
+}

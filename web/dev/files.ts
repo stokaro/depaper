@@ -195,6 +195,7 @@ export function fileAnswer(
     'Content-Disposition': action === 'download' ? 'attachment; filename="file"' : 'inline; filename="file"',
     'X-Content-Type-Options': 'nosniff',
     'Accept-Ranges': 'bytes',
+    ETag: `"${document.id}-${action}-${whole.length}"`,
     ...(type !== 'application/pdf' && { 'Content-Security-Policy': sandbox }),
     ...(action !== 'download' && { 'Cache-Control': 'no-cache' }),
   };

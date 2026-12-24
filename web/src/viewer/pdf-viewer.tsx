@@ -17,6 +17,7 @@ import { DownIcon, MinusIcon, PlusIcon, UpIcon } from '../parts/icons.tsx';
 import { usePreference } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { useFormats } from '../text/use-formats.ts';
+import { ChangedFile, numberOf, type StoredFile } from './file.ts';
 import { FileFailure, Locked, Waiting } from './file-message.tsx';
 import { PasswordForm } from './password-form.tsx';
 import { keepPassword, passwordOf, useKeptPassword } from './passwords.ts';
@@ -27,7 +28,7 @@ import { nextZoom, zoomSteps } from './zoom.ts';
 const closed: PdfState = { pages: 0, page: 1, matches: null };
 
 interface Props {
-  id: number;
+  file: StoredFile;
   /** The PDF itself, if it is not the file that the server has. */
   content?: Uint8Array<ArrayBuffer>;
   /** They are marked from the start, each one for itself. */
@@ -37,9 +38,10 @@ interface Props {
 }
 
 /** Shows all pages of a PDF below each other, with selectable text, zoom, page number and search. */
-export default function PdfViewer({ id, content, words, isSmall }: Props) {
+export default function PdfViewer({ file, content, words, isSmall }: Props) {
   const { text } = useLanguage();
   const { number } = useFormats();
+  const id = numberOf(file);
   const container = useRef<HTMLDivElement>(null);
   const pdf = useRef<PdfPages>(null);
   const [state, setState] = useState(closed);
@@ -55,13 +57,13 @@ export default function PdfViewer({ id, content, words, isSmall }: Props) {
 
   const open = useEffectEvent((area: HTMLDivElement) => {
     let given = passwordOf(id);
-    setState(closed);
+    setState({ ...closed, page: opening.page });
     setShown(false);
     setError(undefined);
     setQuestion(undefined);
     return openPdf({
       container: area,
-      source: content ?? id,
+      source: content ?? file,
       password: given,
       isSparing: isSmall,
       start: { page: opening.page, zoom: isSmall ? 'page-width' : zoom, query },
@@ -96,6 +98,13 @@ export default function PdfViewer({ id, content, words, isSmall }: Props) {
     pdf.current = opened;
     return () => opened.close();
   }, [opening]);
+
+  // The pages before and after the change do not belong together.
+  const isOtherFile = error instanceof ChangedFile;
+  const openAgain = useEffectEvent(() => setOpening({ page: state.page }));
+  useEffect(() => {
+    if (isOtherFile) openAgain();
+  }, [isOtherFile]);
 
   // The user has just typed the password for the printer.
   const kept = useKeptPassword(id);
@@ -147,9 +156,9 @@ export default function PdfViewer({ id, content, words, isSmall }: Props) {
     if (pdf.current?.goOn()) setError(undefined);
     else setOpening({ page: state.page });
   };
-  const failure = error && (
+  const failure = error && !isOtherFile && (
     <div className={styles.message}>
-      <FileFailure id={id} error={error} isPartly={!!state.pages} onRetry={retry} />
+      <FileFailure file={file} error={error} isPartly={!!state.pages} onRetry={retry} />
     </div>
   );
   const isEmpty = !state.pages;
@@ -162,8 +171,9 @@ export default function PdfViewer({ id, content, words, isSmall }: Props) {
             value={state.page}
             onChange={(page) => pdf.current?.goTo(page)}
             minValue={1}
-            maxValue={Math.max(state.pages, 1)}
-            isDisabled={!state.pages}
+            maxValue={state.pages || opening.page}
+            // The file can open again while somebody types here. A disabled field would lose the focus and the number.
+            isReadOnly={!state.pages}
           >
             <Label>{text('page')}</Label>
             <Input className={styles.number} />
@@ -243,7 +253,7 @@ export default function PdfViewer({ id, content, words, isSmall }: Props) {
             {isSmall ? <Locked /> : <PasswordForm question={question} onAnswer={answerHere} />}
           </div>
         )}
-        {!isShown && !error && !question && <Waiting id={id} />}
+        {!isShown && !error && !question && <Waiting file={file} />}
       </div>
     </>
   );

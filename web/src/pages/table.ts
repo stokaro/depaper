@@ -35,6 +35,8 @@ export interface Page {
   name: PageName;
   /** One of these rights is enough. Without a list, the page is for everybody. */
   rights?: Right[];
+  /** This one is necessary too. */
+  alsoNeeds?: Right;
   /** The issue that builds the page. A page without it is ready. */
   planned?: number;
 }
@@ -126,7 +128,7 @@ export const pages: MainPage[] = [
     icon: TrashIcon,
     group: 'manage',
     rights: ['delete_document'],
-    planned: 175,
+    alsoNeeds: 'view_document',
   },
   {
     path: 'settings',
@@ -172,7 +174,9 @@ export const pages: MainPage[] = [
 export const documentationIcon = BookIcon;
 
 export function isOpen(page: Page, myself: Myself): boolean {
-  return page.rights?.some((right) => may(myself, right)) ?? true;
+  const { rights, alsoNeeds } = page;
+  if (alsoNeeds && !may(myself, alsoNeeds)) return false;
+  return rights?.some((right) => may(myself, right)) ?? true;
 }
 
 /** Addresses of older versions, below the first slash. */

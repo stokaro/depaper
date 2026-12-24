@@ -135,7 +135,7 @@ test.describe('when the user leaves during a save', () => {
     await narrow(page).click();
     await sent;
     await page.goto('about:blank');
-    await expect.poll(() => stored(context)).toEqual({ slim_sidebar: true });
+    await expect.poll(() => stored(context)).toMatchObject({ slim_sidebar: true });
   });
 
   test('the browser asks if the change is not sent yet', async ({ page, context }) => {
@@ -148,7 +148,7 @@ test.describe('when the user leaves during a save', () => {
     await page.evaluate(() => setTimeout(() => location.assign('about:blank')));
     expect((await question).type()).toBe('beforeunload');
     await (await question).dismiss();
-    await expect.poll(() => stored(context)).toEqual({ slim_sidebar: true });
+    await expect.poll(() => stored(context)).toMatchObject({ slim_sidebar: true });
   });
 });
 

@@ -69,8 +69,7 @@ for (const color of ['#ffff00', '#000033']) {
             .nth(1)
             .click({ position: { x: 3, y: 12 } });
           await expect(page.locator('[data-document][data-selected]')).toHaveCount(1);
-          const accepted = views.find(({ name }) => name === 'the document list as a table')?.accepted;
-          expect(await violations(page, accepted)).toEqual([]);
+          expect(await violations(page)).toEqual([]);
         });
       }
       for (const address of ['documents/12/details', 'parts']) {
@@ -92,8 +91,9 @@ test.describe('all pages and dialogs are in these checks', () => {
   test('each dialog', () => {
     const folder = new URL('../src/', import.meta.url);
     const files = globSync('**/*.tsx', { cwd: folder })
-      // Its dialogs are examples for contributors. No release has this page.
-      .filter((file) => !file.endsWith('gallery-page.tsx'))
+      // The dialogs of the first one are examples for contributors, and no release has this page. The second one
+      // gets its title from the pages that use it.
+      .filter((file) => !/(?:gallery-page|removal-question)\.tsx$/.test(file))
       .map((file) => ({ file, ...dialogsIn(readFileSync(new URL(file, folder), 'utf8')) }));
     expect(
       files.flatMap(({ file, unclear }) => unclear.map((place) => `${file}:${place}`)),

@@ -245,7 +245,7 @@ export function CardActions({ document }: { document: Document }) {
       <IconLink
         label={text('download-document', { title })}
         icon={<DownloadIcon />}
-        href={downloadAddress(document.id)}
+        href={downloadAddress(document)}
         download
       />
     </div>
@@ -267,7 +267,7 @@ export function Thumbnail({ document }: { document: Pick<Document, 'id'> }) {
     <img
       className={styles.picture}
       data-inverted={isInverted || undefined}
-      src={thumbnailAddress(document.id)}
+      src={thumbnailAddress(document)}
       alt=""
       loading="lazy"
       decoding="async"

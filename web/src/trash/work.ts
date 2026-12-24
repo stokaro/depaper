@@ -1,0 +1,48 @@
+/** What the user does with the trash at the moment. It goes on while the user opens other pages. */
+
+export type TrashAction = 'restore' | 'empty';
+
+export interface TrashWork {
+  action: TrashAction;
+  /** What the server has confirmed. */
+  done: number;
+  total: number;
+}
+
+/**
+ * The IDs in one request. The server also removes so many at once, in one transaction. So after a lost
+ * answer, everybody knows about all but these.
+ */
+export const atOnce = 200;
+
+let work: TrashWork | undefined;
+const listeners = new Set<() => void>();
+
+export const currentWork = (): TrashWork | undefined => work;
+
+export function subscribeToWork(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+function set(next: TrashWork | undefined): void {
+  work = next;
+  for (const listener of listeners) listener();
+}
+
+/** Sends one request, and returns the IDs that the server has restored or removed. */
+export type Send = (action: TrashAction, ids: number[]) => Promise<readonly number[]>;
+
+/**
+ * Sends the IDs in portions, and stops at the first failure. `currentWork()` then still has the number of
+ * what is done, until somebody calls `endWork`.
+ */
+export async function runWork(action: TrashAction, ids: readonly number[], send: Send): Promise<void> {
+  set({ action, done: 0, total: ids.length });
+  for (let start = 0; start < ids.length; start += atOnce) {
+    const { length } = await send(action, ids.slice(start, start + atOnce));
+    set({ action, done: (work?.done ?? 0) + length, total: ids.length });
+  }
+}
+
+export const endWork = (): void => set(undefined);

@@ -6,6 +6,7 @@ import {
   expect,
   type Page,
 } from '@playwright/test';
+import { firstWithTrash } from '../dev/trash.ts';
 import type { components } from '../src/api/schema.ts';
 
 interface Checks {
@@ -214,6 +215,32 @@ export async function asUser(page: Page | BrowserContext, account: Account) {
   });
   return stored;
 }
+
+/**
+ * Lets the page belong to a user of this test alone, with so many documents in the trash. The first one was
+ * deleted an hour ago, and each next one a day before. Returns the ID of the first, and the next IDs follow.
+ */
+export async function ownTrash(
+  page: Page,
+  count: number,
+  { permissions = trashRights, settings = {} }: Pick<Account, 'permissions' | 'settings'> = {},
+): Promise<number> {
+  const { testId, project, repeatEachIndex, retry } = test.info();
+  const hash = createHash('sha256').update(`${testId} ${project.name} ${repeatEachIndex} ${retry}`);
+  const id = firstWithTrash + (hash.digest().readUInt32BE() % 1_000_000) * 1000 + count;
+  const ofServer = { trash_delay: 30, trash_cleanup_enabled: true };
+  await asUser(page, { id, permissions, settings: { ...ofServer, ...settings } });
+  return id * 1000;
+}
+
+/** What a user needs who works with the trash and with the documents that come back. */
+export const trashRights = [
+  'view_uisettings',
+  'view_document',
+  'delete_document',
+  'view_tag',
+  'view_customfield',
+];
 
 /**
  * Lets the page work without the live connection, as behind some proxies. It asks the server once at the start

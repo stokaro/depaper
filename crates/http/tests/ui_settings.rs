@@ -75,6 +75,7 @@ async fn the_values_of_the_server_win() {
             "version": "1",
             "depaper_version": "2",
             "trash_delay": 1,
+            "trash_cleanup_enabled": false,
             "app_title": "x",
             "update_checking": { "enabled": true, "backend_setting": "x" },
         }),
@@ -87,6 +88,7 @@ async fn the_values_of_the_server_win() {
         // A client puts the address of the server in front, with the base path.
         "app_logo": "/logo/a.png",
         "trash_delay": 7,
+        "trash_cleanup_enabled": true,
         "auditlog_enabled": false,
         "update_checking": { "enabled": true, "backend_setting": true },
         "email_enabled": false,
@@ -98,6 +100,19 @@ async fn the_values_of_the_server_win() {
     save(&user, json!({ "update_checking": [1] })).await;
     let update = &settings(&user).await["update_checking"];
     assert_eq!(update, &json!({ "backend_setting": true }));
+}
+
+/// The page of the trash says how many days are left only if something happens
+/// after them.
+#[tokio::test]
+async fn the_cleanup_of_the_trash_is_on_with_a_schedule() {
+    for (schedule, expected) in [("disable", false), ("0 3 * * 0", true)] {
+        let server = server_with(&[("PAPERLESS_EMPTY_TRASH_TASK_CRON", schedule)]).await;
+        let user = server.user("anna", &BOTH).await;
+        let answer = settings(&user).await;
+        assert_eq!(answer["trash_cleanup_enabled"], expected, "{schedule}");
+        assert_eq!(answer["trash_delay"], 30);
+    }
 }
 
 /// The interface offers to send documents by mail only then.

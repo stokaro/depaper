@@ -1,12 +1,12 @@
-import { fetchFile } from './file.ts';
+import { fetchFile, type StoredFile } from './file.ts';
 
 /** The beginning of a text, and whether there is more. */
 export async function readText(
-  id: number,
+  file: StoredFile,
   limit: number,
   signal?: AbortSignal,
 ): Promise<{ content: string; isCut: boolean }> {
-  const { body } = await fetchFile(id, signal);
+  const { body } = await fetchFile(file, signal);
   const decoder = new TextDecoder();
   let content = '';
   let size = 0;

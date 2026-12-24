@@ -7,6 +7,7 @@ import {
   documentsOfServer,
   expect,
   ownDocument,
+  ownTrash,
   shownDocuments,
   test,
 } from './test.ts';
@@ -187,4 +188,26 @@ test.describe('a field whose script did not load', () => {
     await expect(links).toBeVisible();
     await expect(links).not.toBeFocused();
   });
+});
+
+test('the trash works with taps', async ({ page }) => {
+  await ownTrash(page, 3);
+  await page.goto('trash');
+  const row = (number: number) => page.getByRole('row', { name: new RegExp(`Old letter ${number}\\b`) });
+  await expect(row(1)).toContainText(/30\W* days left/);
+  await staysInWidth(page);
+  await row(1)
+    .getByRole('button', { name: /^Restore/ })
+    .tap();
+  await expect(row(1)).toHaveCount(0);
+  await row(2).locator('label').tap();
+  await page
+    .getByRole('group', { name: 'Selected documents' })
+    .getByRole('button', { name: 'Delete for good' })
+    .tap();
+  const question = page.getByRole('alertdialog', { name: 'Delete for good?' });
+  await expect(question).toContainText('Old letter 2');
+  await question.getByRole('button', { name: 'Delete for good' }).tap();
+  await expect(row(2)).toHaveCount(0);
+  await expect(row(3)).toBeVisible();
 });
