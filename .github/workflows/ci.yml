@@ -65,6 +65,12 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      # Docker Hub sometimes answers with an error for a moment.
+      - run: |
+          for try in 1 2 3 4 5; do
+            docker compose -f dev/compose.yaml pull --quiet ${{ matrix.database.server }} && break
+            sleep $((try * 5))
+          done
       - run: docker compose -f dev/compose.yaml up --wait ${{ matrix.database.server }}
       - run: cargo xtask check --part ${{ matrix.database.server }} ${{ matrix.tests }}
 
