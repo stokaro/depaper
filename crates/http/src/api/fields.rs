@@ -41,6 +41,8 @@ pub(super) struct Description {
     pub is_required: bool,
     pub can_be_null: bool,
     pub kind: Kind,
+    /// What a client has to know beyond the name. It can be empty.
+    pub about: &'static str,
 }
 
 #[derive(Clone, Debug)]
@@ -109,6 +111,7 @@ impl<'a> Fields<'a> {
             name,
             is_required: false,
             can_be_null: false,
+            about: "",
         }
     }
 
@@ -141,6 +144,7 @@ pub struct Field<'f, 'a> {
     name: &'static str,
     is_required: bool,
     can_be_null: bool,
+    about: &'static str,
 }
 
 type Read<T> = Result<T, Texts>;
@@ -153,6 +157,12 @@ impl Field<'_, '_> {
     /// `POST` and `PUT` need the field.
     pub fn required(mut self) -> Self {
         self.is_required = true;
+        self
+    }
+
+    /// Adds a text for clients to the description of the API.
+    pub fn about(mut self, text: &'static str) -> Self {
+        self.about = text;
         self
     }
 
@@ -471,6 +481,7 @@ impl Field<'_, '_> {
             name,
             is_required,
             can_be_null,
+            about,
         } = self;
         let (is_list, is_text, is_any) = (
             matches!(kind, Kind::List(_)),
@@ -482,6 +493,7 @@ impl Field<'_, '_> {
             is_required,
             can_be_null,
             kind,
+            about,
         });
         let Source::Request { values, is_partial } = fields.source else {
             return None;

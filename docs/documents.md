@@ -58,6 +58,7 @@ A database goes on with a statement when the client is gone, and the statement k
 
 - In a list of IDs, an unknown document is a wrong value, and a hidden one is `Forbidden`. Nothing happens then.
 - With filters, the operation can change many documents. So `read_strictly` in `crates/http/src/api/filters.rs` refuses everything that the list ignores: an unknown filter, an empty value, a part of a list that is not a number. A spelling mistake would select documents that the user does not mean.
+- With a search in the filters, a client also sends the `ordering` of its list in `filters`. With a [threshold](search.md#typing-errors), a list in the order of the scores leaves out weak documents, and a list with another order shows them. Without `ordering`, the selection is the one of the first list, so an operation on a list by date would miss some documents. v3.6.3 leaves them out in both cases.
 
 ### Files
 

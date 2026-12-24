@@ -73,10 +73,17 @@ impl Input for SelectionRequest {
     }
 
     fn read(fields: &mut Fields<'_>) -> Self {
+        let of_all = "With `true`, all documents that pass the `filters` are selected, except the \
+                      `excluded_documents`. Otherwise `documents` has the IDs.";
+        let of_filters = "The parameters of the list of documents. With a search, send the \
+                          `ordering` of the list too. Without it, or with an order by `score`, \
+                          the weak documents that such a list leaves out are not selected. A list \
+                          with another order shows them.";
+        let filters = fields.field("filters").about(of_filters).any_object();
         Self {
             documents: fields.field("documents").ids(),
-            is_all: fields.field("all").boolean().unwrap_or(false),
-            filters: fields.field("filters").any_object().unwrap_or_default(),
+            is_all: fields.field("all").about(of_all).boolean().unwrap_or(false),
+            filters: filters.unwrap_or_default(),
             excluded: fields.field("excluded_documents").ids().unwrap_or_default(),
         }
     }
