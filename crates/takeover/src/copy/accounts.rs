@@ -298,7 +298,8 @@ impl Copy<'_, '_> {
                     known.leave_out("permissions on objects that do not exist");
                     return Ok(());
                 };
-                if grant.can_delete == 1 {
+                // Without the right to view, the other one has no effect.
+                if grant.can_delete == 1 && grant.can_view == 1 {
                     let kind = kind.replace('_', " ");
                     let right = format!("{holder} {} for {kind} {id}", grant.holder);
                     known.rights_to_delete.push(right);
