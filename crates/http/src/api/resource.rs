@@ -110,6 +110,9 @@ async fn list<T: Resource>(call: Call) -> Result<Json<PageOf<T>>, Failure> {
     page_of(&call).await.map(Json)
 }
 
+/// An addition of Depaper for the list of a tree, see `docs/api-resources.md`.
+const IS_TOP: &str = "is_top";
+
 /// The page of a list that the client asks for.
 pub(crate) async fn page_of<T: Resource>(call: &Call) -> Result<PageOf<T>, Failure> {
     let selection = list_selection::<T>(call)?;
@@ -127,6 +130,7 @@ pub(crate) fn list_selection<T: Resource>(call: &Call) -> Result<Selection<T>, F
         page: page(query)?,
         page_size: page_size(query),
         with_all_ids: call.request.version < Version::V10,
+        is_top: T::IS_TREE && query.is_on(IS_TOP),
         sharing: sharing_details(query),
         details: T::details(query, Target::List)?,
     })
@@ -144,6 +148,7 @@ pub(crate) async fn whole_list<T: Resource>(
         page: Page::Number(1),
         page_size: LARGEST_PAGE,
         with_all_ids: false,
+        is_top: false,
         sharing: SharingDetails::default(),
         details,
     };
@@ -310,6 +315,11 @@ pub(crate) fn list_parameters<T: Resource>() -> Vec<Parameter> {
             orders.join(", ")
         );
         parameters.push(Parameter::text("ordering", orders));
+    }
+    if T::IS_TREE {
+        let text = "Only the found objects without another found one above them. The others are in \
+                    `children`, so each object is in the list once";
+        parameters.push(Parameter::boolean(IS_TOP, text));
     }
     parameters.extend(common_parameters::<T>(Target::List));
     parameters.extend(Filters::<T>::describe(T::filters));
@@ -569,26 +579,29 @@ impl<T: EditableResource> Input for ResourceInput<T> {
 /// Reads `owner` and `set_permissions`.
 pub(crate) fn sharing(fields: &mut Fields<'_>) -> SharingInput {
     let owner = fields.field("owner").or_null(|field| field.id());
-    let grants = fields.field("set_permissions").object(|fields| {
-        let mut holders = |name| {
-            let holders = fields.field(name).object(|fields| {
-                let users = fields.field("users").or_null(|field| field.ids());
-                let groups = fields.field("groups").or_null(|field| field.ids());
-                // `null` is the same as an empty list.
-                HoldersInput {
-                    users: users.map(Option::unwrap_or_default),
-                    groups: groups.map(Option::unwrap_or_default),
-                }
-            });
-            holders.unwrap_or_default()
-        };
-        let grants = GrantsInput {
-            view: holders("view"),
-            change: holders("change"),
-        };
-        // A typing mistake must not look like success.
-        fields.refuse_others();
-        grants
-    });
+    let grants = fields.field("set_permissions").object(grants);
     SharingInput { owner, grants }
+}
+
+/// Reads the users and groups with a right for an object.
+pub(crate) fn grants(fields: &mut Fields<'_>) -> GrantsInput {
+    let mut holders = |name| {
+        let holders = fields.field(name).object(|fields| {
+            let users = fields.field("users").or_null(|field| field.ids());
+            let groups = fields.field("groups").or_null(|field| field.ids());
+            // `null` is the same as an empty list.
+            HoldersInput {
+                users: users.map(Option::unwrap_or_default),
+                groups: groups.map(Option::unwrap_or_default),
+            }
+        });
+        holders.unwrap_or_default()
+    };
+    let grants = GrantsInput {
+        view: holders("view"),
+        change: holders("change"),
+    };
+    // A typing mistake must not look like success.
+    fields.refuse_others();
+    grants
 }

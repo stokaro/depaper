@@ -12,6 +12,88 @@
     - {request: POST /api/bulk_edit_objects/, as: viewer, json: {objects: ["{tag.one}"], object_type: tags, operation: delete}}
     - {request: POST /api/bulk_edit_objects/, json: {objects: ["{tag.one}", "{tag.two}"], object_type: tags, operation: delete}}
     - {request: GET /api/tags/?name__istartswith=bulk, only: [count]}
+- case: deletion of objects of others
+  as: editor
+  version: 10
+  steps:
+    - {request: POST /api/correspondents/, json: {name: bulk own}, name: correspondent.own}
+    - {request: POST /api/correspondents/, as: admin, json: {name: bulk free, owner: null}, name: correspondent.free}
+    - {request: POST /api/correspondents/, as: admin, json: {name: bulk hidden}, name: correspondent.hidden}
+    - {request: POST /api/correspondents/, as: admin, json: {name: bulk shared, set_permissions: {view: {users: ["{user.editor}"]}, change: {users: ["{user.editor}"]}}}, name: correspondent.shared}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{correspondent.own}", "{correspondent.hidden}"], object_type: correspondents, operation: delete}}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{correspondent.own}", "{correspondent.shared}"], object_type: correspondents, operation: delete}}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{correspondent.own}", 4711], object_type: correspondents, operation: delete}}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{correspondent.own}", "{correspondent.own}"], object_type: correspondents, operation: delete}}
+    - {request: GET /api/correspondents/?name__istartswith=bulk, as: admin, only: ["results[].name"]}
+    # Everything that the filter finds, and that this user may delete.
+    - {request: POST /api/bulk_edit_objects/, json: {all: true, filters: {name__istartswith: bulk}, object_type: correspondents, operation: delete}}
+    - {request: GET /api/correspondents/?name__istartswith=bulk, as: admin, only: ["results[].name"]}
+    - {request: POST /api/bulk_edit_objects/, as: admin, json: {objects: ["{correspondent.hidden}", "{correspondent.shared}"], object_type: correspondents, operation: delete}}
+- case: rights of objects of others
+  as: editor
+  version: 10
+  steps:
+    - {request: POST /api/document_types/, json: {name: bulk own}, name: document_type.own}
+    - {request: POST /api/document_types/, as: admin, json: {name: bulk hidden}, name: document_type.hidden}
+    - {request: POST /api/document_types/, as: admin, json: {name: bulk shared, set_permissions: {view: {users: ["{user.editor}"]}, change: {users: ["{user.editor}"]}}}, name: document_type.shared}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{document_type.own}", "{document_type.hidden}"], object_type: document_types, operation: set_permissions, permissions: {view: {users: ["{user.viewer}"], groups: []}, change: {users: [], groups: []}}}}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{document_type.own}", "{document_type.shared}"], object_type: document_types, operation: set_permissions, permissions: {view: {users: ["{user.viewer}"], groups: []}, change: {users: [], groups: []}}}}
+    - {request: POST /api/bulk_edit_objects/, json: {all: true, filters: {name__istartswith: bulk}, object_type: document_types, operation: set_permissions, permissions: {view: {users: ["{user.viewer}"], groups: []}, change: {users: [], groups: []}}}}
+    - {request: GET /api/document_types/?name__istartswith=bulk&full_perms=true, as: admin, only: ["results[].owner", "results[].permissions"]}
+    # The own right goes away with the owner.
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{document_type.own}"], object_type: document_types, operation: set_permissions, owner: "{user.admin}", permissions: {view: {users: ["{user.viewer}"], groups: []}, change: {users: [], groups: []}}}}
+    - {request: GET /api/document_types/?name__istartswith=bulk, only: ["results[].name", "results[].user_can_change"]}
+    - {request: POST /api/bulk_edit_objects/, as: admin, json: {objects: ["{document_type.own}", "{document_type.hidden}", "{document_type.shared}"], object_type: document_types, operation: delete}}
+- case: rights that are added
+  version: 10
+  steps:
+    - {request: POST /api/correspondents/, json: {name: bulk owned, set_permissions: {view: {users: ["{user.viewer}"]}, change: {groups: ["{group.accounting}"]}}}, name: correspondent.owned}
+    - {request: POST /api/correspondents/, json: {name: bulk free, owner: null}, name: correspondent.free}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{correspondent.owned}", "{correspondent.free}"], object_type: correspondents, operation: set_permissions, owner: "{user.editor}", permissions: {view: {users: ["{user.stranger}"], groups: []}, change: {users: ["{user.editor}"], groups: []}}, merge: true}}
+    - {request: GET /api/correspondents/?name__istartswith=bulk&full_perms=true, only: ["results[].name", "results[].owner", "results[].permissions"]}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{correspondent.owned}", "{correspondent.free}"], object_type: correspondents, operation: set_permissions, owner: null, permissions: {view: {users: [], groups: ["{group.garden}"]}, change: {users: [], groups: []}}, merge: true}}
+    - {request: GET /api/correspondents/?name__istartswith=bulk&full_perms=true, only: ["results[].name", "results[].owner", "results[].permissions"]}
+    # Without an owner in the request, the owners stay.
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{correspondent.owned}", "{correspondent.free}"], object_type: correspondents, operation: set_permissions, permissions: {view: {users: [], groups: []}, change: {users: ["{user.stranger}"], groups: []}}, merge: false}}
+    - {request: GET /api/correspondents/?name__istartswith=bulk&full_perms=true, only: ["results[].name", "results[].owner", "results[].permissions"]}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{correspondent.owned}", "{correspondent.free}"], object_type: correspondents, operation: set_permissions, owner: null, permissions: {view: {users: [], groups: []}, change: {users: [], groups: []}}}}
+    - {request: GET /api/correspondents/?name__istartswith=bulk&full_perms=true, only: ["results[].name", "results[].owner", "results[].permissions"]}
+    - {request: POST /api/bulk_edit_objects/, json: {all: true, filters: {name__istartswith: bulk}, object_type: correspondents, operation: delete}}
+- case: tags below other tags
+  version: 10
+  steps:
+    - {request: POST /api/tags/, json: {name: bulk parent, owner: "{user.editor}"}, name: tag.parent}
+    - {request: POST /api/tags/, json: {name: lower child, parent: "{tag.parent}"}, name: tag.child}
+    - {request: POST /api/tags/, json: {name: bulk single, owner: "{user.editor}"}, name: tag.single}
+    # The child belongs to somebody else, and the user does not see it.
+    - {request: POST /api/bulk_edit_objects/, as: editor, json: {objects: ["{tag.parent}", "{tag.single}"], object_type: tags, operation: delete}}
+    - {request: POST /api/bulk_edit_objects/, as: editor, json: {all: true, filters: {name__istartswith: bulk}, object_type: tags, operation: delete}}
+    - {request: GET /api/tags/?name__istartswith=bulk, only: [display_count, "results[].name"]}
+    # The same when the user sees it.
+    - {request: "PATCH /api/tags/{tag.child}/", json: {set_permissions: {view: {users: ["{user.editor}"]}}}}
+    - {request: POST /api/bulk_edit_objects/, as: editor, json: {objects: ["{tag.parent}", "{tag.single}"], object_type: tags, operation: delete}}
+    - {request: POST /api/bulk_edit_objects/, as: editor, json: {all: true, filters: {name__istartswith: bulk}, object_type: tags, operation: delete}}
+    - {request: GET /api/tags/?name__istartswith=bulk, only: [display_count, "results[].name"]}
+    # Single tags keep their children as they are, and all tags of a filter do not.
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{tag.parent}"], object_type: tags, operation: set_permissions, permissions: {view: {users: ["{user.viewer}"], groups: []}, change: {users: [], groups: []}}}}
+    - {request: "GET /api/tags/{tag.child}/?full_perms=true", only: [owner, permissions]}
+    - {request: POST /api/bulk_edit_objects/, json: {all: true, filters: {name__istartswith: bulk}, object_type: tags, operation: set_permissions, owner: "{user.editor}", permissions: {view: {users: ["{user.viewer}"], groups: []}, change: {users: [], groups: []}}}}
+    - {request: "GET /api/tags/{tag.child}/?full_perms=true", only: [owner, permissions]}
+    - {request: POST /api/bulk_edit_objects/, as: editor, json: {objects: ["{tag.parent}", "{tag.child}"], object_type: tags, operation: delete}}
+    - {request: GET /api/tags/?name__iendswith=child, only: [count]}
+    - {request: "DELETE /api/tags/{tag.single}/"}
+- case: objects that have changed
+  version: 10
+  steps:
+    - {request: POST /api/bulk_edit_objects/?changed_ids=true, json: {all: true, filters: {name__iexact: nothing}, object_type: correspondents, operation: delete}}
+- case: owners with the same name
+  version: 10
+  steps:
+    - {request: POST /api/document_types/, json: {name: bulk same}, name: document_type.one}
+    - {request: POST /api/document_types/, json: {name: bulk same, owner: "{user.editor}"}, name: document_type.two}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{document_type.one}"], object_type: document_types, operation: set_permissions, owner: "{user.viewer}", permissions: {view: {users: ["{user.viewer}"], groups: []}, change: {users: [], groups: []}}}}
+    - {request: GET /api/document_types/?name__istartswith=bulk&full_perms=true, only: ["results[].owner", "results[].permissions"]}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{document_type.one}", "{document_type.two}"], object_type: document_types, operation: delete}}
 - case: objects that are refused
   version: 10
   each:
@@ -19,6 +101,42 @@
     - {request: POST /api/bulk_edit_objects/, json: {objects: [4711], object_type: tags, operation: delete}}
     - {request: POST /api/bulk_edit_objects/, json: {objects: [], object_type: planets, operation: delete}}
     - {request: POST /api/bulk_edit_objects/, json: {objects: [], object_type: tags, operation: paint}}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: [], object_type: tags, operation: delete}}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: [x], object_type: tags, operation: delete}}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: 7, object_type: tags, operation: delete}}
+    - {request: POST /api/bulk_edit_objects/, json: {object_type: tags, operation: delete}}
+    - {request: POST /api/bulk_edit_objects/, json: {all: maybe, objects: [], object_type: tags, operation: delete}}
+    - {request: POST /api/bulk_edit_objects/, json: {all: true, filters: {name__iexact: nothing}, object_type: tags, operation: delete}}
+    - {request: POST /api/bulk_edit_objects/, json: {all: true, filters: 7, object_type: tags, operation: delete}}
+    - {request: POST /api/bulk_edit_objects/, as: viewer, json: {}}
+    - {request: POST /api/bulk_edit_objects/, as: stranger, json: {}}
+    - {request: POST /api/bulk_edit_objects/, as: nobody, json: {}}
+    - {request: POST /api/bulk_edit_objects/, as: viewer, json: {objects: [4711], object_type: tags, operation: delete}}
+    - {request: POST /api/bulk_edit_objects/, as: viewer, json: {objects: ["{tag.invoice}"], object_type: tags, operation: delete}}
+    - {request: POST /api/bulk_edit_objects/, as: viewer, json: {all: true, filters: {name__iexact: nothing}, object_type: tags, operation: delete}}
+- case: rights that are not complete
+  version: 10
+  steps:
+    - {request: POST /api/correspondents/, json: {name: bulk one, set_permissions: {view: {users: ["{user.viewer}"], groups: ["{group.garden}"]}, change: {users: ["{user.editor}"]}}}, name: correspondent.one}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{correspondent.one}"], object_type: correspondents, operation: set_permissions}}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{correspondent.one}"], object_type: correspondents, operation: set_permissions, owner: "{user.editor}"}}
+    - {request: "GET /api/correspondents/{correspondent.one}/?full_perms=true", only: [owner, permissions]}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{correspondent.one}"], object_type: correspondents, operation: set_permissions, permissions: {view: {users: ["{user.stranger}"]}}}}
+    - {request: "GET /api/correspondents/{correspondent.one}/?full_perms=true", only: [owner, permissions]}
+    - {request: "DELETE /api/correspondents/{correspondent.one}/"}
+- case: rights that are refused
+  version: 10
+  steps:
+    - {request: POST /api/bulk_edit_objects/, json: {objects: [4711], object_type: tags, operation: set_permissions, permissions: {view: {users: ["{user.viewer}"], groups: []}, change: {users: [], groups: []}}}}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{tag.invoice}"], object_type: tags, operation: set_permissions, permissions: {}}}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{tag.invoice}"], object_type: tags, operation: set_permissions, permissions: 7}}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{tag.invoice}"], object_type: tags, operation: set_permissions, permissions: {view: {users: [4711], groups: []}, change: {users: [], groups: []}}}}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{tag.invoice}"], object_type: tags, operation: set_permissions, permissions: {view: {users: [], groups: [4711]}, change: {users: [], groups: []}}}}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{tag.invoice}"], object_type: tags, operation: set_permissions, permissions: {read: {users: [], groups: []}}}}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{tag.invoice}"], object_type: tags, operation: set_permissions, owner: 4711, permissions: {view: {users: ["{user.viewer}"], groups: []}, change: {users: [], groups: []}}}}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{tag.invoice}"], object_type: tags, operation: set_permissions, merge: maybe, permissions: {view: {users: ["{user.viewer}"], groups: []}, change: {users: [], groups: []}}}}
+    - {request: POST /api/bulk_edit_objects/, as: viewer, json: {objects: ["{tag.invoice}"], object_type: tags, operation: set_permissions, permissions: {view: {users: ["{user.viewer}"], groups: []}, change: {users: [], groups: []}}}}
+    - {request: POST /api/bulk_edit_objects/, as: viewer, json: {objects: ["{tag.invoice}"], object_type: tags, operation: set_permissions, permissions: {}}}
 - case: tags of documents
   version: 10
   steps:

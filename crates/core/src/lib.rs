@@ -67,7 +67,7 @@ pub use group::{Group, GroupInput};
 pub use import::{
     Import, ImportFile, ImportSettings, ImportTarget, ImportValues, Imports, MOST_WAITING, Received,
 };
-pub use label::{Label, LabelInput, MatchAlgorithm};
+pub use label::{Label, LabelInput, LabelSelection, ManyChanged, MatchAlgorithm};
 pub use live::{
     Audience, BulkEnd, BulkOperation, ImportProgress, ImportStep, Listener, ListenerEnd,
     LiveMessage,
@@ -86,6 +86,7 @@ pub use search::{
 pub use session::{CodeCheck, SECOND_STEP};
 pub use sharing::{
     Allowed, Grants, GrantsInput, Holders, HoldersInput, Sharing, SharingDetails, SharingInput,
+    SharingWay,
 };
 pub use sign_in::{PasswordCheck, PasswordOnly, same_account};
 pub use storage_path::StoragePath;

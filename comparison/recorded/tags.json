@@ -2333,6 +2333,54 @@
       }
     ]
   },
+  "tags/highest tags of the tree: GET /api/tags/?is_root=true": {
+    "checksum": "1ecf613541b2897a",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 7
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tags/highest tags of the tree: GET /api/tags/?is_top=true": {
+    "checksum": "b74629f0dbc450bf",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 8
+            }
+          }
+        ]
+      }
+    ]
+  },
   "tags/list": {
     "checksum": "b710a2fb70ffa6a1",
     "results": [

@@ -1,7 +1,9 @@
 //! What tags, correspondents, document types and storage paths have in common:
 //! a name, and a text that finds the documents they belong to.
 
-use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query, SelectStatement};
+mod many;
+
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, Query, SelectStatement};
 use depaper_database::{Connection, System, folded, sort_key};
 use depaper_texts::Text;
 use fancy_regex::Regex;
@@ -12,6 +14,8 @@ use crate::access::column;
 use crate::document::parts::{TAGS, VALUES};
 use crate::object::{Change, lock_rows};
 use crate::{Actor, Error, Kind, Problems, history, search, workflow};
+
+pub use many::{LabelSelection, ManyChanged};
 
 /// How the text of a label finds documents. The numbers are the ones of the
 /// API.
@@ -112,6 +116,22 @@ impl Label {
             ("match_ignores_case", self.match_ignores_case.into()),
         ]
     }
+}
+
+/// What all labels have, for these IDs. They follow their names.
+pub(crate) async fn read(
+    connection: &mut Connection,
+    kind: Kind,
+    ids: &[i64],
+) -> Result<Vec<Label>, Error> {
+    let of_these = connection.system().id_in_set(kind.column("id"), ids);
+    let labels = Query::select()
+        .exprs(Label::COLUMNS.map(|name| kind.column(name)))
+        .from(Alias::new(kind.place().table))
+        .and_where(of_these)
+        .order_by_expr(kind.column("name_sort"), Order::Asc)
+        .take();
+    Ok(connection.fetch_all(&labels).await?)
 }
 
 /// The column of a document that names its label. Tags have a table of their

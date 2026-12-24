@@ -1,6 +1,22 @@
 // Written by `pnpm generate` from the files in api/. Do not edit.
 
 export interface paths {
+    "/api/bulk_edit_objects/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["bulk_edit_objects_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/config/": {
         parameters: {
             query?: never;
@@ -799,6 +815,46 @@ export interface components {
              */
             page: number;
             value: string;
+        };
+        BulkEditObjectsRequest: {
+            /** @description With `true`, all objects that pass the `filters` are selected, except the ones that you may not change or delete. Otherwise `objects` has the IDs. */
+            all?: boolean;
+            /** @description The parameters of the list of these objects. `all` needs them. An empty object finds everything. */
+            filters?: {
+                [key: string]: unknown;
+            };
+            /** @description With `true`, the new `permissions` come to the old ones, and `owner` is only for objects without an owner. With `false`, the new ones take the place of the old ones. */
+            merge?: boolean;
+            /** @enum {string} */
+            object_type: "tags" | "correspondents" | "document_types" | "storage_paths";
+            objects?: number[];
+            /** @enum {string} */
+            operation: "set_permissions" | "delete";
+            owner?: number | null;
+            permissions?: {
+                change?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+                view?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+            };
+        };
+        BulkEditResult: {
+            /**
+             * @description Only with the parameter `changed_ids`: the objects that the request has
+             *     changed or deleted, also tags below the selected ones
+             */
+            changed_ids?: number[];
+            /**
+             * @description Only with the parameter `changed_ids`: the changed objects that you
+             *     cannot see anymore
+             */
+            hidden_ids?: number[];
+            /** @description `OK` */
+            result: string;
         };
         Correspondent: {
             /**
@@ -1985,6 +2041,53 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    bulk_edit_objects_create: {
+        parameters: {
+            query?: {
+                /** @description Shows `changed_ids` and `hidden_ids` in the answer */
+                changed_ids?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["BulkEditObjectsRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["BulkEditObjectsRequest"];
+                "multipart/form-data": components["schemas"]["BulkEditObjectsRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkEditResult"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     config_list: {
         parameters: {
             query?: never;
@@ -4575,6 +4678,8 @@ export interface operations {
                 page_size?: number;
                 /** @description One or more of name, color, matching_algorithm, match, document_count, with commas. A minus in front reverses the order. */
                 ordering?: string;
+                /** @description Only the found objects without another found one above them. The others are in `children`, so each object is in the list once */
+                is_top?: boolean;
                 /** @description Shows `permissions` in place of `user_can_change` */
                 full_perms?: boolean;
                 /** @description Adds `user_access`. Only Depaper has it. */

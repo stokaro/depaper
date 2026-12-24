@@ -155,6 +155,12 @@
   as: [admin, viewer]
   only: [count, display_count, "results[].name"]
   each: [GET /api/tags/, GET /api/tags/?is_root=true, GET /api/tags/?is_root=True, GET /api/tags/?is_root=false, GET /api/tags/?name__iexact=travel]
+- case: highest tags of the tree
+  version: 10
+  only: [count]
+  each:
+    - GET /api/tags/?is_root=true
+    - GET /api/tags/?is_top=true
 - case: numbers of the tree in version 9
   version: 9
   only: ["all[]"]

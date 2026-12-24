@@ -498,6 +498,7 @@ async fn the_description_is_open_and_complete() {
     assert_eq!(
         paths,
         [
+            "/api/bulk_edit_objects/",
             "/api/config/",
             "/api/config/{id}/",
             "/api/correspondents/",

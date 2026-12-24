@@ -2,10 +2,12 @@
 
 use std::collections::BTreeMap;
 
-use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, Query};
+use depaper_database::sea_query::{Alias, Condition, Expr, ExprTrait, Order, Query};
 use depaper_database::{Connection, FromRow};
 use depaper_texts::Text;
 
+use crate::access::column;
+use crate::object::LOCKS_AT_ONCE;
 use crate::{Actor, Error, Kind, Problems};
 
 /// What a reader learns about the rights for an object.
@@ -84,6 +86,17 @@ pub struct HoldersInput {
     pub groups: Option<Vec<i64>>,
 }
 
+/// What a change of many objects does with the owner and the grants that they
+/// have already.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SharingWay {
+    /// The new ones take their place. What the input leaves out stays.
+    Replace,
+    /// The new grants come to the old ones, and the owner is only for objects
+    /// without one.
+    Add,
+}
+
 /// The two tables of grants have the same form.
 #[derive(Clone, Copy)]
 struct Table {
@@ -110,7 +123,6 @@ struct Grant {
     object_id: i64,
     holder: i64,
     can_change: bool,
-    can_delete: bool,
 }
 
 /// The grants of several objects, by the ID of the object.
@@ -162,7 +174,7 @@ async fn rows(
 ) -> Result<Vec<Grant>, Error> {
     let object = Expr::col(Alias::new("object_id"));
     let statement = Query::select()
-        .columns(["object_id", "can_change", "can_delete"].map(Alias::new))
+        .columns(["object_id", "can_change"].map(Alias::new))
         .expr_as(Expr::col(Alias::new(table.holder)), Alias::new("holder"))
         .from(Alias::new(table.name))
         .and_where(Expr::col(Alias::new("object_kind")).eq(kind))
@@ -181,6 +193,51 @@ impl Table {
         }
     }
 
+    /// Gives a holder the grant for each of these objects that has none for it.
+    async fn add(
+        self,
+        connection: &mut Connection,
+        kind: Kind,
+        objects: &[i64],
+        holder: i64,
+        may_change: bool,
+    ) -> Result<(), Error> {
+        let place = kind.place();
+        let name = place.grants().unwrap_or_default();
+        let of_table = |name| column(self.name, name);
+        let has_one = Query::select()
+            .expr(Expr::val(1))
+            .from(Alias::new(self.name))
+            .and_where(of_table("object_kind").eq(name))
+            .and_where(of_table("object_id").equals((Alias::new(place.table), Alias::new("id"))))
+            .and_where(of_table(self.holder).eq(holder))
+            .take();
+        let rows = Query::select()
+            .expr(Expr::val(name))
+            .expr(kind.column("id"))
+            .exprs([holder.into(), true.into(), may_change.into(), false.into()] as [Expr; 4])
+            .from(Alias::new(place.table))
+            .and_where(kind.column("id").is_in(objects.iter().copied()))
+            .and_where(Expr::exists(has_one).not())
+            .take();
+        let columns = [
+            "object_kind",
+            "object_id",
+            self.holder,
+            "can_view",
+            "can_change",
+            "can_delete",
+        ];
+        let insert = Query::insert()
+            .into_table(Alias::new(self.name))
+            .columns(columns.map(Alias::new))
+            .select_from(rows)
+            .expect("the query has all columns")
+            .take();
+        connection.execute(&insert).await?;
+        Ok(())
+    }
+
     fn input(self, of: &HoldersInput) -> Option<&Vec<i64>> {
         match self.holder {
             "user_id" => of.users.as_ref(),
@@ -190,10 +247,11 @@ impl Table {
 }
 
 /// Finds the users and groups in the input that do not exist, and IDs that
-/// occur twice.
+/// occur twice. `field` has the grants in the request.
 pub(crate) async fn check(
     connection: &mut Connection,
     input: &SharingInput,
+    field: &'static str,
 ) -> Result<Problems, Error> {
     // Everybody can share with accounts that they cannot see. The interface
     // shows such an account by its ID.
@@ -205,7 +263,6 @@ pub(crate) async fn check(
     let Some(grants) = &input.grants else {
         return Ok(problems);
     };
-    let field = "set_permissions";
     for table in [USERS, GROUPS] {
         for holders in [&grants.view, &grants.change] {
             let Some(ids) = table.input(holders) else {
@@ -226,68 +283,84 @@ pub(crate) async fn check(
     Ok(problems)
 }
 
-/// Replaces the parts of the grants that the input contains.
+/// Replaces the parts of the grants of one object that the input contains.
 pub(crate) async fn write(
     connection: &mut Connection,
-    kind: &'static str,
+    kind: Kind,
     object: i64,
     input: &GrantsInput,
 ) -> Result<(), Error> {
+    write_all(connection, kind, &[object], input, SharingWay::Replace).await
+}
+
+/// The same for many objects. The caller has locked them.
+pub(crate) async fn write_all(
+    connection: &mut Connection,
+    kind: Kind,
+    objects: &[i64],
+    input: &GrantsInput,
+    way: SharingWay,
+) -> Result<(), Error> {
+    let Some(name) = kind.place().grants() else {
+        return Ok(());
+    };
     for table in [USERS, GROUPS] {
         let (view, change) = (table.input(&input.view), table.input(&input.change));
         if view.is_none() && change.is_none() {
             continue;
         }
-        // The rights of each holder who can see the object: to change it and
-        // to delete it.
-        let mut holders: BTreeMap<i64, (bool, bool)> = BTreeMap::new();
-        for old in rows(connection, table, kind, &[object]).await? {
-            holders.insert(old.holder, (old.can_change, old.can_delete));
-        }
-        if let Some(view) = view {
-            holders.retain(|holder, _| view.contains(holder));
-            for holder in view {
-                holders.entry(*holder).or_default();
+        let none = Vec::new();
+        let (seers, changers) = (view.unwrap_or(&none), change.unwrap_or(&none));
+        for objects in objects.chunks(LOCKS_AT_ONCE) {
+            let of_objects = |name: &str| {
+                Condition::all()
+                    .add(Expr::col(Alias::new("object_kind")).eq(name))
+                    .add(Expr::col(Alias::new("object_id")).is_in(objects.iter().copied()))
+            };
+            let holder = || Expr::col(Alias::new(table.holder));
+            let can = |name| Expr::col(Alias::new(name));
+            // Nobody can use a right without the right to see. It must not come
+            // back to life with the new one.
+            let mut gone = Condition::any().add(can("can_view").eq(false));
+            if way == SharingWay::Replace && view.is_some() {
+                gone = gone.add(holder().is_not_in(seers.iter().copied()));
             }
-        }
-        if let Some(change) = change {
-            for (may_change, _) in holders.values_mut() {
-                *may_change = false;
-            }
-            for holder in change {
-                holders.entry(*holder).or_default().0 = true;
-            }
-        }
-        let delete = Query::delete()
-            .from_table(Alias::new(table.name))
-            .and_where(Expr::col(Alias::new("object_kind")).eq(kind))
-            .and_where(Expr::col(Alias::new("object_id")).eq(object))
-            .take();
-        connection.execute(&delete).await?;
-        for (holder, (may_change, may_delete)) in holders {
-            let insert = Query::insert()
-                .into_table(Alias::new(table.name))
-                .columns(
-                    [
-                        "object_kind",
-                        "object_id",
-                        table.holder,
-                        "can_view",
-                        "can_change",
-                        "can_delete",
-                    ]
-                    .map(Alias::new),
-                )
-                .values_panic([
-                    kind.into(),
-                    object.into(),
-                    holder.into(),
-                    true.into(),
-                    may_change.into(),
-                    may_delete.into(),
-                ])
+            let delete = Query::delete()
+                .from_table(Alias::new(table.name))
+                .cond_where(of_objects(name))
+                .cond_where(gone)
                 .take();
-            connection.execute(&insert).await?;
+            connection.execute(&delete).await?;
+            if way == SharingWay::Replace && change.is_some() {
+                let update = Query::update()
+                    .table(Alias::new(table.name))
+                    .value(Alias::new("can_change"), false)
+                    .cond_where(of_objects(name))
+                    .and_where(can("can_change").eq(true))
+                    .and_where(holder().is_not_in(changers.iter().copied()))
+                    .take();
+                connection.execute(&update).await?;
+            }
+            if !changers.is_empty() {
+                let update = Query::update()
+                    .table(Alias::new(table.name))
+                    .value(Alias::new("can_change"), true)
+                    .cond_where(of_objects(name))
+                    .and_where(can("can_change").eq(false))
+                    .and_where(holder().is_in(changers.iter().copied()))
+                    .take();
+                connection.execute(&update).await?;
+            }
+            // Whoever may change an object can see it.
+            let mut holders = [seers.as_slice(), changers].concat();
+            holders.sort_unstable();
+            holders.dedup();
+            for holder in holders {
+                let may_change = changers.contains(&holder);
+                table
+                    .add(connection, kind, objects, holder, may_change)
+                    .await?;
+            }
         }
     }
     Ok(())
@@ -309,15 +382,14 @@ pub(crate) async fn remove_all(
     objects: &[i64],
 ) -> Result<(), Error> {
     for table in [USERS, GROUPS] {
-        let these = connection
-            .system()
-            .id_in_set(Expr::col(Alias::new("object_id")), objects);
-        let delete = Query::delete()
-            .from_table(Alias::new(table.name))
-            .and_where(Expr::col(Alias::new("object_kind")).eq(kind))
-            .and_where(these)
-            .take();
-        connection.execute(&delete).await?;
+        for objects in objects.chunks(LOCKS_AT_ONCE) {
+            let delete = Query::delete()
+                .from_table(Alias::new(table.name))
+                .and_where(Expr::col(Alias::new("object_kind")).eq(kind))
+                .and_where(Expr::col(Alias::new("object_id")).is_in(objects.iter().copied()))
+                .take();
+            connection.execute(&delete).await?;
+        }
     }
     Ok(())
 }

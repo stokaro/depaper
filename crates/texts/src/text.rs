@@ -156,6 +156,8 @@ texts! {
     "document-hidden" => DocumentHidden,
     "document-of-list-hidden" => DocumentOfListHidden,
     "tags-of-others" => TagsOfOthers,
+    "lower-tags-of-others" => LowerTagsOfOthers,
+    "objects-not-allowed" => ObjectsNotAllowed,
     "permission-not-own" => PermissionNotOwn { permission: String },
     "superuser-protected" => SuperuserProtected,
     "ranks-protected" => RanksProtected,
@@ -212,6 +214,7 @@ texts! {
 
     // Tags, correspondents and the other labels.
     "name-taken" => NameTaken,
+    "names-taken" => NamesTaken,
     "wrong-expression" => WrongExpression { reason: String },
     "wrong-color" => WrongColor,
     "own-parent" => OwnParent,
@@ -269,6 +272,11 @@ texts! {
     "not-in-trash" => NotInTrash,
     "first-file-stays" => FirstFileStays,
     "documents-or-all" => DocumentsOrAll,
+    "objects-or-all" => ObjectsOrAll,
+    "objects-not-unique" => ObjectsNotUnique,
+    "filters-needed" => FiltersNeeded,
+    "permissions-empty" => PermissionsEmpty,
+    "storage-paths-stay" => StoragePathsStay,
     "excluded-without-all" => ExcludedWithoutAll,
     "stored-file-missing" => StoredFileMissing,
     "stored-file-unreadable" => StoredFileUnreadable,

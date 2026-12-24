@@ -245,7 +245,7 @@ impl Editable for Tag {
         let tree = Tree::read(change.connection, existing::<Self>(), Self::KIND).await?;
         let mut branch = vec![self.label.clone()];
         let descendants = tree.descendants(self.id());
-        branch.extend(labels(change.connection, &descendants).await?);
+        branch.extend(label::read(change.connection, Self::KIND, &descendants).await?);
         let all: Vec<_> = branch.iter().collect();
         label::before_deletion(change, Self::KIND, &all).await?;
         // The lowest ones first, because a tag cannot lose its parent.
@@ -296,7 +296,7 @@ async fn add_to_documents(change: &mut Change<'_>, tag: i64, added: &[i64]) -> R
     let documents = label::documents_with(system, Tag::KIND, &[tag]);
     label::lock_documents(change.connection, documents.clone()).await?;
     search::update_later(change.connection, documents).await?;
-    for added in labels(change.connection, added).await? {
+    for added in label::read(change.connection, Tag::KIND, added).await? {
         let (tags, id) = (
             Alias::new("depaper_document_tags"),
             Alias::new("document_id"),
@@ -329,23 +329,6 @@ async fn add_to_documents(change: &mut Change<'_>, tag: i64, added: &[i64]) -> R
         change.connection.execute(&insert).await?;
     }
     Ok(())
-}
-
-/// The names of tags and the rest that all labels have.
-pub(crate) async fn labels(connection: &mut Connection, ids: &[i64]) -> Result<Vec<Label>, Error> {
-    let of_these = connection
-        .system()
-        .id_in_set(Expr::col(Alias::new("id")), ids);
-    let labels = Query::select()
-        .columns(Label::COLUMNS.map(Alias::new))
-        .from(Alias::new("depaper_tags"))
-        .and_where(of_these)
-        .order_by(
-            Alias::new("name_sort"),
-            depaper_database::sea_query::Order::Asc,
-        )
-        .take();
-    Ok(connection.fetch_all(&labels).await?)
 }
 
 #[cfg(test)]
