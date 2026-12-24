@@ -832,11 +832,12 @@ export interface components {
                 };
             };
             slug: string;
-            /** @description Only with the parameter `user_access`. What the user may do with this object: change it, delete it, and give it another owner or share it. The rights for the kind count too. */
+            /** @description Only with the parameter `user_access`. What the user may do with this object: see it, change it, delete it, and give it another owner or share it. The rights for the kind count too. `view` is false only in the answer to a change that took the own access away. */
             user_access?: {
                 change: boolean;
                 delete: boolean;
                 share: boolean;
+                view: boolean;
             };
             /** @description Missing with `full_perms` */
             user_can_change?: boolean;
@@ -990,11 +991,12 @@ export interface components {
             storage_path: number | null;
             tags: number[];
             title: string;
-            /** @description Only with the parameter `user_access`. What the user may do with this object: change it, delete it, and give it another owner or share it. The rights for the kind count too. */
+            /** @description Only with the parameter `user_access`. What the user may do with this object: see it, change it, delete it, and give it another owner or share it. The rights for the kind count too. `view` is false only in the answer to a change that took the own access away. */
             user_access?: {
                 change: boolean;
                 delete: boolean;
                 share: boolean;
+                view: boolean;
             };
             /** @description Missing with `full_perms` */
             user_can_change?: boolean;
@@ -1105,11 +1107,12 @@ export interface components {
                 };
             };
             slug: string;
-            /** @description Only with the parameter `user_access`. What the user may do with this object: change it, delete it, and give it another owner or share it. The rights for the kind count too. */
+            /** @description Only with the parameter `user_access`. What the user may do with this object: see it, change it, delete it, and give it another owner or share it. The rights for the kind count too. `view` is false only in the answer to a change that took the own access away. */
             user_access?: {
                 change: boolean;
                 delete: boolean;
                 share: boolean;
+                view: boolean;
             };
             /** @description Missing with `full_perms` */
             user_can_change?: boolean;
@@ -1637,11 +1640,12 @@ export interface components {
                 };
             };
             slug: string;
-            /** @description Only with the parameter `user_access`. What the user may do with this object: change it, delete it, and give it another owner or share it. The rights for the kind count too. */
+            /** @description Only with the parameter `user_access`. What the user may do with this object: see it, change it, delete it, and give it another owner or share it. The rights for the kind count too. `view` is false only in the answer to a change that took the own access away. */
             user_access?: {
                 change: boolean;
                 delete: boolean;
                 share: boolean;
+                view: boolean;
             };
             /** @description Missing with `full_perms` */
             user_can_change?: boolean;
@@ -1684,11 +1688,12 @@ export interface components {
             slug: string;
             /** @description Black or white, whatever is readable on the color */
             text_color: string;
-            /** @description Only with the parameter `user_access`. What the user may do with this object: change it, delete it, and give it another owner or share it. The rights for the kind count too. */
+            /** @description Only with the parameter `user_access`. What the user may do with this object: see it, change it, delete it, and give it another owner or share it. The rights for the kind count too. `view` is false only in the answer to a change that took the own access away. */
             user_access?: {
                 change: boolean;
                 delete: boolean;
                 share: boolean;
+                view: boolean;
             };
             /** @description Missing with `full_perms` */
             user_can_change?: boolean;

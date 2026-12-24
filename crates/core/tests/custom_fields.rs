@@ -609,8 +609,9 @@ on_every_system! {
         assert_eq!(places(put(&test, system, one, &[(links, json!([one]))]).await).len(), 1);
     }
 
-    /// The API shows such a number as null, so a client cannot see it.
-    async fn null_removes_an_infinite_number(test: TestDatabase) {
+    /// The API shows such a number as null, so a client cannot see it, and must
+    /// not remove it when it sends the list back.
+    async fn null_keeps_an_infinite_number(test: TestDatabase) {
         let test = Test::new(test).await;
         let infinite = match test.database.system() {
             System::Sqlite => "9e999",
@@ -624,6 +625,10 @@ on_every_system! {
         test.sql(&format!("UPDATE depaper_custom_field_values SET number_value = {infinite}")).await;
         assert_eq!(values(&test, document).await, json!([[number, null]]));
         assert_eq!(stored(&test, document, number).await, Some((false, None)));
+        put(&test, &test.system, document, &[(number, Value::Null)]).await.unwrap();
+        assert_eq!(stored(&test, document, number).await, Some((false, None)));
+        put(&test, &test.system, document, &[(number, json!(2))]).await.unwrap();
+        assert_eq!(values(&test, document).await, json!([[number, 2.0]]));
         put(&test, &test.system, document, &[(number, Value::Null)]).await.unwrap();
         assert_eq!(stored(&test, document, number).await, Some((true, None)));
     }

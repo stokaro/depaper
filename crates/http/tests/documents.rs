@@ -529,7 +529,7 @@ async fn a_client_learns_what_the_user_may_do() {
     let bert = server.user("bert", &EDITOR).await;
     let id = insert_document(&server, owned(anna.id)).await;
     let asked = format!("{}?user_access=true", path(id));
-    let access = |change: bool, delete: bool, share: bool| json!({ "change": change, "delete": delete, "share": share });
+    let access = |change: bool, delete: bool, share: bool| json!({ "view": true, "change": change, "delete": delete, "share": share });
     let of_owner = anna.get(&asked).await;
     assert_eq!(of_owner.ok()["user_access"], access(true, true, true));
     assert_eq!(of_owner.json["user_can_change"], true);
@@ -561,11 +561,24 @@ async fn a_client_learns_what_the_user_may_do() {
         .send("PATCH", &asked, json!({ "title": "By Bert" }))
         .await;
     assert_eq!(answer.ok()["user_access"], access(true, false, false));
-    // Whoever gives a document away sees the new state in the answer.
-    let answer = anna
-        .send("PATCH", &asked, json!({ "owner": bert.id }))
-        .await;
+
+    // Whoever gives a document away sees it for the last time in the answer.
+    let nothing = json!({ "view": false, "change": false, "delete": false, "share": false });
+    let given = json!({ "owner": bert.id });
+    let answer = anna.send("PATCH", &asked, given).await;
+    assert_eq!(answer.ok()["user_access"], nothing);
+    assert_eq!(answer.json["title"], "By Bert");
+    anna.get(&asked).await.refused(404);
+    let mut given = shared(&[bert.id]);
+    given["owner"] = anna.id.into();
+    given["set_permissions"]["view"]["users"] = json!([]);
+    let answer = bert.send("PATCH", &asked, given).await;
+    // Bert may still change it, so he may see it too.
+    assert_eq!(answer.ok()["user_access"], access(true, false, false));
+    let given = json!({ "owner": bert.id, "set_permissions": { "view": { "users": [anna.id], "groups": [] } } });
+    let answer = anna.send("PATCH", &asked, given).await;
     assert_eq!(answer.ok()["user_access"], access(false, false, false));
+    anna.get(&asked).await.ok();
 }
 
 #[tokio::test]

@@ -416,6 +416,7 @@ impl<T: Resource> Shown<T> {
             }
             if let Some(access) = sharing.access {
                 json["user_access"] = json!({
+                    "view": access.see,
                     "change": access.change,
                     "delete": access.delete,
                     "share": access.share,
@@ -474,10 +475,17 @@ impl<T: Resource> JsonSchema for Shown<T> {
             schema["properties"]["user_access"] = json!({
                 "type": "object",
                 "description": "Only with the parameter `user_access`. What the user may do with \
-                                this object: change it, delete it, and give it another owner or \
-                                share it. The rights for the kind count too.",
-                "required": ["change", "delete", "share"],
-                "properties": { "change": is_allowed, "delete": is_allowed, "share": is_allowed },
+                                this object: see it, change it, delete it, and give it another \
+                                owner or share it. The rights for the kind count too. `view` is \
+                                false only in the answer to a change that took the own access \
+                                away.",
+                "required": ["view", "change", "delete", "share"],
+                "properties": {
+                    "view": is_allowed,
+                    "change": is_allowed,
+                    "delete": is_allowed,
+                    "share": is_allowed,
+                },
             });
             if let Some(Value::Array(required)) = schema.get_mut("required") {
                 required.push("owner".into());

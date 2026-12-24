@@ -9,7 +9,7 @@ use crate::label::{Label, LabelInput};
 use crate::object::{self, Change, existing, read_rows, visible};
 use crate::tree::Tree;
 use crate::{
-    Access, Actor, Column, Editable, Error, Filter, Found, Kind, Object, Order, Problems, Reading,
+    Actor, Column, Editable, Error, Filter, Found, Kind, Object, Order, Problems, Reading,
     TextMatch, history, label, search, sharing,
 };
 
@@ -279,20 +279,10 @@ async fn check_deletion(
     actor: &Actor,
     tag: Option<&Tag>,
 ) -> Result<(), Error> {
-    let tree = Tree::read(connection, existing::<Tag>(), Tag::KIND).await?;
-    let descendants = tag.map_or_else(Vec::new, |tag| tree.descendants(tag.id()));
-    let of_branch = connection
-        .system()
-        .id_in_set(Tag::KIND.column("id"), &descendants);
-    let mut deletable = existing::<Tag>();
-    deletable
-        .cond_where(actor.condition(Access::Delete, Tag::KIND))
-        .expr(Tag::KIND.column("id"))
-        .and_where(of_branch);
-    let deletable: Vec<(i64,)> = connection.fetch_all(&deletable).await?;
-    match deletable.len() == descendants.len() {
-        true => Ok(()),
-        false => Err(Error::Forbidden(Text::TagsOfOthers)),
+    let held = object::held::<Tag>(connection, actor).await?;
+    match tag.is_some_and(|tag| held.contains(&tag.id())) {
+        true => Err(Error::Forbidden(Text::TagsOfOthers)),
+        false => Ok(()),
     }
 }
 

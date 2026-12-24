@@ -389,6 +389,7 @@ struct Row<T: Record> {
     object: T,
     sharing_owner: Option<i64>,
     sharing_may_change: bool,
+    sharing_see: bool,
     sharing_change: bool,
     sharing_delete: bool,
     sharing_share: bool,
@@ -824,6 +825,7 @@ pub(crate) async fn read_rows<T: Object>(
     rows.expr_as(owner, Alias::new("sharing_owner"))
         .expr_as(may_change, Alias::new("sharing_may_change"));
     for (access, name) in [
+        (Access::See, "sharing_see"),
         (Access::Change, "sharing_change"),
         (Access::Delete, "sharing_delete"),
         (Access::Share, "sharing_share"),
@@ -844,20 +846,42 @@ pub(crate) async fn read_rows<T: Object>(
         }
         _ => Default::default(),
     };
+    let held = match reading.sharing.access {
+        true => held::<T>(connection, actor).await?,
+        false => BTreeSet::new(),
+    };
     let found = rows.into_iter().map(|row| Found {
         sharing: grants.map(|_| Sharing {
             owner: row.sharing_owner,
             may_change: row.sharing_may_change,
             grants: all_grants.remove(&row.object.id()),
             access: reading.sharing.access.then_some(Allowed {
+                see: row.sharing_see,
                 change: row.sharing_change,
-                delete: row.sharing_delete,
+                delete: row.sharing_delete && !held.contains(&row.object.id()),
                 share: row.sharing_share,
             }),
         }),
         object: row.object,
     });
     Ok(found.collect())
+}
+
+/// The objects with something below them that the actor cannot delete. Whoever
+/// deletes an object of a tree deletes the whole branch, so these ones stay.
+pub(crate) async fn held<T: Object>(
+    connection: &mut Connection,
+    actor: &Actor,
+) -> Result<BTreeSet<i64>, Error> {
+    if !T::IS_TREE || actor.limited_user().is_none() {
+        return Ok(BTreeSet::new());
+    }
+    let tree = Tree::read(connection, existing::<T>(), T::KIND).await?;
+    let mut of_others = existing::<T>();
+    of_others.cond_where(actor.condition(Access::Delete, T::KIND).not());
+    let of_others = ids::<T>(connection, of_others).await?;
+    let held = of_others.into_iter().flat_map(|id| tree.ancestors(id));
+    Ok(held.collect())
 }
 
 /// One object of the rows, or the error for a missing one.

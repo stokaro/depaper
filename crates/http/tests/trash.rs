@@ -146,7 +146,7 @@ async fn each_user_empties_the_own_trash() {
     let answer = ben.get("/api/trash/?user_access=true").await;
     assert_eq!(
         answer.ok()["results"][0]["user_access"],
-        json!({ "change": true, "delete": true, "share": true })
+        json!({ "view": true, "change": true, "delete": true, "share": true })
     );
 
     for action in ["restore", "empty"] {

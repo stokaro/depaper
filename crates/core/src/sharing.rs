@@ -35,10 +35,13 @@ impl SharingDetails {
     };
 }
 
-/// What a reader may do with an object that they see. Both the rights for the
-/// kind and the ones for this object count.
+/// What a reader may do with an object. Both the rights for the kind and the
+/// ones for this object count.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Allowed {
+    /// False only for an actor who has just given the object away. The answer
+    /// to that change is the last one that shows it.
+    pub see: bool,
     pub change: bool,
     pub delete: bool,
     /// Give the object another owner, or share it.

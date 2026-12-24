@@ -725,7 +725,7 @@
             "type": "string"
           },
           "user_access": {
-            "description": "Only with the parameter `user_access`. What the user may do with this object: change it, delete it, and give it another owner or share it. The rights for the kind count too.",
+            "description": "Only with the parameter `user_access`. What the user may do with this object: see it, change it, delete it, and give it another owner or share it. The rights for the kind count too. `view` is false only in the answer to a change that took the own access away.",
             "properties": {
               "change": {
                 "type": "boolean"
@@ -735,9 +735,13 @@
               },
               "share": {
                 "type": "boolean"
+              },
+              "view": {
+                "type": "boolean"
               }
             },
             "required": [
+              "view",
               "change",
               "delete",
               "share"
@@ -1157,7 +1161,7 @@
             "type": "string"
           },
           "user_access": {
-            "description": "Only with the parameter `user_access`. What the user may do with this object: change it, delete it, and give it another owner or share it. The rights for the kind count too.",
+            "description": "Only with the parameter `user_access`. What the user may do with this object: see it, change it, delete it, and give it another owner or share it. The rights for the kind count too. `view` is false only in the answer to a change that took the own access away.",
             "properties": {
               "change": {
                 "type": "boolean"
@@ -1167,9 +1171,13 @@
               },
               "share": {
                 "type": "boolean"
+              },
+              "view": {
+                "type": "boolean"
               }
             },
             "required": [
+              "view",
               "change",
               "delete",
               "share"
@@ -1568,7 +1576,7 @@
             "type": "string"
           },
           "user_access": {
-            "description": "Only with the parameter `user_access`. What the user may do with this object: change it, delete it, and give it another owner or share it. The rights for the kind count too.",
+            "description": "Only with the parameter `user_access`. What the user may do with this object: see it, change it, delete it, and give it another owner or share it. The rights for the kind count too. `view` is false only in the answer to a change that took the own access away.",
             "properties": {
               "change": {
                 "type": "boolean"
@@ -1578,9 +1586,13 @@
               },
               "share": {
                 "type": "boolean"
+              },
+              "view": {
+                "type": "boolean"
               }
             },
             "required": [
+              "view",
               "change",
               "delete",
               "share"
@@ -3319,7 +3331,7 @@
             "type": "string"
           },
           "user_access": {
-            "description": "Only with the parameter `user_access`. What the user may do with this object: change it, delete it, and give it another owner or share it. The rights for the kind count too.",
+            "description": "Only with the parameter `user_access`. What the user may do with this object: see it, change it, delete it, and give it another owner or share it. The rights for the kind count too. `view` is false only in the answer to a change that took the own access away.",
             "properties": {
               "change": {
                 "type": "boolean"
@@ -3329,9 +3341,13 @@
               },
               "share": {
                 "type": "boolean"
+              },
+              "view": {
+                "type": "boolean"
               }
             },
             "required": [
+              "view",
               "change",
               "delete",
               "share"
@@ -3464,7 +3480,7 @@
             "type": "string"
           },
           "user_access": {
-            "description": "Only with the parameter `user_access`. What the user may do with this object: change it, delete it, and give it another owner or share it. The rights for the kind count too.",
+            "description": "Only with the parameter `user_access`. What the user may do with this object: see it, change it, delete it, and give it another owner or share it. The rights for the kind count too. `view` is false only in the answer to a change that took the own access away.",
             "properties": {
               "change": {
                 "type": "boolean"
@@ -3474,9 +3490,13 @@
               },
               "share": {
                 "type": "boolean"
+              },
+              "view": {
+                "type": "boolean"
               }
             },
             "required": [
+              "view",
               "change",
               "delete",
               "share"

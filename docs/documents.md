@@ -161,7 +161,7 @@ A bulk action names the tags to remove and the tags to add. It removes first, so
 - A client sends the complete list. A field that is missing goes away with its value. A field without a value (`null`) is not the same as a missing field.
 - The type of the field decides which values are right. An unchanged value is always right, because an old installation can have values that break the rules. A client that sends back what it got must not fail.
 - An error has the position in the list. `Problems::add_in_list` makes one.
-- An infinite number of an old installation is `null` in the API. `null` from a client removes it.
+- An infinite number of an old installation is `null` in the API. `null` from a client keeps it, because the client sends back what it got and cannot know that there is a value. Another number replaces it, and it goes away with the field.
 - A link can have any length with every database. An amount without a currency can also have the forms `.5`, `5.` and `+5`, and spaces around it. The server keeps the text as it is.
 - A value that changes writes an entry in the history for each field. A field that goes away has the value `None` there, like a field without a value.
 

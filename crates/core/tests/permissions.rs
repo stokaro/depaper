@@ -150,6 +150,7 @@ async fn compare(test: &Test, actor: &Actor, cases: &[Case], is_superuser: bool,
         let sharing = found.sharing.as_ref().unwrap();
         assert_eq!(sharing.may_change, may(Access::Change), "{case:?}");
         let expected = Allowed {
+            see: true,
             change: may(Access::Change),
             delete: may(Access::Delete),
             share: may(Access::Share),
@@ -264,6 +265,7 @@ on_every_system! {
             if let Ok(list) = list {
                 let own = list.objects.iter().find(|found| found.object.id() == id);
                 let expected = Allowed {
+                    see: true,
                     change: missing != Action::Change,
                     delete: missing != Action::Delete,
                     share: missing != Action::Change,

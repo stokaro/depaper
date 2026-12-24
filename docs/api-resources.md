@@ -146,7 +146,7 @@ paperless-ngx does not have these. A client that does not know them gets the sam
 
 | Addition | Where | Meaning |
 | --- | --- | --- |
-| `user_access=true` | `GET`, `PUT` and `PATCH` of each kind with the rule `Owner` | Each object gets `user_access` with `change`, `delete` and `share`: what this user may do with it. The rights for the kind count too, and the conditions are the ones that the request itself meets later. So a client does not have to know the rules about owners. |
+| `user_access=true` | `GET`, `PUT` and `PATCH` of each kind with the rule `Owner` | Each object gets `user_access` with `view`, `change`, `delete` and `share`: what this user may do with it. The answer to a change says what holds after it. A user who gives the own object away gets the object in this answer for the last time, with `view: false`, and the next request is 404. The rights for the kind count too, and the conditions are the ones that the request itself meets later. For example, `delete` is `false` for a tag with a tag of somebody else below it. So a client does not have to know the rules about owners. |
 | `unchanged_since=<time>` | `PUT` and `PATCH` of a document | The `modified` that the client knows. If somebody saved the document since, the answer is 409 and nothing changes. The server compares it in the transaction of the change, behind the lock of the document. A client then reads the document, adds its own changes and sends them again. |
 | `remove_tags` | `PUT` and `PATCH` of a document | IDs of tags that go away with everything below them. A list in `tags` never removes a tag that the user cannot see, so this is the only way to do it. An ID that is not on the document means nothing, and the answer does not tell why. |
 
