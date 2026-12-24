@@ -300,6 +300,98 @@
   depaper: {field: "{custom_field.related}", value: ["{document.report}"]}
   issue: 100
   reason: A link appears in both documents, also after an upload. The reference adds the other half only with a later change.
+- case: custom_fields/changes that Depaper judges in another way
+  field: status
+  reference: 400
+  depaper: 200
+  issue: 99
+  reason: A change that does not touch the choices of a field does not need their list. The choices stay.
+- case: custom_fields/changes that Depaper judges in another way
+  field: body.error
+  reference: ["<text>"]
+  issue: 99
+  reason: A change that does not touch the choices of a field does not need their list. The choices stay.
+- case: custom_fields/changes that Depaper judges in another way
+  field: body.name
+  depaper: Only a name
+  issue: 99
+  reason: A change that does not touch the choices of a field does not need their list. The choices stay.
+- case: custom_fields/changes that Depaper judges in another way
+  field: status
+  reference: 200
+  depaper: 400
+  issue: 99
+  reason: Two choices with one ID would be the same value, so Depaper refuses them.
+- case: custom_fields/changes that Depaper judges in another way
+  field: body.data_type
+  reference: select
+  issue: 99
+  reason: Two choices with one ID would be the same value, so Depaper refuses them.
+- case: custom_fields/changes that Depaper judges in another way
+  field: body.error
+  depaper: ["<text>"]
+  issue: 99
+  reason: Two choices with one ID would be the same value, so Depaper refuses them.
+- case: custom_fields/list
+  field: body.results[6].document_count
+  reference: 1
+  depaper: 3
+  issue: 100
+  reason: A link appears in both documents, also after an upload. The reference adds the other half only with a later change. So more documents have the field.
+- case: custom_fields/list
+  field: body.results[6].document_count
+  reference: 0
+  depaper: 2
+  issue: 100
+  reason: A link appears in both documents, also after an upload. The reference adds the other half only with a later change. So more documents have the field.
+- case: "documents/count for each object: GET /api/custom_fields/"
+  field: "body.results[].document_count[6]"
+  reference: 1
+  depaper: 3
+  issue: 100
+  reason: A link appears in both documents, also after an upload. The reference adds the other half only with a later change. So more documents have the field.
+- case: "documents/count for each object: GET /api/custom_fields/"
+  field: "body.results[].document_count[6]"
+  reference: 0
+  depaper: 2
+  issue: 100
+  reason: A link appears in both documents, also after an upload. The reference adds the other half only with a later change. So more documents have the field.
+- case: documents-change/custom fields
+  field: "body.custom_fields[0].field"
+  reference: "{custom_field.pages}"
+  depaper: "{custom_field.related}"
+  issue: 100
+  reason: The document has the field for links already, because another document links to it since its upload. A field keeps its place.
+- case: documents-change/custom fields
+  field: "body.custom_fields[0].value"
+  reference: 3
+  depaper: ["{document.recipe}"]
+  issue: 100
+  reason: The document has the field for links already, because another document links to it since its upload. A field keeps its place.
+- case: documents-change/custom fields
+  field: "body.custom_fields[1].field"
+  reference: "{custom_field.state}"
+  depaper: "{custom_field.pages}"
+  issue: 100
+  reason: The document has the field for links already, because another document links to it since its upload. A field keeps its place.
+- case: documents-change/custom fields
+  field: "body.custom_fields[1].value"
+  reference: "'{option.open}'"
+  depaper: 3
+  issue: 100
+  reason: The document has the field for links already, because another document links to it since its upload. A field keeps its place.
+- case: documents-change/custom fields
+  field: "body.custom_fields[2].field"
+  reference: "{custom_field.related}"
+  depaper: "{custom_field.state}"
+  issue: 100
+  reason: The document has the field for links already, because another document links to it since its upload. A field keeps its place.
+- case: documents-change/custom fields
+  field: "body.custom_fields[2].value"
+  reference: ["{document.recipe}"]
+  depaper: "'{option.open}'"
+  issue: 100
+  reason: The document has the field for links already, because another document links to it since its upload. A field keeps its place.
 - case: "*"
   field: "body.**.custom_fields[0].value[0]"
   reference: "3"

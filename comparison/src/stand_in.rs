@@ -14,7 +14,6 @@ use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Connection, Database, DatabaseSettings, folded, sort_key};
 use serde_json::{Value, json};
 use tokio::runtime::{Builder, Runtime};
-use uuid::Uuid;
 
 use crate::run::Missing;
 
@@ -48,7 +47,6 @@ impl StandIn {
             .collect();
         let answer = match (request.method, &path[..]) {
             ("POST", ["api", "storage_paths"]) => self.run(storage_path(self.database()?, request)),
-            ("POST", ["api", "custom_fields"]) => self.run(custom_field(self.database()?, request)),
             ("POST", ["api", "documents", document, "notes"]) => {
                 self.run(note(self.database()?, request, document.parse()?))
             }
@@ -94,28 +92,6 @@ async fn storage_path(database: &Database, request: &Missing<'_>) -> Result<Valu
     ];
     insert(&mut connection, "depaper_storage_paths", values).await;
     Ok(json!({ "id": newest(&mut connection, "depaper_storage_paths").await? }))
-}
-
-/// Until #99.
-async fn custom_field(database: &Database, request: &Missing<'_>) -> Result<Value> {
-    let mut connection = database.connection().await?;
-    let name = text(&request.body["name"])?;
-    let mut extra = request.body["extra_data"].clone();
-    for option in extra["select_options"].as_array_mut().into_iter().flatten() {
-        option["id"] = Uuid::new_v4().simple().to_string()[..16].into();
-    }
-    let extra_text = request.body.get("extra_data").map(|_| extra.to_string());
-    let values = [
-        ("name", name.into()),
-        ("name_sort", sort_key(name).into()),
-        ("name_fold", folded(name).into()),
-        ("data_type", text(&request.body["data_type"])?.into()),
-        ("extra_data", extra_text.into()),
-        ("created_at", 0.into()),
-    ];
-    insert(&mut connection, "depaper_custom_fields", values).await;
-    let id = newest(&mut connection, "depaper_custom_fields").await?;
-    Ok(json!({ "id": id, "extra_data": extra }))
 }
 
 /// Tells the search index about a change, like each function of Depaper.
