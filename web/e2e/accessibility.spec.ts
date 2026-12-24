@@ -1,7 +1,18 @@
 import { globSync, readFileSync } from 'node:fs';
-import { cutTexts, hiddenFocus, problems, startAtTop, tooWide, unmarkedTexts } from './rules.ts';
+import type { Locator, Page } from '@playwright/test';
+import { dialogsIn } from '../scripts/dialogs.ts';
+import { cutTexts, hiddenFocus, problems, showIn, startAtTop, tooWide, unmarkedTexts } from './rules.ts';
 import { asUser, expect, showAs, test } from './test.ts';
-import { addresses, dialogs, differentAddresses, openList, openPage, unknownPaths, views } from './views.ts';
+import {
+  addresses,
+  dialogs,
+  differentAddresses,
+  openList,
+  openPage,
+  popovers,
+  unknownPaths,
+  views,
+} from './views.ts';
 import { violations } from './violations.ts';
 
 /** The rules of docs/accessibility.md. The pages and dialogs come from views.ts. */
@@ -79,20 +90,75 @@ test.describe('all pages and dialogs are in these checks', () => {
 
   test('each dialog', () => {
     const folder = new URL('../src/', import.meta.url);
-    const titles = globSync('**/*.tsx', { cwd: folder }).flatMap((file) => {
-      const code = readFileSync(new URL(file, folder), 'utf8');
-      const literal = [...code.matchAll(/<Dialog\s[^>]*?title=\{text\('([\w-]+)'/g)].map(([, id]) => id);
-      const [variable] = [...code.matchAll(/<Dialog\s[^>]*?title=\{text\((\w+)\)/g)];
-      // One dialog for many kinds has the names in a table: `title: 'new-tag'`.
-      const listed = variable ? [...code.matchAll(/title: '([\w-]+)'/g)].map(([, id]) => id) : [];
-      return [...literal, ...listed];
-    });
-    expect(titles.length).toBeGreaterThan(5);
-    expect([...new Set(titles)].sort(), 'Add them to `dialogs` in e2e/views.ts').toEqual(
-      Object.keys(dialogs).sort(),
-    );
+    const files = globSync('**/*.tsx', { cwd: folder })
+      // Its dialogs are examples for contributors. No release has this page.
+      .filter((file) => !file.endsWith('gallery-page.tsx'))
+      .map((file) => ({ file, ...dialogsIn(readFileSync(new URL(file, folder), 'utf8')) }));
+    expect(
+      files.flatMap(({ file, unclear }) => unclear.map((place) => `${file}:${place}`)),
+      "Write the title as text('...')",
+    ).toEqual([]);
+    const titles = new Set(files.flatMap((file) => file.titles));
+    expect([...titles].sort(), 'Add them to `dialogs` in e2e/views.ts').toEqual(Object.keys(dialogs).sort());
+    // Dialogs in a popover have no title. The view that shows one stands in a table.
+    const own = files.filter(({ hasOwn }) => hasOwn).map(({ file }) => file);
+    expect(own.sort(), 'Add them to `popovers` in e2e/views.ts').toEqual(Object.keys(popovers).sort());
+    expect(views.map(({ name }) => name)).toEqual(expect.arrayContaining(Object.values(popovers)));
   });
 });
+
+const cutAndWide = async (page: Page) => [...(await cutTexts(page)), ...(await tooWide(page))];
+
+/**
+ * What a user really sees inside of the border: the color of the ground, and the strongest contrast to it. The
+ * styles do not say it, because the browser changes the colors in the high contrast mode.
+ */
+async function colorsOf(page: Page, part: Locator): Promise<{ ground: string; contrast: number }> {
+  const picture = [...(await part.screenshot({ animations: 'disabled' }))];
+  return page.evaluate(async (data) => {
+    const image = await createImageBitmap(new Blob([new Uint8Array(data)]));
+    const canvas = new OffscreenCanvas(image.width - 6, image.height - 6);
+    const drawing = canvas.getContext('2d');
+    drawing?.drawImage(image, -3, -3);
+    const { data: points = [] } = drawing?.getImageData(0, 0, canvas.width, canvas.height) ?? {};
+    const counts = new Map<string, number>();
+    for (let at = 0; at < points.length; at += 4) {
+      const color = [points[at], points[at + 1], points[at + 2]].join();
+      counts.set(color, (counts.get(color) ?? 0) + 1);
+    }
+    const light = (color: string) => {
+      const [red = 0, green = 0, blue = 0] = color.split(',').map((part) => {
+        const value = Number(part) / 255;
+        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * red + 0.7152 * green + 0.0722 * blue + 0.05;
+    };
+    const [[ground] = ['']] = [...counts].sort(([, one], [, more]) => more - one);
+    const contrasts = [...counts.keys()].map((color) => {
+      const [one, two] = [light(color), light(ground)];
+      return Math.max(one, two) / Math.min(one, two);
+    });
+    return { ground, contrast: Math.max(...contrasts) };
+  }, picture);
+}
+
+/** In this mode the browser takes the colors of the system, and all backgrounds are the same. */
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`a choice is visible with the high contrast of the system, ${colorScheme}`, async ({ page }) => {
+    await page.emulateMedia({ forcedColors: 'active', colorScheme });
+    await showAs(page, 'table');
+    await openList(page);
+    const rows = page.locator('[data-document]');
+    await rows.nth(1).click({ position: { x: 3, y: 12 } });
+    const box = (index: number) => rows.nth(index).locator('label span:has(> svg)');
+    expect((await colorsOf(page, box(1))).contrast).toBeGreaterThan(4.5);
+    expect((await colorsOf(page, box(2))).contrast).toBeLessThan(1.1);
+    const form = (name: string) => colorsOf(page, page.getByRole('radio', { name }));
+    const [chosen, other] = [await form('Table'), await form('Small cards')];
+    expect(chosen.ground).not.toBe(other.ground);
+    expect(chosen.contrast).toBeGreaterThan(4.5);
+  });
+}
 
 test('the check finds a field without a name and weak contrast', async ({ page }) => {
   await page.goto('documents/12/details');
@@ -107,6 +173,30 @@ test('the check finds a field without a name and weak contrast', async ({ page }
   const found = (await violations(page)).join('\n');
   expect(found).toContain('input_label_exists');
   expect(found).toContain('text_contrast_sufficient');
+});
+
+test('the checks find a text that is not in the catalog, and one that is cut', async ({ page }) => {
+  await page.goto('dashboard');
+  await showIn(page, 'en-XA');
+  expect([...(await unmarkedTexts(page)), ...(await cutTexts(page))]).toEqual([]);
+  await page.evaluate(() => {
+    const part = document.createElement('section');
+    part.innerHTML = `<p>Exact</p><button aria-label="Close it"></button><p lang="de">Etwas</p><bdi>Anna</bdi>
+      <div><b>[Ţĥé ŵĩðţĥ ĩš ţöö šmåļļ]</b></div>
+      <div><p>[Ţĥé<br>ĥéĩĝĥţ]</p></div>
+      <div><p>[Å<br>ļĩšţ<br>ţĥåţ<br>šçŕöļļš]</p></div>`;
+    const [narrow, low, list] = part.querySelectorAll('div');
+    Object.assign(narrow?.style ?? {}, { width: '5rem', overflow: 'hidden', whiteSpace: 'nowrap' });
+    Object.assign(low?.style ?? {}, { height: '1rem', overflow: 'hidden' });
+    Object.assign(list?.style ?? {}, { height: '3rem', overflow: 'auto' });
+    document.querySelector('main')?.append(part);
+  });
+  expect((await unmarkedTexts(page)).map((one) => one.split(': ')[0])).toEqual([
+    'Exact',
+    'aria-label="Close it"',
+  ]);
+  const cut = (await cutTexts(page)).map((one) => one.split(': ')[0]);
+  expect(cut).toEqual(['[Ţĥé ŵĩðţĥ ĩš ţöö šmåļļ]', 'ĥéĩĝĥţ]']);
 });
 
 test('Tab closes the open choices and never stays behind them', async ({ page }) => {
@@ -168,6 +258,56 @@ test.describe('in the language with long and marked texts', () => {
         await page.setViewportSize({ width, height: 900 });
         await expect.poll(() => cutTexts(page), `${width} pixels`).toEqual([]);
       }
+    });
+  }
+});
+
+/**
+ * What was written before the language has changed: messages, and the names of the pages of a file. These texts
+ * come from the catalog too, but nothing writes them again.
+ */
+const older = /^(?:aria-label="Page |You do not have the right|\W*[\w ]+\.\w+\W* was not added\.)/;
+
+const opened = [
+  ...views.map(({ name, prepare }) => ({ name, prepare })),
+  ...Object.entries(dialogs).map(([title, { opener, open }]) => ({
+    name: `the dialog "${title}"`,
+    prepare: async (page: Page) => {
+      await open(page, await opener(page));
+      await expect(page.getByRole('dialog').or(page.getByRole('alertdialog'))).toBeVisible();
+    },
+  })),
+];
+for (const { name, prepare } of opened.filter((one) => one.name !== 'the common parts')) {
+  test(`${name} has all texts from the catalog, and shows them whole`, async ({ page }) => {
+    await prepare(page);
+    const show = async (language: string) => {
+      await showIn(page, language);
+      if (name !== 'the dialog "keyboard"') return;
+      // It asks for the names of the keys when it opens.
+      await page.keyboard.press('?');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await page.keyboard.press('?');
+      await expect(page.getByRole('dialog')).toBeVisible();
+    };
+    await show('en-XA');
+    expect((await unmarkedTexts(page)).filter((text) => !older.test(text))).toEqual([]);
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect.poll(() => cutTexts(page), `${width} pixels`).toEqual([]);
+    }
+    await show('de-DE');
+    await page.setViewportSize({ width: 320, height: 700 });
+    await expect.poll(() => cutAndWide(page), 'German, 320 pixels').toEqual([]);
+  });
+}
+
+test.describe('in German at 320 pixels', () => {
+  test.use({ locale: 'de-DE', viewport: { width: 320, height: 700 } });
+  for (const address of differentAddresses.filter((one) => one !== 'parts')) {
+    test(`the page ${address} shows its texts whole`, async ({ page }) => {
+      await openPage(page, address);
+      await expect.poll(() => cutAndWide(page)).toEqual([]);
     });
   }
 });

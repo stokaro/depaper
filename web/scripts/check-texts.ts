@@ -14,6 +14,7 @@ import {
   root,
   translatedPercent,
 } from './catalog.ts';
+import { type Literal, literalsIn, parse } from './syntax.ts';
 
 const placeholders = (text: CatalogText) => [...text.placeholders.keys()].sort().join(', ') || 'none';
 
@@ -31,54 +32,33 @@ export function compareCatalogs(
 }
 
 /** What users see or hear: attributes of elements, and fields of a notice or of an entry in a list. */
-const visible = 'aria-label|aria-description|title|alt|placeholder|label|hint|note|text|details|description';
-const quoted = /'(?:[^'\\\n]|\\.)*'|"[^"\n]*"|`[^`]*`/.source;
-const attribute = new RegExp(`(?:^|\\s)(?:${visible})=\\{?(${quoted})`, 'gu');
-const property = new RegExp(`(?:^|[\\s{,(])(?:${visible}):\\s*(${quoted})`, 'gu');
-const child = new RegExp(`(?:>|\\})\\s*\\{(${quoted})\\}`, 'gu');
-const anyLiteral = new RegExp(`(${quoted})`, 'gu');
+const visible =
+  /^(?:aria-label|aria-description|title|alt|placeholder|label|hint|note|text|details|description)$/;
+/** These have names of styles and of parts, and never a text. */
+const technical = /^(?:style|className|id|key|lang|dir|role|type|d|viewBox|transform)$/;
 
-/** The name of the product is the same in all languages. */
-const names = new Set(['Depaper']);
+/** The name of the product is the same in all languages, and so are the names of keys. */
+const names = /^(?:Depaper|Ctrl|Cmd|Shift|Escape|Enter|Tab|Space|Backspace|Delete|Control|Meta|Alt)$/;
 
-const words = (literal: string) =>
-  literal
-    .slice(1, -1)
-    .replace(/\$\{[^}]*\}/g, '')
-    .trim();
-const hasWord = (text: string) => /\p{L}{2}/u.test(text) && !names.has(text);
+const hasWord = (text: string) => /\p{L}{2}/u.test(text) && !names.test(text);
 /** The names of texts, colors and parts have no space and no capital letter at the start. */
 const isText = (text: string) => hasWord(text) && /^\p{Lu}|\s/u.test(text);
-const isSentence = (text: string) => /^\p{Lu}[\p{L}'’]*\s+\p{L}|\p{L}{2,}\s\p{L}{2,}\s\p{L}{2,}/u.test(text);
+/** A word or a sentence with a capital letter, or some words in a row. */
+const isWritten = (text: string) =>
+  hasWord(text) && /^\p{Lu}[\p{L}'’]*\s+\p{L}|^\p{Lu}\p{Ll}+$|\p{L}{2,}\s\p{L}{2,}\s\p{L}{2,}/u.test(text);
 
-const withoutComments = (code: string) =>
-  code
-    .replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ' '))
-    .replace(/(^|\s)\/\/.*$/gm, '$1');
+function belongsIntoCatalog({ words, place }: Literal, isComponent: boolean): boolean {
+  if (place.kind === 'child') return hasWord(words);
+  if ('name' in place && visible.test(place.name))
+    return place.kind === 'attribute' ? hasWord(words) : isText(words);
+  return isComponent && isWritten(words);
+}
 
 /** Finds texts that belong into the catalog, each with its line. */
-export function textsInCode(source: string, isComponent = true): string[] {
-  const code = withoutComments(source);
-  const found = new Map<number, string>();
-  const look = (pattern: RegExp, isWrong: (text: string) => boolean) => {
-    for (const match of code.matchAll(pattern)) {
-      const literal = match[1] ?? '';
-      const place = match.index + match[0].lastIndexOf(literal);
-      // An error for the console is for developers.
-      const before = code.slice(code.lastIndexOf('\n', place) + 1, place);
-      if (isWrong(words(literal)) && !/Error\(|console\.|^import /.test(before)) found.set(place, literal);
-    }
-  };
-  look(attribute, hasWord);
-  look(property, isText);
-  if (isComponent) {
-    look(child, hasWord);
-    look(anyLiteral, isSentence);
-  }
-  return [...found]
-    .sort(([one], [other]) => one - other)
-    .map(([place, literal]) => `${code.slice(0, place).split('\n').length}: ${literal}`);
-}
+export const textsInCode = (code: string, isComponent = true): string[] =>
+  literalsIn(parse(code, isComponent ? 'code.tsx' : 'code.ts'), technical)
+    .filter((literal) => belongsIntoCatalog(literal, isComponent))
+    .map(({ line, source }) => `${line}: ${source}`);
 
 export function check(): { problems: string[]; notes: string[] } {
   const problems: string[] = [];

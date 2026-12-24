@@ -24,6 +24,7 @@ People who do not use a mouse, use a screen reader, enlarge the text or need a s
 ### Sight
 
 - Text has a contrast of 4.5 to 1. Large text and the borders of controls have 3 to 1. This holds in both modes, and with every theme color. Use the tokens in `web/src/styles/tokens.css`.
+- In the high contrast mode of the system, all backgrounds have one color. Give a sign or a chosen control its own colors in `@media (forced-colors: active)`.
 - With text of twice the size and in a window of 320 pixels, nothing is cut off and nothing scrolls sideways. Only a wide table scrolls, in its own area.
 - A control has at least 24 pixels in each direction. With a finger, the main buttons have 44: use `--control`.
 - Animations take their time from `--quick` or `--pulse`. Both are 0 if the system asks for less motion.
@@ -39,7 +40,7 @@ People who do not use a mouse, use a screen reader, enlarge the text or need a s
 `web/e2e/accessibility.spec.ts` checks the pages in light and dark, at 1440 and 390 pixels. `pnpm e2e --project=accessibility` runs it, and a problem fails the build.
 
 - **A new page is checked by itself.** The addresses come from `web/src/pages/table.ts` and `web/src/pages/router.tsx`. All planned pages look the same, so one of them stands for all.
-- **A new dialog must have an entry** under `dialogs` in `web/e2e/views.ts`, which says how a user opens it. A test compares this list with the code.
+- **A new dialog must have an entry** under `dialogs` in `web/e2e/views.ts`, which says how a user opens it. A test reads the code and compares. A dialog of React Aria in a popover needs an entry under `popovers` instead, with the name of the view that opens it.
 - Add other states of a page to `views` in the same file, for example an open menu or a list with selected rows.
 
 | Check | How |
@@ -49,7 +50,9 @@ People who do not use a mouse, use a screen reader, enlarge the text or need a s
 | One heading, title of the window, link to the content | for each address |
 | Visible focus | Tab goes through each page |
 | 320 pixels, zoom of 200 percent, text of 200 percent | nothing is wider than the window |
-| Texts that are cut off or not in the catalog | in the test language `en-XA` |
+| Texts that are not in the catalog | pages, views and dialogs in the test language `en-XA` |
+| Texts that are cut off, also by a part around them | the same, and in German at 320 pixels |
+| High contrast mode | a selected row and the chosen form of the list |
 | Right to left | in the test language `ar-XB` |
 | Focus after a dialog | for each dialog |
 | Theme colors `#ffff00` and `#000033` | contrast on the list, a document and all common parts |

@@ -59,6 +59,13 @@
   display: block;
 }
 
+/* The system has its own colors for the box, and the sign has to be visible on them. */
+@media (forced-colors: active) {
+  .box path {
+    stroke: ButtonText;
+  }
+}
+
 .hint {
   color: var(--ink-soft);
   font-size: var(--text-small);

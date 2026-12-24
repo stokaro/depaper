@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { violations } from './violations.ts';
 
 /** The rules of docs/accessibility.md that the checker for WCAG does not know. */
@@ -113,31 +113,67 @@ export const tooWide = (page: Page): Promise<string[]> =>
       .map((element) => element.outerHTML.slice(0, 140)),
   );
 
-/** Texts of the interface that do not fit into their place. Only a name that a user has typed may end in dots. */
+/**
+ * Texts of the interface that do not fit into their place, or into the place of a part around them. Only what
+ * a user has written may end in dots. It is no fault when the user can scroll to the rest.
+ */
 export const cutTexts = (page: Page): Promise<string[]> =>
-  evaluate(page, () =>
-    [...document.querySelectorAll<HTMLElement>('body *')]
-      .filter((element) => element.checkVisibility() && !isClipped(element))
-      .filter((element) =>
-        [...element.childNodes].some(
-          (node) => node.nodeType === 3 && /[^\x20-\x7e]{2}/.test(node.nodeValue ?? ''),
-        ),
-      )
-      .filter((element) => getComputedStyle(element).overflowX !== 'visible')
-      .filter((element) => element.scrollWidth > element.clientWidth + 1)
-      .map((element) => `${element.textContent}: ${element.outerHTML.slice(0, 100)}`),
-  );
+  evaluate(page, () => {
+    const found = new Set<string>();
+    const range = document.createRange();
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const { currentNode: node } = walker;
+      const { parentElement: parent } = node;
+      if (!node.nodeValue?.trim() || !parent?.checkVisibility({ visibilityProperty: true })) continue;
+      if (isClipped(parent) || parent.closest('bdi, [dir=auto], .textLayer')) continue;
+      range.selectNodeContents(node);
+      const lines = [...range.getClientRects()].filter(({ width, height }) => width > 0 && height > 0);
+      let [canScrollX, canScrollY] = [false, false];
+      for (let around: Element | null = parent; around; around = around.parentElement) {
+        const { overflowX, overflowY } = getComputedStyle(around);
+        const { left, right, top, bottom } = around.getBoundingClientRect();
+        canScrollX ||= /auto|scroll/.test(overflowX);
+        canScrollY ||= /auto|scroll/.test(overflowY);
+        const isCut = lines.some((line) => {
+          // The box of a line is higher than its letters.
+          const spare = line.height / 5;
+          const isWider = line.left < left - 1 || line.right > right + 1;
+          const isHigher = line.top < top - spare || line.bottom > bottom + spare;
+          return (
+            (isWider && !canScrollX && overflowX !== 'visible') ||
+            (isHigher && !canScrollY && overflowY !== 'visible')
+          );
+        });
+        if (isCut) found.add(`${node.nodeValue.trim()}: ${around.outerHTML.slice(0, 100)}`);
+      }
+    }
+    return [...found];
+  });
 
 /**
  * Texts that are not in the catalog, on a page in the language en-XA. Its texts have no plain letters. What a
  * user has written has `dir="auto"` or `<bdi>`, and what is the same in all languages has `translate="no"`.
+ * A part in another language has its own `lang`.
  */
 export const unmarkedTexts = (page: Page): Promise<string[]> =>
   page.evaluate(() => {
-    const isPlain = (text: string) => /[a-z]{3}/i.test(text) && !/[\u00c0-\u1fff]/.test(text);
+    // React Aria brings its own texts, and it does not know this language. The browser has a name for it.
+    const ofReactAria =
+      /^(?:English \(Pseudo-Accents\)|Dismiss|Select|Suggestions|sortable column|Press Delete to remove tag\.|.* (?:options? available|selected)\.)$/;
+    const isForm = (text: string) => /^[YMD\W_~]+$/.test(text);
+    const isPlain = (text: string) =>
+      /[a-z]{3}/i.test(text) && !/[\u00c0-\u1fff]/.test(text) && !ofReactAria.test(text) && !isForm(text);
     const isDate = (text: string) =>
       /^[^a-z]*[A-Z][a-z]{2} \d{1,2}(?:, \d{4})?[^a-z]*(?:[AP]M)?\W*$/.test(text);
-    const own = 'bdi, [dir=auto], [translate=no], [lang], kbd, .textLayer, script, style, template';
+    // The page has a language too, so only a part of it counts.
+    const own =
+      'bdi, [dir=auto], [translate=no], body [lang], kbd, .textLayer, script, noscript, style, template, select';
+    // An attribute cannot mark a name. But the name is also on the page, and marked there.
+    const names = new Set(
+      [...document.querySelectorAll('bdi, [dir=auto]')].map(({ textContent }) => textContent.trim()),
+    );
+    const isName = (text: string) => text.split(', ').every((one) => names.has(one));
     const found: string[] = [];
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {
@@ -149,11 +185,28 @@ export const unmarkedTexts = (page: Page): Promise<string[]> =>
     for (const element of document.querySelectorAll('[aria-label], [title], [placeholder], [alt]')) {
       for (const name of ['aria-label', 'title', 'placeholder', 'alt']) {
         const text = element.getAttribute(name) ?? '';
-        if (isPlain(text) && !isDate(text) && !element.closest(own)) found.push(`${name}="${text}"`);
+        if (isPlain(text) && !isDate(text) && !isName(text) && !element.closest(own))
+          found.push(`${name}="${text}"`);
       }
     }
     return found;
   });
+
+/**
+ * Changes the language of the open page, as if the user had done it in another tab. So a dialog can be opened
+ * with its English names and then be looked at in every language.
+ */
+export async function showIn(page: Page, language: string): Promise<void> {
+  const own = await page.evaluate(() => fetch('api/ui_settings/').then((answer) => answer.json()));
+  const answer = own.settings ? own : await (await page.request.get('api/ui_settings/')).json();
+  const json = { ...answer, settings: { ...answer.settings, language: language.toLowerCase() } };
+  await page.route('**/api/ui_settings/', (route) => route.fulfill({ json }));
+  await page.evaluate(() => {
+    const { pathname } = new URL(document.baseURI);
+    new BroadcastChannel(`depaper ${pathname}`).postMessage('preferences-changed');
+  });
+  await expect(page.locator('html')).toHaveAttribute('lang', language);
+}
 
 /**
  * Goes through the page with Tab. Returns the controls that have the focus and do not show it, or that lie

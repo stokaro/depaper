@@ -32,6 +32,10 @@ describe('the check of the texts', () => {
     [`<p>{'Nothing here'}</p>`, [`1: 'Nothing here'`]],
     [`const name = isNew ? 'A new document' : text('save');`, [`1: 'A new document'`]],
     [`if (failed) return "the file is broken";`, ['1: "the file is broken"']],
+    [`const state = isBusy ? 'Loading' : text('ready');`, [`1: 'Loading'`]],
+    [`const tests = { is: 'Exact' };`, [`1: 'Exact'`]],
+    [`<Button aria-label={isOpen ? 'close it' : text('open')} />`, [`1: 'close it'`]],
+    [`<Row name="Total" />`, ['1: "Total"']],
   ])('finds the text in %s', (code, found) => {
     expect(textsInCode(code)).toEqual(found);
   });
@@ -44,6 +48,10 @@ describe('the check of the texts', () => {
     `<p className={styles.wide} translate="no">{'Depaper'}</p>`,
     `event.key === 'Escape' && getByRole('button')`,
     `import { Page } from './page.tsx';`,
+    `<hr style={{ borderTop: '1px solid var(--line)' }} className="Wide line here" />`,
+    `const hasFiles = types.includes('Files');`,
+    `switch (event.key) { case 'Home': return first; }`,
+    `const kind: 'Loading' | 'Ready' = state;`,
   ])('accepts %s', (code) => {
     expect(textsInCode(code)).toEqual([]);
   });

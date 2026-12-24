@@ -196,6 +196,13 @@
   font-weight: var(--weight-strong);
 }
 
+@media (forced-colors: active) {
+  .day[data-selected] {
+    background: Highlight;
+    color: HighlightText;
+  }
+}
+
 .choices {
   max-height: 18rem;
   overflow: auto;

@@ -36,11 +36,15 @@ function AccountDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => vo
     >
       <dl className={styles.facts}>
         <dt>{text('account-user-name')}</dt>
-        <dd>{user.username}</dd>
+        <dd>
+          <bdi>{user.username}</bdi>
+        </dd>
         {fullName && (
           <>
             <dt>{text('account-name')}</dt>
-            <dd>{fullName}</dd>
+            <dd>
+              <bdi>{fullName}</bdi>
+            </dd>
           </>
         )}
         <dt>{text('account-kind')}</dt>
@@ -71,7 +75,7 @@ export function UserMenu({ onKeyboard }: { onKeyboard: () => void }) {
             aria-label={name ? text('user-menu-of', { name }) : text('user-menu')}
           >
             <PersonIcon />
-            <span className={styles.name}>{name}</span>
+            <bdi className={styles.name}>{name}</bdi>
           </Button>
         }
         before={

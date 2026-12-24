@@ -49,11 +49,11 @@ const { day, time, number } = useFormats();
 <p>{text('import-done', { name, count: number(files) })}</p>;
 ```
 
-**A text** has an entry in `locales/en.ftl` and a name for its meaning, not for its words. Write a comment above it when the place or a placeholder is not clear: translators see only this file. `pnpm generate` turns the file into types, so an unknown name or a missing value does not compile. `pnpm check` finds texts directly in the code, entries that nobody uses, and wrong placeholders. The comments are not in the build.
+**A text** has an entry in `locales/en.ftl` and a name for its meaning, not for its words. Write a comment above it when the place or a placeholder is not clear: translators see only this file. `pnpm generate` turns the file into types, so an unknown name or a missing value does not compile. `pnpm check` finds texts directly in the code, also a single word in a variable, entries that nobody uses, and wrong placeholders. The comments are not in the build.
 
 - Never put a sentence together from parts. Another language has another order. Use one text with placeholders.
 - A text with a number gets the number itself, `{ count: 3 }`. Fluent then chooses the plural and writes the number in the way of the user.
-- A text from the server comes in the language of the user already. Do not translate it again.
+- A text from the server comes in the language of the user already, because the first answer of the server also sets the cookie with the language. Do not translate it again.
 - A new meaning of a text makes the translations wrong. Mark them with `pnpm texts changed <name>` before the commit. [translations.md](../docs/translations.md) has the details, and everything that a translator needs, also for a new language.
 
 **A date or a number** never goes to `Intl` directly. `useFormats()` knows the language, the separate language for dates, and the length that the user has chosen (#178):
@@ -66,7 +66,7 @@ const { day, time, number } = useFormats();
 | `month(3)`                           | the name of a month                                                                                                           | March                |
 | `number(12345.6)`, `fileSize(bytes)` | numbers                                                                                                                       | 12,345.6 and 1.5 MB  |
 
-The user types a date in `DateField`. It takes short forms such as `9.3.24`, and shows the form of the language in the empty field. `LanguageFields` in `src/preferences/` has the choice of the language, for the dialog in the user menu and for the settings page (#163).
+The user types a date in `DateField`. It takes short forms such as `9.3.24`, and shows the form of the language in the empty field. 03/04 is a different day in different countries, so a typed date also stands below the field in words, before anything is saved. `LanguageFields` in `src/preferences/` has the choice of the language, for the dialog in the user menu and for the settings page (#163).
 
 The language can change without a new load of the page. So read texts and formats while a component renders, and never keep them in a variable of a module. Code outside of React calls `useApp().language.current()` when it needs a text.
 
@@ -82,7 +82,7 @@ useKeys(text('title-documents'), [
 ```
 
 - `Mod` is Ctrl, and Cmd on a Mac. `Forward` and `Back` are the arrows, in the direction of reading.
-- The common part decides when a key counts: not in a field, not behind a dialog or an open menu, and not while another page loads. A letter that comes quickly after a typed one is text too, because the field can go away while somebody types. Only a letter with `Mod` works in a field too. So a page never listens for keys itself. The arrows, Enter and Escape inside of a control belong to the control.
+- The common part decides when a key counts: not in a field or a list box with the focus, not behind a dialog, an open menu or open choices, and not while another page loads. A letter that comes quickly after a typed one is text too, because the field can go away while somebody types. Only a letter with `Mod` works in a field too. So a page never listens for keys itself. The arrows, Enter and Escape inside of a control belong to the control.
 - Leave out a key that the user has no right for. `run` checks whether there is something to do.
 - Something that is open and takes Escape for itself needs a role such as `dialog` or `menu`, or the attribute `data-takes-escape`.
 - A user can switch off all keys without `Mod`, except Escape. So each action needs another way too.
@@ -92,7 +92,8 @@ useKeys(text('title-documents'), [
 `useSelection()` in `src/documents/selection/` keeps the documents that the user has chosen. They stay when the user opens another page of the list, another form or a document.
 
 - `chosen` is `{ isAll, ids }`. With `isAll`, everything that matches the filter is chosen, and `ids` are the ones that the user has taken out. The API has the same two forms, `documents` and `all` with `excluded_documents`. Never load a list of IDs to get from one to the other.
-- After a change of the filter or of a document, the page asks the server which of the chosen documents still match. **An action must wait for `isReady`.** Clicks during the question are not lost.
+- After a change of the filter or of a document, the page asks the server which of the chosen documents still match. **An action must wait for `isReady`.** Clicks during the question are not lost. The rows of the last answer stay while the next page or order loads, and clicks on them count too.
+- **An action with `isAll` sends the number of documents that the user saw**, in `expected_count`. The whole list also has the documents that arrive later, and nobody has seen them. The server refuses another number with a clear message (#91), and the user confirms again. This is an addition of Depaper: a client that sends no number works as with v3.6.3.
 - The table or the list of cards gets `keys` and gives its changes to `onKeys`. `keys` can be the object that React Aria has given before, because it also knows where a range with Shift begins. A range reaches only over the rows of one page.
 - The first click must not move the rows, or the second click of a double click hits another document. So the number of chosen documents stands in the place of the number of documents. The actions on a selection (#155) take the place of the filters, and need the same height.
 
@@ -103,7 +104,7 @@ useKeys(text('title-documents'), [
 1. Remove `planned` from the entry of the page.
 2. Add the page to `ready` in `src/pages/router.tsx`, with `lazy`, so that nobody loads it who does not open it. The name there is the whole address, for example `attributes/tags`. The interface does not start with a name that is wrong or missing.
 3. Begin the page with `Page` from `src/parts/page.tsx`. It sets the heading and the name of the browser tab.
-4. Run `pnpm e2e --project=accessibility -g <address>`. The page is there without more work. Add its other states and its dialogs to `e2e/views.ts`. A dialog that is missing there fails a test.
+4. Run `pnpm e2e --project=accessibility -g <address>`. The page is there without more work. Add its other states and its dialogs to `e2e/views.ts`. A dialog that is missing there fails a test, also one of React Aria in a popover.
 
 ### A form
 

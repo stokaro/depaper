@@ -80,3 +80,10 @@
     max-width: 7rem;
   }
 }
+
+/* Beside the list of uploads there is no room for the name. The link still has it for screen readers. */
+@media (width < 30rem) {
+  .bar:has(:global(#uploads-button)) .names {
+    display: none;
+  }
+}

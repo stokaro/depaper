@@ -181,6 +181,19 @@ const documentViews: View[] = [
     },
   },
   {
+    name: 'the dates of a card',
+    accepted: behindOpenChoices,
+    prepare: async (page) => {
+      await showAs(page, 'largeCards');
+      await openList(page);
+      await page
+        .getByRole('button', { name: /, dates of / })
+        .first()
+        .click();
+      await expect(page.getByRole('dialog', { name: 'Dates' })).toBeVisible();
+    },
+  },
+  {
     name: 'the open filter by tags',
     accepted: behindOpenChoices,
     prepare: async (page) => {
@@ -220,6 +233,17 @@ const documentViews: View[] = [
 
 /** States of the pages that need more than an address. */
 export const views: View[] = [...documentViews, ...parts];
+
+/** Files with a dialog of React Aria itself, for example in a popover, and the view that opens it. */
+export const popovers: Record<string, string> = {
+  'documents/filters/choice-menu.tsx': 'the open filter by tags',
+  'documents/list/parts.tsx': 'the dates of a card',
+  'frame/bell.tsx': 'the list of notifications',
+  'frame/frame.tsx': 'the navigation with icons only, and the one of a phone',
+  'parts/date-field.tsx': 'a document with an open calendar',
+  // It is the dialog that all others use.
+  'parts/dialog.tsx': 'the common parts',
+};
 
 export interface DialogView {
   /** Goes to the page and finds the control that opens the dialog. The focus has to come back to it. */
