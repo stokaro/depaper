@@ -38,8 +38,16 @@ const MONO: [&str; 4] = [
     "LiberationMono-Italic.ttf",
     "LiberationMono-BoldItalic.ttf",
 ];
-/// Chinese, Japanese and Korean, and no other letters.
-const ASIAN: &str = "DroidSansFallback.ttf";
+/// Chinese and Japanese, also with rare signs that names have, and no other
+/// letters.
+const CHINESE: &str = "DroidSansFallbackFull.ttf";
+/// Korean, and the usual Chinese and Japanese signs.
+const KOREAN: &str = "DroidSansFallback.ttf";
+
+fn all() -> impl Iterator<Item = &'static str> {
+    let western = SANS.into_iter().chain(SERIF).chain(MONO);
+    western.chain([CHINESE, KOREAN])
+}
 
 /// The installed files with the names above.
 #[derive(Clone, Default)]
@@ -60,6 +68,13 @@ impl FreeFonts {
         Some(data)
     }
 
+    /// The fonts for Chinese, Japanese and Korean that are there.
+    pub fn asian(&self) -> impl Iterator<Item = Vec<u8>> {
+        [CHINESE, KOREAN]
+            .into_iter()
+            .filter_map(|name| self.read(name))
+    }
+
     /// Whether PDFium finds the letter when the replaced font does not have it.
     fn has_in_reserve(&self, letter: char) -> bool {
         self.read(SANS[0])
@@ -68,12 +83,11 @@ impl FreeFonts {
 }
 
 fn collect(folder: &Path, depth: usize, files: &mut HashMap<&'static str, PathBuf>) {
-    let known = SANS.iter().chain(&SERIF).chain(&MONO).chain([&ASIAN]);
     for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
         let path = entry.path();
         if path.is_dir() && depth > 0 {
             collect(&path, depth - 1, files);
-        } else if let Some(name) = known.clone().find(|name| path.ends_with(name)) {
+        } else if let Some(name) = all().find(|name| path.ends_with(name)) {
             files.entry(name).or_insert(path);
         }
     }
@@ -86,8 +100,7 @@ impl PdfiumCustomFontProvider for FreeFonts {
     ) -> Option<PdfiumCustomFontProviderResponse> {
         let name = similar(&request)?;
         let data = self.read(name)?;
-        let all = SANS.iter().chain(&SERIF).chain(&MONO).chain([&ASIAN]);
-        let place = all.clone().position(|other| *other == name)?;
+        let place = all().position(|other| other == name)?;
         Some(PdfiumCustomFontProviderResponse {
             // Zero means that there is no font.
             id: place as u64 + 1,
@@ -102,9 +115,8 @@ impl PdfiumCustomFontProvider for FreeFonts {
 fn similar(request: &PdfiumCustomFontProviderRequest) -> Option<&'static str> {
     use PdfFontCharacterSet as Set;
     match request.character_set {
-        Set::JapaneseShiftJis | Set::KoreanHangul | Set::ChineseGb2312 | Set::ChineseBig5 => {
-            return Some(ASIAN);
-        }
+        Set::JapaneseShiftJis | Set::ChineseGb2312 | Set::ChineseBig5 => return Some(CHINESE),
+        Set::KoreanHangul => return Some(KOREAN),
         // PDFium asks a second time, without this mark.
         Set::Symbol => return None,
         _ => {}
@@ -259,7 +271,9 @@ mod tests {
             assert_eq!(similar(&request), Some(file), "{face}");
         }
         let asian = wanted("Batang", PdfFontCharacterSet::KoreanHangul);
-        assert_eq!(similar(&asian), Some(ASIAN));
+        assert_eq!(similar(&asian), Some(KOREAN));
+        let asian = wanted("SimSun", PdfFontCharacterSet::ChineseGb2312);
+        assert_eq!(similar(&asian), Some(CHINESE));
         let signs = wanted("Wingdings", PdfFontCharacterSet::Symbol);
         assert_eq!(similar(&signs), None);
     }

@@ -1,0 +1,44 @@
+# What the shell of Oils 0.38.0, with the repairs of image/shells/repairs, does
+# differently than the bash of Debian. docs/image.md
+# explains it for users. A line is: quiet or loud, the script in scripts.txt, the reason.
+quiet log-exec-tee: `exec > >(tee file)` waits for ever
+quiet tee-log-start: `exec > >(tee file)` waits for ever
+quiet trap-exit-subshell: a trap for EXIT in ( ) or $( ) does not run
+quiet function-scope-loop: the variable of `for` in a function is local
+quiet loop-variable-after-function: the variable of `for` in a function is local
+quiet read-pipe-scope: the last part of a pipe runs in the shell itself
+quiet while-pipe-scope: the last part of a pipe runs in the shell itself
+quiet pipe-exit: the last part of a pipe runs in the shell itself
+quiet pipe-cd: the last part of a pipe runs in the shell itself
+quiet subst-amp: & has no meaning in ${x/b/[&]}
+quiet echo-options: `echo -E` prints -E
+quiet test-files: -nt and -ot compare whole seconds
+quiet unicode: ${x^^} keeps the letter ß
+quiet e-err-trap: BASH_COMMAND is empty
+quiet random-seed: `RANDOM=42` does not begin a sequence that can be repeated
+quiet system-variables: EPOCHSECONDS, BASH, BASH_SUBSHELL, GROUPS and others are empty
+quiet declare-p: `declare -p` writes lists in another way
+quiet alias: scripts can use an alias
+loud assoc: a key in map[key] needs quotes
+loud assoc-literal: a key in map[key] needs quotes
+loud extglob: no patterns like @(a|b), because musl does not have them
+loud extglob-case: no patterns like @(a|b), because musl does not have them
+loud globstar: no `shopt -s globstar`
+loud nocaseglob: no `shopt -s nocaseglob`
+loud printf: no numbers with a point in printf
+loud menu-printf: no numbers with a point in printf
+loud readarray: no `readarray -d`
+loud read-t: no `read -t`
+loud arith-leading-zero-error: a mistake in $(( )) ends the script
+loud declare-r-stops: an assignment to a constant ends the script
+loud declare-types: no `declare -i`
+loud declare-l: no `declare -l` and `declare -u`
+loud function-export: no `export -f`
+loud trap-return: no trap for RETURN
+loud pipe-both: no |&
+loud let-string: no `let`
+loud select-loop: no `select` in one line
+loud coproc: no `coproc`
+loud time-date: EPOCHSECONDS is empty, so the comparison with a number fails
+loud bash-flags: no `bash -s`
+loud heredoc-to-script: no `bash -s`

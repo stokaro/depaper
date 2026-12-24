@@ -8,6 +8,7 @@ import { createApi, sentHeaders } from './dev/api.ts';
 import { addLiveConnection } from './dev/live.ts';
 import { createTestLanguages } from './dev/test-languages.ts';
 import { readCatalogs, shownTexts, translatedPercent } from './scripts/catalog.ts';
+import { findCopyleft } from './scripts/check-licenses.ts';
 
 const packages = join(import.meta.dirname, 'node_modules');
 
@@ -30,15 +31,21 @@ function pdfFiles(): Plugin {
     folder === 'images' ? file.startsWith('annotation-') : !file.toLowerCase().includes('quickjs');
   const filesOf = (folder: string) =>
     readdirSync(join(source, folders[folder] ?? '')).filter((file) => ships(folder, file));
+  // PDF.js has old versions of these fonts, which are under the GPL. The new
+  // ones have the same names and widths, and are under the Open Font License.
+  const placeOf = (folder: string, file: string) =>
+    /^(LiberationSans-|LICENSE_LIBERATION)/.test(file)
+      ? join(import.meta.dirname, 'fonts/liberation', file.replace('LICENSE_LIBERATION', 'LICENSE'))
+      : join(source, folders[folder] ?? '', file);
   return {
     name: 'depaper-pdf-files',
     generateBundle() {
-      for (const [folder, path] of Object.entries(folders)) {
+      for (const folder of Object.keys(folders)) {
         for (const file of filesOf(folder)) {
           this.emitFile({
             type: 'asset',
             fileName: `assets/pdf/${pdfVersion}/${folder}/${file}`,
-            source: readFileSync(join(source, path, file)),
+            source: readFileSync(placeOf(folder, file)),
           });
         }
       }
@@ -46,19 +53,18 @@ function pdfFiles(): Plugin {
     configureServer(server) {
       server.middlewares.use(`/assets/pdf/${pdfVersion}/`, (request, response, next) => {
         const [folder = '', file = ''] = (request.url ?? '').slice(1).split('/');
-        const path = folders[folder];
-        if (!path || !filesOf(folder).includes(file)) return next();
+        if (!(folder in folders) || !filesOf(folder).includes(file)) return next();
         const type = { '.wasm': 'application/wasm', '.svg': 'image/svg+xml' }[extname(file)];
         if (type) response.setHeader('Content-Type', type);
-        createReadStream(join(source, path, file)).pipe(response);
+        createReadStream(placeOf(folder, file)).pipe(response);
       });
     },
   };
 }
 
 /**
- * License texts of the parts that the list of packages does not name: the font,
- * and core-js inside PDF.js. The data files of PDF.js bring their own.
+ * License texts of the parts that the list of packages does not name: the
+ * fonts, and core-js inside PDF.js. The data files of PDF.js bring their own.
  */
 function assetLicenses(): Plugin {
   return {
@@ -74,6 +80,30 @@ function assetLicenses(): Plugin {
         fileName: 'licenses/core-js.txt',
         source: readFileSync(join(import.meta.dirname, 'licenses/core-js.txt')),
       });
+      this.emitFile({
+        type: 'asset',
+        fileName: 'licenses/liberation-fonts.txt',
+        source: readFileSync(join(import.meta.dirname, 'fonts/liberation/LICENSE')),
+      });
+    },
+  };
+}
+
+/**
+ * Stops the build when a file for the browser is under a GNU license. The check
+ * of the packages does not see that: PDF.js is under the Apache License, and
+ * some of its data files are not.
+ */
+function permissiveFiles(): Plugin {
+  return {
+    name: 'depaper-permissive-files',
+    generateBundle(_, bundle) {
+      for (const file of Object.values(bundle)) {
+        // The texts of licenses name others, for example as a choice.
+        if (file.fileName.startsWith('licenses/')) continue;
+        const found = findCopyleft(file.type === 'chunk' ? file.code : file.source);
+        if (found) this.error(`${file.fileName} contains "${found}"`);
+      }
     },
   };
 }
@@ -254,6 +284,7 @@ export default defineConfig(({ mode }) => ({
     react(),
     pdfFiles(),
     assetLicenses(),
+    permissiveFiles(),
     compressedFiles(),
     mode === 'production' && sizeLimit(),
     shownCatalogs(),

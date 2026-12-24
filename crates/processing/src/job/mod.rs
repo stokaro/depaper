@@ -295,7 +295,9 @@ fn work() -> Result<Answer> {
             let picture = match source {
                 Source::Pdf => convert::page_picture(&viewer()?, &context, input, page, size)?,
                 Source::Picture => picture_file::preview(input, page, size, pixels)?,
-                Source::Text => text_picture::draw(input, font.as_deref())?,
+                Source::Text => {
+                    text_picture::draw(input, font.as_deref(), &request.programs.fonts)?
+                }
             };
             let (width, height) = (picture.width(), picture.height());
             let file = std::io::BufWriter::new(File::create(PICTURE)?);

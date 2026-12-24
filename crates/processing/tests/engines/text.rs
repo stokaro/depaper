@@ -1,7 +1,9 @@
 //! The text of PDFs and the four ways to use text recognition.
 
+use std::path::PathBuf;
+
 use depaper_processing::{
-    ArchiveFiles, Error, Languages, Mode, Output, Pages, SettingsError, Stop,
+    ArchiveFiles, Error, Languages, Mode, Output, Pages, Processing, SettingsError, Stop,
 };
 
 use crate::common::*;
@@ -328,6 +330,42 @@ fn a_language_without_data_has_its_name_in_the_error() {
     assert!(is_missing, "{error}");
     // A file that needs no recognition does not need the language.
     assert!(try_process("text.pdf", |settings| settings.languages = languages).is_ok());
+}
+
+/// The container keeps the data of added languages in another folder.
+#[test]
+fn languages_can_be_in_two_folders() {
+    let usual = std::env::var_os("TESSDATA_PREFIX").map_or_else(
+        || "/usr/share/tesseract-ocr/5/tessdata".into(),
+        PathBuf::from,
+    );
+    let added = folder("added-languages");
+    std::fs::create_dir(added.join("script")).unwrap();
+    for name in ["xyz", "script/Xyz"] {
+        let file = added.join(format!("{name}.traineddata"));
+        std::fs::copy(usual.join("deu.traineddata"), file).unwrap();
+    }
+    let mut processing = processing(|_, _| {});
+    let languages = Languages::parse("eng+xyz+script/Xyz").unwrap();
+    let missing = |processing: &Processing| {
+        let missing = processing.missing_languages(&languages, &Stop::default());
+        missing.unwrap()
+    };
+    assert_eq!(missing(&processing), ["xyz", "script/Xyz"]);
+    processing.add_languages(&usual, &added).unwrap();
+    assert_eq!(missing(&processing), [""; 0]);
+
+    let sample = sample("scan-gray.pdf");
+    let settings = settings(|settings| settings.languages = languages.clone());
+    let processed = processing.process(
+        &sample.file,
+        source("scan-gray.pdf"),
+        &settings,
+        &Stop::default(),
+    );
+    let processed = processed.unwrap();
+    let wanted = texts(&sample.facts.pages[0].words);
+    assert!(found(wanted, &processed.text) > 0.9, "{}", processed.text);
 }
 
 /// With these languages, Tesseract is sure that a few of the shapes are words.

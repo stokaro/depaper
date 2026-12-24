@@ -84,7 +84,7 @@ pub enum SettingsError {
 pub enum InstallationError {
     #[error("{program} did not run: {reason}")]
     NotStarted { program: String, reason: String },
-    #[error("{program} was stopped by the system ({reason})")]
+    #[error("{program} was stopped by the system: {reason}")]
     Stopped { program: String, reason: String },
     #[error("{program} needed more than its limit of {megabytes} MB of memory")]
     OutOfMemory { program: String, megabytes: u64 },

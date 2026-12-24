@@ -70,6 +70,9 @@ fn set_limits(bounds: Bounds, seconds: u64, parent: u64) -> io::Result<()> {
     }
     // Sign-in, lists and search go first.
     let _ = rustix::process::nice(10);
+    // If the machine or the container has too little memory, Linux ends this
+    // process and not the server. Not every system has the file.
+    let _ = std::fs::write("/proc/self/oom_score_adj", "1000");
     end_with_parent(parent)
 }
 

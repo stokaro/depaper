@@ -218,6 +218,9 @@ pub struct Ocr {
     pub mode: OcrMode,
     /// Tesseract codes, joined with `+`.
     pub language: String,
+    /// The names of languages that the start of the container adds, separated by
+    /// spaces.
+    pub added_languages: String,
     pub archive_files: ArchiveFileGeneration,
     pub output_type: OutputType,
     pub colors: ColorConversion,
@@ -593,11 +596,17 @@ impl Ocr {
         };
         let warning = advice.map(|advice| format!("PAPERLESS_OCR_MODE={advice}"));
         values.warnings.extend(warning);
+        // A message names the ones that nobody knows.
+        let added: String = values.get("PAPERLESS_OCR_LANGUAGES").unwrap_or_default();
+        for language in added.split_whitespace() {
+            values.hide("PAPERLESS_OCR_LANGUAGES", language);
+        }
         Self {
             mode: values.get("PAPERLESS_OCR_MODE").unwrap_or(OcrMode::Auto),
             language: values
                 .get("PAPERLESS_OCR_LANGUAGE")
                 .map_or_else(|| "eng".into(), |LanguageCodes(codes)| codes),
+            added_languages: added,
             archive_files: values
                 .get("PAPERLESS_ARCHIVE_FILE_GENERATION")
                 .unwrap_or(ArchiveFileGeneration::Auto),

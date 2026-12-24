@@ -220,7 +220,7 @@ At the start, `src/start/load.ts` asks the server who the user is, before anythi
 
 `../dev/proxies/test.sh` starts Depaper behind nginx, Traefik and Caddy and runs the tests of `proxies/`. `sign-in.spec.ts` is about the cookies and addresses behind each proxy. `interface.spec.ts` shows that the interface and the real server agree, in three browsers. `accounts.spec.ts` signs up in an empty archive and gets a new password, with [Mailpit](https://github.com/axllent/mailpit) as the mail server. [docs/reverse-proxy.md](../docs/reverse-proxy.md) has the configurations. `documents.spec.ts` is about the import, and `editing.spec.ts` finds, changes and shows the documents after it.
 
-`dist/licenses/` has the license texts of everything that is part of the build. It must stay in each package of Depaper.
+`dist/licenses/` has the license texts of everything that is part of the build. It must stay in each package of Depaper. The data files of PDF.js have theirs beside them. PDF.js brings a version of Liberation Sans that is under the GPL. The build replaces it with the files in `fonts/liberation`, which come from [Liberation Fonts 2.1.5](https://github.com/liberationfonts/liberation-fonts/releases/tag/2.1.5) and are under the Open Font License. `pnpm build` stops when a file for the browser contains the words of a GNU license, so an update of PDF.js cannot bring another one unnoticed.
 
 `DEPAPER_E2E_PORT=4322 pnpm e2e` uses another port, for example while another working copy runs its tests.
 

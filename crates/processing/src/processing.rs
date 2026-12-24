@@ -76,6 +76,8 @@ pub struct Processing {
     gate: Gate,
     short_gate: Gate,
     type_gate: Gate,
+    /// The folder of `add_languages`.
+    _languages: Option<PrivateFolder>,
 }
 
 /// The result for a document.
@@ -131,6 +133,7 @@ impl Processing {
             gate: Gate::new(limits.at_once),
             short_gate: Gate::new(limits.short_at_once),
             type_gate: Gate::new(limits.short_at_once),
+            _languages: None,
             limits,
         }
     }
@@ -457,6 +460,18 @@ impl Processing {
             .collect())
     }
 
+    /// Tesseract reads the data of all languages from one folder. If there are
+    /// two, this makes a third one with links to the files of both. `usual` has
+    /// the settings of Tesseract too, and its files win.
+    pub fn add_languages(&mut self, usual: &Path, added: &Path) -> Result<()> {
+        let folder = self.folder()?;
+        link_files(usual, folder.path())?;
+        link_files(added, folder.path())?;
+        self.programs.language_data = Some(folder.path().into());
+        self._languages = Some(folder);
+        Ok(())
+    }
+
     /// The languages that have no data. The start of the server looks for those
     /// of the environment.
     pub fn missing_languages(&self, languages: &Languages, stop: &Stop) -> Result<Vec<String>> {
@@ -599,6 +614,22 @@ impl Processing {
             file: self.limits.file,
         }
     }
+}
+
+/// Makes a link in `to` for each file in `from`, if nothing has its name there.
+fn link_files(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let link = to.join(entry.file_name());
+        // Both can have data for scripts, in a folder with this name.
+        if entry.file_name() == "script" {
+            link_files(&entry.path(), &link)?;
+        } else if link.symlink_metadata().is_err() {
+            std::os::unix::fs::symlink(std::path::absolute(entry.path())?, link)?;
+        }
+    }
+    Ok(())
 }
 
 fn enter<'a>(gate: &'a Gate, count: usize, stop: &Stop) -> Result<Places<'a>> {

@@ -1,0 +1,55 @@
+# Each file of the image belongs to one of these parts. `cargo xtask image` stops
+# the build if a file is in no line, if a line has no file, if a part has no version
+# or no text in license-texts.txt, or if a license is not in the allowed list of
+# xtask/src/image.rs. No part is under the GPL, the LGPL or the AGPL.
+#
+# A place that ends with / is a folder, and * stands for a part of the last name.
+# The longest place wins. A program or a library needs a line with its own name.
+#
+# Each program in C or C++ contains the C library musl and parts of the compiler.
+# "GPL-3.0-or-later WITH GCC-exception-3.1" is the license of these parts of the
+# compiler, and the exception allows them in every program. LicenseRef-AGG,
+# LicenseRef-Lucent and LicenseRef-Public-Domain have no name in the list of SPDX.
+# The first two ask for the copyright notice and nothing else.
+
+# place | part + libraries inside of it | license
+
+usr/local/lib/depaper/depaper | depaper | 0BSD AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND bzip2-1.0.6 AND CC0-1.0 AND ISC AND MIT AND MIT-0 AND OFL-1.1 AND Unicode-3.0 AND Zlib AND GPL-3.0-or-later WITH GCC-exception-3.1
+usr/local/lib/depaper/web/ | depaper | MIT AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND CC0-1.0 AND ISC AND OFL-1.1
+usr/local/lib/depaper/ptah | ptah | MIT AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND ISC AND MPL-2.0
+usr/local/lib/depaper/libpdfium.so | pdfium | Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND FTL AND IJG AND LicenseRef-AGG AND MIT AND MIT-Modern-Variant AND Unicode-3.0 AND Zlib AND GPL-3.0-or-later WITH GCC-exception-3.1
+
+usr/local/bin/tesseract | tesseract + leptonica + musl | Apache-2.0 AND BSD-2-Clause AND MIT AND GPL-3.0-or-later WITH GCC-exception-3.1
+usr/local/bin/qpdf | qpdf + libjpeg-turbo + zlib + musl | Apache-2.0 AND BSD-3-Clause AND IJG AND MIT AND Zlib AND GPL-3.0-or-later WITH GCC-exception-3.1
+usr/local/bin/file | file + musl | BSD-2-Clause-Darwin AND MIT AND GPL-3.0-or-later WITH GCC-exception-3.1
+usr/local/share/misc/magic.mgc | file | BSD-2-Clause-Darwin
+usr/share/tesseract-ocr/5/tessdata/configs/* | tesseract | Apache-2.0
+usr/share/tesseract-ocr/5/tessdata/tessconfigs/* | tesseract | Apache-2.0
+usr/share/tesseract-ocr/5/tessdata/pdf.ttf | tesseract | Apache-2.0
+usr/share/tesseract-ocr/5/tessdata/*.traineddata | language-data | Apache-2.0
+usr/local/share/fonts/liberation/*.ttf | font-liberation | OFL-1.1
+usr/local/share/fonts/droid/*.ttf | font-droid | Apache-2.0
+
+usr/bin/bash | oils + libedit + ncurses + musl | Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND ISC AND MIT AND Python-2.0 AND X11-distribute-modifications-variant AND GPL-3.0-or-later WITH GCC-exception-3.1
+usr/bin/dash | dash + musl | BSD-3-Clause AND MIT AND GPL-3.0-or-later WITH GCC-exception-3.1
+etc/terminfo/ | ncurses | X11-distribute-modifications-variant
+usr/bin/coreutils | coreutils + musl | MIT AND Apache-2.0 AND BSD-2-Clause AND CC0-1.0 AND ISC AND Unicode-3.0 AND Zlib
+usr/bin/diffutils | diffutils + musl | MIT
+usr/bin/find | findutils + musl | MIT AND Apache-2.0 AND BSD-2-Clause AND Unicode-3.0
+usr/bin/xargs | findutils + musl | MIT AND Apache-2.0 AND BSD-2-Clause AND Unicode-3.0
+usr/bin/grep | grep + musl | MIT AND Apache-2.0 AND BSD-2-Clause AND Unicode-3.0
+usr/bin/awk | awk + musl | LicenseRef-Lucent AND MIT AND GPL-3.0-or-later WITH GCC-exception-3.1
+usr/bin/curl | curl + openssl + zlib + musl | curl AND Apache-2.0 AND MIT AND Zlib AND GPL-3.0-or-later WITH GCC-exception-3.1
+usr/bin/gosu | gosu | Apache-2.0 AND BSD-3-Clause
+usr/bin/gzip | pigz + zlib + musl | Zlib AND Apache-2.0 AND MIT AND GPL-3.0-or-later WITH GCC-exception-3.1
+usr/bin/tini | tini + musl | MIT AND GPL-3.0-or-later WITH GCC-exception-3.1
+usr/bin/toybox | toybox + musl | 0BSD AND MIT AND GPL-3.0-or-later WITH GCC-exception-3.1
+usr/bin/apt-get | depaper | MIT
+
+usr/lib/ld-musl-*.so.1 | musl | MIT
+usr/share/zoneinfo/ | tzdata | LicenseRef-Public-Domain
+etc/ssl/certs/ca-certificates.crt | ca-certificates | MPL-2.0 AND MIT
+etc/passwd | depaper | MIT
+etc/group | depaper | MIT
+etc/shadow | depaper | MIT
+usr/share/licenses/depaper/ | depaper | MIT

@@ -42,6 +42,7 @@ cleanup() {
     docker volume ls --quiet --filter "label=run=$run" | while read -r name; do
         docker volume rm "$name"
     done
+    docker image rm --force "$run-debian" 2>&1
 } >/dev/null
 trap cleanup EXIT
 
@@ -182,7 +183,7 @@ wait_for_recognition() { # name
 user_of() { # name
     inside "$1" bash -c '
         for process in /proc/[0-9]*; do
-            if tr "\0" " " <$process/cmdline | grep -q "^/usr/local/lib/depaper/depaper serve"; then
+            if tr "\0" " " <$process/cmdline | grep -q "^depaper serve"; then
                 awk "/^Uid:/ { uid = \$2 \" \" \$3 \" \" \$4 \" \" \$5 }
                     /^Gid:/ { gid = \$2 \" \" \$3 \" \" \$4 \" \" \$5 }
                     /^Groups:/ { groups = \$2 }
@@ -467,7 +468,7 @@ test_changes_nothing_before_the_check() {
     output=$(docker run --rm --label "run=$run" --volume "$run-documents:/archive" \
         --env PAPERLESS_DATA_DIR=/archive/data --env PAPERLESS_MEDIA_ROOT=/archive/media \
         "$image" bash -c 'echo "the command runs"' 2>&1)
-    contains "$output" "The folders and the owners of the files stay as they are."
+    contains "$output" "the folders and the owners of the files stay as they are"
     contains "$output" "the command runs"
     equal "the files of the archive" "$before" "$(shell documents "$list")"
 }
@@ -514,14 +515,12 @@ test_runs_as_root_only_with_a_warning() {
     contains "$(log highest)" "less than 4294967295"
 }
 
-test_says_what_is_lost_or_does_not_run() {
+test_says_what_is_lost() {
     volume named
-    volume scripts
-    shell scripts 'echo "echo hello" >/files/10-hello.sh'
-    start told --volume "$run-named:$home/media" --volume "$run-scripts:/custom-cont-init.d:ro" \
-        --volume "$run-scripts:$home/consume"
+    volume waiting
+    shell waiting 'touch /files/scan.pdf'
+    start told --volume "$run-named:$home/media" --volume "$run-waiting:$home/consume"
     healthy told
-    contains "$(log told)" "the scripts in /custom-cont-init.d do not run"
     contains "$(log told)" "the files in \"$home/consume\" stay there"
     contains "$(log told)" "the folder \"$home/data\" is in no volume with a name"
     if log told | grep --quiet "\"$home/media\" is in no volume"; then
@@ -541,6 +540,12 @@ test_starts_without_root() {
     upload own "$documents/scan-gray.pdf"
     equal "the import" success "$(imported own)"
     contains "$(inside own manage_superuser 2>&1)" "admin"
+
+    volume foreign
+    shell foreign 'touch /files/not-empty; chown --recursive 0:0 /files; chmod 755 /files'
+    start foreign --user 1234:2345 --volume "$run-foreign:$home/data"
+    equal "the exit code" 1 "$(docker wait "$run-foreign")"
+    contains "$(log foreign)" "Depaper cannot write to the folder \"$home/data\""
 }
 
 test_starts_with_a_read_only_system() {
@@ -565,7 +570,7 @@ test_starts_with_a_mounted_list_of_users() {
             --volume "$users/$file:/etc/$file"
         healthy "mounted-$file"
         contains "$(user_of "mounted-$file")" "1234 1234 1234 1234, 1235 1235 1235 1235"
-        contains "$(log "mounted-$file")" "The server runs as 1234:1235 all the same."
+        contains "$(log "mounted-$file")" "the server runs as 1234:1235 all the same"
     done
     shell users 'cmp /files/passwd /etc/passwd && cmp /files/group /etc/group' ||
         fail "the start changed a mounted file"
@@ -762,6 +767,32 @@ test_survives_the_end_of_the_engines() {
     equal "the next import" "failure success" "$(imported engines)"
 }
 
+# Many run Depaper on a small computer at home. A scan of 20 pages is read two
+# pages at a time here, and four at a time in the second container, which has too
+# little memory for that. Linux ends the import then, and never the server.
+test_needs_little_memory() {
+    start little --memory 250m --memory-swap 250m --env PAPERLESS_THREADS_PER_WORKER=2
+    healthy little
+    upload little "$documents/scan-long.pdf"
+    equal "the import" success "$(imported little)"
+    sleep 3
+    local memory
+    memory=$(inside little grep VmRSS "/proc/$(processes little "^[^ ]*depaper serve")/status" | tr -dc 0-9)
+    echo "the server has $((memory / 1024)) MB"
+    [ "$memory" -lt 80000 ] || fail "the server has $((memory / 1024)) MB"
+
+    start small --memory 180m --memory-swap 180m --env PAPERLESS_THREADS_PER_WORKER=4
+    healthy small
+    upload small "$documents/scan-long.pdf"
+    equal "the import" failure "$(imported small)"
+    api small tasks/ | jq --raw-output '.results[0].result_data | tostring' |
+        grep -q "Give Depaper more memory" || fail "the message does not name the memory"
+    upload small "$documents/text.pdf"
+    equal "the next import" "failure success" "$(imported small)"
+    equal "the server" "running 0" \
+        "$(docker inspect --format '{{.State.Status}} {{.RestartCount}}' "$run-small")"
+}
+
 test_does_not_start_without_the_documents() {
     volume records
     volume files
@@ -781,27 +812,140 @@ test_does_not_start_without_the_documents() {
 }
 
 test_needs_the_data_of_the_languages() {
-    start languages --env PAPERLESS_OCR_LANGUAGE=pol+eng+ces --env PAPERLESS_OCR_LANGUAGES="pol ces"
+    start languages --env PAPERLESS_OCR_LANGUAGE=pol+eng+ces
     equal "the exit code" 1 "$(docker wait "$run-languages")"
-    contains "$(log languages)" "needs data for Tesseract that is not in this image: pol, ces."
-    contains "$(log languages)" "PAPERLESS_OCR_LANGUAGES installs no languages yet"
+    contains "$(log languages)" "is not installed: pol, ces; add pol ces to PAPERLESS_OCR_LANGUAGES"
     # The old container can go on with its data.
     if docker cp "$run-languages:$home/data/depaper.sqlite3" "$folder/" 2>/dev/null; then
         fail "the start has made a database"
     fi
 
-    # The message names this folder. The data of another language stands in for
-    # the download.
-    local data=/usr/share/tesseract-ocr/5/tessdata name
-    contains "$(log languages)" "$data"
-    docker cp --quiet "$run-languages:$data/fra.traineddata" "$folder/"
-    for name in pol ces; do
-        docker cp --quiet "$folder/fra.traineddata" "$run-languages:$data/$name.traineddata"
+    # A user can also mount a file into this folder. The data of another language
+    # stands in for one that is not in the list.
+    start own-language --env PAPERLESS_OCR_LANGUAGE=my_own
+    equal "the exit code" 1 "$(docker wait "$run-own-language")"
+    local data=/usr/share/tesseract-ocr/5/tessdata
+    contains "$(log own-language)" "mount the files with the data into $data"
+    docker cp --quiet "$run-own-language:$data/fra.traineddata" "$folder/"
+    docker cp --quiet "$folder/fra.traineddata" "$run-own-language:$data/my_own.traineddata"
+    docker start "$run-own-language" >/dev/null
+    healthy own-language
+    upload own-language "$documents/scan-gray.pdf"
+    equal "the import" success "$(imported own-language)"
+}
+
+# This needs the network.
+test_adds_languages() {
+    volume added
+    volume added-media
+    local settings=(--volume "$run-added:$home/data" --volume "$run-added-media:$home/media"
+        --env PAPERLESS_OCR_LANGUAGE=ces --env PAPERLESS_OCR_MODE=force) text name
+    # Docker gives an empty volume the owner of the folder in the image.
+    for name in added added-media; do
+        shell $name 'touch /files/file; chown -R 1234:2345 /files'
     done
-    docker start "$run-languages" >/dev/null
-    healthy languages
-    upload languages "$documents/scan-gray.pdf"
-    equal "the import" success "$(imported languages)"
+    start adding "${settings[@]}" --user 1234:2345 \
+        --env PAPERLESS_OCR_LANGUAGES="ces tur chi-tra eng nonsense"
+    healthy adding
+    contains "$(log adding)" "are no languages of Tesseract, and they are not used: nonsense"
+    contains "$(log adding)" "getting the data of Tesseract for the language chi-tra"
+    if log adding | grep --quiet "the language eng"; then fail "a language of the image is new"; fi
+    # The recognition reads a picture of the page.
+    upload adding "$documents/named-czech-short.pdf"
+    equal "the import" success "$(imported adding)"
+    text=$(text_of adding 1)
+    contains "$text" "Příloha"
+    contains "$text" "běžné zboží"
+    docker rm --force --volumes "$run-adding" >/dev/null
+
+    # The files are still there, and nothing asks the network again.
+    start added --network none "${settings[@]}" --env PAPERLESS_OCR_LANGUAGES="ces chi-tra"
+    healthy added
+    if log added | grep --quiet "getting the data"; then fail "the download runs again"; fi
+
+    start without-network --network none --env PAPERLESS_OCR_LANGUAGES=pol
+    equal "the exit code" 1 "$(docker wait "$run-without-network")"
+    contains "$(log without-network)" "cannot get the language pol of PAPERLESS_OCR_LANGUAGES"
+}
+
+test_runs_own_scripts() {
+    volume scripts
+    volume secrets-of-scripts
+    shell secrets-of-scripts "echo $secret >/files/key; chmod 400 /files/key"
+    shell scripts '
+        cat >/files/10-first <<"END"
+[[ $PAPERLESS_SECRET_KEY == "$EXPECTED" ]] && echo "$(id -un) in $PWD has the key"
+[ -s ../data/depaper.sqlite3 ] && echo "the database is ready"
+curl --silent http://localhost:8000/ || echo "the server is not ready"
+exit 3
+END
+        echo "manage_superuser; apt-get install something; echo \"the end: \$?\"" >/files/20-second.sh
+        printf "set -e\ngrep nothing /etc/hostname\necho never\n" >/files/30-third
+        mkdir /files/sub
+        echo "echo a file in a subfolder" >/files/sub/00-no.sh
+        chmod -R go-w /files'
+    start scripts --volume "$run-scripts:/custom-cont-init.d:ro" --env "EXPECTED=$secret" \
+        --volume "$run-secrets-of-scripts:/run/secrets:ro" --env PAPERLESS_SECRET_KEY= \
+        --env PAPERLESS_SECRET_KEY_FILE=/run/secrets/key
+    healthy scripts
+    local part
+    for part in "root in $home/src has the key" "the database is ready" "the server is not ready" \
+        'the script "/custom-cont-init.d/10-first" failed, exit status: 3; the start goes on' \
+        "https://github.com/stokaro/depaper/blob/main/image/debian/Dockerfile" "the end: 1" \
+        "  grep nothing /etc/hostname" "/30-third:2: errexit" \
+        'the script "/custom-cont-init.d/30-third" failed, exit status: 1; the start goes on'; do
+        contains "$(log scripts)" "$part"
+    done
+    if log scripts | grep --quiet "a file in a subfolder"; then fail "a subfolder counts"; fi
+
+    shell scripts 'chmod 777 /files'
+    start open-scripts --volume "$run-scripts:/custom-cont-init.d:ro"
+    healthy open-scripts
+    contains "$(log open-scripts)" "the scripts in /custom-cont-init.d do not run, because others may"
+    if log open-scripts | grep --quiet "running the script"; then fail "a script has run"; fi
+}
+
+# The usual commands of scripts give the same output as those of Debian, and a
+# script that needs a package works in the image that users build themselves.
+test_runs_the_scripts_of_debian() {
+    docker build --quiet --build-arg "DEPAPER=$image" --label "run=$run" --tag "$run-debian" \
+        ../debian >/dev/null
+    local script from
+    for script in scripts/*.sh; do
+        for from in "$image" "$run-debian"; do
+            docker run --rm --interactive --label "run=$run" --entrypoint timeout "$from" \
+                60 bash <"$script" >"$folder/${from##*/}.txt" 2>&1 ||
+                fail "$script ends with $? in $from: $(tail "$folder/${from##*/}.txt")"
+        done
+        diff "$folder/${image##*/}.txt" "$folder/$run-debian.txt" ||
+            fail "$script has another output than in Debian"
+    done
+
+    # The shells alone, with the same tools. docs/image.md has the differences.
+    docker create --name "$run-shells" --label "run=$run" --entrypoint /bin/bash "$run-debian" -c '
+        set -e
+        cd /shells
+        ./compare.sh image/bash /bin/bash bash-differences.txt
+        ./compare.sh image/dash /bin/dash dash-differences.txt' >/dev/null
+    cp -r shells "$folder/shells"
+    mkdir "$folder/shells/image"
+    docker create --name "$run-programs" --label "run=$run" "$image" >/dev/null
+    for script in bash dash; do
+        docker cp --quiet "$run-programs:/usr/bin/$script" "$folder/shells/image/$script"
+    done
+    docker cp --quiet "$folder/shells" "$run-shells:/"
+    docker start --attach "$run-shells" || fail "the shells differ from Debian in another way"
+
+    volume packages
+    shell packages '
+        echo "for try in 1 2 3; do apt-get update && apt-get install --yes hello && break; done
+hello" >/files/10-package.sh
+        chmod -R go-w /files'
+    image=$run-debian start on-debian --volume "$run-packages:/custom-cont-init.d:ro"
+    healthy on-debian
+    contains "$(log on-debian)" "Hello, world!"
+    upload on-debian "$documents/scan-gray.pdf"
+    equal "the import" success "$(imported on-debian)"
 }
 
 test_tells_what_is_wrong() {
@@ -818,7 +962,7 @@ test_tells_what_is_wrong() {
     equal "the exit code" 1 "$(docker wait "$run-mistakes")"
     local part
     for part in PAPERLESS_SECRET_KEY 'PAPERLESS_TIME_ZONE is "Mars/Olympus"' \
-        'PAPERLESS_OCR_MODE is "always"' "not in this image: xyz" \
+        'PAPERLESS_OCR_MODE is "always"' "not installed: xyz; mount" \
         "the folder \"$home/consume\" is read-only" "or correct PAPERLESS_CONSUMPTION_DIR" \
         "look for a spelling mistake: PAPERLESS_AUDIT_LOG"; do
         contains "$(log mistakes)" "$part"
@@ -847,7 +991,7 @@ test_tells_what_is_wrong() {
     # A command has the same checks.
     output=$(docker run --rm --label "run=$run" --env PAPERLESS_OCR_LANGUAGE=xyz \
         "$image" document_index reindex 2>&1) && fail "a command works without the language"
-    contains "$output" "not in this image: xyz"
+    contains "$output" "not installed: xyz; mount"
 }
 
 test_starts_without_a_broker() {
@@ -875,41 +1019,41 @@ test_has_the_tools_and_their_licenses() {
     docker run --rm --label "run=$run" --entrypoint bash "$image" -c '
         set -euo pipefail
         fail() { echo "FAILED: $*" >&2; exit 1; }
-        for tool in bash curl file gosu ptah qpdf tesseract; do
+        for tool in awk bash curl date diff file find gosu grep gunzip gzip id ps ptah qpdf sed sh \
+            stat tar tesseract tini xargs; do
             path=$(PATH=/usr/local/lib/depaper:$PATH command -v $tool) || fail "$tool is missing"
-            if ldd "$path" 2>&1 | grep "not found"; then fail "$tool misses a library"; fi
         done
         [ "$(tesseract --list-langs | tail -n +2 | sort | tr "\n" " ")" = \
             "deu eng fra ita osd spa " ] || fail "wrong languages"
         [ "$(qpdf --show-crypto)" = native ] || fail "qpdf uses other cryptography"
-        for file in /usr/local/lib/depaper/libpdfium.so \
-            /usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf \
-            /usr/share/fonts-droid-fallback/truetype/DroidSansFallback.ttf; do
-            [ -s "$file" ] || fail "$file is missing"
-        done
-        if ldd /usr/local/lib/depaper/libpdfium.so 2>&1 | grep "not found"; then
-            fail "PDFium misses a library"
-        fi
 
-        # docs/decisions/document-engines.md: these need a yes of the owner.
-        for package in gpg libjbig0 ghostscript ocrmypdf poppler-utils unpaper pngquant; do
-            if dpkg --status "$package" >/dev/null 2>&1; then fail "$package is in the image"; fi
-        done
-
+        # The build compares the texts with image/license-texts.txt.
         cd /usr/share/licenses/depaper
-        for file in README.txt LICENSE rust.txt rust-library.html font.txt web/packages.md \
-            pdfium/LICENSE ptah/LICENSE ptah/modules.txt qpdf/LICENSE.txt debian.txt; do
+        for file in README.txt versions.txt web/packages.md; do
             [ -s "$file" ] || fail "$file is missing"
         done
         # A heading of two lines and a list are followed by the texts.
-        for part in "rust.txt tokio" "rust.txt sqlx" "ptah/modules.txt github.com/hashicorp/hcl/v2" \
+        for part in "rust.txt tokio" "rust.txt sqlx" "rust-tools.txt uu_grep" \
+            "rust-tools.txt uu_ls" "ptah/modules.txt github.com/hashicorp/hcl/v2" \
             "ptah/modules.txt github.com/go-sql-driver/mysql"; do
-            [ "$(grep --count "^${part#* }[ @]" "${part% *}")" -ge 2 ] || fail "${part#* } has no text"
+            [ "$(grep -c "^${part#* }[ @]" "${part% *}")" -ge 2 ] || fail "${part#* } has no text"
         done
-        [ "$(grep --count "^=\{78\}$" rust.txt)" -gt 100 ] || fail "rust.txt has too few texts"
-        dpkg-query --show --showformat "\${Package}\n" | while read -r package; do
-            [ -s "/usr/share/doc/$package/copyright" ] || fail "$package has no license text"
-        done
+        [ "$(grep -c "^==========" rust.txt)" -gt 100 ] || fail "rust.txt has too few texts"
+        # C code inside of Rust packages.
+        grep -q "K.Kosako" rust-tools.txt || fail "the text of Oniguruma is missing"
+        grep -q "Daan Leijen" rust.txt || fail "the text of mimalloc is missing"
+
+        # The build compares each file with image/parts.txt. Nothing came later.
+        cut -f 1 files.txt | sort >/tmp/listed
+        find / -xdev -type f ! -path "/proc/*" ! -path "/sys/*" ! -path "/tmp/*" ! -path "/run/*" \
+            ! -path "/usr/src/paperless/*" | sed "s|^/||" | sort >/tmp/found
+        # The container runtime writes the first group, and the check the last two.
+        grep -vxE "etc/(hosts|hostname|resolv.conf)|[.]dockerenv|dev/console|usr/share/licenses/depaper/(files|versions).txt" \
+            /tmp/found >/tmp/own
+        diff /tmp/listed /tmp/own || fail "files.txt is not the list of the files"
+        if cut -f 3 files.txt | grep -E "GPL" | grep -v "WITH GCC-exception-3.1"; then
+            fail "a part is under the GPL"
+        fi
     '
     docker run --rm --label "run=$run" "$image" depaper --version >/dev/null 2>&1
 }

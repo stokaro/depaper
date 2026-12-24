@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { isAccepted } from './check-licenses.ts';
+import { root } from './catalog.ts';
+import { findCopyleft, isAccepted } from './check-licenses.ts';
 
 describe('the license check', () => {
   it('accepts permissive licenses and a choice that contains one', () => {
@@ -34,5 +37,16 @@ describe('the license check', () => {
   it('accepts the Open Font License only for fonts', () => {
     expect(isAccepted('@fontsource-variable/commissioner', 'OFL-1.1')).toBe(true);
     expect(isAccepted('some-package', 'OFL-1.1')).toBe(false);
+  });
+
+  it('finds a GNU license in a text and in a font', () => {
+    const old = join(root, 'node_modules/pdfjs-dist/standard_fonts/LiberationSans-Bold.ttf');
+    const used = join(root, 'fonts/liberation/LiberationSans-Bold.ttf');
+    expect(findCopyleft('under the GNU General Public License')).toBeTruthy();
+    expect(findCopyleft('under the GNU LESSER GENERAL PUBLIC LICENSE')).toBeTruthy();
+    expect(findCopyleft(Buffer.from('GNU General Public License', 'utf16le'))).toBeTruthy();
+    expect(findCopyleft(readFileSync(old))).toBeTruthy();
+    expect(findCopyleft(readFileSync(used))).toBeUndefined();
+    expect(findCopyleft('under the MIT License')).toBeUndefined();
   });
 });

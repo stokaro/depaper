@@ -51,18 +51,58 @@ async fn the_health_check_asks_the_server_on_its_port() {
     assert!(log.contains("no server listens on 127.0.0.1:"), "{log}");
 }
 
+/// The first program of the container, with folders in this one.
+#[cfg(target_os = "linux")]
+fn start(root: &std::path::Path, words: &[&str]) -> Command {
+    let mut start = Command::new(env!("CARGO_BIN_EXE_depaper"));
+    start
+        .arg("start-container")
+        .args(words)
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("DEPAPER_CONTAINER", "yes")
+        .env("PAPERLESS_DATA_DIR", root.join("data"))
+        .env("PAPERLESS_MEDIA_ROOT", root.join("media"))
+        .env("PAPERLESS_CONSUMPTION_DIR", root.join("consume"))
+        .env("PAPERLESS_SCRATCH_DIR", root.join("scratch"));
+    start
+}
+
+#[cfg(target_os = "linux")]
 #[test]
-fn the_user_of_the_container_has_the_ids_of_the_settings() {
-    let mut user = Command::new(env!("CARGO_BIN_EXE_depaper"));
-    user.arg("container-user").env_clear();
-    assert_eq!(run(&mut user).1, "1000:1000\n");
-    user.env("USERMAP_UID", "1234").env("PAPERLESS_TYPO", "x");
-    // The log of the server has the warning about the spelling mistake.
-    let expected = (Some(0), "1234:1000\n".into(), String::new());
-    assert_eq!(run(&mut user), expected);
-    let (code, _, log) = run(user.env("USERMAP_GID", "users"));
+fn the_container_becomes_the_command_that_somebody_gives_to_it() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let (code, output, log) = run(&mut start(
+        root,
+        &["sh", "-c", "echo \"$0\"; exit 5", "a b"],
+    ));
+    assert_eq!((code, output.as_str()), (Some(5), "a b\n"), "{log}");
+    assert!(root.join("data").is_dir(), "{log}");
+
+    let (code, _, log) = run(&mut start(root, &["does-not-exist"]));
+    assert_eq!(code, Some(127));
+    assert!(log.contains("cannot start \"does-not-exist\""), "{log}");
+}
+
+/// A command can be the way out of a mistake, and the server cannot start with it.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_mistake_stops_the_server_and_not_a_command() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let (code, output, log) = run(start(root, &["echo", "here"]).env("PAPERLESS_PORT", "web"));
+    assert_eq!((code, output.as_str()), (Some(0), "here\n"), "{log}");
+    assert!(log.contains("PAPERLESS_PORT is \"web\""), "{log}");
+    assert!(
+        log.contains("the owners of the files stay as they are"),
+        "{log}"
+    );
+
+    let (code, _, log) = run(start(root, &[]).env("PAPERLESS_PORT", "web"));
     assert_eq!(code, Some(1));
-    assert!(log.contains("USERMAP_GID is \"users\""), "{log}");
+    assert!(log.contains("PAPERLESS_PORT is \"web\""), "{log}");
+    assert_eq!(fs::read_dir(root).unwrap().count(), 0);
 }
 
 /// Probably a volume is missing, or somebody starts Depaper beside the old
@@ -102,6 +142,9 @@ fn the_check_before_the_start_changes_nothing() {
     assert_eq!(code, Some(1));
     assert!(log.contains("PAPERLESS_PORT is \"web\""), "{log}");
     assert_eq!(entries(), ["media"]);
+    let (code, _, log) = run(check.env("USERMAP_GID", "users"));
+    assert_eq!(code, Some(1));
+    assert!(log.contains("USERMAP_GID is \"users\""), "{log}");
 }
 
 /// The container creates missing folders, but it cannot write everywhere. As

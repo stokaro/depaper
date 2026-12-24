@@ -1,5 +1,6 @@
-//! Collects the license texts of the packages that are in the program. The
-//! licenses ask everybody who passes the program on to include them.
+//! Collects the license texts of the packages that are in the program, or in
+//! the other Rust programs of the image. The licenses ask everybody who passes
+//! a program on to include them.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -10,6 +11,7 @@ use std::process::Command;
 use serde_json::Value;
 
 use crate::Result;
+use crate::image::check_license;
 
 /// The beginnings of the file names, in upper case.
 const NAMES: [&str; 6] = [
@@ -21,23 +23,47 @@ const NAMES: [&str; 6] = [
     "UNLICENSE",
 ];
 
-pub fn write(root: &Path, file: &Path) -> Result<()> {
-    let program = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-    let version = Command::new("rustc").arg("-vV").output()?.stdout;
-    let version = String::from_utf8(version)?;
-    let platform = version.lines().find_map(|line| line.strip_prefix("host: "));
-    let platform = platform.ok_or("rustc does not name its platform")?;
-    let output = Command::new(program)
-        .args(["metadata", "--format-version", "1", "--locked"])
-        .args(["--filter-platform", platform])
-        .current_dir(root)
-        .output()?;
-    if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr).into());
+/// Files with these ends can have such a name, and are something else.
+const CODE: [&str; 7] = [".C", ".H", ".JSON", ".PM", ".PY", ".RS", ".TOML"];
+
+/// Packages without a text, and the texts from the repositories of their projects.
+const MISSING: [(&str, &str); 3] = [
+    ("blake2b_simd", include_str!("licenses/blake2b_simd.txt")),
+    ("difflib", include_str!("licenses/difflib.txt")),
+    ("vsimd", include_str!("licenses/vsimd.txt")),
+];
+
+/// Writes the texts for `depaper`, or for the packages in `programs`: each one
+/// is the folder of a package, or `<folder>:<features>`.
+pub fn write(root: &Path, file: &Path, programs: &[&str]) -> Result<()> {
+    let platform = platform()?;
+    let mut all = Vec::new();
+    if programs.is_empty() {
+        all.push((metadata(root, &platform, None)?, Start::Depaper));
     }
-    let metadata: Value = serde_json::from_slice(&output.stdout)?;
-    let packages = packages(&metadata)?;
+    for program in programs {
+        let (folder, features) = match program.split_once(':') {
+            Some((folder, features)) => (folder, Some(features)),
+            None => (*program, None),
+        };
+        all.push((
+            metadata(Path::new(folder), &platform, features)?,
+            Start::Root,
+        ));
+    }
+    // Two programs often have the same package.
+    let mut packages = BTreeMap::new();
+    for (metadata, start) in &all {
+        for package in self::packages(metadata, *start)? {
+            packages.insert(package.title.clone(), package);
+        }
+    }
+    let packages: Vec<_> = packages.into_values().collect();
     let own: Vec<_> = packages.iter().map(Package::texts).collect::<Result<_>>()?;
+    let inner: Vec<_> = packages
+        .iter()
+        .map(|package| texts_below(package.folder))
+        .collect::<Result<_>>()?;
     // Some projects write their name into the last lines of this license.
     let is_apache = |text: &&String| {
         text.trim_start().starts_with("Apache License")
@@ -46,10 +72,15 @@ pub fn write(root: &Path, file: &Path) -> Result<()> {
     let apache = own.iter().flatten().find(is_apache);
 
     let mut list = String::new();
+    let mut refused = Vec::new();
     let mut texts: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
-    for (package, found) in packages.iter().zip(&own) {
+    for ((package, found), inner) in packages.iter().zip(&own).zip(&inner) {
         let Package { title, license, .. } = package;
         writeln!(list, "{title}, {license}")?;
+        // Old packages have a slash for a choice.
+        if let Err(error) = check_license(&license.replace('/', " OR ")) {
+            refused.push(format!("{title}: {error}"));
+        }
         let mut found: Vec<_> = found.iter().collect();
         // Some packages leave the text to another one of the same project.
         for (other, texts) in packages.iter().zip(&own) {
@@ -63,13 +94,23 @@ pub fn write(root: &Path, file: &Path) -> Result<()> {
             found.extend(apache);
         }
         if found.is_empty() {
-            return Err(format!("{title} has no license text, and its project neither").into());
+            refused.push(format!(
+                "{title} ({license}) has no license text, and its project neither"
+            ));
         }
+        found.extend(inner);
         for text in found {
             texts.entry(text).or_default().insert(title);
         }
     }
-    let mut content = format!("The Rust packages in the program depaper\n\n{list}");
+    if !refused.is_empty() {
+        return Err(refused.join("\n").into());
+    }
+    let title = match programs {
+        [] => "The Rust packages in the program depaper",
+        _ => "The Rust packages in the shell and the small tools",
+    };
+    let mut content = format!("{title}\n\n{list}");
     for (text, titles) in texts {
         let titles: Vec<_> = titles.into_iter().collect();
         let line = "=".repeat(78);
@@ -86,6 +127,37 @@ pub fn write(root: &Path, file: &Path) -> Result<()> {
     fs::write(file, content)?;
     println!("{} packages", packages.len());
     Ok(())
+}
+
+/// The name that Rust has for this computer.
+fn platform() -> Result<String> {
+    let version = Command::new("rustc").arg("-vV").output()?.stdout;
+    let version = String::from_utf8(version)?;
+    let platform = version.lines().find_map(|line| line.strip_prefix("host: "));
+    Ok(platform.ok_or("rustc does not name its platform")?.into())
+}
+
+fn metadata(folder: &Path, platform: &str, features: Option<&str>) -> Result<Value> {
+    let program = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let output = Command::new(program)
+        .args(["metadata", "--format-version", "1", "--locked"])
+        .args(["--filter-platform", platform])
+        .args(features.map(|features| format!("--features={features}")))
+        .current_dir(folder)
+        .output()?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).into());
+    }
+    Ok(serde_json::from_slice(&output.stdout)?)
+}
+
+/// The package whose dependencies count.
+#[derive(Clone, Copy, PartialEq)]
+enum Start {
+    /// One of the packages in this repository.
+    Depaper,
+    /// The package in the folder itself, which needs a text too.
+    Root,
 }
 
 struct Package<'a> {
@@ -107,6 +179,11 @@ impl Package<'_> {
             folder = folder.parent().ok_or("a git checkout has a root")?;
             found = texts_in(folder)?;
         }
+        if found.is_empty() {
+            let name = self.title.split(' ').next();
+            let text = MISSING.iter().find(|(package, _)| Some(*package) == name);
+            found.extend(text.map(|(_, text)| (*text).to_owned()));
+        }
         Ok(found)
     }
 }
@@ -116,7 +193,8 @@ fn texts_in(folder: &Path) -> Result<Vec<String>> {
     for entry in fs::read_dir(folder)? {
         let entry = entry?;
         let name = entry.file_name().to_string_lossy().to_uppercase();
-        if NAMES.iter().any(|start| name.starts_with(start)) && entry.path().is_file() {
+        let is_code = CODE.iter().any(|end| name.ends_with(end));
+        if NAMES.iter().any(|start| name.starts_with(start)) && !is_code && entry.path().is_file() {
             files.push(entry.path());
         }
         // The folder of the REUSE rules.
@@ -134,9 +212,27 @@ fn texts_in(folder: &Path) -> Result<Vec<String>> {
     Ok(texts.into_values().collect())
 }
 
-/// All packages that the program `depaper` consists of, without those that only
-/// its build or its tests need, and without the ones of this repository.
-fn packages(metadata: &Value) -> Result<Vec<Package<'_>>> {
+/// The texts for code of other projects inside a package, for example a library
+/// in C. The package often does not name their license.
+fn texts_below(folder: &Path) -> Result<Vec<String>> {
+    let mut found = Vec::new();
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().to_lowercase();
+        // Nothing in these folders becomes a part of a program.
+        let is_other = name.starts_with('.')
+            || ["benches", "examples", "test", "tests"].contains(&name.as_str());
+        if entry.file_type()?.is_dir() && !is_other {
+            found.extend(texts_in(&entry.path())?);
+            found.extend(texts_below(&entry.path())?);
+        }
+    }
+    Ok(found)
+}
+
+/// All packages that a program consists of, without those that only its build or
+/// its tests need, and without the ones of this repository.
+fn packages(metadata: &Value, start: Start) -> Result<Vec<Package<'_>>> {
     let packages: BTreeMap<_, _> = items(metadata, "packages")?
         .iter()
         .map(|package| (text(package, "id"), package))
@@ -145,14 +241,17 @@ fn packages(metadata: &Value) -> Result<Vec<Package<'_>>> {
         .iter()
         .map(|node| (text(node, "id"), node))
         .collect();
-    let start = packages
-        .iter()
-        .find(|(_, package)| text(package, "name") == "depaper")
-        .map(|(id, _)| *id)
-        .ok_or("there is no package depaper")?;
+    let first = match start {
+        Start::Root => text(&metadata["resolve"], "root"),
+        Start::Depaper => packages
+            .iter()
+            .find(|(_, package)| text(package, "name") == "depaper")
+            .map(|(id, _)| *id)
+            .ok_or("there is no package depaper")?,
+    };
 
-    let mut found = BTreeSet::from([start]);
-    let mut open = vec![start];
+    let mut found = BTreeSet::from([first]);
+    let mut open = vec![first];
     while let Some(id) = open.pop() {
         for dependency in items(nodes[id], "deps")? {
             // A normal dependency has no kind.
@@ -163,10 +262,10 @@ fn packages(metadata: &Value) -> Result<Vec<Package<'_>>> {
             }
         }
     }
-    let mut packages: Vec<_> = found
+    let packages = found
         .into_iter()
+        .filter(|id| start == Start::Root || !packages[id]["source"].is_null())
         .map(|id| packages[id])
-        .filter(|package| !package["source"].is_null())
         .map(|package| Package {
             title: format!("{} {}", text(package, "name"), text(package, "version")),
             license: text(package, "license"),
@@ -175,10 +274,8 @@ fn packages(metadata: &Value) -> Result<Vec<Package<'_>>> {
             folder: Path::new(text(package, "manifest_path"))
                 .parent()
                 .unwrap_or(Path::new("/")),
-        })
-        .collect();
-    packages.sort_by(|a, b| a.title.cmp(&b.title));
-    Ok(packages)
+        });
+    Ok(packages.collect())
 }
 
 fn items<'a>(of: &'a Value, name: &str) -> Result<&'a Vec<Value>> {
@@ -189,4 +286,21 @@ fn items<'a>(of: &'a Value, name: &str) -> Result<&'a Vec<Value>> {
 
 fn text<'a>(of: &'a Value, name: &str) -> &'a str {
     of[name].as_str().unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_license_of_code_inside_a_package_is_found() {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../crates/processing");
+        let texts = texts_below(&folder).unwrap();
+        assert!(
+            texts
+                .iter()
+                .any(|text| text.contains("SIL OPEN FONT LICENSE"))
+        );
+        assert!(texts_in(&folder).unwrap().is_empty());
+    }
 }

@@ -50,6 +50,15 @@ export function isAccepted(name: string, license: string): boolean {
   return any() && understood && !parts.length;
 }
 
+/** The first version of the Liberation fonts names its license, the GPL with exceptions, only by this address. */
+const copyleft = /GNU (?:Lesser |Affero |Library )?General Public License|LiberationFontLicense/i;
+
+/** Finds the words of a GNU license in a text or a font. Fonts have two bytes for each letter of them. */
+export function findCopyleft(content: string | Uint8Array): string | undefined {
+  const text = typeof content === 'string' ? content : Buffer.from(content).toString('latin1');
+  return copyleft.exec(text.replaceAll('\0', ''))?.[0];
+}
+
 if (process.argv[1] === import.meta.filename) {
   const output = execFileSync('pnpm', ['licenses', 'list', '--json'], { cwd: root, encoding: 'utf8' });
   const packages = Object.entries(JSON.parse(output) as Record<string, { name: string }[]>).flatMap(

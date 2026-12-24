@@ -6,7 +6,9 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use base64::prelude::{BASE64_STANDARD, Engine};
-use depaper_processing::{Error, FileError, Output, Preview, Settings, Source, Stop};
+use depaper_processing::{
+    Error, FileError, InstallationError, Output, Preview, Settings, Source, Stop,
+};
 use flate2::Compression;
 use flate2::write::ZlibEncoder;
 
@@ -345,7 +347,7 @@ fn is_expected(error: &Error) -> bool {
         Error::File(_) => true,
         // The limits for memory, time and files are there for this case.
         Error::Installation(error) => {
-            use depaper_processing::InstallationError::*;
+            use InstallationError::*;
             match error {
                 Stopped { .. } | OutOfMemory { .. } => true,
                 // A process that hangs is a mistake too. Little processor time
@@ -457,10 +459,13 @@ fn a_drawing_with_too_many_lines_ends_at_once() {
             .err(),
     ];
     for error in errors.into_iter().flatten() {
-        let is_clear = matches!(
-            error,
-            Error::Installation(depaper_processing::InstallationError::OutOfMemory { .. })
-        );
+        // PDFium for musl ends the process itself then, without a message. So
+        // the error can only name the limit as an example.
+        let is_clear = match &error {
+            Error::Installation(InstallationError::OutOfMemory { .. }) => true,
+            Error::Installation(InstallationError::Stopped { .. }) => cfg!(target_env = "musl"),
+            _ => false,
+        };
         assert!(is_clear, "{error}");
     }
     let needed = start.elapsed();

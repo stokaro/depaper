@@ -44,6 +44,11 @@ while read -r module sum; do
     fi
     found=no
     while read -r file; do
+        # Other licenses, such as the MPL, name the GPL only inside a sentence.
+        if grep -Eq "^\s*GNU (LESSER |AFFERO |LIBRARY )?GENERAL PUBLIC LICENSE\s*$" "$file"; then
+            echo "$module has a license of GNU in ${file##*/}. The image must not contain it." >&2
+            exit 1
+        fi
         name=$(sha256sum "$file" | cut -c1-64)
         cp "$file" "$work/texts/$name"
         echo "$module" >>"$work/texts/$name.modules"

@@ -14,6 +14,7 @@ on:
       - rust-toolchain.toml
       - tools/install-engine-packages.sh
       - tools/install-pdfium.sh
+      - tools/install-tesseract.sh
       - tools/install-verapdf*.sh
       - tools/install-word-files.sh
       - xtask/**
@@ -32,14 +33,15 @@ jobs:
   test:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.runner }}
-    # Debian 13 has the versions that docs/decisions/document-engines.md names.
+    # Tesseract and PDFium have the versions of the image, and the other programs
+    # are those of Debian 13.
     container:
       image: rust:1.100.1-trixie
       # For the test of a full disk.
       options: --tmpfs /small-disk:size=30m,mode=1777
-    # The slowest job needs about 10 minutes. The limit is only there to end a
-    # job that hangs, so it has room for a slow runner and an empty cache.
-    timeout-minutes: 30
+    # The slowest job took 20 minutes with an empty cache, and some runners need half
+    # as much time again. The limit is only there to end a job that hangs.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -60,6 +62,11 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: engines-${{ runner.arch }}
+          # The script builds only if the versions in it changed.
+          cache-directories: /opt/tesseract
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: tools/install-engine-packages.sh
+      - run: apt-get install --yes --quiet --no-install-recommends cmake
+      - run: tools/install-tesseract.sh /opt/tesseract
+      - run: echo /opt/tesseract >> "$GITHUB_PATH"
       - run: cargo xtask ${{ matrix.command }}

@@ -316,7 +316,8 @@ pub fn assert_valid(output: Output, files: &[PathBuf]) {
         Output::Pdf => panic!("a normal PDF cannot be valid PDF/A"),
     };
     let answer = Command::new("java")
-        .arg("-cp")
+        // A call is short, so the slow compiler of Java takes more time than it saves.
+        .args(["-XX:TieredStopAtLevel=1", "-XX:+UseSerialGC", "-cp"])
         .arg(jar)
         .arg("org.verapdf.apps.GreenfieldCliWrapper")
         .args(["--flavour", flavor, "--format", "text"])

@@ -1,2 +1,8 @@
 [alias]
 xtask = "run --quiet --locked --package xtask --"
+
+# SQLite counts the memory that it uses, and takes one lock for the whole program
+# at each allocation for that. Depaper does not read the numbers, and with many
+# requests at once the lock takes most of the time of a list.
+[env]
+LIBSQLITE3_FLAGS = "-DSQLITE_DEFAULT_MEMSTATUS=0"

@@ -51,14 +51,15 @@ pub struct Parts {
 /// nothing and shows no pages, so it does not need everything that the server
 /// needs.
 ///
-/// The folders come before it, see [`folders`].
+/// The folders come before it, see [`folders()`].
 pub fn installation(
     settings: &Settings,
     is_container: bool,
     is_server: bool,
+    folders: Folders<'_>,
     findings: &mut Findings,
 ) -> Parts {
-    let engines = imports::check(settings, is_container, findings);
+    let engines = imports::check(settings, is_container, folders, findings);
     let mut web = None;
     if is_server {
         findings.keep(settings.secret_key());

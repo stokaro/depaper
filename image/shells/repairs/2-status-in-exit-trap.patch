@@ -1,0 +1,18 @@
+In a trap for EXIT, `$?` was the status of the last command and not the one of the
+script: `trap 'echo $?' EXIT; exit 3` wrote 0.
+
+This is https://github.com/oils-for-unix/oils/pull/2693, which is merged there, in
+the C++ code of the release 0.38.0. Take the file away with the next release.
+The scripts trap-exit-code and cleanup-status-die of image/test/shells/scripts.txt
+need it.
+
+--- a/_gen/bin/oils_for_unix.mycpp.cc
++++ b/_gen/bin/oils_for_unix.mycpp.cc
+@@ -39014,6 +39014,7 @@
+   this->RunPendingTrapsAndCatch();
+   node = this->trap_state->GetHook(S_BDg);
+   if (node) {
++    this->mem->SetLastStatus(mut_status->i);  // Changed for Depaper
+     {  // with
+       dev::ctx_Tracer ctx{this->tracer, S_lEC, nullptr};
+ 

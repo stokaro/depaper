@@ -1,0 +1,5 @@
+# What dash 0.5.13.6 does differently than 0.5.12 in Debian 13.
+quiet dollar-quote: it knows $'...'
+quiet split-newline-ifs: it knows $'...'
+loud command-v: `type -t` is an error
+skipped function-recursion: not a script for dash, it starts itself without an end

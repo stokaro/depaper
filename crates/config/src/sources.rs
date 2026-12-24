@@ -83,6 +83,13 @@ impl Values {
         }
     }
 
+    pub fn secret_values(&self) -> Vec<(String, OsString)> {
+        let secret = self.values.iter().filter(|(_, text)| text.secret);
+        secret
+            .map(|(name, text)| (name.clone(), text.value.clone()))
+            .collect()
+    }
+
     /// Reads the first configuration file that exists, and all secret files.
     /// `files` are the usual places of the configuration file. `was_root` says
     /// that the program has given up root.

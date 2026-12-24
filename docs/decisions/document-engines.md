@@ -4,7 +4,7 @@ Issue: [#41](https://github.com/stokaro/depaper/issues/41). Date: 2026-12-22.
 
 Approval: the owner asked on 2026-12-22 to resolve the P0 backlog, and the record follows the recommendation of the issue.
 
-The issue recommends option 4: Tesseract, qpdf and PDFium from the start, OCRmyPDF and Ghostscript as separate programs until Depaper's own PDF/A output passes an independent validator. This record leaves out the step with OCRmyPDF and Ghostscript, for two reasons. Both programs are copyleft, and shipping such programs needs a separate yes of the owner. The question is asked and not answered. And the own output passed the validator in the measurements below. If the yes comes, only the section [Other engines behind the same boundary](#other-engines-behind-the-same-boundary) changes.
+The issue recommends option 4: Tesseract, qpdf and PDFium from the start, OCRmyPDF and Ghostscript as separate programs until Depaper's own PDF/A output passes an independent validator. This record leaves out the step with OCRmyPDF and Ghostscript, for two reasons. Both programs are copyleft, and the owner does not want programs under the GPL or the AGPL in the image, see [An image without the GPL](#an-image-without-the-gpl). And the own output passed the validator in the measurements below.
 
 The decision came with a trial. The crate [`depaper-processing`](../../crates/processing) replaced it with #42 to #45, and this record has the numbers of the crate. The [import](../imports.md) calls it. The thumbnails came with #46.
 
@@ -129,7 +129,8 @@ So Depaper answers the request of PDFium for a font itself, with fonts that ever
 | Text | Font | License |
 | --- | --- | --- |
 | Latin, Greek, Cyrillic, Hebrew | Liberation Sans, Serif and Mono, in the style that the PDF asks for | OFL-1.1 |
-| Chinese, Japanese, Korean | Droid Sans Fallback | Apache-2.0 |
+| Chinese, Japanese | Droid Sans Fallback Full, which also has 6,580 rare signs that names of people and places have | Apache-2.0 |
+| Korean | Droid Sans Fallback. The full one has no Korean syllables. | Apache-2.0 |
 
 The widths come from the PDF, so each word stays in its place. The letters look different from the original font, as in every other viewer without this font.
 
@@ -199,7 +200,7 @@ A fax can lose lines on the telephone network. A line that cannot be read looks 
 
 | Option | Result | Reason |
 | --- | --- | --- |
-| 1. The same programs as the reference | not chosen | Best known output, but GPL and AGPL programs and Python in the image. Needs the owner's yes. |
+| 1. The same programs as the reference | not chosen | Best known output, but GPL and AGPL programs and Python in the image, which the owner does not want. |
 | 2. Only permissive engines, own PDF/A step | the chosen engines | The issue names it as the largest risk for the schedule. A trial made this risk smaller, and the crate `depaper-processing` followed. |
 | 3. Only Rust, recognition included | rejected | The issue expects worse text and fewer languages than with Tesseract. Not tried. |
 | 4. Start with 1, replace it with 2 step by step | **chosen**, and the first step is left out | See the top of this record. |
@@ -222,7 +223,7 @@ A fax can lose lines on the telephone network. A line that cannot be read looks 
 | HEIC pictures | pillow-heif with libheif | **replaced** by the crate `heif-oxide`, linked. It is written in Rust and contains no libheif. |
 | Barcodes in a zone | ZXing-C++ | **started**, as its program `ZXingReader`. Not tried here, it belongs to #193. |
 | File type | libmagic | **started**, as the program `file` |
-| Font for text thumbnails | Liberation fonts | **built in** (#46): the letters of Liberation Serif, drawn by the crate `ab_glyph`. The files of the font are also there for PDFs without their fonts. |
+| Font for text thumbnails | Liberation fonts | **built in** (#46): the letters of Liberation Serif, drawn by the crate `ab_glyph`. Chinese, Japanese and Korean signs come from the files of Droid Sans Fallback. The files of the font are also there for PDFs without their fonts. |
 | Office text and metadata | Apache Tika | own container of the administrator, called over HTTP, not shipped (#116) |
 | Office and mail to PDF | Gotenberg | own container of the administrator, called over HTTP, not shipped (#116) |
 
@@ -376,7 +377,7 @@ Depaper does not begin with a further page if all pages in work would have more 
 
 - A file of Microsoft Word, see above.
 - Digital PDFs with vertical text, or with other writing from right to left than Arabic and Hebrew.
-- A free font for Arabic, Thai, Indian and other scripts that Liberation and Droid Sans Fallback do not have. A PDF with such text that does not contain its fonts gets no archive file.
+- A free font for Arabic, Thai, Indian and other scripts that Liberation and Droid Sans Fallback do not have. A PDF with such text that does not contain its fonts gets no archive file, and the thumbnail of a text file has empty places there.
 - Other viewers than PDFium and poppler. If PDFium itself shows a page wrongly, the comparison does not find it.
 - Real scans. The project does not use real documents.
 - A memory comparison with the reference.
@@ -448,11 +449,9 @@ The values can have each form that OCRmyPDF accepts, for example `"yes"` for tru
 
 ## Other engines behind the same boundary
 
-This section is the only one that changes with a yes of the owner to copyleft programs.
+There are none. PDF/A files are made only by the own code.
 
-Today: none. PDF/A files are made only by the own code.
-
-With a yes: Ghostscript could convert the pages that rule 2 makes to pictures today, so fonts that are not embedded, `Gray` and rare constructs would stay sharp. OCRmyPDF could do the whole step for users who need `PAPERLESS_OCR_USER_ARGS` with its full meaning. Each of them would be a second implementation of the boundary above, started as a separate program and never linked. The rules for a page, the settings and the callers stay the same. The image would get the programs, and the duties below would get longer.
+Ghostscript could convert the pages that rule 2 makes to pictures, so fonts that are not embedded, `Gray` and rare constructs would stay sharp. OCRmyPDF could do the whole step for users who need `PAPERLESS_OCR_USER_ARGS` with its full meaning. This record kept the place for them open until the owner decided. The decision of 2026-12-24 is no: Depaper does not ship these programs and does not start them.
 
 ## Licenses and duties
 
@@ -460,9 +459,9 @@ This is a technical summary and not legal advice.
 
 | Part | Version | License | In the image |
 | --- | --- | --- | --- |
-| Tesseract | 5.5.0 | Apache-2.0 | program from Debian |
-| Leptonica | 1.84.1 | BSD-2-Clause | library from Debian |
-| Language data | 4.1.0 | Apache-2.0 | from Debian |
+| Tesseract | 5.5.6 | Apache-2.0 | program, own build. The measurements above used 5.5.0 from Debian. |
+| Leptonica | 1.87.0 | BSD-2-Clause | in the program Tesseract, without the libraries for kinds of pictures |
+| Language data | 4.1.0 | Apache-2.0 | from [tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast), the same files as in Debian |
 | qpdf | 12.4.4 | Apache-2.0 | program, own build. The measurements above used 12.2.0 from Debian. |
 | PDFium | 161.0.8218 | BSD-3-Clause and Apache-2.0, with parts under other permissive licenses | library with a fixed checksum from [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) |
 | `pdfium-render` | 0.9.8 | MIT or Apache-2.0 | linked. It needs `libloading` under the ISC license. |
@@ -473,15 +472,15 @@ This is a technical summary and not legal advice.
 | Liberation fonts | 2.1.5 | OFL-1.1 | files from the Debian package `fonts-liberation`, 4 MB, for PDFs without their fonts. Liberation Serif is also built into the program for the thumbnails of texts, with its license in `crates/processing/fonts`. |
 | `ab_glyph` | 0.2.33 | Apache-2.0 | linked, draws the thumbnails of texts |
 | `resvg`, `usvg`, `tiny-skia` | 0.51.0, 0.51.0, 0.12.0 | MIT or Apache-2.0, `tiny-skia` BSD-3-Clause | linked, draw a logo in the format SVG. They need `arrayref` under the BSD-2-Clause license. |
-| Droid Sans Fallback | 8.1.0r7 | Apache-2.0 | file from the Debian package `fonts-droid-fallback`, 7 MB, for PDFs without their fonts |
-| `file` | 5.46 | BSD-2-Clause style | program from Debian |
+| Droid Sans Fallback | 8.1.0r7 | Apache-2.0 | two files from the Debian package `fonts-droid-fallback`, 7.5 MB, for PDFs without their fonts |
+| `file` | 5.48 | BSD-2-Clause style | program, own build |
 | ZXing-C++ | not chosen yet | Apache-2.0 | later, with #193 |
 
 Whoever publishes the image must:
 
 - Add the license texts and copyright notices of all parts. For PDFium this is the whole folder `licenses` of the download.
-- Offer the source of the copyleft parts that come from Debian, in the same versions, for as long as the image can be downloaded. The base system has such parts, for example `bash`. `gpg` is not in the image. Debian's Tesseract also brings some as libraries, for example librtmp and GnuTLS (LGPL). None of them is linked into Depaper.
-- Build qpdf from its source with its own cryptography. The packages of Debian and the downloads of the qpdf project contain GnuTLS (LGPL). `image/Dockerfile` does this on amd64 and arm64.
+- Say where the source of the parts under the MPL-2.0 is: some Go modules in Ptah, and the list of certificates. The files in `/usr/share/licenses/depaper` do that.
+- Keep programs and libraries under the GPL, the LGPL and the AGPL out, see [An image without the GPL](#an-image-without-the-gpl).
 - Consider patents. HEIC pictures use HEVC, and the license of a decoder does not cover patents of others. `--no-default-features` for `depaper-processing` leaves HEIC out, and then a HEIC file is an unsupported type. The patents on HEVC were not examined here.
 - Publish the list of all parts with versions and licenses (#63).
 
@@ -494,11 +493,93 @@ Whoever publishes the image must:
 
 The binding `pdfium-render` contains `unsafe` code, but its interface does not, so `unsafe` stays forbidden in all crates of Depaper. Only the child process loads the library.
 
-### Tesseract without JBIG-KIT
+### An image without the GPL
 
-The program Tesseract from Debian loads JBIG-KIT, which is under GPL-2.0 or later, through its library for TIFF files. The image does not contain it, so it needs no answer of the owner. `image/Dockerfile` builds libtiff from the source of Debian with the same patches and without the compression JBIG. Tesseract and Leptonica stay the packages of Debian. Debian's security updates for libtiff arrive with the next build of the image, because the build takes the current source.
+Issue: [#264](https://github.com/stokaro/depaper/issues/264). Date: 2026-12-24.
 
-Depaper reads TIFF files itself and gives Tesseract another format, so its own work does not change. A TIFF file with the compression JBIG is not supported, with and without JBIG-KIT. A file from `tiffcp -c jbig` failed in v3.6.3, in Depaper and also in the unchanged Tesseract of Debian.
+The owner does not like GPL packages in the image, and asked for an image without them and without a loss of function. This answers the two questions that were open here: Ghostscript, OCRmyPDF and other programs under the GPL or the AGPL stay out, and so does JBIG-KIT, which the Tesseract of Debian loads.
+
+A Linux distribution cannot be the base then. Debian has GNU programs for the shell and the tools, and glibc under the LGPL. Alpine Linux has BusyBox and its package manager, both under the GPL. So the image begins empty, and `image/Dockerfile` puts only the parts into it that [`image/parts.txt`](../../image/parts.txt) names.
+
+| Question | Decision | Reason |
+| --- | --- | --- |
+| C library | musl, under the MIT License | glibc is under the LGPL. It would be allowed as a file of its own, with more duties. With the two changes below, Depaper is not slower with musl. |
+| Tesseract, Leptonica, qpdf, `file` | own builds, each one a single file | The packages of all distributions bring libraries under the GPL or the LGPL. |
+| Kinds of pictures for Tesseract | only those that Leptonica reads itself | Depaper reads all pictures itself and gives Tesseract PGM files. So libtiff with JBIG-KIT, libarchive, libcurl and others are not needed. |
+| Shell | the shell of Oils as `bash`, and dash as `sh` | See "The shell" below. |
+| Tools | uutils, toybox and single projects | [The document about the image](../image.md#own-scripts) lists them and the differences. |
+| Start of the container | the program `depaper` itself | It needs no shell for it. |
+| Scripts that need packages | [`image/debian/Dockerfile`](../../image/debian/Dockerfile), which users build themselves | Nobody passes on the programs of Debian this way. |
+
+A TIFF file with the compression JBIG is not supported, as before. A file from `tiffcp -c jbig` failed in v3.6.3, in Depaper and also in the unchanged Tesseract of Debian.
+
+**The check.** `cargo xtask image` runs in the build of the image, and so in CI. What protects the image is the table `image/parts.txt`: each file must be in a line of it, and each program needs a line with its own name, so none can hide in a folder for data or licenses. The line names the libraries inside of the program too. Each part needs a license from a short list, a version, and its license texts at the places in `image/license-texts.txt`. A file that `gzip` has packed must be the copy of the file beside it. The check also looks into each file for the usual words of the GNU licenses. Many programs under them do not have these words, so this is only a help for whoever adds a line. The same list of licenses holds for the Rust packages in the tools.
+
+**The shell.** No shell without the GPL does everything that `bash` does. A script that stops with a message is acceptable, because its owner can repair it. One that does something else without a message is not, because nobody notices. So the shell with the fewest silent differences is in the image. These are the results of 264 short scripts, compared with `bash` 5.2.37 of Debian 13 and with the same tools:
+
+| Shell | License | The same | Different, with a message | Different, without a message |
+| --- | --- | ---: | ---: | ---: |
+| Oils 0.38.0 | Apache-2.0 | 224 | 23 | 17 |
+| zsh 5.9.3 with a start file for `bash` | MIT-Modern-Variant | 213 | 31 | 20 |
+| zsh 5.9.3 with options only | MIT-Modern-Variant | 207 | 36 | 21 |
+| brush 0.5.0 | MIT | 229 | 10 | 25 |
+| gosh 3.15.0 | BSD-3-Clause | 209 | 24 | 31 |
+
+- **brush** has the most scripts with the same result, but its silent differences are in common lines. With `set -e`, a script ends when the last command of a loop is a false `[ ... ] && ...`. Work in the background ends with the script. `wait $!` waits for everything and always gives 0.
+- **zsh** has another language with options for the old one. It differs silently in more places than Oils, and stops at more.
+- **Oils** has one silent difference that is likely to matter and is not repaired: `exec > >(tee file)`, which waits for ever. [The document about the image](../image.md#the-shell) has the list with a way around each one. The start of the container writes a line into the log if a script runs for more than a minute.
+
+A review then found an error that these scripts did not have: with `set -e`, `while ...; done <file` ended the script without a message when the last condition in the loop was false. The same happened with each `for`, `if`, `case` and `{ }` that had a redirection. The developers of Oils had repaired it already, but after the release 0.38.0. So the build changes the release with four small patches in [`image/shells/repairs`](../../image/shells/repairs):
+
+| Repair | From | Goes away with |
+| --- | --- | --- |
+| commands with a redirection and `set -e` | [2695](https://github.com/oils-for-unix/oils/pull/2695), merged in Oils | the next release |
+| `$?` in a trap for `EXIT` | [2693](https://github.com/oils-for-unix/oils/pull/2693), merged in Oils | the next release |
+| `exit` without a number in such a trap | [2694](https://github.com/oils-for-unix/oils/pull/2694), merged in Oils | the next release |
+| `$RANDOM`, which was always empty | Depaper. Oils has a [report](https://github.com/oils-for-unix/oils/issues/2569) about it. | a release that has it |
+
+364 new scripts have each of 14 kinds of command with each of 13 redirections, once with a false condition and once with an error at the end. Oils with the repairs does the same as `bash` in all of them. The other shells of the table did not run these.
+
+The scripts are in [`image/test/shells`](../../image/test/shells), with eleven more short ones since the table and three in another form. CI runs them for each build of the image, and stops if a difference is new or gone.
+
+Oils uses the library readline for the keys at a prompt, which is under the GPL. The build gives it libedit, under the license of BSD. One file of dash, a table with the names of signals, comes from a program under the GPL. `image/shells/signames.c` is a table of our own.
+
+`sed` was chosen in the same way, with 61 lines: 4 silent differences and 6 with a message in toybox 0.8.15, and 6 and 2 in uutils 0.3.0.
+
+**The speed and the memory.** The first build with musl was two to five times slower than one with glibc when 16 clients asked at the same time. There were two reasons:
+
+- SQLite counted its memory, and took a lock for the whole program at each allocation. Depaper does not need these numbers. `.cargo/config.toml` switches them off for all builds. This alone made lists with glibc three times as fast.
+- The allocator of musl has one lock for all threads. Builds for musl use mimalloc, for the C code in the program too.
+
+mimalloc in its newest version, and with its usual settings, kept much more memory than the server on Debian. Many people run Depaper on a small computer at home, so this was the measure for the choice, and the speed only had to be as good as before. All builds but the first have SQLite without the numbers.
+
+| Build | Memory at the start | after 12 sign-ins | after a scan of 20 pages | after 16 clients | Lists | Searches | Documents |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| glibc, before | 35 MB | 37 MB | 43 MB | 101 MB | 2.62 s | 1.86 s | 0.81 s |
+| musl alone | 36 MB | 36 MB | 39 MB | 30 MB | 5.22 s | 9.00 s | 2.07 s |
+| mimalloc 3 | 66 MB | 70 MB | 119 MB | 132 MB | 0.64 s | 1.46 s | 0.50 s |
+| mimalloc 3, gives back at once | 61 MB | 69 MB | 88 MB | 102 MB | 0.66 s | 1.48 s | 0.50 s |
+| mimalloc 2 | 45 MB | 49 MB | 128 MB | 73 MB | 0.73 s | 1.96 s | 0.44 s |
+| mimalloc 2, gives back at once | 43 MB | 47 MB | 57 MB | 51 MB | 0.77 s | 1.63 s | 0.62 s |
+| **the same, without pages of 2 MB** | 39 MB | 41 MB | 51 MB | 42 MB | 0.80 s | 1.72 s | 0.75 s |
+| jemalloc, gives back at once | 39 MB | 41 MB | 46 MB | 90 MB | 0.57 s | 1.56 s | 0.49 s |
+| jemalloc, the same with 4 arenas | 38 MB | 40 MB | 44 MB | 70 MB | 0.64 s | 1.76 s | 0.56 s |
+
+The first three numbers are the resident memory of the server in a container with two processors on amd64, the highest of the runs. The others are from a server on arm64 with four processors: seconds for 3,000 lists of 50 documents, 3,000 searches and 6,000 single documents, with 16 clients at the same time, and 62 documents in SQLite. Each one is the median of 7 runs. The memory after 16 clients is the highest one after the searches or the single documents.
+
+With mimalloc 2 set this way, the server kept at most 51 MB in these trials. During the sign-ins and the scan it had up to 120 MB for a moment, and the one with glibc 102 MB. The image sets `MIMALLOC_PURGE_DELAY=0` and `MIMALLOC_ALLOW_THP=0` for it. The programs that read documents start with an empty environment. They get the setting for the pages from the server, but not the one for the delay, and they end soon. jemalloc is a little smaller, but not with many clients. Its build also has a fixed size of a memory page. By its documentation, it does not run on a computer with larger pages, such as a Raspberry Pi 5 with its usual system. This was not tested.
+
+**The price on amd64.** With a delay of 0, each request returns memory to Linux and takes it again. A review found that this is slower on amd64, so a delay of 1 millisecond was measured too. The numbers are seconds, with the seconds of the processors that the server used in brackets, each the median of 7 runs in turn. Each server had two processors, on a computer with other work at the same time.
+
+| Build | 3,000 lists | 3,000 searches | 6,000 documents | Memory after the scan, 4 trials |
+| --- | ---: | ---: | ---: | ---: |
+| glibc, before | 5.56 (10.96) | 9.62 (13.80) | 1.37 (2.90) | not measured here |
+| **mimalloc 2, delay 0** | 4.67 (9.25) | 10.22 (14.89) | 2.71 (5.48) | 55 to 56 MB |
+| mimalloc 2, delay 1 | 3.17 (6.34) | 7.92 (12.25) | 0.90 (1.92) | 59, 125, 127 and 149 MB |
+
+A delay of 1 is faster in everything, but the server often keeps the memory of the scan: mimalloc looks at the delay only when somebody asks for memory again, and a quiet server does not. So the delay stays 0. A single document takes half a millisecond this way with 16 clients.
+
+A Tesseract of its own is also faster: 5.5.6 needed 11 to 13 seconds for 36 scanned pages on arm64, and 5.5.0 of Debian 21 to 23 seconds. [Some texts change](../image.md#texts-of-old-documents).
 
 ## Consequences
 

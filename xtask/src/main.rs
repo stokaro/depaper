@@ -1,5 +1,6 @@
 //! Repository checks. Run them with `cargo xtask <command>`.
 
+mod image;
 mod licenses;
 mod migration;
 mod skills;
@@ -34,8 +35,14 @@ Usage: cargo xtask <command>
   migration <name>       Write a migration for each database system from the
                          changes in crates/database/layout/schema.yaml
   migration <name> <dir> The same for another layout directory
-  licenses <file>        Write the license texts of all packages in the program
-                         `depaper`, for the image
+  licenses <file> [<folder>[:<features>]...]
+                         Write the license texts of all packages in the program
+                         `depaper`, or in the Rust packages in these folders,
+                         for the image
+  image <table> <texts> <versions> <folder> <file>
+                         Check that each file of the image in the folder belongs
+                         to a part with an allowed license and its text, and
+                         write the list
   skills                 Check the agent skills and their generated entry points
   skills-sync            Write the generated entry points from the canonical skills
 
@@ -63,7 +70,11 @@ fn main() -> ExitCode {
             migration::write(root(), name, &root().join("crates/database/layout"))
         }
         ["migration", name, directory] => migration::write(root(), name, Path::new(directory)),
-        ["licenses", file] => licenses::write(root(), Path::new(file)),
+        ["licenses", file, programs @ ..] => licenses::write(root(), Path::new(file), programs),
+        ["image", table, texts, versions, folder, file] => {
+            let tables = [table, texts, versions].map(Path::new);
+            image::write_list(tables, Path::new(folder), Path::new(file))
+        }
         ["skills"] => skills::check(root()),
         ["skills-sync"] => skills::sync(root()),
         ["help" | "--help" | "-h"] => {
