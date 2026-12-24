@@ -22,6 +22,14 @@ These are in `READ`.
 | `libc` 0.2.191 | `src/new/glibc/sysdeps/unix/linux/bits/statvfs.rs:16` and 40 | The name of a field in a header of the system. |
 | `libc` 0.2.191 | `src/unix/linux_like/mod.rs:1727` | How the numbers of `ioctl` calls are made. That is the interface of Linux. |
 | `portable-atomic` 1.15.0, in the small programs only | `src/imp/interrupt/mod.rs:43` | No origin. The sentence compares the behavior with the one of Linux. |
+| `arcforge-core` 0.2.0-dev | `src/archive/wim/codec/lzms/` | LZMS is a port of `wimlib`, which is under the LGPL. Its author permitted the use under the MIT License on 2026-11-13. `THIRD_PARTY_NOTICES.md` there has it. |
+| `craft-cms` at c09cc994 | `src/palette.rs` | No origin. `.gpl` is the ending of a file with colors. |
+| `craft-odf` at d525cf0 | `src/text/import.rs:321`, `src/text/writer.rs:92`, and tests | No origin. The sentences are about styles of a document that are based on other styles, and about how LibreOffice shows them. One says that no test file comes from LibreOffice. |
+| `craft-proof` at c09cc994 | `src/lib.rs:23`, `src/it/mod.rs:5` | The Italian word list under the GPL is not in the package. |
+| `craft-rtf` at c09cc994 | `src/doc/tests.rs:1637` | No origin. A test about styles that are based on others. |
+| `gridcraft-engine` at 75bd528 | `src/tests.rs:309` | No origin. A test about cells that a person copies from LibreOffice. |
+| `pulldown-cmark` 0.13.6 | `src/utils.rs:5` | A function of a project under the GPL. Its author permitted the use there. |
+| `subsetter` 0.2.6 | `src/cff/dict/top_dict.rs:67` | It keeps the entries of a font that Ghostscript keeps. Behavior, no code. |
 
 ### The decoder for HEIC pictures
 
@@ -53,17 +61,13 @@ The first search, on 2026-12-24, had wider words and all 785 packages of `Cargo.
 
 | Package | What it says | Judgment |
 | --- | --- | --- |
-| `arcforge-core` 0.2.0-dev | LZMS is a port of `wimlib`, which is under the LGPL. | Its author permitted the use under the MIT License on 2026-11-13. `THIRD_PARTY_NOTICES.md` there has it. |
 | `arcforge-quantum` 0.2.0-dev | It names programs under the LGPL that it does not come from. | Fine. |
 | `arcforge-rars` 0.13.3, `ppmd-rust` 1.5.0 | PPMd is a port from 7-Zip. | That part of 7-Zip is in the public domain. |
 | `hayro-jpeg2000` 0.3.5 | A few lines are copied from OpenJPEG. | OpenJPEG has a BSD license. |
-| `subsetter` 0.2.6 | It keeps the entries of a font that Ghostscript keeps. | Behavior, no code. |
 | `skrifa`, `harfrust`, `rustybuzz` | Ports of FreeType and HarfBuzz. | Both have permissive licenses. |
-| `pulldown-cmark` 0.13.6 | `src/utils.rs:5`: a function of a project under the GPL. | Its author permitted the use there. |
 | `craft-image-codecs` at c09cc994 | A part is ported from mozjpeg. | Permissive, and the notice goes into the image. |
 | `craft-audio` at c09cc994 | ALAC is ported from Apple's code. | Apache-2.0. FFmpeg is only there for comparisons. |
-| `craft-pdf`, `craft-odf` at c09cc994 | They compare their answers with those of other programs. | Behavior, no code. |
-| `craft-proof` at c09cc994 | Word lists under the GPL are left out. | Fine. |
+| `craft-pdf` at c09cc994 | It compares its answers with those of other programs. | Behavior, no code. |
 | `hypher` 0.1.8, through `craft-text` at c7f3ca30 | The word breaks for Slovak are under the GPL. They are behind the feature `slovak`, which is off. | Fine without it. `deny.toml` refuses the feature. |
 | `rustls-webpki` 0.103.17, `rustc-hash` 2.1.5 | A limit and a hash function from Mozilla. | One number, and a short formula. |
 | `nix` 0.32.0, `r-efi`, `self_cell` 1.3.0 | A choice of licenses, one of them the GPL or LGPL. | Depaper uses the permissive one. |
