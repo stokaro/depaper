@@ -237,6 +237,19 @@ choice-without-label = Jede Auswahlmöglichkeit braucht einen Text in `label`.
 choice-id-no-text = Die `id` einer Auswahlmöglichkeit muss ein Text sein.
 choice-id-twice = Zwei Auswahlmöglichkeiten haben die ID { $id }.
 
+## The API: the application configuration
+
+number-too-small = Das muss eine Zahl sein, und mindestens { $first }.
+no-web-address = Das muss eine Adresse mit http oder https und einem Host sein, zum Beispiel https://ai.example.test/v1.
+no-object-with-texts = Das muss ein Objekt sein, und alle seine Werte müssen Texte sein.
+wrong-recognition-language = „{ $language }“ nennt keine Sprachen von Tesseract. Schreiben Sie zum Beispiel deu, oder deu+eng für zwei Sprachen.
+wrong-option = Die Option { $option } ist nicht möglich: { $reason }.
+logo-is-no-file = Senden Sie das Logo als Datei, in einem Formular mit mehreren Teilen.
+file-name-too-long = Der Name der Datei hat mehr als { $characters } Zeichen.
+no-logo = Ein Logo muss eine Datei vom Typ JPEG, PNG, GIF oder SVG sein.
+logo-too-large = Dieses Bild hat mehr als { $pixels } Pixel. Ein Administrator kann die Grenze in PAPERLESS_MAX_IMAGE_PIXELS festlegen.
+unusable-logo = Diese Datei kann nicht das Logo sein: { $reason }.
+
 ## The API: documents
 
 title-too-long = Ein Titel hat höchstens { $characters } Zeichen.

@@ -288,6 +288,7 @@ mod tests {
         std::fs::create_dir_all(&media).unwrap();
         let import_settings = ImportSettings {
             processing: depaper_processing::Settings::default(),
+            arguments: depaper_processing::UserArguments::default(),
             time_zone: TimeZone::UTC,
             deletes_duplicates: false,
             largest_upload: None,

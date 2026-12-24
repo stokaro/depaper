@@ -306,6 +306,28 @@ choice-without-label = Each choice needs a text in `label`.
 choice-id-no-text = The `id` of a choice must be a text.
 choice-id-twice = Two choices have the ID { $id }.
 
+## The API: the application configuration. An administrator changes it in the
+## settings of the interface.
+
+# Also a number with a fraction, such as 1.5.
+number-too-small = This must be a number, and at least { $first }.
+no-web-address = This must be an address with http or https and a host, for example https://ai.example.test/v1.
+# An object of JSON, for example with patterns and the names of tags.
+no-object-with-texts = This must be an object, and all its values must be texts.
+# Tesseract is the program that reads text in pictures. $language is what
+# somebody has typed.
+wrong-recognition-language = "{ $language }" does not name languages of Tesseract. Write for example deu, or deu+eng for two languages.
+# $option is the name of an option for the text recognition. $reason is always
+# English.
+wrong-option = The option { $option } is not possible: { $reason }.
+logo-is-no-file = Send the logo as a file, in a form with several parts.
+file-name-too-long = The name of the file has more than { $characters } characters.
+no-logo = A logo must be a file of the type JPEG, PNG, GIF or SVG.
+# PAPERLESS_MAX_IMAGE_PIXELS is the name of a setting.
+logo-too-large = This picture has more than { $pixels } pixels. An administrator can set the limit in PAPERLESS_MAX_IMAGE_PIXELS.
+# $reason is always English.
+unusable-logo = This file cannot be the logo: { $reason }.
+
 ## The API: documents
 
 title-too-long = A title has at most { $characters } characters.

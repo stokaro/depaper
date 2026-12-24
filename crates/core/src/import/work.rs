@@ -212,7 +212,7 @@ impl Imports {
         self.check_number(task, &name, &values).await?;
         let (media_type, source) = self.identify(&name, &file, stop).await?;
         self.tell(task, ImportStep::ParsingDocument).await;
-        let processed = self.read(&name, &file, source, stop).await?;
+        let processed = self.read(task, &name, &file, source, stop).await?;
         self.tell(task, ImportStep::GeneratingThumbnail).await;
         let thumbnail = self
             .thumbnail(&name, &file, source, &processed, stop)
@@ -471,21 +471,43 @@ impl Imports {
 
     async fn read(
         &self,
+        task: &Running,
         name: &str,
         file: &Arc<Opened>,
         source: Source,
         stop: &Stop,
     ) -> Result<Processed, End> {
+        let settings = self.processing_settings(task, name).await?;
         let (imports, opened, stop) = (self.clone(), Arc::clone(file), stop.clone());
         let read = blocking(move || {
-            let Inner {
-                processing,
-                settings,
-                ..
-            } = &*imports.0;
-            processing.process(&opened.path, source, &settings.processing, &stop)
+            let processing = &imports.0.processing;
+            processing.process(&opened.path, source, &settings, &stop)
         });
         read.await.map_err(|error| end_of(name, &error))
+    }
+
+    /// An administrator can change the settings while the server runs, so each
+    /// document looks at the saved ones.
+    async fn processing_settings(
+        &self,
+        task: &Running,
+        name: &str,
+    ) -> Result<depaper_processing::Settings, End> {
+        let archive = &self.0.archive;
+        let saved = self.persist(task, name, || archive.saved_configuration());
+        let super::ImportSettings {
+            processing,
+            arguments,
+            ..
+        } = &self.0.settings;
+        let (settings, warnings) = saved
+            .await?
+            .over(processing, arguments)
+            .map_err(|error| end_of(name, &error.into()))?;
+        for warning in warnings {
+            tracing::warn!("{}", escaped(warning));
+        }
+        Ok(settings)
     }
 
     /// A page that nobody can draw is no reason to refuse a document.

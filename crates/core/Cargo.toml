@@ -28,6 +28,7 @@ time = "0.3.55"
 tokio = { version = "1.55.0", features = ["macros", "rt", "sync", "time"] }
 tracing = "0.1.45"
 unicode-normalization = "0.1.26"
+url = "2.5.9"
 uuid = { version = "1.29.3", features = ["v4"] }
 
 [dev-dependencies]

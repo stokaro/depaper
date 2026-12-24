@@ -24,7 +24,9 @@ pub fn limits(settings: &depaper_config::Settings) -> Limits {
 /// A year.
 pub const NO_LIMIT: Duration = Duration::from_secs(365 * 24 * 60 * 60);
 
-/// How documents are read, and the texts of warnings for the log.
+/// How documents are read, the options from `PAPERLESS_OCR_USER_ARGS` for it, and
+/// the texts of warnings for the log. The options are apart, because an
+/// administrator can save others in the application configuration.
 ///
 /// # Errors
 ///
@@ -32,7 +34,7 @@ pub const NO_LIMIT: Duration = Duration::from_secs(365 * 24 * 60 * 60);
 /// every wrong value.
 pub fn settings(
     settings: &depaper_config::Settings,
-) -> Result<(Settings, Vec<String>), SettingsError> {
+) -> Result<(Settings, UserArguments, Vec<String>), SettingsError> {
     let ocr = &settings.ocr;
     let mut warnings = Vec::new();
     if ocr.language.trim().is_empty() {
@@ -91,7 +93,7 @@ pub fn settings(
         pages_at_once: pages_at_once(settings),
         ..Settings::default()
     };
-    Ok((arguments.apply(&settings), warnings))
+    Ok((settings, arguments, warnings))
 }
 
 /// How thumbnails are drawn, and perhaps a warning. No font is worth a server
@@ -134,7 +136,9 @@ mod tests {
         let variables = variables
             .iter()
             .map(|(name, value)| (name.into(), value.into()));
-        settings(&depaper_config::load(variables).settings.unwrap())
+        let settings = depaper_config::load(variables).settings.unwrap();
+        let (settings, arguments, warnings) = super::settings(&settings)?;
+        Ok((arguments.apply(&settings), warnings))
     }
 
     #[test]

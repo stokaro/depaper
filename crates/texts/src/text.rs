@@ -207,6 +207,18 @@ texts! {
     "choice-id-no-text" => ChoiceIdNoText,
     "choice-id-twice" => ChoiceIdTwice { id: String },
 
+    // The application configuration.
+    "number-too-small" => NumberTooSmall { first: i64 },
+    "no-web-address" => NoWebAddress,
+    "no-object-with-texts" => NoObjectWithTexts,
+    "wrong-recognition-language" => WrongRecognitionLanguage { language: String },
+    "wrong-option" => WrongOption { option: String, reason: String },
+    "logo-is-no-file" => LogoIsNoFile,
+    "file-name-too-long" => FileNameTooLong { characters: usize },
+    "no-logo" => NoLogo,
+    "logo-too-large" => LogoTooLarge { pixels: u64 },
+    "unusable-logo" => UnusableLogo { reason: String },
+
     // Documents.
     "title-too-long" => TitleTooLong { characters: usize },
     "serial-number-range" => SerialNumberRange { last: i64 },
