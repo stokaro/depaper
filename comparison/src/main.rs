@@ -193,10 +193,9 @@ fn run(arguments: &Arguments) -> Result<bool> {
                 })?;
             }
             if filter.wants_corpus() {
-                let depaper = start("depaper-corpus.log")?;
-                let server = depaper.server();
-                let answers = suite.corpus.fill(&server);
-                let answers = answers.and_then(|()| suite.corpus.ask(&server));
+                let mut depaper = start("depaper-corpus.log")?;
+                let log = output.join("depaper-corpus-near.log");
+                let answers = answers_of_depaper(&suite.corpus, &mut depaper, &log);
                 results.add_search(&suite, answers.map_err(|error| format!("{error:#}")))?;
             }
             let ran = |line: &str| filter.ran(line);
@@ -260,9 +259,9 @@ fn run(arguments: &Arguments) -> Result<bool> {
                 leftovers = server.check_leftovers();
             }
             if filter.wants_corpus() {
-                let reference = Reference::start(&suite, output, Part::Corpus)?;
+                let mut reference = Reference::start(&suite, output, Part::Corpus)?;
                 let server = reference.server()?;
-                let answers = corpus_answers(&suite, &reference, &server)?;
+                let answers = answers_of_reference(&suite, &mut reference, &server, *keep)?;
                 results.add_search(&suite, Ok(answers))?;
                 finish(reference, *keep, suite.corpus.checksum(), &server)?;
             }
@@ -293,9 +292,9 @@ fn run(arguments: &Arguments) -> Result<bool> {
             }
             if filter.wants_corpus() && (!changed || !suite.corpus.is_current(&suite.corpus_file()))
             {
-                let reference = Reference::start(&suite, output, Part::Corpus)?;
+                let mut reference = Reference::start(&suite, output, Part::Corpus)?;
                 let server = reference.server()?;
-                let answers = corpus_answers(&suite, &reference, &server)?;
+                let answers = answers_of_reference(&suite, &mut reference, &server, *keep)?;
                 finish(reference, *keep, suite.corpus.checksum(), &server)?;
                 suite.corpus.write(&suite.corpus_file(), answers)?;
             }
@@ -320,12 +319,34 @@ fn run(arguments: &Arguments) -> Result<bool> {
     }
 }
 
-fn corpus_answers(suite: &Suite, reference: &Reference, server: &Server) -> Result<Answers> {
-    if !reference.is_filled(&suite.corpus.checksum())? {
-        suite.corpus.fill(server)?;
+fn answers_of_depaper(corpus: &Corpus, depaper: &mut Depaper, log: &Path) -> Result<Answers> {
+    let server = depaper.server();
+    corpus.fill(&server)?;
+    let mut answers = corpus.ask(&server)?;
+    depaper.restart(&[corpus::NEAR], log)?;
+    answers.extend(corpus.ask_near(&depaper.server())?);
+    Ok(answers)
+}
+
+/// With `keep`, the reference gets its usual settings again for the next run.
+fn answers_of_reference(
+    suite: &Suite,
+    reference: &mut Reference,
+    server: &Server,
+    keep: bool,
+) -> Result<Answers> {
+    let corpus = &suite.corpus;
+    if !reference.is_filled(&corpus.checksum())? {
+        corpus.fill(server)?;
         Corpus::wait_for_similar_documents(server)?;
     }
-    suite.corpus.ask(server)
+    let mut answers = corpus.ask(server)?;
+    reference.restart(suite, true)?;
+    answers.extend(corpus.ask_near(server)?);
+    if keep {
+        reference.restart(suite, false)?;
+    }
+    Ok(answers)
 }
 
 fn finish(reference: Reference, keep: bool, data: String, server: &Server) -> Result<()> {

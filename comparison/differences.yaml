@@ -884,6 +884,11 @@
   depaper: "{tag.uebersee}"
   issue: 34
   reason: A tag that the user cannot see stays when the new list does not have it. The user could not know that it would be lost.
+- case: "search/broken query: GET /api/documents/?query=title:[a to b] asn:abc"
+  field: "body.query[1]"
+  depaper: "<text>"
+  issue: 133
+  reason: The answer names all wrong values of a query at once. The reference names only the range in the title here.
 - case: "corpus/same documents: query=[!kl]arden"
   field: documents
   reference: ""
@@ -942,6 +947,24 @@
   depaper: tokyo
   issue: 136
   reason: One letter of a text without spaces is found inside of a longer word. The reference finds it only where it stands alone.
+- case: 'corpus/same documents with typing errors: query="hern falcon"'
+  field: documents
+  reference: falcon-and-heron
+  depaper: ""
+  issue: 136
+  reason: A phrase with a typing error is still a phrase. Its words must be next to each other, in the order of the query. The reference finds them anywhere in the document.
+- case: "corpus/same documents with typing errors: query=quoka-wombta"
+  field: documents
+  reference: common-word common-word-2 common-word-3 rare-word
+  depaper: ""
+  issue: 136
+  reason: All parts of a word such as `ORD-2003` must be there, also with a typing error. One part is enough for the reference.
+- case: "corpus/same documents with typing errors: query=quokka-tweleve"
+  field: documents
+  reference: common-word common-word-2 common-word-3
+  depaper: ""
+  issue: 136
+  reason: All parts of a word such as `ORD-2003` must be there, also with a typing error. One part is enough for the reference.
 - case: "corpus/same order of a field: query=garden&ordering=-title"
   field: "order[0]"
   reference: "Übersee organization"

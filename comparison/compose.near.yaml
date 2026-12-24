@@ -1,0 +1,7 @@
+# The reference finds words with a typing error too, and leaves out no weak
+# document. The search part of `check-reference` and `record` adds this file to
+# compose.yaml for its last queries.
+services:
+  reference:
+    environment:
+      PAPERLESS_ADVANCED_FUZZY_SEARCH_THRESHOLD: "-1"

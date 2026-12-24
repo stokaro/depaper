@@ -50,7 +50,7 @@ The comparison suite sends the same queries to both servers. [comparison.md](../
 
 | Rule | Limit |
 | --- | --- |
-| The same documents are found. | every query |
+| The same documents are found, also with a tolerance for typing errors. | every query |
 | A date finds the documents with this date. The stored dates decide and not the reference, because it misses some documents (#134). | every query |
 | The order by a field is the same. Documents with an equal value can change places. | every query |
 | Clear cases are right: a match in the title before a match in the text, more of the words before fewer, a rare word before a common one, a short text before a long one. | every query |
@@ -62,4 +62,4 @@ Documents with an equal score are one group. Their order has no meaning, so a di
 
 The scores themselves are not compared. The same installation of paperless-ngx gives other scores after it has built its index again, so even two of them do not agree. The number `score` in the API is only for comparing the documents of one answer.
 
-The queries and the 614 synthetic documents are in `comparison/data/corpus.yaml`. An exception from a rule needs an entry with a reason in `comparison/differences.yaml`. The limits were proposals of the issue. The first comparison with the search of Depaper, in [#49](https://github.com/stokaro/depaper/issues/49), kept them: the first ten documents were the same for 101 of 101 queries, and the first document for 100 of 101. A change of a limit is a change of this record.
+The queries and the 623 synthetic documents are in `comparison/data/corpus.yaml`. An exception from a rule needs an entry with a reason in `comparison/differences.yaml`. The limits were proposals of the issue. The first comparison with the search of Depaper, in [#49](https://github.com/stokaro/depaper/issues/49), kept them: the first ten documents were the same for 101 of 101 queries, and the first document for 100 of 101. A change of a limit is a change of this record.

@@ -374,7 +374,11 @@ impl Rules {
 
 /// The date in the time zone of the servers, which `compose.yaml` sets.
 pub fn today() -> String {
-    in_zone(OffsetDateTime::now_utc()).date().to_string()
+    days_ago(0)
+}
+
+pub fn days_ago(days: i64) -> String {
+    (in_zone(OffsetDateTime::now_utc()).date() - Duration::days(days)).to_string()
 }
 
 /// How much of the day is left in this time zone.

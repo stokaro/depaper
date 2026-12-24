@@ -13,11 +13,15 @@ use time::{Date, Month};
 
 use crate::client::{Body, Client, Part, multipart_body};
 use crate::recording::{checksum, write_json};
-use crate::rules::{RawAnswer, plain};
+use crate::rules::{self, RawAnswer, plain};
 use crate::run::{Host, Missing, Server};
 
 /// The names of all cases of this part begin like this.
 pub const PREFIX: &str = "corpus/";
+
+/// The setting for the queries in `near`. No document has a relation to the best
+/// one that is below this value. `compose.near.yaml` has it too.
+pub const NEAR: (&str, &str) = ("PAPERLESS_ADVANCED_FUZZY_SEARCH_THRESHOLD", "-1");
 
 /// The import of all documents. The job in `ci.yml` has 15 minutes for this part,
 /// and a program that needs longer must fail with a message before that.
@@ -50,6 +54,34 @@ struct Text {
 struct More {
     title: String,
     content: String,
+    #[serde(default)]
+    created: Day,
+}
+
+/// A date, or how many days it is before today. The checksum of the documents
+/// has the number, so a recording stays valid on the next day.
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(untagged)]
+pub enum Day {
+    Ago(i64),
+    Date(String),
+}
+
+impl Day {
+    /// The date in the time zone of the servers.
+    fn date(&self) -> String {
+        match self {
+            Self::Ago(days) => rules::days_ago(*days),
+            Self::Date(date) => date.clone(),
+        }
+    }
+}
+
+/// All other documents are from later years.
+impl Default for Day {
+    fn default() -> Self {
+        Self::Date("1999-12-31".into())
+    }
 }
 
 #[derive(Deserialize)]
@@ -61,14 +93,31 @@ pub struct Queries {
     pub sorted: Vec<Sorted>,
     pub clear: Vec<Clear>,
     pub similar: Vec<String>,
+    pub near: Vec<String>,
 }
 
+/// The documents from this period are the right answer.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Dates {
     pub ask: String,
-    pub from: String,
-    pub to: String,
+    pub from: Day,
+    pub to: Day,
+}
+
+impl Queries {
+    /// The parameters of all queries except `similar` and `near`.
+    fn usual(&self) -> impl Iterator<Item = &str> {
+        let dates = self.dates.iter().map(|query| &query.ask);
+        let sorted = self.sorted.iter().map(|query| &query.ask);
+        let clear = self.clear.iter().map(|query| &query.ask);
+        let plain = self.order.iter().chain(&self.set);
+        plain
+            .chain(dates)
+            .chain(sorted)
+            .chain(clear)
+            .map(String::as_str)
+    }
 }
 
 #[derive(Deserialize)]
@@ -102,7 +151,7 @@ pub struct Clear {
 struct Document {
     title: String,
     content: String,
-    created: String,
+    created: Day,
     correspondent: Option<String>,
     document_type: Option<String>,
     storage_path: Option<String>,
@@ -142,7 +191,7 @@ impl Corpus {
             let document = Document {
                 title: more.title.clone(),
                 content: format!("{}\n", more.content),
-                created: "1999-12-31".into(),
+                created: more.created.clone(),
                 ..Document::default()
             };
             ensure!(
@@ -158,6 +207,12 @@ impl Corpus {
         for name in named.chain(&queries.similar) {
             ensure!(documents.contains_key(name), "there is no document {name}");
         }
+        for near in &queries.near {
+            ensure!(
+                !queries.usual().any(|ask| ask == near),
+                "{near} is there twice"
+            );
+        }
         Ok(Self { text, documents })
     }
 
@@ -166,11 +221,10 @@ impl Corpus {
     }
 
     /// The documents that were created in this period, with both days.
-    pub fn created_between(&self, from: &str, to: &str) -> Vec<&str> {
+    pub fn created_between(&self, from: &Day, to: &Day) -> Vec<&str> {
+        let period = from.date()..=to.date();
         let documents = self.documents.iter();
-        let fits = documents.filter(|(_, document)| {
-            from <= document.created.as_str() && document.created.as_str() <= to
-        });
+        let fits = documents.filter(|(_, document)| period.contains(&document.created.date()));
         fits.map(|(name, _)| name.as_str()).collect()
     }
 
@@ -215,7 +269,7 @@ impl Corpus {
                 });
             };
             field("title", document.title.clone());
-            field("created", document.created.clone());
+            field("created", document.created.date());
             for (name, kind, value) in [
                 ("correspondent", "correspondents", &document.correspondent),
                 ("document_type", "document_types", &document.document_type),
@@ -283,12 +337,13 @@ impl Corpus {
         bail!("the server finds no similar documents")
     }
 
-    /// Sends all queries. A query that the server refuses has no answer.
+    /// Sends all queries except `near`. A query that the server refuses has no
+    /// answer.
     pub fn ask(&self, server: &Server) -> Result<Answers> {
         let api = Api::new(server)?;
         let ids = api.documents()?;
         let mut answers = Answers::new();
-        for ask in self.asks() {
+        for ask in self.queries().usual() {
             answers.extend(api.find(ask)?.map(|found| (ask.into(), found)));
         }
         for name in &self.text.queries.similar {
@@ -301,18 +356,23 @@ impl Corpus {
         Ok(answers)
     }
 
+    /// Sends the queries of `near` to a server that has the setting `NEAR`.
+    pub fn ask_near(&self, server: &Server) -> Result<Answers> {
+        let api = Api::new(server)?;
+        api.wait_for_search()?;
+        let mut answers = Answers::new();
+        for ask in &self.queries().near {
+            answers.extend(api.find(ask)?.map(|found| (ask.clone(), found)));
+        }
+        Ok(answers)
+    }
+
     /// The parameters of all queries except the ones for similar documents.
     fn asks(&self) -> impl Iterator<Item = &str> {
-        let queries = &self.text.queries;
-        let dates = queries.dates.iter().map(|query| &query.ask);
-        let sorted = queries.sorted.iter().map(|query| &query.ask);
-        let clear = queries.clear.iter().map(|query| &query.ask);
-        let plain = queries.order.iter().chain(&queries.set);
-        plain
-            .chain(dates)
-            .chain(sorted)
-            .chain(clear)
-            .map(String::as_str)
+        let queries = self.queries();
+        queries
+            .usual()
+            .chain(queries.near.iter().map(String::as_str))
     }
 
     pub fn write(&self, file: &Path, answers: Answers) -> Result<()> {
@@ -361,7 +421,7 @@ impl Corpus {
         let document = &self.documents[name];
         let text = |value: &Option<String>| value.clone().unwrap_or_default();
         match key {
-            Key::Created => document.created.clone(),
+            Key::Created => document.created.date(),
             Key::Title => document.title.clone(),
             Key::Correspondent => text(&document.correspondent),
             Key::DocumentType => text(&document.document_type),
@@ -628,7 +688,7 @@ impl Text {
         Document {
             title,
             content,
-            created: (first + day).to_string(),
+            created: Day::Date((first + day).to_string()),
             correspondent,
             document_type,
             storage_path,

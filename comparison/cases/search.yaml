@@ -22,6 +22,14 @@
     - GET /api/documents/?query=
     - GET /api/documents/?query=created:2024 TO 2025
     - GET /api/documents/?query=created:2024,2025
+    - GET /api/documents/?query=created:2023-02-29
+    - GET /api/documents/?query=created:december 2026
+    - GET /api/documents/?query=created:[foo to bar]
+    - GET /api/documents/?query=created:*
+    - GET /api/documents/?query=asn:-5
+    - GET /api/documents/?query=asn:100..200
+    - GET /api/documents/?query=created:foo asn:abc
+    - "GET /api/documents/?query=title:[a to b] asn:abc"
 - case: complete a word
   as: [admin, stranger]
   version: 10

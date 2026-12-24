@@ -69,6 +69,17 @@ more:
   twin-2: {title: Twin, content: A narwhal swims here.}
   tokyo: {title: 報告書, content: 東京都の報告書です。}
   number-one: {title: Order ORD-2003, content: The order ORD-2003 has the number A-1312/99.}
+  # The number in `created` counts the days before today.
+  day-0: {title: Diary, content: Dolphins., created: 0}
+  day-1: {title: Diary, content: Dolphins., created: 1}
+  day-6: {title: Diary, content: Dolphins., created: 6}
+  day-7: {title: Diary, content: Dolphins., created: 7}
+  day-8: {title: Diary, content: Dolphins., created: 8}
+  # A month has 28 to 31 days, and a year 365 or 366.
+  day-27: {title: Diary, content: Dolphins., created: 27}
+  day-32: {title: Diary, content: Dolphins., created: 32}
+  day-364: {title: Diary, content: Dolphins., created: 364}
+  day-367: {title: Diary, content: Dolphins., created: 367}
 
 queries:
   # The set is the same, and the first ten and the first result agree as #47
@@ -280,7 +291,8 @@ queries:
     - title_search=zebra
     - title_search=animal
   # The dates of the documents decide, not the answer of the reference, see
-  # #134.
+  # #134. A number counts the days before today, as in `more`. No query can be
+  # here whose period depends on the calendar, such as `previous month`.
   dates:
     - {ask: "query=created:2005", from: 2005-01-01, to: 2005-12-31}
     - {ask: "query=created:2005-03", from: 2005-03-01, to: 2005-03-31}
@@ -296,8 +308,21 @@ queries:
     - {ask: "query=created:tomorrow", from: 2999-12-31, to: 2999-12-31}
     - {ask: "query=created:2005*", from: 2005-01-01, to: 2005-12-31}
     - {ask: "query=created:2005-03*", from: 2005-03-01, to: 2005-03-31}
-    - {ask: "query=created:midnight", from: 2999-12-31, to: 2999-12-31}
     - {ask: "query=-created:2005", from: 2005-01-01, to: 2005-12-31}
+    - {ask: 'query=created:"march 2005"', from: 2005-03-01, to: 2005-03-31}
+    - {ask: "query=created:['2004-12' to '2005-02']", from: 2004-12-01, to: 2005-02-28}
+    - {ask: "query=created:today", from: 0, to: 0}
+    - {ask: "query=created:now", from: 0, to: 0}
+    - {ask: "query=created:midnight", from: 0, to: 0}
+    - {ask: "query=created:yesterday", from: 1, to: 1}
+    - {ask: "query=created:-7d", from: 7, to: 7}
+    - {ask: 'query=created:"-1 week"', from: 7, to: 7}
+    - {ask: "query=created:[-1 week to now]", from: 7, to: 0}
+    - {ask: "query=created:[now-7d to now]", from: 7, to: 0}
+    - {ask: "query=created:[-7 days to yesterday]", from: 7, to: 1}
+    - {ask: "query=created:[-1 month to now]", from: 28, to: 0}
+    - {ask: "query=created:[-1 year to now]", from: 365, to: 0}
+    - {ask: "query=created:[now-1y to]", from: 365, to: 0}
     # All documents were added and changed today.
     - {ask: "query=added:today", from: 0001-01-01, to: 2999-12-31}
     - {ask: "query=added:yesterday", from: 2999-12-31, to: 2999-12-31}
@@ -327,5 +352,36 @@ queries:
     - {ask: query=falcon OR heron, first: falcon-and-heron, second: falcon-only}
     - {ask: query=quokka OR wombat, first: rare-word, second: common-word}
     - {ask: query=lynx, first: short-text, second: long-text}
+  # The set is the same on servers that tolerate typing errors.
+  near:
+    - query=content:payment
+    - query=paymant
+    - query=gardn
+    - query=gradens
+    - query=lanternn
+    - query=zebrq
+    - query=xylophone
+    - query=quarry walnt
+    - query=quary OR bakry
+    - query=(kitchn OR heatng) dictor
+    - query=garden NOT watr
+    - query="anual statement"
+    - query="hern falcon"
+    - query="terms condition"~3
+    - query=title:gardn
+    - query=content:gardn
+    - query=correspondent:brich
+    - query=type:invoce
+    - query=tag:importent
+    - query=notes:urgnt
+    - query=path:hosehold
+    - query=custom_fields.value:cellr
+    - query=gardn*
+    - query=東亰
+    - query=content:東京
+    - query=quoka-wombta
+    - query=quokka-tweleve
+    - text=gardn
+    - title_search=gardn
   # At least five of the first ten agree.
   similar: ["0000", "0044", "0088", "0132", "0216", "0300", "0404", "0408", "0512", "0596"]
