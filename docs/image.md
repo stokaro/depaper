@@ -36,7 +36,7 @@ On amd64, a download has 128 MB, and the image on Debian had 167 MB. `docker ima
 ## What is missing
 
 - New documents come only through the [upload endpoint](imports.md) of the API. Files in the consumption folder stay there ([#106](https://github.com/stokaro/depaper/issues/106)), and the log has a warning if the folder has files. Documents from a mailbox come with [#123](https://github.com/stokaro/depaper/issues/123).
-- Depaper refuses office files and mail files. It cannot convert them yet ([#116](https://github.com/stokaro/depaper/issues/116)).
+- Depaper refuses office files and mail files, because its own converter for them is not complete yet ([#116](https://github.com/stokaro/depaper/issues/116), [#117](https://github.com/stokaro/depaper/issues/117)).
 - The image has no `apt-get` and no Python, see [own scripts](#own-scripts).
 - Many commands and settings have no effect yet, see [commands](commands.md) and [settings](settings.md#messages-at-the-start). The log of the start names the settings that you use.
 - `gpg` is not in the image. It is under the GPL, and no function of Depaper needs it yet.

@@ -28,9 +28,10 @@ The rules for child processes are in the [server architecture](server-architectu
 
 | Call | In | Out | For |
 | --- | --- | --- | --- |
-| `identify` | file, name of the upload, whether the services for office files are active | the type of the content, and who processes it: this crate, Tika, or the part for mail | #42, #35 |
+| `identify` | file, name of the upload, whether the installation takes office files | the type of the content, and who processes it: the part for documents, for office files, or for mail | #42, #35 |
 | `facts` | PDF | own text of each page, the mark "tagged", signed or not, protected or not | #43, #115 |
 | `process` | file, kind, settings | the text, the number of pages, the archive file if the rules ask for one, and the report | #43, #44, #45, #114 |
+| `office` | file, type | the text, the metadata, a PDF that goes through `process` next, and what is missing in them, see [office-files.md](office-files.md) | #116 |
 | `picture` | file, kind, page, largest width and height | the picture, upright and on white, as WebP | #46 |
 | `languages`, `missing_languages` | | the languages with data, and those without | #43, #70 |
 
@@ -220,12 +221,12 @@ A fax can lose lines on the telephone network. A line that cannot be read looks 
 | Smaller black and white images | jbig2enc | **dropped** for now, replaced by CCITT group 4 from the crate `fax`. jbig2enc is under Apache-2.0 and can be added later. |
 | Image to PDF without OCR | img2pdf | **replaced** by own code |
 | PDF objects and metadata | pikepdf | **replaced** by own code |
-| HEIC pictures | pillow-heif with libheif | **replaced** by the crate `heif-oxide`, linked. It is written in Rust and contains no libheif. |
+| HEIC pictures | pillow-heif with libheif | **replaced** by the crate `craft-heif` of ArtCraft with the decoder `heic-rs`, linked. Both are written in Rust and contain no libheif. See [office-files.md](office-files.md#heic-pictures) for the reasons. |
 | Barcodes in a zone | ZXing-C++ | **started**, as its program `ZXingReader`. Not tried here, it belongs to #193. |
 | File type | libmagic | **started**, as the program `file` |
 | Font for text thumbnails | Liberation fonts | **built in** (#46): the letters of Liberation Serif, drawn by the crate `ab_glyph`. Chinese, Japanese and Korean signs come from the files of Droid Sans Fallback. The files of the font are also there for PDFs without their fonts. |
-| Office text and metadata | Apache Tika | own container of the administrator, called over HTTP, not shipped (#116) |
-| Office and mail to PDF | Gotenberg | own container of the administrator, called over HTTP, not shipped (#116) |
+| Text and metadata of office files | separate service | **replaced** by the crate `depaper-office` with the libraries of ArtCraft (#116), see [office-files.md](office-files.md) |
+| Office files and mail to PDF | separate service with LibreOffice and a browser | **replaced** by the same crate (#116, #117) |
 
 ## Measurements
 
@@ -467,7 +468,8 @@ This is a technical summary and not legal advice.
 | `pdfium-render` | 0.9.8 | MIT or Apache-2.0 | linked. It needs `libloading` under the ISC license. |
 | `fax`, `tiff`, `ruzstd` | 0.3.0, 0.11.3, 0.9.1 | MIT | linked |
 | `lzma-rust2` | 0.27.0 | Apache-2.0 | linked |
-| `image`, `heif-oxide`, `read-fonts`, `weezl` | 0.25.10, 0.4.0, 0.47.0, 0.1.12 | MIT or Apache-2.0 | linked |
+| `image`, `read-fonts`, `weezl` | 0.25.10, 0.47.0, 0.1.12 | MIT or Apache-2.0 | linked |
+| `craft-heif`, `heic-rs` | commit c09cc994 of craft-libs, 0.1.4 | MIT or Apache-2.0 | linked, read HEIC pictures. The BSD notice of HM is with them, see [`xtask/origins.md`](../../xtask/origins.md#the-decoder-for-heic-pictures). |
 | Color profiles from [Compact-ICC-Profiles](https://github.com/saucecontrol/Compact-ICC-Profiles) | v2 micro | CC0-1.0 | built in |
 | Liberation fonts | 2.1.5 | OFL-1.1 | files from the Debian package `fonts-liberation`, 4 MB, for PDFs without their fonts. Liberation Serif is also built into the program for the thumbnails of texts, with its license in `crates/processing/fonts`. |
 | `ab_glyph` | 0.2.33 | Apache-2.0 | linked, draws the thumbnails of texts |

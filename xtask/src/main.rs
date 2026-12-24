@@ -3,6 +3,7 @@
 mod image;
 mod licenses;
 mod migration;
+mod origins;
 mod skills;
 
 use std::collections::BTreeSet;
@@ -31,6 +32,7 @@ Usage: cargo xtask <command>
                          paperless-ngx. docs/comparison.md has the other
                          commands, `compare --help` lists them.
   check --engines        Run Clippy and all tests for the processing of documents
+  check --office         The same for office files
   corpus <part>          Convert the test files of veraPDF to PDF/A-1, 2 or 3
   migration <name>       Write a migration for each database system from the
                          changes in crates/database/layout/schema.yaml
@@ -38,7 +40,9 @@ Usage: cargo xtask <command>
   licenses <file> [<folder>[:<features>]...]
                          Write the license texts of all packages in the program
                          `depaper`, or in the Rust packages in these folders,
-                         for the image
+                         for the image. Fails if a comment in one of them
+                         names a copyleft program as the origin of code, and
+                         nobody has read the place
   image <table> <texts> <versions> <folder> <file>
                          Check that each file of the image in the folder belongs
                          to a part with an allowed license and its text, and
@@ -48,7 +52,7 @@ Usage: cargo xtask <command>
 
 `check --databases` and `migration` need the servers of dev/compose.yaml.
 `check --databases` also needs the disks of `tools/test-disks.sh mount`.
-`check --engines` and `corpus` need the programs that
+`check --engines`, `check --office` and `corpus` need the programs that
 tools/install-engine-packages.sh installs.";
 
 fn main() -> ExitCode {
@@ -65,6 +69,7 @@ fn main() -> ExitCode {
         ["compare"] => compare(root(), &["check"]),
         ["compare", arguments @ ..] => compare(root(), arguments),
         ["check", "--engines"] => check_engines(root()),
+        ["check", "--office"] => check_office(root()),
         ["corpus", part @ ("1" | "2" | "3")] => convert_corpus(root(), part),
         ["migration", name] => {
             migration::write(root(), name, &root().join("crates/database/layout"))
@@ -105,12 +110,18 @@ fn root() -> &'static Path {
 /// and has another name fails in the part `rules`, so CI forgets none.
 const SERVERS: [&str; 2] = ["postgres", "mariadb"];
 
+/// The libraries for office files take minutes to build. Everywhere else they are
+/// behind a feature, and this package always has them. `check --office` is the
+/// only check that builds them.
+const OFFICE_PART: &str = "gridcraft-pdf";
+
 /// Everything that needs no running program.
 fn rules(root: &Path) -> Result<()> {
     cargo(root, &["fmt", "--all", "--", "--check"])?;
     skills::check(root)?;
-    let clippy = "clippy --workspace --all-targets --locked -- -D warnings";
-    cargo(root, &clippy.split(' ').collect::<Vec<_>>())
+    let clippy = ["clippy", "--workspace", "--exclude", OFFICE_PART];
+    let how = ["--all-targets", "--locked", "--", "-D", "warnings"];
+    cargo(root, &[&clippy[..], &how].concat())
 }
 
 /// CI divides the test programs of each part over two jobs. A program is in a half
@@ -141,7 +152,7 @@ fn test(root: &Path, half: Option<Half>, selection: &[&str]) -> Result<()> {
     let run = |targets: &[&str]| {
         // With `--package`, the dependencies would get other features, and the
         // two halves could not share the cache of CI.
-        let test = ["test", "--workspace", "--locked"];
+        let test = ["test", "--workspace", "--exclude", OFFICE_PART, "--locked"];
         cargo(root, &[&test, targets, &["--"], selection].concat())
     };
     let Some(half) = half else { return run(&[]) };
@@ -195,10 +206,22 @@ fn compare(root: &Path, arguments: &[&str]) -> Result<()> {
     cargo(root, &run)
 }
 
+/// The libraries for office files take long to build, so CI has a job for them.
+fn check_office(root: &Path) -> Result<()> {
+    let packages = "--package depaper-processing --package depaper-office --package gridcraft-pdf";
+    let clippy = format!("clippy {packages} --all-targets --all-features --locked -- -D warnings");
+    cargo(root, &clippy.split(' ').collect::<Vec<_>>())?;
+    install(root, "pdfium")?;
+    install(root, "verapdf")?;
+    let test = "test --package depaper-processing --all-features --locked --test engines office::";
+    cargo(root, &test.split(' ').collect::<Vec<_>>())
+}
+
 fn check_engines(root: &Path) -> Result<()> {
     let clippy = "clippy --package depaper-processing --package depaper --all-targets \
-                  --all-features --locked -- -D warnings";
-    cargo(root, &clippy.split(' ').collect::<Vec<_>>())?;
+                  --features depaper-processing/engine-tests,depaper/engine-tests --locked \
+                  -- -D warnings";
+    cargo(root, &clippy.split_whitespace().collect::<Vec<_>>())?;
     install(root, "word-files")?;
     engine_tests(root, &[], &[])?;
     import_tests(root, &[])?;
@@ -232,7 +255,7 @@ fn import_tests(root: &Path, arguments: &[&str]) -> Result<()> {
 fn engine_tests(root: &Path, arguments: &[&str], environment: &[(&str, &str)]) -> Result<()> {
     install(root, "pdfium")?;
     install(root, "verapdf")?;
-    let test = "test --package depaper-processing --all-features --locked";
+    let test = "test --package depaper-processing --features engine-tests --locked";
     let mut test: Vec<_> = test.split(' ').collect();
     if !arguments.is_empty() {
         test.extend(["--test", "engines"]);

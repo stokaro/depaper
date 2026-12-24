@@ -15,6 +15,7 @@
 //! folder, with the expected facts in `facts.json`.
 
 mod images;
+pub mod office;
 mod pdf;
 mod profile;
 mod raster;
@@ -206,6 +207,7 @@ const RECIPES: &[Recipe] = &[
     recipe("pages-fax.tif", "image/tiff", pages_fax, "Two frames in English and German, black and white, fax compression, with a resolution in centimeters."),
     recipe("photo-turned.jpg", "image/jpeg", photo_turned, "Stored on its side, with the mark of a camera."),
     recipe("photo-profile.jpg", "image/jpeg", photo_profile, "200 dpi, with a color profile that shows a red box in green."),
+    recipe("photo-profile.heic", "image/heic", photo_profile_heic, "The same photo and profile as a phone stores them. This file is not made by code."),
     recipe("picture-cmyk.jpg", "image/jpeg", picture_cmyk, "The page of page.png and a red box in the colors of a printing press, without a color profile. This file is not made by code of this crate."),
 ];
 
@@ -227,6 +229,7 @@ fn letter(language: Language) -> Sheet {
 fn text() -> (Vec<Page>, Vec<u8>) {
     let sheets = [letter(Eng), letter(Deu)];
     let mut file = File::new("Inspection report");
+    file.names_direction = true;
     file.linked_page(&sheets[0], "Inspection");
     file.text_page(&sheets[1], Style::Embedded);
     let pages = vec![
@@ -1170,6 +1173,13 @@ fn photo_profile() -> (Vec<Page>, Vec<u8>) {
     let sheet = letter(Eng);
     let content = jpeg_with_profile(&Picture::of(&sheet, 200).scanned());
     (vec![page(&sheet, PageKind::Picture, Some(Eng))], content)
+}
+
+/// Made like `page.heic`, from `photo-profile.jpg`.
+fn photo_profile_heic() -> (Vec<Page>, Vec<u8>) {
+    let (pages, _) = photo_profile();
+    let content = include_bytes!("../files/photo-profile.heic").to_vec();
+    (pages, content)
 }
 
 /// `files/picture-cmyk.py` made it from `page.png`.

@@ -147,6 +147,8 @@ pub const PARTS: [&[&str]; 2] = [
         "StructParent",
         "Style",
         "W2",
+        // Fonts for vertical lines are not kept.
+        "WMode",
     ],
 ];
 

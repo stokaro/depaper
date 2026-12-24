@@ -29,6 +29,7 @@ mod losses;
 mod lost_letters;
 mod metadata;
 mod named_fonts;
+mod office;
 mod order;
 mod pages;
 mod picture;
@@ -60,6 +61,7 @@ use self::context::{Context, Wishes};
 pub use self::convert::Converted;
 pub use self::logo::LogoKind;
 pub use self::named_fonts::UNKNOWN;
+pub use self::office::Contents;
 pub use self::properties::Property;
 pub use self::svg::is_xml;
 pub use self::text_picture::read_font;
@@ -78,6 +80,7 @@ const ANSWER: &str = "answer.json";
 pub const ARCHIVE: &str = "archive.pdf";
 pub const PICTURE: &str = "picture.webp";
 pub const LOGO: &str = "logo";
+pub const OFFICE: &str = "office.pdf";
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Request {
@@ -114,6 +117,8 @@ pub enum Task {
     },
     /// Only for a PDF.
     Properties,
+    /// Reads an office file and draws it as a PDF.
+    Office { kind: depaper_office::Kind },
     /// Checks a logo and writes it again.
     Logo {
         /// The most pixels.
@@ -128,6 +133,8 @@ pub enum Answer {
     /// The picture is in the folder. This is its size.
     Picture(u32, u32),
     Properties(Vec<Property>),
+    /// The PDF is in the folder.
+    Office(Contents),
     /// The logo is in the folder.
     Logo(LogoKind),
 }
@@ -138,7 +145,7 @@ impl Task {
             Self::Facts => true,
             Self::Convert { source, .. } | Self::Picture { source, .. } => *source == Source::Pdf,
             // PDFium has no part in these.
-            Self::Properties | Self::Logo { .. } => false,
+            Self::Properties | Self::Office { .. } | Self::Logo { .. } => false,
         }
     }
 
@@ -236,11 +243,19 @@ fn request() -> Result<Request> {
 }
 
 /// PDFium says only that it cannot read a page, also when it got no memory for
-/// it. Then the same file can work with a higher limit.
+/// it, and the libraries for office files have such errors too. Then the same
+/// file can work with a higher limit.
 fn not_the_file_if_memory_was_short(error: Error) -> Error {
-    let (Error::File(FileError::Damaged { .. }), Ok(request)) = (&error, request()) else {
+    let is_about_the_file = matches!(
+        error,
+        Error::File(FileError::Damaged { .. } | FileError::OfficeNotReadable { .. })
+    );
+    let Ok(request) = request() else {
         return error;
     };
+    if !is_about_the_file {
+        return error;
+    }
     let limit = request.bounds.memory;
     let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
     let highest = status.lines().find_map(|line| line.strip_prefix("VmHWM:"));
@@ -325,6 +340,11 @@ fn work() -> Result<Answer> {
             Ok(Answer::Picture(width, height))
         }
         Task::Properties => properties::read(&context, input).map(Answer::Properties),
+        Task::Office { kind } => {
+            let (contents, pdf) = office::convert(input, kind)?;
+            std::fs::write(OFFICE, pdf)?;
+            Ok(Answer::Office(contents))
+        }
         Task::Logo { pixels } => {
             let (kind, content) = logo::read(input, pixels, &request.programs.fonts)?;
             std::fs::write(LOGO, content)?;

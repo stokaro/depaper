@@ -8,24 +8,45 @@ targets = [
     "aarch64-unknown-linux-musl",
     "aarch64-apple-darwin",
 ]
+# The libraries for office files are behind a feature that is off.
+all-features = true
 
 # Depaper is under the MIT License. A new license in this list needs a look at
 # its text: it must allow distribution inside an MIT program. Copyleft licenses
 # need the decision of the owner.
 [licenses]
 allow = ["0BSD", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "bzip2-1.0.6", "ISC", "MIT", "MIT-0", "Unicode-3.0", "Zlib"]
+# The license of the Independent JPEG Group asks for one sentence in the
+# documentation, see docs/decisions/office-files.md.
+exceptions = [{ crate = "jpeg-encoder", allow = ["IJG"] }]
 
 [bans]
 multiple-versions = "allow"
 wildcards = "deny"
 allow-wildcard-paths = true
 
+# The word breaks for Slovak are under the GNU GPL, and the license of the crate
+# does not name it.
+[[bans.features]]
+crate = "hypher"
+deny = ["slovak"]
+
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
 # ArcForge reads and writes archives. Its library is not on crates.io, and it
 # needs its own version of rars.
-allow-git = ["https://github.com/stokaro/arcforge", "https://github.com/stokaro/rars"]
+#
+# The four of ArtCraft read office files and draw their pages, see
+# docs/decisions/office-files.md.
+allow-git = [
+    "https://github.com/stokaro/arcforge",
+    "https://github.com/stokaro/rars",
+    "https://github.com/storytold/craft-libs",
+    "https://github.com/storytold/deckcraft",
+    "https://github.com/storytold/gridcraft",
+    "https://github.com/storytold/wordcraft",
+]
 
 [advisories]
 unmaintained = "workspace"

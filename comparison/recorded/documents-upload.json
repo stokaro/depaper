@@ -1334,7 +1334,7 @@
     ]
   },
   "documents-upload/values that are refused: POST /api/documents/post_document/ {\"document\":{\"file\":\"\",\"from\":\"text.pdf\"}}": {
-    "checksum": "ec681927060a7876",
+    "checksum": "d28cf67e4895a7ad",
     "results": [
       {
         "for": [

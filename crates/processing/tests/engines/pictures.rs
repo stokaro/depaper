@@ -99,14 +99,17 @@ fn each_format_has_text_and_an_archive_file() {
 #[test]
 fn the_colors_of_a_profile_survive() {
     // The profile exchanges red and green. The box is red in the numbers.
-    let processed = process("photo-profile.jpg", |_| {});
-    let archive = assert_archive(&processed, Output::PdfA2);
-    let page = &draw(&archive, 72, false)[0];
-    let at = (740 * page.width + 150) * 3;
-    let [red, green, blue] = page.pixels[at..at + 3] else {
-        unreachable!()
-    };
-    assert!(green > 180 && red < 60 && blue < 60, "{red} {green} {blue}");
+    for name in ["photo-profile.jpg", "photo-profile.heic"] {
+        let processed = process(name, |_| {});
+        let archive = assert_archive(&processed, Output::PdfA2);
+        let page = &draw(&archive, 72, false)[0];
+        let at = (740 * page.width + 150) * 3;
+        let [red, green, blue] = page.pixels[at..at + 3] else {
+            unreachable!()
+        };
+        let is_green = green > 180 && red < 60 && blue < 60;
+        assert!(is_green, "{name}: {red} {green} {blue}");
+    }
 }
 
 #[test]

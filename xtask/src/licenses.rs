@@ -5,34 +5,47 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde_json::Value;
 
-use crate::Result;
 use crate::image::check_license;
+use crate::{Result, origins};
 
 /// The beginnings of the file names, in upper case.
-const NAMES: [&str; 6] = [
+const NAMES: [&str; 7] = [
     "LICENSE",
     "LICENCE",
     "COPYING",
     "COPYRIGHT",
     "NOTICE",
     "UNLICENSE",
+    // The license of most fonts.
+    "OFL",
 ];
 
 /// Files with these ends can have such a name, and are something else.
 const CODE: [&str; 7] = [".C", ".H", ".JSON", ".PM", ".PY", ".RS", ".TOML"];
 
 /// Packages without a text, and the texts from the repositories of their projects.
-const MISSING: [(&str, &str); 4] = [
+const MISSING: [(&str, &str); 10] = [
     ("blake2b_simd", include_str!("licenses/blake2b_simd.txt")),
     ("difflib", include_str!("licenses/difflib.txt")),
+    ("ratex-font", RATEX),
+    ("ratex-layout", RATEX),
+    ("ratex-lexer", RATEX),
+    ("ratex-parser", RATEX),
+    ("ratex-types", RATEX),
     ("vsimd", include_str!("licenses/vsimd.txt")),
     ("whatlang", include_str!("licenses/whatlang.txt")),
+    ("wuff", include_str!("licenses/wuff.txt")),
 ];
+const RATEX: &str = include_str!("licenses/ratex.txt");
+
+/// Packages that perhaps have code of another project and do not say so.
+/// `origins.md` has the reasons.
+const PERHAPS: [(&str, &str); 1] = [("heic-rs", include_str!("licenses/HM.txt"))];
 
 /// Writes the texts for `depaper`, or for the packages in `programs`: each one
 /// is the folder of a package, or `<folder>:<features>`.
@@ -60,6 +73,7 @@ pub fn write(root: &Path, file: &Path, programs: &[&str]) -> Result<()> {
         }
     }
     let packages: Vec<_> = packages.into_values().collect();
+    origins::check(packages.iter().map(|of| (of.name, of.folder)))?;
     let own: Vec<_> = packages.iter().map(Package::texts).collect::<Result<_>>()?;
     let inner: Vec<_> = packages
         .iter()
@@ -162,6 +176,7 @@ enum Start {
 }
 
 struct Package<'a> {
+    name: &'a str,
     /// The name and the version.
     title: String,
     license: &'a str,
@@ -181,10 +196,16 @@ impl Package<'_> {
             found = texts_in(folder)?;
         }
         if found.is_empty() {
-            let name = self.title.split(' ').next();
-            let text = MISSING.iter().find(|(package, _)| Some(*package) == name);
+            let text = MISSING.iter().find(|(package, _)| *package == self.name);
             found.extend(text.map(|(_, text)| (*text).to_owned()));
         }
+        // Here the projects of ArtCraft keep the fonts that they build in.
+        let fonts = folder.join("assets/fonts");
+        if is_from_git && fonts.is_dir() {
+            found.extend(texts_in(&fonts)?);
+        }
+        let perhaps = PERHAPS.iter().filter(|(package, _)| *package == self.name);
+        found.extend(perhaps.map(|(_, text)| (*text).to_owned()));
         Ok(found)
     }
 }
@@ -198,11 +219,9 @@ fn texts_in(folder: &Path) -> Result<Vec<String>> {
         if NAMES.iter().any(|start| name.starts_with(start)) && !is_code && entry.path().is_file() {
             files.push(entry.path());
         }
-        // The folder of the REUSE rules.
+        // The folder of the REUSE rules, and of the parts that a project copied.
         if name == "LICENSES" && entry.path().is_dir() {
-            for file in fs::read_dir(entry.path())? {
-                files.push(file?.path());
-            }
+            all_files(&entry.path(), &mut files)?;
         }
     }
     let mut texts = BTreeMap::new();
@@ -211,6 +230,18 @@ fn texts_in(folder: &Path) -> Result<Vec<String>> {
         texts.insert(file, text);
     }
     Ok(texts.into_values().collect())
+}
+
+fn all_files(folder: &Path, files: &mut Vec<PathBuf>) -> Result<()> {
+    for entry in fs::read_dir(folder)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            all_files(&path, files)?;
+        } else {
+            files.push(path);
+        }
+    }
+    Ok(())
 }
 
 /// The texts for code of other projects inside a package, for example a library
@@ -268,6 +299,7 @@ fn packages(metadata: &Value, start: Start) -> Result<Vec<Package<'_>>> {
         .filter(|id| start == Start::Root || !packages[id]["source"].is_null())
         .map(|id| packages[id])
         .map(|package| Package {
+            name: text(package, "name"),
             title: format!("{} {}", text(package, "name"), text(package, "version")),
             license: text(package, "license"),
             repository: text(package, "repository"),

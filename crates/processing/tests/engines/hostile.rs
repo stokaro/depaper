@@ -341,7 +341,7 @@ fn traps() -> Vec<(&'static str, Vec<u8>)> {
 }
 
 /// What a call may answer about such a file.
-fn is_expected(error: &Error) -> bool {
+pub fn is_expected(error: &Error) -> bool {
     match error {
         // A mistake of Depaper is never the right answer.
         Error::File(FileError::Defect) | Error::Settings(_) | Error::Canceled => false,
@@ -591,10 +591,10 @@ fn a_hostile_picture_ends_only_its_own_call() {
 }
 
 /// A small generator with a fixed start, so that a failure can be repeated.
-struct Random(u64);
+pub struct Random(pub u64);
 
 impl Random {
-    fn below(&mut self, limit: usize) -> usize {
+    pub fn below(&mut self, limit: usize) -> usize {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;

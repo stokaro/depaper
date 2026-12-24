@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use crate::child::{self, Bounds, Call, DOCUMENT, Ended, Gate, Places, Stop, plain};
 use crate::error::{Error, FileError, InstallationError, Result};
 use crate::folder::{ArchiveFile, PrivateFolder, is_full};
-use crate::job::{self, Answer, Converted, LogoKind, Property, Request, Task};
+use crate::job::{self, Answer, Contents, Converted, LogoKind, Property, Request, Task};
 use crate::media_type::{self, Identified, PDF, Source};
 use crate::plain_text;
 use crate::programs::Programs;
@@ -108,6 +108,18 @@ pub struct PagePicture {
     pub webp: Vec<u8>,
 }
 
+/// What Depaper read from an office file.
+#[derive(Debug)]
+pub struct OfficeFile {
+    /// In reading order, with the parts that the PDF does not show.
+    pub text: String,
+    pub metadata: depaper_office::Metadata,
+    /// The pages as a person sees them. It is no archive file yet.
+    pub pdf: ArchiveFile,
+    /// Sentences about parts of the file that are missing in the result.
+    pub missing: Vec<String>,
+}
+
 /// A checked logo of an installation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Logo {
@@ -160,7 +172,7 @@ impl Processing {
     /// # Errors
     ///
     /// [`FileError::Unsupported`] if nobody processes this type. `office` says
-    /// whether the services for office files are active.
+    /// whether the installation takes office files.
     pub fn identify(
         &self,
         file: &Path,
@@ -407,6 +419,35 @@ impl Processing {
         })
     }
 
+    /// Reads an office file and draws it as a PDF.
+    ///
+    /// The import does not use this yet, see #116. `docs/decisions/office-files.md`
+    /// says what is missing for each type.
+    pub fn office(&self, file: &Path, media_type: &str, stop: &Stop) -> Result<OfficeFile> {
+        let Some(kind) = depaper_office::Kind::of(media_type) else {
+            let media_type = media_type.into();
+            return Err(FileError::Unsupported { media_type }.into());
+        };
+        let _place = enter(&self.gate, 1, stop)?;
+        let folder = self.folder()?;
+        let task = Task::Office { kind };
+        let answer = self.work(file, folder.path(), task, 1, self.end(), stop)?;
+        let Answer::Office(Contents {
+            text,
+            metadata,
+            missing,
+        }) = answer
+        else {
+            return Err(unexpected());
+        };
+        Ok(OfficeFile {
+            text,
+            metadata,
+            pdf: ArchiveFile::new(folder, job::OFFICE),
+            missing,
+        })
+    }
+
     /// Checks a file that everybody will load as the logo. The result is a
     /// picture, and JPEG and PNG files have nothing but their pixels in it. A
     /// drawing in the format SVG becomes a PNG file.
@@ -620,6 +661,11 @@ impl Processing {
         let mut environment = Vec::new();
         if let Some(data) = &self.programs.language_data {
             environment.push(("TESSDATA_PREFIX", data.into()));
+        }
+        if name == DEPAPER {
+            // The libraries for office files start one thread for each
+            // processor otherwise.
+            environment.push(("RAYON_NUM_THREADS", threads.max(1).to_string().into()));
         }
         let call = Call {
             name,

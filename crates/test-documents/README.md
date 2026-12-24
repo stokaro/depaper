@@ -16,6 +16,8 @@ This writes all documents into the folder, and `facts.json` with the expected fa
 - A new document needs a reason: a case that no other document covers.
 - Large files are made when they are needed and are not committed.
 
+`office` has three office files, made part by part in code: a letter as `.docx`, a table as `.xlsx` and a talk as `.pptx`. Each one comes with the list of words that must arrive in the text and on the pages. `pack` makes the file with ArcForge, so that a test can change one part before.
+
 The names tell the group: `text-`, `scan-`, `page`, `photo-` and `picture-` are usual documents. `odd-` has PDFs that are allowed but rare, where a converter easily changes a page without saying so. `named-` has PDFs that name their fonts and do not contain them. `producer-` has files of real programs.
 
 ## Files that are not made by code
@@ -44,6 +46,19 @@ The PDFs contain parts of these fonts: Liberation, Noto Naskh Arabic and Noto Co
 ```sh
 sips -s format tiff -m "/System/Library/ColorSync/Profiles/sRGB Profile.icc" page.png --out page.tiff
 sips -s format heic -s formatOptions 50 page.tiff --out page.heic
+```
+
+`files/photo-profile.heic` was made in the same way from `photo-profile.jpg`, with its color profile:
+
+```sh
+sips -s format heic -s formatOptions 50 photo-profile.jpg --out photo-profile.heic
+```
+
+`files/colors-422.heic` is a slope of colors in the form 4:2:2, which Depaper refuses. `heif-enc` of libheif 1.23.7 with x265 4.1 wrote it on Debian 13:
+
+```sh
+python3 -c 'print("P3 256 192 255", *(v for y in range(192) for x in range(256) for v in (x, y, 255 - x)))' | pnmtopng > colors.png
+heif-enc -q 50 -p chroma=422 colors.png -o colors-422.heic
 ```
 
 `files/recognition/` has a page in Arabic, Hebrew, simplified Chinese and Japanese for text recognition, with 200 dpi. The `.words` files have the same form as those of the producers, with boxes around the ink. In Chinese and Japanese each line is one word, because these scripts have no spaces. All four were drawn with cairo 1.18.4, Pango 1.56.3 and Pillow 11.1.0 on Debian 13:

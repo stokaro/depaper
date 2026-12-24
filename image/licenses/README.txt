@@ -2,7 +2,7 @@ The licenses of everything in this image
 
 files.txt          each file, the part that it belongs to, and the license of the part
 depaper.txt        Depaper itself, under the MIT License
-rust.txt           the Rust packages in the program depaper
+rust.txt           the Rust packages in the program depaper, and the fonts in them
 rust-tools.txt     the Rust packages in coreutils, diffutils, find, grep and xargs
 rust-library.html  the standard library of Rust in these programs
 font.txt           the font Liberation Serif in the program depaper

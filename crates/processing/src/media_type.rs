@@ -5,7 +5,7 @@
 pub enum Processor {
     /// This crate.
     Depaper(Source),
-    /// Apache Tika and Gotenberg.
+    /// The converter of the crate `depaper-office`.
     Office,
     Mail,
 }
@@ -90,7 +90,8 @@ const TYPES: &[(&str, &[&str], Processor)] = {
     ]
 };
 
-/// Who processes a file of this type. `office` says whether Tika is enabled.
+/// Who processes a file of this type. `office` says whether the installation
+/// takes office files.
 /// Mail is always accepted.
 pub fn processor(media_type: &str, office: bool) -> Option<Processor> {
     let known = TYPES.iter().find(|(name, ..)| *name == media_type);
@@ -112,7 +113,7 @@ pub(crate) fn can_be_damaged_pdf(media_type: &str, name: &str) -> bool {
 }
 
 /// The extensions, without a dot, that the consumption folder accepts. It takes
-/// office files also when their service is not active, so that the user gets an
+/// office files also when the installation refuses them, so that the user gets an
 /// answer.
 pub fn extensions() -> impl Iterator<Item = &'static str> {
     TYPES
@@ -126,7 +127,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn office_files_need_their_service_and_mail_does_not() {
+    fn office_files_can_be_turned_off_and_mail_cannot() {
         let docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
         assert_eq!(processor(docx, false), None);
         assert_eq!(processor(docx, true), Some(Processor::Office));
