@@ -28,9 +28,10 @@ The rules for child processes are in the [server architecture](server-architectu
 
 | Call | In | Out | For |
 | --- | --- | --- | --- |
-| `identify` | file, name of the upload, whether the services for office files are active | the type of the content, and who processes it: this crate, Tika, or the part for mail | #42, #35 |
+| `identify` | file, name of the upload, whether the installation takes office files | the type of the content, and who processes it: the part for documents, for office files, or for mail | #42, #35 |
 | `facts` | PDF | own text of each page, the mark "tagged", signed or not, protected or not | #43, #115 |
 | `process` | file, kind, settings | the text, the number of pages, the archive file if the rules ask for one, and the report | #43, #44, #45, #114 |
+| `office` | file, type | the text, the metadata, a PDF that goes through `process` next, and what is missing in them, see [office-files.md](office-files.md) | #116 |
 | `picture` | file, kind, page, largest width and height | the picture, upright and on white, as WebP | #46 |
 | `languages`, `missing_languages` | | the languages with data, and those without | #43, #70 |
 
@@ -224,8 +225,8 @@ A fax can lose lines on the telephone network. A line that cannot be read looks 
 | Barcodes in a zone | ZXing-C++ | **started**, as its program `ZXingReader`. Not tried here, it belongs to #193. |
 | File type | libmagic | **started**, as the program `file` |
 | Font for text thumbnails | Liberation fonts | **built in** (#46): the letters of Liberation Serif, drawn by the crate `ab_glyph`. Chinese, Japanese and Korean signs come from the files of Droid Sans Fallback. The files of the font are also there for PDFs without their fonts. |
-| Office text and metadata | Apache Tika | own container of the administrator, called over HTTP, not shipped (#116) |
-| Office and mail to PDF | Gotenberg | own container of the administrator, called over HTTP, not shipped (#116) |
+| Text and metadata of office files | separate service | **replaced** by the crate `depaper-office` with the libraries of ArtCraft (#116), see [office-files.md](office-files.md) |
+| Office files and mail to PDF | separate service with LibreOffice and a browser | **replaced** by the same crate (#116, #117) |
 
 ## Measurements
 
