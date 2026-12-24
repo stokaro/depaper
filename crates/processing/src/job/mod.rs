@@ -4,11 +4,11 @@
 //! writes its answer into its private folder.
 
 mod archive;
+mod borders;
 mod check;
 mod content;
 mod context;
 mod convert;
-mod borders;
 mod document;
 mod edit;
 mod encode;

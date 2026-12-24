@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use super::archive::{Archive, PageParts, Whole};
 use super::check::Pair;
 use super::context::{Context, Wishes, in_parallel};
-use super::document::{self, Document};
+use super::document::{self, Document, EMPTY, repair_warning};
 use super::edit;
 use super::encode::{Loss, Pictures, encode, from_jpeg};
 use super::geometry::Frame;
@@ -69,7 +69,7 @@ fn convert(
         if wishes.archive {
             check_size(wishes.settings.output, index, &page.frame.scaled(page.unit))?;
             if !document.repairs.is_empty() && document.is_empty(index) {
-                page.losses.push("it is empty after the repair".into());
+                page.losses.push(EMPTY.into());
             }
         }
         pages.push(page);
@@ -79,15 +79,7 @@ fn convert(
         warnings: document.warnings.clone(),
         ..Report::default()
     };
-    if let [first, others @ ..] = document.repairs.as_slice() {
-        let more = match others.len() {
-            0 => String::new(),
-            count => format!(", and {count} more"),
-        };
-        report
-            .warnings
-            .push(format!("the file was repaired: {first}{more}"));
-    }
+    report.warnings.extend(repair_warning(&document.repairs));
     let mut has_archive = wishes.archive;
     let mut is_right = !wishes.archive;
     while !is_right {

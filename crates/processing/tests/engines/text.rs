@@ -236,6 +236,16 @@ fn the_limit_for_pages_holds_only_for_the_recognition() {
     let seen = see(&archive);
     assert_eq!(seen.pages.len(), 3);
     assert!(!seen.pages[0].words.is_empty() && seen.pages[1].words.is_empty());
+    let facts = &sample("scan-black-white.pdf").facts;
+    let share = |page: usize| found(texts(&facts.pages[page].words), &processed.text);
+    assert!(share(0) > 0.95 && share(1) < 0.2 && share(2) < 0.2);
+
+    // The own text of a later page still counts.
+    let processed = process("text.pdf", |settings| {
+        always(settings);
+        (settings.pages, settings.mode) = (Pages::first(1), Mode::Force);
+    });
+    assert!(found(words(&sample("text.pdf").facts), &processed.text) > 0.97);
 }
 
 #[test]

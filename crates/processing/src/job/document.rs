@@ -336,6 +336,48 @@ impl<'a> Document<'a> {
     }
 }
 
+/// What a page has lost if the repair found nothing of it.
+pub const EMPTY: &str = "it is empty after the repair";
+
+/// The first of these messages stands for all.
+pub fn repair_warning(repairs: &[String]) -> Option<String> {
+    let (first, others) = repairs.split_first()?;
+    let more = match others.len() {
+        0 => String::new(),
+        count => format!(", and {count} more"),
+    };
+    Some(format!("the file was repaired: {first}{more}"))
+}
+
+/// What a person should know about a damaged file that is only read. PDFium
+/// repairs a file without a word, so an empty page is the reason to ask qpdf.
+fn damage(context: &Context<'_>, document: &Document<'_>, input: &Path) -> Result<Vec<String>> {
+    let mut empty = Vec::new();
+    for page in 0..document.texts().page_count() {
+        if document.texts().is_empty(page)? {
+            empty.push(page);
+        }
+    }
+    let asked;
+    let repairs = if document.repairs.is_empty() && !empty.is_empty() {
+        asked = match qpdf::repair(context, input, &context.file("asked.pdf")) {
+            // PDFium can read more than qpdf.
+            Err(Error::File(error)) => vec![error.to_string()],
+            other => other?,
+        };
+        &asked
+    } else {
+        &document.repairs
+    };
+    let Some(warning) = repair_warning(repairs) else {
+        return Ok(Vec::new());
+    };
+    let empty = empty
+        .iter()
+        .map(|page| format!("page {}: {EMPTY}", page + 1));
+    Ok([warning].into_iter().chain(empty).collect())
+}
+
 fn unexplained(reason: &str) -> String {
     format!(
         "letters can be wrong or missing, because some fonts are not in the file, and it could \
@@ -370,6 +412,7 @@ fn read_facts(viewer: &Viewer, context: &Context<'_>, input: &Path, way: Way) ->
     }
     facts.pages = (0..texts.page_count()).map(text).collect::<Result<_>>()?;
     facts.warnings = document.warnings.clone();
+    facts.damage = damage(context, &document, input)?;
     for (page, text) in facts.pages.iter().enumerate() {
         let problems = document.problems_of_text(page, text)?.into_iter();
         let problems = problems.map(|problem| format!("page {}: {problem}", page + 1));
