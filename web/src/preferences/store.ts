@@ -1,7 +1,10 @@
 import {
+  hasValue,
   type Json,
+  onTheSide,
   type Preference,
   type PreferenceChanges,
+  type PreferenceValue,
   visibleAtOnce,
   withChanges,
   without,
@@ -12,13 +15,22 @@ export interface PreferenceServer {
   read: () => Promise<Json>;
   /** Replaces the whole stored object. */
   write: (preferences: Json) => Promise<void>;
+  /** Whether no answer came. After a write, the server can have the object or not. */
+  isUnanswered: (error: unknown) => boolean;
+  /** Ends when the server answers again. */
+  whenBack: () => Promise<void>;
 }
 
 /** Runs a step when no other tab of this browser is in its own step. */
 export type Lock = <Result>(step: () => Promise<Result>) => Promise<Result>;
 
-const pick = (changes: PreferenceChanges, names: readonly string[]): PreferenceChanges =>
-  Object.fromEntries(Object.entries(changes).filter(([name]) => names.includes(name)));
+const entriesOf = (changes: PreferenceChanges) => Object.entries(changes) as [Preference, never][];
+
+const filtered = (
+  changes: PreferenceChanges,
+  isWanted: (name: Preference, value: never) => boolean,
+): PreferenceChanges =>
+  Object.fromEntries(entriesOf(changes).filter(([name, value]) => isWanted(name, value)));
 
 /**
  * The preferences that the interface shows, and the way to save a change.
@@ -32,11 +44,16 @@ const pick = (changes: PreferenceChanges, names: readonly string[]): PreferenceC
  */
 export class PreferenceStore {
   private stored: Json;
-  /** Changes that the server does not have: they are on their way, failed, or may not be saved. */
+  /** Changes on their way to the server, and those of a user who may not save. */
   private readonly unsaved = new Map<symbol, PreferenceChanges>();
+  /** Changes that the server did not take. They stay visible until the next load of the page. */
+  private refused: PreferenceChanges[] = [];
   /** How many changes this tab has not sent yet. */
   private unsent = 0;
   private entries: PreferenceChanges = {};
+  private hasOpenEntries = false;
+  /** The entries that a save has sent. Until its end, nobody knows which value the server has. */
+  private sending: PreferenceChanges = {};
   private readonly chosen = new Set<string>();
   private withoutEntries: Json;
   private shown: Json;
@@ -64,7 +81,7 @@ export class PreferenceStore {
   /** The object is another one after each change, so React can compare it. */
   readonly current = (): Json => this.shown;
 
-  /** The same without the entries of the settings page. */
+  /** What the server has, with the changes that are on their way to it. */
   readonly kept = (): Json => this.withoutEntries;
 
   /** The entries of the settings page that are not saved. */
@@ -87,7 +104,7 @@ export class PreferenceStore {
    */
   async change(changes: PreferenceChanges): Promise<void> {
     // An older value of the same preference may have failed. It must not cover this one.
-    for (const [key, older] of this.unsaved) this.unsaved.set(key, without(older, changes));
+    this.supersede([...this.unsaved.keys()], changes);
     const own = Symbol();
     this.unsaved.set(own, changes);
     // The settings page can have an entry for the same preference. What the user does last counts.
@@ -95,9 +112,32 @@ export class PreferenceStore {
     this.choose(changes);
     this.show();
     if (!this.canSave) return;
-    this.stored = await this.send(changes);
+    try {
+      this.stored = await this.send(changes);
+    } catch (error) {
+      const left = this.unsaved.get(own);
+      if (left) this.refused = [...this.refused, left];
+      this.unsaved.delete(own);
+      if (this.hasOpenEntries) this.takeRefused();
+      this.show();
+      throw error;
+    }
     this.unsaved.delete(own);
     this.show();
+  }
+
+  /**
+   * Begins the entries of the settings page. The returned function ends them, and everything that is not saved
+   * is gone. A change that the server has refused before is an entry too, so that the user can save it here.
+   */
+  openEntries(): () => void {
+    this.hasOpenEntries = true;
+    this.takeRefused();
+    this.show();
+    return () => {
+      this.hasOpenEntries = false;
+      this.takeBack();
+    };
   }
 
   /** Adds entries of the settings page. They stay until `saveTried` or `takeBack`. */
@@ -106,28 +146,48 @@ export class PreferenceStore {
     this.show();
   }
 
-  /** Takes one entry of the settings page back, or all of them. */
-  takeBack(name?: Preference): void {
-    this.entries = name ? without(this.entries, { [name]: undefined }) : {};
+  /**
+   * Takes all entries of the settings page back, or the one of a preference that has its kept `value` again.
+   * While a save has sent another value for it, the kept one is a new entry.
+   */
+  takeBack(): void;
+  takeBack<Name extends Preference>(name: Name, value: PreferenceValue<Name>): void;
+  takeBack(name?: Preference, value?: unknown): void {
+    if (name === undefined) this.entries = {};
+    else if (Object.hasOwn(this.sending, name)) this.entries = { ...this.entries, [name]: value };
+    else this.entries = filtered(this.entries, (entry) => entry !== name);
     this.show();
   }
 
-  /** Saves all entries of the settings page together. They stay entries when the server does not take them. */
+  /**
+   * Saves all entries of the settings page together. They stay entries when the server does not take them. If
+   * no answer comes, this waits for the server and looks what it has. So the end always says the truth.
+   */
   async saveTried(): Promise<void> {
     const sent = this.entries;
-    // An older change that the server has refused must not cover them. One that comes from now on is newer.
-    const before = [...this.unsaved];
-    this.stored = await this.send(sent);
-    for (const [key, older] of before) if (this.unsaved.has(key)) this.unsaved.set(key, without(older, sent));
+    // An older change that is on its way or was refused must not cover them. One that comes from now on is newer.
+    const older = [...this.unsaved.keys()];
+    let isSent = false;
+    this.sending = sent;
+    try {
+      this.stored = await this.send(sent, () => {
+        isSent = true;
+      });
+    } catch (error) {
+      if (!isSent || !this.server.isUnanswered(error)) throw error;
+      this.stored = await this.newest();
+      if (!entriesOf(sent).every(([name, value]) => hasValue(this.stored, name, value))) throw error;
+    } finally {
+      this.sending = {};
+      this.show();
+    }
+    this.supersede(older, sent);
     this.choose(sent);
-    // What the user has changed in the meantime is still an entry.
-    const isSent = ([name, value]: [string, unknown]) => sent[name as Preference] === value;
-    this.entries = Object.fromEntries(Object.entries(this.entries).filter((entry) => !isSent(entry)));
-    this.show();
+    this.settle();
   }
 
   /** Puts the changes into the newest object of the server. */
-  private send(changes: PreferenceChanges): Promise<Json> {
+  private send(changes: PreferenceChanges, onSent?: () => void): Promise<Json> {
     this.unsent += 1;
     // One after the other, or the second would read what the first has not written yet.
     const save = this.last.then(() =>
@@ -136,6 +196,7 @@ export class PreferenceStore {
           this.unsent -= 1;
         });
         const next = withChanges(stored, changes);
+        onSent?.();
         await this.server.write(next);
         return next;
       }),
@@ -144,14 +205,56 @@ export class PreferenceStore {
     return save;
   }
 
+  /** The object of the server, as soon as it answers again. */
+  private async newest(): Promise<Json> {
+    for (;;) {
+      await this.server.whenBack();
+      try {
+        return await this.server.read();
+      } catch (error) {
+        if (!this.server.isUnanswered(error)) throw error;
+      }
+    }
+  }
+
   /** Whether a closed tab would lose a change. A change that is on its way arrives in any case. */
   readonly hasUnsent = (): boolean => this.unsent > 0;
 
-  /** Shows what another tab has saved. */
+  /** Shows what another tab or another device has saved. */
   async refresh(): Promise<void> {
     await this.last;
     this.stored = await this.server.read();
+    this.settle();
+  }
+
+  /** What the server has is no entry and no failed change anymore. */
+  private settle(): void {
+    const isOpen = (name: Preference, value: never) => !hasValue(this.stored, name, value);
+    this.entries = filtered(this.entries, isOpen);
+    this.reduceRefused((changes) => filtered(changes, isOpen));
     this.show();
+  }
+
+  /** Newer changes take the place of older ones. */
+  private supersede(older: symbol[], newer: PreferenceChanges): void {
+    for (const key of older) {
+      const changes = this.unsaved.get(key);
+      if (changes) this.unsaved.set(key, without(changes, newer));
+    }
+    this.reduceRefused((changes) => without(changes, newer));
+  }
+
+  private reduceRefused(rest: (changes: PreferenceChanges) => PreferenceChanges): void {
+    this.refused = this.refused.map(rest).filter((changes) => Object.keys(changes).length > 0);
+  }
+
+  /** The settings page can save what the server has refused at another place, if it has a field for it. */
+  private takeRefused(): void {
+    const isOnPage = (name: Preference) => !onTheSide.includes(name);
+    for (const changes of this.refused) {
+      this.entries = { ...filtered(changes, isOnPage), ...this.entries };
+    }
+    this.reduceRefused((changes) => filtered(changes, (name) => !isOnPage(name)));
   }
 
   private choose(changes: PreferenceChanges): void {
@@ -160,10 +263,8 @@ export class PreferenceStore {
 
   private show(): void {
     this.withoutEntries = [...this.unsaved.values()].reduce(withChanges, this.stored);
-    const visible = pick(this.entries, visibleAtOnce);
-    this.shown = Object.keys(visible).length
-      ? withChanges(this.withoutEntries, visible)
-      : this.withoutEntries;
+    const visible = filtered(this.entries, (name) => visibleAtOnce.includes(name));
+    this.shown = [...this.refused, visible].reduce(withChanges, this.withoutEntries);
     for (const listener of this.listeners) listener();
   }
 }

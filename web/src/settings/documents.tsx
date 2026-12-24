@@ -15,6 +15,7 @@ export function DocumentSettings() {
         <List />
         <DocumentPage />
         <Preview />
+        <Notes />
       </div>
       <div>
         <Suggestions />
@@ -72,7 +73,6 @@ function DocumentPage() {
         options={fields.map(({ id, name }) => ({ id, label: text(name) }))}
       />
       <Switch name="document_editing.remove_inbox_tags" label={text('save-without-inbox')} />
-      <Switch name="notes_enabled" label={text('notes-on')} hint={text('notes-on-hint')} />
     </Group>
   );
 }
@@ -92,6 +92,15 @@ function Preview() {
         ]}
       />
       <Switch name="document_editing.overlay_thumbnail" label={text('viewer-thumbnail')} />
+    </Group>
+  );
+}
+
+function Notes() {
+  const { text } = useLanguage();
+  return (
+    <Group title={text('section-notes')} planned={[160]}>
+      <Switch name="notes_enabled" label={text('notes-on')} hint={text('notes-on-hint')} />
     </Group>
   );
 }

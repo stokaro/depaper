@@ -180,6 +180,18 @@ export const visibleAtOnce: readonly Preference[] = [
   'sidebar.hidden_items',
 ];
 
+/** These change while the user does something else. The settings page has no field for them. */
+export const onTheSide: readonly Preference[] = [
+  'attributes_sections_collapsed',
+  'saved_views.dashboard_views_visible_ids',
+  'saved_views.sidebar_views_visible_ids',
+  'saved_views.dashboard_views_sort_order',
+  'saved_views.sidebar_views_sort_order',
+  'object_list_sizes',
+  'whats_new.last_seen_version',
+  'tour_complete',
+];
+
 export type PreferenceValue<Name extends Preference> = ReturnType<(typeof table)[Name]['read']>;
 /** The sizes of the lists have a key for each list, so a change names only the lists that it means. */
 export type PreferenceChanges = {
@@ -259,6 +271,19 @@ export function without(older: PreferenceChanges, newer: PreferenceChanges): Pre
 export function readPreference<Name extends Preference>(stored: Json, name: Name): PreferenceValue<Name> {
   return table[name].read(valueAt(stored, name)) as PreferenceValue<Name>;
 }
+
+/** Two values of one preference. The order of a list has no meaning for a user who chooses entries of it. */
+export function isSame(one: unknown, other: unknown): boolean {
+  if (!Array.isArray(one) || !Array.isArray(other)) return one === other;
+  return one.length === other.length && one.every((entry) => other.includes(entry));
+}
+
+/** Whether the object has this value. A missing one is no value, also if it counts as the same. */
+export const hasValue = <Name extends Preference>(
+  stored: Json,
+  name: Name,
+  value: PreferenceValue<Name>,
+): boolean => valueAt(stored, name) !== undefined && isSame(readPreference(stored, name), value);
 
 /**
  * The complete object to store: what was read, with the changes, and without

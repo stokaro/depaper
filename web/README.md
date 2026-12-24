@@ -213,13 +213,15 @@ The password of a protected file stays in `passwords.ts`, in the memory of the p
 
 `src/settings/` is the page where a user changes them. It has four parts, and `src/pages/settings.ts` has their addresses.
 
-- **One form has all parts.** An entry stays while the user looks at another part, and one save stores all of them. The page still asks before another part opens, so that nobody forgets the save. It asks once about the same entries.
-- **The entries are in the store, not in the page.** `tryOut()` adds one, `takeBack()` takes one or all of them back, and `saveTried()` stores them in one request. The interface shows the ones in `visibleAtOnce` of the table before they are saved, for example the color. Everything else counts after the save.
+- **One form has all parts.** An entry stays while the user looks at another part, and one save stores all of them. A tab still asks before it opens another part, so that nobody forgets the save. It asks once about the same entries, and not during a save.
+- **The entries are in the store, not in the page.** They live from `openEntries()` until the page closes. `tryOut()` adds one, `takeBack()` takes one or all of them back, and `saveTried()` stores them in one request. The interface shows the ones in `visibleAtOnce` of the table before they are saved, for example the color. Everything else counts after the save.
+- **A save ends when it is known what the server has.** If no answer comes, `saveTried()` waits for the server and reads the object again. Until then, nobody can say which value is the saved one, so also the former value of a field is an entry.
+- **A change that the server has refused at another place is an entry too.** Otherwise the page would show it as saved, and nobody could save it.
 - **The last thing that the user does counts.** The button at the end of the navigation saves at once. It takes the entry for the same preference out of the form, and leaves all others.
 - **A save sends only what the user has changed.** So an open decision stays open, for example about the check for new versions. If two tabs have the same preference, the last save wins. A list also keeps names that Depaper does not know.
 - **A new field** needs its entry in the table, its texts, and a `Switch`, a `Pick` or an input of `src/parts/` in one of the four files. If its function does not exist yet, its `Group` gets `planned` with the number of the task. The choice is stored, and the page says that it has no effect yet. Remove `planned` together with the task.
 
-**A page that creates an object with an owner sends `newObjectAccess()` from `src/preferences/new-objects.ts` with it.** It has the owner and the access that the user has chosen on the settings page. This is also true for an object that comes from a field, such as a new tag on the page of a document. Only documents do not get them, as the page tells the user.
+**A page that creates an object with an owner sends `newestObjectAccess()` from `src/preferences/new-objects.ts` with it.** It has the owner and the access that the user has chosen on the settings page, and asks the server first, because the choice can come from another device. This is also true for an object that comes from a field, such as a new tag on the page of a document. The dialog says when the object gets no owner or another one, as `create-label.tsx` does. Only documents do not get them, as the page tells the user.
 
 ### Notifications
 

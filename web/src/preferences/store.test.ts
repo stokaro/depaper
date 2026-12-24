@@ -2,23 +2,34 @@ import { describe, expect, it } from 'vitest';
 import { type PreferenceServer, PreferenceStore } from './store.ts';
 import { type Json, readPreference } from './table.ts';
 
-/** A server with one stored object. It counts the writes and can refuse them. */
+const wait = () => new Promise<void>((done) => setTimeout(done, 5));
+
+const away = new Error('away');
+
+/** A server with one stored object. It counts the writes, and can refuse them or be away. */
 function serverWith(stored: Json) {
   const server = {
     stored,
     writes: 0,
     refuses: false,
+    /** No answer comes to the next write. It is stored all the same, or it gets lost before that. */
+    silence: undefined as 'stored' | 'lost' | undefined,
     read: async () => structuredClone(server.stored),
     write: async (next: Json) => {
       if (server.refuses) throw new Error('refused');
-      server.writes += 1;
-      server.stored = next;
+      const { silence } = server;
+      server.silence = undefined;
+      if (silence !== 'lost') {
+        server.writes += 1;
+        server.stored = next;
+      }
+      if (silence) throw away;
     },
+    isUnanswered: (error: unknown) => error === away,
+    whenBack: wait,
   };
   return server satisfies PreferenceServer;
 }
-
-const wait = () => new Promise((done) => setTimeout(done, 5));
 
 describe('a changed preference', () => {
   it('is visible at once and stored next to the changes of others', async () => {
@@ -126,7 +137,7 @@ describe('a changed preference', () => {
   });
 });
 
-describe('an entry of a form', () => {
+describe('an entry of the settings page', () => {
   const look = (store: PreferenceStore) => ({
     color: readPreference(store.current(), 'theme.color'),
     slim: readPreference(store.current(), 'slim_sidebar'),
@@ -141,7 +152,7 @@ describe('an entry of a form', () => {
     expect(store.tried()).toEqual({ 'theme.color': '#112233', slim_sidebar: true });
     // The form compares with this one.
     expect(readPreference(store.kept(), 'theme.color')).toBe('#7722aa');
-    store.takeBack('theme.color');
+    store.takeBack('theme.color', '#7722aa');
     expect(look(store)).toEqual({ color: '#7722aa', slim: true });
     store.takeBack();
     expect(look(store)).toEqual({ color: '#7722aa', slim: false });
@@ -229,14 +240,106 @@ describe('an entry of a form', () => {
     expect(server.stored).toEqual({ slim_sidebar: false });
   });
 
-  it('takes the place of an older change that the server has refused', async () => {
+  it('that goes back to the former value during a save is a new entry, and is not lost', async () => {
+    const server = serverWith({ permissions: { default_view_users: [] } });
+    const store = new PreferenceStore(server.stored, true, server);
+    store.tryOut({ slim_sidebar: true, 'permissions.default_view_users': [2] });
+    const saved = store.saveTried();
+    store.takeBack('slim_sidebar', false);
+    store.takeBack('permissions.default_view_users', []);
+    await saved;
+    expect(store.tried()).toEqual({ slim_sidebar: false, 'permissions.default_view_users': [] });
+    expect(look(store).slim).toBe(false);
+    await store.saveTried();
+    expect(server.stored).toEqual({ slim_sidebar: false, permissions: { default_view_users: [] } });
+    // The same as what was sent is no entry anymore, also as another list.
+    store.tryOut({ 'permissions.default_view_users': [2, 3] });
+    const again = store.saveTried();
+    store.takeBack('permissions.default_view_users', []);
+    store.tryOut({ 'permissions.default_view_users': [3, 2] });
+    await again;
+    expect(store.tried()).toEqual({});
+  });
+
+  it('is saved when the server has it, although no answer came', async () => {
+    const server = serverWith({ x_other: 1 });
+    const store = new PreferenceStore(server.stored, true, server);
+    store.tryOut({ slim_sidebar: true });
+    server.silence = 'stored';
+    await store.saveTried();
+    expect(server.stored).toEqual({ x_other: 1, slim_sidebar: true });
+    expect(store.tried()).toEqual({});
+    expect(store.current()).toEqual(server.stored);
+  });
+
+  it('stays when no answer came and the server does not have it', async () => {
+    const server = serverWith({});
+    const store = new PreferenceStore({}, true, server);
+    store.tryOut({ slim_sidebar: true });
+    server.silence = 'lost';
+    await expect(store.saveTried()).rejects.toThrow('away');
+    expect(store.tried()).toEqual({ slim_sidebar: true });
+    store.takeBack();
+    expect(look(store).slim).toBe(false);
+    expect(store.current()).toEqual(server.stored);
+  });
+
+  it('fails at once when nothing was sent', async () => {
+    const server = serverWith({});
+    let questions = 0;
+    server.read = async () => {
+      questions += 1;
+      throw away;
+    };
+    const store = new PreferenceStore({}, true, server);
+    store.tryOut({ slim_sidebar: true });
+    await expect(store.saveTried()).rejects.toThrow('away');
+    expect(questions).toBe(1);
+    expect(store.tried()).toEqual({ slim_sidebar: true });
+  });
+
+  it('is also a change that the server has refused at another place', async () => {
     const server = serverWith({});
     server.refuses = true;
     const store = new PreferenceStore({}, true, server);
-    await expect(store.change({ slim_sidebar: true })).rejects.toThrow('refused');
+    await expect(
+      store.change({ slim_sidebar: true, attributes_sections_collapsed: ['attributes'] }),
+    ).rejects.toThrow('refused');
+    // It is visible, and the page knows that the server does not have it.
+    expect(look(store).slim).toBe(true);
+    const close = store.openEntries();
+    expect(store.tried()).toEqual({ slim_sidebar: true });
+    expect(readPreference(store.kept(), 'slim_sidebar')).toBe(false);
+    expect(readPreference(store.current(), 'attributes_sections_collapsed')).toEqual(['attributes']);
+    // The next one comes while the page is open. A newer entry is not covered.
+    store.tryOut({ 'theme.color': '#112233' });
+    const refused = store.change({ 'theme.color': '#445566', language: 'de-de' });
+    store.tryOut({ 'theme.color': '#778899' });
+    await expect(refused).rejects.toThrow('refused');
+    expect(store.tried()).toEqual({
+      slim_sidebar: true,
+      language: 'de-de',
+      'theme.color': '#778899',
+    });
     server.refuses = false;
-    store.tryOut({ slim_sidebar: false });
     await store.saveTried();
-    expect(look(store).slim).toBe(false);
+    expect(server.stored).toEqual({
+      slim_sidebar: true,
+      language: 'de-de',
+      theme: { color: '#778899' },
+    });
+    store.tryOut({ slim_sidebar: false });
+    close();
+    expect(store.tried()).toEqual({});
+    expect(look(store).slim).toBe(true);
+  });
+
+  it('is no entry anymore when another tab has saved the same', async () => {
+    const server = serverWith({});
+    const [one, other] = [new PreferenceStore({}, true, server), new PreferenceStore({}, true, server)];
+    one.tryOut({ slim_sidebar: true, 'permissions.default_owner': null, 'theme.color': '#112233' });
+    await other.change({ slim_sidebar: true, 'permissions.default_owner': null });
+    await one.refresh();
+    expect(one.tried()).toEqual({ 'theme.color': '#112233' });
   });
 });

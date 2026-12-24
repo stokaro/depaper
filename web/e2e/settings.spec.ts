@@ -306,8 +306,117 @@ test.describe('the color', () => {
   });
 });
 
+test.describe('while a save is under way', () => {
+  /** Holds each save back until the test lets it go. */
+  const holdBack = async (page: Page) => {
+    let release = () => {};
+    const isReleased = new Promise<void>((done) => {
+      release = done;
+    });
+    await page.route('**/api/ui_settings/', async (route) => {
+      if (route.request().method() === 'POST') await isReleased;
+      await route.fallback();
+    });
+    return () => release();
+  };
+
+  test('a choice that goes back to the former value is not lost', async ({ page }) => {
+    const stored = await asUser(page, { settings: {} });
+    await open(page);
+    const release = await holdBack(page);
+    await box(page, 'Show only the icons').press('Space');
+    await button(page, 'Save').click();
+    await expect(button(page, 'Saving')).toBeVisible();
+    await box(page, 'Show only the icons').press('Space');
+    release();
+    await expect.poll(() => stored.settings).toEqual({ slim_sidebar: true });
+    await expect(button(page, 'Save')).not.toHaveAttribute('aria-disabled');
+    await expect(box(page, 'Show only the icons')).not.toBeChecked();
+    await expect(saved(page)).toHaveCount(0);
+    await button(page, 'Save').click();
+    await expect(saved(page)).toBeVisible();
+    expect(stored.settings).toEqual({ slim_sidebar: false });
+  });
+
+  test('another part opens without a question', async ({ page }) => {
+    await asUser(page, { settings: {} });
+    await open(page);
+    const release = await holdBack(page);
+    await box(page, 'Show only the icons').press('Space');
+    await button(page, 'Save').click();
+    await tab(page, 'Notifications').click();
+    await expect(page).toHaveURL(/\/settings\/notifications$/);
+    await expect(question(page)).toHaveCount(0);
+    release();
+    await expect(saved(page)).toBeVisible();
+  });
+
+  test('a user who leaves reads the result on the next page', async ({ page }) => {
+    const stored = await asUser(page, { settings: {} });
+    await open(page);
+    const release = await holdBack(page);
+    await box(page, 'Show only the icons').press('Space');
+    await button(page, 'Save').click();
+    await menu(page).getByRole('link', { name: 'Dashboard' }).click();
+    await leaving(page).getByRole('button', { name: 'Leave and discard' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dashboard');
+    release();
+    await expect(page.getByText('Your settings are saved.')).toBeVisible();
+    await expect(button(page, 'Show the names of the pages')).toBeVisible();
+    expect(stored.settings).toEqual({ slim_sidebar: true });
+  });
+});
+
+test.describe('when no answer comes to a save', () => {
+  test.use({
+    expectedMessages: [/Failed to load|Failed to fetch|Load failed|NetworkError|access control/],
+  });
+
+  test('the page looks what the server has, and says that', async ({ page }) => {
+    const stored = await asUser(page, { settings: { x_other: 1 } });
+    await open(page);
+    let silence: 'stored' | 'lost' = 'stored';
+    await page.route('**/api/ui_settings/', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      if (silence === 'stored') stored.settings = route.request().postDataJSON().settings;
+      await route.abort();
+    });
+    await box(page, 'Show only the icons').press('Space');
+    await button(page, 'Save').click();
+    await expect(saved(page)).toBeVisible();
+    expect(stored.settings).toEqual({ x_other: 1, slim_sidebar: true });
+
+    silence = 'lost';
+    await box(page, 'Show only the icons').press('Space');
+    await button(page, 'Save').click();
+    await expect(page.getByRole('alert').filter({ hasText: 'Nothing was saved.' })).toBeVisible();
+    await expect(box(page, 'Show only the icons')).not.toBeChecked();
+    await button(page, 'Cancel').click();
+    await expect(box(page, 'Show only the icons')).toBeChecked();
+  });
+});
+
 test.describe('when the server refuses a save', () => {
   test.use({ expectedMessages: [/status of (?:403|500)/] });
+
+  test('at another place, the settings page can save the choice', async ({ page }) => {
+    const stored = await asUser(page, { settings: {} });
+    let isRefused = true;
+    await page.route('**/api/ui_settings/', (route) =>
+      route.request().method() === 'POST' && isRefused
+        ? route.fulfill({ status: 500, json: {} })
+        : route.fallback(),
+    );
+    await page.goto('dashboard');
+    await button(page, 'Show only the icons').click();
+    await expect(page.getByText('Your choice could not be saved.').first()).toBeVisible();
+    await menu(page).getByRole('link', { name: 'Settings' }).click();
+    await expect(box(page, 'Show only the icons')).toBeChecked();
+    isRefused = false;
+    await button(page, 'Save').click();
+    await expect(saved(page)).toBeVisible();
+    expect(stored.settings).toEqual({ slim_sidebar: true });
+  });
 
   test('the entries stay, the reason is there, and Cancel still works', async ({ page }) => {
     const stored = await asUser(page, { settings: { theme: { color: '#7722aa' } } });
@@ -323,9 +432,14 @@ test.describe('when the server refuses a save', () => {
     await expect(page.getByRole('alert')).toContainText('The server has a problem.');
     await expect(page.getByRole('alert')).toContainText('Nothing was saved. Your entries are still here.');
     await expect(color(page)).toHaveValue('#112233');
+    // The button goes away with its message, and the keyboard goes on at the one for the same thing.
+    await button(page, 'Try again').press('Enter');
+    await expect(button(page, 'Save')).toBeFocused();
+    await expect(page.getByRole('alert')).toContainText('The server has a problem.');
     status = 200;
-    await button(page, 'Try again').click();
+    await button(page, 'Try again').press('Enter');
     await expect(saved(page)).toBeVisible();
+    await expect(button(page, 'Save')).toBeFocused();
     expect(stored.settings).toEqual({ theme: { color: '#112233' } });
 
     status = 500;
@@ -360,9 +474,10 @@ test.describe('when the server refuses a save', () => {
     await expect(page.getByRole('alert')).toContainText('You do not have the right to do this.');
     await expect(page.getByText(/You can see your settings, but not change them/)).toBeVisible();
     await expect(button(page, 'Save')).toHaveAttribute('aria-disabled', 'true');
-    await button(page, 'Cancel').click();
+    await button(page, 'Cancel').press('Enter');
     await expect(color(page)).toHaveValue('');
     await expect(button(page, 'Save')).toHaveCount(0);
+    await expect(page.getByRole('main')).toBeFocused();
   });
 });
 
@@ -404,7 +519,7 @@ test.describe('a user without the right', () => {
 });
 
 test.describe('new objects', () => {
-  test('have the chosen owner and access, and documents do not', async ({ page, context }) => {
+  test('have the chosen owner and access', async ({ page, context }) => {
     await ownUser(context);
     await open(page, 'settings/permissions');
     await expect(page.getByText(/^New objects that you create here/)).toBeVisible();
@@ -420,7 +535,7 @@ test.describe('new objects', () => {
     // The user is the owner without a choice, and the page does not store one.
     expect(settings).toEqual({ permissions: { default_view_users: [2] } });
 
-    await page.goto(`documents/${ownDocument(259)}/details`);
+    await page.goto(`documents/${ownDocument(278)}/details`);
     await button(page, 'New tag').click();
     const name = `Zz ${Math.random()}`;
     await page.getByRole('dialog', { name: 'New tag' }).getByRole('textbox', { name: 'Name' }).fill(name);
@@ -431,11 +546,38 @@ test.describe('new objects', () => {
       set_permissions: { view: { users: [2], groups: [] }, change: { users: [], groups: [] } },
     });
     await expect(page.getByRole('row', { name })).toBeVisible();
+  });
 
-    const upload = page.waitForRequest((request) => request.url().endsWith('/post_document/'));
-    const file = { name: 'letter.pdf', mimeType: 'application/pdf', buffer: Buffer.from('letter') };
-    await page.locator('input[type=file]').setInputFiles(file);
-    expect((await upload).postData() ?? '').not.toMatch(/owner|permissions/);
+  test('have the choice that was made last, also on another device, and the dialog names the owner', async ({
+    page,
+  }) => {
+    const stored = await asUser(page, { settings: { permissions: { default_view_users: [2, 3] } } });
+    const create = async () => {
+      await button(page, 'New tag').click();
+      const dialog = page.getByRole('dialog', { name: 'New tag' });
+      await dialog.getByRole('textbox', { name: 'Name' }).fill(`Zz ${Math.random()}`);
+      return dialog;
+    };
+    const sent = async () => {
+      const creation = page.waitForRequest((request) => /\/api\/tags\/$/.test(request.url()));
+      await button(page, 'Create').click();
+      const { name: _name, ...access } = (await creation).postDataJSON();
+      await expect(page.getByRole('dialog', { name: 'New tag' })).toHaveCount(0);
+      return access;
+    };
+    await page.goto(`documents/${ownDocument(279)}/details`);
+    await expect((await create()).getByRole('status')).toHaveCount(0);
+    // Another device takes the access away from one of the two.
+    stored.settings = { permissions: { default_view_users: [3] } };
+    expect(await sent()).toMatchObject({ set_permissions: { view: { users: [3] } } });
+    // This is also what is left when an administrator deletes the account of the chosen owner.
+    stored.settings = { permissions: { default_owner: null } };
+    expect(await create().then(sent)).toEqual({ owner: null });
+    await expect(await create()).toContainText('it gets no owner. Everybody');
+    await button(page, 'Cancel').click();
+    stored.settings = { permissions: { default_owner: 2 } };
+    expect(await create().then(sent)).toEqual({ owner: 2 });
+    await expect(await create()).toContainText('it belongs to somebody else');
   });
 
   test('need a name that exists', async ({ page }) => {

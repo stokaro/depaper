@@ -8,7 +8,7 @@ import type { Sharing, SharingTyped } from '../parts/sharing.ts';
 import { isUnclear, type Unclear } from '../parts/unclear.ts';
 import { useUnsaved } from '../parts/unsaved.tsx';
 import { hasOtherLanguage } from '../preferences/language-fields.tsx';
-import { type Preference, type PreferenceValue, readPreference } from '../preferences/table.ts';
+import { isSame, type Preference, type PreferenceValue, readPreference } from '../preferences/table.ts';
 import { useApp, useMyself } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 
@@ -17,11 +17,6 @@ export const settingsPath = '/settings';
 
 /** The right that the server asks for when somebody saves preferences. */
 export const rightToSave = 'add_uisettings';
-
-function isSame(one: unknown, other: unknown): boolean {
-  if (!Array.isArray(one) || !Array.isArray(other)) return one === other;
-  return one.length === other.length && one.every((entry) => other.includes(entry));
-}
 
 /** A field with a text that is no value: the color, or a name of a user or a group that does not exist. */
 export type OpenField = 'color' | keyof Sharing;
@@ -41,7 +36,7 @@ export function useSettingsForm() {
   const [isStopped, setStopped] = useState(false);
   /** The page then has a language that this user has never chosen. "Language of the browser" is a change. */
   const [isOther, setOther] = useState(() => hasOtherLanguage(readPreference(kept, 'language'), code));
-  useEffect(() => () => preferences.takeBack(), [preferences]);
+  useEffect(() => preferences.openEntries(), [preferences]);
 
   const open: OpenField[] = [
     ...(unclear ? (['color'] as const) : []),
@@ -80,7 +75,7 @@ export function useSettingsForm() {
     return isSame(value, present);
   };
   const put = <Name extends Preference>(name: Name, value: PreferenceValue<Name>) => {
-    if (isKept(name, value)) preferences.takeBack(name);
+    if (isKept(name, value)) preferences.takeBack(name, value);
     else preferences.tryOut({ [name]: value });
   };
 
@@ -112,10 +107,15 @@ export function useSettingsForm() {
     entries,
     isSaving: save.isPending,
     saved: save.isSuccess && !isChanged ? save.data : undefined,
-    error: save.error,
+    /** Why the last save has failed, as long as there is something to save. */
+    error: isChanged ? save.error : null,
     /** Returns false if a field is not complete. `then` runs after the save, if the page is still there. */
     save: (then?: () => void): boolean => {
-      if (!isChanged || save.isPending) return true;
+      if (save.isPending) return true;
+      if (!isChanged) {
+        then?.();
+        return true;
+      }
       setStopped(open.length > 0);
       if (open.length > 0) {
         // The reason of an earlier failure is not the present one.

@@ -2,7 +2,7 @@ import { MutationCache, type Query, QueryCache, QueryClient } from '@tanstack/re
 import { pageAddress, readCookie } from '../address.ts';
 import { api, body, type Myself, RequestError } from '../api/client.ts';
 import { myselfQuery } from '../api/queries.ts';
-import { report } from '../api/server-state.ts';
+import { report, serverState, subscribeToServer } from '../api/server-state.ts';
 import { PreferenceStore } from '../preferences/store.ts';
 import { readPreference } from '../preferences/table.ts';
 import { loadLanguage } from '../text/load.ts';
@@ -62,6 +62,17 @@ const lock = <Result>(step: () => Promise<Result>): Promise<Result> =>
 export const tabs = new BroadcastChannel(`depaper ${pageAddress('')}`);
 export type TabMessage = 'preferences-changed' | 'signed-in';
 
+/** Ends when the server answers again. The interface asks by itself whether it is back. */
+const whenBack = (): Promise<void> =>
+  new Promise((done) => {
+    if (serverState() === 'ready') return done();
+    const stop = subscribeToServer((state) => {
+      if (state !== 'ready') return;
+      stop();
+      done();
+    });
+  });
+
 function leaveForSignIn(): Promise<never> {
   const here = `${location.pathname}${location.search}${location.hash}`;
   location.replace(pageAddress(`accounts/login/?next=${encodeURIComponent(here)}`));
@@ -94,6 +105,8 @@ export async function loadApp(queries: QueryClient): Promise<Omit<App, 'uploads'
         body(await api.POST('/api/ui_settings/', { body: { settings }, keepalive }));
         tabs.postMessage('preferences-changed' satisfies TabMessage);
       },
+      isUnanswered: (error) => error instanceof RequestError && error.kind === 'away',
+      whenBack,
     },
     lock,
   );

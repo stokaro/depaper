@@ -535,6 +535,9 @@ filter-by-tags-new-tab = Documents with these tags, in a new tab
 new-correspondent = New correspondent
 new-type = New document type
 new-tag = New tag
+# In the dialogs for a new tag, correspondent or document type. The user has chosen this on the page for the settings.
+new-without-owner = By your settings, it gets no owner. Everybody with the right for this kind of object can see and change it.
+new-for-other-owner = By your settings, it belongs to somebody else. You may not be able to see it.
 # At a field, when the user has typed a name that does not exist.
 name-missing = This name is not in the list.
 name-several = More than one entry has this name. Choose one from the list.

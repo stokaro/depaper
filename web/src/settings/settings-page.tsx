@@ -8,10 +8,10 @@ import {
   useState,
 } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { RequestError } from '../api/client.ts';
 import { isSettingsSection, type SettingsSection, settingsSections } from '../pages/settings.ts';
 import { ActionButton } from '../parts/button.tsx';
 import { Dialog } from '../parts/dialog.tsx';
+import { useFocusStays } from '../parts/focus.ts';
 import { useIsLeaving } from '../parts/here.ts';
 import { Failure, Message } from '../parts/message.tsx';
 import { PageTitle } from '../parts/page-title.tsx';
@@ -79,7 +79,8 @@ export function SettingsPage() {
   const ask = (event: MouseEvent, part: SettingsSection) => {
     // The browser opens another tab for these.
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    if (part === shown || !form.isChanged || form.entries === postponed) return;
+    // A save that is under way goes on behind the other part.
+    if (part === shown || !form.isChanged || form.isSaving || form.entries === postponed) return;
     event.preventDefault();
     setTarget(part);
   };
@@ -126,25 +127,7 @@ export function SettingsPage() {
         </div>
         {/* The right can go away with the answer to a save. The reason and the way back stay. */}
         {(!form.isReadOnly || form.isChanged) && (
-          <div className={styles.end}>
-            <SaveMessages form={form} onRetry={() => save()} onSeek={seek} />
-            <div className={styles.actions}>
-              <ActionButton
-                main
-                type="submit"
-                form={formId}
-                isDisabled={!form.isChanged || form.isSaving || form.isReadOnly}
-              >
-                {text(form.isSaving ? 'saving' : 'save')}
-              </ActionButton>
-              <ActionButton isDisabled={!form.isChanged || form.isSaving} onPress={form.cancel}>
-                {text('cancel')}
-              </ActionButton>
-              <p role="status" className={styles.saved}>
-                {form.saved && text('saved')}
-              </p>
-            </div>
-          </div>
+          <SaveBar form={form} formId={formId} onRetry={() => save()} onSeek={seek} />
         )}
       </div>
       <Dialog
@@ -191,16 +174,38 @@ const labels = {
   change_groups: 'access-groups',
 } as const satisfies Record<OpenField, MessageId>;
 
-/** What the last save did, and what stands in the way of the next one. */
-function SaveMessages({
-  form,
-  onRetry,
-  onSeek,
-}: {
+interface SaveProps {
   form: SettingsForm;
   onRetry: () => void;
   onSeek: () => void;
-}) {
+}
+
+/** The buttons for all parts, and what the last save did. */
+function SaveBar({ form, formId, ...messages }: SaveProps & { formId: string }) {
+  const { text } = useLanguage();
+  // "Try again" goes away with its message, and "Cancel" with the right to save.
+  const stays = useFocusStays();
+  const isIdle = !form.isChanged || form.isSaving;
+  return (
+    <footer {...stays} className={styles.end}>
+      <SaveMessages form={form} {...messages} />
+      <div className={styles.actions}>
+        <ActionButton main type="submit" form={formId} isDisabled={isIdle || form.isReadOnly}>
+          {text(form.isSaving ? 'saving' : 'save')}
+        </ActionButton>
+        <ActionButton isDisabled={isIdle} onPress={form.cancel}>
+          {text('cancel')}
+        </ActionButton>
+        <p role="status" className={styles.saved}>
+          {form.saved && text('saved')}
+        </p>
+      </div>
+    </footer>
+  );
+}
+
+/** What stands in the way of a save. The entries are still in the fields. */
+function SaveMessages({ form, onRetry, onSeek }: SaveProps) {
   const { text } = useLanguage();
   const { error, isStopped, open, saved } = form;
   if (isStopped) {
@@ -208,13 +213,6 @@ function SaveMessages({
     return (
       <Message kind="alarm" actions={<ActionButton onPress={onSeek}>{text('show-field')}</ActionButton>}>
         {text('open-stops', { fields })}
-      </Message>
-    );
-  }
-  if (error instanceof RequestError && error.kind === 'away') {
-    return (
-      <Message kind="alarm" actions={<ActionButton onPress={onRetry}>{text('try-again')}</ActionButton>}>
-        {text('save-unanswered')}
       </Message>
     );
   }

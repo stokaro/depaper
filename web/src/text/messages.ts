@@ -367,6 +367,8 @@ export interface Messages {
   'new-correspondent': undefined;
   'new-type': undefined;
   'new-tag': undefined;
+  'new-without-owner': undefined;
+  'new-for-other-owner': undefined;
   'name-missing': undefined;
   'name-several': undefined;
   'create-name': { name: string | number };
