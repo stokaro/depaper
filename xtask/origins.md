@@ -2,7 +2,7 @@
 
 A package names its license in its description. That does not show whether its authors took code from a program under another license. This list has the places that somebody read, so that nobody has to read them again.
 
-`cargo xtask licenses` searches the comments of all packages in the program `depaper`. It fails if a comment names a program under a copyleft license as the origin of code, or such a license itself, and the place is not in `READ` in [`src/origins.rs`](src/origins.rs). Read the place then. Add it to `READ` and to this list if the code is free to use, and do not use the package if it is not.
+`cargo xtask licenses` searches the comments of all packages in the program `depaper`, and in the small Rust programs of the image. It fails if a comment names a program under a copyleft license as the origin of code, or such a license itself, and the place is not in `READ` in [`src/origins.rs`](src/origins.rs). Read the place then. Add it to `READ` and to this list if the code is free to use, and do not use the package if it is not.
 
 The check only reads what authors wrote. A package that says nothing passes, so look at a new package before you take it.
 
@@ -12,7 +12,7 @@ The check only reads what authors wrote. A package that says nothing passes, so 
 | --- | --- | --- |
 | `rust_h265` 0.5.0, through `heif-oxide` 0.4.0 | `src/sps.rs:147`, `src/residual_coding.rs:7` and 406, `src/inverse_transform.rs:4`, and others | The description says "MIT OR Apache-2.0". The comments say that parts are ported from FFmpeg, or mirror it line by line. FFmpeg is under the LGPL. `craft-heif` is in its place. |
 
-## In the program
+## In the program and the image
 
 These are in `READ`.
 
@@ -21,6 +21,7 @@ These are in `READ`.
 | `getrandom` 0.2.17, 0.3.4 and 0.4.3 | `src/rdrand.rs:38`, `src/backends/rdrand.rs` | The idea of a self-test from Linux: read a few numbers, and stop if they are the same. A few lines of their own. |
 | `libc` 0.2.191 | `src/new/glibc/sysdeps/unix/linux/bits/statvfs.rs:16` and 40 | The name of a field in a header of the system. |
 | `libc` 0.2.191 | `src/unix/linux_like/mod.rs:1727` | How the numbers of `ioctl` calls are made. That is the interface of Linux. |
+| `portable-atomic` 1.15.0, in the small programs only | `src/imp/interrupt/mod.rs:43` | No origin. The sentence compares the behavior with the one of Linux. |
 
 ### The decoder for HEIC pictures
 
@@ -69,4 +70,4 @@ The first search, on 2026-12-24, had wider words and all 785 packages of `Cargo.
 
 ## The web interface
 
-The same search ran over the 28 npm packages that the web interface ships, on the same day. One place needed a repair: `pdfjs-dist` 6.5.438 brings version 1.07.4 of the font Liberation Sans, which is under the GNU GPL with exceptions. Version 2 of the font is under the SIL Open Font License. `@remix-run/route-pattern` 0.22.1 has a part of `punycode.js`, which is under the MIT License.
+The same search ran over the 28 npm packages that the web interface ships, on the same day. One place needed a repair: `pdfjs-dist` 6.5.438 brings version 1.07.4 of the font Liberation Sans, which is under the GNU GPL with exceptions. Version 2 of the font is under the SIL Open Font License, and the interface has that version in its place since #291. `@remix-run/route-pattern` 0.22.1 has a part of `punycode.js`, which is under the MIT License.

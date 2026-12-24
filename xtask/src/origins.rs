@@ -69,7 +69,7 @@ const PROGRAMS: [&str; 29] = [
 
 /// The places that somebody read: the package, and a part of the line. A new
 /// version of the package passes as long as the line stays.
-const READ: [(&str, &str); 3] = [
+const READ: [(&str, &str); 4] = [
     (
         "getrandom",
         "Adapted from Linux's test in arch/x86/kernel/cpu/rdrand.c",
@@ -78,6 +78,10 @@ const READ: [(&str, &str); 3] = [
     (
         "libc",
         "adapted from https://github.com/torvalds/linux/blob/",
+    ),
+    (
+        "portable-atomic",
+        "Consider atomic operations based on disabling interrupts on single-core",
     ),
 ];
 
