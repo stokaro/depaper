@@ -45,6 +45,23 @@ impl Recognized {
         self.sure >= 3 && self.full_lines >= 3
     }
 
+    /// The words of a leveled picture at their places on the page, which is
+    /// still tilted. The size of the page is in points.
+    pub fn on_tilted_page(mut self, tilt: f32, (width, height): (f32, f32)) -> Self {
+        let (sine, cosine) = tilt.to_radians().sin_cos();
+        for word in self.lines.iter_mut().flatten() {
+            let x = (word.left + word.right - width) / 2.0;
+            let y = (word.top + word.bottom - height) / 2.0;
+            let right = x * cosine - y * sine - x;
+            let down = x * sine + y * cosine - y;
+            word.left += right;
+            word.right += right;
+            word.top += down;
+            word.bottom += down;
+        }
+        self
+    }
+
     pub fn text(&self) -> String {
         let lines = self.lines.iter().map(|line| {
             let words: Vec<_> = line.iter().map(|word| word.text.as_str()).collect();

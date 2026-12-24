@@ -7,6 +7,7 @@ mod common;
 mod importer;
 #[allow(dead_code)]
 mod program;
+mod signed;
 
 use std::fs;
 use std::io::Write;
@@ -35,6 +36,22 @@ async fn importer() -> Importer {
         PathBuf::from,
     );
     importer
+}
+
+/// The same with a search index. The task keeps the index up to date.
+async fn searching_importer() -> (Importer, tokio::task::JoinHandle<()>) {
+    let mut importer = importer().await;
+    let index = importer.path("search");
+    let index = SearchIndex::new(
+        index,
+        Some(Language::English),
+        depaper_config::TimeZone::UTC,
+        None,
+    );
+    importer.test.archive = importer.test.archive.clone().with_search(index);
+    let archive = importer.test.archive.clone();
+    let keeper = tokio::spawn(async move { archive.keep_search_index().await });
+    (importer, keeper)
 }
 
 fn sample(name: &str) -> Vec<u8> {
@@ -172,17 +189,7 @@ async fn each_kind_of_file_gets_its_text_and_its_files() {
 /// from right to left.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_search_finds_an_imported_file_by_its_words() {
-    let mut importer = importer().await;
-    let index = importer.path("search");
-    let index = SearchIndex::new(
-        index,
-        Some(Language::English),
-        depaper_config::TimeZone::UTC,
-        None,
-    );
-    importer.test.archive = importer.test.archive.clone().with_search(index);
-    let archive = importer.test.archive.clone();
-    let keeper = tokio::spawn(async move { archive.keep_search_index().await });
+    let (importer, keeper) = searching_importer().await;
     let working = importer.start().await;
     // The text recognition can read a word of the scan wrongly.
     for (name, most_missing) in [("producer-chrome-arabic.pdf", 0), ("scan-gray.pdf", 4)] {
@@ -294,7 +301,7 @@ async fn a_pdf_with_a_password_is_a_document_with_a_neutral_picture() {
     let encrypt = ["--encrypt", &password, &password, "256", "--"];
     let locked = qpdf(&importer, &sample("text.pdf"), &encrypt);
     let document = import_document(&importer, &working, "locked.pdf", &locked).await;
-    assert_eq!(document.content, "");
+    assert_eq!((&*document.content, document.page_count), ("", None));
     assert!(!has_archive_file(&document));
     assert_eq!(
         stored(&importer, "originals", document.id, "pdf"),
@@ -305,6 +312,127 @@ async fn a_pdf_with_a_password_is_a_document_with_a_neutral_picture() {
         stored(&importer, "depaper-thumbnails", document.id, "webp"),
         Some(neutral)
     );
+    working.stop().await;
+}
+
+/// Neither the settings nor the text recognition change a signed file.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_signed_pdf_stays_the_only_file_and_its_signature_stays_valid() {
+    LazyLock::force(&LOG);
+    let mut importer = importer().await;
+    importer.settings.processing.archive_files = ArchiveFiles::Always;
+    let working = importer.start().await;
+    let keys = tempfile::tempdir().unwrap();
+    let paragraph = "BT /F 12 Tf 60 700 Td (The members of the rowing club agree to the new \
+                     rules for the boathouse.) Tj ET";
+    let photo = sample("photo-profile.jpg");
+    let size = create("photo-profile.jpg").unwrap().pages[0].clone();
+    let pixels = |points: f32| (points * 200.0 / 72.0).round() as u32;
+    let scan = (&photo[..], pixels(size.width), pixels(size.height));
+    for (name, content, picture, text) in [
+        (
+            "signed-text.pdf",
+            paragraph,
+            None,
+            "The members of the rowing club",
+        ),
+        (
+            "signed-scan.pdf",
+            "q 595 0 0 842 0 0 cm /I Do Q",
+            Some(scan),
+            "",
+        ),
+    ] {
+        let pdf = signed::signed_pdf(keys.path(), content, picture);
+        assert!(signed::is_valid(keys.path(), &pdf), "{name}");
+        let document = import_document(&importer, &working, name, &pdf).await;
+        assert!(document.content.starts_with(text), "{}", document.content);
+        assert_eq!(document.content.is_empty(), text.is_empty(), "{name}");
+        assert!(!has_archive_file(&document), "{name}");
+        assert_eq!(document.page_count, Some(1), "{name}");
+        let original = stored(&importer, "originals", document.id, "pdf").unwrap();
+        assert!(original == pdf, "{name}");
+        assert!(signed::is_valid(keys.path(), &original), "{name}");
+        let log = log_of(name);
+        assert!(log.contains("WARN") && log.contains("is signed"), "{log}");
+    }
+    working.stop().await;
+}
+
+/// Everybody can open these files, so a search finds their words.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_search_finds_a_restricted_pdf_and_the_values_of_a_form() {
+    let (mut importer, keeper) = searching_importer().await;
+    importer.settings.processing.archive_files = ArchiveFiles::Always;
+    let working = importer.start().await;
+    let password = random_password();
+    let restrict = ["--encrypt", "", &password, "256", "--print=none", "--"];
+    let restricted = |name| qpdf(&importer, &sample(name), &restrict);
+    for (name, content, query, has_archive) in [
+        ("text.pdf", restricted("text.pdf"), "Blythe", false),
+        (
+            "scan.pdf",
+            restricted("scan-gray.pdf"),
+            "Quillfeather",
+            false,
+        ),
+        ("form.pdf", sample("form.pdf"), "Thistlewood", true),
+    ] {
+        let document = import_document(&importer, &working, name, &content).await;
+        assert_eq!(has_archive_file(&document), has_archive, "{name}");
+        assert!(document.page_count.is_some(), "{name}");
+        let query = Some(query.to_owned());
+        let search = SearchText { words: None, query };
+        let found = found(&importer, &search).await;
+        assert!(found.contains(&document.id), "{name}: {found:?}");
+        assert!(stored(&importer, "originals", document.id, "pdf") == Some(content));
+    }
+    working.stop().await;
+    keeper.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_damaged_pdf_is_read_and_its_file_stays_as_it_is() {
+    LazyLock::force(&LOG);
+    let importer = importer().await;
+    let working = importer.start().await;
+    let start = sample("damaged-start.pdf");
+    let sum = ring::digest::digest(&ring::digest::SHA256, &start);
+    let sum: String = sum
+        .as_ref()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    // The second name can only come from a folder or a mail.
+    for name in ["a.pdf", "A.PDF"] {
+        let path = importer.file(name, &start);
+        let record = importer.end_of(&working.consume(&path).await).await;
+        assert_eq!(record.status, "success", "{name}: {record:?}");
+        let id = record.result["document_id"].as_i64().unwrap();
+        let document = importer.document(&Actor::system(), id).await;
+        assert!(document.content.contains("Blythe"), "{}", document.content);
+        let file = document.first_file().unwrap();
+        assert_eq!(
+            (&*file.mime_type, &*file.checksum),
+            ("application/pdf", &*sum)
+        );
+        assert!(stored(&importer, "originals", id, "pdf").as_ref() == Some(&start));
+    }
+
+    let name = "damaged-end.pdf";
+    let cut_off = create(name).unwrap();
+    let document = import_document(&importer, &working, name, &cut_off.content).await;
+    assert_eq!(document.page_count, Some(3));
+    for word in cut_off.pages[..2].iter().flat_map(|page| &page.words) {
+        assert!(document.content.contains(&word.text), "{word:?}");
+    }
+    let log = log_of(name);
+    assert!(
+        log.contains("page 3: it is empty after the repair"),
+        "{log}"
+    );
+    assert!(log.contains("the file was repaired: "), "{log}");
+    assert!(stored(&importer, "originals", document.id, "pdf") == Some(cut_off.content));
     working.stop().await;
 }
 
@@ -363,8 +491,10 @@ async fn a_program_that_does_not_work_is_not_the_fault_of_the_file() {
     fs::set_permissions(&not_executable, mode).unwrap();
     // It dies in its work, as after a defect or without memory.
     let dying = importer.program("dying", "kill -9 $$");
+    let damaged = sample("damaged-start.pdf");
     for (name, content, change, words) in [
         ("a.pdf", &scan, ("qpdf", &not_executable), "qpdf"),
+        ("d.pdf", &damaged, ("qpdf", &not_executable), "qpdf"),
         ("b.pdf", &scan, ("tesseract", &dying), "esseract"),
         ("c.pdf", &scan, ("pdfium", &dying), "PDFium"),
     ] {

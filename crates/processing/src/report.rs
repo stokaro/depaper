@@ -28,41 +28,62 @@ pub struct PageReport {
     pub turned: i64,
     /// The clockwise tilt that was removed, in degrees.
     pub leveled: Option<f32>,
-    /// Dots were removed from the page in the archive file.
+    /// Dots and dark borders were removed from the page in the archive file.
     pub is_cleaned: bool,
     pub losses: Vec<String>,
     pub warnings: Vec<String>,
 }
 
-/// One line for each fact.
-impl fmt::Display for Report {
-    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
-        for warning in &self.warnings {
-            writeln!(out, "{warning}")?;
-        }
-        for loss in &self.losses {
-            writeln!(out, "not in the archive file: {loss}")?;
-        }
+/// One fact of a report, for the log.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Line {
+    /// A person should know it. The other facts only explain the archive file.
+    pub is_warning: bool,
+    pub text: String,
+}
+
+impl Report {
+    pub fn lines(&self) -> Vec<Line> {
+        let line = |is_warning, text| Line { is_warning, text };
+        let warnings = self.warnings.iter();
+        let mut lines: Vec<_> = warnings.map(|text| line(true, text.clone())).collect();
+        let losses = self.losses.iter();
+        lines.extend(losses.map(|loss| line(false, format!("not in the archive file: {loss}"))));
         for page in &self.pages {
             let number = page.number;
             if let Some(reason) = &page.picture {
-                writeln!(out, "page {number} became a picture: {reason}")?;
+                lines.push(line(
+                    false,
+                    format!("page {number} became a picture: {reason}"),
+                ));
             }
             if page.turned != 0 {
-                writeln!(out, "page {number} was turned by {} degrees", page.turned)?;
+                let text = format!("page {number} was turned by {} degrees", page.turned);
+                lines.push(line(false, text));
             }
             if let Some(tilt) = page.leveled {
-                writeln!(out, "page {number} was leveled by {tilt:.2} degrees")?;
+                let text = format!("page {number} was leveled by {tilt:.2} degrees");
+                lines.push(line(false, text));
             }
             if page.is_cleaned {
-                writeln!(out, "page {number} was cleaned")?;
+                lines.push(line(false, format!("page {number} was cleaned")));
             }
-            for warning in &page.warnings {
-                writeln!(out, "page {number}: {warning}")?;
-            }
-            for loss in &page.losses {
-                writeln!(out, "not in the archive file, page {number}: {loss}")?;
-            }
+            let warnings = page.warnings.iter();
+            lines.extend(warnings.map(|text| line(true, format!("page {number}: {text}"))));
+            let losses = page.losses.iter();
+            lines.extend(losses.map(|loss| {
+                let text = format!("not in the archive file, page {number}: {loss}");
+                line(false, text)
+            }));
+        }
+        lines
+    }
+}
+
+impl fmt::Display for Report {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for line in self.lines() {
+            writeln!(out, "{}", line.text)?;
         }
         Ok(())
     }

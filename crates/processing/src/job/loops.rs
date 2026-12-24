@@ -9,7 +9,7 @@ use std::ops::Range;
 use std::path::Path;
 
 use super::content::Operations;
-use super::edit::{copy_objects, keep_numbers};
+use super::edit::replace_objects;
 use super::keep::{LARGEST_CONTENT, page_content};
 use super::source::{inherited, pages};
 use crate::error::Result;
@@ -52,31 +52,23 @@ pub fn cut(file: &Path) -> Result<usize> {
     if search.places == 0 {
         return Ok(0);
     }
-    let output = file.with_extension("cut");
-    let mut target = Writer::create(&output, "1.7")?;
-    let is_changed: HashSet<u32> = new_pages
+    let changed: HashSet<u32> = new_pages
         .keys()
         .chain(search.changed.keys())
         .copied()
         .collect();
-    keep_numbers(&source, &mut target);
-    copy_objects(&source, &mut target, |id| is_changed.contains(&id))?;
-    for (id, (entries, content)) in new_pages {
-        let content = target.add_stream(&compressed(Dictionary::new(), &content)?)?;
-        let entries = entries.clone().with("Contents", Object::Reference(content));
-        target.write(id, &entries.into())?;
-    }
-    for (id, stream) in search.changed {
-        target.write_stream(id, &stream)?;
-    }
-    let mut trailer = Dictionary::new();
-    for key in ["Root", "Info"] {
-        if let Some(value) = source.trailer().get(key) {
-            trailer.set(key, value.clone());
+    let write = |target: &mut Writer| {
+        for (id, (entries, content)) in new_pages {
+            let content = target.add_stream(&compressed(Dictionary::new(), &content)?)?;
+            let entries = entries.clone().with("Contents", Object::Reference(content));
+            target.write(id, &entries.into())?;
         }
-    }
-    target.finish(trailer)?;
-    std::fs::rename(output, file)?;
+        for (id, stream) in search.changed {
+            target.write_stream(id, &stream)?;
+        }
+        Ok(())
+    };
+    replace_objects(file, &source, |id| changed.contains(&id), write)?;
     Ok(search.places)
 }
 

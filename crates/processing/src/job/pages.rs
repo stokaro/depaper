@@ -136,12 +136,6 @@ impl Page {
         ))
     }
 
-    /// Whether the recognition read the page as it lies in the scanner, because
-    /// the page keeps its other text.
-    fn can_be_leveled(&self) -> bool {
-        self.reading == Reading::Redo && self.scan.is_some()
-    }
-
     fn pixels(&self) -> f32 {
         let (width, height) = self.frame.size();
         width * height * (self.dpi * self.unit / POINTS_PER_INCH).powi(2)
@@ -326,31 +320,9 @@ pub fn recognize(
     pages: &mut [Page],
     wishes: &Wishes<'_>,
 ) -> Result<()> {
-    read(context, document, pages, wishes, None)?;
-    let is_empty = pages.iter().all(|page| page.text().trim().is_empty());
-    if is_empty && wishes.settings.deskew && pages.iter().any(Page::can_be_leveled) {
-        // The recognition reads some tilted pages only when they are level.
-        read(context, document, pages, wishes, Some(Reading::Force))?;
-    }
-    Ok(())
-}
-
-/// `again` is the way for the second attempt, after the first one found no text
-/// in the whole file.
-fn read(
-    context: &Context<'_>,
-    document: &Document<'_>,
-    pages: &mut [Page],
-    wishes: &Wishes<'_>,
-    again: Option<Reading>,
-) -> Result<()> {
     let settings = wishes.settings;
     let languages = settings.languages.joined();
-    let is_wanted = |page: &&mut Page| match again {
-        Some(_) => page.can_be_leveled(),
-        None => page.is_read,
-    };
-    let mut waiting: Vec<_> = pages.iter_mut().filter(is_wanted).collect();
+    let mut waiting: Vec<_> = pages.iter_mut().filter(|page| page.is_read).collect();
     let mut waiting = &mut waiting[..];
     while !waiting.is_empty() {
         let mut pixels = 0.0;
@@ -383,8 +355,7 @@ fn read(
             } else {
                 Some(picture.clone().without_areas(areas.into_iter()))
             };
-            let reading = again.unwrap_or(page.reading);
-            drawn.push((page.index, reading, picture, seen));
+            drawn.push((page.index, page.reading, picture, seen));
         }
         let scans = in_parallel(&drawn, |_, (page, reading, picture, seen)| {
             let paper = Scanned {
@@ -396,16 +367,7 @@ fn read(
             Scan::read(seen.as_ref().unwrap_or(picture), &paper, settings, *reading)
         })?;
         for ((page, scan), (_, _, picture, _)) in group.iter_mut().zip(scans).zip(drawn) {
-            let reason = match again {
-                None => scan.redraw(settings, page.reading),
-                // The same picture was read before, and it had no text.
-                Some(_) if scan.tilt.is_none() => continue,
-                Some(reading) => {
-                    let reason = scan.redraw(settings, page.reading);
-                    page.reading = reading;
-                    reason
-                }
-            };
+            let reason = scan.redraw(settings, page.reading);
             page.scan = Some(scan);
             if let Some(reason) = reason.filter(|_| wishes.archive) {
                 let picture = if wishes.is_pdf_a() {

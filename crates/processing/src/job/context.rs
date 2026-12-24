@@ -70,7 +70,12 @@ impl Context<'_> {
             has_same_owner(&input, self.folder) && std::fs::hard_link(&input, &named).is_ok();
         if !is_linked {
             let mut input = File::open(input).map_err(|error| cannot_read(&error))?;
-            std::io::copy(&mut input, &mut File::create(&named)?)?;
+            let copied = std::io::copy(&mut input, &mut File::create(&named)?);
+            if let Err(error) = copied {
+                // The next step would take a part for the whole file.
+                let _ = std::fs::remove_file(&named);
+                return Err(error.into());
+            }
         }
         Ok(named)
     }

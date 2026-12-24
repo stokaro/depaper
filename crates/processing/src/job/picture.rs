@@ -2,6 +2,7 @@
 
 use image::{DynamicImage, GrayImage, ImageBuffer, Pixel, Rgb, RgbImage};
 
+use super::borders::{self, Reader};
 use super::geometry::POINTS_PER_INCH;
 use super::viewer::MOST_PIXELS;
 
@@ -184,8 +185,28 @@ impl Picture {
         self.clone().rgb()
     }
 
+    /// Paints dark borders and shadows with the color of the paper. The picture
+    /// can be so large that there is no room for a second one.
+    pub fn without_borders(mut self, reader: Reader) -> Self {
+        fn paint<P: Pixel<Subpixel = u8> + 'static>(
+            image: &mut ImageBuffer<P, Vec<u8>>,
+            dpi: f32,
+            reader: Reader,
+        ) {
+            let limit = threshold(&histogram(image));
+            let is_light = |pixel: &&P| pixel.to_luma()[0] > limit;
+            let paper = usual_paper(image.pixels().filter(is_light));
+            borders::remove(image, dpi, paper, reader);
+        }
+        match &mut self.pixels {
+            Pixels::Gray(image) => paint(image, self.dpi, reader),
+            Pixels::Rgb(image) => paint(image, self.dpi, reader),
+        }
+        self
+    }
+
     /// Removes small dark spots that stand alone.
-    pub fn cleaned(self) -> Self {
+    pub fn without_dots(self) -> Self {
         let dpi = self.dpi;
         let pixels = match self.pixels {
             Pixels::Gray(mut image) => {
@@ -259,10 +280,10 @@ fn level<P: Pixel<Subpixel = u8> + 'static>(
     })
 }
 
-fn histogram(image: &GrayImage) -> [u64; 256] {
+fn histogram<P: Pixel<Subpixel = u8> + 'static>(image: &ImageBuffer<P, Vec<u8>>) -> [u64; 256] {
     let mut counts = [0; 256];
-    for pixel in image.as_raw() {
-        counts[usize::from(*pixel)] += 1;
+    for pixel in image.pixels() {
+        counts[usize::from(pixel.to_luma()[0])] += 1;
     }
     counts
 }
@@ -358,8 +379,9 @@ pub fn tilt(image: &GrayImage, dpi: f32) -> Option<f32> {
     (found && score(fine) as f64 > 1.1 * score(0.0) as f64).then_some(fine)
 }
 
-/// The pixels of small dark spots that stand alone, with the gray edge around
-/// them, and the darkest value that counts as paper.
+/// The pixels of small dark spots that stand alone on paper, with the gray edge
+/// around them, and the darkest value that counts as paper. In a photo, such a
+/// spot is a part of it.
 fn dots(image: &GrayImage, dpi: f32) -> (Vec<(u32, u32)>, u8) {
     /// The point of a letter has about four hundredths of the square of the
     /// usual height of letters.
@@ -367,12 +389,14 @@ fn dots(image: &GrayImage, dpi: f32) -> (Vec<(u32, u32)>, u8) {
     // The point of a letter with a usual size has about twice this area.
     let largest = (10.0 * (dpi / 300.0).powi(2)).round().max(1.0) as usize;
     let limit = threshold(&histogram(image));
+    let paper = usual_paper(image.pixels().filter(|pixel| pixel[0] > limit))[0];
     let (width, height) = image.dimensions();
-    let around = |(x, y): (u32, u32)| {
-        let columns = x.saturating_sub(1)..=(x + 1).min(width - 1);
-        (y.saturating_sub(1)..=(y + 1).min(height - 1))
+    let near = |(x, y): (u32, u32), distance: u32| {
+        let columns = x.saturating_sub(distance)..=(x + distance).min(width - 1);
+        (y.saturating_sub(distance)..=(y + distance).min(height - 1))
             .flat_map(move |y| columns.clone().map(move |x| (x, y)))
     };
+    let around = |place| near(place, 1);
     let index = |(x, y): (u32, u32)| y as usize * width as usize + x as usize;
     let mut is_dark: Vec<_> = image.as_raw().iter().map(|value| *value <= limit).collect();
     // The pixels of all small spots, one spot behind the other, and their ends.
@@ -417,11 +441,25 @@ fn dots(image: &GrayImage, dpi: f32) -> (Vec<(u32, u32)>, u8) {
         let area = PART_OF_LETTER * (*height as f32).powi(2);
         largest.min(area.max(1.0) as usize)
     });
+    let is_on_paper = |spot: &[(u32, u32)]| {
+        let edge = spot.iter().flat_map(|place| near(*place, 2));
+        let edge = edge.filter(|(x, y)| {
+            let is_beside = |place: &(u32, u32)| place.0.abs_diff(*x).max(place.1.abs_diff(*y)) < 2;
+            !spot.iter().any(is_beside)
+        });
+        let (sum, count) = edge.fold((0, 0), |(sum, count), (x, y)| {
+            (sum + u32::from(image.get_pixel(x, y)[0]), count + 1)
+        });
+        // Another spot or a letter can be close, so it is not all paper.
+        let least = u32::from(limit) + u32::from(paper - limit) / 3;
+        sum >= least * count
+    };
     let mut start = 0;
     let mut found = Vec::new();
     for end in ends {
-        if end - start <= largest {
-            found.extend(small[start..end].iter().flat_map(|place| around(*place)));
+        let spot = &small[start..end];
+        if end - start <= largest && is_on_paper(spot) {
+            found.extend(spot.iter().flat_map(|place| around(*place)));
         }
         start = end;
     }
@@ -441,7 +479,7 @@ fn usual_paper<'a, P: Pixel<Subpixel = u8> + 'a>(paper: impl Iterator<Item = &'a
         total += 1;
     }
     // Without paper there are no spots.
-    let mut result = result.unwrap_or_else(|| *P::from_slice(&[255; 4]));
+    let mut result = result.unwrap_or_else(|| *P::from_slice(&[255; 4][..P::CHANNEL_COUNT.into()]));
     for (counts, value) in counts.iter().zip(result.channels_mut()) {
         let mut seen = 0;
         let is_middle = |count: &u64| {
@@ -500,9 +538,57 @@ mod tests {
         colors.put_pixel(80, 80, Rgb([200, 0, 0]));
         for pixels in [Pixels::Gray(image), Pixels::Rgb(colors)] {
             let picture = Picture { pixels, dpi: 300.0 };
-            let clean = picture.cleaned().rgb();
+            let clean = picture.without_dots().rgb();
             let is_paper = |pixel: &&Rgb<u8>| **pixel == Rgb([240, 240, 240]);
             assert_eq!(clean.pixels().filter(is_paper).count(), 10_000 - 20);
+        }
+    }
+
+    /// The noise of a photo has small dark spots where it is neither dark nor
+    /// light.
+    #[test]
+    fn the_spots_of_a_photo_stay() {
+        let image = GrayImage::from_fn(300, 300, |x, y| {
+            let noise = (x * 7919 + y * 104_729 + x * y) % 23;
+            let is_letter = x > 200 && y < 100 && y % 20 < 5;
+            Luma([match y {
+                0..150 => {
+                    if is_letter {
+                        20
+                    } else {
+                        245
+                    }
+                }
+                _ => (60 + (y - 150) + noise) as u8,
+            }])
+        });
+        let picture = Picture {
+            pixels: Pixels::Gray(image.clone()),
+            dpi: 300.0,
+        };
+        let Pixels::Gray(clean) = picture.without_dots().pixels else {
+            panic!("a gray picture stays gray");
+        };
+        let changed = |(before, after): (&Luma<u8>, &Luma<u8>)| before != after;
+        let count = image
+            .pixels()
+            .zip(clean.pixels())
+            .filter(|pair| changed(*pair))
+            .count();
+        assert_eq!(count, 0);
+    }
+
+    /// Such a picture has no pixels that are lighter than others.
+    #[test]
+    fn a_picture_of_one_color_stays() {
+        for value in [0, 128, 255] {
+            let gray = GrayImage::from_pixel(300, 300, Luma([value]));
+            let colors = DynamicImage::from(gray.clone()).into_rgb8();
+            for pixels in [Pixels::Gray(gray), Pixels::Rgb(colors)] {
+                let picture = Picture { pixels, dpi: 100.0 };
+                let clean = picture.without_borders(Reader::Person).without_dots().rgb();
+                assert!(clean.pixels().all(|pixel| *pixel == Rgb([value; 3])));
+            }
         }
     }
 

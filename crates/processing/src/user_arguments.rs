@@ -39,8 +39,8 @@ const MOST_JOBS: u32 = 256;
 /// The server chooses the files.
 const RESERVED: &[&str] = &["input_file_or_options", "output_file", "sidecar"];
 
-/// Arguments of unpaper that switch off a step. Depaper has only the first of
-/// these steps, so the others are true without an effect.
+/// Arguments of unpaper that switch off a step. Depaper has only the first two
+/// of these steps, so the others are true without an effect.
 const UNPAPER_STEPS: &[&str] = &[
     "--no-noisefilter",
     "--no-blackfilter",
@@ -240,9 +240,9 @@ fn set(settings: &mut Settings, option: &str, value: &Value) -> Option<()> {
         // There is nothing above 3, and the reference takes such a number too.
         "optimize" => settings.optimize = u8::try_from(whole(value)?.min(3)).ok()?,
         "unpaper_args" => {
-            if unpaper_arguments(value)?.contains(&UNPAPER_STEPS[0]) {
-                settings.remove_dots = false;
-            }
+            let arguments = unpaper_arguments(value)?;
+            settings.remove_dots &= !arguments.contains(&UNPAPER_STEPS[0]);
+            settings.remove_borders &= !arguments.contains(&UNPAPER_STEPS[1]);
         }
         _ => return None,
     }
@@ -365,7 +365,7 @@ mod tests {
     #[test]
     fn numbers_and_truth_values_can_be_texts() {
         type Change = fn(&mut Settings);
-        let cases: [(&str, Change); 27] = [
+        let cases: [(&str, Change); 28] = [
             (r#"{"jobs": "4"}"#, |s| s.pages_at_once = 4),
             (r#"{"jobs": 4.0}"#, |s| s.pages_at_once = 4),
             (r#"{"jobs": "4.0"}"#, |s| s.pages_at_once = 4),
@@ -401,6 +401,9 @@ mod tests {
             (r#"{"clean_final": "true"}"#, |s| s.clean = Clean::Final),
             (r#"{"unpaper_args": ["--no-noisefilter"]}"#, |s| {
                 s.remove_dots = false
+            }),
+            (r#"{"unpaper_args": "--no-blackfilter --no-wipe"}"#, |s| {
+                s.remove_borders = false
             }),
             (r#"{"continue_on_soft_render_error": "true"}"#, |_| {}),
             (r#"{"language": ["deu+eng"]}"#, |s| {

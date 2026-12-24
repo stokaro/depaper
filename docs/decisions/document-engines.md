@@ -116,7 +116,9 @@ There is a test file for each usual producer in `crates/test-documents`:
 
 Every page of these files stays as it is in PDF/A-2 and PDF/A-3. In PDF/A-1, the first page of `producer-chrome.pdf` becomes a picture, because Chrome draws its signs with transparency.
 
-There is no file of Microsoft Word, because the program was not available. `text-tagged.pdf` imitates what Word usually writes, and it stays as it is. That is not a proof for real files of Word ([#234](https://github.com/stokaro/depaper/issues/234)).
+Microsoft Word was not available, so its files come from the public tests of other projects (Apache-2.0 and MIT). `tools/install-word-files.sh` downloads 14 of them for the tests: Word 2007, 2013, 2016, 2019 and Microsoft 365 on Windows, two files of Word on macOS and one of an online version, with a footer, tables, pictures, a link, text boxes, Japanese and Chinese letters, and one as PDF/A-3. Every page of them stays as it is in PDF/A-2 ([#234](https://github.com/stokaro/depaper/issues/234)).
+
+This was not a choice of good files only. 69 different public files of Word went through Depaper, with 115 pages. 63 pages stay. 39 pages in 16 files become a picture, because the file names Arial or Times New Roman and does not contain it. That is the reason that a user will see most often ([#274](https://github.com/stokaro/depaper/issues/274)). The other 13 pages belong to two signed files and to files that another program changed or damaged.
 
 ### Fonts that are not in the file
 
@@ -212,7 +214,7 @@ A fax can lose lines on the telephone network. A line that cannot be read looks 
 | Conversion to PDF/A | Ghostscript | **replaced** by own code |
 | Page images, text of a PDF, page size | poppler-utils | **replaced** by PDFium |
 | Repair of a PDF | qpdf | **started** |
-| Cleaning of scans | unpaper | **replaced** by own code: leveling and removal of dots |
+| Cleaning of scans | unpaper | **replaced** by own code: leveling, and removal of dots, dark borders and shadows (#114) |
 | Smaller color images | pngquant | **dropped** |
 | Smaller black and white images | jbig2enc | **dropped** for now, replaced by CCITT group 4 from the crate `fax`. jbig2enc is under Apache-2.0 and can be added later. |
 | Image to PDF without OCR | img2pdf | **replaced** by own code |
@@ -226,7 +228,7 @@ A fax can lose lines on the telephone network. A line that cannot be read looks 
 
 ## Measurements
 
-The 68 documents of [`crates/test-documents`](../../crates/test-documents/README.md) went through Depaper and through the reference v3.6.3. All of them are invented. Both ran on the same machine, a Mac with Apple silicon, in Linux containers for arm64, with the languages `deu+eng+fra+ita+spa`. veraPDF 1.28.2 checked the archive files, and poppler read their words. Both are only test tools and not a part of Depaper.
+68 documents of [`crates/test-documents`](../../crates/test-documents/README.md) went through Depaper and through the reference v3.6.3. All of them are invented. Documents that came later are not in these tables. Both ran on the same machine, a Mac with Apple silicon, in Linux containers for arm64, with the languages `deu+eng+fra+ita+spa`. veraPDF 1.28.2 checked the archive files, and poppler read their words. Both are only test tools and not a part of Depaper.
 
 ### An archive file for every document
 
@@ -310,7 +312,7 @@ How to read the numbers:
 - **Seconds cannot be compared directly.** The time of the reference is the whole import, with the thumbnail and the search index. The time of Depaper is only the text and the archive file. The numbers do not show that Depaper is faster.
 - `producer-chrome-arabic.pdf` and `producer-chrome-hebrew.pdf`: Depaper stores all words. poppler finds only about half of them in the archive file. The page is kept and equal to the original, and poppler finds the same number there.
 - The `named-` files do not contain their fonts, apart from the last page of the first three, which is kept. In `named-czech-short.pdf` the reference stores what the recognition reads without the language `ces`, and no word is right. The text of `named-greek.pdf` has all 162 words in the reference if no archive file is made, and 125 with one. Depaper stores the own text in all these cases. The archive files were also compared by eye. In the reference, words are missing on the page in `named-greek.pdf`, four letters in `named-czech-short.pdf`, the whole text in `named-japanese.pdf` and the Georgian line in `named-georgian.pdf`. In Depaper, the first three have all letters, and the fourth has no archive file.
-- `scan-noisy.pdf` has random dots that this project invented. The dot removal was written with this file at hand. How it works on real dirty scans is not known.
+- `scan-noisy.pdf` has random dots that this project invented. The dot removal was written with this file at hand, and the removal of borders with `scan-borders.pdf`, `scan-dark-bars.pdf` and pictures of the same kind. How they work on real dirty scans is not known.
 - `scan-long.pdf` and `scan-black-white.pdf`: Depaper finds a few words less than the reference. All of them are French words with a lost accent, such as `à`. Leaving out the cleaning, the leveling or the rotation changes nothing, and a higher resolution did not help on the pages that were tried.
 - `page-transparent.png` is black letters on a transparent background. The reference makes a black page of it, as #45 says. In `page-palette.png` it finds no words either.
 - `page-arabic.png` and the three pages after it have a language that was not configured here. See the next table for them.
@@ -338,7 +340,7 @@ The reference ran with 11 documents for each setting, Depaper with the same ones
 | Hebrew, `page-hebrew.png` | 34 of 34 in both |
 | Chinese and Japanese | 5 of 5 in both |
 
-Depaper also converted all 68 documents to PDF/A-1 and PDF/A-3, with `Gray` and with `clean-final`. 65 documents have an archive file in each of these runs, and veraPDF accepted all of them. The other three are `odd-huge-page.pdf`, `picture-cmyk.jpg` and `named-georgian.pdf`.
+Depaper also converted these 68 documents to PDF/A-1 and PDF/A-3, with `Gray` and with `clean-final`. 65 documents have an archive file in each of these runs, and veraPDF accepted all of them. The other three are `odd-huge-page.pdf`, `picture-cmyk.jpg` and `named-georgian.pdf`.
 
 ### Files made to break converters
 
@@ -391,7 +393,7 @@ Depaper does not begin with a further page if all pages in work would have more 
 | Patterns, spot colors, JPEG 2000 | not measured | picture | rule 2, the list can grow |
 | Pages with notes, layers or a repaired content | mostly kept, but the file is not always valid | picture, about 350 kB for a full page of text instead of 30 kB | rule 2 |
 | Pictures, and pages that were leveled or cleaned | smaller files | up to 2.3 times as large | none |
-| Dirty scans | unpaper has more filters, for example for dark borders and shadows | only dots are removed | none |
+| Dirty scans | unpaper has more filters, for example for blurred and gray areas | the recognition reads the page without small dots, dark borders and shadows that have no words in them. The archive file loses the dots and the black lid of the scanner. | none |
 | Attachments of a PDF | kept, also where the result is not valid | not in the archive file. The original keeps them. | #44 |
 | A page with some millions of lines | imported | the import fails at the limit of 1 GB for one process, and the reason names the limit | see [The boundary](#the-boundary) |
 | PDFs that everybody can open but not print or copy | archive file without this protection, if one is wanted | never an archive file. The text is the same. | #115 |
@@ -414,7 +416,8 @@ The original has all of these. The archive file does not, also on kept pages, an
 | drawings that contain themselves, or too many others | see [The boundary](#the-boundary) |
 | layers | each page is as a viewer shows it first |
 | signatures and the protection of the file | #115 makes no archive file in these cases. If everybody can open the file, the text recognition reads its scans. |
-| what qpdf could not repair | the report has its first message. A page that is empty after the repair is named, for example in a file that was cut off. |
+| what qpdf could not repair | the report has its first message. A page that is empty after the repair is named, for example in a file that was cut off. If qpdf refuses the file and PDFium opens it, Depaper goes on with a copy of the pages that PDFium can read. The copy has no bookmarks and no form fields, and the report says so. |
+| pages that the file names and does not have | the document has all others, and the report names both numbers |
 | resolution of a large page | see above |
 | default color spaces of a page that became a picture | the picture has the colors that PDFium shows |
 
@@ -436,7 +439,7 @@ The variable stays, with the same syntax. Depaper does not pass the values to a 
 | `invalidate_digital_signatures` | allows OCR of signed PDFs |
 | `continue_on_soft_render_error` | accepted without an effect. A page that cannot be kept becomes a picture, so there are no such errors. |
 | `optimize` | 0 and 1 change no picture. 2 and 3 allow JPEG with a lower quality. |
-| `unpaper_args` | arguments that switch off a step are accepted. Every other argument is refused by name, because unpaper is not there. |
+| `unpaper_args` | arguments that switch off a step are accepted. `--no-noisefilter` keeps the dots, `--no-blackfilter` keeps dark borders and shadows, and the others have no effect, because Depaper does not have these steps. Every other argument is refused by name, because unpaper is not there. |
 | options that choose an engine or belong to one, for example `ocr_engine`, `rasterizer`, `pdfa_backend` and names that begin with `ghostscript_` or `rapidocr_` | refused by name |
 
 The values can have each form that OCRmyPDF accepts, for example `"yes"` for true, and null for its own default. A wrong value is a warning too, and the option has no effect.

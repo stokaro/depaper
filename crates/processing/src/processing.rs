@@ -238,6 +238,15 @@ impl Processing {
             },
         };
         processed.page_count = Some(facts.pages.len());
+        if processed.archive.is_none() {
+            // An archive file has its own lines about what it lost.
+            let warnings = &mut processed.report.warnings;
+            for warning in &facts.damage {
+                if !warnings.contains(warning) {
+                    warnings.push(warning.clone());
+                }
+            }
+        }
         let reason = match facts.protection {
             Protection::Password => {
                 processed.page_count = None;

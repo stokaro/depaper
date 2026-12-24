@@ -30,6 +30,8 @@ pub struct Settings {
     pub ignore_signatures: bool,
     /// Whether black dots are removed when the page is cleaned.
     pub remove_dots: bool,
+    /// The same for dark borders and shadows at the edges of the page.
+    pub remove_borders: bool,
     pub title: Option<String>,
     pub author: Option<String>,
     /// From 0 to 3. With 2 and 3, pictures may lose quality.
@@ -54,6 +56,7 @@ impl Default for Settings {
             pages_at_once: 1,
             ignore_signatures: false,
             remove_dots: true,
+            remove_borders: true,
             title: None,
             author: None,
             optimize: 1,

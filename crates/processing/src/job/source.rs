@@ -7,9 +7,9 @@ use crate::error::{Error, Result};
 use crate::pdf::{Dictionary, Object, PdfFile};
 
 /// Real trees have two or three levels.
-const DEEPEST_TREE: usize = 64;
+pub const DEEPEST_TREE: usize = 64;
 /// More pages than any real document has. Each one needs memory.
-const MOST_PAGES: usize = 100_000;
+pub const MOST_PAGES: usize = 100_000;
 
 /// The numbers of the page objects, in the order of the document.
 pub fn pages(file: &PdfFile) -> Result<Vec<u32>> {

@@ -15,6 +15,7 @@ on:
       - tools/install-engine-packages.sh
       - tools/install-pdfium.sh
       - tools/install-verapdf*.sh
+      - tools/install-word-files.sh
       - xtask/**
   push:
     branches: [main]

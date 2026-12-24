@@ -17,7 +17,20 @@ A number of a document is never used twice, also when an import fails or when th
 
 If the first page cannot be drawn, for example because the PDF needs a password, the document gets a neutral picture as its thumbnail, and the import succeeds.
 
-A tilted scan can lose text with `PAPERLESS_OCR_MODE=redo`, as in paperless-ngx v3.6.3. This mode keeps the page as it lies in the scanner, and the recognition misses many words on it. On a page that is tilted by 3 degrees (`scan-tilted.pdf` of `crates/test-documents`), both programs find 441 of 920 letters with `redo`, and all of them with `auto` and `force`, which level the page first. If `redo` finds no text in the whole file, Depaper levels the pages and reads them again. This needs `PAPERLESS_OCR_DESKEW`, which is on by default.
+Some PDFs get only their text and no archive file, also with `PAPERLESS_ARCHIVE_FILE_GENERATION=always`. The log has a warning for each one:
+
+- A signed PDF. Another file would not have the signature. The text of its pages is stored, and a signed scan is not read. Only the option `invalidate_digital_signatures` in `PAPERLESS_OCR_USER_ARGS` changes this.
+- A PDF that needs a password. It has no text and no number of pages.
+- A PDF that everybody can open, but that forbids printing or copying. Its text is stored, and a scan is read.
+
+A damaged PDF is read as far as possible, and the original in the archive is always the file as it came. The log says what happened:
+
+- If the file had to be repaired, the log names the first damage, and each page that is empty after the repair, for example at the end of a file that was cut off. If the document keeps only its text and gets no archive file, Depaper looks for damage only if PDFium cannot read the file, or if a page is empty. So a page can lose a part of its text without a line in the log.
+- If the file says a wrong number of pages, the document gets all pages that are there, and the log names both numbers. The same holds if the file names pages that it does not have. If the number is 0, below 0 or very large, the log has this line only if an archive file is made.
+
+The recognition reads a tilted scan on a level copy. The page in the archive file becomes level too, but not with `PAPERLESS_OCR_DESKEW=false` and not with `PAPERLESS_OCR_MODE=redo`. This mode keeps the page as it lies in the scanner, because its other text would not be level after that. The words are at their places in all cases, but over a tilted page they stay level. A page that is turned gets level before Depaper compares the directions, so it can be turned and tilted. paperless-ngx v3.6.3 loses text with `redo`: on a page that is tilted by 3 degrees (`scan-tilted.pdf` of `crates/test-documents`) it finds 441 of 920 letters.
+
+`PAPERLESS_OCR_CLEAN` removes small dots, dark borders and shadows at the edges of a scan before the recognition. A dark area stays if something light stands in it, because it can be a part of the page with words. With `clean-final`, the archive file shows the page without the dots and without the dark lid of the scanner: a border that is nearly black and runs along a whole side of the page. Shadows, photos and other dark parts of the page stay there. An empty black bar along a whole side looks like the lid, so it goes too, also if it is a redaction or the head of a letter. The option `--no-noisefilter` in `unpaper_args` of `PAPERLESS_OCR_USER_ARGS` keeps the dots, and `--no-blackfilter` keeps the borders and shadows.
 
 ### Values
 

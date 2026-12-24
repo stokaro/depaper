@@ -4,6 +4,7 @@
 //! writes its answer into its private folder.
 
 mod archive;
+mod borders;
 mod check;
 mod content;
 mod context;
@@ -40,6 +41,7 @@ mod source;
 mod tesseract;
 mod text_picture;
 mod tiff_file;
+mod tree;
 mod viewer;
 
 use std::fs::File;

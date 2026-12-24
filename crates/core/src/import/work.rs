@@ -224,8 +224,13 @@ impl Imports {
             archive,
             report,
         } = processed;
-        for line in report.to_string().lines() {
-            tracing::info!(file = %escaped(&name), "{}", escaped(line));
+        for line in report.lines() {
+            let (file, text) = (escaped(&name), escaped(line.text));
+            if line.is_warning {
+                tracing::warn!(%file, "{text}");
+            } else {
+                tracing::info!(%file, "{text}");
+            }
         }
         let contents = Arc::new(Contents {
             file: Arc::clone(&file),

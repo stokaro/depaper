@@ -9,7 +9,7 @@ use depaper_processing::{Error, InstallationError, Preview, Processing, Programs
 use crate::common::{always, folder, processing, sample, settings};
 
 /// A script in the place of a program. `REAL` is the real one.
-fn stand_in(folder: &Path, name: &str, real: &Path, script: &str) -> PathBuf {
+pub fn stand_in(folder: &Path, name: &str, real: &Path, script: &str) -> PathBuf {
     let path = folder.join(name);
     let script = format!("#!/bin/sh\nREAL='{}'\n{script}\n", real.display());
     std::fs::write(&path, script).unwrap();

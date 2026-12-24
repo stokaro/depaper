@@ -18,6 +18,8 @@ pub struct Facts {
     pub protection: Protection,
     /// What a person should know about the text.
     pub warnings: Vec<String>,
+    /// What a person should know about a damaged file.
+    pub damage: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

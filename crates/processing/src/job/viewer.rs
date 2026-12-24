@@ -18,6 +18,7 @@ use super::order::{self, Letter};
 use super::picture::Picture;
 use super::pieces::Pieces;
 use super::public_lists::{self, Letters};
+use super::source::MOST_PAGES;
 use crate::child::OUT_OF_MEMORY;
 use crate::error::{Error, InstallationError, Result};
 use crate::rules::{Facts, Protection};
@@ -186,6 +187,30 @@ impl Viewer {
             _ => Err(NotOpened::Damaged),
         }
     }
+
+    /// Writes a new file with the pages that PDFium can read, and nothing else
+    /// of a damaged one. Returns how many pages these are, and how many the
+    /// file says it has.
+    pub fn rescue(&self, damaged: &Path, output: &Path) -> Result<Option<(usize, usize)>> {
+        let Ok(file) = self.open(damaged) else {
+            return Ok(None);
+        };
+        let said = file.page_count();
+        let pages = (0..said.min(MOST_PAGES)).filter(|page| file.page(*page).is_ok());
+        let pages: Vec<_> = pages.map(|page| (page + 1).to_string()).collect();
+        if pages.is_empty() {
+            return Ok(None);
+        }
+        let copy = || {
+            let mut copy = self.library.create_new_pdf()?;
+            let list = pages.join(",");
+            copy.pages_mut()
+                .copy_pages_from_document(&file.document, &list, 0)?;
+            copy.save_to_file(output)
+        };
+        guarded(copy).map_err(page_error)?;
+        Ok(Some((pages.len(), said)))
+    }
 }
 
 /// PDFium reads a page of a file that it already opened. If that fails, the
@@ -205,18 +230,21 @@ impl OpenFile<'_> {
         guarded(|| self.document.pages().get(index)).map_err(page_error)
     }
 
-    /// Everything but the text of the pages.
-    pub fn facts(&self) -> Facts {
-        // An empty field for a signature is not a signature.
-        let is_signed = guarded(|| {
+    /// An empty field for a signature is not a signature.
+    pub fn is_signed(&self) -> bool {
+        guarded(|| {
             let mut signatures = self.document.signatures().iter();
             signatures.any(|signature| !signature.bytes().is_empty())
-        });
+        })
+    }
+
+    /// Everything but the text of the pages.
+    pub fn facts(&self) -> Facts {
         let revision = self.document.permissions().security_handler_revision();
         let is_open = matches!(revision, Ok(PdfSecurityHandlerRevision::Unprotected));
         Facts {
             is_tagged: self.document.catalog().is_tagged(),
-            is_signed,
+            is_signed: self.is_signed(),
             protection: if is_open {
                 Protection::None
             } else {
@@ -257,6 +285,12 @@ impl OpenFile<'_> {
                         .any(|note| have_named_fonts(note.objects().iter()))
             })
         })
+    }
+
+    /// Tells whether nothing is on the page.
+    pub fn is_empty(&self, page: usize) -> Result<bool> {
+        let page = self.page(page)?;
+        Ok(guarded(|| page.objects().is_empty()))
     }
 
     /// Size of the upright page in points.
