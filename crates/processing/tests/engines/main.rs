@@ -11,4 +11,5 @@ mod fonts;
 mod hostile;
 mod limits;
 mod pictures;
+mod scans;
 mod text;

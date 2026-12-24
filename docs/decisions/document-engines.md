@@ -212,7 +212,7 @@ A fax can lose lines on the telephone network. A line that cannot be read looks 
 | Conversion to PDF/A | Ghostscript | **replaced** by own code |
 | Page images, text of a PDF, page size | poppler-utils | **replaced** by PDFium |
 | Repair of a PDF | qpdf | **started** |
-| Cleaning of scans | unpaper | **replaced** by own code: leveling and removal of dots |
+| Cleaning of scans | unpaper | **replaced** by own code: leveling, and removal of dots, dark borders and shadows (#114) |
 | Smaller color images | pngquant | **dropped** |
 | Smaller black and white images | jbig2enc | **dropped** for now, replaced by CCITT group 4 from the crate `fax`. jbig2enc is under Apache-2.0 and can be added later. |
 | Image to PDF without OCR | img2pdf | **replaced** by own code |
@@ -310,7 +310,7 @@ How to read the numbers:
 - **Seconds cannot be compared directly.** The time of the reference is the whole import, with the thumbnail and the search index. The time of Depaper is only the text and the archive file. The numbers do not show that Depaper is faster.
 - `producer-chrome-arabic.pdf` and `producer-chrome-hebrew.pdf`: Depaper stores all words. poppler finds only about half of them in the archive file. The page is kept and equal to the original, and poppler finds the same number there.
 - The `named-` files do not contain their fonts, apart from the last page of the first three, which is kept. In `named-czech-short.pdf` the reference stores what the recognition reads without the language `ces`, and no word is right. The text of `named-greek.pdf` has all 162 words in the reference if no archive file is made, and 125 with one. Depaper stores the own text in all these cases. The archive files were also compared by eye. In the reference, words are missing on the page in `named-greek.pdf`, four letters in `named-czech-short.pdf`, the whole text in `named-japanese.pdf` and the Georgian line in `named-georgian.pdf`. In Depaper, the first three have all letters, and the fourth has no archive file.
-- `scan-noisy.pdf` has random dots that this project invented. The dot removal was written with this file at hand. How it works on real dirty scans is not known.
+- `scan-noisy.pdf` has random dots that this project invented. The dot removal was written with this file at hand, and the removal of borders with `scan-borders.pdf`. How they work on real dirty scans is not known.
 - `scan-long.pdf` and `scan-black-white.pdf`: Depaper finds a few words less than the reference. All of them are French words with a lost accent, such as `à`. Leaving out the cleaning, the leveling or the rotation changes nothing, and a higher resolution did not help on the pages that were tried.
 - `page-transparent.png` is black letters on a transparent background. The reference makes a black page of it, as #45 says. In `page-palette.png` it finds no words either.
 - `page-arabic.png` and the three pages after it have a language that was not configured here. See the next table for them.
@@ -391,7 +391,7 @@ Depaper does not begin with a further page if all pages in work would have more 
 | Patterns, spot colors, JPEG 2000 | not measured | picture | rule 2, the list can grow |
 | Pages with notes, layers or a repaired content | mostly kept, but the file is not always valid | picture, about 350 kB for a full page of text instead of 30 kB | rule 2 |
 | Pictures, and pages that were leveled or cleaned | smaller files | up to 2.3 times as large | none |
-| Dirty scans | unpaper has more filters, for example for dark borders and shadows | only dots are removed | none |
+| Dirty scans | unpaper has more filters, for example for blurred and gray areas | small dots, and dark borders and shadows without words in them, are removed | none |
 | Attachments of a PDF | kept, also where the result is not valid | not in the archive file. The original keeps them. | #44 |
 | A page with some millions of lines | imported | the import fails at the limit of 1 GB for one process, and the reason names the limit | see [The boundary](#the-boundary) |
 | PDFs that everybody can open but not print or copy | archive file without this protection, if one is wanted | never an archive file. The text is the same. | #115 |
@@ -436,7 +436,7 @@ The variable stays, with the same syntax. Depaper does not pass the values to a 
 | `invalidate_digital_signatures` | allows OCR of signed PDFs |
 | `continue_on_soft_render_error` | accepted without an effect. A page that cannot be kept becomes a picture, so there are no such errors. |
 | `optimize` | 0 and 1 change no picture. 2 and 3 allow JPEG with a lower quality. |
-| `unpaper_args` | arguments that switch off a step are accepted. Every other argument is refused by name, because unpaper is not there. |
+| `unpaper_args` | arguments that switch off a step are accepted. `--no-noisefilter` keeps the dots, `--no-blackfilter` keeps dark borders and shadows, and the others have no effect, because Depaper does not have these steps. Every other argument is refused by name, because unpaper is not there. |
 | options that choose an engine or belong to one, for example `ocr_engine`, `rasterizer`, `pdfa_backend` and names that begin with `ghostscript_` or `rapidocr_` | refused by name |
 
 The values can have each form that OCRmyPDF accepts, for example `"yes"` for true, and null for its own default. A wrong value is a warning too, and the option has no effect.

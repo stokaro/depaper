@@ -17,7 +17,9 @@ A number of a document is never used twice, also when an import fails or when th
 
 If the first page cannot be drawn, for example because the PDF needs a password, the document gets a neutral picture as its thumbnail, and the import succeeds.
 
-A tilted scan can lose text with `PAPERLESS_OCR_MODE=redo`, as in paperless-ngx v3.6.3. This mode keeps the page as it lies in the scanner, and the recognition misses many words on it. On a page that is tilted by 3 degrees (`scan-tilted.pdf` of `crates/test-documents`), both programs find 441 of 920 letters with `redo`, and all of them with `auto` and `force`, which level the page first. If `redo` finds no text in the whole file, Depaper levels the pages and reads them again. This needs `PAPERLESS_OCR_DESKEW`, which is on by default.
+The recognition reads a tilted scan on a level copy. The page in the archive file becomes level too, but not with `PAPERLESS_OCR_DESKEW=false` and not with `PAPERLESS_OCR_MODE=redo`. This mode keeps the page as it lies in the scanner, because its other text would not be level after that. The words are found in all cases. paperless-ngx v3.6.3 loses text with `redo`: on a page that is tilted by 3 degrees (`scan-tilted.pdf` of `crates/test-documents`) it finds 441 of 920 letters.
+
+`PAPERLESS_OCR_CLEAN` removes small dots, dark borders and shadows at the edges of a scan before the recognition. With `clean-final` they are gone in the archive file too. A dark area stays if something light stands in it, because it can be a part of the page with words. The option `--no-noisefilter` in `unpaper_args` of `PAPERLESS_OCR_USER_ARGS` keeps the dots, and `--no-blackfilter` keeps the borders and shadows.
 
 ### Values
 

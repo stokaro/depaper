@@ -114,9 +114,62 @@ impl Picture {
         turned
     }
 
+    /// Everything to the right of and below this place, in points, is as dark
+    /// as the lid of the scanner. The sheet was smaller than the glass.
+    pub fn on_dark_lid(mut self, right: f32, bottom: f32) -> Self {
+        let scale = self.dpi as f32 / 72.0;
+        let (right, bottom) = ((right * scale) as u32, (bottom * scale) as u32);
+        for y in 0..self.height {
+            let from = if y < bottom { right } else { 0 };
+            for x in from..self.width {
+                self.darken(x, y, 1.0);
+            }
+        }
+        self
+    }
+
+    /// The paper becomes darker toward the left edge, as in the fold of a book.
+    pub fn with_shadow(mut self, width: f32) -> Self {
+        let width = width * self.dpi as f32 / 72.0;
+        for y in 0..self.height {
+            for x in 0..width as u32 {
+                self.darken(x, y, 0.9 * (1.0 - x as f32 / width));
+            }
+        }
+        self
+    }
+
+    /// The top of the page is dark, with light words.
+    pub fn with_light_words(mut self, height: f32) -> Self {
+        let rows = (height * self.dpi as f32 / 72.0) as u32;
+        for pixel in &mut self.pixels[..(rows * self.width) as usize] {
+            *pixel = 255 - *pixel;
+        }
+        self
+    }
+
+    /// Lines that fall by one part in 25, over the whole width.
+    pub fn with_slanted_lines(mut self, tops: impl IntoIterator<Item = f32>) -> Self {
+        let scale = self.dpi as f32 / 72.0;
+        for top in tops {
+            for x in 0..self.width {
+                let y = (top * scale) as u32 + x / 25;
+                for y in y..y + (1.5 * scale) as u32 {
+                    self.darken(x, y, 1.0);
+                }
+            }
+        }
+        self
+    }
+
     /// Turns the picture clockwise by three degrees around its middle, as a
     /// sheet lies in a feeder.
     pub fn tilted(&self) -> Self {
+        self.tilted_beside(255)
+    }
+
+    /// The same with this color beside the sheet.
+    pub fn tilted_beside(&self, outside: u8) -> Self {
         // Fixed values, because the result of `sin` can differ between systems.
         const SINE: f64 = 0.052_335_956_242_943_835;
         const COSINE: f64 = 0.998_629_534_754_573_9;
@@ -124,7 +177,7 @@ impl Picture {
         let (cx, cy) = (f64::from(self.width) / 2.0, f64::from(self.height) / 2.0);
         let pixel = |x: f64, y: f64| {
             if x < 0.0 || y < 0.0 || x >= f64::from(self.width) || y >= f64::from(self.height) {
-                255.0
+                f64::from(outside)
             } else {
                 f64::from(self.pixels[(y as u32 * self.width + x as u32) as usize])
             }

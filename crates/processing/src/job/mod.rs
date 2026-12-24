@@ -8,6 +8,7 @@ mod check;
 mod content;
 mod context;
 mod convert;
+mod borders;
 mod document;
 mod edit;
 mod encode;

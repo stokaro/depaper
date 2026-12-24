@@ -1,0 +1,227 @@
+//! Scans that are dirty, tilted or turned. `clean` changes only what the
+//! recognition reads, and the settings can forbid each change of the page.
+
+use depaper_processing::{Clean, Mode, Processed, Settings};
+use depaper_test_documents::Word;
+
+use crate::common::*;
+
+/// The share of dark points in a part of a page, from 0 to 1. The part is
+/// left, top, right and bottom in points.
+fn darkness(page: &Drawn, dpi: u32, part: [f32; 4]) -> f64 {
+    let scale = dpi as f32 / 72.0;
+    let [left, top, right, bottom] = part.map(|value| (value * scale) as usize);
+    let rows = (top..bottom.min(page.height)).map(|y| y * page.width);
+    let points = rows.flat_map(|row| &page.pixels[row + left..row + right.min(page.width)]);
+    let (mut dark, mut all) = (0, 0);
+    for point in points {
+        dark += u32::from(*point < 100);
+        all += 1;
+    }
+    f64::from(dark) / f64::from(all)
+}
+
+fn archive_pages(processed: &Processed, dpi: u32) -> Vec<Drawn> {
+    draw(processed.archive.as_ref().unwrap(), dpi, true)
+}
+
+/// The rows without ink between the lines in the middle of a letter. Lines that
+/// are not level leave few.
+fn free_rows(processed: &Processed) -> usize {
+    let page = &archive_pages(processed, 100)[0];
+    let is_free = |row: &&[u8]| row.iter().all(|point| *point > 150);
+    let rows = page.pixels.chunks(page.width);
+    rows.skip(220).take(200).filter(is_free).count()
+}
+
+/// The words that stand close to their place on the tilted page.
+fn at_tilted_places(found: &[Word], wanted: &[Word], (width, height): (f32, f32)) -> f64 {
+    let (sine, cosine) = 3_f32.to_radians().sin_cos();
+    let middle = |word: &Word| {
+        (
+            (word.left + word.right) / 2.0,
+            (word.top + word.bottom) / 2.0,
+        )
+    };
+    let is_there = |word: &&Word| {
+        let (x, y) = middle(word);
+        let (x, y) = (x - width / 2.0, y - height / 2.0);
+        let (x, y) = (
+            x * cosine - y * sine + width / 2.0,
+            x * sine + y * cosine + height / 2.0,
+        );
+        found.iter().any(|other| {
+            let (left, top) = middle(other);
+            other.text == word.text && (left - x).abs() < 4.0 && (top - y).abs() < 4.0
+        })
+    };
+    wanted.iter().filter(is_there).count() as f64 / wanted.len() as f64
+}
+
+#[test]
+fn a_tilted_page_is_level_in_the_archive_file() {
+    let name = "scan-tilted.pdf";
+    let level = process(name, |_| {});
+    let tilt = level.report.pages[0].leveled;
+    assert!(
+        tilt.is_some_and(|tilt| (tilt - 3.0).abs() < 0.2),
+        "{tilt:?}"
+    );
+    assert!(free_rows(&level) > 80, "{}", free_rows(&level));
+    assert_eq!(found(words(&sample(name).facts), &level.text), 1.0);
+}
+
+/// The recognition reads a level copy also when the page has to stay.
+#[test]
+fn a_tilted_page_that_stays_loses_no_words() {
+    let stays: [fn(&mut Settings); 2] = [
+        |settings| settings.deskew = false,
+        // The other text of the page would not be level after that.
+        |settings| settings.mode = Mode::Redo,
+    ];
+    for name in ["scan-tilted.pdf", "scan-tilted-low-resolution.pdf"] {
+        let facts = &sample(name).facts;
+        for change in stays {
+            let processed = process(name, change);
+            let page = &processed.report.pages[0];
+            assert_eq!((page.leveled, &page.picture), (None, &None), "{name}");
+            assert!(
+                free_rows(&processed) < 40,
+                "{name}: {}",
+                free_rows(&processed)
+            );
+            assert_eq!(found(words(facts), &processed.text), 1.0, "{name}");
+            let seen = see(processed.archive.as_ref().unwrap());
+            let size = (facts.pages[0].width, facts.pages[0].height);
+            let share = at_tilted_places(&seen.pages[0].words, &facts.pages[0].words, size);
+            assert!(share > 0.95, "{name}: {share}");
+        }
+    }
+    // Tesseract finds no word on this one before it is level.
+    let slip = process("scan-tilted-slip.pdf", |settings| {
+        settings.mode = Mode::Redo
+    });
+    assert!(slip.text.contains("the two lamps"), "{}", slip.text);
+    assert_eq!(slip.report.pages[0].picture, None);
+}
+
+#[test]
+fn slanted_lines_and_an_empty_sheet_stay() {
+    for name in ["odd-slanted-lines.pdf", "scan-empty.pdf"] {
+        for mode in [Mode::Auto, Mode::Redo] {
+            let processed = process(name, |settings| settings.mode = mode);
+            let page = &processed.report.pages[0];
+            assert_eq!(
+                (&*processed.text, page.leveled, page.turned, &page.picture),
+                ("", None, 0, &None),
+                "{name}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_turned_scan_is_turned_back_unless_the_settings_forbid_it() {
+    let turns = |processed: &Processed| -> Vec<_> {
+        let pages = processed.report.pages.iter();
+        pages.map(|page| page.turned).collect()
+    };
+    let name = "scan-turned.pdf";
+    let facts = &sample(name).facts;
+    let processed = process(name, |_| {});
+    assert_eq!(turns(&processed), [0, 270, 180, 90]);
+    assert!(found(words(facts), &processed.text) > 0.97);
+    // The head of the letter is at the top of each page, and nothing at the
+    // bottom.
+    for page in archive_pages(&processed, 150) {
+        assert!(page.height > page.width);
+        assert!(darkness(&page, 150, [60.0, 60.0, 535.0, 360.0]) > 0.02);
+        assert_eq!(darkness(&page, 150, [60.0, 480.0, 535.0, 780.0]), 0.0);
+    }
+    let processed = process(name, |settings| settings.rotate = false);
+    assert_eq!(turns(&processed), [0; 4]);
+    let page = &archive_pages(&processed, 150)[2];
+    assert_eq!(darkness(page, 150, [60.0, 60.0, 535.0, 360.0]), 0.0);
+}
+
+/// Tesseract is never very sure about the direction of a page with few words.
+#[test]
+fn a_page_with_few_lines_is_turned_only_with_a_low_threshold() {
+    let name = "scan-short-turned.pdf";
+    let processed = process(name, |_| {});
+    assert_eq!(processed.report.pages[0].turned, 0);
+    let processed = process(name, |settings| settings.rotate_threshold = 2.0);
+    assert_eq!(processed.report.pages[0].turned, 180);
+    assert_eq!(found(words(&sample(name).facts), &processed.text), 1.0);
+}
+
+#[test]
+fn dots_go_only_from_the_page_that_is_cleaned_at_the_end() {
+    let dots = |processed: &Processed| {
+        // Below the text there are only dots.
+        darkness(
+            &archive_pages(processed, 300)[0],
+            300,
+            [0.0, 450.0, 595.0, 841.0],
+        )
+    };
+    let name = "scan-noisy.pdf";
+    let original = draw(&sample(name).file, 300, true);
+    let original = darkness(&original[0], 300, [0.0, 450.0, 595.0, 841.0]);
+    let clean = |clean| process(name, |settings| settings.clean = clean);
+    let input = clean(Clean::Input);
+    assert_eq!(dots(&input), original);
+    let last = clean(Clean::Final);
+    assert!(
+        dots(&last) * 10.0 < original,
+        "{} of {original}",
+        dots(&last)
+    );
+    assert!(!input.report.pages[0].is_cleaned && last.report.pages[0].is_cleaned);
+    // `redo` never changes the page.
+    let redo = process(name, |settings| {
+        (settings.clean, settings.mode) = (Clean::Final, Mode::Redo);
+    });
+    assert_eq!(dots(&redo), original);
+    for processed in [input, last, redo] {
+        let share = found(words(&sample(name).facts), &processed.text);
+        assert!(share > 0.9, "{share}");
+    }
+}
+
+#[test]
+fn dark_borders_go_and_a_dark_bar_with_words_stays() {
+    const LID: [f32; 4] = [555.0, 10.0, 590.0, 835.0];
+    const SHADOW: [f32; 4] = [2.0, 100.0, 7.0, 600.0];
+    const BAR: [f32; 4] = [2.0, 2.0, 590.0, 40.0];
+    let name = "scan-borders.pdf";
+    let facts = &sample(name).facts;
+    for (clean, wanted) in [
+        (Clean::None, [1.0, 1.0, 1.0]),
+        (Clean::Input, [1.0, 1.0, 1.0]),
+        (Clean::Final, [0.0, 0.0, 1.0]),
+    ] {
+        let processed = process(name, |settings| settings.clean = clean);
+        assert_eq!(found(words(facts), &processed.text), 1.0, "{clean:?}");
+        let pages = archive_pages(&processed, 50);
+        let areas = [LID, SHADOW, BAR];
+        for ((page, area), wanted) in pages.iter().zip(areas).zip(wanted) {
+            assert_near(darkness(page, 50, area), wanted, 0.01);
+        }
+    }
+}
+
+#[test]
+fn an_option_for_unpaper_keeps_the_borders() {
+    let (arguments, refusals) =
+        depaper_processing::UserArguments::read(r#"{"unpaper_args": "--no-blackfilter"}"#);
+    assert!(refusals.is_empty());
+    let sample = sample("scan-borders.pdf");
+    let settings = arguments.apply(&settings(|settings| settings.clean = Clean::Final));
+    let stop = depaper_processing::Stop::default();
+    let processed = PROCESSING
+        .process(&sample.file, source("scan-borders.pdf"), &settings, &stop)
+        .unwrap();
+    let page = &archive_pages(&processed, 50)[0];
+    assert!(darkness(page, 50, [555.0, 10.0, 590.0, 835.0]) > 0.99);
+}

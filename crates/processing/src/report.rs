@@ -28,7 +28,7 @@ pub struct PageReport {
     pub turned: i64,
     /// The clockwise tilt that was removed, in degrees.
     pub leveled: Option<f32>,
-    /// Dots were removed from the page in the archive file.
+    /// Dots and dark borders were removed from the page in the archive file.
     pub is_cleaned: bool,
     pub losses: Vec<String>,
     pub warnings: Vec<String>,

@@ -153,12 +153,15 @@ const RECIPES: &[Recipe] = &[
     recipe("scan-low-resolution.pdf", PDF, scan_low_resolution, "A scan with only 100 dpi."),
     recipe("scan-noisy.pdf", PDF, scan_noisy, "A scan with 40,000 black dots."),
     recipe("scan-tilted.pdf", PDF, scan_tilted, "A scan that is turned clockwise by three degrees."),
+    recipe("scan-tilted-low-resolution.pdf", PDF, scan_tilted_low_resolution, "The same with only 100 dpi."),
     recipe("scan-tilted-slip.pdf", PDF, scan_tilted_slip, "Four small lines, 100 dpi, turned clockwise by six degrees. Tesseract finds no text before the page is level."),
     recipe("scan-turned.pdf", PDF, scan_turned, "Four scans: upright, and turned clockwise by 90, 180 and 270 degrees."),
     recipe("scan-with-text.pdf", PDF, scan_with_text, "A scan with the invisible text of an earlier recognition, in a font that is not embedded."),
     recipe("scan-old-text.pdf", PDF, scan_old_text, "A line of text, and a scan below it with the invisible and wrong text of an earlier recognition."),
     recipe("scan-tagged.pdf", PDF, scan_tagged, "The scan of scan-gray.pdf. The file says that it is tagged, but the structure is empty."),
     recipe("scan-long.pdf", PDF, scan_long, "Twenty scans, 200 dpi, black and white."),
+    recipe("scan-borders.pdf", PDF, scan_borders, "Three scans: with the dark lid of the scanner at the right and at the bottom, tilted with the lid on all sides and a shadow at the left, and with light words on a dark bar that is a part of the page."),
+    recipe("scan-short-turned.pdf", PDF, scan_short_turned, "Six short lines that stand on their head."),
     recipe("scan-empty.pdf", PDF, scan_empty, "A scan of an empty sheet."),
     recipe("producer-chrome.pdf", PDF, producer_chrome, "Printed by Chrome: TrueType fonts with Identity-H, and a sign as Type 3."),
     recipe("producer-chrome-arabic.pdf", PDF, producer_chrome_arabic, "Arabic and Hebrew, printed by Chrome. Marks in the file give the text of single letters."),
@@ -177,6 +180,7 @@ const RECIPES: &[Recipe] = &[
     recipe("odd-plan.pdf", PDF, odd_plan, "An A0 plan with a font that is not embedded."),
     recipe("odd-huge-page.pdf", PDF, odd_huge_page, "A page of 20,000 x 600 points. Some viewers stop at 14,400."),
     recipe("odd-pattern.pdf", PDF, odd_pattern, "No text, only small shapes that look like letters on their head."),
+    recipe("odd-slanted-lines.pdf", PDF, odd_slanted_lines, "No text, only a drawing of slanted lines."),
     recipe("damaged-table.pdf", PDF, damaged_table, "The table of objects at the end is wrong."),
     recipe("damaged-start.pdf", "application/octet-stream", damaged_start, "3,000 random bytes stand before the PDF."),
     recipe("damaged-end.pdf", PDF, damaged_end, "Three pages of text. The file ends in the content of the last one."),
@@ -580,6 +584,10 @@ fn scan_tilted() -> (Vec<Page>, Vec<u8>) {
     one_scan(300, |picture| picture.tilted().scanned())
 }
 
+fn scan_tilted_low_resolution() -> (Vec<Page>, Vec<u8>) {
+    one_scan(100, |picture| picture.tilted().scanned())
+}
+
 fn scan_turned() -> (Vec<Page>, Vec<u8>) {
     let sheet = letter(Eng);
     let mut file = File::new("Turned scans");
@@ -672,6 +680,46 @@ fn scan_long() -> (Vec<Page>, Vec<u8>) {
         pages.push(page(&sheet, PageKind::Picture, Some(language)));
     }
     (pages, file.finish())
+}
+
+fn scan_borders() -> (Vec<Page>, Vec<u8>) {
+    let sheet = letter(Eng);
+    let clean = Picture::of(&sheet, 300);
+    let mut file = File::new("Scans with borders");
+    for picture in [
+        clean.clone().on_dark_lid(545.0, 780.0),
+        clean.clone().with_shadow(45.0).tilted_beside(0),
+        clean.with_light_words(90.0),
+    ] {
+        file.scanned_page(&picture.scanned(), Compression::Jpeg);
+    }
+    let facts = || page(&sheet, PageKind::Picture, Some(Eng));
+    (vec![facts(), facts(), facts()], file.finish())
+}
+
+fn scan_short_turned() -> (Vec<Page>, Vec<u8>) {
+    let mut sheet = Sheet::blank(A4);
+    for (index, line) in [
+        "Dear neighbor,",
+        "the two lamps are back.",
+        "One has a scratch.",
+        "We pay 18.40 for it.",
+        "Thank you very much.",
+        "The people next door",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let baseline = 90.0 + 20.0 * index as f32;
+        sheet.add(Typeface::Serif, 12.0, 70.0, baseline, line);
+    }
+    let mut file = File::new("Short letter");
+    let picture = Picture::of(&sheet, 300).scanned().turned().turned();
+    file.scanned_page(&picture, Compression::Jpeg);
+    (
+        vec![page(&sheet, PageKind::Picture, Some(Eng))],
+        file.finish(),
+    )
 }
 
 fn scan_empty() -> (Vec<Page>, Vec<u8>) {
@@ -934,6 +982,15 @@ fn odd_pattern() -> (Vec<Page>, Vec<u8>) {
     let sheet = Sheet::blank(A4);
     let mut file = File::new("Pattern");
     file.pattern_page(A4);
+    (vec![page(&sheet, PageKind::Picture, None)], file.finish())
+}
+
+fn odd_slanted_lines() -> (Vec<Page>, Vec<u8>) {
+    let sheet = Sheet::blank(A4);
+    let mut file = File::new("Slanted lines");
+    let tops = (0..12).map(|index| 100.0 + 50.0 * index as f32);
+    let picture = Picture::of(&sheet, 300).with_slanted_lines(tops);
+    file.scanned_page(&picture.scanned(), Compression::Jpeg);
     (vec![page(&sheet, PageKind::Picture, None)], file.finish())
 }
 

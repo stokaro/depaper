@@ -2,6 +2,7 @@
 
 use image::{DynamicImage, GrayImage, ImageBuffer, Pixel, Rgb, RgbImage};
 
+use super::borders;
 use super::geometry::POINTS_PER_INCH;
 use super::viewer::MOST_PIXELS;
 
@@ -184,8 +185,40 @@ impl Picture {
         self.clone().rgb()
     }
 
+    /// Paints dark borders and shadows with the color of the paper.
+    pub fn without_borders(self) -> Self {
+        fn paint<P: Pixel<Subpixel = u8> + 'static>(
+            image: &mut ImageBuffer<P, Vec<u8>>,
+            gray: &GrayImage,
+            colors: Option<&RgbImage>,
+            dpi: f32,
+        ) {
+            let limit = threshold(&histogram(gray));
+            let is_light = |pixel: &&P| pixel.to_luma()[0] > limit;
+            let paper = usual_paper(image.pixels().filter(is_light));
+            for (x, y) in borders::find(gray, colors, dpi, paper.to_luma()[0]) {
+                image.put_pixel(x, y, paper);
+            }
+        }
+        let dpi = self.dpi;
+        let pixels = match self.pixels {
+            Pixels::Gray(image) => {
+                let mut result = image.clone();
+                paint(&mut result, &image, None, dpi);
+                Pixels::Gray(result)
+            }
+            Pixels::Rgb(image) => {
+                let gray = image::imageops::grayscale(&image);
+                let mut result = image.clone();
+                paint(&mut result, &gray, Some(&image), dpi);
+                Pixels::Rgb(result)
+            }
+        };
+        Self { pixels, dpi }
+    }
+
     /// Removes small dark spots that stand alone.
-    pub fn cleaned(self) -> Self {
+    pub fn without_dots(self) -> Self {
         let dpi = self.dpi;
         let pixels = match self.pixels {
             Pixels::Gray(mut image) => {
@@ -500,7 +533,7 @@ mod tests {
         colors.put_pixel(80, 80, Rgb([200, 0, 0]));
         for pixels in [Pixels::Gray(image), Pixels::Rgb(colors)] {
             let picture = Picture { pixels, dpi: 300.0 };
-            let clean = picture.cleaned().rgb();
+            let clean = picture.without_dots().rgb();
             let is_paper = |pixel: &&Rgb<u8>| **pixel == Rgb([240, 240, 240]);
             assert_eq!(clean.pixels().filter(is_paper).count(), 10_000 - 20);
         }

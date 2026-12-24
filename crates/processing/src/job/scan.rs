@@ -11,7 +11,7 @@ use crate::settings::{Clean, Settings};
 pub struct Scan {
     /// The clockwise turn that makes the page upright.
     pub turn: i64,
-    /// The clockwise tilt of the lines after that.
+    /// The clockwise tilt of the lines after that, if the page gets level.
     pub tilt: Option<f32>,
     pub recognized: Recognized,
 }
@@ -23,10 +23,14 @@ impl Scan {
         settings: &Settings,
         reading: Reading,
     ) -> Result<Self> {
+        let mut picture = picture.for_recognition().without_colors();
+        if settings.clean != Clean::None && settings.remove_borders {
+            picture = picture.without_borders();
+        }
         let Picture {
             pixels: Pixels::Gray(gray),
             dpi,
-        } = picture.for_recognition().without_colors()
+        } = picture
         else {
             unreachable!("the picture for the recognition is gray");
         };
@@ -46,7 +50,7 @@ impl Scan {
             if settings.clean == Clean::None || !settings.remove_dots {
                 return paper.recognize(image);
             }
-            match picture(image.clone()).cleaned().pixels {
+            match picture(image.clone()).without_dots().pixels {
                 Pixels::Gray(image) => paper.recognize(&image),
                 Pixels::Rgb(_) => paper.recognize(image),
             }
@@ -75,18 +79,22 @@ impl Scan {
                 }
             }
         }
-        // The other text of the page would not be level after that.
-        let can_level = settings.deskew && reading != Reading::Redo;
-        let tilt = can_level.then(|| picture::tilt(&upright, dpi)).flatten();
-        if let Some(tilt) = tilt {
-            let level = gray_of(picture(upright.clone()).leveled(tilt));
-            let recognized = recognize(&level)?;
+        if let Some(tilt) = picture::tilt(&upright, dpi) {
+            let level = picture(upright.clone()).leveled(tilt);
+            let size = level.size_in_points();
+            let recognized = recognize(&gray_of(level))?;
             // Only lines of text prove a tilt. A slanted drawing stays as it is.
             if recognized.has_paragraph() {
+                // The other text of the page would not be level after that.
+                let is_leveled = settings.deskew && reading != Reading::Redo;
                 return Ok(Self {
                     turn,
-                    tilt: Some(tilt),
-                    recognized,
+                    tilt: is_leveled.then_some(tilt),
+                    recognized: if is_leveled {
+                        recognized
+                    } else {
+                        recognized.on_tilted_page(tilt, size)
+                    },
                 });
             }
         }
@@ -116,12 +124,18 @@ impl Scan {
     }
 
     pub fn corrected(&self, picture: Picture, settings: &Settings, reading: Reading) -> Picture {
+        let is_cleaned = cleans_page(settings, reading);
         let mut picture = picture.turned(self.turn);
+        // This comes first, because the corners of a leveled page get the
+        // colors of its edges.
+        if is_cleaned && settings.remove_borders {
+            picture = picture.without_borders();
+        }
         if let Some(tilt) = self.tilt {
             picture = picture.leveled(tilt);
         }
-        if cleans_page(settings, reading) {
-            picture = picture.cleaned();
+        if is_cleaned && settings.remove_dots {
+            picture = picture.without_dots();
         }
         picture
     }
@@ -129,5 +143,6 @@ impl Scan {
 
 /// The page of the archive file shows the result of the cleaning.
 pub fn cleans_page(settings: &Settings, reading: Reading) -> bool {
-    settings.clean == Clean::Final && settings.remove_dots && reading != Reading::Redo
+    let has_steps = settings.remove_dots || settings.remove_borders;
+    settings.clean == Clean::Final && has_steps && reading != Reading::Redo
 }
