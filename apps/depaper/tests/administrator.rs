@@ -172,7 +172,7 @@ async fn a_command_creates_another_superuser() {
     assert!(log.contains("Another user has this name"), "{log}");
     // The second source of the password.
     let password = random_password();
-    let mut third = create(&test, &["--noinput", "--username", "third"]);
+    let mut third = create(&test, &["--no-input", "--username", "third"]);
     let (code, log) = output(third.env("PAPERLESS_ADMIN_PASSWORD", &password));
     assert_eq!(code, Some(0), "{log}");
     assert!(!log.contains("nobody can sign in"), "{log}");

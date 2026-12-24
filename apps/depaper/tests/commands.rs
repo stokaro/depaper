@@ -130,7 +130,8 @@ async fn a_command_without_a_terminal_writes_plain_lines() {
     let test = TestDatabase::create(System::Sqlite).await;
     for arguments in [
         &["migrate"][..],
-        &["migrate"],
+        &["migrate", "--noinput"],
+        &["migrate", "--no-input"],
         &["manage_superuser"],
         &["document_index", "reindex"],
         &["check"],

@@ -49,7 +49,11 @@ enum Command {
     /// Prepare the database and answer requests until a signal to stop
     Serve,
     /// Prepare the database and exit
-    Migrate,
+    Migrate {
+        /// Has no effect, because the command asks nothing
+        #[arg(long = "noinput", visible_alias = "no-input")]
+        _no_input: bool,
+    },
     /// Look for mistakes in the settings and in the installation, and change
     /// nothing. The exit code is 0 if the server can start
     Check,
@@ -112,7 +116,7 @@ impl Command {
         matches!(
             self,
             Self::Serve
-                | Self::Migrate
+                | Self::Migrate { .. }
                 | Self::Check
                 | Self::CheckStart { .. }
                 | Self::Maintenance(_)

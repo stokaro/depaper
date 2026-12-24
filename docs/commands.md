@@ -1,6 +1,6 @@
 # Commands
 
-The program `depaper` has the maintenance commands of paperless-ngx v3.6.3 under their known names, so that scripts and cron jobs keep working. `depaper --help` lists all of them, and `depaper <command> --help` shows the options.
+The program `depaper` has the maintenance commands of paperless-ngx v3.6.3 under their known names, so that scripts and cron jobs keep working. `depaper --help` lists the ones that work, and `depaper <command> --help` shows the options. The others are [below](#commands-that-do-not-work-yet).
 
 ## How to call them
 
@@ -39,9 +39,12 @@ Messages go to the standard error output, line by line and without control chara
 | `createsuperuser` | Creates a superuser. It asks for the name, the mail address and the password. |
 | `changepassword <user>` | Sets a new password for a user. |
 | `manage_superuser` | Creates the first administrator from the [settings](settings.md#first-administrator). |
-| `document_index reindex`, `document_index optimize` | Builds the [search index](search.md) again, or makes it smaller. |
+| `document_index reindex` | Builds the [search index](search.md) again. |
+| `document_index optimize` | Does nothing and ends with 0, because the index needs no such care. It exists for old cron jobs. |
 
 `depaper serve` starts the server. `depaper old-database` is about the old data of a [takeover](decisions/takeover.md).
+
+`migrate` and `createsuperuser` accept `--noinput` and `--no-input`.
 
 ## Commands that do not work yet
 

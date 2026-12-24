@@ -76,7 +76,7 @@ pub struct NewSuperuser {
     /// Do not ask anything. The password comes from the variable
     /// DJANGO_SUPERUSER_PASSWORD or PAPERLESS_ADMIN_PASSWORD. Without both,
     /// nobody can sign in with a password
-    #[arg(long = "noinput")]
+    #[arg(long = "noinput", visible_alias = "no-input")]
     no_input: bool,
 }
 
