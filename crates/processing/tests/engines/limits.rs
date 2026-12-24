@@ -116,6 +116,43 @@ fn short_calls_do_not_wait_for_a_long_one() {
     });
 }
 
+/// A user waits for the properties of a slow file, and perhaps asks again and
+/// again.
+#[test]
+fn a_picture_does_not_wait_for_properties() {
+    let place = folder("slow-properties");
+    let slow = crate::access::stand_in(&place, "slow", Path::new("qpdf"), "sleep 60");
+    let processing = processing(|programs, limits| {
+        programs.qpdf = slow;
+        limits.short_at_once = 1;
+    });
+    let (file, small) = (
+        &sample("text-properties.pdf").file,
+        &sample("text.pdf").file,
+    );
+    let (stop, ended) = (Stop::default(), AtomicUsize::new(0));
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                let read = processing.properties(std::slice::from_ref(file), &stop);
+                assert!(read.is_ok_and(|read| read[0].is_err()) || stop.is_stopped());
+                ended.fetch_add(1, Ordering::SeqCst);
+            });
+        }
+        std::thread::sleep(Duration::from_millis(300));
+        let preview = depaper_processing::Preview {
+            page: 0,
+            width: 200,
+            height: 200,
+            pixels: None,
+        };
+        let picture = processing.picture(small, Source::Pdf, preview, &Stop::default());
+        assert!(picture.is_ok(), "{picture:?}");
+        assert_eq!(ended.load(Ordering::SeqCst), 0);
+        stop.stop();
+    });
+}
+
 /// A list with many documents asks for many pictures.
 #[test]
 fn the_type_of_a_file_does_not_wait_for_pictures() {

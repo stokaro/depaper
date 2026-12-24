@@ -156,6 +156,18 @@ pub(crate) async fn versions_in_trash(
     Ok(connection.fetch_all(&files).await?)
 }
 
+/// A version that is not in the trash. Its document can be there.
+pub(super) async fn one_version(
+    connection: &mut Connection,
+    version: i64,
+) -> Result<Option<Version>, Error> {
+    let file = version_rows()
+        .and_where(column(FILES, "id").eq(version))
+        .and_where(column(FILES, "deleted_at").is_null())
+        .take();
+    Ok(connection.fetch_optional(&file).await?)
+}
+
 async fn versions(
     connection: &mut Connection,
     documents: &[i64],

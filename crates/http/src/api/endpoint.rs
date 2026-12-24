@@ -124,6 +124,8 @@ fn action(method: &Method) -> Option<Action> {
 pub trait Answer: Send {
     const STATUS: StatusCode;
     const MEDIA_TYPE: &'static str = values::JSON;
+    /// Whether 304 can take the place of the content.
+    const IS_CONDITIONAL: bool = false;
 
     /// The schema of the content, or nothing for an answer without content.
     fn schema(schemas: &mut SchemaGenerator) -> Option<Value>;
@@ -233,6 +235,7 @@ pub(super) struct OperationDescription {
     pub input: Option<(String, Vec<Description>)>,
     pub status: StatusCode,
     pub media_type: &'static str,
+    pub is_conditional: bool,
     pub schema: fn(&mut SchemaGenerator) -> Option<Value>,
 }
 
@@ -406,6 +409,7 @@ impl<C: Caller> Endpoint<C> {
                 input,
                 status: A::STATUS,
                 media_type: A::MEDIA_TYPE,
+                is_conditional: A::IS_CONDITIONAL,
                 schema: A::schema,
             },
         });

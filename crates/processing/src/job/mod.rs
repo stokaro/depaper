@@ -35,6 +35,7 @@ mod picture;
 mod picture_file;
 mod pieces;
 mod profile;
+mod properties;
 mod public_lists;
 mod qpdf;
 mod scan;
@@ -59,6 +60,7 @@ use self::context::{Context, Wishes};
 pub use self::convert::Converted;
 pub use self::logo::LogoKind;
 pub use self::named_fonts::UNKNOWN;
+pub use self::properties::Property;
 pub use self::svg::is_xml;
 pub use self::text_picture::read_font;
 use self::viewer::Viewer;
@@ -110,6 +112,8 @@ pub enum Task {
         /// For a text.
         font: Option<PathBuf>,
     },
+    /// Only for a PDF.
+    Properties,
     /// Checks a logo and writes it again.
     Logo {
         /// The most pixels.
@@ -123,6 +127,7 @@ pub enum Answer {
     Converted(Converted),
     /// The picture is in the folder. This is its size.
     Picture(u32, u32),
+    Properties(Vec<Property>),
     /// The logo is in the folder.
     Logo(LogoKind),
 }
@@ -132,7 +137,19 @@ impl Task {
         match self {
             Self::Facts => true,
             Self::Convert { source, .. } | Self::Picture { source, .. } => *source == Source::Pdf,
-            Self::Logo { .. } => false,
+            // PDFium has no part in these.
+            Self::Properties | Self::Logo { .. } => false,
+        }
+    }
+
+    /// How much a program may write into one file for this task, in bytes.
+    pub fn largest_file(&self) -> u64 {
+        match self {
+            // More than what is read, so that the reason is the file and not the
+            // program. Somebody waits for the answer, and a small file can have a
+            // stream of many gigabytes.
+            Self::Properties => 8 * properties::LARGEST_PACKET as u64,
+            _ => u64::MAX,
         }
     }
 }
@@ -307,6 +324,7 @@ fn work() -> Result<Answer> {
             written.map_err(|error| Error::answer("the WebP writer", error))?;
             Ok(Answer::Picture(width, height))
         }
+        Task::Properties => properties::read(&context, input).map(Answer::Properties),
         Task::Logo { pixels } => {
             let (kind, content) = logo::read(input, pixels, &request.programs.fonts)?;
             std::fs::write(LOGO, content)?;

@@ -1,12 +1,15 @@
-//! The upload of a new document. `docs/imports.md` explains what happens after
-//! the answer.
+//! The upload of a new document, and of a new version of one.
+//! `docs/imports.md` explains what happens after the answer.
 
 use axum::Json;
-use depaper_core::{Action, Document, Import, ImportFile, ImportValues, Kind, Right, Trigger};
+use depaper_core::{
+    Action, Document, Import, ImportFile, ImportTarget, ImportValues, Kind, Right, Trigger, Version,
+};
 use serde_json::Value;
 
 use crate::api::{
-    Body, Call, Endpoint, Failure, Fields, IDEMPOTENCY_KEY, Input, Parameter, Permission, digits,
+    Body, Call, Endpoint, Failure, Fields, File, IDEMPOTENCY_KEY, Input, Parameter, Permission,
+    digits,
 };
 use crate::texts::Text;
 
@@ -15,47 +18,103 @@ const FILE: &str = "document";
 /// The size of the file that the client wants to send, in bytes.
 const SIZE: &str = "file_size";
 
-pub(super) fn endpoint() -> Endpoint<Call> {
+pub(super) fn endpoints() -> [Endpoint<Call>; 2] {
     let permission = Permission::Always(Right::To(Action::Add, Kind::Document));
-    let key = Parameter::header(
-        IDEMPOTENCY_KEY,
-        "A random text of the client for this file, with 1 to 255 visible ASCII characters. The \
-         same file with the same key is added only once, so a client can send it again after a \
-         lost connection. The same key with another file gets the status 422.",
-    );
-    Endpoint::new("documents/post_document/", permission)
-        .post("create", upload)
-        .parameters(vec![key])
+    let parameters = || {
+        vec![Parameter::header(
+            IDEMPOTENCY_KEY,
+            "A random text of the client for this file, with 1 to 255 visible ASCII characters. \
+             The same file with the same key is added only once, so a client can send it again \
+             after a lost connection. The same key with another file, or for another document, \
+             gets the status 422.",
+        )]
+    };
+    [
+        Endpoint::new("documents/post_document/", permission)
+            .post("create", upload)
+            .parameters(parameters()),
+        Endpoint::new("documents/{id}/update_version/", permission)
+            .post("create", upload_version)
+            .parameters(parameters()),
+    ]
 }
 
 /// Answers with the number of the task when the file is on the disk and the task
 /// in the database. The import comes later.
 async fn upload(call: Call, body: Body<Upload>) -> Result<Json<String>, Failure> {
     let (input, file) = body.read_with_file(&call, FILE).await?;
-    let size = file.content.size();
-    if let Some(expected) = input.size
-        && expected != size
+    let trigger = match input.is_from_browser {
+        true => Trigger::WebUi,
+        false => Trigger::ApiUpload,
+    };
+    let values = ImportValues {
+        owner_id: call.actor.user_id(),
+        ..input.values
+    };
+    add(&call, file, input.size, trigger, values.into()).await
+}
+
+/// The same for a file that becomes the newest version of a document.
+async fn upload_version(call: Call, body: Body<UploadVersion>) -> Result<Json<String>, Failure> {
+    let archive = &call.request.state.archive;
+    // Nobody sends a large file for nothing.
+    let document = archive.document_for_version(&call.actor, call.request.id()?);
+    let document = document.await?;
+    let (input, file) = body.read_with_file(&call, FILE).await?;
+    let label = input.label;
+    let target = ImportTarget::Version { document, label };
+    // The reference says this for each client.
+    add(&call, file, input.size, Trigger::WebUi, target).await
+}
+
+async fn add(
+    call: &Call,
+    file: File,
+    expected: Option<u64>,
+    trigger: Trigger,
+    target: ImportTarget,
+) -> Result<Json<String>, Failure> {
+    let bytes = file.content.size();
+    if let Some(expected) = expected
+        && expected != bytes
     {
-        let problem = Text::OtherFileSize {
-            bytes: size,
-            expected,
-        };
+        let problem = Text::OtherFileSize { bytes, expected };
         return Err(Failure::invalid(SIZE, problem));
     }
     let import = Import {
         file: ImportFile::Received(file.content),
         name: file.name,
-        trigger: match input.is_from_browser {
-            true => Trigger::WebUi,
-            false => Trigger::ApiUpload,
-        },
-        values: ImportValues {
-            owner_id: call.actor.user_id(),
-            ..input.values
-        },
+        trigger,
+        target,
     };
     let imports = &call.request.state.imports;
     Ok(Json(imports.add(&call.actor, import).await?))
+}
+
+struct UploadVersion {
+    size: Option<u64>,
+    label: Option<String>,
+}
+
+impl Input for UploadVersion {
+    fn name() -> String {
+        "DocumentVersion".into()
+    }
+
+    fn read(fields: &mut Fields<'_>) -> Self {
+        fields.field(FILE).required().file();
+        Self {
+            size: size(fields),
+            label: fields
+                .field("version_label")
+                .text_or_empty(Version::LONGEST_LABEL),
+        }
+    }
+}
+
+fn size(fields: &mut Fields<'_>) -> Option<u64> {
+    let size = fields.field(SIZE).number_or_null(0..=i64::MAX).flatten();
+    size.map(i64::unsigned_abs)
 }
 
 struct Upload {
@@ -71,7 +130,7 @@ impl Input for Upload {
 
     fn read(fields: &mut Fields<'_>) -> Self {
         fields.field(FILE).required().file();
-        let size = fields.field(SIZE).number_or_null(0..=i64::MAX).flatten();
+        let size = size(fields);
         let mut reference = |name| fields.field(name).or_null(|field| field.id()).flatten();
         let correspondent_id = reference("correspondent");
         let document_type_id = reference("document_type");
@@ -79,7 +138,7 @@ impl Input for Upload {
         let number = 0..=Document::LARGEST_SERIAL_NUMBER;
         let number = fields.field("archive_serial_number").number_or_null(number);
         Self {
-            size: size.map(i64::unsigned_abs),
+            size,
             values: ImportValues {
                 title: fields.field("title").long_text(),
                 created: fields.field("created").date(),

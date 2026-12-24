@@ -87,21 +87,13 @@ impl Archive {
             .unwrap();
     }
 
-    /// Moves a version to the trash without its document. No function does this
-    /// yet, but an old installation can bring such versions.
+    /// Moves a version to the trash without its document.
     async fn delete_version(&self, document: i64, version: i64) {
-        let test = &self.test;
-        test.sql(&format!(
-            "UPDATE depaper_document_files SET deleted_at = {} WHERE id = {version}",
-            now()
-        ))
-        .await;
-        test.sql(&format!(
-            "UPDATE depaper_documents SET current_file_id = (SELECT MAX(id) FROM \
-             depaper_document_files WHERE document_id = {document} AND deleted_at IS NULL) WHERE \
-             id = {document}"
-        ))
-        .await;
+        let Test {
+            archive, system, ..
+        } = &self.test;
+        let newest = archive.move_version_to_trash(system, document, version);
+        newest.await.unwrap();
     }
 
     async fn listed(&self, actor: &Actor, order: TrashOrder) -> Vec<i64> {

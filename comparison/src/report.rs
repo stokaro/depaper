@@ -6,7 +6,7 @@ use std::fmt::Write;
 
 use crate::Suite;
 use crate::case::Step;
-use crate::check::{Results, State};
+use crate::check::Results;
 use crate::operations::Operation;
 
 /// The operation of a step, with the query parameters of the request.
@@ -76,13 +76,9 @@ pub fn write(suite: &Suite, results: &Results, server: &str) -> String {
                     .extend(used.parameters.iter().cloned());
             }
         }
-        if let State::Passed(positions) = &checked.state {
-            for position in positions {
-                deliberate
-                    .entry(*position)
-                    .or_default()
-                    .insert(variant.case.clone());
-            }
+        for position in &checked.deliberate {
+            let cases = deliberate.entry(*position).or_default();
+            cases.insert(variant.case.clone());
         }
     }
 

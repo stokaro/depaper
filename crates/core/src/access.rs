@@ -21,7 +21,7 @@ pub enum Access {
 }
 
 impl Access {
-    fn action(self) -> Action {
+    pub(crate) fn action(self) -> Action {
         match self {
             Self::See => Action::View,
             Self::Change | Self::Share => Action::Change,

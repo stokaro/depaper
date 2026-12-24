@@ -120,6 +120,20 @@ pub struct Deliberate {
     pub reason: String,
 }
 
+impl fmt::Display for Deliberate {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "{}: the field {} is {} in the reference and {} here (#{})",
+            self.case,
+            self.field,
+            show(self.reference.as_ref()),
+            show(self.depaper.as_ref()),
+            self.issue
+        )
+    }
+}
+
 /// `null` is a value here. It is not the same as a field that is not there.
 fn also_null<'de, D: Deserializer<'de>>(value: D) -> Result<Option<Value>, D::Error> {
     Value::deserialize(value).map(Some)

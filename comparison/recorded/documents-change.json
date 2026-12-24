@@ -2259,7 +2259,7 @@
             },
             "body": {
               "archive_media_filename": null,
-              "media_filename": "0000008.txt",
+              "media_filename": "{document.recipe}.txt",
               "original_filename": "recipe.txt"
             }
           }

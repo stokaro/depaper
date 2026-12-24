@@ -151,6 +151,17 @@ async fn a_name_works_in_every_browser() {
             .ends_with("%E6%9C%AC.txt")
     );
 
+    // The path can have a label in it that the document had before.
+    let removed = "UPDATE depaper_documents SET correspondent_id = NULL";
+    server.test.sql(removed).await;
+    for name in ["download/", "preview/"] {
+        let name = format!("{name}?follow_formatting=true");
+        let answer = anna.get(&path(id, &name)).await;
+        let name = answer.header("content-disposition");
+        assert!(name.contains("filename=\"2020-02-03 A_"), "{name}");
+        assert!(!name.contains("Rent"), "{name}");
+    }
+
     // After a way back, paperless-ngx has put a new title into the path. The
     // document in Depaper still has the old one, and also its readers.
     let followed = "UPDATE depaper_document_files SET has_followed_path = TRUE";
@@ -161,7 +172,7 @@ async fn a_name_works_in_every_browser() {
             .await;
         assert_eq!(answer.text, "in a folder");
         let name = answer.header("content-disposition");
-        assert!(name.contains("filename=\"2020-02-03 Bank_"), "{name}");
+        assert!(name.contains("filename=\"2020-02-03 A_"), "{name}");
         assert!(!name.contains("Rent"), "{name}");
     }
 }

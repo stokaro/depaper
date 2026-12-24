@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use crate::child::{self, Bounds, Call, DOCUMENT, Ended, Gate, Places, Stop, plain};
 use crate::error::{Error, FileError, InstallationError, Result};
 use crate::folder::{ArchiveFile, PrivateFolder, is_full};
-use crate::job::{self, Answer, Converted, LogoKind, Request, Task};
+use crate::job::{self, Answer, Converted, LogoKind, Property, Request, Task};
 use crate::media_type::{self, Identified, PDF, Source};
 use crate::plain_text;
 use crate::programs::Programs;
@@ -24,6 +24,9 @@ const DEPAPER: &str = "Depaper";
 /// For a logo in the format SVG, whose user waits for the answer. A usual one
 /// needs less than a second.
 const DRAWING_TIME: Duration = Duration::from_secs(10);
+/// For the properties of all files of a document, whose user waits too. qpdf
+/// needs longer only if it has to look through a large damaged file.
+const PROPERTIES_TIME: Duration = Duration::from_secs(5);
 
 /// What the child processes may use.
 #[derive(Clone, Debug, PartialEq)]
@@ -34,7 +37,8 @@ pub struct Limits {
     /// How many short calls run beside these documents: facts, languages and
     /// pictures of pages. As many calls for the type of a file run beside them,
     /// so an upload waits neither for the text recognition of another document
-    /// nor for the pictures of a list.
+    /// nor for the pictures of a list. The calls for properties have as many
+    /// places of their own.
     pub short_at_once: usize,
     /// For one document. The time in the queue does not count.
     pub time: Duration,
@@ -76,6 +80,7 @@ pub struct Processing {
     gate: Gate,
     short_gate: Gate,
     type_gate: Gate,
+    properties_gate: Gate,
     /// The folder of `add_languages`.
     _languages: Option<PrivateFolder>,
 }
@@ -133,6 +138,7 @@ impl Processing {
             gate: Gate::new(limits.at_once),
             short_gate: Gate::new(limits.short_at_once),
             type_gate: Gate::new(limits.short_at_once),
+            properties_gate: Gate::new(limits.short_at_once),
             _languages: None,
             limits,
         }
@@ -432,6 +438,25 @@ impl Processing {
         })
     }
 
+    /// The properties inside each PDF, in their order. All files of a call share
+    /// one time limit. A file can be a stored one: nothing changes what the
+    /// system says about it.
+    ///
+    /// A user can ask for the same slow file again and again. So these calls
+    /// have places of their own, and no import waits for them.
+    pub fn properties(&self, files: &[PathBuf], stop: &Stop) -> Result<Vec<Result<Vec<Property>>>> {
+        let _place = enter(&self.properties_gate, 1, stop)?;
+        let end = self.short_end().min(Instant::now() + PROPERTIES_TIME);
+        let read = |file: &PathBuf| {
+            let folder = self.folder()?;
+            match self.work(file, folder.path(), Task::Properties, 1, end, stop)? {
+                Answer::Properties(properties) => Ok(properties),
+                _ => Err(unexpected()),
+            }
+        };
+        Ok(files.iter().map(read).collect())
+    }
+
     /// The languages with data for the text recognition.
     pub fn languages(&self, stop: &Stop) -> Result<Vec<String>> {
         let _place = enter(&self.short_gate, 1, stop)?;
@@ -542,7 +567,10 @@ impl Processing {
         let is_pdf = task.is_for_a_pdf();
         let mut request = Request {
             programs: self.programs.clone(),
-            bounds: self.bounds(),
+            bounds: Bounds {
+                file: task.largest_file().min(self.limits.file),
+                ..self.bounds()
+            },
             seconds: seconds_until(end),
             input,
             is_second_try: false,

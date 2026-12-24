@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::pin::Pin;
 
 use common::documents::insert;
-use common::{NewDocument, Test, TestDatabase, named, random_password};
+use common::{NewDocument, NewFile, Test, TestDatabase, named, random_password};
 use depaper_core::{
     BulkInput, Correspondent, CustomField, CustomFieldInput, DataType, Document, DocumentInput,
     DocumentType, Editable, Group, GroupInput, NewPassword, SharingInput, Tag, TagInput, User,
@@ -124,6 +124,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::check_code",
     "Archive::check_media",
     "Archive::check_password",
+    "Archive::check_version",
     "Archive::close",
     "Archive::configuration",
     "Archive::confirm_address",
@@ -132,6 +133,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::count_tasks",
     "Archive::create_administrator",
     "Archive::create_first_administrator",
+    "Archive::document_for_version",
     "Archive::document_of_file",
     "Archive::end_second_step",
     "Archive::end_session",
@@ -179,6 +181,8 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Event::write",
     "Imports::add",
     "Imports::change_configuration",
+    "Imports::file_facts",
+    "Imports::properties",
     "Imports::queue",
     "Imports::receive",
     "Imports::reset_configuration",
@@ -205,9 +209,11 @@ const OTHER_FUNCTIONS: &[&str] = &[
 
 /// These work with every type that has `Editable`.
 const FOR_EACH_TYPE: [&str; 3] = ["Archive::create", "Opened::save", "Archive::delete"];
-const FOR_DOCUMENTS: [&str; 6] = [
+const FOR_DOCUMENTS: [&str; 8] = [
     "Opened::change",
     "Archive::change_documents",
+    "Archive::label_version",
+    "Archive::move_version_to_trash",
     "Archive::move_to_trash",
     "Trash::restore",
     "Trash::empty",
@@ -483,6 +489,7 @@ async fn every_change_of_a_document_has_a_stamp() {
     };
     let one = document(test, one, author).await;
     let other = document(test, NewDocument::default(), author).await;
+    let version = NewFile::default().insert_version(&test.database, one).await;
     let state = choices("State", &[("one", "One"), ("two", "Two")]);
     let state = test.create::<CustomField>(state).await.object.id;
     let input = BulkInput {
@@ -622,6 +629,26 @@ async fn every_change_of_a_document_has_a_stamp() {
         (
             "Archive::delete CustomField",
             delete::<CustomField>(test, state),
+            first,
+        ),
+        (
+            "Archive::label_version",
+            Box::pin(async {
+                let label = test
+                    .archive
+                    .label_version(&test.system, one, version, Some("x"));
+                label.await.unwrap();
+            }),
+            first,
+        ),
+        (
+            "Archive::move_version_to_trash",
+            Box::pin(async {
+                let newest = test
+                    .archive
+                    .move_version_to_trash(&test.system, one, version);
+                assert_eq!(newest.await.unwrap(), one);
+            }),
             first,
         ),
         (

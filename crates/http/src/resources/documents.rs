@@ -2,8 +2,10 @@
 
 pub(crate) mod files;
 mod filters;
+mod metadata;
 mod search;
 mod selection;
+mod versions;
 
 use axum::Json;
 use depaper_core::{
@@ -160,7 +162,7 @@ struct RootJson {
     root_id: i64,
 }
 
-pub(super) fn endpoints() -> [Endpoint<Call>; 8] {
+pub(super) fn endpoints() -> [Endpoint<Call>; 10] {
     let permission = Permission::ByMethod(Kind::Document);
     let list = Endpoint::new(Document::PATHS[0], permission)
         .get("list", selection::list)
@@ -177,7 +179,11 @@ pub(super) fn endpoints() -> [Endpoint<Call>; 8] {
     let [download, preview, thumbnail] = files::endpoints();
     let counts = selection::endpoint();
     let next = Endpoint::new("documents/next_asn/", permission).get("next_asn_retrieve", next);
-    [list, one, next, root, download, preview, thumbnail, counts]
+    let version = versions::endpoint();
+    let metadata = metadata::endpoint();
+    [
+        list, one, next, root, download, preview, thumbnail, counts, version, metadata,
+    ]
 }
 
 async fn update(

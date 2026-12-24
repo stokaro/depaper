@@ -1,0 +1,552 @@
+# The versions of a file (#87). See also the case `file versions` in documents-upload.yaml.
+
+- case: the newest file counts
+  version: 10
+  steps:
+    - request: "POST /api/documents/post_document/"
+      multipart: {document: {file: rent.pdf, pages: ["Rent for January", "Rent for February", "Rent for March", "Rent for April, and a walrus", "Rent for May"]}}
+      name: {task.main: $}
+    - request: GET /api/tasks/?task_id={task.main}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.main: "results[0].related_document_ids[0]"}
+    - {request: "PATCH /api/documents/{document.main}/", json: {title: Rent, tags: ["{tag.paid}"], correspondent: "{correspondent.finch}", archive_serial_number: 4200}, only: [title, tags]}
+    - request: "POST /api/documents/{document.main}/update_version/"
+      multipart: {document: {file: rent-signed.txt, pages: ["The signed rent, and a heron"]}, version_label: " second "}
+      name: {task.second: $}
+    - request: GET /api/tasks/?task_id={task.second}
+      until: {"results[0].status": [success, failure]}
+      name: {document.second: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.main}/"}
+    - {request: "GET /api/documents/?query=walrus", only: [count]}
+    - {request: "GET /api/documents/?query=heron", only: [count, "results[].id"]}
+    - {request: "GET /api/documents/?content__icontains=walrus", only: [count]}
+    - {request: "GET /api/documents/?content__icontains=heron", only: [count]}
+    - {request: "GET /api/documents/?original_filename__icontains=rent-signed", only: [count]}
+    - {request: "GET /api/documents/?original_filename__icontains=rent.pdf", only: [count]}
+    - {request: "GET /api/documents/?query=original_filename:signed", only: [count]}
+    - {request: "GET /api/documents/?mime_type=text/plain&title__iexact=Rent", only: [count]}
+    - {request: "GET /api/documents/?mime_type=application/pdf&title__iexact=Rent", only: [count]}
+    - {request: "GET /api/documents/?checksum__iexact=x", only: [count]}
+    - {request: "GET /api/documents/{document.main}/download/"}
+    - {request: "GET /api/documents/{document.main}/download/?version={document.second}"}
+    - {request: "GET /api/documents/{document.main}/download/?version={document.main}"}
+    - {request: "GET /api/documents/{document.main}/download/?original=true"}
+    - {request: "GET /api/documents/{document.main}/download/?original=true&version={document.main}"}
+    - {request: "GET /api/documents/{document.main}/download/?version=4711"}
+    - {request: "GET /api/documents/{document.main}/download/?version={document.contract}"}
+    - {request: "GET /api/documents/{document.main}/download/?version=x"}
+    - {request: "GET /api/documents/{document.main}/download/?version="}
+    - {request: "GET /api/documents/{document.main}/preview/"}
+    - {request: "GET /api/documents/{document.main}/metadata/", only: [original_checksum, original_size, original_mime_type, original_filename, original_metadata, has_archive_version, archive_checksum, archive_size, archive_metadata, lang, barcodes]}
+    - {request: "GET /api/documents/{document.main}/metadata/?version={document.main}", only: [original_checksum, original_size, original_mime_type, original_filename, original_metadata, has_archive_version, archive_checksum, archive_size, archive_metadata, lang, barcodes]}
+    - {request: "GET /api/documents/{document.main}/metadata/?version={document.second}", only: [original_checksum, original_size, original_mime_type, original_filename, original_metadata, has_archive_version, archive_checksum, archive_size, archive_metadata, lang, barcodes]}
+    - {request: "GET /api/documents/{document.main}/metadata/?version=4711"}
+    - {request: "GET /api/documents/{document.main}/metadata/?version={document.contract}"}
+    - {request: "GET /api/documents/{document.second}/metadata/", only: [original_checksum, original_size, original_mime_type, original_filename, original_metadata, has_archive_version, archive_checksum, archive_size, archive_metadata, lang, barcodes]}
+    - {request: "GET /api/documents/{document.second}/download/"}
+    - {request: "GET /api/documents/{document.main}/?version={document.main}", only: [content, page_count, mime_type, original_file_name, archived_file_name]}
+    - {request: "GET /api/documents/{document.main}/?version={document.second}", only: [content, page_count, mime_type, original_file_name, archived_file_name]}
+    - {request: "GET /api/documents/{document.main}/?version=4711"}
+    - {request: "DELETE /api/documents/{document.main}/versions/{document.second}/"}
+    - {request: "GET /api/documents/{document.main}/"}
+    - {request: "GET /api/documents/?query=walrus", only: [count]}
+    - {request: "GET /api/documents/?query=heron", only: [count]}
+    - {request: "GET /api/trash/", only: [count, "results[].title"]}
+    - DELETE /api/documents/{document.main}/
+    - {request: POST /api/trash/, json: {documents: ["{document.main}"], action: empty}}
+- case: numbers of versions
+  version: 10
+  steps:
+    - request: "POST /api/documents/post_document/"
+      multipart: {document: {file: first.txt, pages: ["Number zero"]}}
+      name: {task.main: $}
+    - request: GET /api/tasks/?task_id={task.main}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.main: "results[0].related_document_ids[0]"}
+    - request: "POST /api/documents/{document.main}/update_version/"
+      multipart: {document: {file: one.txt, pages: ["Number one"]}, version_label: one}
+      name: {task.one: $}
+    - request: GET /api/tasks/?task_id={task.one}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.one: "results[0].related_document_ids[0]"}
+    - request: "POST /api/documents/{document.main}/update_version/"
+      multipart: {document: {file: two.txt, pages: ["Number two"]}}
+      name: {task.two: $}
+    - request: GET /api/tasks/?task_id={task.two}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.two: "results[0].related_document_ids[0]"}
+    - request: "POST /api/documents/{document.main}/update_version/"
+      multipart: {document: {file: three.txt, pages: ["Number three"]}, version_label: three}
+      name: {task.three: $}
+    - request: GET /api/tasks/?task_id={task.three}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.three: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.main}/", only: ["versions[].id", "versions[].version_index", "versions[].version_label", "versions[].is_root"]}
+    - {request: "DELETE /api/documents/{document.main}/versions/{document.three}/"}
+    - request: "POST /api/documents/{document.main}/update_version/"
+      multipart: {document: {file: four.txt, pages: ["Number four"]}, version_label: four}
+      name: {task.four: $}
+    - request: GET /api/tasks/?task_id={task.four}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.four: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.main}/", only: ["versions[].id", "versions[].version_index", "versions[].version_label", "versions[].is_root"]}
+    - {request: "POST /api/trash/", json: {documents: ["{document.three}"], action: restore}}
+    - {request: "GET /api/documents/{document.main}/", only: ["versions[].id", "versions[].version_index", "versions[].version_label", "versions[].is_root"]}
+    - {request: "DELETE /api/documents/{document.main}/versions/{document.four}/"}
+    - {request: "DELETE /api/documents/{document.main}/versions/{document.four}/"}
+    - {request: "PATCH /api/documents/{document.main}/versions/{document.four}/", json: {version_label: gone}}
+    - {request: "GET /api/documents/{document.main}/download/?version={document.four}"}
+    - {request: "DELETE /api/documents/{document.main}/versions/{document.one}/"}
+    - {request: "GET /api/documents/{document.main}/", only: ["versions[].id", "versions[].version_index", "versions[].version_label", "versions[].is_root"]}
+    - {request: "GET /api/documents/{document.main}/download/"}
+    - DELETE /api/documents/{document.main}/
+    - {request: POST /api/trash/, json: {documents: ["{document.main}"], action: empty}}
+- case: labels
+  version: 10
+  steps:
+    - request: "POST /api/documents/post_document/"
+      multipart: {document: {file: label.txt, pages: ["A file with a label"]}}
+      name: {task.main: $}
+    - request: GET /api/tasks/?task_id={task.main}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.main: "results[0].related_document_ids[0]"}
+    - request: "POST /api/documents/{document.main}/update_version/"
+      multipart: {document: {file: label-2.txt, pages: ["A second file with a label"]}}
+      name: {task.second: $}
+    - request: GET /api/tasks/?task_id={task.second}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.second: "results[0].related_document_ids[0]"}
+    - {request: "PATCH /api/documents/{document.main}/versions/{document.second}/", json: {version_label: "  with spaces "}}
+    - {request: "PATCH /api/documents/{document.main}/versions/{document.second}/", json: {version_label: ""}}
+    - {request: "PATCH /api/documents/{document.main}/versions/{document.second}/", json: {version_label: "   "}}
+    - {request: "PATCH /api/documents/{document.main}/versions/{document.second}/", json: {version_label: x1}}
+    - {request: "PATCH /api/documents/{document.main}/versions/{document.second}/", json: {version_label: null}}
+    - {request: "PATCH /api/documents/{document.main}/versions/{document.second}/", json: {version_label: z}}
+    - {request: "PATCH /api/documents/{document.main}/versions/{document.second}/", json: {}}
+    - {request: "PATCH /api/documents/{document.main}/versions/{document.second}/", json: {version_label: 5}}
+    - {request: "PATCH /api/documents/{document.main}/versions/{document.second}/", json: {version_label: true}}
+    - {request: "PATCH /api/documents/{document.main}/versions/{document.second}/", json: {version_label: [a]}}
+    - {request: "PATCH /api/documents/{document.main}/versions/{document.second}/", json: {version_label: "ääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää"}}
+    - {request: "PATCH /api/documents/{document.main}/versions/{document.second}/", json: {version_label: "äääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää"}}
+    - {request: "PATCH /api/documents/{document.main}/versions/{document.second}/", json: {version_label: " bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb "}}
+    - {request: "PATCH /api/documents/{document.main}/versions/{document.second}/", json: {label: z}}
+    - {request: "PATCH /api/documents/{document.main}/versions/{document.second}/", json: {version_label: w, checksum: x, version_index: 9}}
+    - {request: "PATCH /api/documents/{document.main}/versions/{document.second}/", json: {version_label: "a\nb"}}
+    - {request: "PATCH /api/documents/{document.main}/versions/{document.main}/", json: {version_label: the first}}
+    - {request: "GET /api/documents/{document.main}/", only: ["versions[].id", "versions[].version_index", "versions[].version_label", "versions[].is_root"]}
+    - {request: "PATCH /api/documents/{document.main}/versions/{document.contract}/", json: {version_label: foreign}}
+    - {request: "PATCH /api/documents/{document.main}/versions/4711/", json: {version_label: unknown}}
+    - {request: "PATCH /api/documents/4711/versions/{document.second}/", json: {version_label: unknown}}
+    - {request: "PATCH /api/documents/{document.second}/versions/{document.second}/", json: {version_label: by the version}}
+    - {request: "PATCH /api/documents/{document.second}/versions/{document.main}/", json: {version_label: by the version}}
+    - {request: "GET /api/documents/{document.main}/", only: ["versions[].id", "versions[].version_index", "versions[].version_label", "versions[].is_root"]}
+    - {request: "GET /api/documents/{document.main}/versions/{document.second}/"}
+    - {request: "PUT /api/documents/{document.main}/versions/{document.second}/", json: {version_label: put}}
+    - {request: "DELETE /api/documents/{document.contract}/versions/{document.second}/"}
+    - {request: "DELETE /api/documents/4711/versions/{document.second}/"}
+    - {request: "DELETE /api/documents/{document.main}/versions/4711/"}
+    - {request: "DELETE /api/documents/{document.second}/versions/{document.main}/"}
+    - {request: "DELETE /api/documents/{document.second}/versions/{document.second}/"}
+    - {request: "GET /api/documents/{document.main}/", only: ["versions[].id", "versions[].version_index", "versions[].version_label", "versions[].is_root"]}
+    - DELETE /api/documents/{document.main}/
+    - {request: POST /api/trash/, json: {documents: ["{document.main}"], action: empty}}
+- case: versions that are refused
+  version: 10
+  steps:
+    - request: "POST /api/documents/post_document/"
+      multipart: {document: {file: refused.txt, pages: ["A file that gets no version"]}}
+      name: {task.main: $}
+    - request: GET /api/tasks/?task_id={task.main}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.main: "results[0].related_document_ids[0]"}
+    - {request: "POST /api/documents/{document.main}/update_version/", multipart: {version_label: only a label}}
+    - {request: "POST /api/documents/{document.main}/update_version/", json: {}}
+    - {request: "POST /api/documents/{document.main}/update_version/", multipart: {document: "@empty"}}
+    - {request: "POST /api/documents/{document.main}/update_version/", multipart: {document: "@unknown-type"}}
+    - {request: "POST /api/documents/{document.main}/update_version/", multipart: {document: {file: "", from: text.pdf}}}
+    - {request: "POST /api/documents/{document.main}/update_version/", multipart: {document: "@upload", version_label: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}
+    - {request: "POST /api/documents/4711/update_version/", multipart: {document: "@upload"}}
+    - {request: "POST /api/documents/{document.main}/update_version/", as: nobody, multipart: {document: "@upload"}}
+    - {request: "GET /api/documents/{document.main}/update_version/"}
+    - {request: "GET /api/documents/{document.main}/", only: ["versions[].id", "versions[].version_index", "versions[].version_label", "versions[].is_root"]}
+    - {request: "GET /api/tasks/?task_type=consume_file&status=failure", only: [count]}
+    - DELETE /api/documents/{document.main}/
+    - {request: POST /api/trash/, json: {documents: ["{document.main}"], action: empty}}
+- case: versions of a document in the trash
+  version: 10
+  steps:
+    - request: "POST /api/documents/post_document/"
+      multipart: {document: {file: trash.txt, pages: ["A file in the trash"]}}
+      name: {task.main: $}
+    - request: GET /api/tasks/?task_id={task.main}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.main: "results[0].related_document_ids[0]"}
+    - request: "POST /api/documents/{document.main}/update_version/"
+      multipart: {document: {file: trash-2.txt, pages: ["A second file in the trash"]}}
+      name: {task.second: $}
+    - request: GET /api/tasks/?task_id={task.second}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.second: "results[0].related_document_ids[0]"}
+    - DELETE /api/documents/{document.main}/
+    - {request: "POST /api/documents/{document.main}/update_version/", multipart: {document: "@upload"}}
+    - {request: "PATCH /api/documents/{document.main}/versions/{document.second}/", json: {version_label: x}}
+    - {request: "DELETE /api/documents/{document.main}/versions/{document.second}/"}
+    - {request: "GET /api/documents/{document.main}/metadata/"}
+    - {request: "GET /api/trash/", only: ["results[].id", "results[].title"]}
+    - {request: POST /api/trash/, json: {documents: ["{document.main}"], action: empty}}
+- case: the address of a version
+  version: 10
+  steps:
+    - request: "POST /api/documents/post_document/"
+      multipart: {document: {file: address.txt, pages: ["The main file"]}}
+      name: {task.main: $}
+    - request: GET /api/tasks/?task_id={task.main}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.main: "results[0].related_document_ids[0]"}
+    - request: "POST /api/documents/{document.main}/update_version/"
+      multipart: {document: {file: address-2.txt, pages: ["The second file"]}}
+      name: {task.second: $}
+    - request: GET /api/tasks/?task_id={task.second}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.second: "results[0].related_document_ids[0]"}
+    - request: "POST /api/documents/{document.second}/update_version/"
+      multipart: {document: {file: address-3.txt, pages: ["The third file"]}, version_label: third}
+      name: {task.third: $}
+    - request: GET /api/tasks/?task_id={task.third}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.third: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.main}/", only: ["versions[].id", "versions[].version_index", "versions[].version_label", "versions[].is_root"]}
+    - DELETE /api/documents/{document.main}/
+    - {request: POST /api/trash/, json: {documents: ["{document.main}"], action: empty}}
+- case: rights for versions
+  version: 10
+  steps:
+    - {request: "POST /api/users/", json: {username: only-change, password: "{password.new}", user_permissions: [view_document, change_document, view_paperlesstask]}, only: [username], name: user.new}
+    - {request: POST /api/token/, as: nobody, json: {username: only-change, password: "{password.new}"}, name: {token.new: token}}
+    - request: "POST /api/documents/post_document/"
+      multipart: {document: {file: rights.txt, pages: ["A file with rights"]}}
+      name: {task.main: $}
+    - request: GET /api/tasks/?task_id={task.main}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.main: "results[0].related_document_ids[0]"}
+    - request: "POST /api/documents/{document.main}/update_version/"
+      multipart: {document: {file: rights-2.txt, pages: ["A second file with rights"]}, version_label: second}
+      name: {task.second: $}
+    - request: GET /api/tasks/?task_id={task.second}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.second: "results[0].related_document_ids[0]"}
+    - {request: "PATCH /api/documents/{document.main}/", json: {owner: "{user.editor}", set_permissions: {view: {users: ["{user.viewer}"], groups: []}, change: {users: ["{user.new}"], groups: []}}}, only: [owner]}
+    - {request: "POST /api/documents/{document.main}/update_version/", as: new, multipart: {document: "@upload"}}
+    - {request: "PATCH /api/documents/{document.main}/versions/{document.second}/", as: new, json: {version_label: of a user}}
+    - {request: "PATCH /api/documents/{document.main}/versions/4711/", as: new, json: {version_label: of a user}}
+    - {request: "PATCH /api/documents/{document.main}/versions/{document.main}/", as: new, json: {version_label: "ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}}
+    - {request: "DELETE /api/documents/{document.main}/versions/{document.second}/", as: new}
+    - {request: "DELETE /api/documents/{document.main}/versions/4711/", as: new}
+    - {request: "DELETE /api/documents/{document.main}/versions/{document.main}/", as: new}
+    - {request: "GET /api/documents/{document.main}/metadata/", as: new, only: [original_checksum, lang]}
+    - {request: "GET /api/documents/{document.main}/metadata/?version={document.second}", as: new, only: [original_checksum]}
+    - {request: "GET /api/documents/{document.main}/metadata/?version=4711", as: new, only: [original_checksum]}
+    - {request: "POST /api/documents/{document.main}/update_version/", as: viewer, multipart: {document: "@upload"}}
+    - {request: "PATCH /api/documents/{document.main}/versions/{document.second}/", as: viewer, json: {version_label: of a user}}
+    - {request: "PATCH /api/documents/{document.main}/versions/4711/", as: viewer, json: {version_label: of a user}}
+    - {request: "PATCH /api/documents/{document.main}/versions/{document.main}/", as: viewer, json: {version_label: "ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}}
+    - {request: "DELETE /api/documents/{document.main}/versions/{document.second}/", as: viewer}
+    - {request: "DELETE /api/documents/{document.main}/versions/4711/", as: viewer}
+    - {request: "DELETE /api/documents/{document.main}/versions/{document.main}/", as: viewer}
+    - {request: "GET /api/documents/{document.main}/metadata/", as: viewer, only: [original_checksum, lang]}
+    - {request: "GET /api/documents/{document.main}/metadata/?version={document.second}", as: viewer, only: [original_checksum]}
+    - {request: "GET /api/documents/{document.main}/metadata/?version=4711", as: viewer, only: [original_checksum]}
+    - {request: "POST /api/documents/{document.main}/update_version/", as: stranger, multipart: {document: "@upload"}}
+    - {request: "PATCH /api/documents/{document.main}/versions/{document.second}/", as: stranger, json: {version_label: of a user}}
+    - {request: "PATCH /api/documents/{document.main}/versions/4711/", as: stranger, json: {version_label: of a user}}
+    - {request: "PATCH /api/documents/{document.main}/versions/{document.main}/", as: stranger, json: {version_label: "ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}}
+    - {request: "DELETE /api/documents/{document.main}/versions/{document.second}/", as: stranger}
+    - {request: "DELETE /api/documents/{document.main}/versions/4711/", as: stranger}
+    - {request: "DELETE /api/documents/{document.main}/versions/{document.main}/", as: stranger}
+    - {request: "GET /api/documents/{document.main}/metadata/", as: stranger, only: [original_checksum, lang]}
+    - {request: "GET /api/documents/{document.main}/metadata/?version={document.second}", as: stranger, only: [original_checksum]}
+    - {request: "GET /api/documents/{document.main}/metadata/?version=4711", as: stranger, only: [original_checksum]}
+    - request: "POST /api/documents/{document.main}/update_version/"
+      as: editor
+      multipart: {document: {file: rights-3.txt, pages: ["A third file with rights"]}}
+      name: {task.third: $}
+    - request: GET /api/tasks/?task_id={task.third}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.third: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.main}/", only: [owner, title, "versions[].version_index"]}
+    - {request: "DELETE /api/documents/{document.main}/versions/{document.third}/", as: editor}
+    - {request: "PATCH /api/documents/{document.main}/", json: {owner: "{user.admin}", set_permissions: {view: {users: [], groups: []}, change: {users: [], groups: []}}}, only: [owner]}
+    - {request: "POST /api/documents/{document.main}/update_version/", as: editor, multipart: {document: "@upload"}}
+    - {request: "PATCH /api/documents/{document.main}/versions/{document.second}/", as: editor, json: {version_label: of a user}}
+    - {request: "DELETE /api/documents/{document.main}/versions/{document.second}/", as: editor}
+    - {request: "GET /api/documents/{document.main}/metadata/", as: editor, only: [lang]}
+    - DELETE /api/documents/{document.main}/
+    - {request: POST /api/trash/, json: {documents: ["{document.main}"], action: empty}}
+    - DELETE /api/users/{user.new}/
+- case: versions with the same content
+  version: 10
+  steps:
+    - request: "POST /api/documents/post_document/"
+      multipart: {document: {file: same.txt, pages: ["The same words"]}}
+      name: {task.main: $}
+    - request: GET /api/tasks/?task_id={task.main}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.main: "results[0].related_document_ids[0]"}
+    - request: "POST /api/documents/{document.main}/update_version/"
+      multipart: {document: {file: same-2.txt, pages: ["The same words"]}}
+      name: {task.second: $}
+    - request: GET /api/tasks/?task_id={task.second}
+      until: {"results[0].status": [success, failure]}
+      name: {document.second: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.main}/", only: [duplicate_documents, "versions[].version_index", "versions[].id"]}
+    - request: "POST /api/documents/{document.main}/update_version/"
+      multipart: {document: {file: same-3.txt, pages: ["Other words of a version"]}}
+      name: {task.third: $}
+    - request: GET /api/tasks/?task_id={task.third}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.third: "results[0].related_document_ids[0]"}
+    - request: "POST /api/documents/{document.main}/update_version/"
+      multipart: {document: {file: same-4.txt, pages: ["The same words"]}}
+      name: {task.fourth: $}
+    - request: GET /api/tasks/?task_id={task.fourth}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.fourth: "results[0].related_document_ids[0]"}
+    - request: "POST /api/documents/post_document/"
+      multipart: {document: {file: other.txt, pages: ["Other words of a version"]}}
+      name: {task.other: $}
+    - request: GET /api/tasks/?task_id={task.other}
+      until: {"results[0].status": [success, failure]}
+      name: {document.other: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.other}/", only: [duplicate_documents]}
+    - {request: "GET /api/documents/{document.main}/", only: [duplicate_documents, "versions[].version_index"]}
+    - request: "POST /api/documents/{document.main}/update_version/"
+      multipart: {document: {file: same-5.txt, pages: ["Words of a third document"]}}
+      name: {task.fifth: $}
+    - request: GET /api/tasks/?task_id={task.fifth}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.fifth: "results[0].related_document_ids[0]"}
+    - request: "POST /api/documents/post_document/"
+      multipart: {document: {file: sixth.txt, pages: ["Words of a third document"]}}
+      name: {task.sixth: $}
+    - request: GET /api/tasks/?task_id={task.sixth}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.sixth: "results[0].related_document_ids[0]"}
+    - DELETE /api/documents/{document.sixth}/
+    - request: "POST /api/documents/{document.main}/update_version/"
+      multipart: {document: {file: same-7.txt, pages: ["Words of a third document"]}}
+      name: {task.seventh: $}
+    - request: GET /api/tasks/?task_id={task.seventh}
+      until: {"results[0].status": [success, failure]}
+      name: {document.seventh: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.main}/", only: [duplicate_documents, "versions[].version_index"]}
+    - {request: POST /api/trash/, json: {documents: ["{document.sixth}"], action: empty}}
+    - DELETE /api/documents/{document.main}/
+    - DELETE /api/documents/{document.other}/
+    - {request: POST /api/trash/, json: {documents: ["{document.main}", "{document.other}"], action: empty}}
+- case: inbox tags and a new version
+  version: 10
+  steps:
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: inbox.txt, pages: ["A file for the inbox"]}}, name: {task.main: $}}
+    - request: GET /api/tasks/?task_id={task.main}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.main: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.main}/", only: [tags]}
+    - {request: "PATCH /api/documents/{document.main}/", json: {tags: ["{tag.travel}"], title: Changed, created: "2011-02-03"}, only: [tags]}
+    - request: "POST /api/documents/{document.main}/update_version/"
+      multipart: {document: {file: inbox-2.txt, pages: ["A second file for the inbox, of 1 May 2012"]}}
+      name: {task.second: $}
+    - request: GET /api/tasks/?task_id={task.second}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.second: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.main}/", only: [tags, title, created, correspondent, owner]}
+    - DELETE /api/documents/{document.main}/
+    - {request: POST /api/trash/, json: {documents: ["{document.main}"], action: empty}}
+- case: properties of a file
+  version: 10
+  steps:
+    - request: "POST /api/documents/post_document/"
+      multipart: {document: {file: properties.pdf, from: text-properties.pdf}}
+      name: {task.main: $}
+    - request: GET /api/tasks/?task_id={task.main}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.main: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.main}/metadata/", only: [original_checksum, original_size, original_mime_type, original_filename, original_metadata, has_archive_version, archive_checksum, archive_size, archive_metadata, lang, barcodes]}
+    - request: "POST /api/documents/{document.main}/update_version/"
+      multipart: {document: {file: broken.pdf, from: text-properties-broken.pdf}}
+      name: {task.broken: $}
+    - request: GET /api/tasks/?task_id={task.broken}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.broken: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.main}/metadata/", only: [original_checksum, original_size, original_mime_type, original_filename, original_metadata, has_archive_version, archive_checksum, archive_size, archive_metadata, lang, barcodes]}
+    - request: "POST /api/documents/{document.main}/update_version/"
+      multipart: {document: {file: tagged.pdf, from: text-tagged.pdf}}
+      name: {task.tagged: $}
+    - request: GET /api/tasks/?task_id={task.tagged}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.tagged: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.main}/metadata/", only: [original_checksum, original_size, original_mime_type, original_filename, original_metadata, has_archive_version, archive_checksum, archive_size, archive_metadata, lang, barcodes]}
+    - request: "POST /api/documents/{document.main}/update_version/"
+      multipart: {document: {file: picture.png, from: page.png}}
+      name: {task.picture: $}
+    - request: GET /api/tasks/?task_id={task.picture}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.picture: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.main}/metadata/", only: [original_mime_type, original_metadata, has_archive_version, original_filename]}
+    - DELETE /api/documents/{document.main}/
+    - {request: POST /api/trash/, json: {documents: ["{document.main}"], action: empty}}
+# The names of the files (#139) are a case of their own.
+- case: names of the files of versions
+  version: 10
+  steps:
+    - request: "POST /api/documents/post_document/"
+      multipart: {document: {file: shed.txt, pages: ["The key of the shed"]}}
+      name: {task.main: $}
+    - request: GET /api/tasks/?task_id={task.main}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.main: "results[0].related_document_ids[0]"}
+    - request: "POST /api/documents/{document.main}/update_version/"
+      multipart: {document: {file: shed.png, from: page.png}}
+      name: {task.second: $}
+    - request: GET /api/tasks/?task_id={task.second}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.second: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.main}/metadata/?version={document.main}", only: [media_filename, archive_media_filename]}
+    - {request: "GET /api/documents/{document.main}/metadata/", only: [media_filename, archive_media_filename]}
+    - "DELETE /api/documents/{document.main}/"
+    - {request: "POST /api/trash/", json: {documents: ["{document.main}"], action: empty}}
+- case: conditions for the description of a file
+  version: 10
+  steps:
+    - request: "POST /api/documents/post_document/"
+      multipart: {document: {file: conditions.txt, pages: ["A file with conditions"]}}
+      name: {task.main: $}
+    - request: GET /api/tasks/?task_id={task.main}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.main: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.main}/metadata/"}
+    - {request: "GET /api/documents/{document.main}/metadata/", headers: {If-None-Match: "*"}}
+    - {request: "GET /api/documents/{document.main}/metadata/", headers: {If-None-Match: '"other"'}}
+    - {request: "GET /api/documents/{document.main}/metadata/", headers: {If-Modified-Since: "Mon, 01 Jan 2024 00:00:00 GMT"}}
+    - {request: "GET /api/documents/{document.main}/metadata/", headers: {If-Modified-Since: "Mon, 01 Jan 2035 00:00:00 GMT"}}
+    - {request: "HEAD /api/documents/{document.main}/metadata/"}
+    - {request: "POST /api/documents/{document.main}/metadata/", json: {}}
+    - DELETE /api/documents/{document.main}/
+    - {request: POST /api/trash/, json: {documents: ["{document.main}"], action: empty}}
+- case: languages of short and long texts
+  version: 10
+  steps:
+    - request: "POST /api/documents/post_document/"
+      multipart: {document: {file: language-de.txt, pages: ["Sehr geehrte Frau Müller, Ihr Zähler wird am 5. Mai abgelesen. Bitte sorgen Sie dafür, dass der Raum offen ist."]}}
+      name: {task.de: $}
+    - request: GET /api/tasks/?task_id={task.de}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.de: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.de}/metadata/", only: [lang]}
+    - request: "POST /api/documents/post_document/"
+      multipart: {document: {file: language-fr.txt, pages: ["Madame, nous vous remercions pour votre lettre et nous vous envoyons la facture du mois de mars."]}}
+      name: {task.fr: $}
+    - request: GET /api/tasks/?task_id={task.fr}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.fr: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.fr}/metadata/", only: [lang]}
+    - request: "POST /api/documents/post_document/"
+      multipart: {document: {file: language-ru.txt, pages: ["Уважаемый клиент, счёт за март отправлен вам вчера по почте."]}}
+      name: {task.ru: $}
+    - request: GET /api/tasks/?task_id={task.ru}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.ru: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.ru}/metadata/", only: [lang]}
+    - request: "POST /api/documents/post_document/"
+      multipart: {document: {file: language-zh.txt, pages: ["尊敬的客户，三月份的账单已经寄出。"]}}
+      name: {task.zh: $}
+    - request: GET /api/tasks/?task_id={task.zh}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.zh: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.zh}/metadata/", only: [lang]}
+    - request: "POST /api/documents/post_document/"
+      multipart: {document: {file: language-digits.txt, pages: ["12 34 56 78 90"]}}
+      name: {task.digits: $}
+    - request: GET /api/tasks/?task_id={task.digits}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.digits: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.digits}/metadata/", only: [lang]}
+    - request: "POST /api/documents/post_document/"
+      multipart: {document: {file: language-word.txt, pages: ["Rechnung"]}}
+      name: {task.word: $}
+    - request: GET /api/tasks/?task_id={task.word}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.word: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.word}/metadata/", only: [lang]}
+    - DELETE /api/documents/{document.de}/
+    - DELETE /api/documents/{document.fr}/
+    - DELETE /api/documents/{document.ru}/
+    - DELETE /api/documents/{document.zh}/
+    - DELETE /api/documents/{document.digits}/
+    - DELETE /api/documents/{document.word}/
+    - {request: POST /api/trash/, json: {documents: ["{document.de}", "{document.fr}", "{document.ru}", "{document.zh}", "{document.digits}", "{document.word}"], action: empty}}
+# The API answers with the history when #89 is done.
+- case: history of versions
+  version: 10
+  steps:
+    - request: "POST /api/documents/post_document/"
+      multipart: {document: {file: history.txt, pages: ["A file with a history"]}}
+      name: {task.main: $}
+    - request: GET /api/tasks/?task_id={task.main}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.main: "results[0].related_document_ids[0]"}
+    - request: "POST /api/documents/{document.main}/update_version/"
+      as: admin
+      multipart: {document: {file: history-2.txt, pages: ["A second file with a history"]}, version_label: signed}
+      name: {task.second: $}
+    - request: GET /api/tasks/?task_id={task.second}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.second: "results[0].related_document_ids[0]"}
+    - {request: "PATCH /api/documents/{document.main}/versions/{document.second}/", json: {version_label: renamed}}
+    - {request: "PATCH /api/documents/{document.main}/versions/{document.second}/", json: {version_label: renamed}}
+    - {request: "PATCH /api/documents/{document.main}/versions/{document.second}/", json: {version_label: null}}
+    - {request: "PATCH /api/documents/{document.main}/versions/{document.main}/", json: {version_label: the first}}
+    - {request: "DELETE /api/documents/{document.main}/versions/{document.second}/"}
+    - {request: "GET /api/documents/{document.main}/history/"}
+    - {request: POST /api/trash/, json: {documents: ["{document.second}"], action: restore}}
+    - {request: "GET /api/documents/{document.main}/history/"}
+    - DELETE /api/documents/{document.main}/
+    - {request: POST /api/trash/, json: {documents: ["{document.main}"], action: empty}}

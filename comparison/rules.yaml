@@ -9,6 +9,8 @@
 #   id      the number of an object of this kind, written as `{tag.invoice}`
 #   known   the same, but the value can also be something else. A text gets
 #           quotes: `'{option.open}'`
+#   file    the path of a file with such a number as its name, written as
+#           `{document.recipe}.pdf` or `{document.recipe}_v2.pdf`
 #   keys    the names of the fields are such numbers, or files with a known value
 #           as their name: `{slug.open-bundle}.zip`
 #   each    all elements of the list have this shape, and it is written once,
@@ -92,6 +94,10 @@ shapes:
     like: 'Success\. New document id \d+ created'
     write: 'Success. New document id <number> created'
     sample: Success. New document id 1 created
+  # The reference shows such a list with another order in each run.
+  set in the notation of Python:
+    like: '\{''.+''\}'
+    sample: "{'boat', 'oars'}"
   sentence about a file:
     like: '(?s)([^:/]+\.\w+): .+'
     write: '$1: <text>'
@@ -210,6 +216,8 @@ fields:
   - {on: "/api/documents/{id}/history/", field: "**.changes.document_type[]", known: document_type}
   - {on: "/api/documents/{id}/history/", field: "**.changes.storage_path[]", known: storage_path}
   - {on: "/api/documents/{id}/history/", field: "**.changes.id[]", known: document}
+  - {on: "/api/documents/{id}/history/", field: "**.changes.Version Added[]", known: document}
+  - {on: "/api/documents/{id}/history/", field: "**.changes.Version Deleted[]", known: document}
   - {on: "/api/documents/{id}/history/", field: "**.changes.*[]", is: time in a history}
   - {on: "/api/documents/{id}/history/", field: "**.changes.*[]", is: empty value in a history}
   - {on: "/api/documents/{id}/versions/", field: id, id: document}
@@ -408,6 +416,9 @@ fields:
   - {field: headers.content-disposition, is: file of a bundle}
   - {field: headers.content-disposition, is: file of a thumbnail}
   - {on: files media/documents, field: $, keys: document}
+  - {on: "GET /api/documents/{id}/metadata/", field: "original_metadata[].value", is: set in the notation of Python}
+  - {on: "GET /api/documents/{id}/metadata/", field: media_filename, file: document}
+  - {on: "GET /api/documents/{id}/metadata/", field: archive_media_filename, file: document}
   - {on: "GET /api/documents/{id}/thumb/", field: file, is: picture}
   - {on: /api/ocr_templates/document-page-image/, field: file, is: picture}
   - {on: files media/documents/thumbnails, field: "*", is: picture}

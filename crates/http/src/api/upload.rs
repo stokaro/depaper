@@ -128,7 +128,8 @@ impl Form {
             self.add_size(FIELD + field.len() + part.file_name().map_or(0, str::len))?;
             match part.file_name().map(str::to_owned) {
                 None => self.read_text(field, part).await?,
-                Some(file) if field == name => {
+                // A browser sends an empty name if nobody has chosen a file.
+                Some(file) if field == name && !file.is_empty() => {
                     if self.file.is_some() {
                         return Err(Failure::invalid(name, Text::OneFileOnly));
                     }

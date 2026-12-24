@@ -11,14 +11,16 @@ mod duplicate;
 mod notes;
 mod place;
 mod progress;
+mod target;
+mod user_places;
 mod values;
 mod work;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::io;
 use std::panic::resume_unwind;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, PoisonError};
+use std::sync::Arc;
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Connection, counted};
@@ -31,9 +33,12 @@ use depaper_texts::Text;
 use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore};
 
 use crate::document::custom_field::read_fields;
+use crate::document::version;
 use crate::{Access, Action, Actor, Archive, CustomValue, Error, Kind, Problems, Right};
 use area::{Area, Incoming, Sum};
 use place::Place;
+pub use target::ImportTarget;
+use user_places::UserPlaces;
 pub use values::ImportValues;
 use values::clean_name;
 
@@ -47,6 +52,10 @@ const INCOMING_OF_USER: usize = 20;
 /// How many files are written or examined at the same time, so that uploads do
 /// not take all threads.
 const FILES_AT_ONCE: usize = 8;
+
+/// How many files of one user are searched for properties at the same time. The
+/// server has only a few places for all, see [`Processing::properties`].
+const PROPERTIES_OF_USER: usize = 1;
 
 /// How much of an incoming file is kept in memory before it goes to the disk.
 const BLOCK: usize = 1 << 20;
@@ -69,13 +78,13 @@ pub struct ImportSettings {
     pub thumbnails: depaper_processing::ThumbnailSettings,
 }
 
-/// A file that becomes a document.
+/// A file that becomes a document, or a version of one.
 pub struct Import {
     pub file: ImportFile,
     /// The name of the file as the sender gave it.
     pub name: String,
     pub trigger: Trigger,
-    pub values: ImportValues,
+    pub target: ImportTarget,
 }
 
 /// Where the file comes from, and by that whose it is.
@@ -103,8 +112,8 @@ struct Inner {
     settings: ImportSettings,
     bell: Bell,
     files: Semaphore,
-    /// The places for incoming files, by the user.
-    incoming: std::sync::Mutex<HashMap<i64, Arc<Semaphore>>>,
+    properties: UserPlaces,
+    incoming: UserPlaces,
     tidying: Mutex<()>,
 }
 
@@ -126,7 +135,8 @@ impl Imports {
             settings,
             bell: Bell::default(),
             files: Semaphore::new(FILES_AT_ONCE),
-            incoming: std::sync::Mutex::default(),
+            properties: UserPlaces::new(PROPERTIES_OF_USER),
+            incoming: UserPlaces::new(INCOMING_OF_USER),
             tidying: Mutex::new(()),
         })))
     }
@@ -187,10 +197,7 @@ impl Imports {
     /// `docs/imports.md` has the rules. Only users have keys.
     pub async fn receive(&self, actor: &Actor, key: Option<&str>) -> Result<Received, Error> {
         actor.require(Right::To(Action::Add, Kind::Document))?;
-        let place = match actor.user_id() {
-            Some(user) => Some(self.place_of(user).await),
-            None => None,
-        };
+        let place = self.0.incoming.enter(actor).await;
         let key = key.zip(actor.user_id()).map(|(text, user)| Key {
             user,
             text: text.into(),
@@ -219,20 +226,6 @@ impl Imports {
         })
     }
 
-    async fn place_of(&self, user: i64) -> OwnedSemaphorePermit {
-        let places = {
-            let mut incoming = self
-                .0
-                .incoming
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            let new = || Arc::new(Semaphore::new(INCOMING_OF_USER));
-            Arc::clone(incoming.entry(user).or_insert_with(new))
-        };
-        // Nobody closes it.
-        places.acquire_owned().await.expect("the places are open")
-    }
-
     /// Adds a file to the queue, and returns the number of its task. After
     /// that, the file is not lost when the server stops.
     ///
@@ -245,12 +238,19 @@ impl Imports {
     /// the same.
     pub async fn add(&self, actor: &Actor, import: Import) -> Result<String, Error> {
         actor.require(Right::To(Action::Add, Kind::Document))?;
+        let target = match import.target {
+            ImportTarget::Version { document, label } => ImportTarget::Version {
+                document: self.0.archive.document_for_version(actor, document).await?,
+                label: version::checked_label(label.as_deref())?,
+            },
+            target @ ImportTarget::Document(_) => target,
+        };
         let (source, sent) = match import.file {
             ImportFile::InPlace(path) => (Some(Source::in_place(path)?), None),
             ImportFile::Received(mut received) => {
                 let key = received.key.take();
                 let content = received.finish().await?;
-                let checksum = content.checksum();
+                let checksum = target.key_checksum(content.checksum());
                 (content.source(), key.map(|key| Sent { key, checksum }))
             }
         };
@@ -268,7 +268,7 @@ impl Imports {
             sent.as_ref(),
             &import.name,
             import.trigger,
-            import.values,
+            target,
         );
         let (error, sent) = match (added.await, &sent) {
             (Err(error), Some(sent)) => (error, sent),
@@ -301,7 +301,7 @@ impl Imports {
         sent: Option<&Sent>,
         name: &str,
         trigger: Trigger,
-        values: ImportValues,
+        target: ImportTarget,
     ) -> Result<String, Error> {
         let Source {
             place,
@@ -332,14 +332,22 @@ impl Imports {
         };
 
         let mut transaction = self.0.archive.database().begin().await?;
-        let values = checked(&mut transaction, actor, values).await?;
-        check_waiting(&mut transaction, actor.user_id()).await?;
+        let sender = actor.user_id();
+        let (target, owner) = match target {
+            ImportTarget::Document(values) => {
+                let values = checked(&mut transaction, actor, values).await?;
+                let owner = values.owner_id;
+                (ImportTarget::Document(values), owner)
+            }
+            target @ ImportTarget::Version { .. } => (target, sender),
+        };
+        check_waiting(&mut transaction, sender).await?;
         let task = NewTask {
             kind: TaskKind::ConsumeFile,
             trigger,
-            owner: values.owner_id,
-            input: values.to_input(&name, &media_type),
-            private_input: Some(place.to_json().to_string()),
+            owner,
+            input: target.to_input(sender, &name, &media_type),
+            private_input: Some(target.to_private_input(&place).to_string()),
         };
         let added = add(&mut transaction, &task).await?;
         if let Some(Sent { key, checksum }) = sent {
@@ -366,6 +374,23 @@ impl Imports {
         let (imports, file) = (self.clone(), file.to_owned());
         self.with_files(move || imports.0.processing.media_type(&file, &Stop::new()))
             .await
+    }
+
+    pub(crate) async fn place_for_properties(&self, actor: &Actor) -> Option<OwnedSemaphorePermit> {
+        self.0.properties.enter(actor).await
+    }
+
+    /// How the next document is read, with the saved configuration.
+    pub(crate) async fn current_settings(&self) -> Result<depaper_processing::Settings, Error> {
+        let saved = self.0.archive.saved_configuration().await?;
+        let settings = &self.0.settings;
+        Ok(
+            match saved.over(&settings.processing, &settings.arguments) {
+                Ok(effect) => effect.settings,
+                // Only an import needs all of them.
+                Err(_) => settings.processing.clone(),
+            },
+        )
     }
 
     /// Does work with files on another thread, when there is a place.
@@ -517,6 +542,7 @@ async fn checked(
 /// A file that a client sent with a key.
 struct Sent {
     key: Key,
+    /// See [`ImportTarget::key_checksum`].
     checksum: String,
 }
 

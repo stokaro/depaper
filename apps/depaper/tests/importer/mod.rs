@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use depaper_core::{
     Actor, Archive, Document, DocumentDetails, Error, Import, ImportFile, ImportSettings,
-    ImportValues, Imports,
+    ImportTarget, Imports,
 };
 use depaper_processing::{Processing, Programs, ThumbnailSettings};
 use depaper_storage::MediaStore;
@@ -315,7 +315,7 @@ pub async fn upload(
     actor: &Actor,
     name: &str,
     content: &[u8],
-    values: ImportValues,
+    target: impl Into<ImportTarget>,
 ) -> Result<String, Error> {
     let mut received = imports.receive(actor, None).await?;
     for part in content.chunks(1000) {
@@ -325,7 +325,7 @@ pub async fn upload(
         file: ImportFile::Received(received),
         name: name.into(),
         trigger: Trigger::ApiUpload,
-        values,
+        target: target.into(),
     };
     imports.add(actor, import).await
 }
@@ -336,7 +336,7 @@ pub async fn consume(imports: &Imports, path: &Path) -> String {
         file: ImportFile::InPlace(path.into()),
         name: path.file_name().unwrap().to_str().unwrap().into(),
         trigger: Trigger::FolderConsume,
-        values: ImportValues::default(),
+        target: ImportTarget::default(),
     };
     imports.add(&Actor::system(), import).await.unwrap()
 }
@@ -358,9 +358,9 @@ impl Working {
         actor: &Actor,
         name: &str,
         content: &[u8],
-        values: ImportValues,
+        target: impl Into<ImportTarget>,
     ) -> Result<String, Error> {
-        upload(&self.imports, actor, name, content, values).await
+        upload(&self.imports, actor, name, content, target).await
     }
 
     pub async fn consume(&self, path: &Path) -> String {

@@ -55,6 +55,16 @@ Depaper compares the SHA-256 checksum with the originals and archive files of al
 
 **With this setting, the only copy can be in the [trash](trash.md).** Then the new file is deleted, and the old one goes too when somebody empties the trash or after 30 days. A reader who may see the document finds a sentence about it in the task, and `duplicate_in_trash` is `true`. Restore the document, or empty the trash and send the file again. If the document goes for good while the import runs, the file becomes a new document, and nothing is lost.
 
+### A new version of a document
+
+`POST /api/documents/{id}/update_version/` takes a file and a `version_label`, and answers with a task like the upload of a new document. The import is the same up to the last transaction. This one locks the document, gives the version the next number, and makes it the newest one. The older files stay where they are, and nobody writes to them. [documents.md](documents.md#versions) says which parts of the document change then.
+
+- The user needs the permissions to add and to change documents, and the right to change this one. The server checks them before it takes the file, and again in the last transaction. If the document is in the trash then, or the user may not change it anymore, the task fails, and the file stays, see [the file after a failure](#the-file-after-a-failure).
+- Title, date, tags, owner and all other values of the document stay. The inbox tags do not come back.
+- A file that the archive has already follows the rules in [the same file again](#the-same-file-again). By default it becomes a version, also if an older version of the same document has the same content.
+- Two files for the same document at the same moment both become versions. The one whose import ends last is the newest one.
+- An [`Idempotency-Key`](#send-a-file-again) is for the file and its document together. The same key with the same file for another document is 422, because the version would be missing there.
+
 ### Send a file again
 
 A client that loses the connection during an upload does not know whether the server has the file. It can send the file again without a second document, when it gave the file a key the first time:

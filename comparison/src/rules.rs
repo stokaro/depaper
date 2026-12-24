@@ -50,6 +50,8 @@ struct FieldText {
     #[serde(default)]
     known: Option<String>,
     #[serde(default)]
+    file: Option<String>,
+    #[serde(default)]
     keys: Option<String>,
     #[serde(default)]
     each: Option<String>,
@@ -86,6 +88,8 @@ enum Change {
     /// an object with a name is replaced. If it is a text, the name has quotes,
     /// so that the difference from a number stays visible.
     Known(String),
+    /// The path of a file with such a number in its name.
+    File(String),
     /// The names of the fields are numbers of objects of this kind.
     Keys(String),
     /// All elements of the array have this shape. It is written once, because
@@ -189,28 +193,28 @@ impl Rules {
             );
         }
         let fields = text.fields.into_iter().map(|field| {
-            let change = match (
-                field.is,
-                field.id,
-                field.known,
-                field.keys,
-                field.each,
-                field.sorted,
-            ) {
-                (Some(shape), None, None, None, None, false) if shapes.contains_key(&shape) => {
-                    Change::Shape(shape)
-                }
-                (None, Some(kind), None, None, None, false) => Change::Id(kind),
-                (None, None, Some(kind), None, None, false) => Change::Known(kind),
-                (None, None, None, Some(kind), None, false) => Change::Keys(kind),
-                (None, None, None, None, Some(shape), false) if shapes.contains_key(&shape) => {
-                    Change::Each(shape)
-                }
-                (None, None, None, None, None, true) => Change::Sort,
-                _ => anyhow::bail!(
-                    "the rule for {} needs one of a known shape, id, known, keys, each and sorted",
+            let kinds = [
+                field.is.map(|shape| match shapes.contains_key(&shape) {
+                    true => Ok(Change::Shape(shape)),
+                    false => Err(shape),
+                }),
+                field.id.map(|kind| Ok(Change::Id(kind))),
+                field.known.map(|kind| Ok(Change::Known(kind))),
+                field.file.map(|kind| Ok(Change::File(kind))),
+                field.keys.map(|kind| Ok(Change::Keys(kind))),
+                field.each.map(|shape| match shapes.contains_key(&shape) {
+                    true => Ok(Change::Each(shape)),
+                    false => Err(shape),
+                }),
+                field.sorted.then_some(Ok(Change::Sort)),
+            ];
+            let mut kinds = kinds.into_iter().flatten();
+            let (Some(Ok(change)), None) = (kinds.next(), kinds.next()) else {
+                anyhow::bail!(
+                    "the rule for {} needs one of a known shape, id, known, file, keys, each and \
+                     sorted",
                     field.field
-                ),
+                );
             };
             let pattern = field.field.parse().map_err(anyhow::Error::msg)?;
             Ok(Field {
@@ -346,6 +350,11 @@ impl Rules {
                     };
                     (!name.contains(".?}")).then_some(name)
                 }
+                Change::File(kind) => {
+                    let path = value.as_str()?;
+                    let name = name_of_key(path, kind, context.names);
+                    (name != path).then_some(name)
+                }
                 Change::Id(_) | Change::Keys(_) | Change::Each(_) | Change::Sort => None,
             }),
         };
@@ -395,6 +404,14 @@ impl Rules {
             .find_map(|shape| shape.sample(recorded, start))
         {
             return sample;
+        }
+        // The name of a file, such as `{document.recipe}_v2.pdf`.
+        let end = recorded.find('}').map_or(0, |end| end + 1);
+        let start = recorded[..end].rfind('{').unwrap_or(0);
+        let mut recorded = std::borrow::Cow::Borrowed(recorded);
+        if let Some(name) = Names::in_recording(&recorded[start..end]) {
+            let number = format!("{:07}", id(name));
+            recorded.to_mut().replace_range(start..end, &number);
         }
         let today = today();
         recorded
@@ -505,8 +522,15 @@ fn describe_one(content: &[u8]) -> String {
 /// known value stays as it is.
 fn name_of_key(key: &str, kind: &str, names: &Names) -> String {
     let (folder, file) = key.split_at(key.rfind('/').map_or(0, |end| end + 1));
-    let (value, ending) = file.split_at(file.find('.').unwrap_or(file.len()));
-    let is_number = !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit());
+    let digits = file.find(|letter: char| !letter.is_ascii_digit());
+    let (number, rest) = file.split_at(digits.unwrap_or(file.len()));
+    // The reference puts `_v2` behind the number for a version.
+    let ends_here = rest.is_empty() || rest.starts_with('.') || rest.starts_with("_v");
+    let is_number = !number.is_empty() && ends_here;
+    let (value, ending) = match is_number {
+        true => (number, rest),
+        false => file.split_at(file.find('.').unwrap_or(file.len())),
+    };
     let name = if is_number {
         Some(names.name_of(kind, value.trim_start_matches('0')))
     } else {
@@ -589,6 +613,7 @@ fields:
   - {field: "**.added", is: moment}
   - {field: "values[]", known: tag}
   - {field: counts, keys: tag}
+  - {field: path, file: tag}
   - {field: names, sorted: true}
   - {field: times, each: time}
   - {on: /api/users/, field: "**.color", is: time}
@@ -627,6 +652,7 @@ fields:
             "counts": {"7": 3, "0000007.pdf": 4, "8": 5, "a/x1.zip": 6, "a/x2.zip": 7},
             "names": ["b", "a"],
             "times": ["10:15", "10:16"],
+            "path": "a/0000007_v2.pdf",
             "url": "http://127.0.0.1:1/x",
             "title": "Scan of 2026-12-22",
         });
@@ -637,6 +663,7 @@ fields:
             "counts": {"{tag.invoice}": 3, "{tag.invoice}.pdf": 4, "{tag.?}": 5, "a/{tag.word}.zip": 6, "a/x2.zip": 7},
             "names": ["a", "b"],
             "times": ["<time>"],
+            "path": "a/{tag.invoice}_v2.pdf",
             "url": "<server>/x",
             "title": "Scan of <today>",
         });

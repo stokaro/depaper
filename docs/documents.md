@@ -12,6 +12,7 @@ Many parts of the server read or change documents: the API, the import, workflow
 | Documents that a client names for one operation, or what they have in common | `DocumentSelection`, `Archive::count_selection` |
 | The document that a file belongs to | `Archive::document_of_file` |
 | The files of a document on the disk, for a client | `Archive::stored_version` |
+| The technical details of these files | `Imports::file_facts` |
 
 `DocumentDetails` says how much to read. The text of a document is large, so a reader names the part that it needs, and the default is no text. The same type has the version whose text and pages the caller wants.
 
@@ -64,14 +65,46 @@ A database goes on with a statement when the client is gone, and the statement k
 
 `Archive::stored_version` checks the rights and says which file a client gets: the newest version, the one that the client names, or the version whose ID is in the path. The files of an entry in the trash are there for everybody who sees the entry, which is its owner and not a user with a grant.
 
-Everything that sends a stored file makes its answer with `StoredFile` in `crates/http/src/api/file.rs`. Do not write these headers a second time:
+For the download, the preview and the thumbnail, everything that sends a stored file makes its answer with `StoredFile` in `crates/http/src/api/file.rs`. Do not write these headers a second time:
 
 - The content comes from a stranger. All types except PDF get a policy that puts the file into a sandbox, so a stored page or SVG picture runs no script and belongs to no origin. A stored script or style sheet is sent as plain text, because a page of the interface could load it. Browsers show PDF files in a protected viewer, which does not work in a sandbox.
-- The name has two forms, `filename` in ASCII and `filename*` with the exact name. The name of a hidden correspondent is not in it. With `follow_formatting`, the name is the path in the media folder. A document with a label or an owner whose name the reader cannot see keeps the usual name, see `StoredVersion::has_hidden_name`. An older path can still have the name of a label that the document had before, until #140 moves the files.
+- The name has two forms, `filename` in ASCII and `filename*` with the exact name. The name of a hidden correspondent is not in it. With `follow_formatting`, the name is the path in the media folder, but only for readers who may see this path. All others get the usual name.
+- A path keeps the labels and the title of an earlier time until #140 moves the files. So only the owner of the document and superusers see one, see `StoredVersion::has_hidden_name`. A document without an owner shows it to superusers only. The owner does not see it either while the document has a label whose name is hidden from them. After a way back, nobody sees the paths that v3.6.3 has written.
 - The server opens the file once and takes the size, the time and the content from it. If a new file takes its place, the client still gets the old one completely. If the file gets shorter, the connection breaks. The server keeps 128 KiB of a file in the memory for each request.
 - A client can ask for one part of a file with `Range`. The reference always sends the whole file.
 - `ETag` has the checksum of the database, the size and the time of the open file, and the name for the client. So a thumbnail gets a new tag when it is made again, and a preview when the title changes. The preview and the thumbnail send `Cache-Control: no-cache`: the browser keeps the file and asks each time. A download has no tag.
 - A missing file is 404, and a name that leads out of its folder is 500. Only the log has the name of the file, together with the ID of the document.
+
+### Versions
+
+A document can have several files, for example a scan and later a better scan. Each one is a version. `POST /api/documents/{id}/update_version/` adds one, `PATCH /api/documents/{id}/versions/{version_id}/` changes its label, and `DELETE` at the same address moves it to the [trash](trash.md). The API calls the first file the root version. It has the number of the document, stays as long as the document, and is never replaced.
+
+The newest version is the one that everybody gets. If it is deleted, the version before it takes its place, and if it comes back from the trash, it is the newest one again. These are the parts of a document and where they come from:
+
+| From the newest version | From the first file | From the document, for all versions |
+| --- | --- | --- |
+| `content`, and with it the search and its passages | `original_file_name` | title, date, owner and rights |
+| `page_count` | `mime_type` | tags, correspondent, type, storage path |
+| download, preview and thumbnail | `archived_file_name` | archive serial number |
+| everything in `metadata/`, also its `original_mime_type` and `original_filename` | the filters `mime_type`, `original_filename` and `checksum` | custom fields and notes |
+
+The first two columns are the ones of v3.6.3, so a client can see `mime_type` `application/pdf` for a document whose download is a picture. Take the type from the answer of the download, or from `metadata/`. A client gets one certain version with `?version=<id>`, or with the number of the version in place of the one of the document.
+
+The search finds a document by the text of its newest version, as in v3.6.3.
+
+Each version has a number inside of its document, `version_index` in the API. The first file has 0. `last_version_number` in `depaper_documents` keeps the highest one that was ever given. It never gets smaller, so a new version does not get the number of a deleted one, also when that one is gone for good. All actions for versions lock the row of the document first, so two of them never take the same number.
+
+A new version goes through the same [import](imports.md#a-new-version-of-a-document) as a new document.
+
+### Technical details
+
+`GET /api/documents/{id}/metadata/` says what is stored: checksums, sizes, types, paths, barcodes, the language of the text and the properties inside of a PDF. `document/facts.rs` reads what the database knows, and `resources/documents/metadata.rs` looks at the files.
+
+- **A missing file** has no size and no properties, and the rest of the answer is there. After a takeover, the file of somebody else at this place counts as missing too.
+- **Paths** are below the folder of the originals or of the archive files, and never start at the root of the server. Only the owner and superusers see them, by the rule in [Files](#files). For everybody else they are empty. v3.6.3 shows them to everybody who can see the document.
+- **Properties** come from the XMP metadata of a PDF. A stranger wrote the file, so a child process with limits reads them, for 5 seconds at most for both files of a version. Each user gets one version at a time, and the places for this work are not those of the imports and the thumbnails. So a user with slow files waits alone. Metadata with more than 1 MB, more than 500 attributes in one element, more than 500 names of namespaces, or more than 200,000 elements and texts are not read. The XML reader compares attributes and names with each other, so a small file could take all of the time. A file whose properties cannot be read has an empty list, and the log has the reason. All other types have an empty list. Properties with a namespace that nobody knows are in the list too, while v3.6.3 leaves them out.
+- **The language** comes from the first 5000 characters of the text, with the library [whatlang](https://github.com/greyblake/whatlang-rs) (MIT). It guesses short texts badly. So a text with less than 60 letters needs a guess of which the library is sure, and a text with less than 25 letters gets no guess. Then the first language of `PAPERLESS_OCR_LANGUAGE` counts, if it uses these letters, and otherwise `en`.
+- **The copy of a client** stays valid until something of the answer changes. `ETag` has the values of the database, the sizes and times of the files, and the version of Depaper. So an answer with 304 does not read the files.
 
 ## Change
 

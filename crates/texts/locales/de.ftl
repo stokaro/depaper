@@ -338,6 +338,7 @@ link-to-itself = Ein Dokument kann keinen Link auf sich selbst haben.
 custom-fields-form = Senden Sie eine Liste von IDs oder ein Objekt mit einem Wert für jede ID.
 documents-not-unique = Eines dieser Dokumente gibt es nicht, oder es ist mehr als einmal in der Liste.
 not-in-trash = Eines dieser Dokumente ist nicht im Papierkorb, oder es ist mehr als einmal in der Liste. Eine Version, deren Dokument auch im Papierkorb liegt, kommt nur zusammen mit diesem Dokument zurück und geht auch nur mit ihm.
+first-file-stays = Die erste Datei geht nur zusammen mit ihrem Dokument.
 documents-or-all = Nennen Sie die Dokumente in `documents`, oder setzen Sie `all` auf true.
 excluded-without-all = `excluded_documents` funktioniert nur zusammen mit `all`.
 stored-file-missing = Die Datei dieses Dokuments fehlt auf dem Server. Im Protokoll des Servers steht, wo sie sein muss.

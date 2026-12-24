@@ -12,7 +12,7 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
 use super::fields::{Description, Fields};
-use super::file::{FileAnswer, StoredFile};
+use super::file::{FileAnswer, StoredFile, Validators};
 use super::values::{SmallFile, Values};
 use super::{Failure, Version};
 use crate::State;
@@ -79,15 +79,26 @@ pub(crate) fn local_time(time: i64, zone: &TimeZone) -> String {
 }
 
 impl ApiRequest {
-    /// The number in the place of `{id}`. A text there means a missing object.
+    /// The number in the place of `{id}`.
     pub fn id(&self) -> Result<i64, Failure> {
-        let id = self.path.get("id").map(String::as_str);
-        id.and_then(digits).ok_or_else(Failure::not_found)
+        self.number("id")
+    }
+
+    /// The number in the place of a name in the path. A text there means a
+    /// missing object.
+    pub fn number(&self, name: &str) -> Result<i64, Failure> {
+        let number = self.path.get(name).map(String::as_str);
+        number.and_then(digits).ok_or_else(Failure::not_found)
     }
 
     /// Answers with a file, or with the part that the client asks for.
     pub fn send(&self, file: StoredFile) -> FileAnswer {
         file.answer(&self.parts.method, &self.parts.headers)
+    }
+
+    /// Whether the client has a copy that is still right.
+    pub fn has_current(&self, validators: &Validators) -> bool {
+        validators.are_current(&self.parts.headers)
     }
 
     /// The address of this server as the client sees it, with the base path. A

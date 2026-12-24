@@ -16,13 +16,14 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, Query};
+use depaper_database::sea_query::{Alias, Expr, Query};
 use depaper_database::{Connection, counted};
 use depaper_storage::{Folder, MediaStore, TrashFolder};
 use tokio::sync::Mutex;
 use tokio::time::timeout;
 
 use crate::document::parts::FILES;
+use crate::document::version::choose_newest;
 use crate::document::{these, touch};
 use crate::live::Event;
 use crate::object::repeated;
@@ -267,21 +268,7 @@ async fn restore(connection: &mut Connection, entries: &[Entry]) -> Result<(), E
     documents.sort_unstable();
     documents.dedup();
     for document in &documents {
-        let newest = Query::select()
-            .column(Alias::new("id"))
-            .from(Alias::new(FILES))
-            .and_where(Expr::col(Alias::new("document_id")).eq(*document))
-            .and_where(Expr::col(Alias::new("deleted_at")).is_null())
-            .order_by(Alias::new("version_number"), Order::Desc)
-            .limit(1)
-            .take();
-        let (newest,): (i64,) = connection.fetch_one(&newest).await?;
-        let update = Query::update()
-            .table(Alias::new(Kind::Document.place().table))
-            .value(Alias::new("current_file_id"), newest)
-            .and_where(Expr::col(Alias::new("id")).eq(*document))
-            .take();
-        connection.execute(&update).await?;
+        choose_newest(connection, *document).await?;
     }
     let documents = these(system, &documents);
     touch(connection, documents.clone()).await?;

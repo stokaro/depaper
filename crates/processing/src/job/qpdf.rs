@@ -88,6 +88,33 @@ pub fn is_encrypted(context: &Context<'_>, input: &Path) -> Result<bool> {
     }
 }
 
+/// An object of the file as qpdf writes it. `id` is a number or `trailer`.
+///
+/// These two work with a file of the archive under its own name. A second name in
+/// the private folder would change what the system says about the file.
+pub fn object(context: &Context<'_>, input: &Path, id: &str) -> Result<Vec<u8>> {
+    show(context, input, id, None)
+}
+
+/// The content of an object, without its compression.
+pub fn content(context: &Context<'_>, input: &Path, id: &str) -> Result<Vec<u8>> {
+    show(context, input, id, Some("--filtered-stream-data"))
+}
+
+fn show(context: &Context<'_>, input: &Path, id: &str, how: Option<&str>) -> Result<Vec<u8>> {
+    let mut arguments = vec![format!("--show-object={id}").into()];
+    arguments.extend(how.map(Into::into));
+    arguments.push(input.into());
+    let program = &context.programs.qpdf;
+    let ended = context.run("qpdf", program, arguments, Vec::new(), context.end)?;
+    check_access(&ended.messages)?;
+    match ended.code {
+        0 | 3 => Ok(ended.output),
+        2 => Err(Error::damaged("qpdf cannot read it")),
+        code => Err(Error::answer("qpdf", format!("exit code {code}"))),
+    }
+}
+
 /// qpdf ends with the same code if a file is damaged and if it cannot open one
 /// of the files. Messages about the content begin with the name of the file.
 fn check_access(messages: &str) -> Result<()> {

@@ -3,7 +3,7 @@
 #[path = "../../../crates/http/tests/common/mod.rs"]
 mod common;
 
-use common::{Answer, Part, Server, TestDatabase, User, file, text};
+use common::{Answer, NewDocument, NewFile, Part, Server, TestDatabase, User, file, grants, text};
 use depaper_database::sea_query::{Alias, Order, Query};
 use serde_json::{Value, json};
 
@@ -151,6 +151,7 @@ on_every_system! {
                 (vec![good, good], "document"),
                 (vec![file("empty.txt", b"")], "document"),
                 (vec![file("", b"")], "document"),
+                (vec![file("", TEXT)], "document"),
                 (vec![file("x.bin", &noise)], "document"),
                 (vec![file("x.PDF", &noise)], "document"),
                 (vec![good, text("tags", "4711")], "tags"),
@@ -359,5 +360,64 @@ on_every_system! {
         for key in [&*longest, "\"8e03978e-40d5-43e8-bc93-6894a57f9324\""] {
             upload_with_key(&ada, key, &letter).await.ok();
         }
+    }
+
+    async fn a_file_becomes_a_version_of_a_document(database: TestDatabase) {
+        let server = Server::new(database).await;
+        let rights = ["add_document", "change_document", "view_document"];
+        let ada = server.user("ada", &rights).await;
+        let main = NewDocument::default().insert(&server.test.database).await;
+        let second = NewFile::default().insert_version(&server.test.database, main).await;
+        let upload = async |document: i64, parts: &[Part<'_>]| {
+            let path = format!("/api/documents/{document}/update_version/");
+            ada.request("POST", &path).parts(parts).send().await
+        };
+        // A path with a version stands for the document.
+        for (document, label) in [(main, Some("  third  ")), (second, None), (main, Some(" "))] {
+            let label = label.map(|label| text("version_label", label));
+            let parts: Vec<_> = [file("a.txt", TEXT)].into_iter().chain(label).collect();
+            let answer = upload(document, &parts).await;
+            uuid::Uuid::parse_str(answer.ok().as_str().unwrap()).unwrap();
+        }
+        assert_eq!(server.waiting_files(), [TEXT; 3]);
+        let tasks = tasks(&server).await;
+        for ((_, trigger, input), label) in tasks.iter().zip([json!("third"), json!(null), json!(null)]) {
+            assert_eq!(trigger, "web_ui");
+            assert_eq!(input["overrides"]["version_label"], label, "{input}");
+            assert_eq!(input["overrides"]["actor_id"], ada.id, "{input}");
+        }
+
+        let long = "x".repeat(65);
+        upload(main, &[file("a.txt", TEXT), text("version_label", &long)]).await.wrong(&["version_label"]);
+        upload(main, &[text("version_label", "x")]).await.wrong(&["document"]);
+        upload(main, &[file("a.bin", &noise())]).await.wrong(&["document"]);
+        upload(99, &[file("a.txt", TEXT)]).await.refused(404);
+        assert_eq!(server.waiting_files().len(), 3);
+    }
+
+    async fn a_version_needs_two_permissions_and_the_right_for_the_document(database: TestDatabase) {
+        let server = Server::new(database).await;
+        let owner = server.user("anna", &[]).await;
+        let new = NewDocument { owner: Some(owner.id), ..Default::default() };
+        let id = new.insert(&server.test.database).await;
+        let path = format!("/api/documents/{id}/update_version/");
+        let parts = [file("a.txt", TEXT)];
+        server.request("POST", &path).parts(&parts).send().await.refused(401);
+        let admin = server.superuser("admin").await;
+        for (name, rights, status) in [
+            ("bert", &["change_document", "view_document"][..], 403),
+            ("carl", &["add_document", "view_document"], 403),
+            ("dora", &["add_document", "change_document", "view_document"], 200),
+        ] {
+            let user = server.user(name, rights).await;
+            let send = async || user.request("POST", &path).parts(&parts).send().await;
+            send().await.refused(403);
+            let share = json!({ "set_permissions": grants(&[], &[user.id]) });
+            admin.send("PATCH", &format!("/api/documents/{id}/"), share).await.ok();
+            assert_eq!(send().await.status, status, "{name}");
+        }
+        let nameless = [file("", TEXT)];
+        admin.request("POST", &path).parts(&nameless).send().await.wrong(&["document"]);
+        assert_eq!(server.waiting_files().len(), 1);
     }
 }

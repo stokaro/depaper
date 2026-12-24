@@ -17,12 +17,13 @@ use crate::common::*;
 
 type Objects = Vec<Vec<u8>>;
 
-fn stream(entries: &str, content: &[u8]) -> Vec<u8> {
+pub fn stream(entries: &str, content: &[u8]) -> Vec<u8> {
     let head = format!("<<{entries}/Length {}>>stream\n", content.len());
     [head.as_bytes(), content, b"\nendstream"].concat()
 }
 
-fn zeros(megabytes: usize) -> Vec<u8> {
+/// So many megabytes that become a small file.
+pub fn zeros(megabytes: usize) -> Vec<u8> {
     let mut encoder = ZlibEncoder::new(Vec::new(), Compression::best());
     let block = vec![b' '; 1 << 20];
     for _ in 0..megabytes {

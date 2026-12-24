@@ -53,18 +53,19 @@ pub use configuration::{CONFIGURATION, ConfigurationInput, Form, NewLogo};
 pub use correspondent::Correspondent;
 pub use custom_field::{CustomField, CustomFieldInput, DataType};
 pub use depaper_database::DatePart;
+pub use depaper_processing::{Error as ProcessingError, Property};
 pub use depaper_search::{Language, SMALLEST_MEMORY, Within};
 pub use depaper_tasks::{Kind as TaskKind, Status as TaskStatus, Trigger};
 pub use document::{
-    BulkInput, CustomValue, Document, DocumentCounts, DocumentDetails, DocumentInput,
-    DocumentSelection, Duplicate, FieldValue, FileCheck, Location, Note, NoteAuthor, Offsets,
-    Related, StoredVersion, Text, TimeOf, Version,
+    Barcode, BulkInput, CustomValue, Document, DocumentCounts, DocumentDetails, DocumentInput,
+    DocumentSelection, Duplicate, FieldValue, FileCheck, FileFacts, Location, Note, NoteAuthor,
+    Offsets, Related, StoredVersion, Text, TimeOf, Version,
 };
 pub use document_type::DocumentType;
 pub use error::{Error, Problem, Problems};
 pub use group::{Group, GroupInput};
 pub use import::{
-    Import, ImportFile, ImportSettings, ImportValues, Imports, MOST_WAITING, Received,
+    Import, ImportFile, ImportSettings, ImportTarget, ImportValues, Imports, MOST_WAITING, Received,
 };
 pub use label::{Label, LabelInput, MatchAlgorithm};
 pub use live::{

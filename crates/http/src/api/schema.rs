@@ -72,15 +72,20 @@ fn describe(
         .filter(|part| !part.is_empty() && !part.starts_with('{'))
         .collect();
     let id = format!("{}_{}", words.join("_"), operation.action);
-    let mut parameters = Vec::new();
-    if endpoint.path.contains("{id}") {
-        parameters.push(json!({
-            "name": "id",
+    // Each of them is a number.
+    let names = endpoint.path.split('/').filter_map(|part| {
+        let name = part.strip_prefix('{')?;
+        name.strip_suffix('}')
+    });
+    let names = names.map(|name| {
+        json!({
+            "name": name,
             "in": "path",
             "required": true,
             "schema": { "type": "integer" },
-        }));
-    }
+        })
+    });
+    let mut parameters: Vec<_> = names.collect();
     parameters.extend(operation.parameters.iter().map(|parameter| {
         let Parameter {
             name,
@@ -112,8 +117,10 @@ fn describe(
     });
     if operation.media_type == ANY {
         let part = json!({ "description": "A part of the file", "content": answer["content"] });
-        let current = json!({ "description": "The copy of the client is still current" });
         json["responses"]["206"] = part;
+    }
+    if operation.is_conditional {
+        let current = json!({ "description": "The copy of the client is still current" });
         json["responses"]["304"] = current;
     }
     if let Some((name, fields)) = &operation.input {

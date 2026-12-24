@@ -79,15 +79,36 @@ pub struct StoredVersion {
 
 impl StoredVersion {
     pub fn original(&self) -> Location {
-        let default = || default_name(self.id, &extension(&self.mime_type, false));
-        let name = self.original_path.clone().unwrap_or_else(default);
-        self.location(Folder::Originals, name)
+        self.location(Folder::Originals, self.original_name())
     }
 
     /// The archive file, if the document has one.
     pub fn archive(&self) -> Option<Location> {
         let name = self.archive_path.clone()?;
         Some(self.location(Folder::ArchiveFiles, name))
+    }
+
+    fn original_name(&self) -> String {
+        let default = || default_name(self.id, &extension(&self.mime_type, false));
+        self.original_path.clone().unwrap_or_else(default)
+    }
+
+    /// The place of the original below its folder, also of a lost one. It is
+    /// empty for a reader with [`Self::has_hidden_name`].
+    pub fn shown_original(&self) -> String {
+        self.shown(self.original_name())
+    }
+
+    /// The same for the archive file, if the document has one.
+    pub fn shown_archive(&self) -> Option<String> {
+        self.archive_path.clone().map(|name| self.shown(name))
+    }
+
+    fn shown(&self, name: String) -> String {
+        match self.has_hidden_name() {
+            true => String::new(),
+            false => name,
+        }
     }
 
     /// The thumbnail. If Depaper has not made it, it can only be where
@@ -167,8 +188,11 @@ impl StoredVersion {
     }
 
     /// Whether the name in the media folder can contain something that the
-    /// reader cannot see: the name of a label or an owner, or a title that the
-    /// document got in paperless-ngx after the takeover.
+    /// reader cannot see. It keeps the labels and the title of an earlier time
+    /// until #140 moves the files, so this is false only for the owner of the
+    /// document and superusers. It is true for the owner too if the document has
+    /// a label with a hidden name, and for everybody if paperless-ngx has
+    /// written the name after the takeover.
     pub fn has_hidden_name(&self) -> bool {
         self.has_hidden_name || self.has_followed_path
     }
@@ -216,27 +240,28 @@ pub(super) fn file_name(
     name + &extension
 }
 
-/// The condition for a document with something whose name the reader cannot see.
+/// The condition for [`StoredVersion::has_hidden_name`].
 fn hidden_names(reader: &Actor) -> Condition {
+    let mut others = Condition::any();
+    if let (false, Some(user)) = (reader.is_superuser(), reader.user_id()) {
+        let owner = || Kind::Document.column("owner_id");
+        others = others.add(owner().is_null()).add(owner().ne(user));
+    }
     let related = [
         Related::Correspondent,
         Related::DocumentType,
         Related::StoragePath,
         Related::Tag,
-        Related::Owner,
     ];
     let hidden = related.map(|related| {
         let visible = reader
             .visible(related.kind())
             .expr(related.kind().column("id"))
             .take();
-        let mut is_hidden = related.id().not_in_subquery(visible);
-        if let (Related::Owner, Some(reader)) = (related, reader.user_id()) {
-            is_hidden = is_hidden.and(related.id().ne(reader));
-        }
+        let is_hidden = related.id().not_in_subquery(visible);
         related.any(related.id().is_not_null().and(is_hidden))
     });
-    hidden.into_iter().fold(Condition::any(), Condition::add)
+    hidden.into_iter().fold(others, Condition::add)
 }
 
 /// Finds a row if this installation has taken an old database over, or began

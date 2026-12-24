@@ -13,15 +13,18 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
+use std::time::Duration;
 
 use common::{TestDatabase, random_password};
 use depaper_core::{
-    Actor, ConfigurationInput, Document, ImportValues, Language, SearchIndex, SearchOrder,
-    SearchText, Within,
+    Actor, ConfigurationInput, Document, ImportTarget, ImportValues, Language, Location, Property,
+    SearchIndex, SearchOrder, SearchText, Within,
 };
 use depaper_database::System;
 use depaper_processing::{ArchiveFiles, Languages, Pages};
+use depaper_storage::Folder;
 use depaper_test_documents::create;
 use image::GrayImage;
 use importer::{Importer, Record, Working};
@@ -217,6 +220,155 @@ async fn the_search_finds_an_imported_file_by_its_words() {
     }
     working.stop().await;
     keeper.abort();
+}
+
+/// Page count, text, thumbnail and search belong to the newest file.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_short_version_takes_the_place_of_a_long_document() {
+    let (importer, keeper) = searching_importer().await;
+    let working = importer.start().await;
+    let long = qpdf(
+        &importer,
+        &sample("text.pdf"),
+        &["--pages", ".", "1,1,1,1,1", "--"],
+    );
+    let short = qpdf(
+        &importer,
+        &sample("text-links.pdf"),
+        &["--pages", ".", "1-2", "--"],
+    );
+    let before = import_document(&importer, &working, "long.pdf", &long).await;
+    assert_eq!(before.page_count, Some(5));
+    let system = Actor::system();
+    let target = ImportTarget::Version {
+        document: before.id,
+        label: Some("second".into()),
+    };
+    let task = working.upload(&system, "short.pdf", &short, target).await;
+    let record = importer.end_of(&task.unwrap()).await;
+    assert_eq!(record.status, "success", "{record:?}");
+    let version = record.result["document_id"].as_i64().unwrap();
+    let after = importer.document(&system, before.id).await;
+    assert_eq!(
+        (after.page_count, after.current_file_id),
+        (Some(2), version)
+    );
+    assert!(after.content.contains("canoes") && !after.content.contains("Blythe"));
+    let pictures = [before.id, version].map(|id| thumbnail(&importer, id));
+    assert_ne!(pictures[0], pictures[1]);
+    let originals = [before.id, version].map(|id| stored(&importer, "originals", id, "pdf"));
+    assert_eq!(originals, [Some(long), Some(short)]);
+
+    let search = async |word: &str| {
+        let words = Some((word.to_owned(), Within::TitleAndContent));
+        found(&importer, &SearchText { words, query: None }).await
+    };
+    assert_eq!(search("canoes").await, [before.id]);
+    assert_eq!(search("Blythe").await, [0; 0]);
+    let archive = &importer.test.archive;
+    archive
+        .move_version_to_trash(&system, before.id, version)
+        .await
+        .unwrap();
+    assert_eq!(search("canoes").await, [0; 0]);
+    assert_eq!(search("Blythe").await, [before.id]);
+    working.stop().await;
+    keeper.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_details_of_a_file_have_its_properties() {
+    let importer = importer().await;
+    let working = importer.start().await;
+    let (imports, system) = (importer.imports(), Actor::system());
+    let read = async |place: Option<Location>| {
+        let Some(Location::At(folder, path)) = place else {
+            return None;
+        };
+        let read = imports.properties(&system, &[(folder, &path)]).await;
+        Some(read.unwrap().remove(0).map_err(|error| error.to_string()))
+    };
+    let value = |properties: &[Property], key: &str| {
+        let property = properties.iter().find(|property| property.key == key);
+        property.map(|property| property.value.clone())
+    };
+    let file = sample("text-properties.pdf");
+    let document = import_document(&importer, &working, "a.pdf", &file).await;
+    let facts = imports
+        .file_facts(&system, document.id, None)
+        .await
+        .unwrap();
+    let properties = read(Some(facts.stored.original())).await.unwrap().unwrap();
+    assert_eq!(
+        value(&properties, "title").as_deref(),
+        Some("The green boat")
+    );
+    assert_eq!(facts.language, "en");
+    assert!(read(facts.stored.archive()).await.is_none());
+
+    let file = sample("text-properties-broken.pdf");
+    let document = import_document(&importer, &working, "b.pdf", &file).await;
+    let facts = imports
+        .file_facts(&system, document.id, None)
+        .await
+        .unwrap();
+    assert!(read(Some(facts.stored.original())).await.unwrap().is_err());
+
+    // The archive file is one of Depaper.
+    for name in ["scan-gray.pdf", "page.png"] {
+        let document = import_document(&importer, &working, name, &sample(name)).await;
+        let facts = imports.file_facts(&system, document.id, None);
+        let archive = facts.await.unwrap().stored.archive();
+        let properties = read(archive).await.unwrap().unwrap();
+        assert_eq!(value(&properties, "part").as_deref(), Some("2"));
+    }
+    working.stop().await;
+}
+
+/// Somebody asks again and again for the properties of a file that takes all of
+/// the time.
+#[tokio::test(flavor = "multi_thread")]
+async fn one_user_does_not_hold_the_others_up_with_slow_files() {
+    let mut importer = importer().await;
+    let script = "case \"$*\" in *slow*) sleep 60;; esac\nexec qpdf \"$@\"";
+    importer.programs.qpdf = importer.program("some-are-slow", script);
+    let user = async |name: &str| {
+        let (user, _) = importer.test.user(name, &["add_document"]).await;
+        importer.test.actor(user).await
+    };
+    let (ada, ben) = (user("ada").await, user("ben").await);
+    let working = importer.start().await;
+    let imports = importer.imports();
+    let originals = importer.path("media/documents/originals");
+    fs::create_dir_all(&originals).unwrap();
+    for name in ["slow.pdf", "usual.pdf"] {
+        fs::write(originals.join(name), sample("text-properties.pdf")).unwrap();
+    }
+    let ended = Arc::new(AtomicUsize::new(0));
+    let requests: Vec<_> = (0..12)
+        .map(|_| {
+            let (imports, ada, ended) = (imports.clone(), ada.clone(), Arc::clone(&ended));
+            tokio::spawn(async move {
+                let read = imports.properties(&ada, &[(Folder::Originals, "slow.pdf")]);
+                assert!(read.await.unwrap()[0].is_err());
+                ended.fetch_add(1, Ordering::SeqCst);
+            })
+        })
+        .collect();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    for _ in 0..3 {
+        let read = imports.properties(&ben, &[(Folder::Originals, "usual.pdf")]);
+        assert_eq!(read.await.unwrap()[0].as_ref().unwrap().len(), 14);
+    }
+    let task = working.upload(&ben, "a.txt", b"A text", ImportValues::default());
+    let record = importer.end_of(&task.await.unwrap()).await;
+    assert_eq!(record.status, "success", "{record:?}");
+    // Each request of Ada needs five seconds, and only one runs at a time.
+    assert_eq!(ended.load(Ordering::SeqCst), 0);
+    for request in requests {
+        request.abort();
+    }
+    working.stop().await;
 }
 
 async fn found(importer: &Importer, search: &SearchText) -> Vec<i64> {

@@ -159,6 +159,14 @@ impl Filter {
         }
         self.wants_cases() && (id.starts_with("data/") || self.wants(id))
     }
+
+    /// Whether all cases ran that this pattern can describe.
+    fn ran_all(&self, pattern: &str) -> bool {
+        if pattern.starts_with(corpus::PREFIX) {
+            return self.wants_corpus();
+        }
+        self.filter.is_none()
+    }
 }
 
 fn main() -> ExitCode {
@@ -199,7 +207,12 @@ fn run(arguments: &Arguments) -> Result<bool> {
                 results.add_search(&suite, answers.map_err(|error| format!("{error:#}")))?;
             }
             let ran = |line: &str| filter.ran(line);
-            conclude(&suite, output, &results, List::New, listing, ran)
+            let is_good = conclude(&suite, output, &results, List::New, listing, ran)?;
+            let unused = results.unused(&suite, |entry| filter.ran_all(&entry.case));
+            for entry in &unused {
+                println!("no case needs this entry of differences.yaml: {entry}");
+            }
+            Ok(is_good && unused.is_empty())
         }
         Command::CheckTakeover {
             filter,

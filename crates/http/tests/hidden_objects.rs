@@ -68,10 +68,13 @@ const EXCEPTIONS: [Exception; 5] = [
     Exception {
         tells: "a document or a version with this ID exists",
         because: "The task asks for 403 in place of 404 for the main document of a hidden file \
-                  (#32), like v3.6.3. The answer does not have the ID of the document.",
+                  (#32), and the same for its versions (#87), like v3.6.3. The answer does not \
+                  have the ID of the document.",
         is: |request| {
-            let files = ["/root/", "/download/", "/preview/", "/thumb/"];
-            files.iter().any(|name| request.path.contains(name))
+            let files = ["/root/", "/download/", "/preview/", "/thumb/", "/metadata/"];
+            let versions = ["/update_version/", "/versions/"];
+            let mut names = files.iter().chain(&versions);
+            names.any(|name| request.path.contains(name))
         },
     },
     Exception {
@@ -339,9 +342,10 @@ fn requests(schema: &Value, lists: &[String], closed: &[String], reader: &str) -
         if operations.as_object().unwrap().values().all(is_open) {
             continue;
         }
-        let of_id = |id: i64| match path.split_once("{id}") {
-            Some((start, end)) => format!("{start}{id}{end}"),
-            None => path.clone(),
+        // The first file of a document is a version with the same number.
+        let of_id = |id: i64| {
+            let id = id.to_string();
+            path.replace("{id}", &id).replace("{version_id}", &id)
         };
         let has_id = path.contains("{id}");
         let targets: Vec<_> = match has_id {

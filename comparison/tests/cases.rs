@@ -69,7 +69,8 @@ fn a_deliberate_difference_passes_and_is_in_the_report() {
     let list = "
         - {case: tags/tree, field: body.is_inbox_tag, reference: false, issue: 17, reason: The test needs one.}
         - {case: tags/tree, field: body.**.is_inbox_tag, reference: false, issue: 17, reason: The test needs one.}
-        - {case: tags/tree, field: body.**.inbox, depaper: false, issue: 17, reason: The test needs one.}";
+        - {case: tags/tree, field: body.**.inbox, depaper: false, issue: 17, reason: The test needs one.}
+        - {case: tags/tree, field: body.**.inbox, depaper: true, issue: 17, reason: No answer has this.}";
     let mut suite = Suite::read().unwrap();
     let rename = Some(("is_inbox_tag", "inbox"));
     let failing = |results: &Results| {
@@ -84,6 +85,26 @@ fn a_deliberate_difference_passes_and_is_in_the_report() {
     let report = report::write(&suite, &results, "The test server");
     let entry = "- `body.is_inbox_tag` in `tags/tree`, #17: The test needs one. Found in 1 cases.";
     assert!(report.contains(entry), "{report}");
+
+    let unused = |ran: bool| {
+        let entries = results.unused(&suite, |_| ran);
+        entries.iter().map(ToString::to_string).collect::<Vec<_>>()
+    };
+    let last = "tags/tree: the field body.**.inbox is nothing in the reference and true here (#17)";
+    assert_eq!(unused(true), [last]);
+    assert_eq!(unused(false), [""; 0]);
+}
+
+/// An entry can be right in a case that fails for another reason.
+#[test]
+fn a_failing_case_needs_its_entries_too() {
+    let list = "
+        - {case: tags/tree, field: body.is_inbox_tag, reference: false, issue: 17, reason: The test needs one.}";
+    let mut suite = Suite::read().unwrap();
+    suite.deliberate = DeliberateList::read(list).unwrap();
+    let results = run(&suite, "tags/tree", Some(("is_inbox_tag", "inbox")));
+    assert!(results.failures().count() > 0);
+    assert!(results.unused(&suite, |_| true).is_empty());
 }
 
 #[test]

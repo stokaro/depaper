@@ -194,7 +194,7 @@ The suite keeps lines of the source of the reference away from everybody who wor
 
 ## Deliberate differences
 
-`differences.yaml` lists where Depaper differs on purpose. Each entry has a case (`*` stands for any text), a field, the value in the reference, the value in Depaper, the issue with the decision and a reason. A value that is left out means that the field is not there. The entry allows only this pair of values, so another change of the field is still found. The report shows all entries, and the migration guide ([#74](https://github.com/stokaro/depaper/issues/74)) uses them.
+`differences.yaml` lists where Depaper differs on purpose. Each entry has a case (`*` stands for any text), a field, the value in the reference, the value in Depaper, the issue with the decision and a reason. A value that is left out means that the field is not there. The entry allows only this pair of values, so another change of the field is still found. If `only` names the field in the case, its whole name is one key: `body["results[].document_count"][6]`. `check` fails if no case needs an entry, because the entry then says something wrong, or its field has a mistake. It counts the cases that fail for another reason too. A run with a filter does not check this. The report shows all entries, and the migration guide ([#74](https://github.com/stokaro/depaper/issues/74)) uses them.
 
 ## Search
 

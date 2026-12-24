@@ -5,15 +5,15 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::{Context, Result, ensure};
 
-use crate::compare::{self, Difference};
+use crate::compare::{self, Deliberate, Difference};
 use crate::corpus::Answers;
 use crate::run::{Outcome, Server, Variant};
 use crate::{Case, Recording, Suite, report, search};
 
 /// The state of one variant of a case.
 pub enum State {
-    /// The answers are equal, apart from these deliberate differences.
-    Passed(BTreeSet<usize>),
+    /// The answers are equal, apart from the deliberate differences.
+    Passed,
     Failed(Vec<Problem>),
 }
 
@@ -38,12 +38,14 @@ impl std::fmt::Display for Problem {
 pub struct Checked {
     /// The operations and the query parameters that the case used.
     pub used: Vec<report::Use>,
+    /// The entries of `differences.yaml` that it needs, also if it fails.
+    pub deliberate: BTreeSet<usize>,
     pub state: State,
 }
 
 impl Checked {
     pub fn passed(&self) -> bool {
-        matches!(self.state, State::Passed(_))
+        matches!(self.state, State::Passed)
     }
 }
 
@@ -88,12 +90,29 @@ impl Results {
         Ok(())
     }
 
+    /// The entries of `differences.yaml` that no case needs. Such an entry says
+    /// something wrong about the two programs, or its field has a mistake.
+    /// `ran` says whether all cases ran that an entry can describe.
+    pub fn unused<'a>(
+        &self,
+        suite: &'a Suite,
+        ran: impl Fn(&Deliberate) -> bool,
+    ) -> Vec<&'a Deliberate> {
+        let checked = self.checked.values();
+        let used: BTreeSet<_> = checked.flat_map(|checked| &checked.deliberate).collect();
+        let entries = suite.deliberate.entries().enumerate();
+        entries
+            .filter(|(position, entry)| !used.contains(position) && ran(entry))
+            .map(|(_, entry)| entry)
+            .collect()
+    }
+
     pub fn failures(&self) -> impl Iterator<Item = (&Variant, &[Problem])> {
         self.checked
             .iter()
             .filter_map(|(variant, checked)| match &checked.state {
                 State::Failed(problems) => Some((variant, problems.as_slice())),
-                State::Passed(_) => None,
+                State::Passed => None,
             })
     }
 }
@@ -143,11 +162,15 @@ fn check(
         }
     }
     let state = if problems.is_empty() {
-        State::Passed(deliberate)
+        State::Passed
     } else {
         State::Failed(problems)
     };
-    Ok(Checked { used, state })
+    Ok(Checked {
+        used,
+        deliberate,
+        state,
+    })
 }
 
 /// The two lists of cases that Depaper passes.
