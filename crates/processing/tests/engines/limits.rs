@@ -385,6 +385,20 @@ fn too_much_work_has_its_own_signal() {
     assert_eq!(status.signal(), Some(XCPU), "{status}");
 }
 
+/// With too little memory for all, Linux ends the process with the highest number.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_server_outlives_its_child_processes() {
+    let much = (1_u64 << 30).to_string();
+    let output = Command::new(env!("CARGO_BIN_EXE_depaper-processing"))
+        .args(["child-process", "limited", &much, &much, "9"])
+        .arg(std::process::id().to_string())
+        .args(["/bin/cat", "/proc/self/oom_score_adj"])
+        .output()
+        .unwrap();
+    assert_eq!(output.stdout, b"1000\n");
+}
+
 /// The memory of a program contains the document, and it must not reach a disk
 /// when the program ends itself. Linux ignores a limit of 0 when it gives the
 /// memory to a program such as systemd-coredump, and that took so long that the
