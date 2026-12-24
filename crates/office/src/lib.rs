@@ -5,9 +5,8 @@
 //! It has no limits of its own for time and memory, so the caller runs it in a
 //! process that has them. It starts no program and opens no connection.
 
-mod sheet;
-mod slides;
-mod word;
+#[cfg(feature = "libraries")]
+mod libraries;
 
 use serde::{Deserialize, Serialize};
 
@@ -57,6 +56,9 @@ pub struct Metadata {
 pub enum Error {
     #[error("the file is protected with a password")]
     Password,
+    /// The formats of these programs are different ones.
+    #[error("the file is from a version of Office before 97")]
+    TooOld,
     /// The words of the library.
     #[error("{0}")]
     Unreadable(String),
@@ -68,19 +70,31 @@ pub type Result<T> = std::result::Result<T, Error>;
 ///
 /// # Errors
 ///
-/// The file is damaged, is no file of this kind, or needs a password.
+/// The file is damaged, is no file of this kind, is too old, or needs a
+/// password.
+#[cfg(feature = "libraries")]
 pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
-    match kind {
-        Kind::Docx | Kind::Doc | Kind::Odt | Kind::Rtf => word::convert(content, kind),
-        Kind::Xlsx | Kind::Xls | Kind::Ods => sheet::convert(content, kind),
-        Kind::Pptx | Kind::Ppt => slides::convert(content, kind),
-    }
+    libraries::convert(content, kind)
+}
+
+/// This build has no libraries for office files.
+///
+/// # Errors
+///
+/// Always.
+#[cfg(not(feature = "libraries"))]
+pub fn convert(_content: &[u8], _kind: Kind) -> Result<Converted> {
+    let reason = "this build of Depaper cannot read office files";
+    Err(Error::Unreadable(reason.into()))
 }
 
 impl Kind {
-    /// The kind of files with this media type.
+    /// The kind of files with this media type, if this build can read them.
     #[must_use]
     pub fn of(media_type: &str) -> Option<Self> {
+        if !cfg!(feature = "libraries") {
+            return None;
+        }
         Some(match media_type {
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document" => Self::Docx,
             "application/msword" => Self::Doc,
@@ -97,14 +111,4 @@ impl Kind {
             _ => return None,
         })
     }
-}
-
-/// The page has an empty box in the place of the letter.
-fn no_font(letter: char, count: u64) -> String {
-    let code = u32::from(letter);
-    format!("no font has the letter U+{code:04X}, which the file has {count} times")
-}
-
-fn unreadable(error: impl std::fmt::Display) -> Error {
-    Error::Unreadable(error.to_string())
 }

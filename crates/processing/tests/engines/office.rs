@@ -473,3 +473,93 @@ fn other_types_are_refused() {
         "{error}"
     );
 }
+
+/// A file of the kind that Office wrote before 2007, with one stream.
+fn compound_file(stream: &str, start: &[u8]) -> Vec<u8> {
+    const SECTOR: usize = 512;
+    const NONE: u32 = 0xffff_ffff;
+    const LAST: u32 = 0xffff_fffe;
+    const TABLE: u32 = 0xffff_fffd;
+    let numbers =
+        |numbers: &[u32]| -> Vec<u8> { numbers.iter().flat_map(|it| it.to_le_bytes()).collect() };
+    let mut header = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1".to_vec();
+    header.resize(24, 0);
+    // The versions, the order of the bytes, and the sizes of the sectors.
+    header.extend([0x3e, 0, 3, 0, 0xfe, 0xff, 9, 0, 6, 0]);
+    header.resize(44, 0);
+    header.extend(numbers(&[1, 1, 0, 4096, LAST, 0, LAST, 0, 0]));
+    header.resize(SECTOR, 0xff);
+    // The table is sector 0, the directory sector 1, and the stream has eight.
+    let mut table = numbers(&[TABLE, LAST, 3, 4, 5, 6, 7, 8, 9, LAST]);
+    table.resize(SECTOR, 0xff);
+    let entry = |name: &str, kind: u8, child: u32, start: u32, length: u32| {
+        let mut entry: Vec<u8> = name.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let size = if name.is_empty() { 0 } else { entry.len() + 2 };
+        entry.resize(64, 0);
+        entry.extend([size as u8, 0, kind, 1]);
+        entry.extend(numbers(&[NONE, NONE, child]));
+        entry.resize(116, 0);
+        entry.extend(numbers(&[start, length, 0]));
+        entry
+    };
+    let mut content = start.to_vec();
+    content.resize(8 * SECTOR, 0);
+    let directory = [
+        entry("Root Entry", 5, 1, LAST, 0),
+        entry(stream, 2, NONE, 2, 4096),
+        entry("", 0, NONE, 0, 0),
+        entry("", 0, NONE, 0, 0),
+    ];
+    [header, table, directory.concat(), content].concat()
+}
+
+/// A person can do something about these files, so the reason is not "damaged".
+#[test]
+fn a_file_with_a_password_and_an_old_file_have_reasons_of_their_own() {
+    const XLS: &str = "application/vnd.ms-excel";
+    let folder = folder("office-reasons");
+    let start_of_97 = b"\x09\x08\x10\0\0\x06\x05\0\xbb\x0d\xcc\x07\0\0\0\0\x06\0\0\0";
+    let start_of_95 = b"\x09\x08\x08\0\0\x05\x05\0\xbb\x0d\xcc\x07";
+    // The record for a password, with the oldest way and with the later one.
+    let oldest = [&start_of_97[..], b"\x2f\0\x06\0\0\0\x34\x12\x78\x56"].concat();
+    let later = [
+        &start_of_97[..],
+        b"\x2f\0\x36\0\x01\0\x01\0\x01\0",
+        &[7; 48],
+    ]
+    .concat();
+    let reason = |name: &str, media_type, content: &[u8]| {
+        let file = folder.join(name);
+        std::fs::write(&file, content).unwrap();
+        match PROCESSING.office(&file, media_type, &Stop::default()) {
+            Err(Error::File(reason)) => reason,
+            other => panic!("{name}: {:?}", other.map(|office| office.text)),
+        }
+    };
+    for (name, media_type, content) in [
+        ("oldest.xls", XLS, compound_file("Workbook", &oldest)),
+        ("later.xls", XLS, compound_file("Workbook", &later)),
+        ("new.xlsx", XLSX, compound_file("EncryptedPackage", b"")),
+        ("new.docx", DOCX, compound_file("EncryptedPackage", b"")),
+        ("new.pptx", PPTX, compound_file("EncryptedPackage", b"")),
+    ] {
+        let reason = reason(name, media_type, &content);
+        assert!(
+            matches!(reason, FileError::OfficeNeedsPassword),
+            "{name}: {reason}"
+        );
+    }
+    let old = reason("95.xls", XLS, &compound_file("Book", start_of_95));
+    assert!(matches!(old, FileError::OfficeTooOld), "{old}");
+    // Nothing here is for the users of another program.
+    for (name, content) in [
+        ("other.xls", compound_file("WordDocument", b"")),
+        ("damaged.xls", compound_file("Workbook", b"\x01")),
+    ] {
+        let reason = reason(name, XLS, &content);
+        let is_damaged = matches!(reason, FileError::OfficeNotReadable { .. });
+        let text = reason.to_string();
+        assert!(is_damaged && !text.contains("GridCraft"), "{name}: {text}");
+        assert!(!text.contains("file.xls"), "{name}: {text}");
+    }
+}

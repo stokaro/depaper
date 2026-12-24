@@ -92,8 +92,6 @@ pub fn run(call: Call<'_>, stop: &Stop) -> Result<Ended> {
         .env("TMPDIR", folder)
         // Each thread would otherwise reserve an area of its own.
         .env("MALLOC_ARENA_MAX", "2")
-        // Some libraries start one thread for each processor otherwise.
-        .env("RAYON_NUM_THREADS", call.threads.max(1).to_string())
         .envs(call.environment)
         .current_dir(folder)
         .stdin(Stdio::null())

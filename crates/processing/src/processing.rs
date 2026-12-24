@@ -662,6 +662,11 @@ impl Processing {
         if let Some(data) = &self.programs.language_data {
             environment.push(("TESSDATA_PREFIX", data.into()));
         }
+        if name == DEPAPER {
+            // The libraries for office files start one thread for each
+            // processor otherwise.
+            environment.push(("RAYON_NUM_THREADS", threads.max(1).to_string().into()));
+        }
         let call = Call {
             name,
             own: &self.programs.own,

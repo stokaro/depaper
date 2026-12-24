@@ -37,6 +37,11 @@ pub enum FileError {
     NeedsPassword,
     #[error("the office file needs a password")]
     OfficeNeedsPassword,
+    #[error(
+        "the office file is from a version of Office before 97, which Depaper does not read; \
+         save it in a newer format, for example DOCX, XLSX or PPTX, and import it again"
+    )]
+    OfficeTooOld,
     /// The file is damaged, or it is of a version that Depaper does not know.
     #[error("Depaper cannot read this office file: {reason}")]
     OfficeNotReadable { reason: String },

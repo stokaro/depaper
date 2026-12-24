@@ -3,12 +3,14 @@
 use deckcraft_model::{Presentation, Shape, ShapeKind};
 use deckcraft_pdf::PdfOptions;
 
-use crate::{Converted, Error, Kind, Metadata, Result, unreadable};
+use super::unreadable;
+use crate::{Converted, Error, Kind, Metadata, Result};
 
 pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
     let (presentation, missing) = if kind == Kind::Ppt {
         deckcraft_ppt::import_checked(content).map_err(|error| match error {
             deckcraft_ppt::PptError::Encrypted => Error::Password,
+            deckcraft_ppt::PptError::TooOld => Error::TooOld,
             error => unreadable(error),
         })?
     } else {

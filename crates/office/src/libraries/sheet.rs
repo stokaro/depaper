@@ -6,12 +6,16 @@ use gridcraft_engine::cmd::print::{
 use gridcraft_engine::display::cell_text;
 use gridcraft_model::{Sheet, Workbook};
 use gridcraft_pdf::letters_without_font;
+use gridcraft_xlsx::Format;
 
-use crate::{Converted, Error, Kind, Metadata, Result, no_font, unreadable};
+use super::{no_font, unreadable};
+use crate::{Converted, Error, Kind, Metadata, Result};
 
 pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
-    if gridcraft_xlsx::sniff(content) == gridcraft_xlsx::Format::Encrypted {
-        return Err(Error::Password);
+    match gridcraft_xlsx::sniff(content) {
+        Format::Encrypted => return Err(Error::Password),
+        Format::LegacyBinary => return Err(unreadable("it has no workbook")),
+        _ => {}
     }
     let name = match kind {
         Kind::Ods => "file.ods",
@@ -20,7 +24,7 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
     };
     // It keeps the results that the formulas have in the file.
     let (workbook, mut missing) =
-        gridcraft_engine::io::open_bytes(name, content).map_err(unreadable)?;
+        gridcraft_engine::io::open_bytes(name, content).map_err(refused)?;
     let options = PrintOptions {
         all_sheets: true,
         ..PrintOptions::default()
@@ -40,6 +44,20 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
         pdf: pdf.bytes,
         missing,
     })
+}
+
+/// GridCraft has only sentences here, which are for its own users. The commit
+/// is fixed, and a test has a file for each of them.
+fn refused(error: impl std::fmt::Display) -> Error {
+    let reason = error.to_string();
+    if reason.contains("(encrypted)") || reason.contains("encryption, which is not read") {
+        return Error::Password;
+    }
+    if reason.contains("(BIFF5)") {
+        return Error::TooOld;
+    }
+    let own = reason.split_once("': ");
+    unreadable(own.map_or(reason.as_str(), |(_, rest)| rest))
 }
 
 /// Row by row, with a tab between the cells. Hidden sheets are there too.

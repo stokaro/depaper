@@ -4,7 +4,8 @@ use wordcraft_doc::{Document, StoryRef};
 use wordcraft_layout::{LayoutCache, StrictOutput};
 use wordcraft_pdf::PdfOptions;
 
-use crate::{Converted, Error, Kind, Metadata, Result, no_font, unreadable};
+use super::{no_font, unreadable};
+use crate::{Converted, Error, Kind, Metadata, Result};
 
 pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
     let document = read(content, kind)?;
