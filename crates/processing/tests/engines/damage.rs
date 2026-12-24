@@ -1,10 +1,12 @@
 //! Damaged files are read as far as possible, and the report says what is
 //! missing.
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use depaper_processing::{ArchiveFiles, Processed, Programs, Source, Stop};
+use flate2::Compression;
 
 use crate::access::stand_in;
 use crate::archive::pdf_of;
@@ -135,6 +137,56 @@ fn a_wrong_number_of_pages_loses_no_page() {
             assert!(warnings.contains(said.unwrap_or_default()), "{case}");
         }
         assert!(std::fs::read(&file).unwrap() == original);
+    }
+}
+
+/// PDFium shows an empty page then, and qpdf knows the reason only if it
+/// unpacks the content.
+#[test]
+fn a_page_with_a_broken_content_is_named() {
+    let folder = folder("broken-content");
+    let packed = |change: fn(&mut Vec<u8>)| {
+        let line = b"BT /F 14 Tf 20 100 Td (The Boathouse is open on every second Friday) Tj ET";
+        let mut packer = flate2::write::ZlibEncoder::new(Vec::new(), Compression::default());
+        packer.write_all(line).unwrap();
+        let mut content = packer.finish().unwrap();
+        change(&mut content);
+        content
+    };
+    for (name, content, is_broken) in [
+        ("sound.pdf", packed(|_| ()), false),
+        // The first two bytes name the method, and the next one the kind of
+        // the first block.
+        (
+            "method.pdf",
+            packed(|content| content[..2].fill(0xff)),
+            true,
+        ),
+        ("block.pdf", packed(|content| content[2] = 0xff), true),
+    ] {
+        let mut objects: Vec<_> = three_pages().into_iter().map(String::into_bytes).collect();
+        let entries = format!("<</Filter/FlateDecode/Length {}>>stream\n", content.len());
+        objects[6] = [entries.as_bytes(), &content, b"\nendstream"].concat();
+        let file = folder.join(name);
+        std::fs::write(&file, pdf_of(&objects)).unwrap();
+        for archive_files in [ArchiveFiles::Never, ArchiveFiles::Auto] {
+            let processed = processed(&file, archive_files);
+            let case = format!("{name} {archive_files:?}: {processed:?}");
+            assert!(processed.archive.is_none(), "{case}");
+            assert_eq!(processed.page_count, Some(3), "{case}");
+            assert_eq!(processed.text.contains(WORDS[0]), !is_broken, "{case}");
+            assert!(processed.text.contains(WORDS[1]), "{case}");
+            assert!(processed.text.contains(WORDS[2]), "{case}");
+            let warnings = &processed.report.warnings;
+            if is_broken {
+                assert_eq!(warnings.len(), 2, "{case}");
+                assert!(warnings[0].contains("error decoding stream data"), "{case}");
+                let empty = "page 1: it is empty after the repair";
+                assert_eq!(warnings[1], empty, "{case}");
+            } else {
+                assert!(warnings.is_empty(), "{case}");
+            }
+        }
     }
 }
 

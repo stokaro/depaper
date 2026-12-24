@@ -20,8 +20,14 @@ pub fn repair(context: &Context<'_>, input: &Path, output: &Path) -> Result<Vec<
 }
 
 /// The same without a new file, for a question that only explains something.
+/// qpdf unpacks each content to find its mistakes. To pack it again would take
+/// most of the time.
 pub fn look(context: &Context<'_>, input: &Path) -> Result<Vec<String>> {
-    let arguments = ["--decrypt", "--decode-level=generalized"];
+    let arguments = [
+        "--decrypt",
+        "--decode-level=generalized",
+        "--compress-streams=n",
+    ];
     let nowhere = Path::new("/dev/null");
     run(
         context,
