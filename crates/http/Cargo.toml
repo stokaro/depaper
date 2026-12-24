@@ -20,10 +20,13 @@ form_urlencoded = "1.2.2"
 futures-util = { version = "0.3.34", default-features = false, features = ["alloc"] }
 http-body-util = "0.1.3"
 httpdate = "1.0.4"
+hyper = { version = "1.13.1", features = ["http1", "server"] }
+hyper-util = { version = "0.1.22", features = ["tokio"] }
 jiff = { version = "1.0.3", default-features = false, features = ["std"] }
 multer = "3.1.0"
 qrcode = { version = "0.15.0", default-features = false, features = ["std"] }
 ring = "0.17.14"
+rustix = { version = "1.1.6", features = ["process"] }
 schemars = { version = "1.2.3", default-features = false, features = ["derive", "std"] }
 serde = { version = "1.0.228", features = ["derive"] }
 serde-saphyr = "3.1.0"
@@ -33,6 +36,9 @@ tower = { version = "0.5.2", features = ["util"] }
 tracing = "0.1.45"
 unicode-normalization = "0.1.26"
 url = "2.5.9"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+socket2 = { version = "0.6.7", features = ["all"] }
 
 [dev-dependencies]
 depaper-database = { path = "../database" }

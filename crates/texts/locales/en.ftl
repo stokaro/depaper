@@ -210,6 +210,9 @@ too-many-requests =
     }
 passwords-busy = The server checks many passwords at the moment. Try again later.
 searches-busy = Too many slow searches run at the moment. Try again later.
+# The user has this server open in many tabs of the browser.
+too-many-pages = You have { $most } open pages of this server, and more of them get no live messages. Close some that you do not need.
+too-many-connections = The server has too many open connections at the moment. Try again later.
 too-slow =
     { $seconds ->
         [one] The server needs more than { $seconds } second for this. Use fewer words or filters, or try again later.

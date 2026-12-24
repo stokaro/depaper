@@ -54,6 +54,10 @@ impl<I: Input> Body<I> {
         name: &'static str,
     ) -> Result<(I, File), Failure> {
         let key = idempotency_key(&call.request.parts.headers)?;
+        // The rights are checked, and a large file may take its time.
+        if let Some(connection) = call.request.connection() {
+            connection.keep();
+        }
         let mut form = Form {
             texts: Vec::new(),
             size: 0,

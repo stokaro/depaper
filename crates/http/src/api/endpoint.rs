@@ -474,7 +474,16 @@ impl<C: Caller> Endpoint<C> {
             }
         };
         let is_signed_in = caller.request().is_signed_in;
-        self.finish(self.run(caller, content).await, is_signed_in)
+        let connection = caller.request().connection();
+        let result = self.run(caller, content).await;
+        // A large file may take its time.
+        if let Some(connection) = connection
+            && is_signed_in
+            && result.is_ok()
+        {
+            connection.keep();
+        }
+        self.finish(result, is_signed_in)
     }
 
     async fn run(&self, caller: C, content: Content) -> Result<Response, Failure> {

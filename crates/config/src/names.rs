@@ -122,6 +122,8 @@ pub(crate) fn is_from_kubernetes(name: &str) -> bool {
 pub(crate) static SETTINGS: &[Setting] = &[
     // Start
     used("DEPAPER_CONTAINER"),
+    used("DEPAPER_MAX_CONNECTIONS"),
+    used("DEPAPER_MAX_CONNECTIONS_PER_ADDRESS"),
     used("DEPAPER_MAX_UPLOAD_SIZE"),
     used("DEPAPER_PTAH"),
     used("DEPAPER_WEB_DIR"),

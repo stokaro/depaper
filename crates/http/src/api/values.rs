@@ -1,18 +1,28 @@
 //! The content of a request: JSON, a form, or a form in several parts.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use axum::body::{Body, Bytes, HttpBody};
 use axum::http::header::CONTENT_TYPE;
 use axum::http::{HeaderMap, StatusCode};
 use http_body_util::{BodyExt, Full, LengthLimitError, Limited};
 use serde_json::{Map, Value};
+use tokio::time::{Instant, timeout_at};
 
 use super::Failure;
 use crate::texts::Text;
 
 /// The largest content that describes an object. Files do not come this way.
 const LARGEST: usize = 16 * 1024 * 1024;
+
+/// How long a client can send nothing, and how long it has for a small content.
+const SILENCE: Duration = Duration::from_secs(30);
+
+/// So many bytes give a client one more second. So a line with 33 kbit in a
+/// second is enough for any size, and nobody holds a connection for long with a
+/// few bytes.
+const SLOWEST: usize = 4096;
 
 pub(super) const FORM: &str = "application/x-www-form-urlencoded";
 pub(super) const PARTS: &str = "multipart/form-data";
@@ -37,6 +47,34 @@ pub(crate) struct SmallFile {
     /// The name that the client gave it.
     pub name: String,
     pub content: Bytes,
+}
+
+/// The whole content, if it arrives in time.
+async fn collect(body: Body, largest: usize) -> Result<Bytes, Failure> {
+    let start = Instant::now();
+    let mut body = Limited::new(body, largest);
+    let mut bytes = Vec::new();
+    loop {
+        let more = Duration::from_secs((bytes.len() / SLOWEST) as u64);
+        let end = (start + SILENCE + more).min(Instant::now() + SILENCE);
+        match timeout_at(end, body.frame()).await {
+            Ok(Some(Ok(frame))) => {
+                if let Ok(data) = frame.into_data() {
+                    bytes.extend_from_slice(&data);
+                }
+            }
+            Ok(None) => return Ok(bytes.into()),
+            Ok(Some(Err(error))) if error.is::<LengthLimitError>() => {
+                let detail = Text::ContentTooLarge { bytes: largest };
+                return Err(Failure::Refused(StatusCode::PAYLOAD_TOO_LARGE, detail));
+            }
+            Ok(Some(Err(_))) => return Err(Failure::bad_request(Text::ContentIncomplete)),
+            Err(_) => {
+                let detail = Text::ContentStopped;
+                return Err(Failure::Refused(StatusCode::REQUEST_TIMEOUT, detail));
+            }
+        }
+    }
 }
 
 impl Values {
@@ -66,14 +104,7 @@ impl Values {
             };
             return Err(Failure::Refused(StatusCode::UNSUPPORTED_MEDIA_TYPE, detail));
         }
-        let bytes = match Limited::new(body, largest).collect().await {
-            Ok(bytes) => bytes.to_bytes(),
-            Err(error) if error.is::<LengthLimitError>() => {
-                let detail = Text::ContentTooLarge { bytes: largest };
-                return Err(Failure::Refused(StatusCode::PAYLOAD_TOO_LARGE, detail));
-            }
-            Err(_) => return Err(Failure::bad_request(Text::ContentIncomplete)),
-        };
+        let bytes = collect(body, largest).await?;
         if is(JSON) {
             Self::from_json(&bytes)
         } else if is(FORM) {
@@ -194,4 +225,48 @@ async fn parts(content_type: &str, bytes: Bytes) -> Result<Parts, multer::Error>
         }
     }
     Ok((pairs, files))
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::Error;
+    use futures_util::stream::unfold;
+    use tokio::time::sleep;
+
+    use super::*;
+
+    /// How many seconds the server reads a content of 100 pieces, and the size
+    /// or the status of the refusal.
+    async fn read(piece: usize, pause: u64) -> (u64, Result<usize, StatusCode>) {
+        let pieces = unfold(0, move |number| async move {
+            if number == 100 {
+                return None;
+            }
+            sleep(Duration::from_secs(pause)).await;
+            Some((Ok::<_, Error>(vec![b'a'; piece]), number + 1))
+        });
+        let start = Instant::now();
+        let result = collect(Body::from_stream(pieces), LARGEST).await;
+        let result = result.map(|bytes| bytes.len()).map_err(|failure| {
+            let Failure::Refused(status, _) = failure else {
+                panic!("the content is not refused");
+            };
+            status
+        });
+        (start.elapsed().as_secs(), result)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_large_content_has_more_time_than_a_few_bytes() {
+        let late = Err(StatusCode::REQUEST_TIMEOUT);
+        // The sign-in form with single bytes, and a client that is gone.
+        assert_eq!(read(1, 5).await, (30, late));
+        assert_eq!(read(10_000, 31).await, (30, late));
+        // A megabyte over a slow line.
+        assert_eq!(read(10_000, 2).await, (200, Ok(1_000_000)));
+        // Half as fast as necessary.
+        let (seconds, result) = read(10_000, 5).await;
+        assert_eq!(result, late);
+        assert!((50..70).contains(&seconds), "{seconds}");
+    }
 }

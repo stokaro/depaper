@@ -139,6 +139,8 @@ texts! {
     "too-many-requests" => TooManyRequests { seconds: u64 },
     "passwords-busy" => PasswordsBusy,
     "searches-busy" => SearchesBusy,
+    "too-many-pages" => TooManyPages { most: usize },
+    "too-many-connections" => TooManyConnections,
     "too-slow" => TooSlow { seconds: u64 },
 
     // Who sends a request.

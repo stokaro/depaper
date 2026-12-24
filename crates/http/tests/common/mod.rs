@@ -160,7 +160,7 @@ impl Server {
         let settings = settings(&self.secret_key, &[]);
         let stop = async { stop.await.unwrap() };
         let end = depaper_http::serve(listener, self.imports.clone(), settings, async |_| (), stop);
-        end.await.unwrap();
+        end.await;
     }
 
     /// The same server with other settings and with a port, until the test stops
@@ -277,7 +277,7 @@ impl Server {
 pub struct Running {
     pub address: SocketAddr,
     pub stop: oneshot::Sender<()>,
-    pub end: JoinHandle<std::io::Result<()>>,
+    pub end: JoinHandle<()>,
 }
 
 /// A user who sends requests with the API token.

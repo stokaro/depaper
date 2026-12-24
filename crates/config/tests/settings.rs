@@ -173,6 +173,11 @@ fn a_secret_file_replaces_the_variable() {
     assert_eq!(zone.iana_name(), Some("Europe/Prague"));
     let both = "PAPERLESS_TIME_ZONE and PAPERLESS_TIME_ZONE_FILE are both set";
     assert!(loaded.warnings[0].contains(both), "{:?}", loaded.warnings);
+
+    // The settings that only Depaper has can come from a file too.
+    let path = files.write("most", "300\n");
+    let settings = settings(&[("DEPAPER_MAX_CONNECTIONS_FILE", &path)]);
+    assert_eq!(settings.connections.most.unwrap().get(), 300);
 }
 
 /// The interface shows administrators which settings come from outside.
@@ -821,6 +826,32 @@ fn the_limits_of_an_import_can_be_turned_off() {
         limit("60"),
         (Some(Duration::from_secs(60)), Some(60 * 1024 * 1024))
     );
+}
+
+#[test]
+fn the_number_of_connections_is_never_zero() {
+    let connections = settings(&[]).connections;
+    assert_eq!(
+        (connections.most, connections.most_of_address),
+        (None, None)
+    );
+    let connections = settings(&[
+        ("DEPAPER_MAX_CONNECTIONS", "1_000"),
+        ("DEPAPER_MAX_CONNECTIONS_PER_ADDRESS", ""),
+    ]);
+    let connections = connections.connections;
+    assert_eq!(connections.most, NonZeroU32::new(1000));
+    assert_eq!(connections.most_of_address, None);
+    for value in ["0", "-1", "many", "1.5", "4294967296"] {
+        for name in [
+            "DEPAPER_MAX_CONNECTIONS",
+            "DEPAPER_MAX_CONNECTIONS_PER_ADDRESS",
+        ] {
+            let problem = problem(&[(name, value)]);
+            let expected = "a whole number from 1 to 4294967295";
+            assert!(problem.contains(expected), "{problem}");
+        }
+    }
 }
 
 #[test]

@@ -11,6 +11,10 @@ Nothing may need this connection. Some proxies do not let it through, and a mess
 
 Other requests get the status 403.
 
+One user can have 50 of these connections, and all users together half of the [connections of the server](settings.md#connections). More of them get the status 503, and `detail` has the reason. A page without the connection asks the server from time to time instead.
+
+The server sends a ping of the WebSocket protocol every 30 seconds. Browsers and libraries answer it by themselves. If nothing arrives for 90 seconds, the client is gone, and the server closes the connection. A client that has nothing to say stays connected.
+
 The connection ends when the session ends: after a sign-out, a new password, the end of its time, or when an administrator deactivates the account. No message about a later event goes out. These are the codes of the end:
 
 | Code | Reason |
@@ -105,5 +109,3 @@ To send something new:
 - For a change of documents, call `document::touch`. It sets the time of the last change and writes the event. `crates/core/tests/search_stamps.rs` fails when a function changes this time without an event.
 - Decide in `reader.rs` who gets it. Never put something into a message that its reader could not get from the API.
 - Add the form of the message to `crates/http/src/live.rs` and to this page, and a case to `comparison/cases/live.yaml`.
-
-Not built yet: limits for the number of connections, for each user and in total, and an end for clients that do not answer ([#254](https://github.com/stokaro/depaper/issues/254)). The place for both is in `crates/http/src/live.rs`.

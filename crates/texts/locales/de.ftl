@@ -153,6 +153,8 @@ too-many-requests =
     }
 passwords-busy = Der Server prüft im Moment viele Passwörter. Versuchen Sie es später erneut.
 searches-busy = Im Moment laufen zu viele langsame Suchen. Versuchen Sie es später erneut.
+too-many-pages = Sie haben { $most } Seiten dieses Servers geöffnet, und weitere bekommen keine Live-Nachrichten. Schließen Sie einige, die Sie nicht brauchen.
+too-many-connections = Der Server hat im Moment zu viele offene Verbindungen. Versuchen Sie es später erneut.
 too-slow =
     { $seconds ->
         [one] Der Server braucht dafür mehr als { $seconds } Sekunde. Verwenden Sie weniger Wörter oder Filter, oder versuchen Sie es später erneut.

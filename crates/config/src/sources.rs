@@ -426,7 +426,7 @@ fn problem(name: &str, text: &Text, refusal: Refusal) -> String {
     }
 }
 
-/// A variable `PAPERLESS_<NAME>_FILE`. The content of the file goes into
+/// A variable `PAPERLESS_<NAME>_FILE` or `DEPAPER_<NAME>_FILE`. The content of the file goes into
 /// `PAPERLESS_<NAME>`.
 struct SecretFile {
     variable: String,
@@ -507,8 +507,12 @@ fn drop_unnamed_files(source: &mut Source, warnings: &mut Vec<String>) {
 fn secret_files(source: &Source) -> Vec<SecretFile> {
     let files = source.keys().filter_map(|variable| {
         let name = variable.strip_suffix("_FILE")?;
-        let is_setting = names::find(variable).is_some() || !name.starts_with("PAPERLESS_");
-        let name = names::find(name).filter(|_| !is_setting)?.name;
+        let can_have_file = ["PAPERLESS_", "DEPAPER_"]
+            .iter()
+            .any(|start| name.starts_with(start));
+        let is_setting = names::find(variable).is_some();
+        let name = names::find(name).filter(|_| can_have_file && !is_setting)?;
+        let name = name.name;
         Some(SecretFile {
             variable: variable.clone(),
             name,
