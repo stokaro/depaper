@@ -240,6 +240,58 @@
       }
     ]
   },
+  "tasks/empty filter: GET /api/tasks/?status=&task_id={task.contract}": {
+    "checksum": "f0761c5bdbfe3541",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "status": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/empty filter: GET /api/tasks/?task_type=&task_id={task.contract}": {
+    "checksum": "4d16b8372bf5fcc4",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "task_type": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
   "tasks/filter of version 9: GET /api/tasks/": {
     "checksum": "c834ad28beef6a85",
     "results": [
@@ -3029,32 +3081,6 @@
       }
     ]
   },
-  "tasks/filter: GET /api/tasks/?status=&task_id={task.contract}": {
-    "checksum": "85226ab9119bc6ce",
-    "results": [
-      {
-        "for": [
-          "admin v10"
-        ],
-        "answers": [
-          {
-            "status": 400,
-            "headers": {
-              "allow": "GET, HEAD, OPTIONS",
-              "content-type": "application/json",
-              "x-api-version": "10",
-              "x-version": "3.6.3"
-            },
-            "body": {
-              "status": [
-                "<text>"
-              ]
-            }
-          }
-        ]
-      }
-    ]
-  },
   "tasks/filter: GET /api/tasks/?status=failure": {
     "checksum": "49efc8798c72936b",
     "results": [
@@ -3442,32 +3468,6 @@
                     "title": "Rental contract"
                   }
                 }
-              ]
-            }
-          }
-        ]
-      }
-    ]
-  },
-  "tasks/filter: GET /api/tasks/?task_type=&task_id={task.contract}": {
-    "checksum": "a012eb900e990147",
-    "results": [
-      {
-        "for": [
-          "admin v10"
-        ],
-        "answers": [
-          {
-            "status": 400,
-            "headers": {
-              "allow": "GET, HEAD, OPTIONS",
-              "content-type": "application/json",
-              "x-api-version": "10",
-              "x-version": "3.6.3"
-            },
-            "body": {
-              "task_type": [
-                "<text>"
               ]
             }
           }

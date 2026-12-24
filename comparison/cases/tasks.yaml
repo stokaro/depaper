@@ -34,8 +34,10 @@
     - GET /api/tasks/?result=nonsense
     - GET /api/tasks/?date_created_after={date_created.contract}
     - GET /api/tasks/?date_created_before={date_created.contract}
-    - GET /api/tasks/?status=&task_id={task.contract}
-    - GET /api/tasks/?task_type=&task_id={task.contract}
+- case: empty filter
+  version: 10
+  only: [count]
+  each: ["GET /api/tasks/?status=&task_id={task.contract}", "GET /api/tasks/?task_type=&task_id={task.contract}"]
 - case: filter of version 9
   version: 9
   only: ["[].task_file_name", "[].status"]

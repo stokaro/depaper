@@ -777,6 +777,58 @@
   depaper: [contract.pdf]
   issue: 111
   reason: The status in an answer has capitals. A filter with this name works too, and the reference refuses it.
+- case: "tasks/empty filter*"
+  field: status
+  reference: 400
+  depaper: 200
+  issue: 110
+  reason: An empty filter is no filter. The reference refuses it in the list of tasks.
+- case: "tasks/empty filter*"
+  field: "body.*"
+  reference: ["<text>"]
+  issue: 110
+  reason: An empty filter is no filter. The reference refuses it in the list of tasks.
+- case: "tasks/empty filter*"
+  field: body.count
+  depaper: 1
+  issue: 110
+  reason: An empty filter is no filter. The reference refuses it in the list of tasks.
+- case: "tasks/filter of version 9: GET /api/tasks/?task_name=&*"
+  field: "body.*[0]"
+  depaper: SUCCESS
+  issue: 111
+  reason: An empty filter is no filter. The reference finds no task with it.
+- case: "tasks/filter of version 9: GET /api/tasks/?task_name=&*"
+  field: "body.*[0]"
+  depaper: contract.pdf
+  issue: 111
+  reason: An empty filter is no filter. The reference finds no task with it.
+- case: "tasks/filter of version 9: GET /api/tasks/?type=manual_task&type=auto_task*"
+  field: "body.*[0]"
+  depaper: SUCCESS
+  issue: 111
+  reason: A filter with several values finds the tasks that fit one of them. The reference takes only the last value.
+- case: "tasks/filter of version 9: GET /api/tasks/?type=manual_task&type=auto_task*"
+  field: "body.*[0]"
+  depaper: contract.pdf
+  issue: 111
+  reason: A filter with several values finds the tasks that fit one of them. The reference takes only the last value.
+- case: "tasks/numbers with parameters: GET /api/tasks/status_counts/?owner=99999"
+  field: status
+  reference: 400
+  depaper: 200
+  issue: 110
+  reason: A user who does not exist has no tasks, so all numbers are 0. The reference refuses the filter.
+- case: "tasks/numbers with parameters: GET /api/tasks/status_counts/?owner=99999"
+  field: body.owner
+  reference: ["<text>"]
+  issue: 110
+  reason: A user who does not exist has no tasks, so all numbers are 0. The reference refuses the filter.
+- case: "tasks/numbers with parameters: GET /api/tasks/status_counts/?owner=99999"
+  field: "body.*"
+  depaper: 0
+  issue: 110
+  reason: A user who does not exist has no tasks, so all numbers are 0. The reference refuses the filter.
 - case: "documents-change/objects that the user cannot see"
   field: status
   reference: 200
