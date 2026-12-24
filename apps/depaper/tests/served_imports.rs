@@ -16,6 +16,8 @@ use std::time::{Duration, Instant};
 
 use common::{TestDatabase, random_password};
 use depaper_database::{DatabaseSettings, System};
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use program::{Server, exchange, failure, open, program, send_and_leave};
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -264,6 +266,78 @@ on_every_system! {
         }
         assert_eq!(ada.json("/api/documents/", &[])["count"], 3);
         assert_eq!(installation.media().len(), 6);
+    }
+
+    async fn days_follow_the_time_zone_of_the_installation(database: TestDatabase) {
+        // In this zone the day changes soon or a moment ago, so it is not the
+        // day of UTC.
+        let start = Timestamp::now();
+        let hour = start.as_second() / 3600 % 24;
+        let offset = if hour >= 10 { 24 - hour } else { -hour - 2 };
+        let zone = TimeZone::fixed(jiff::tz::offset(i8::try_from(offset).unwrap()));
+        let day = start.to_zoned_datetime(zone).date();
+        let today = day.to_string();
+        assert_ne!(today, start.to_string()[..10]);
+        let mut installation = Installation::new(&database.settings);
+        let file = installation.folder.path().join("zone");
+        // These names have the opposite sign.
+        fs::write(&file, format!("Etc/GMT{:+}\n", -offset)).unwrap();
+        installation
+            .command
+            .env("TZ", "America/New_York")
+            .env("PAPERLESS_TIME_ZONE", "UTC")
+            .env("PAPERLESS_TIME_ZONE_FILE", &file);
+        let mut server = installation.start();
+        let ada = installation.client(&server);
+        let task = ada.upload("letter.txt", b"The pelican sends a letter").unwrap();
+        let record = ada.end_of(&task, SOON);
+        let id = record["related_document"].as_i64().unwrap();
+
+        let path = format!("/api/documents/{id}/");
+        let before = ada.json(&path, &[]);
+        let ending = format!("{offset:+03}:00");
+        for time in [&before["added"], &before["modified"], &record["date_done"]] {
+            let time = time.as_str().unwrap();
+            assert!(time.starts_with(&today) && time.ends_with(&ending), "{time} on {today}{ending}");
+        }
+        assert_eq!(before["created"], today);
+        let count = |query: &str| {
+            let start = Instant::now();
+            loop {
+                let list = ada.json(&format!("/api/documents/?{query}"), &[]);
+                // On a busy computer the index can need more time.
+                if list.get("search_warning").is_none_or(Value::is_null) {
+                    return list["count"].as_i64().unwrap();
+                }
+                assert!(start.elapsed() < SOON, "{list}");
+            }
+        };
+        let day_after = day.tomorrow().unwrap();
+        assert_eq!(count(&format!("added__date__gte={today}&added__date__lt={day_after}")), 1);
+        assert_eq!(count(&format!("added__date__lt={today}")), 0);
+        assert_eq!(count("query=added:today"), 1);
+        assert_eq!(count("query=added:yesterday"), 0);
+        server.signal("-TERM");
+        assert!(server.wait_for_end().success());
+        let log = server.rest_of_log();
+        for line in log.lines() {
+            let (time, _) = line.split_once(' ').unwrap();
+            assert!(time.starts_with(&today) && time.ends_with(&ending), "{line}");
+        }
+        assert!(log.contains("a task succeeded"), "{log}");
+
+        // Another zone shows the same moment, and the date of the document stays.
+        installation
+            .command
+            .env_remove("PAPERLESS_TIME_ZONE_FILE")
+            .env("PAPERLESS_TIME_ZONE", "Asia/Tokyo");
+        let server = installation.start();
+        let ada = installation.client(&server);
+        let after = ada.json(&path, &[]);
+        assert_eq!(after["created"], before["created"]);
+        let moment = |document: &Value| -> Timestamp { document["added"].as_str().unwrap().parse().unwrap() };
+        assert_eq!(moment(&after), moment(&before));
+        assert!(after["added"].as_str().unwrap().ends_with("+09:00"));
     }
 
     async fn a_killed_server_loses_no_upload_that_it_answered(database: TestDatabase) {

@@ -214,6 +214,9 @@ fn main() -> ExitCode {
         hidden,
     } = loaded;
     log::hide(hidden);
+    if result.is_ok() {
+        log::use_zone(settings.time_zone.clone());
+    }
     if step == Step::Work {
         log::start(result.is_ok() && settings.debug);
     }

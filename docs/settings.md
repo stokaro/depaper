@@ -110,6 +110,17 @@ PAPERLESS_DB_OPTIONS=sslmode=verify-full,sslrootcert=/certs/ca.crt,pool.max_size
 
 `PAPERLESS_WEBSERVER_WORKERS` and `GRANIAN_WORKERS` have no effect. One process answers all requests, with a thread for each processor.
 
+## Time zone
+
+`PAPERLESS_TIME_ZONE` is a name from the IANA time zone database, for example `Europe/Berlin`. The default is `UTC`, and an unknown name stops the start. The variable `TZ` of the container has no effect.
+
+- The API returns points in time with the offset of this zone, and the lines of the log begin with such a time. If a wrong setting stops the start, the log uses UTC.
+- "Today" and other days in filters and in the search are days of this zone.
+- A new document gets the day of its file in this zone. The date of a document is only a day. It never moves, whatever the zone of the server or of the browser is.
+- Regular jobs run by the clock of this zone.
+
+The database has points in time in UTC. So another zone changes how they are shown and nothing else.
+
 ## Regular jobs
 
 | Setting | Default | Job |
@@ -172,8 +183,8 @@ A new `PAPERLESS_SECRET_KEY` ends all sessions. Passwords and API tokens stay va
 Depaper writes the address of each failed attempt to the log. The line for a failed attempt is the same as in paperless-ngx, so a filter for the texts works with both. The time and the level before it have another form:
 
 ```
-2026-12-23T08:15:30.123456Z  INFO paperless.auth: Login failed for user `anna` from IP `203.0.113.7`.
-2026-12-23T08:15:42.654321Z  INFO paperless.auth: Login failed for user `anna` from private IP `192.168.1.20`.
+2026-12-23T09:15:30.123456+01:00  INFO paperless.auth: Login failed for user `anna` from IP `203.0.113.7`.
+2026-12-23T09:15:42.654321+01:00  INFO paperless.auth: Login failed for user `anna` from private IP `192.168.1.20`.
 ```
 
 ## Imports
