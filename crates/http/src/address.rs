@@ -71,7 +71,7 @@ impl Visit {
     }
 
     /// The name of the server without the port.
-    fn host(&self) -> Option<&str> {
+    pub fn host(&self) -> Option<&str> {
         let host = self.origin.as_ref()?.host_str()?;
         Some(host.strip_suffix('.').unwrap_or(host))
     }

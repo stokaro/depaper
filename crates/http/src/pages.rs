@@ -73,6 +73,11 @@ pub(crate) struct Field {
 pub(crate) enum FieldKind {
     UserName,
     CurrentPassword,
+    /// A password manager offers to make one.
+    NewPassword,
+    MailAddress {
+        is_optional: bool,
+    },
     /// A code of an app or a recovery code. Both have only digits, but a user
     /// can type a space between them.
     Code,
@@ -83,6 +88,10 @@ impl FieldKind {
         match self {
             Self::UserName => r#"autocomplete="username" autocapitalize="none" spellcheck="false""#,
             Self::CurrentPassword => r#"type="password" autocomplete="current-password""#,
+            Self::NewPassword => r#"type="password" autocomplete="new-password""#,
+            Self::MailAddress { .. } => {
+                r#"type="email" autocomplete="email" autocapitalize="none" spellcheck="false""#
+            }
             Self::Code => {
                 r#"inputmode="numeric" autocomplete="one-time-code" autocapitalize="none" spellcheck="false""#
             }
@@ -154,9 +163,7 @@ impl Page {
         status: StatusCode,
         appearance: Appearance,
     ) -> Response {
-        let title = appearance.title.as_ref();
-        let title = title.or(state.settings.app_title.as_ref());
-        let title = title.map_or("Depaper", String::as_str);
+        let title = state.title_of(&appearance);
         let logo = state.logo(appearance.logo.as_deref());
         let logo = logo.map(|logo| with_base(state.base(), logo));
         let Some(nonce) = random_text() else {
@@ -310,14 +317,16 @@ impl Page {
         .filter_map(|(id, is_there)| is_there.then_some(id))
         .collect();
         let mut attributes = format!(
-            r#"id="{name}" name="{name}" value="{}" required {}"#,
+            r#"id="{name}" name="{name}" value="{}" {}"#,
             escape(&field.value),
             field.kind.attributes()
         );
         if !descriptions.is_empty() {
             attributes += &format!(r#" aria-describedby="{}""#, descriptions.join(" "));
         }
+        let is_optional = matches!(field.kind, FieldKind::MailAddress { is_optional: true });
         for (attribute, is_there) in [
+            (" required", !is_optional),
             (r#" aria-invalid="true""#, field.is_wrong),
             (" autofocus", has_focus),
         ] {

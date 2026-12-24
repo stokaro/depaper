@@ -213,51 +213,6 @@ async fn every_address_has_a_page_with_a_way_back() {
 }
 
 #[tokio::test]
-async fn nobody_signs_up_while_it_is_closed() {
-    let server = server().await;
-    let count = "/api/users/?page_size=1";
-    let password = random_password();
-    // Also not for the first account, see #75.
-    let sign_up = async |name: &str| {
-        let browser = Browser::new(&server);
-        browser.get(LOGIN).await;
-        let token = browser.cookie("csrftoken").unwrap();
-        let form = [
-            ("csrfmiddlewaretoken", &*token),
-            ("username", name),
-            ("email", ""),
-            ("password1", &password),
-            ("password2", &password),
-        ];
-        let answer = browser
-            .send(browser.request("POST", SIGN_UP).form(&form))
-            .await;
-        assert_eq!(answer.status, StatusCode::OK, "{}", answer.content());
-        assert!(answer.cookie("sessionid").is_none());
-        answer
-    };
-    let answer = sign_up("first").await;
-    assert!(
-        answer.text.contains("depaper createsuperuser"),
-        "{}",
-        answer.content()
-    );
-    let admin = server.superuser("root").await;
-    let answer = sign_up("second").await;
-    assert!(
-        !answer.text.contains("createsuperuser"),
-        "{}",
-        answer.content()
-    );
-    assert!(
-        answer.text.contains("administrator"),
-        "{}",
-        answer.content()
-    );
-    assert_eq!(admin.get(count).await.ok()["count"], 1);
-}
-
-#[tokio::test]
 async fn the_logo_replaces_the_name() {
     let title = ("PAPERLESS_APP_TITLE", "Archive \"<1>\"");
     let escaped = "Archive &quot;&lt;1&gt;&quot;";

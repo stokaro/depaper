@@ -608,7 +608,7 @@ fn object<T>(
 }
 
 /// Finds typing mistakes. Only a mail can show that an address exists.
-fn is_mail_address(text: &str) -> bool {
+pub(crate) fn is_mail_address(text: &str) -> bool {
     let Some((name, host)) = text.rsplit_once('@') else {
         return false;
     };

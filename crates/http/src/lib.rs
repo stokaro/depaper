@@ -1,13 +1,16 @@
 //! The HTTP interface of the server.
 
+mod account_mail;
 mod account_pages;
 mod address;
 mod api;
 mod authentication;
 mod cookies;
+mod forms;
 mod front;
 mod limit;
 mod live;
+mod new_password;
 mod notices;
 mod pages;
 mod random;
@@ -15,6 +18,7 @@ mod requests;
 mod resources;
 mod second_step;
 mod sign_in;
+mod sign_up;
 mod texts;
 mod web;
 
@@ -30,12 +34,13 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get};
 use axum::{Json, Router};
 use depaper_config::{Accounts, MailSettings, Problems, Proxy, SecretKey, SignIn, TimeZone};
-use depaper_core::{Archive, Imports, TaskKind};
+use depaper_core::{Appearance, Archive, Imports, TaskKind};
 use depaper_storage::MediaStore;
 use serde_json::json;
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 
+use account_mail::AccountMail;
 use address::{Addresses, Visit};
 use cookies::Cookies;
 use limit::Limit;
@@ -116,6 +121,7 @@ pub(crate) struct State {
     /// account. The page has a limit of its own, so a broken app does not close
     /// it.
     code_limit: Limit<String>,
+    account_mail: AccountMail,
 }
 
 impl State {
@@ -129,6 +135,21 @@ impl State {
     fn visit(&self, headers: &HeaderMap, extensions: &Extensions) -> Visit {
         let known = extensions.get().cloned();
         known.unwrap_or_else(|| self.addresses.visit(headers, extensions))
+    }
+
+    /// The name of the installation.
+    fn title_of<'a>(&'a self, appearance: &'a Appearance) -> &'a str {
+        let title = appearance.title.as_ref();
+        let title = title.or(self.settings.app_title.as_ref());
+        title.map_or("Depaper", String::as_str)
+    }
+
+    async fn title(&self) -> String {
+        let appearance = self.archive.appearance().await.unwrap_or_else(|error| {
+            tracing::error!(%error, "the title cannot be read");
+            Default::default()
+        });
+        self.title_of(&appearance).to_owned()
     }
 
     /// The address of the logo without the base path. `stored` is the path below
@@ -201,8 +222,12 @@ pub fn router(imports: Imports, settings: Settings) -> Router {
 
 fn router_for(imports: Imports, mut settings: Settings, requests: &Requests) -> Router {
     let archive = imports.archive().clone();
-    let archive = archive.with_secret_key(settings.secret_key.expose());
+    let account_mail = AccountMail::new(&settings);
+    let archive = archive
+        .with_secret_key(settings.secret_key.expose())
+        .with_confirmation(account_mail.needs_confirmation());
     let state = Arc::new(State {
+        account_mail,
         addresses: Addresses::new(&settings.proxy),
         cookies: Cookies::new(&settings.proxy),
         web: Web::new(settings.web.take(), &settings),
@@ -240,6 +265,8 @@ fn router_for(imports: Imports, mut settings: Settings, requests: &Requests) -> 
         .merge(sign_in::router(&state))
         .merge(second_step::router(&state))
         .merge(account_pages::router(&state))
+        .merge(sign_up::router(&state))
+        .merge(new_password::router(&state))
         .merge(resources::router(Arc::clone(&state)))
         .fallback(any(others));
     front::around(requests.around(server), state)
