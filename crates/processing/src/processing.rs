@@ -341,7 +341,7 @@ impl Processing {
             ..settings.clone()
         };
         let processed = self.pdf(&office.pdf, &settings, &clock, stop);
-        let processed = processed.map_err(|error| self.too_slow_or(error))?;
+        let processed = processed.map_err(|error| self.too_much_or(error))?;
         if processed.archive.is_none() {
             return Err(FileError::Defect.into());
         }
@@ -555,14 +555,28 @@ impl Processing {
         self.office_until(file, media_type, &clock, stop)
     }
 
-    /// The file is the reason if its conversion never ends, and not the server.
-    fn too_slow_or(&self, error: Error) -> Error {
-        if took_too_long(&error) {
-            let seconds = self.limits.time.min(self.limits.office_time).as_secs();
-            FileError::OfficeTooSlow { seconds }.into()
-        } else {
-            error
-        }
+    /// The file is the reason if its conversion needs too much, and not the
+    /// server. No setting changes these limits.
+    fn too_much_or(&self, error: Error) -> Error {
+        use InstallationError::{Killed, OutOfMemory, Stopped, TookTooLong};
+        let Error::Installation(reason) = error else {
+            return error;
+        };
+        let too_much = match reason {
+            TookTooLong { .. } => {
+                let seconds = self.limits.time.min(self.limits.office_time).as_secs();
+                FileError::OfficeTooSlow { seconds }
+            }
+            OutOfMemory { megabytes, .. } => FileError::OfficeTooLarge { megabytes },
+            Killed { .. } => FileError::OfficeKilled,
+            // It crashed, or it wrote too much.
+            Stopped { reason, .. } => {
+                let reason = format!("the conversion was stopped: {reason}");
+                FileError::OfficeNotReadable { reason }
+            }
+            reason => return reason.into(),
+        };
+        too_much.into()
     }
 
     fn office_until(
@@ -580,7 +594,7 @@ impl Processing {
         let folder = self.folder()?;
         let task = Task::Office { kind };
         let answer = clock.run(|end| self.work(file, folder.path(), task, 1, end, stop));
-        let answer = answer.map_err(|error| self.too_slow_or(error))?;
+        let answer = answer.map_err(|error| self.too_much_or(error))?;
         let Answer::Office(Contents {
             text,
             created,
@@ -890,8 +904,11 @@ fn seconds_until(end: Instant) -> f64 {
 /// Tells whether the child process of Depaper did not come to its end, and not
 /// a program that it started.
 fn is_end_of_depaper(error: &Error) -> bool {
-    use InstallationError::{OutOfMemory, Stopped};
-    let Error::Installation(OutOfMemory { program, .. } | Stopped { program, .. }) = error else {
+    use InstallationError::{Killed, OutOfMemory, Stopped};
+    let Error::Installation(
+        OutOfMemory { program, .. } | Stopped { program, .. } | Killed { program },
+    ) = error
+    else {
         return false;
     };
     program == DEPAPER

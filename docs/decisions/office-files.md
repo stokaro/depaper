@@ -59,11 +59,13 @@ A ZIP file without one of these parts is no office file and is refused as before
 A file whose text is lost without a report must not enter the archive as if it were complete. So:
 
 - A type that is not good enough is refused with a reason.
-- `missing` has one line for each part that the converter left out: a picture that cannot be read, a letter without a font, pages after the limit. WordCraft names 256 letters and 256 pictures and gives the number of the others, and after 1,000 lines Depaper does the same.
+- `missing` has one line for each kind of thing that the converter left out: pictures that cannot be read, letters without a font, pages after the limit. A line has the number of all, and at most 50 names.
 - The text of a file has a limit of 64 MB, and a file above it is refused. A property of a file is cut after 10,000 bytes, and a file has at most 200 of them.
 - `depaper-processing` compares the words of the text with the words on the pages, in both directions. For `docx`, `odt`, `pptx`, `ppsx` and `ppt` it also reads the words of the file itself, without the libraries, and looks for them in the text and on the pages. In the files of Apache POI, this found four `ppt` files that lose words, one of them 27. `xlsx` files have no such comparison, see [what the tables lose](#tables). Words that are not there have a line with their number and the first 50 of them.
 - WordCraft reads text boxes that stand inside each other only to the fourth level, and draws tables inside each other only to the ninth. Both cases have a line.
 - An `odt` file can have a table of LibreOffice Calc inside of it, with its picture in a format that only LibreOffice reads. WordCraft draws an empty grid there. The file has a line with the name of the object, and one with its words.
+- A Word file can take in other files (`w:altChunk`). Word files, web pages, plain texts and web archives come into the document. An RTF file comes in without its pictures. It has a line, and so do a web page with a picture from outside, a damaged file and another format. A web archive that names a picture without having it gets no line.
+- The libraries describe some losses only in sentences for their own developers. These sentences can have words of the document. So neither the log nor a person gets them: Depaper knows the usual ones and has its own text for them, and the others have one general text.
 - Comments with their authors, notes, hidden slides and hidden sheets are in the text and not on the pages, and each kind has a line. Deleted text of tracked changes is in neither.
 
 A file with such lines is imported, because the original is stored too. The task has the lines in the language of the reader. The log has them without words of the document.
@@ -73,12 +75,22 @@ These differences are no loss and have no line:
 - A number with at most three digits or a Roman number that only the pages have. These are the numbers of pages, lists and footnotes, which the program computes.
 - A word that is divided at the end of a line, or that stands together with the number of a footnote.
 
-A file is refused if nearly nothing of its text arrived. That is so if at least 100 different words are missing in the text, and
+If the pages have words and the text has less than a tenth of all words, the document gets the text of its pages too. An example is a table with nothing but one large text box.
 
-- the text has less than a tenth of all words, or
-- more than half of all words are neither in the text nor on the pages.
+A file is refused if most of its text did not arrive: at least 100 different words are neither in the text nor on a page, and these are more than half of all words. No file of [the measurement](#real-files) reaches these numbers. The worst is `KEY02.pptx`, which loses 55 of 69 words. The next one loses 27 of 609. Below 100 words, the line in the report is enough.
 
-A file without any text of its own gets the text of its pages. No file of [the measurement](#real-files) reaches these numbers. The worst are `chartex.docx`, where the text misses 40 of 44 words because all of them stand in a chart, and `KEY02.pptx` with 55 of 69. Below 100 words, a letter with one large drawing looks the same as a loss, and the line in the report is enough.
+### Results of formulas
+
+Depaper shows the results that a file has and calculates nothing, because a wrong sum is worse than a missing one. GridCraft can calculate, and [#330](https://github.com/stokaro/depaper/issues/330) is about using it.
+
+| File | LibreOffice 26.8 | Depaper |
+| --- | --- | --- |
+| a formula without a result, as `openpyxl` writes it | calculates | an empty cell, and a line with the number of these formulas |
+| 0 as the result of each formula, and the request to calculate when the file is opened, as XlsxWriter writes it | shows the 0 | shows the 0, and has a line that the results can be wrong |
+
+LibreOffice ran in the container of Gotenberg 8.38, with its usual settings.
+
+GridCraft drops the results of an array formula except the first one, because its own calculation fills them again. So Depaper reads the cells a second time, with the same library, and puts these results back. Four tables of Apache POI have more text since then, together 1,003 characters.
 
 ## The twelve types
 
@@ -138,13 +150,13 @@ The words of the 334 converted `xlsx` files were read from their XML and looked 
 
 | Part | Files with it | What is lost |
 | --- | --- | --- |
-| Cells | 238 | One file loses its words and has no line. It is from a beta version of Excel 2007, with a format that no later version has. |
+| Cells | 238 | One file loses its words. It is from a beta version of Excel 2007, with a format that no later version has. It has the general line. |
 | Comments | 25 | nothing. The text has the words and the names of the authors. |
 | Text boxes | 11 | They are on the pages. The search does not find some of their words in all 11 files, which have a line. |
 | Charts | 9 | They are on the pages. The search does not find some of their words in 5 files, which have a line. |
 | Headers and footers | 31 | nothing |
 
-224 of the 334 files have no line at all. 320 have a date of creation.
+236 of the 334 files have no line at all. 320 have a date of creation.
 
 A number that is wider than its column is `####` on the page, as in Excel, and the text has the number. With Liberation Sans in place of Calibri, 25 files had 1,867 such cells. With Carlito, 17 files have 1,309. Nobody has looked at these files in Excel, so it is not known which of them are too narrow there too. Two differences remain ([#297](https://github.com/stokaro/depaper/issues/297)): a date with the name of a month in another language has the English name, and GridCraft makes a column a little narrower than LibreOffice.
 
@@ -162,6 +174,7 @@ The issues are in the order of their use:
 | [#298](https://github.com/stokaro/depaper/issues/298) formats and widths | `ods` | GridCraft |
 | [#299](https://github.com/stokaro/depaper/issues/299) a reader | `odp` | DeckCraft |
 | [#300](https://github.com/stokaro/depaper/issues/300) a reader | `odg` | DeckCraft |
+| [#330](https://github.com/stokaro/depaper/issues/330) results of formulas that the file does not have | `xlsx` | Depaper, and GridCraft for wrong results |
 | [#301](https://github.com/stokaro/depaper/issues/301) each shared crate once | all | Depaper, and a wish to ArtCraft |
 
 Nobody has asked the ArtCraft project yet. Each contribution needs a yes of the owner first.

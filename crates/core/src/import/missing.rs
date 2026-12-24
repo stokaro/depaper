@@ -37,6 +37,14 @@ fn text(missing: Missing) -> Text {
         Missing::Comments => Text::MissingComments,
         Missing::DeepTextBoxes => Text::MissingTextBoxes,
         Missing::DeepTables => Text::OnlyTextTables,
+        Missing::InsertedFiles { count } => Text::MissingInsertedFiles { count },
+        Missing::Formulas { count } => Text::MissingResults { count },
+        Missing::OldResults { count } => Text::OldResults { count },
+        Missing::OtherSheets { count } => Text::MissingSheets { count },
+        Missing::Cells { count } => Text::MissingCells { count },
+        Missing::Controls => Text::MissingControls,
+        Missing::HeaderPictures => Text::MissingHeaderPictures,
+        Missing::LastPagesOnlyInText { most } => Text::OnlyTextLastPages { most },
         Missing::Words(names) => named(names, |count, names| Text::MissingWords { count, names }),
         Missing::WordsOnlyInText(names) => {
             named(names, |count, names| Text::OnlyTextWords { count, names })
@@ -44,7 +52,7 @@ fn text(missing: Missing) -> Text {
         Missing::WordsOnlyOnPages(names) => {
             named(names, |count, names| Text::OnlyPagesWords { count, names })
         }
-        Missing::Other { reason } => Text::MissingOther { reason },
+        Missing::Other => Text::MissingOther,
     }
 }
 

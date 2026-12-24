@@ -506,13 +506,42 @@ missing-words =
         [one] A word of the file is neither in the text nor on a page: { $names }
        *[other] { $count } words of the file are neither in the text nor on a page: { $names }
     }
-# $reason is a sentence in English from the converter.
-missing-other = Something is missing: { $reason }
+# Such a file is a part of the text of a Word file, and has another format.
+missing-inserted-files =
+    { $count ->
+        [one] A file of another format is inserted into the text, and its text or its pictures are not complete.
+       *[other] { $count } files of another format are inserted into the text, and their text or their pictures are not complete.
+    }
+missing-results =
+    { $count ->
+        [one] A formula has no saved result, so its cell is empty.
+       *[other] { $count } formulas have no saved results, so their cells are empty.
+    }
+# A program that writes such a file often puts 0 in the place of each result.
+old-results =
+    { $count ->
+        [one] The result of a formula can be wrong. The file says that it has to be calculated again, and Depaper shows the saved one.
+       *[other] The results of { $count } formulas can be wrong. The file says that they have to be calculated again, and Depaper shows the saved ones.
+    }
+missing-sheets =
+    { $count ->
+        [one] A sheet that is no table is left out, for example a sheet with only a chart.
+       *[other] { $count } sheets that are no tables are left out, for example sheets with only a chart.
+    }
+missing-cells =
+    { $count ->
+        [one] A cell of the table is damaged, and its value is missing.
+       *[other] { $count } cells of the table are damaged, and their values are missing.
+    }
+missing-controls = The form fields and the embedded objects of the table are left out.
+missing-header-pictures = The pictures in the headers and footers of the table are left out.
+missing-other = Depaper could not read all of the file, so something can be missing or look different. Compare the pages with the original.
 only-text-comments = The comments are only in the text, and not on the pages.
 only-text-notes = The notes are only in the text, and not on the pages.
 only-text-hidden-slides = The hidden slides are only in the text, and not on the pages.
 only-text-hidden-sheets = The hidden sheets are only in the text, and not on the pages.
 only-text-tables = Tables that are more than nine times inside each other are only in the text, and not on the pages.
+only-text-last-pages = The table has more than { $most } pages. The rest is only in the text.
 only-text-words =
     { $count ->
         [one] A word of the text cannot be found on the pages: { $names }

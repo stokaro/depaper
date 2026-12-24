@@ -1,15 +1,20 @@
 //! Text documents.
 
+use std::path::Path;
+
 use wordcraft_doc::{Document, StoryRef};
 use wordcraft_docbin::DocbinError;
+use wordcraft_docx::{AltChunk, ReadOptions};
 use wordcraft_layout::{LayoutCache, StrictOutput};
 use wordcraft_pdf::PdfOptions;
 
+use super::inserted::Inserted;
 use super::unreadable;
 use crate::{Converted, Error, Kind, Missing, Names, Result};
 
-pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
-    let document = read(content, kind)?;
+pub fn convert(file: &Path, content: &[u8], kind: Kind) -> Result<Converted> {
+    let inserted = Inserted::default();
+    let document = read(content, kind, &inserted)?;
     let options = PdfOptions::default();
     let layout = wordcraft_layout::layout(
         &document,
@@ -32,6 +37,10 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
     if kind == Kind::Doc && has_comments(content) {
         missing.push(Missing::Comments);
     }
+    if kind == Kind::Docx {
+        let count = inserted.incomplete(file);
+        missing.extend((count > 0).then_some(Missing::InsertedFiles { count }));
+    }
     let parts = [shown.as_str(), &comments];
     let parts: Vec<_> = parts.into_iter().filter(|part| !part.is_empty()).collect();
     Ok(Converted {
@@ -45,10 +54,17 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
 
 /// The readers keep the result that a field has in the file. Only the engine
 /// of WordCraft, which is not used here, writes the date of today into it.
-fn read(content: &[u8], kind: Kind) -> Result<Document> {
+fn read(content: &[u8], kind: Kind, inserted: &Inserted) -> Result<Document> {
     match kind {
         Kind::Docx if wordcraft_docx::is_encrypted(content) => Err(Error::Password),
-        Kind::Docx => wordcraft_docx::read(content).map_err(unreadable),
+        Kind::Docx => {
+            let read = |file: &AltChunk<'_>| inserted.read(file);
+            let options = ReadOptions {
+                chunks: Some(&read),
+                ..ReadOptions::default()
+            };
+            wordcraft_docx::read_with(content, &options).map_err(unreadable)
+        }
         Kind::Doc if wordcraft_docbin::is_encrypted(content) => Err(Error::Password),
         Kind::Doc => wordcraft_docbin::read(content).map_err(|error| refused(content, &error)),
         _ => {
@@ -132,9 +148,7 @@ fn missing(
     let count = not_read.total.saturating_add(total);
     if count > 0 {
         let pictures = not_read.list.iter().chain(&not_drawn);
-        let name = |picture: &wordcraft_doc::MissingPicture| {
-            format!("{} ({})", picture.part, picture.reason.label())
-        };
+        let name = |picture: &wordcraft_doc::MissingPicture| picture.part.clone();
         missing.push(Missing::Pictures(Names {
             count,
             names: pictures.map(name).collect(),

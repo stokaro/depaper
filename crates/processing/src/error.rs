@@ -50,6 +50,19 @@ pub enum FileError {
     )]
     OfficeTooSlow { seconds: u64 },
     #[error(
+        "this office file needs more than {megabytes} MB of memory, which is the limit for the \
+         conversion of one file"
+    )]
+    OfficeTooLarge { megabytes: u64 },
+    /// Nobody can say from outside which of the two it was. So another attempt can
+    /// have another result here.
+    #[error(
+        "the system stopped the conversion of this office file; either the file needs too much \
+         memory, or the computer had too little of it at this moment, and then another attempt \
+         can succeed"
+    )]
+    OfficeKilled,
+    #[error(
         "Depaper finds nearly nothing of the text of this office file, so it does not import it; \
          {words} words are missing"
     )]
@@ -108,6 +121,13 @@ pub enum InstallationError {
     NotStarted { program: String, reason: String },
     #[error("{program} was stopped by the system: {reason}")]
     Stopped { program: String, reason: String },
+    /// Signal 9. Nobody can say from outside who sent it, and the system does so
+    /// when the computer has no memory left.
+    #[error(
+        "{program} was stopped by the system: the memory was probably full (signal 9). Give \
+         Depaper more memory, or set PAPERLESS_THREADS_PER_WORKER to a smaller number"
+    )]
+    Killed { program: String },
     #[error("{program} needed more than its limit of {megabytes} MB of memory")]
     OutOfMemory { program: String, megabytes: u64 },
     #[error("{program} took too long and was stopped after {seconds} seconds{}", work(*.worked, *.was_idle))]

@@ -76,14 +76,42 @@ pub enum Missing {
     DeepTextBoxes,
     /// Tables inside each other after the ninth one. The text has them.
     DeepTables,
+    /// Files of another format that a Word file takes into its text. Their text
+    /// or their pictures are not complete.
+    InsertedFiles {
+        count: u64,
+    },
+    /// Formulas that have no result in the file, so their cells are empty.
+    Formulas {
+        count: u64,
+    },
+    /// Formulas whose results the file calls old.
+    OldResults {
+        count: u64,
+    },
+    /// Sheets that are no tables, for example one with only a chart.
+    OtherSheets {
+        count: u64,
+    },
+    /// Cells of a damaged table.
+    Cells {
+        count: u64,
+    },
+    /// Buttons, fields and embedded objects of a table.
+    Controls,
+    /// Pictures in the headers and footers of a table.
+    HeaderPictures,
+    /// The pages end after this number.
+    LastPagesOnlyInText {
+        most: u64,
+    },
     /// Words that neither the text nor a page has.
     Words(Names),
     WordsOnlyInText(Names),
     WordsOnlyOnPages(Names),
-    /// A sentence of a library, or about a limit.
-    Other {
-        reason: String,
-    },
+    /// Something that only a sentence of a library describes. The sentence can
+    /// have words of the document, and only its developers understand it.
+    Other,
 }
 
 /// How many there are, and the first of them.
@@ -122,9 +150,9 @@ impl fmt::Display for Missing {
                     counted(*count, "letter")
                 )
             }
-            Self::Pictures(Names { count, names }) => {
-                let count = counted(*count, "picture");
-                write!(out, "not on the pages: {count}, {}", names.join(", "))
+            // The name can be a path on the computer of the author.
+            Self::Pictures(Names { count, .. }) => {
+                write!(out, "not on the pages: {}", counted(*count, "picture"))
             }
             Self::Slides { count } => {
                 let count = counted(*count, "slide");
@@ -142,6 +170,35 @@ impl fmt::Display for Missing {
             Self::DeepTables => out.write_str(
                 "tables that are more than nine times inside each other are only in the text",
             ),
+            Self::InsertedFiles { count } => {
+                let count = counted(*count, "inserted file");
+                write!(out, "in another format, and not read completely: {count}")
+            }
+            Self::Formulas { count } => {
+                let count = counted(*count, "formula");
+                write!(out, "without a result in the file: {count}")
+            }
+            Self::OldResults { count } => {
+                let count = counted(*count, "formula");
+                write!(out, "with a result that the file calls old: {count}")
+            }
+            Self::OtherSheets { count } => {
+                let count = counted(*count, "sheet");
+                write!(out, "left out, because they are no tables: {count}")
+            }
+            Self::Cells { count } => {
+                let count = counted(*count, "cell");
+                write!(out, "not readable in the file: {count}")
+            }
+            Self::Controls => {
+                out.write_str("the form fields and embedded objects of the table are left out")
+            }
+            Self::HeaderPictures => {
+                out.write_str("the pictures in headers and footers of the table are left out")
+            }
+            Self::LastPagesOnlyInText { most } => {
+                write!(out, "the pages after page {most} are only in the text")
+            }
             Self::Words(Names { count, .. }) => {
                 let count = counted(*count, "word");
                 write!(out, "neither in the text nor on a page: {count}")
@@ -152,7 +209,10 @@ impl fmt::Display for Missing {
             Self::WordsOnlyOnPages(Names { count, .. }) => {
                 write!(out, "only on the pages: {}", counted(*count, "word"))
             }
-            Self::Other { reason } => out.write_str(reason),
+            Self::Other => out.write_str(
+                "the converter did not read all of the file, so something can be missing or look \
+                 different",
+            ),
         }
     }
 }
@@ -257,6 +317,8 @@ mod tests {
             assert!(line.contains("1200 words"), "{line}");
             assert!(!line.contains("Secretword"), "{line}");
         }
+        let line = Missing::Pictures(names(&["Secretword.png"])).to_string();
+        assert_eq!(line, "not on the pages: 1200 pictures");
         let line = Missing::Letters(names(&["\u{13000}", "\u{41}"])).to_string();
         assert!(line.ends_with("U+13000, U+0041"), "{line}");
         assert_eq!(counted(1, "word"), "1 word");

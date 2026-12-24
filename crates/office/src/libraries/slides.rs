@@ -7,7 +7,7 @@ use super::unreadable;
 use crate::{Converted, Error, Kind, Missing, Result};
 
 pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
-    let (presentation, lost, warnings) = if kind == Kind::Ppt {
+    let (presentation, lost, has_warnings) = if kind == Kind::Ppt {
         let imported = deckcraft_ppt::import_checked(content);
         let (presentation, lost) = imported.map_err(|error| match error {
             deckcraft_ppt::PptError::Encrypted => Error::Password,
@@ -15,12 +15,14 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
             _ if is_old(content) => Error::TooOld,
             error => unreadable(error),
         })?;
-        (presentation, lost, Vec::new())
+        (presentation, lost, false)
     } else {
         if deckcraft_pptx::is_encrypted(content) {
             return Err(Error::Password);
         }
-        deckcraft_pptx::import_report(content).map_err(unreadable)?
+        let (presentation, lost, warnings) =
+            deckcraft_pptx::import_report(content).map_err(unreadable)?;
+        (presentation, lost, !warnings.is_empty())
     };
     let options = PdfOptions::default();
     let pdf = deckcraft_pdf::export(&presentation, &options).map_err(unreadable)?;
@@ -29,11 +31,11 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
         shown: text(&presentation, true),
         source: None,
         pdf,
-        missing: missing(&presentation, &lost, warnings),
+        missing: missing(&presentation, &lost, has_warnings),
     })
 }
 
-fn missing(presentation: &Presentation, lost: &[String], warnings: Vec<String>) -> Vec<Missing> {
+fn missing(presentation: &Presentation, lost: &[String], has_warnings: bool) -> Vec<Missing> {
     let mut missing = Vec::new();
     if !lost.is_empty() {
         let count = lost.len() as u64;
@@ -52,8 +54,9 @@ fn missing(presentation: &Presentation, lost: &[String], warnings: Vec<String>) 
     if slides.iter().any(|slide| slide.hidden) {
         missing.push(Missing::HiddenSlidesOnlyInText);
     }
-    let warnings = warnings.into_iter();
-    missing.extend(warnings.map(|reason| Missing::Other { reason }));
+    if has_warnings {
+        missing.push(Missing::Other);
+    }
     missing
 }
 

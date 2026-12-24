@@ -29,10 +29,6 @@ impl Text {
         }
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.words().next().is_none()
-    }
-
     /// How many different words there are.
     pub fn count(&self) -> usize {
         let words: HashSet<_> = self.words().collect();
@@ -100,7 +96,9 @@ impl Text {
 }
 
 /// The numbers of the first words whose letters stand one after another in a
-/// text, with other signs or the end of a line between them.
+/// text, with other signs or the end of a line between them. PDFium also reads a
+/// column of a table with one letter in each cell as one word, so the letters
+/// that stand alone are a text too.
 fn divided(doubts: &[&str], texts: &[String]) -> HashSet<usize> {
     let mut places: HashMap<String, usize> = HashMap::new();
     for (number, word) in doubts.iter().take(MOST_DOUBTS).enumerate() {
@@ -113,9 +111,13 @@ fn divided(doubts: &[&str], texts: &[String]) -> HashSet<usize> {
     };
     let mut found = HashSet::new();
     for text in texts {
-        let joined: String = words(text).collect();
-        for hit in search.find_overlapping_iter(&joined) {
-            found.insert(*patterns[hit.pattern().as_usize()].1);
+        let all: String = words(text).collect();
+        let is_alone = |word: &&str| word.chars().nth(1).is_none();
+        let alone: String = words(text).filter(is_alone).collect();
+        for text in [all, alone] {
+            for hit in search.find_overlapping_iter(&text) {
+                found.insert(*patterns[hit.pattern().as_usize()].1);
+            }
         }
     }
     found
@@ -216,6 +218,13 @@ mod tests {
     #[test]
     fn a_text_without_spaces_has_a_word_for_each_letter() {
         assert_eq!(lost("合同金額", "合同\n額"), ["金"]);
+    }
+
+    #[test]
+    fn a_column_with_single_letters_is_one_word_on_the_page() {
+        let table = "0 Anna\n1 Bert\n2 Carl";
+        assert_eq!(lost("012\nAnna Bert", table), [""; 0]);
+        assert_eq!(lost("021 12Anna", table), ["021", "12Anna"]);
     }
 
     #[test]

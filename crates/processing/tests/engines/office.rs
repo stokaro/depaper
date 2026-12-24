@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use depaper_processing::{
-    Error, FileError, InstallationError, Missing, Names, OfficeFile, Output, Property, Source, Stop,
+    Error, FileError, Missing, Names, OfficeFile, Output, Property, Source, Stop,
 };
 use depaper_test_documents::office::{
     self, OfficeDocument, Parts, compound_file, pack, pack_with_types_last,
@@ -190,11 +190,182 @@ fn a_table_loses_nothing_and_keeps_its_stored_results() {
 /// Replaces something in one part.
 fn changed(document: &OfficeDocument, name: &str, old: &str, new: &str) -> Vec<u8> {
     let mut parts = document.parts.clone();
+    change(&mut parts, name, old, new);
+    pack(&parts)
+}
+
+fn change(parts: &mut Parts, name: &str, old: &str, new: &str) {
     let (_, content) = parts.iter_mut().find(|(part, _)| part == name).expect(name);
     let text = std::str::from_utf8(content).unwrap();
     assert!(text.contains(old), "{name} has no {old}");
     *content = text.replacen(old, new, 1).into_bytes();
-    pack(&parts)
+}
+
+/// Adds a part, a link to it, and its type.
+fn add(parts: &mut Parts, name: &str, content: Vec<u8>, link: [&str; 4]) {
+    let [owner, id, kind, media_type] = link;
+    let (folder, file) = owner.rsplit_once('/').unwrap();
+    let types = format!("<Override PartName=\"/{name}\" ContentType=\"{media_type}\"/></Types>");
+    change(parts, "[Content_Types].xml", "</Types>", &types);
+    let link = format!(
+        "<Relationship Id=\"{id}\" Type=\"http://schemas.openxmlformats.org/officeDocument/\
+         2006/relationships/{kind}\" Target=\"/{name}\"/></Relationships>"
+    );
+    let links = format!("{folder}/_rels/{file}.rels");
+    change(parts, &links, "</Relationships>", &link);
+    parts.push((name.into(), content));
+}
+
+fn office(folder: &Path, name: &str, media_type: &str, content: &[u8]) -> OfficeFile {
+    let file = folder.join(name);
+    std::fs::write(&file, content).unwrap();
+    PROCESSING
+        .office(&file, media_type, &Stop::default())
+        .unwrap()
+}
+
+/// Depaper does not calculate. So the document has the results of the file, and
+/// says which of them are missing or old.
+#[test]
+fn a_table_says_what_its_formulas_lack() {
+    const BOOK: &str = "xl/workbook.xml";
+    let folder = folder("office-formulas");
+    let cells = "<row r=\"20\"><c r=\"A20\"><f>1+1</f></c><c r=\"B20\"><f>1+2</f></c>\
+                 <c r=\"C20\" t=\"str\"><f>\"\"</f><v></v></c></row>\
+                 <row r=\"21\"><c r=\"A21\"><f t=\"array\" ref=\"A21:B22\">C1:D2</f><v>7001</v></c>\
+                 <c r=\"B21\"><v>7002</v></c></row>\
+                 <row r=\"22\"><c r=\"A22\" t=\"str\"><v>Arrayword</v></c>\
+                 <c r=\"B22\" t=\"e\"><v>#DIV/0!</v></c></row></sheetData>";
+    let mut parts = office::xlsx().parts;
+    change(
+        &mut parts,
+        "xl/worksheets/sheet1.xml",
+        "</sheetData>",
+        cells,
+    );
+    let table = office(&folder, "table.xlsx", XLSX, &pack(&parts));
+    assert!(
+        table.missing.contains(&Missing::Formulas { count: 2 }),
+        "{:?}",
+        table.missing
+    );
+    let results = ["7001", "7002", "Arrayword", "#DIV/0!", "4711"];
+    assert_eq!(lost(&results, &table.text), [""; 0]);
+    assert_eq!(lost(&results, &see(&table.pdf).text), [""; 0]);
+    let is_old = |missing: &Missing| matches!(missing, Missing::OldResults { .. });
+    assert!(!table.missing.iter().any(is_old));
+
+    let settings = "<calcPr calcId=\"124519\" fullCalcOnLoad=\"1\"/></workbook>";
+    change(&mut parts, BOOK, "</workbook>", settings);
+    let table = office(&folder, "old.xlsx", XLSX, &pack(&parts));
+    // The two that have one, and the empty text.
+    assert!(
+        table.missing.contains(&Missing::OldResults { count: 3 }),
+        "{:?}",
+        table.missing
+    );
+}
+
+#[test]
+fn a_sheet_that_is_only_a_chart_has_a_line() {
+    let folder = folder("office-chart-sheet");
+    let mut parts = office::xlsx().parts;
+    let chart = "<chartsheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">\
+                 <sheetViews><sheetView workbookViewId=\"0\"/></sheetViews></chartsheet>";
+    add(
+        &mut parts,
+        "xl/chartsheets/sheet1.xml",
+        chart.into(),
+        [
+            "xl/workbook.xml",
+            "rId90",
+            "chartsheet",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.chartsheet+xml",
+        ],
+    );
+    let sheet = "<sheet name=\"Salaries\" sheetId=\"90\" r:id=\"rId90\"/></sheets>";
+    change(&mut parts, "xl/workbook.xml", "</sheets>", sheet);
+    let table = office(&folder, "table.xlsx", XLSX, &pack(&parts));
+    let expected = [
+        Missing::OtherSheets { count: 1 },
+        Missing::CommentsOnlyInText,
+        Missing::HiddenSheetsOnlyInText,
+    ];
+    assert_eq!(table.missing, expected);
+}
+
+/// Word takes such a file into the letter when it opens it.
+#[test]
+fn a_file_that_is_inserted_into_a_letter_is_not_lost_in_silence() {
+    const DOCUMENT: &str = "word/document.xml";
+    let folder = folder("office-inserted");
+    let inner = changed(&office::docx(), DOCUMENT, "Headingword", "Innerword");
+    let page = "<html><body><p>Pageword</p></body></html>";
+    let with_picture = "<html><body><p>Photoword</p><img src=\"https://example.org/a.png\">\
+                        </body></html>";
+    let mail = "MIME-Version: 1.0\r\nContent-Type: multipart/related; boundary=\"b\"\r\n\r\n--b\r\n\
+                Content-Type: text/html; charset=\"utf-8\"\r\n\r\n<html><body><p>Mailword</p></body>\
+                </html>\r\n--b--\r\n";
+    let rich = r"{\rtf1\ansi{\fonttbl{\f0 Arial;}}\f0 Richword\par}";
+    let files: [(&str, &str, &[u8], &str, u64); 8] = [
+        ("a.docx", DOCX, &inner, "Innerword", 0),
+        ("b.htm", "text/html", page.as_bytes(), "Pageword", 0),
+        ("c.txt", "text/plain", b"Plainword", "Plainword", 0),
+        ("d.mht", "message/rfc822", mail.as_bytes(), "Mailword", 0),
+        // Its pictures would be lost without a sign.
+        ("e.rtf", "application/rtf", rich.as_bytes(), "Richword", 1),
+        (
+            "f.htm",
+            "text/html",
+            with_picture.as_bytes(),
+            "Photoword",
+            1,
+        ),
+        ("g.docx", DOCX, b"PK\x03\x04 is no package", "", 1),
+        ("h.bin", "application/octet-stream", b"\x01\x02", "", 1),
+    ];
+    for (file, media_type, content, word, incomplete) in files {
+        let mut parts = office::docx().parts;
+        let name = format!("word/{file}");
+        let link = [DOCUMENT, "rId90", "aFChunk", media_type];
+        add(&mut parts, &name, content.into(), link);
+        let place = "<w:altChunk r:id=\"rId90\"/><w:sectPr>";
+        change(&mut parts, DOCUMENT, "<w:sectPr>", place);
+        let letter = office(&folder, &format!("{file}.docx"), DOCX, &pack(&parts));
+        assert!(letter.text.contains(word), "{file}: {}", letter.text);
+        assert!(see(&letter.pdf).text.contains(word), "{file}");
+        let counts = letter.missing.iter().filter_map(|missing| match missing {
+            Missing::InsertedFiles { count } => Some(*count),
+            _ => None,
+        });
+        assert_eq!(
+            counts.sum::<u64>(),
+            incomplete,
+            "{file}: {:?}",
+            letter.missing
+        );
+    }
+
+    // A header has a list of links of its own. The file does not have the first of
+    // these parts, and the second is damaged.
+    const HEADER: &str = "word/header1.xml";
+    let mut parts = office::docx().parts;
+    let names = "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"";
+    let kind = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/aFChunk";
+    let links = format!(
+        "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\
+         <Relationship Id=\"rId1\" Type=\"{kind}\" Target=\"nowhere.docx\"/></Relationships>"
+    );
+    parts.push(("word/_rels/header1.xml.rels".into(), links.into_bytes()));
+    let damaged = b"PK\x03\x04 is no package";
+    let link = [HEADER, "rId2", "aFChunk", DOCX];
+    add(&mut parts, "word/inner.docx", damaged.to_vec(), link);
+    let chunks = format!("<w:altChunk {names} r:id=\"rId1\"/><w:altChunk {names} r:id=\"rId2\"/>");
+    change(&mut parts, HEADER, "</w:hdr>", &(chunks + "</w:hdr>"));
+    let letter = office(&folder, "header.docx", DOCX, &pack(&parts));
+    assert!(letter.text.contains("Headerword"));
+    let expected = Missing::InsertedFiles { count: 2 };
+    assert!(letter.missing.contains(&expected), "{:?}", letter.missing);
 }
 
 fn levels(open: &str, close: &str, depth: usize) -> String {
@@ -823,13 +994,29 @@ fn an_office_file_needs_no_more_than_its_limit_of_memory() {
     let error = processing
         .office(&file, PPTX, &Stop::default())
         .unwrap_err();
+    // Without the message of the allocator, the crash itself is the sign.
     let is_right = matches!(
         &error,
-        Error::Installation(
-            InstallationError::OutOfMemory { .. } | InstallationError::Stopped { .. }
+        Error::File(
+            FileError::OfficeTooLarge { megabytes: 24 } | FileError::OfficeNotReadable { .. }
         )
     );
     assert!(is_right || cfg!(not(target_os = "linux")), "{error}");
+}
+
+/// The system does this when the computer has no memory left. Nobody knows then
+/// whether the file or the computer is the reason.
+#[test]
+fn a_conversion_that_somebody_kills_names_both_reasons() {
+    let folder = folder("office-killed");
+    let own = stand_in(&folder, "own", Path::new("/bin/sh"), "kill -9 $$");
+    let processing = processing(|all, _| all.own = own);
+    let file = folder.join("letter.docx");
+    std::fs::write(&file, pack(&office::docx().parts)).unwrap();
+    let error = processing
+        .office(&file, DOCX, &Stop::default())
+        .unwrap_err();
+    assert_eq!(error, Error::File(FileError::OfficeKilled));
 }
 
 #[test]

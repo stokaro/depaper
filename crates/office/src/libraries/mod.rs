@@ -1,5 +1,7 @@
 //! The part with the libraries of ArtCraft.
 
+mod cells;
+mod inserted;
 mod old_slides;
 mod package;
 mod properties;
@@ -18,7 +20,7 @@ use crate::{Converted, Error, Kind, Result};
 pub fn convert(file: &Path, kind: Kind) -> Result<Converted> {
     let content = std::fs::read(file)?;
     let mut converted = match kind {
-        Kind::Docx | Kind::Doc | Kind::Odt | Kind::Rtf => word::convert(&content, kind),
+        Kind::Docx | Kind::Doc | Kind::Odt | Kind::Rtf => word::convert(file, &content, kind),
         Kind::Xlsx | Kind::Xls | Kind::Ods => sheet::convert(&content, kind),
         Kind::Pptx | Kind::Ppt => slides::convert(&content, kind),
     }?;

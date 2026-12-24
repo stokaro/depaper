@@ -2,10 +2,9 @@
 //! whether all words arrived.
 
 use std::collections::HashSet;
-use std::hash::{BuildHasher, RandomState};
 use std::path::Path;
 
-use depaper_office::{Converted, Kind, Missing, Property, convert as read};
+use depaper_office::{Converted, Kind, Missing, Names, Property, convert as read};
 use serde::{Deserialize, Serialize};
 
 use super::context::Context;
@@ -17,9 +16,8 @@ use crate::child::plain;
 use crate::error::{Error, FileError, Result};
 use crate::processing::{MOST_TEXT, cannot_read};
 
-/// The limits for the list of what is missing: its lines, the names in a line,
-/// the bytes of one name, and of all names together.
-const MOST_LINES: usize = 50;
+/// The limits for the list of what is missing: the names in a line, the bytes of
+/// one name, and of all names together.
 const MOST_NAMES: usize = 50;
 const LONGEST_NAME: usize = 200;
 const LONGEST_LIST: usize = 10_000;
@@ -45,7 +43,7 @@ pub fn convert(
         depaper_office::Error::Password => FileError::OfficeNeedsPassword.into(),
         depaper_office::Error::TooOld => FileError::OfficeTooOld.into(),
         depaper_office::Error::Unreadable(reason) => {
-            let reason = plain(&reason);
+            let reason = plain(&without_names(&reason));
             Error::from(FileError::OfficeNotReadable { reason })
         }
     })?;
@@ -99,12 +97,9 @@ fn limited(mut missing: Vec<Missing>) -> Vec<Missing> {
         text.truncate(text.floor_char_boundary(LONGEST_NAME.min(left)));
         left -= text.len();
     };
-    // A library can say the same about each sheet, and the limit must not cut the
-    // lines about lost words.
-    let (hasher, mut known) = (RandomState::new(), HashSet::new());
-    missing.retain(|part| known.insert(hasher.hash_one(part)));
-    missing.sort_by_key(|part| matches!(part, Missing::Other { .. }));
-    missing.truncate(MOST_LINES);
+    // A library can say the same about each sheet.
+    let mut known = HashSet::new();
+    missing.retain(|part| known.insert(part.clone()));
     for part in &mut missing {
         match part {
             Missing::Letters(names)
@@ -116,7 +111,6 @@ fn limited(mut missing: Vec<Missing>) -> Vec<Missing> {
                 names.names.iter_mut().for_each(&mut cut);
                 names.names.retain(|name| !name.is_empty());
             }
-            Missing::Other { reason } => cut(reason),
             _ => {}
         }
     }
@@ -124,27 +118,29 @@ fn limited(mut missing: Vec<Missing>) -> Vec<Missing> {
 }
 
 /// Names the words that are not everywhere. The result is the text for the
-/// document. It comes from the pages if the file has none of its own.
+/// document. It has the text of the pages too if the converter finds nearly
+/// nothing outside of them, for example in a table with one large text box.
 fn compare(
-    text: String,
+    mut text: String,
     shown: &str,
     source: Option<&str>,
     pages: &str,
     missing: &mut Vec<Missing>,
 ) -> std::result::Result<String, FileError> {
     let drawn = Text::new(pages);
-    let text = if Text::new(&text).is_empty() {
-        pages.to_owned()
-    } else {
-        text
-    };
-    let own = Text::new(&text);
+    let mut own = Text::new(&text);
+    let is_number = own.numbers();
+    let mut only_drawn = drawn.lost_in(&[&own], |word| !is_number(word));
+    let words = own.count() as u64 + only_drawn.count;
+    if own.count() as u64 * 10 < words {
+        text = format!("{}\n\n{}", text.trim(), pages.trim()).trim().into();
+        own = Text::new(&text);
+        only_drawn = Names::default();
+    }
     let source = Text::new(source.unwrap_or_default());
     let nowhere = source.lost_in(&[&own, &drawn], |_| true);
-    let is_number = own.numbers();
-    let only_drawn = drawn.lost_in(&[&own], |word| !is_number(word));
-    if is_lost(own.count() as u64, only_drawn.count, nowhere.count) {
-        let words = only_drawn.count + nowhere.count;
+    if is_lost(words, nowhere.count) {
+        let words = nowhere.count;
         return Err(FileError::OfficeTextLost { words });
     }
     let not_drawn = Text::new(shown).lost_in(&[&drawn], |_| true);
@@ -166,13 +162,22 @@ fn compare(
     Ok(text)
 }
 
-/// Whether nearly nothing of the text arrived. `docs/decisions/office-files.md`
-/// has the measurement for these numbers.
-fn is_lost(own: u64, only_drawn: u64, nowhere: u64) -> bool {
+/// Whether most of the text did not arrive, neither in the text nor on a page.
+/// `docs/decisions/office-files.md` has the measurement for these numbers.
+fn is_lost(arrived: u64, nowhere: u64) -> bool {
     const FEW: u64 = 100;
-    let lost = only_drawn + nowhere;
-    let all = own + lost;
-    lost >= FEW && (own * 10 < all || nowhere * 2 > all)
+    nowhere >= FEW && nowhere > arrived
+}
+
+/// A library can name a part of the document in its reason, for example a sheet.
+/// The reason goes into the log, and the log has no words of a document.
+fn without_names(reason: &str) -> String {
+    match (reason.find('"'), reason.rfind('"')) {
+        (Some(start), Some(end)) if start < end => {
+            format!("{}\"...\"{}", &reason[..start], &reason[end + 1..])
+        }
+        _ => reason.into(),
+    }
 }
 
 #[cfg(test)]
@@ -205,26 +210,35 @@ mod tests {
     }
 
     #[test]
-    fn many_sentences_of_a_library_hide_nothing_else() {
-        let line = |number| Missing::Other {
-            reason: format!("a\n{number}"),
-        };
-        let mut missing = vec![line(7); 5_000];
+    fn many_sentences_of_a_library_are_one_line() {
+        let mut missing = vec![Missing::Other; 5_000];
         missing.push(Missing::Comments);
-        let short = limited(missing.clone());
-        assert_eq!((short.len(), &short[0]), (2, &Missing::Comments));
-        missing.extend((0..5_000).map(line));
-        missing.push(Missing::DeletedText);
-        let lines = limited(missing);
-        assert_eq!(lines[..2], [Missing::Comments, Missing::DeletedText]);
-        assert_eq!(lines.len(), MOST_LINES);
+        assert_eq!(limited(missing), [Missing::Other, Missing::Comments]);
     }
 
     #[test]
-    fn a_file_without_text_gets_the_text_of_its_pages() {
+    fn a_reason_for_the_log_has_no_name_from_the_file() {
+        let reason = "the sheet \"Salaries \"2013\"\" has more than 5 cells";
+        assert_eq!(
+            without_names(reason),
+            "the sheet \"...\" has more than 5 cells"
+        );
+        for reason in ["bad ZIP file", "an open \" sign"] {
+            assert_eq!(without_names(reason), reason);
+        }
+    }
+
+    #[test]
+    fn a_file_with_nearly_no_text_of_its_own_gets_the_text_of_its_pages() {
         let mut missing = Vec::new();
         let text = compare(" ".into(), "", None, "Drawn words", &mut missing);
         assert_eq!((text.unwrap().as_str(), missing.len()), ("Drawn words", 0));
+
+        // A comment is on no page, and stays.
+        let page = "one two three four five six seven eight nine ten";
+        let text = compare("Comment".into(), "", Some("Comment"), page, &mut missing);
+        assert_eq!(text.unwrap(), format!("Comment\n\n{page}"));
+        assert_eq!(missing, []);
     }
 
     #[test]
@@ -271,10 +285,12 @@ mod tests {
             )
         };
         let lost = |words| Err(FileError::OfficeTextLost { words });
-        assert_eq!(compare(5, 0, 150), lost(150));
         assert_eq!(compare(90, 100, 0), lost(100));
-        // A short letter with a drawing, and a long one with a few losses.
-        for (own, source, drawn) in [(1, 0, 99), (50, 0, 150), (1000, 500, 300)] {
+        assert_eq!(compare(0, 100, 99), lost(100));
+        // A table with one large text box, a short letter, and a long one with
+        // a few losses. The pages of the first have all of its words.
+        let kept = [(5, 0, 5_000), (0, 100, 100), (90, 99, 0), (1000, 500, 300)];
+        for (own, source, drawn) in kept {
             assert!(
                 compare(own, source, drawn).is_ok(),
                 "{own} {source} {drawn}"

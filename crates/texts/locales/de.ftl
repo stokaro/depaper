@@ -391,12 +391,40 @@ missing-words =
         [one] Ein Wort der Datei ist weder im Text noch auf einer Seite: { $names }
        *[other] { $count } Wörter der Datei sind weder im Text noch auf einer Seite: { $names }
     }
-missing-other = Etwas fehlt: { $reason }
+missing-inserted-files =
+    { $count ->
+        [one] In den Text ist eine Datei mit einem anderen Format eingefügt. Ihr Text oder ihre Bilder sind nicht vollständig.
+       *[other] In den Text sind { $count } Dateien mit einem anderen Format eingefügt. Ihr Text oder ihre Bilder sind nicht vollständig.
+    }
+missing-results =
+    { $count ->
+        [one] Eine Formel hat kein gespeichertes Ergebnis, deshalb ist ihre Zelle leer.
+       *[other] { $count } Formeln haben keine gespeicherten Ergebnisse, deshalb sind ihre Zellen leer.
+    }
+old-results =
+    { $count ->
+        [one] Das Ergebnis einer Formel kann falsch sein. Laut der Datei muss es neu berechnet werden, und Depaper zeigt das gespeicherte.
+       *[other] Die Ergebnisse von { $count } Formeln können falsch sein. Laut der Datei müssen sie neu berechnet werden, und Depaper zeigt die gespeicherten.
+    }
+missing-sheets =
+    { $count ->
+        [one] Ein Blatt, das keine Tabelle ist, fehlt, zum Beispiel ein Blatt nur mit einem Diagramm.
+       *[other] { $count } Blätter, die keine Tabellen sind, fehlen, zum Beispiel Blätter nur mit einem Diagramm.
+    }
+missing-cells =
+    { $count ->
+        [one] Eine Zelle der Tabelle ist beschädigt, und ihr Wert fehlt.
+       *[other] { $count } Zellen der Tabelle sind beschädigt, und ihre Werte fehlen.
+    }
+missing-controls = Die Formularfelder und die eingebetteten Objekte der Tabelle fehlen.
+missing-header-pictures = Die Bilder in den Kopf- und Fußzeilen der Tabelle fehlen.
+missing-other = Depaper konnte nicht die ganze Datei lesen, deshalb kann etwas fehlen oder anders aussehen. Vergleichen Sie die Seiten mit dem Original.
 only-text-comments = Die Kommentare stehen nur im Text und nicht auf den Seiten.
 only-text-notes = Die Notizen stehen nur im Text und nicht auf den Seiten.
 only-text-hidden-slides = Die ausgeblendeten Folien stehen nur im Text und nicht auf den Seiten.
 only-text-hidden-sheets = Die ausgeblendeten Tabellenblätter stehen nur im Text und nicht auf den Seiten.
 only-text-tables = Tabellen, die mehr als neunmal ineinander liegen, stehen nur im Text und nicht auf den Seiten.
+only-text-last-pages = Die Tabelle hat mehr als { $most } Seiten. Der Rest steht nur im Text.
 only-text-words =
     { $count ->
         [one] Ein Wort des Textes ist auf den Seiten nicht zu finden: { $names }

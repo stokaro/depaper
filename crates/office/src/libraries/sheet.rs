@@ -8,7 +8,7 @@ use gridcraft_model::{Sheet, Visibility, Workbook};
 use gridcraft_pdf::letters_without_font;
 use gridcraft_xlsx::Format;
 
-use super::unreadable;
+use super::{cells, unreadable};
 use crate::{Converted, Error, Kind, Missing, Names, Result};
 
 pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
@@ -23,7 +23,13 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
         _ => "file.xlsx",
     };
     // It keeps the results that the formulas have in the file.
-    let (workbook, mut lost) = gridcraft_engine::io::open_bytes(name, content).map_err(refused)?;
+    let (mut workbook, lost) = gridcraft_engine::io::open_bytes(name, content).map_err(refused)?;
+    let mut missing = if kind == Kind::Xlsx {
+        cells::complete(content, &mut workbook)
+    } else {
+        Vec::new()
+    };
+    missing.extend(lost.iter().filter_map(|sentence| loss(sentence)));
     let options = PrintOptions {
         all_sheets: true,
         ..PrintOptions::default()
@@ -32,10 +38,9 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
     let pdf = render_pdf(&workbook, &pages, "", "").map_err(unreadable)?;
     if pdf.pages >= MAX_PAGES {
         // GridCraft stops there without a word.
-        lost.push(format!("the pages after page {MAX_PAGES} are left out"));
+        let most = MAX_PAGES as u64;
+        missing.push(Missing::LastPagesOnlyInText { most });
     }
-    let lost = lost.into_iter();
-    let mut missing: Vec<_> = lost.map(|reason| Missing::Other { reason }).collect();
     let text = self::text(&workbook, false);
     let letters = letters_without_font(&text);
     if !letters.is_empty() {
@@ -62,6 +67,45 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
         pdf: pdf.bytes,
         missing,
     })
+}
+
+/// GridCraft tells its own users in sentences what it did not read, and some have
+/// the name of a sheet. So no sentence goes further. Nothing if the document has
+/// all of it, or if [`cells`] has counted it.
+fn loss(sentence: &str) -> Option<Missing> {
+    const NO_LOSS: [&str; 17] = [
+        // About the next time that GridCraft saves the file.
+        "links to external workbooks were kept",
+        "is not kept on save",
+        "the workbook's Data Model is kept for saving",
+        "but can't be edited or refreshed here",
+        // Each file of Google Sheets has it, and it is for that program only.
+        "was dropped (GoogleSheetsCustomDataVersion1)",
+        // The way to a database.
+        "missing part xl/connections.xml",
+        "connections part xl/connections.xml was dropped",
+        "no styles part",
+        "phonetic readings were dropped because",
+        "phonetic runs were dropped (",
+        "longer than Excel's limit",
+        // Counted.
+        "some numeric cells could not be read",
+        "some date cells could not be read",
+        "some cells refer to missing shared strings",
+        "grid were dropped",
+        "has no part; skipped",
+        "and was skipped",
+    ];
+    if sentence.contains("embedded objects and form controls are not shown") {
+        return Some(Missing::Controls);
+    }
+    if sentence.contains("pictures in the header and footer are not shown")
+        || sentence.contains("header and footer pictures were dropped")
+    {
+        return Some(Missing::HeaderPictures);
+    }
+    let is_known = NO_LOSS.iter().any(|words| sentence.contains(words));
+    (!is_known).then_some(Missing::Other)
 }
 
 /// GridCraft has only sentences here, which are for its own users. The commit
@@ -147,4 +191,22 @@ fn headers_and_footers(sheet: &Sheet) -> Vec<String> {
     let mut lines: Vec<_> = lines.filter(|line| !line.is_empty()).collect();
     lines.dedup();
     lines
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A sentence can have the name of a sheet, and the log and the record of the
+    /// import get only what comes out here.
+    #[test]
+    fn a_sentence_of_the_library_goes_no_further() {
+        let about = |what: &str| loss(&format!("sheet \"Secretword\": {what}; they are kept"));
+        let pictures = "pictures in the header and footer are not shown";
+        assert_eq!(about(pictures), Some(Missing::HeaderPictures));
+        let controls = "embedded objects and form controls are not shown";
+        assert_eq!(about(controls), Some(Missing::Controls));
+        assert_eq!(about("something new"), Some(Missing::Other));
+        assert_eq!(loss("links to external workbooks were kept"), None);
+    }
 }
