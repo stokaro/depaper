@@ -36,13 +36,19 @@ const LAST_MIGRATIONS: [(&str, &str); 13] = [
 
 /// The last migration of `documents` in earlier versions, as their new
 /// databases have it.
-const EARLIER: [(&str, &str); 3] = [
+const EARLIER: [(&str, &str); 6] = [
     ("1075_workflowaction_order", "paperless-ngx v2.20.15"),
     ("0022_add_perf_indexes", "paperless-ngx v3.0"),
     (
         "0025_workflowaction_apply_ai_suggestions",
         "paperless-ngx v3.1",
     ),
+    (
+        "0026_alter_document_archive_checksum_and_more",
+        "paperless-ngx v3.2",
+    ),
+    ("0027_documentbarcode", "paperless-ngx v3.3 or v3.4"),
+    ("0030_note_format", "paperless-ngx v3.5"),
 ];
 
 /// Every database of version 3 has this migration, and none of version 2.
