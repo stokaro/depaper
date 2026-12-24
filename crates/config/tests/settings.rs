@@ -539,6 +539,40 @@ fn what_root_refuses_is_read_without_root() {
     assert!(problem.contains("a link of somebody"), "{problem}");
 }
 
+/// Root reads the files first, and its errors have the same way out.
+#[test]
+fn a_missing_secret_file_has_the_same_advice_in_the_container() {
+    let variables = [("PAPERLESS_APP_TITLE_FILE", "/nonexistent")];
+    let expected = problem(&variables);
+    assert!(
+        expected.ends_with("remove the variable to use the default of PAPERLESS_APP_TITLE"),
+        "{expected}"
+    );
+    let mut environment = environment(&variables);
+    environment.read_secret_files(|path| std::fs::read(path));
+    let loaded = environment.load(SettingsFiles::AllWithoutRoot);
+    assert_eq!(loaded.settings.unwrap_err().to_string(), expected);
+}
+
+#[test]
+fn a_language_from_a_secret_file_can_be_named() {
+    let files = Files::new();
+    let key = random_password();
+    for (content, message, is_shown) in [
+        ("eng+xyz", "xyz", true),
+        ("xyz\n", "xyz", true),
+        ("chi_sim_vert", "chi_sim_vert", true),
+        (&*key, &*key, false),
+        (&*format!("eng+{key}"), &*key, false),
+        ("eng+Secret", "Secret", false),
+    ] {
+        let path = files.write("language", content);
+        let loaded = load_text(&[("PAPERLESS_OCR_LANGUAGE_FILE", &path)]);
+        let shown = loaded.hidden.hide(message);
+        assert_eq!(shown == message, is_shown, "{shown}");
+    }
+}
+
 #[test]
 fn a_mistake_in_the_ids_opens_no_file() {
     let files = Files::new();

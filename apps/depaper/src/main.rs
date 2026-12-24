@@ -22,7 +22,7 @@ use checks::{Findings, Folders, Parts};
 use clap::error::ErrorKind;
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use commands::{Chosen, StopSignal, Work};
-use container::Step;
+use container::{Start, Step};
 use depaper_config::{Environment, Files, Listen, Loaded, Problems, Settings};
 use depaper_core::Archive;
 use depaper_database::{Database, Ptah};
@@ -198,9 +198,13 @@ fn main() -> ExitCode {
     let loaded = match &container {
         Ok(container) => container::load(environment, container, step),
         // Nobody knows the user who may read the configuration file.
-        Err(_) => Ok((environment.load(Files::None), false)),
+        Err(_) => Ok(Start::without_root(environment.load(Files::None))),
     };
-    let (loaded, was_root) = match loaded {
+    let Start {
+        loaded,
+        was_root,
+        folders,
+    } = match loaded {
         Ok(loaded) => loaded,
         Err(error) => {
             if step == Step::Work {
@@ -242,13 +246,16 @@ fn main() -> ExitCode {
         if step == Step::Check || matches!(command, Command::Check) {
             checks::without_traces(&mut settings);
         }
-        let folders = match step {
-            Step::Check if was_root => Folders::RepairedLater,
-            Step::Check => Folders::CreatedLater,
+        let responsible = match step {
+            Step::Check => Folders::PreparedLater { by_root: &[] },
             _ => Folders::Ready,
         };
+        match folders {
+            Some(found) => findings.errors.extend(found.errors),
+            None => checks::folders(&settings, responsible, &mut findings),
+        }
         let is_server = command.is_about_the_server();
-        checks::installation(&settings, is_container, folders, is_server, &mut findings)
+        checks::installation(&settings, is_container, is_server, &mut findings)
     });
     let Findings { errors, warnings } = findings;
     // The server says the warnings after the scripts of the image. If it will

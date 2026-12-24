@@ -11,7 +11,7 @@ use url::Url;
 use crate::database;
 use crate::sources::Values;
 use crate::value::{
-    AbsolutePath, AnyNumber, CookiePrefix, ExistingFile, Id, OptionalJson, OwnPort,
+    AbsolutePath, AnyNumber, CookiePrefix, ExistingFile, Id, LanguageCodes, OptionalJson, OwnPort,
 };
 use crate::value::{Port, Value};
 use crate::{
@@ -479,14 +479,11 @@ impl Ocr {
         };
         let warning = advice.map(|advice| format!("PAPERLESS_OCR_MODE={advice}"));
         values.warnings.extend(warning);
-        // Some messages name only the languages that are missing.
-        let languages: Option<String> = values.get("PAPERLESS_OCR_LANGUAGE");
-        for language in languages.iter().flat_map(|languages| languages.split('+')) {
-            values.hide("PAPERLESS_OCR_LANGUAGE", language);
-        }
         Self {
             mode: values.get("PAPERLESS_OCR_MODE").unwrap_or(OcrMode::Auto),
-            language: languages.unwrap_or_else(|| "eng".into()),
+            language: values
+                .get("PAPERLESS_OCR_LANGUAGE")
+                .map_or_else(|| "eng".into(), |LanguageCodes(codes)| codes),
             archive_files: values
                 .get("PAPERLESS_ARCHIVE_FILE_GENERATION")
                 .unwrap_or(ArchiveFileGeneration::Auto),

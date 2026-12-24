@@ -38,7 +38,7 @@ struct Text {
 pub(crate) struct Values {
     values: Source,
     /// Why root did not read a secret file, by the variable that names it.
-    refused: BTreeMap<String, String>,
+    refused: BTreeMap<String, (String, ErrorKind)>,
     /// The variables that name a secret file. They are not in `values` anymore.
     files: BTreeSet<String>,
     pub unread: Vec<Unread>,
@@ -76,7 +76,8 @@ impl Values {
             match read(Path::new(&self.values[&file.variable].value)) {
                 Ok(content) => file.fill(&mut self.values, content, &mut self.warnings),
                 Err(error) => {
-                    self.refused.insert(file.variable, error.to_string());
+                    let reason = (error.to_string(), error.kind());
+                    self.refused.insert(file.variable, reason);
                 }
             }
         }
@@ -96,7 +97,7 @@ impl Values {
                     self.values.remove(&variable);
                     let mut unread = Unread::new(variable, name, &error);
                     if let Some(reason) = self.refused.remove(&unread.variable) {
-                        (unread.reason, unread.kind) = (reason, ErrorKind::Other);
+                        (unread.reason, unread.kind) = reason;
                     }
                     self.unread.push(unread);
                 }

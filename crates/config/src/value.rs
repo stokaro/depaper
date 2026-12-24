@@ -2,6 +2,7 @@
 
 use std::fmt;
 use std::net::IpAddr;
+use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -220,6 +221,40 @@ impl Value for Vec<String> {
             .map(Into::into)
             .collect())
     }
+}
+
+/// The languages of the text recognition, such as `deu+eng`.
+pub(crate) struct LanguageCodes(pub String);
+
+impl Value for LanguageCodes {
+    /// The code of a language is no password, and a message names the ones that
+    /// are not installed.
+    fn shown(text: &str) -> Vec<String> {
+        let mut shown: Vec<String> = text
+            .split('+')
+            .filter(|code| !is_language_code(code.trim()))
+            .map(Into::into)
+            .collect();
+        if !shown.is_empty() {
+            shown.push(text.into());
+        }
+        shown
+    }
+
+    fn parse(text: &str) -> Result<Self, Refusal> {
+        Ok(Self(text.into()))
+    }
+}
+
+/// Such as `eng`, `deu_latf` or `chi_sim_vert`.
+fn is_language_code(text: &str) -> bool {
+    let mut parts = text.split('_');
+    let is_part = |part: &str, lengths: RangeInclusive<usize>| {
+        lengths.contains(&part.len()) && part.bytes().all(|byte| byte.is_ascii_lowercase())
+    };
+    parts.next().is_some_and(|part| is_part(part, 3..=3))
+        && parts.clone().count() <= 2
+        && parts.all(|part| is_part(part, 3..=4))
 }
 
 /// An absolute path. It still has the links that somebody wrote.

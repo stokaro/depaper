@@ -248,7 +248,7 @@ environment:
 - If the file cannot be read, the start stops, because the default could mean another archive or less protection. The start goes on with a warning if the setting also has a value, if it has no effect in this version, or if it is about the [first administrator](#first-administrator). So you can remove the file with this password after the first start. The same is true for the user, the password, the port and the options of a database server if the archive is in SQLite. But if `PAPERLESS_DBHOST_FILE` or `PAPERLESS_DBENGINE_FILE` cannot be read, nobody knows which database is meant, and the start stops.
 - An empty variable, such as `PAPERLESS_DBPASS_FILE=`, counts as not set, and the log has a warning.
 - If `PAPERLESS_SECRET_KEY_FILE` cannot be read, the server does not start. The commands do not need the key, so they work.
-- The log does not show the content. If a message is about the value, it says `[content of PAPERLESS_DBNAME_FILE]` in its place. The exceptions are values that cannot be a password, such as a number, a port or a time zone that Depaper knows.
+- The log does not show the content. If a message is about the value, it says `[content of PAPERLESS_DBNAME_FILE]` in its place. The exceptions are values that cannot be a password, such as a number, a port, the code of a language or a time zone that Depaper knows.
 - `PAPERLESS_MODEL_FILE` and `PAPERLESS_OCR_SKIP_ARCHIVE_FILE` are settings of their own and do not name a secret file.
 
 In the [container](image.md), a file that the environment names can belong to root and have the mode 0400. A file that `paperless.conf` names is read with the rights of the server, because the server may be able to change `paperless.conf`. If only root can read such a file, the start stops and says so. The way out is to name the file in the environment, or to give the server the right to read it.
@@ -263,7 +263,7 @@ The checks go on after a mistake, so the log has all errors of the settings, the
 
 - A setting has a wrong value, or `PAPERLESS_SECRET_KEY` is missing.
 - Depaper cannot write to the data, media, consumption or trash folder. The message names the folder and its setting. If no setting names the consumption folder, it counts only when a folder of the host or a volume with a name is mounted at the usual place.
-- One of these folders does not exist. In the container, this is no mistake for the data, media and consumption folders: the start creates them. So a wrong path, such as `PAPERLESS_DATA_DIR=/other` or one with a space too many, gives a new and empty archive inside the container. The log has a warning that the folder is not mounted. Look for it after each change of a path.
+- One of these folders does not exist. In the container, this is no mistake for the data, media and consumption folders: the start creates them. As root, it creates only those that the environment names itself. If the path comes from a secret file or from `paperless.conf`, the user of the server creates the folder, and the start stops if this user has no right to do it. So a wrong path, such as `PAPERLESS_DATA_DIR=/other` or one with a space too many, gives a new and empty archive inside the container. The log has a warning that the folder is not mounted. Look for it after each change of a path.
 - Tesseract has no data for a language in `PAPERLESS_OCR_LANGUAGE`.
 - The built web interface is not where `DEPAPER_WEB_DIR` says.
 - The database cannot be reached, belongs to a newer version of Depaper, or has old data that Depaper [cannot take over](migration.md).
