@@ -54,6 +54,13 @@ sips -s format heic -s formatOptions 50 page.tiff --out page.heic
 sips -s format heic -s formatOptions 50 photo-profile.jpg --out photo-profile.heic
 ```
 
+`files/colors-422.heic` is a slope of colors in the form 4:2:2, which Depaper refuses. `heif-enc` of libheif 1.23.7 with x265 4.1 wrote it on Debian 13:
+
+```sh
+python3 -c 'print("P3 256 192 255", *(v for y in range(192) for x in range(256) for v in (x, y, 255 - x)))' | pnmtopng > colors.png
+heif-enc -q 50 -p chroma=422 colors.png -o colors-422.heic
+```
+
 `files/recognition/` has a page in Arabic, Hebrew, simplified Chinese and Japanese for text recognition, with 200 dpi. The `.words` files have the same form as those of the producers, with boxes around the ink. In Chinese and Japanese each line is one word, because these scripts have no spaces. All four were drawn with cairo 1.18.4, Pango 1.56.3 and Pillow 11.1.0 on Debian 13:
 
 ```sh

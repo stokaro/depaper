@@ -12,7 +12,7 @@ repository.workspace = true
 default = ["heic"]
 # HEIC pictures use HEVC, and patents can matter for whoever publishes a
 # program that decodes it. Without this feature they are an unsupported type.
-heic = ["dep:craft-heif"]
+heic = ["dep:craft-heif", "dep:heic-rs"]
 # Word files, tables and talks. The import does not use them before #116, so
 # this feature is off, and only `cargo xtask check --office` turns it on.
 office = ["depaper-office/libraries"]
@@ -26,6 +26,9 @@ depaper-office = { path = "../office" }
 fax = "0.3.0"
 flate2 = "1.1.5"
 fontdb = { version = "0.24.0", default-features = false, features = ["fs"] }
+# The decoder of `craft-heif`, in the version that it asks for. Depaper only asks
+# it which form of colors a file has.
+heic-rs = { version = "=0.1.4", default-features = false, features = ["std"], optional = true }
 image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 lzma-rust2 = { version = "0.27.0", default-features = false, features = ["std", "xz"] }
 pdfium-render = { version = "0.9.8", default-features = false, features = ["pdfium_latest", "thread_safe"] }

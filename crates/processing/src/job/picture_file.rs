@@ -119,7 +119,9 @@ fn heic_error(error: craft_heif::Error) -> Error {
     use craft_heif::Error::{Limit, Malformed, Unsupported};
     match error {
         Unsupported(reason) => not_supported(reason),
-        Limit(reason) | Malformed(reason) => unreadable(reason),
+        // A file above a limit is not damaged.
+        Limit(reason) => not_supported(&reason),
+        Malformed(reason) => unreadable(reason),
     }
 }
 
@@ -250,11 +252,21 @@ impl PictureFile {
 
     #[cfg(feature = "heic")]
     fn heic(&self, rules: &Rules) -> Result<Frame> {
+        use heic_rs::ChromaFormat::Yuv422;
+
         let head = craft_heif::probe(&self.data).map_err(heic_error)?;
+        // heic-rs 0.1.4 reads many of these with wrong colors, and without an
+        // error.
+        if heic_rs::probe(&self.data).is_ok_and(|head| head.chroma == Yuv422) {
+            let reason = "it is a HEIC picture with colors in the form 4:2:2, \
+                which some cameras of Canon and Sony write";
+            return Err(not_supported(reason));
+        }
         let notes = rules.check(head.width, head.height)?;
         let options = craft_heif::Options {
-            // The size was checked with the limit of the settings.
-            max_pixels: u64::MAX,
+            // The file consists of parts, and they can have more pixels than
+            // the size that was checked.
+            max_pixels: rules.most_pixels(),
             ..craft_heif::Options::default()
         };
         let image = craft_heif::decode(&self.data, &options).map_err(heic_error)?;
@@ -359,13 +371,19 @@ pub fn has_end(data: &[u8]) -> bool {
 }
 
 impl Rules {
+    /// Above this a picture is refused. Between the limit and this it has a
+    /// warning.
+    fn most_pixels(&self) -> u64 {
+        self.pixels.unwrap_or(u64::MAX).saturating_mul(2)
+    }
+
     fn check(&self, width: u32, height: u32) -> Result<Vec<String>> {
         let pixels = u64::from(width) * u64::from(height);
         if pixels == 0 {
             return Err(unreadable("it has no pixels"));
         }
         let limit = self.pixels.unwrap_or(u64::MAX);
-        if pixels > limit.saturating_mul(2) {
+        if pixels > self.most_pixels() {
             return Err(FileError::PictureTooLarge { pixels, limit }.into());
         }
         let is_large = pixels > limit;
@@ -802,10 +820,14 @@ mod tests {
         dpi_wins: false,
     };
 
-    fn error(data: &[u8]) -> Error {
+    fn first_frame(data: &[u8], rules: &Rules) -> Result<Frame> {
         let file = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(file.path(), data).unwrap();
-        let frame = PictureFile::open(file.path()).and_then(|file| file.frame(0, &RULES));
+        PictureFile::open(file.path())?.frame(0, rules)
+    }
+
+    fn error(data: &[u8]) -> Error {
+        let frame = first_frame(data, &RULES);
         frame.err().expect("the picture has an error")
     }
 
@@ -895,6 +917,52 @@ mod tests {
             matches!(error, Error::File(FileError::PictureNotSupported { .. })),
             "{error}"
         );
+    }
+
+    #[cfg(feature = "heic")]
+    #[test]
+    fn a_heic_file_with_half_of_the_colors_in_a_row_is_not_shown_with_wrong_ones() {
+        let error = error(include_bytes!(
+            "../../../test-documents/files/colors-422.heic"
+        ));
+        let Error::File(FileError::PictureNotSupported { reason }) = &error else {
+            panic!("{error}");
+        };
+        assert!(reason.contains("4:2:2"), "{reason}");
+    }
+
+    #[cfg(feature = "heic")]
+    #[test]
+    fn the_parts_of_a_heic_file_count_for_the_limit() {
+        let mut data = include_bytes!("../../../test-documents/files/page.heic").to_vec();
+        // The page says that it is small. Its 12 parts still have 512 x 512 pixels.
+        let sizes = [
+            [1240_u32, 1754].map(u32::to_be_bytes).concat(),
+            [1240_u16, 1754].map(u16::to_be_bytes).concat(),
+        ];
+        let small = [
+            [64_u32, 64].map(u32::to_be_bytes).concat(),
+            [64_u16, 64].map(u16::to_be_bytes).concat(),
+        ];
+        for (size, small) in sizes.iter().zip(&small) {
+            let at = data.windows(size.len()).position(|part| part == size);
+            data[at.unwrap()..][..size.len()].copy_from_slice(small);
+        }
+        let frame = first_frame(&data, &RULES).unwrap();
+        let size = match &frame.picture.pixels {
+            Pixels::Gray(image) => image.dimensions(),
+            Pixels::Rgb(image) => image.dimensions(),
+        };
+        assert_eq!(size, (64, 64));
+        let rules = Rules {
+            pixels: Some(100_000),
+            ..RULES
+        };
+        let error = first_frame(&data, &rules).err().unwrap();
+        let Error::File(FileError::PictureNotSupported { reason }) = &error else {
+            panic!("{error}");
+        };
+        assert!(reason.contains("pixel limit"), "{reason}");
     }
 
     #[test]

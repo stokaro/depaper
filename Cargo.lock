@@ -2567,6 +2567,7 @@ dependencies = [
  "fax 0.3.0",
  "flate2",
  "fontdb",
+ "heic-rs",
  "image",
  "lzma-rust2",
  "pdfium-render",
