@@ -2,12 +2,16 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Dialog, Modal, ModalOverlay, RouterProvider } from 'react-aria-components';
 import { type NavigateOptions, Outlet, useHref, useLocation, useNavigate, useNavigation } from 'react-router';
 import { pageAddress } from '../address.ts';
+import { useListAddress } from '../documents/display.ts';
+import { useKeysEverywhere } from '../keys/use-keys.ts';
 import { Popups } from '../notices/popups.tsx';
+import { may } from '../pages/table.ts';
 import { IconButton } from '../parts/button.tsx';
 import { CrossIcon } from '../parts/icons.tsx';
+import { LaterDialog } from '../parts/later-dialog.tsx';
 import { useNarrow } from '../parts/media.ts';
 import { UnsavedQuestion } from '../parts/unsaved.tsx';
-import { useApp } from '../start/app.tsx';
+import { useApp, useMyself } from '../start/app.tsx';
 import { StartFailed } from '../start/start-failed.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { DropArea } from '../uploads/drop-area.tsx';
@@ -17,6 +21,8 @@ import styles from './frame.module.css';
 import { Navigation, Sidebar } from './navigation.tsx';
 import { AwayNotice, SignedOutDialog } from './server-notices.tsx';
 import { TopBar } from './top-bar.tsx';
+
+const loadKeyboard = async () => (await import('../keys/keyboard-dialog.tsx')).KeyboardDialog;
 
 declare module 'react-aria-components' {
   interface RouterConfig {
@@ -65,6 +71,20 @@ export function Frame() {
     setIsPanelOpen(false);
     document.getElementById('uploads-button')?.focus();
   };
+  const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
+  const myself = useMyself();
+  const list = useListAddress();
+  const byKey = (to: string) => () => navigate(to, { state: { byKey: true } });
+  useKeysEverywhere(text('keys-everywhere'), [
+    { key: 'h', meaning: text('title-dashboard'), run: byKey('/dashboard') },
+    may(myself, 'view_document') && { key: 'd', meaning: text('title-documents'), run: byKey(list) },
+    may(myself, 'change_uisettings') && {
+      key: 's',
+      meaning: text('title-settings'),
+      run: byKey('/settings'),
+    },
+    { key: '?', meaning: text('key-list-meaning'), run: () => setIsKeyboardOpen(true) },
+  ]);
   const isLoading = useNavigation().state !== 'idle';
   const content = useRef<HTMLElement>(null);
   const { pathname, search, key } = useLocation();
@@ -97,6 +117,7 @@ export function Frame() {
           {text('skip-to-content')}
         </a>
         <TopBar
+          onKeyboard={() => setIsKeyboardOpen(true)}
           onMenu={hasDrawer ? () => setIsMenuOpen(true) : undefined}
           actions={<UploadControls isOpen={isPanelOpen} onOpen={setIsPanelOpen} />}
         />
@@ -109,6 +130,7 @@ export function Frame() {
       </div>
       {hasDrawer && <Drawer isOpen={isMenuOpen} onClose={() => setIsMenuOpen(false)} />}
       {isPanelOpen && hasUploads && <UploadPanel onClose={foldPanel} />}
+      <LaterDialog load={loadKeyboard} isOpen={isKeyboardOpen} onClose={() => setIsKeyboardOpen(false)} />
       <DropArea />
       <Popups />
       <UnsavedQuestion />

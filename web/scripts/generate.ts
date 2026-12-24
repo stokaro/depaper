@@ -7,7 +7,12 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import openapiTS, { astToString } from 'openapi-typescript';
-import { readCatalogs, root } from './catalog.ts';
+import { type Placeholder, readCatalogs, root } from './catalog.ts';
+
+function typeOf(takes: Placeholder): string {
+  if (typeof takes === 'object') return takes.map((word) => `'${word}'`).join(' | ');
+  return takes === 'number' ? 'number' : 'string | number';
+}
 
 function messageTypes(): string {
   const lines = [
@@ -16,9 +21,7 @@ function messageTypes(): string {
     'export interface Messages {',
   ];
   for (const [id, text] of readCatalogs().get('en') ?? []) {
-    const fields = [...text.placeholders].map(
-      ([name, kind]) => `${name}: ${kind === 'number' ? 'number' : 'string | number'}`,
-    );
+    const fields = [...text.placeholders].map(([name, takes]) => `${name}: ${typeOf(takes)}`);
     lines.push(`  '${id}': ${fields.length ? `{ ${fields.join('; ')} }` : 'undefined'};`);
   }
   return `${lines.join('\n')}\n}\n`;

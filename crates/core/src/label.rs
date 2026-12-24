@@ -5,6 +5,7 @@ use depaper_database::sea_query::{
     Alias, Expr, ExprTrait, LockType, Order, Query, SelectStatement,
 };
 use depaper_database::{Connection, System, folded, sort_key};
+use depaper_texts::Text;
 use fancy_regex::Regex;
 use serde_json::json;
 use unicode_normalization::UnicodeNormalization;
@@ -56,10 +57,7 @@ impl Label {
         "match_ignores_case",
     ];
 
-    pub(crate) const TAKEN: (&str, &str) = (
-        "error",
-        "An object with this name and this owner exists already.",
-    );
+    pub(crate) const TAKEN: (&str, Text) = ("error", Text::NameTaken);
 
     pub fn match_algorithm(&self) -> i32 {
         self.match_algorithm
@@ -74,7 +72,7 @@ impl Label {
         let mut problems = Problems::default();
         let name = input.name.or(old.map(|old| old.name.clone()));
         if name.is_none() {
-            problems.add("name", "This field is required.");
+            problems.add("name", Text::FieldRequired);
         }
         let label = Self {
             id: old.map_or(0, |old| old.id),
@@ -100,10 +98,8 @@ impl Label {
             && old.map(rule) != Some(rule(&label))
             && let Err(error) = Regex::new(&label.match_text)
         {
-            problems.add(
-                "match",
-                format!("This is not a regular expression that Depaper can use: {error}"),
-            );
+            let reason = error.to_string();
+            problems.add("match", Text::WrongExpression { reason });
         }
         problems.into_result(label)
     }

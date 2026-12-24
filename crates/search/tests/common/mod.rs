@@ -65,7 +65,7 @@ impl TestIndex {
         self.writer.commit().unwrap();
     }
 
-    pub fn read(&self, query: &str) -> Result<Search, Vec<String>> {
+    pub fn read(&self, query: &str) -> Result<Search, Vec<depaper_texts::Text>> {
         let context = Context {
             language: self.language,
             now: "2026-05-06T10:20:30+02:00[Europe/Berlin]".parse().unwrap(),

@@ -7,6 +7,7 @@ import {
   FieldsIcon,
   ForwardIcon,
   LargeCardsIcon,
+  SelectIcon,
   SmallCardsIcon,
   SortIcon,
   TableIcon,
@@ -153,6 +154,48 @@ export function SortMenu({
         <Action id="ascending">{text('order-ascending')}</Action>
         <Action id="descending">{text('order-descending')}</Action>
       </MenuPart>
+    </MenuOf>
+  );
+}
+
+/** Chooses many documents at once, or nothing. The same actions have keys. */
+export function SelectMenu({
+  onPage,
+  total,
+  selected,
+  onSelectPage,
+  onSelectAll,
+  onClear,
+}: {
+  /** How many documents the page has. */
+  onPage: number;
+  total: number;
+  selected: number;
+  onSelectPage: () => void;
+  onSelectAll: () => void;
+  onClear: () => void;
+}) {
+  const { text } = useLanguage();
+  return (
+    <MenuOf
+      aria-label={text('select')}
+      button={
+        <ActionButton aria-label={text('select')}>
+          <SelectIcon />
+          <span className={styles.word}>{text('select')}</span>
+        </ActionButton>
+      }
+      disabledKeys={[...(total ? [] : ['page', 'all']), ...(selected ? [] : ['nothing'])]}
+    >
+      <Action id="page" onAction={onSelectPage}>
+        {text('select-page-of', { count: onPage })}
+      </Action>
+      <Action id="all" onAction={onSelectAll}>
+        {text('select-all', { count: total })}
+      </Action>
+      <Action id="nothing" onAction={onClear}>
+        {text('select-nothing')}
+      </Action>
     </MenuOf>
   );
 }

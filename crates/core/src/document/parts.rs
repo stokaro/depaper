@@ -416,7 +416,7 @@ impl Archive {
             .take();
         match connection.fetch_optional::<(i64,)>(&seen).await? {
             Some((id,)) => Ok(id),
-            None => Err(Error::Forbidden("You cannot see this document.".into())),
+            None => Err(Error::Forbidden(depaper_texts::Text::DocumentHidden)),
         }
     }
 }

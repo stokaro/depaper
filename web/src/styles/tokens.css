@@ -25,6 +25,8 @@
   --press: light-dark(#0b5468, #82cbdf);
   --press-strong: light-dark(#083f4f, #a6deed);
   --on-press: light-dark(#ffffff, #0d1a1f);
+  /* Behind something that the user has chosen. */
+  --press-wash: color-mix(in srgb, var(--press) 10%, var(--sheet));
   --manila: light-dark(#ebcb84, #d3ae5e);
   --on-manila: #2b2009;
   --manila-wash: light-dark(#fbf3df, #332d1d);

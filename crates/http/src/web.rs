@@ -16,6 +16,7 @@ use axum::response::{IntoResponse, Response};
 
 use crate::pages::{self, server_problem};
 use crate::random::random_text;
+use crate::texts::{self, Text};
 use crate::{State, api, authentication, redirect, sign_in};
 
 const INDEX: &str = "index.html";
@@ -115,8 +116,7 @@ impl Web {
     /// The start page with a new nonce.
     fn page(&self) -> Response {
         let Some(files) = &self.files else {
-            let text = "This server has no files of the web interface. The API is at /api/.";
-            return (StatusCode::NOT_FOUND, text).into_response();
+            return texts::plain(StatusCode::NOT_FOUND, Text::InterfaceMissing);
         };
         let Some(nonce) = random_text() else {
             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
@@ -224,7 +224,7 @@ fn to_sign_in(state: &State, request: &Request) -> Response {
 async fn file(web: &Web, name: &str, request: &HeaderMap) -> Response {
     let find = |name: &str| web.files.as_ref().and_then(|web| web.files.get(name));
     let Some(path) = find(name) else {
-        return (StatusCode::NOT_FOUND, "There is no such file.").into_response();
+        return texts::plain(StatusCode::NOT_FOUND, Text::NoSuchFile);
     };
     // The build has a smaller copy of many files. Nothing else that the server
     // sends is compressed: the size of a page or of an answer of the API would
@@ -299,7 +299,7 @@ fn image_type(ending: &str) -> Option<&'static str> {
 
 /// The logo is for everybody, because the sign-in page shows it.
 pub(crate) async fn logo(state: &State, name: &str) -> Response {
-    let missing = || (StatusCode::NOT_FOUND, "There is no such file.").into_response();
+    let missing = || texts::plain(StatusCode::NOT_FOUND, Text::NoSuchFile);
     let ending = name.rsplit_once('.').map(|(_, ending)| ending);
     let Some(content_type) = ending.and_then(image_type) else {
         return missing();

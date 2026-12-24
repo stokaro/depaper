@@ -1,16 +1,19 @@
 //! Gives an app the API token of a user.
 
+use std::collections::BTreeMap;
+
 use axum::Json;
 use depaper_core::PasswordCheck;
 use schemars::JsonSchema;
 use serde::Serialize;
-use serde_json::{Map, json};
+use serde_json::json;
 
 use crate::api::{ApiRequest, Body, Endpoint, Failure, Fields, Input};
+use crate::texts::{Text, Texts};
 use crate::{authentication, limit};
 
 // Clients compare these two texts, because nothing else tells them to ask for a
-// code (#24). They are a part of the contract.
+// code (#24). They are a part of the contract, and the same in every language.
 const MISSING_CODE: &str = "MFA code is required";
 const WRONG_CODE: &str = "Invalid MFA code";
 
@@ -56,7 +59,10 @@ async fn create(request: ApiRequest, body: Body<Credentials>) -> Result<Json<Tok
     }
     let input = body.read(&request).await?;
     let (Some(username), Some(password)) = (input.username, input.password) else {
-        return Err(refused("The user name or the password is missing."));
+        return Err(Failure::invalid(
+            "non_field_errors",
+            Text::NameOrPasswordMissing,
+        ));
     };
     let check =
         authentication::check_password(state, &username, &password, request.visit.client).await?;
@@ -66,13 +72,13 @@ async fn create(request: ApiRequest, body: Body<Credentials>) -> Result<Json<Tok
             let actor =
                 authentication::check_code(state, user, &username, &code, request.visit.client)
                     .await?;
-            actor.ok_or_else(|| refused(WRONG_CODE))?
+            actor.ok_or_else(|| needs_code(WRONG_CODE))?
         }
         (PasswordCheck::NeedsCode(_), None) => {
-            return Err(refused(MISSING_CODE));
+            return Err(needs_code(MISSING_CODE));
         }
         (PasswordCheck::Wrong | PasswordCheck::Inactive, _) => {
-            return Err(refused("The user name or the password is wrong."));
+            return Err(Failure::invalid("non_field_errors", Text::WrongPassword));
         }
     };
     let user = actor.user_id().ok_or_else(Failure::not_found)?;
@@ -80,7 +86,7 @@ async fn create(request: ApiRequest, body: Body<Credentials>) -> Result<Json<Tok
     Ok(Json(Token { token }))
 }
 
-fn refused(problem: &str) -> Failure {
-    let problems = [("non_field_errors".to_owned(), json!([problem]))];
-    Failure::Invalid(Map::from_iter(problems))
+fn needs_code(text: &str) -> Failure {
+    let problems = Texts::Fixed(json!([text]));
+    Failure::Invalid(BTreeMap::from([("non_field_errors".into(), problems)]))
 }

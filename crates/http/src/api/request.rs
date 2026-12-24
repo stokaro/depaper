@@ -5,8 +5,8 @@ use std::marker::PhantomData;
 use std::sync::Arc;
 
 use axum::body::Body as Content;
-use axum::http::Method;
 use axum::http::request::Parts;
+use axum::http::{HeaderMap, Method};
 use depaper_core::Actor;
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
@@ -17,6 +17,7 @@ use super::values::Values;
 use super::{Failure, Version};
 use crate::State;
 use crate::address::Visit;
+use crate::texts::Text;
 
 /// A request to a path of the API.
 pub struct ApiRequest {
@@ -47,6 +48,10 @@ impl Call {
     /// Whether the client sends a change of an object.
     pub fn is_change(&self) -> bool {
         matches!(self.request.parts.method, Method::PUT | Method::PATCH)
+    }
+
+    pub(crate) fn headers(&self) -> &HeaderMap {
+        &self.request.parts.headers
     }
 
     /// A point in time, given in microseconds since 1970, with the offset of
@@ -90,7 +95,7 @@ impl ApiRequest {
     pub fn origin(&self) -> Result<String, Failure> {
         match self.visit.origin() {
             Some(origin) => Ok(origin + self.state.base()),
-            None => Err(Failure::bad_request("The header Host is not correct.")),
+            None => Err(Failure::bad_request(Text::WrongHost)),
         }
     }
 }

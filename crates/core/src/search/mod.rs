@@ -17,6 +17,7 @@ use depaper_database::sea_query::{
     Alias, Expr, ExprTrait, OnConflict, Order, Query, SelectStatement, UnionType,
 };
 use depaper_search::{Index, Language};
+use depaper_texts::Text;
 use jiff::tz::TimeZone;
 use tokio::sync::{Notify, watch};
 use tokio::time::Instant;
@@ -208,7 +209,7 @@ impl SearchIndex {
 
     /// Lets the server check the index after an error of a search in it, and
     /// returns a warning for the user. Other errors stay what they are.
-    fn suspect(&self, error: Error) -> Result<String, Error> {
+    fn suspect(&self, error: Error) -> Result<Text, Error> {
         if !matches!(error, Error::SearchIndex(_) | Error::SearchStopped) {
             return Err(error);
         }
@@ -216,17 +217,13 @@ impl SearchIndex {
         tracing::error!("a search failed, so Depaper checks the search index: {reasons}");
         self.0.is_suspicious.store(true, Ordering::Relaxed);
         self.0.wake.notify_one();
-        Ok(
-            "The search index has a problem, and the server checks it. This result can miss \
-            documents."
-                .into(),
-        )
+        Ok(Text::IndexChecked)
     }
 
     /// Waits until the index has all changes that ended before this call, and
     /// returns that index. If it takes too long, the text says what a search can
     /// miss.
-    async fn settle(&self, archive: &Archive) -> Result<(Option<Index>, Option<String>), Error> {
+    async fn settle(&self, archive: &Archive) -> Result<(Option<Index>, Option<Text>), Error> {
         let until = Instant::now() + LONGEST_WAIT;
         let mut steps = self.0.steps.subscribe();
         loop {
@@ -270,18 +267,12 @@ impl SearchIndex {
 }
 
 /// What a user reads about a result that can be wrong.
-fn warning(progress: &Progress) -> String {
+fn warning(progress: &Progress) -> Text {
     match progress {
         // Not how many, because the user cannot see all documents.
-        Progress::Behind { .. } => "The search index is not complete yet, and the server works on \
-                                    it. This result can miss documents."
-            .into(),
-        Progress::Failed(_) => "The search index has a problem, and the log of the server \
-                                describes it. This result can miss documents."
-            .into(),
-        Progress::Unknown | Progress::Complete => "The search index does not have the last \
-                                                   changes yet. This result can miss documents."
-            .into(),
+        Progress::Behind { .. } => Text::IndexIncomplete,
+        Progress::Failed(_) => Text::IndexBroken,
+        Progress::Unknown | Progress::Complete => Text::IndexBehind,
     }
 }
 

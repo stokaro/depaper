@@ -167,4 +167,29 @@ Links in answers need the address that the client uses. `call.request.origin()` 
 - A wrong value is `Error::Invalid` with the name of the field in the API. The field `error` is for a name that is taken.
 - `Error::Forbidden` tells the user what is missing. Do not use it for an object that the user cannot see.
 - Any other error becomes the status 500. Its reason is only in the log.
-- Write the texts yourself. Clients read the status and the key, not the words. An exception must stand in the task, as for the code of the second factor (#24).
+- Write the texts yourself. Clients read the status and the key, not the words. An exception must stand in the task, as for the code of the second factor (#24). Such a text is the same in every language, and is no part of the catalogs.
+
+Each text that a person reads in an answer has a key in `crates/texts`, for the core and for HTTP. A text directly in the code does not compile. A new one needs three lines:
+
+```rust
+// crates/texts/src/text.rs
+"title-too-long" => TitleTooLong { characters: usize },
+```
+
+```ftl
+# crates/texts/locales/en.ftl, with a comment if the text alone is not clear
+title-too-long = A title has at most { $characters } characters.
+# crates/texts/locales/de.ftl
+title-too-long = Ein Titel hat höchstens { $characters } Zeichen.
+```
+
+The code then says `problems.add("title", Text::TitleTooLong { characters: 128 })` or `Failure::invalid("title", Text::...)`. A few rules keep the texts translatable:
+
+- Write complete sentences. Do not put a sentence together from pieces, because other languages have another order and other endings. If a word depends on a value, such as the kind of an object, the catalog chooses the sentence: see `missing-object`. A new kind of object needs its own line there.
+- A number in front of a noun chooses the plural form: see `file-part-outside`.
+- A translation can be missing. The text is English then.
+- When the meaning of an English text changes, the line `# OLD: <the former text>` directly above a translation takes it out of the program, until somebody has corrected it and removed the line.
+
+A handler does not care about the language. The answer carries its texts to the end of the request, and `crates/http/src/texts.rs` writes them in the language of the cookie or of `Accept-Language`. It adds `Content-Language` and `Vary`. `Text::to_string()` is the English text, for the log and for commands. Log lines, the API description and stored results of tasks are always English.
+
+A new language needs only the file `crates/texts/locales/<code>.ftl`. The code has a region only if there are two forms of the language, such as `pt-BR` and `pt-PT`. The build refuses a file that is not correct, and a test compares its keys and placeholders with the code.

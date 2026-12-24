@@ -16,6 +16,7 @@ depaper-processing = { path = "../processing" }
 depaper-search = { path = "../search" }
 depaper-storage = { path = "../storage" }
 depaper-tasks = { path = "../tasks" }
+depaper-texts = { path = "../texts" }
 fancy-regex = "0.18"
 jiff = { version = "1.0.3", default-features = false, features = ["std"] }
 ring = "0.17.14"

@@ -1,0 +1,402 @@
+# The texts of the server: the pages that it writes itself, such as the sign-in
+# page, and the errors of its API. English is the source of all texts. Every
+# text is written for Depaper. The texts of the web interface are in
+# web/locales.
+#
+# Comments tell translators where a text appears and what a placeholder means.
+# The column of a page is narrow, so short sentences look best there.
+#
+# The web interface and other programs show the errors of the API to people.
+# Words such as `documents`, true, JSON or PAPERLESS_URL in them are names, and
+# stay as they are.
+#
+# A line "OLD: ..." in the comment above a translation has the former English
+# text. The program shows English there until somebody has looked at the
+# translation and has removed the line.
+
+## Signing in
+
+# Title of the page, and the text of its button.
+sign-in = Sign in
+sign-in-lead = Enter your user name and your password.
+user-name = User name
+password = Password
+name-missing = Enter your user name.
+password-missing = Enter your password.
+# On the sign-in page and in the API. It does not say which of the two is wrong.
+wrong-password = The user name or the password is wrong.
+# After five wrong passwords or codes. $minutes is a number from 1 to 5.
+too-many-attempts =
+    { $minutes ->
+        [one] There were too many attempts for this account. Try again in { $minutes } minute.
+       *[other] There were too many attempts for this account. Try again in { $minutes } minutes.
+    }
+
+## Notices on the sign-in page
+
+signed-out = You are signed out.
+# A share link lets somebody without an account see a document.
+share-link-missing = This share link does not exist.
+share-link-expired = This share link has expired. Ask the sender for a new one.
+# The user gave the right password, but not the code of the app in time.
+sign-in-over = This sign-in is over. Enter your password again.
+# "depaper createsuperuser" is a command. Do not translate it.
+no-account-yet = This archive has no account yet. Create the first one with the command “depaper createsuperuser” on the server.
+passwords-off = Signing in with a password is turned off on this server. Ask your administrator how to sign in.
+
+## The code after the password
+
+# Title of the page.
+enter-code = Enter your code
+# $name is the user name, for example "anna".
+code-lead = You sign in as { $name }. Your authenticator app shows the code.
+# Label of the field.
+code = Code
+# Below the field. A recovery code is one of the codes that the user has written
+# down for the case that the phone is lost.
+code-hint = Without the app, use one of your recovery codes. Each one works once.
+continue = Continue
+cancel = Cancel
+code-missing = Enter a code.
+wrong-code = This code is wrong, or it was used before. Wait for the next one in the app, or use another recovery code.
+
+## Forms that the server refuses
+
+cookie-missing = Your browser did not send the cookie of this page. Allow cookies and try again.
+# On the sign-in page and in the API. PAPERLESS_URL and
+# PAPERLESS_CSRF_TRUSTED_ORIGINS are names of settings.
+unknown-origin = This page has another address than the server knows. An administrator can set the public address in PAPERLESS_URL, or add this origin to PAPERLESS_CSRF_TRUSTED_ORIGINS.
+
+## Links to the sign-in page
+
+to-sign-in = Go to the sign-in page
+other-account = Use another account
+
+## An account that is turned off
+
+inactive = This account is not active
+inactive-reason = You cannot sign in. Ask your administrator to turn the account on.
+
+## Signing up
+
+sign-up = Sign up
+sign-up-closed = Nobody can sign up on this server. Ask your administrator for an account.
+
+## A forgotten password
+
+new-password = Get a new password
+new-password-closed = This server cannot send mail, so there is no link for a new password. Ask your administrator to set one for you.
+
+## Signing in with the account of another service, for example of the company
+
+other-service = Sign in with another service
+other-service-off = This server does not work with other services yet. Sign in with your user name and your password.
+other-service-canceled = You have canceled the sign-in at the other service, so you are not signed in here.
+other-service-failed = The sign-in at the other service did not work, so you are not signed in here. Try again, or ask your administrator.
+
+## Problems
+
+# Title of a page that says what went wrong.
+problem = That did not work
+server-busy = Many people sign in at this moment. Wait a few seconds and try again.
+server-broken = The server has a problem. Try again later. An administrator can find the reason in the log.
+form-not-readable = The server could not read this form. Open the page again and repeat your entries.
+
+## The API: the server and the whole request
+
+# The object does not exist, or the user may not know about it.
+not-found = Not found.
+server-problem = The server has a problem. Its log has the reason.
+# The browser asked for a host name that the settings do not allow.
+unknown-host = This server has another name. An administrator can add this host name to PAPERLESS_ALLOWED_HOSTS.
+# Host is the name of a header.
+wrong-host = The header Host is not correct.
+# A picture or a script of the web interface.
+no-such-file = There is no such file.
+# In place of the web interface. /api/ is an address.
+interface-missing = This server has no files of the web interface. The API is at /api/.
+# $method is a word of HTTP, for example PUT.
+impossible-method = The method { $method } is not possible here.
+# $formats is one media type or a list, for example "application/json".
+answer-formats = The server can answer with { $formats }.
+api-versions = The server has the versions 9 and 10 of the API.
+too-many-requests =
+    { $seconds ->
+        [one] Too many requests. Try again in { $seconds } second.
+       *[other] Too many requests. Try again in { $seconds } seconds.
+    }
+passwords-busy = The server checks many passwords at the moment. Try again later.
+searches-busy = Too many slow searches run at the moment. Try again later.
+too-slow =
+    { $seconds ->
+        [one] The server needs more than { $seconds } second for this. Use fewer words or filters, or try again later.
+       *[other] The server needs more than { $seconds } seconds for this. Use fewer words or filters, or try again later.
+    }
+
+## The API: who sends a request
+
+credential-missing = This request needs a credential, for example an API token.
+# Authorization is the name of a header.
+wrong-authorization = The header Authorization is not correct.
+wrong-token = The API token is wrong, or its user is not active.
+# An app has sent a name and a password, and the account has an authenticator
+# app too.
+token-needed = This account needs a second factor. Use an API token.
+# X-CSRFToken is the name of a header.
+wrong-csrf-token = The header X-CSRFToken must have the value of the CSRF cookie.
+name-or-password-missing = The user name or the password is missing.
+
+## The API: rights
+
+# $permission is a code, for example view_tag.
+permission-needed = This needs the permission { $permission }.
+object-not-allowed = Your rights for this object do not allow this.
+document-hidden = You cannot see this document.
+document-of-list-hidden = You cannot see one of these documents.
+tags-of-others = Below this tag are tags of other users that you cannot delete. Nothing was deleted.
+# $permission is a code, for example view_tag.
+permission-not-own = You cannot give the permission { $permission }, because you lack it.
+superuser-protected = Only a superuser can change or delete a superuser.
+# Staff is a mark of an account, like superuser.
+ranks-protected = Only a superuser can change who is a superuser or staff.
+group-has-more-rights = A group in the list has rights for objects that you lack, so you cannot add anybody to it.
+user-has-more-rights = This user has rights that you lack, for example for own documents, so you cannot set the password or the mail address.
+
+## The API: the content of a request
+
+# $json, $form and $parts are media types, for example application/json.
+content-types = The content type must be { $json }, { $form } or { $parts }.
+# $parts is a media type.
+content-type-parts = The content type must be { $parts }.
+content-too-large = The content is larger than { $bytes } bytes.
+content-incomplete = The content is not complete.
+content-stopped = The rest of the content did not arrive.
+content-no-json = The content is not correct JSON: line { $line }, column { $column }.
+# An object of JSON.
+content-no-object = The content must be an object with fields.
+# A form of a browser that can also have files.
+content-no-form = The content is not a correct form in several parts.
+content-no-upload = The content is not a complete and correct form in several parts.
+# All fields of an upload together, without the file.
+fields-too-large = The fields have more than { $bytes } bytes.
+
+## The API: one field of a request. The interface shows these below the field.
+
+field-required = This field is required.
+field-unknown = There is no such field.
+# null is a word of JSON.
+field-null = This field cannot be null.
+field-empty = This field cannot be empty.
+no-text = This must be a text.
+text-too-long = This text has more than { $characters } characters.
+# The character with the number 0. No keyboard has it.
+character-zero = The character 0 is not possible.
+no-mail-address = This is not a mail address.
+# true and false are words of JSON.
+no-boolean = This must be true or false.
+no-choice = This is not one of the possible values.
+no-id = This must be the ID of an object, a whole number.
+no-whole-number = This must be a whole number.
+number-out-of-range = This must be a number from { $first } to { $last }.
+no-time = This is not a time, for example 2026-12-31T23:59:59+01:00.
+no-date = This is not a date, for example 2026-12-31.
+no-file = This is not a file.
+no-json = This is not correct JSON.
+# An object of JSON.
+no-object = This must be an object.
+no-list = This must be a list.
+
+## The API: a filter of a list
+
+filter-no-boolean = This must be `true` or `false`.
+# For example 1,2,3.
+filter-no-numbers = This must be whole numbers with commas.
+filter-planned = Depaper does not have this filter yet.
+filter-unknown = There is no such filter.
+filter-empty = This filter has no value.
+filter-wrong-type = This must be a text, a number, a boolean or a list of numbers.
+order-planned = Depaper cannot sort by a custom field yet.
+too-many-words = This has more than { $words } words. Quotation marks keep words together.
+
+## The API: other objects in a field
+
+# The request names an object that does not exist, or that the user cannot see.
+missing-object =
+    { $kind ->
+        [correspondent] There is no correspondent with the ID { $id }.
+        [customfield] There is no custom field with the ID { $id }.
+        [document] There is no document with the ID { $id }.
+        [documenttype] There is no document type with the ID { $id }.
+        [group] There is no group with the ID { $id }.
+        [storagepath] There is no storage path with the ID { $id }.
+        [tag] There is no tag with the ID { $id }.
+        [user] There is no user with the ID { $id }.
+       *[other] There is no object with the ID { $id }.
+    }
+# In the lists of users and groups that can see or change an object.
+repeated-id =
+    { $kind ->
+        [group] The ID of a group occurs more than once in a list.
+       *[user] The ID of a user occurs more than once in a list.
+    }
+# $permission is a code that somebody has typed.
+missing-permission = There is no permission "{ $permission }".
+
+## The API: tags, correspondents, document types and storage paths
+
+name-taken = An object with this name and this owner exists already.
+# $reason comes from a library and is always English.
+wrong-expression = This is not a regular expression that Depaper can use: { $reason }
+wrong-color = A color has the form #RRGGBB, for example #a6cee3.
+# Tags can be below other tags, like folders.
+own-parent = A tag cannot be its own parent.
+parent-below = The parent is below this tag.
+too-many-levels = Tags can have at most { $levels } levels.
+
+## The API: accounts and groups
+
+user-name-taken = Another user has this name.
+group-name-taken = Another group has this name.
+wrong-user-name = A name has at most 150 characters: letters, digits, and @ . + - _
+# The answer to the deletion of a user. $objects is a list of the next text, for
+# example "document (3), tag (1)".
+user-has-objects = This user owns objects: { $objects }. Documents in the trash count too. Without an owner, other users could see them. Give them to somebody else first, or keep the account and set it inactive.
+# A part of the list in the text above. $count says how many objects of this kind
+# the user has.
+owned-objects =
+    { $kind ->
+        [correspondent] correspondent ({ $count })
+        [document] document ({ $count })
+        [documenttype] document type ({ $count })
+        [mailaccount] mail account ({ $count })
+        [mailrule] mail rule ({ $count })
+        [ocrtemplate] ocr template ({ $count })
+        [paperlesstask] task ({ $count })
+        [savedview] saved view ({ $count })
+        [sharelink] share link ({ $count })
+        [sharelinkbundle] share link bundle ({ $count })
+        [storagepath] storage path ({ $count })
+        [tag] tag ({ $count })
+       *[other] object ({ $count })
+    }
+password-not-saved = The password was not saved.
+password-too-short = A password needs at least 8 characters.
+password-only-digits = A password needs something else than digits.
+password-common = Many people use this password. Choose another one.
+password-similar = This password is too similar to the name or the mail address.
+
+## The API: custom fields
+
+field-name-taken = Another custom field has this name.
+field-type-in-use = Documents have values of this field, also ones in the trash. So its type cannot change. Create a new field.
+# $setting is a name in the request, such as `default_currency`.
+wrong-currency = The currency in `{ $setting }` must have 3 characters.
+choices-missing = This type needs a list of choices in `{ $setting }`, with at least one choice.
+# `label` and `id` are names in the request.
+choice-without-label = Each choice needs a text in `label`.
+choice-id-no-text = The `id` of a choice must be a text.
+choice-id-twice = Two choices have the ID { $id }.
+
+## The API: documents
+
+title-too-long = A title has at most { $characters } characters.
+serial-number-range = An archive serial number is a number from 0 to { $last }.
+serial-number-taken = Another document has this archive serial number.
+serial-number-in-trash = A document in the trash has this archive serial number. Restore that document or remove it for good.
+# A custom field of a document got a value of the wrong type. $id is the ID of
+# the field. The last sentence is for a type that the server does not know.
+custom-field-value =
+    { $kind ->
+        [string] The field { $id } needs a text with at most 128 characters.
+        [longtext] The field { $id } needs a text.
+        [url] The field { $id } needs a link with a scheme, such as https://example.test/.
+        [date] The field { $id } needs a date in the form YYYY-MM-DD.
+        [boolean] The field { $id } needs true or false.
+        [integer] The field { $id } needs a whole number from -2147483648 to 2147483647.
+        [float] The field { $id } needs a number.
+        [monetary] The field { $id } needs an amount such as 11.10 or EUR11.10.
+        [select] The field { $id } needs the ID of one of its choices.
+        [documentlink] The field { $id } needs a list of different document IDs.
+       *[other] The field { $id } needs a value of another type.
+    }
+# Of a custom field that names other documents.
+link-to-itself = A document cannot have a link to itself.
+custom-fields-form = Send a list of IDs, or an object with a value for each ID.
+documents-not-unique = One of these documents does not exist, or it is there more than once.
+# `documents` and `all` are names of fields.
+documents-or-all = Name the `documents`, or set `all` to true.
+excluded-without-all = `excluded_documents` works only together with `all`.
+stored-file-missing = The file of this document is missing on the server. The log of the server says where it must be.
+stored-file-unreadable = The server cannot read the file of this document. Its log has the reason.
+# A browser asked for a part of a file, and the part begins after its end.
+file-part-outside =
+    { $bytes ->
+        [one] The file has only { $bytes } byte.
+       *[other] The file has only { $bytes } bytes.
+    }
+
+## The API: uploads
+
+one-file-only = Send only one file with a request.
+# $header is the name of a header.
+wrong-upload-key = The header { $header } must be there once, with 1 to { $characters } visible ASCII characters.
+# Idempotency-Key is the name of a header. A client sends the same key when it
+# repeats an upload.
+upload-key-used = This user has sent another file with the same Idempotency-Key. This file was not stored.
+file-too-large = The file is larger than { $bytes } bytes.
+# The browser announced a file with $expected bytes, and $bytes arrived.
+other-file-size =
+    { $bytes ->
+        [one] The file has { $bytes } byte and not { $expected }.
+       *[other] The file has { $bytes } bytes and not { $expected }.
+    }
+# $media_type is a word such as video/mp4.
+impossible-file-type = Depaper cannot import files of the type { $media_type }.
+empty-file = The file cannot be imported: the file is empty.
+# $reason is always English.
+unusable-file = The file cannot be imported: { $reason }.
+# UTF-8 is a way to store text.
+path-not-unicode = The path of the file is not a text in UTF-8.
+too-many-imports = Too many of your files wait for their import. Try again later.
+disk-full = The server has no space left for this file.
+disk-full-for-change = The server has no space left for this change.
+
+## The API: tasks
+
+# `tasks` and `all` are names of fields.
+tasks-or-all = Send either `tasks` with a list of numbers, or `all` with true.
+tasks-not-unique = A number in this list is there twice, or you see no task with it.
+# Work in the background that a person starts, for example the check of all files.
+job-needs-superuser = Only a superuser can start this work.
+job-not-by-hand = Nobody can start this work by hand.
+job-planned = This version of Depaper cannot do this work yet.
+
+## The search
+
+# `text` and `title_search` are names of parameters.
+two-searches = `text` and `title_search` do not work together. Use one of them.
+search-too-long = The text of a search can have at most { $characters } characters.
+search-too-slow = This search takes too long. Use fewer words, or fewer of the wildcards * and ?.
+# The next four are above the found documents.
+index-checked = The search index has a problem, and the server checks it. This result can miss documents.
+index-incomplete = The search index is not complete yet, and the server works on it. This result can miss documents.
+index-broken = The search index has a problem, and the log of the server describes it. This result can miss documents.
+index-behind = The search index does not have the last changes yet. This result can miss documents.
+
+## Mistakes in the query language of the search. $field is the name of a field,
+## such as created. The rest in quotation marks is what the user has typed. The
+## words of the language, such as to and today, stay English.
+
+query-brackets = More than { $brackets } brackets are open at one time.
+query-range-open = { $field }: The range "{ $range }" has no closing bracket.
+query-no-range = { $field }: "{ $text }" is not a range. Write [a to b].
+query-range-of-text = { $field }: "{ $range }" is a range, and this field has a text. Ranges work for dates and numbers.
+query-wildcard = { $field }: "{ $text }" has a wildcard, and this field allows complete words only.
+query-number-too-large = { $field }: "{ $text }" is too large.
+query-no-number = { $field }: "{ $text }" is not a whole number. Write for example 100, [100 to 200] or *.
+query-no-date = { $field }: "{ $text }" is not a date. Write for example 2005, 2005-03, 2005-03-04, today, "last monday" or [2005 to 2009].
+
+## Lists
+
+# Two parts of a list inside of a sentence. $list can have several parts already.
+list = { $list }, { $next }

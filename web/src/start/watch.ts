@@ -27,10 +27,10 @@ export async function checkSession({ queries, myself, language }: App): Promise<
   if (serverState() !== 'signed-out') return;
   signedIn();
   if (!hasLostChange()) {
-    notify({ kind: 'info', text: language.text('signed-in-again') });
+    notify({ kind: 'info', text: language.current().text('signed-in-again') });
     return;
   }
-  const close = notify({ kind: 'info', text: language.text('signed-in-unsaved') });
+  const close = notify({ kind: 'info', text: language.current().text('signed-in-unsaved') });
   // It asks for a save, and this would be wrong after one.
   const stop = queries.getMutationCache().subscribe(({ mutation }) => {
     if (mutation?.state.status !== 'success') return;
@@ -55,6 +55,6 @@ export function watchServer(app: App): void {
   });
   if (!failure && takeServerNotice() === 'signed-in') {
     const { first_name, username } = app.myself.user;
-    notify({ kind: 'good', text: language.text('welcome', { name: first_name || username }) });
+    notify({ kind: 'good', text: language.current().text('welcome', { name: first_name || username }) });
   }
 }

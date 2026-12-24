@@ -4,6 +4,7 @@ use axum::http::header::ACCEPT;
 use axum::http::{HeaderMap, StatusCode};
 
 use super::Failure;
+use crate::texts::Text;
 
 /// The versions differ in single fields. Compare with `<` to find out what a
 /// client expects.
@@ -106,7 +107,7 @@ pub(super) fn choose(
     headers: &HeaderMap,
     offered: &[&'static str],
 ) -> Result<(&'static str, Version), Failure> {
-    let refuse = |detail: String| Err(Failure::Refused(StatusCode::NOT_ACCEPTABLE, detail.into()));
+    let refuse = |detail| Err(Failure::Refused(StatusCode::NOT_ACCEPTABLE, detail));
     let Some(ranges) = ranges(headers) else {
         return Ok((offered[0], Version::NEWEST));
     };
@@ -115,16 +116,14 @@ pub(super) fn choose(
         Some((range, offered.find(|offer| range.matches(offer))?))
     });
     let Some((range, media_type)) = chosen else {
-        return refuse(format!(
-            "The server can answer with {}.",
-            offered.join(", ")
-        ));
+        let formats = offered.join(", ");
+        return refuse(Text::AnswerFormats { formats });
     };
     let version = match &range.version {
         None => Version::NEWEST,
         Some(number) => match Version::from_number(number) {
             Some(version) => version,
-            None => return refuse("The server has the versions 9 and 10 of the API.".into()),
+            None => return refuse(Text::ApiVersions),
         },
     };
     Ok((media_type, version))

@@ -56,6 +56,11 @@ export const CrossIcon = () => (
     <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
   </Icon>
 );
+export const SelectIcon = () => (
+  <Icon>
+    <path d="M2.5 2.5h11v11h-11zM5 8.2l2.2 2.2L11 6" />
+  </Icon>
+);
 export const CalendarIcon = () => (
   <Icon>
     <path d="M2.5 4h11v9.5h-11zM2.5 7h11M5.5 2.5V4M10.5 2.5V4" />
@@ -179,6 +184,12 @@ export const BookIcon = () => (
 export const KeyboardIcon = () => (
   <Icon>
     <path d="M1.75 4h12.5v8H1.75zM4.5 6.5v.1M7 6.5v.1M9.5 6.5v.1M12 6.5v.1M5 9.5h6" />
+  </Icon>
+);
+/** A globe. */
+export const LanguageIcon = () => (
+  <Icon>
+    <path d="M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0M2.2 8h11.6M8 2c2 1.8 2.7 3.8 2.7 6S10 12.200 8 14C6 12.200 5.300 10.200 5.300 8S6 3.800 8 2" />
   </Icon>
 );
 export const SignOutIcon = () => (

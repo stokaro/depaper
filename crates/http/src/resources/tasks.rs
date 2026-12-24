@@ -10,12 +10,13 @@ use depaper_core::{
 use jiff::{SignedDuration, Timestamp};
 use schemars::JsonSchema;
 use serde::Serialize;
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 
 use crate::api::{
     Body, Call, Endpoint, Failure, Fields, Filters, Input, PageOf, Parameter, Permission, Resource,
     Shown, Target, Version, common_parameters, list_parameters, page_of, whole_list,
 };
+use crate::texts::{Text, Texts};
 
 #[derive(Serialize, JsonSchema)]
 #[schemars(rename = "Task")]
@@ -265,11 +266,11 @@ async fn status_counts(call: Call) -> Result<Json<CountsJson>, Failure> {
 async fn summary(call: Call) -> Result<Json<Vec<SummaryJson>>, Failure> {
     let days = match call.request.query.get("days") {
         None => 30,
-        Some(days) => days.trim().parse::<i64>().map_err(|_| {
-            // The reference has no list here.
-            let problem = "This is not a whole number.";
-            Failure::Invalid(Map::from_iter([("days".into(), json!(problem))]))
-        })?,
+        // The reference has no list here.
+        Some(days) => days
+            .trim()
+            .parse::<i64>()
+            .map_err(|_| wrong("days", Texts::One(Text::NoWholeNumber)))?,
     };
     let period = SignedDuration::from_hours(24 * days.clamp(1, MOST_DAYS));
     let since = (Timestamp::now() - period).as_microsecond();
@@ -294,29 +295,28 @@ async fn summary(call: Call) -> Result<Json<Vec<SummaryJson>>, Failure> {
 async fn run(call: Call, body: Body<Job>) -> Result<Json<StartedJson>, Failure> {
     let state = &call.request.state;
     if !call.actor.is_superuser() {
-        let problem = "Only a superuser can start this work.";
-        return Err(Failure::Refused(StatusCode::FORBIDDEN, problem.into()));
+        return Err(Failure::Refused(
+            StatusCode::FORBIDDEN,
+            Text::JobNeedsSuperuser,
+        ));
     }
     let Job { task_type } = body.read(&call.request).await?;
-    let wrong = |field: &str, problem| {
-        let problems = Map::from_iter([(field.into(), problem)]);
-        Err(Failure::Invalid(problems))
-    };
     let Some(kind) = task_type.as_deref().and_then(TaskKind::from_name) else {
-        return wrong(
-            "task_type",
-            json!(["This is not one of the possible values."]),
-        );
+        return Err(Failure::invalid("task_type", Text::NoChoice));
     };
     if !BY_HAND.contains(&kind) {
-        return wrong("error", json!("Nobody can start this work by hand."));
+        return Err(wrong("error", Texts::One(Text::JobNotByHand)));
     }
     if !state.settings.jobs.contains(&kind) {
-        let problem = "This version of Depaper cannot do this work yet.";
-        return wrong("error", json!(problem));
+        return Err(wrong("error", Texts::One(Text::JobPlanned)));
     }
     let task_id = state.imports.start_job(&call.actor, kind).await?;
     Ok(Json(StartedJson { task_id }))
+}
+
+/// 400 with one field that is not a list of texts.
+fn wrong(field: &str, problem: Texts) -> Failure {
+    Failure::Invalid([(field.to_owned(), problem)].into())
 }
 
 struct Job {
@@ -339,11 +339,7 @@ async fn acknowledge(call: Call, body: Body<SeenTasks>) -> Result<Json<Acknowled
     let SeenTasks { tasks, all } = body.read(&call.request).await?;
     let is_all = all == Some(true);
     if tasks.is_some() == is_all {
-        let problem = "Send either `tasks` with a list of numbers, or `all` with true.";
-        return Err(Failure::Invalid(Map::from_iter([(
-            "non_field_errors".into(),
-            json!([problem]),
-        )])));
+        return Err(Failure::invalid("non_field_errors", Text::TasksOrAll));
     }
     let archive = &call.request.state.archive;
     let result = archive.acknowledge_tasks(&call.actor, tasks.as_deref());

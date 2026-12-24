@@ -19,6 +19,7 @@ use axum::response::{IntoResponse, Response};
 use tower::Layer;
 
 use crate::api::Failure;
+use crate::texts::{self, Text};
 use crate::{State, redirect};
 
 /// Puts the server behind these steps. A layer of a router runs after the
@@ -33,6 +34,8 @@ async fn answer(Shared(state): Shared<Arc<State>>, mut request: Request, next: N
     let path = Path::read(base, request.uri());
     let is_api = matches!(&path, Path::Of(uri) if uri.path().starts_with("/api/"));
     let origin = request.headers().get(ORIGIN).cloned();
+    let language = texts::language(&state.cookies, request.headers());
+    let is_head = request.method() == Method::HEAD;
     let visit = state
         .addresses
         .visit(request.headers(), request.extensions());
@@ -59,6 +62,7 @@ async fn answer(Shared(state): Shared<Arc<State>>, mut request: Request, next: N
             }
         }
     };
+    texts::translate(&mut response, language, is_head);
     let headers = response.headers_mut();
     if let Some(origin) = origin.filter(|origin| state.addresses.is_reader(origin)) {
         open_to(origin, is_options, headers);
@@ -114,11 +118,9 @@ pub(crate) fn with_query(path: &str, uri: &Uri) -> String {
 }
 
 fn unknown_host(is_api: bool) -> Response {
-    let text = "This server has another name. An administrator can add this host name to \
-                PAPERLESS_ALLOWED_HOSTS.";
     match is_api {
-        true => Failure::bad_request(text).into_response(),
-        false => (StatusCode::BAD_REQUEST, text).into_response(),
+        true => Failure::bad_request(Text::UnknownHost).into_response(),
+        false => texts::plain(StatusCode::BAD_REQUEST, Text::UnknownHost),
     }
 }
 

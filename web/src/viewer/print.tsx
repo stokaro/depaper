@@ -14,11 +14,13 @@ import styles from './viewer.module.css';
 
 /**
  * Sends the file that the preview shows to the print dialog, without another tab. Another press stops it. A
- * file without a preview has no button, because no browser can print it.
+ * file without a preview has no button, because no browser can print it. A list has many of them, so there
+ * each one has the title of its document in its name: `isInList`.
  */
-export function PrintButton({ document: file }: { document: FileOf }) {
+export function PrintButton({ document: file, isInList = false }: { document: FileOf; isInList?: boolean }) {
   const { text } = useLanguage();
   const failureText = useFailureText();
+  const title = file.title || text('untitled', { id: file.id });
   const work = useRef<AbortController>(undefined);
   const [isBusy, setBusy] = useState(false);
   const [place, setPlace] = useState<{ page: number; pages: number }>();
@@ -63,7 +65,6 @@ export function PrintButton({ document: file }: { document: FileOf }) {
       const isKnown = error instanceof RequestError || error instanceof TextTooLong;
       const reason = isKnown ? error : await reasonOfFailure(file.id);
       if (!isCurrent()) return;
-      const title = file.title || text('untitled', { id: file.id });
       notify({ kind: 'alarm', text: text('print-failed', { title }), details: reasonText(reason) });
     }
     if (isCurrent()) stop();
@@ -72,7 +73,9 @@ export function PrintButton({ document: file }: { document: FileOf }) {
   return (
     <div className={styles.print}>
       <IconButton
-        label={text(isBusy ? 'print-stop' : 'print')}
+        label={
+          isInList && !isBusy ? text('print-document', { title }) : text(isBusy ? 'print-stop' : 'print')
+        }
         icon={isBusy ? <CrossIcon /> : <PrintIcon />}
         onPress={isBusy ? stop : print}
       />

@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 
 use depaper_database::Connection;
 use depaper_database::sea_query::{Alias, Condition, Expr, ExprTrait, Query, SelectStatement};
+use depaper_texts::Text;
 
 use crate::{Action, Actor, Error, Kind, Problems, Right};
 
@@ -389,10 +390,50 @@ impl Actor {
 }
 
 /// The problem is the same for a missing object and for a hidden one.
-pub(crate) fn unknown(kind: Kind, id: i64) -> String {
-    format!("There is no {} with the ID {id}.", kind.in_words())
+pub(crate) fn unknown(kind: Kind, id: i64) -> Text {
+    let kind = kind.code();
+    Text::MissingObject { kind, id }
 }
 
 pub(crate) fn not_allowed() -> Error {
-    Error::Forbidden("Your rights for this object do not allow this.".into())
+    Error::Forbidden(Text::ObjectNotAllowed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The catalog of the texts chooses the words for a kind by its code, and has
+    /// other words for a code that it does not know.
+    #[test]
+    fn the_texts_know_the_kinds() {
+        for kind in Kind::with_owner().chain([Kind::Task]) {
+            let (code, count) = (kind.code(), 2);
+            let text = Text::OwnedObjects { kind: code, count };
+            assert_eq!(text.to_string(), format!("{} (2)", kind.in_words()));
+        }
+        // `check_references` gets these. Add a new one here and to the catalogs.
+        for kind in [
+            Kind::Correspondent,
+            Kind::CustomField,
+            Kind::Document,
+            Kind::DocumentType,
+            Kind::Group,
+            Kind::StoragePath,
+            Kind::Tag,
+            Kind::User,
+        ] {
+            let (code, words) = (kind.code(), kind.in_words());
+            let text = Text::MissingObject { kind: code, id: 3 };
+            assert_eq!(
+                text.to_string(),
+                format!("There is no {words} with the ID 3.")
+            );
+        }
+        for kind in [Kind::Group, Kind::User] {
+            let (code, words) = (kind.code(), kind.in_words());
+            let text = Text::RepeatedId { kind: code }.to_string();
+            assert!(text.contains(&format!("of a {words} occurs")), "{text}");
+        }
+    }
 }

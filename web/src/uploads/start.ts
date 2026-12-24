@@ -59,12 +59,12 @@ export function startUploads(app: Omit<App, 'uploads'>): UploadStore {
     notify(
       {
         kind: isFailure ? 'alarm' : 'good',
-        text: language.text(isFailure ? failure : 'upload-done-notice', { name }),
-        details: outcome && outcomeText(language, outcome),
+        text: language.current().text(isFailure ? failure : 'upload-done-notice', { name }),
+        details: outcome && outcomeText(language.current(), outcome),
         ...(document && {
           link: {
             to: `/documents/${document.id}/details`,
-            text: document.title || language.text('untitled', { id: String(document.id) }),
+            text: document.title || language.current().text('untitled', { id: String(document.id) }),
           },
         }),
       },

@@ -14,6 +14,7 @@ import {
 import { issueAddress } from '../address.ts';
 import { api, body, type Document, RequestError } from '../api/client.ts';
 import { documentQuery } from '../api/queries.ts';
+import { useKeys } from '../keys/use-keys.ts';
 import { notify } from '../notices/store.ts';
 import { type Gone, type SectionName, sections } from '../pages/documents.ts';
 import { may } from '../pages/table.ts';
@@ -120,6 +121,16 @@ export function DocumentPage() {
   const addressOf = (other: Neighbor) => `/documents/${other.id}/${section}`;
   const wayTo = (other: Neighbor, way: Step): Way => ({ list: other.list, step: way, before: id });
   const goTo = (other: Neighbor, way: Step) => navigate(addressOf(other), { state: wayTo(other, way) });
+
+  useKeys(text('keys-document'), [
+    { key: 'Mod+Forward', meaning: text('next-document'), run: () => next && goTo(next, 'next') },
+    {
+      key: 'Mod+Back',
+      meaning: text('previous-document'),
+      run: () => previous && goTo(previous, 'previous'),
+    },
+    { key: 'Escape', meaning: text('close-document'), run: close },
+  ]);
 
   // A page that is already there stays when loading it again fails. It can have entries that are not saved.
   if (isLoadingError && !isGone) {
@@ -238,6 +249,14 @@ function DocumentView({
   const mayChange = !isGone && may(myself, 'change_document') && document.user_can_change !== false;
   const { name, planned }: { name: MessageId; planned?: number } = sections[section as SectionName];
   const isPreview = section === 'preview';
+  useKeys(text('keys-document'), [
+    mayChange && { key: 'Mod+s', meaning: text('save'), run: () => form.save() },
+    mayChange && {
+      key: 'Mod+Shift+s',
+      meaning: text(hasNext ? 'save-next' : 'save-close'),
+      run: () => !isSearching && form.save(onNext),
+    },
+  ]);
   const buttons = mayChange && (
     <SaveButtons form={form} hasNext={hasNext} isReady={!isSearching} onNext={onNext} />
   );

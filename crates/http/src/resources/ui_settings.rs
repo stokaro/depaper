@@ -8,7 +8,9 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
-use crate::api::{Body, Call, Endpoint, Failure, Fields, Input, Permission, REFERENCE_VERSION};
+use crate::api::{
+    Body, Call, Endpoint, Failure, Fields, Input, Permission, REFERENCE_VERSION, WithCookie,
+};
 
 #[derive(Serialize, JsonSchema)]
 struct UiSettings {
@@ -58,21 +60,33 @@ pub(super) fn endpoint() -> Endpoint<Call> {
         .post("create", save)
 }
 
-async fn save(call: Call, body: Body<Preferences>) -> Result<Json<Saved>, Failure> {
+async fn save(call: Call, body: Body<Preferences>) -> Result<WithCookie<Json<Saved>>, Failure> {
+    let mut cookie = None;
     // A wrong content does not get here, so the stored object stays.
     if let Preferences(Some(preferences)) = body.read(&call.request).await? {
-        let archive = &call.request.state.archive;
+        let state = &call.request.state;
+        let language = preferences.get("language").and_then(Value::as_str);
+        cookie = language.and_then(|code| state.cookies.new_language(code, state.base()));
+        let archive = &state.archive;
         archive.save_preferences(&call.actor, preferences).await?;
     }
-    Ok(Json(Saved { success: true }))
+    Ok(WithCookie(Json(Saved { success: true }), cookie))
 }
 
-async fn read(call: Call) -> Result<Json<UiSettings>, Failure> {
-    let archive = &call.request.state.archive;
+async fn read(call: Call) -> Result<WithCookie<Json<UiSettings>>, Failure> {
+    let state = &call.request.state;
+    let archive = &state.archive;
     let user = archive.own_account(&call.actor).await?;
     let mut settings = archive.preferences(&call.actor).await?;
+    // The interface asks for this first, so the errors after it have the same
+    // language as its texts, also in a browser that is new to the user.
+    let language = settings.get("language").and_then(Value::as_str);
+    let cookie = language.and_then(|code| {
+        let cookies = &state.cookies;
+        cookies.missing_language(code, state.base(), call.headers())
+    });
     add_own_values(&call, &mut settings).await?;
-    Ok(Json(UiSettings {
+    let content = Json(UiSettings {
         user: Myself {
             id: user.id,
             username: user.username,
@@ -84,7 +98,8 @@ async fn read(call: Call) -> Result<Json<UiSettings>, Failure> {
         },
         settings,
         permissions: call.actor.codes(),
-    }))
+    });
+    Ok(WithCookie(content, cookie))
 }
 
 /// Adds the values of the server. They win over a stored key with the same

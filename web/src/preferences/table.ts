@@ -151,6 +151,8 @@ export const table = {
   'update_checking.enabled': decision,
   'whats_new.last_seen_version': text,
   tour_complete: boolean(false),
+  // The reference does not have these. Their names must not collide with a later one of it.
+  'depaper.single_keys': boolean(true),
 };
 
 export type Preference = keyof typeof table;

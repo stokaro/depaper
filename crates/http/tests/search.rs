@@ -432,6 +432,13 @@ async fn an_answer_without_a_whole_index_has_a_warning() {
         .await;
     let warning = list.ok()["search_warning"].as_str().unwrap();
     assert!(warning.contains("can miss documents"), "{warning}");
+    assert_eq!(list.header("content-language"), "en");
+    let german = admin.request("GET", "/api/documents/?title_search=zork");
+    let german = german.header("accept-language", "de").send().await;
+    let warning = german.ok()["search_warning"].as_str().unwrap();
+    assert!(warning.contains("können Dokumente fehlen"), "{warning}");
+    assert_eq!(german.header("content-language"), "de");
+    assert_eq!(german.json["results"], list.json["results"]);
     let json = json!({ "all": true, "filters": { "text": "zork" } });
     let count = admin
         .send("POST", "/api/documents/selection_data/", json)

@@ -145,6 +145,25 @@ async fn an_error_is_in_the_language_of_the_page() {
     assert!(answer.text.contains("Minuten"), "{}", answer.content());
 }
 
+/// The API has an answer in JSON for the same problem.
+#[tokio::test]
+async fn a_form_that_nobody_can_read_leads_to_a_page() {
+    let server = server().await;
+    for (language, lead) in [
+        ("en", "The server could not read this form."),
+        ("de", "Der Server konnte dieses Formular nicht lesen."),
+    ] {
+        let form = server
+            .request("POST", LOGIN)
+            .content("application/json", "{");
+        let page = form.header("accept-language", language).send().await;
+        assert_eq!(page.status, StatusCode::BAD_REQUEST);
+        assert_eq!(page.header("content-type"), "text/html; charset=utf-8");
+        assert!(is_in(&page, language), "{}", page.content());
+        assert!(page.text.contains(lead), "{}", page.content());
+    }
+}
+
 #[tokio::test]
 async fn every_address_has_a_page_with_a_way_back() {
     let server = server_with(&[("PAPERLESS_FORCE_SCRIPT_NAME", "/paperless")]).await;

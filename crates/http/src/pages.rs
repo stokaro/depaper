@@ -1,5 +1,5 @@
 //! The few pages that the server writes itself. They work without scripts and
-//! without the files of the web interface. Their texts are in `locales/`.
+//! without the files of the web interface. `depaper-texts` has their texts.
 
 use axum::http::header::{
     CACHE_CONTROL, CONTENT_LANGUAGE, CONTENT_LENGTH, CONTENT_SECURITY_POLICY, CONTENT_TYPE, VARY,
@@ -12,7 +12,7 @@ use crate::State;
 use crate::api::Failure;
 use crate::random::random_text;
 use crate::sign_in;
-use crate::texts::{Language, Text};
+use crate::texts::{self, Language, Text};
 
 const TOKENS: &str = include_str!("../../../web/src/styles/tokens.css");
 const STYLE: &str = include_str!("page.css");
@@ -170,7 +170,7 @@ impl Page {
             "default-src 'none'; style-src 'nonce-{nonce}'; img-src 'self'; \
              form-action {form_action}; base-uri 'none'; frame-ancestors 'self'"
         );
-        let language = Language::choose(state.cookies.language(headers), headers);
+        let language = texts::language(&state.cookies, headers);
         let page = self.html(language, title, logo.as_deref(), state.base(), &nonce);
         let mut answer = html(status, &policy, page);
         let headers = answer.headers_mut();
@@ -361,6 +361,7 @@ pub(crate) fn server_problem(state: &State, headers: &HeaderMap, failure: Failur
     // The database can be the reason, so the page does not ask it for the title.
     let page = page.answer_as(state, headers, parts.status, Appearance::default());
     let (page_parts, page) = page.into_parts();
+    texts::forget(&mut parts.extensions);
     parts.headers.remove(CONTENT_LENGTH);
     parts.headers.extend(page_parts.headers);
     Response::from_parts(parts, page)

@@ -6,6 +6,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::api::{Call, Failure, Filters, Query};
+use crate::texts::{Language, Text};
 
 /// Why a document is in the result of a search
 #[derive(Serialize, JsonSchema)]
@@ -43,11 +44,11 @@ pub(super) struct SearchJson {
     search_warning: Option<String>,
 }
 
-impl From<SearchResult> for SearchJson {
-    fn from(result: SearchResult) -> Self {
+impl SearchJson {
+    pub fn new(warning: Option<&Text>, language: &Language) -> Self {
         Self {
             corrected_query: None,
-            search_warning: result.warning,
+            search_warning: warning.map(|text| language.plain_text(text)),
         }
     }
 }
@@ -76,8 +77,7 @@ pub(super) fn describe(filters: &mut Filters<'_, Document>) {
 pub(super) fn read(value: impl Fn(&str) -> Option<String>) -> Result<Option<SearchText>, Failure> {
     let words = match (value("text"), value("title_search")) {
         (Some(_), Some(_)) => {
-            let problem = "`text` and `title_search` do not work together. Use one of them.";
-            return Err(Failure::bad_request(problem));
+            return Err(Failure::bad_request(Text::TwoSearches));
         }
         (Some(text), None) => Some((text, Within::TitleAndContent)),
         (None, title) => title.map(|title| (title, Within::Title)),

@@ -1,6 +1,24 @@
 // Written by `pnpm generate` from locales/en.ftl. Do not edit.
 
 export interface Messages {
+  'language-and-dates': undefined;
+  'language': undefined;
+  'language-of-browser': { language: string | number };
+  'language-name': { own: string | number; english: string | number };
+  'languages-translated': undefined;
+  'languages-incomplete': undefined;
+  'languages-missing': undefined;
+  'language-percent': { percent: string | number };
+  'language-missing-hint': { language: string | number };
+  'date-language': undefined;
+  'date-language-same': undefined;
+  'date-language-iso': undefined;
+  'date-languages': undefined;
+  'date-length': undefined;
+  'date-short': undefined;
+  'date-medium': undefined;
+  'date-long': undefined;
+  'format-examples': { date: string | number; time: string | number; number: string | number; size: string | number };
   'skip-to-content': undefined;
   'navigation': undefined;
   'open-navigation': undefined;
@@ -49,6 +67,19 @@ export interface Messages {
   'account-user': undefined;
   'account-planned': undefined;
   'keyboard': undefined;
+  'keys-everywhere': undefined;
+  'keys-document': undefined;
+  'keys-ordinary': undefined;
+  'key-list-meaning': undefined;
+  'key-list-escape': undefined;
+  'key-select-all': undefined;
+  'key-open-first': undefined;
+  'key-ctrl': undefined;
+  'key-shift': undefined;
+  'key-space': undefined;
+  'key-space-meaning': undefined;
+  'single-keys': undefined;
+  'single-keys-hint': undefined;
   'key-tab': undefined;
   'key-tab-meaning': undefined;
   'key-enter': undefined;
@@ -69,6 +100,8 @@ export interface Messages {
   'notice-details': undefined;
   'popups': undefined;
   'just-now': undefined;
+  'time-in-words': { words: string | number; time: string | number };
+  'file-size': { unit: 'B' | 'KB' | 'MB' | 'GB' | 'TB' | 'PB'; size: string | number };
   'welcome': { name: string | number };
   'no-right-for-page': { page: string | number };
   'preference-not-saved': undefined;
@@ -108,6 +141,7 @@ export interface Messages {
   'title-missing': undefined;
   'missing-page': undefined;
   'title-failed': undefined;
+  'dialog-failed': undefined;
   'failed-page': undefined;
   'load-again': undefined;
   'object-id': { id: string | number };
@@ -166,6 +200,13 @@ export interface Messages {
   'upload-done-notice': { name: string | number };
   'document-count': { count: number };
   'document-count-filtered': { count: number };
+  'documents-selected': { selected: string | number; count: string | number };
+  'select': undefined;
+  'select-page': undefined;
+  'select-page-of': { count: number };
+  'select-all': { count: number };
+  'select-nothing': undefined;
+  'selection-not-checked': undefined;
   'column-title': undefined;
   'column-correspondent': undefined;
   'column-created': undefined;
@@ -199,6 +240,7 @@ export interface Messages {
   'notes': { count: number };
   'shared': undefined;
   'dates': undefined;
+  'dates-of': { date: string | number; title: string | number };
   'in-note': undefined;
   'open': undefined;
   'open-document': { title: string | number };
@@ -326,14 +368,16 @@ export interface Messages {
   'name-missing': undefined;
   'name-several': undefined;
   'create-name': { name: string | number };
-  'date-incomplete': undefined;
+  'date-incomplete': { form: string | number };
+  'date-form': { order: 'mdy' | 'dmy' | 'ymd'; sign: string | number };
   'date-no-day': { day: string | number };
+  'date-year': { first: string | number; last: string | number };
   'name': undefined;
   'create': undefined;
   'cancel': undefined;
   'no-match': undefined;
   'show-choices': undefined;
-  'show-calendar': undefined;
+  'show-calendar': { field: string | number };
   'previous-month': undefined;
   'next-month': undefined;
   'remove': undefined;
@@ -398,6 +442,7 @@ export interface Messages {
   'preview-open': { title: string | number };
   'preview-of': { title: string | number };
   'print': undefined;
+  'print-document': { title: string | number };
   'print-stop': undefined;
   'print-prepares': undefined;
   'print-page': { page: string | number; pages: string | number };

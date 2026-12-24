@@ -1,3 +1,24 @@
+## Language and dates
+
+language-and-dates = Sprache und Datum
+language = Sprache
+language-of-browser = Sprache des Browsers: { $language }
+language-name = { $own } ({ $english })
+languages-translated = Übersetzt
+languages-incomplete = Unvollständig
+languages-missing = Noch nicht übersetzt
+language-percent = Zu { $percent } übersetzt
+language-missing-hint = Depaper ist noch nicht in diese Sprache übersetzt. Die Sprache der Texte ist { $language }. Datum und Zahlen richten sich nach Ihrer Wahl.
+date-language = Datum
+date-language-same = Wie die Sprache
+date-language-iso = Jahr, Monat, Tag (ISO 8601)
+date-languages = Andere Sprachen
+date-length = Länge des Datums
+date-short = Kurz
+date-medium = Mittel
+date-long = Lang
+format-examples = Beispiele: { $date } · { $time } · { $number } · { $size }
+
 ## Frame
 
 skip-to-content = Zum Inhalt springen
@@ -53,7 +74,23 @@ account-kind = Art
 account-administrator = Administrator
 account-user = Benutzer
 account-planned = Name und Passwort können Sie hier noch nicht ändern. Ein Administrator kann das für Sie tun.
+
+## Keys
+
 keyboard = Tastatur
+keys-everywhere = Überall
+keys-document = Dokument
+keys-ordinary = Bedienelemente
+key-list-meaning = Diese Liste ein- oder ausblenden
+key-list-escape = Die Auswahl aufheben, dann die Filter entfernen
+key-select-all = Alle Dokumente der Liste auswählen
+key-open-first = Das erste ausgewählte Dokument öffnen, oder das erste der Liste
+key-ctrl = Strg
+key-shift = Umschalt
+key-space = Leertaste
+key-space-meaning = Drückt einen Knopf und wählt in der Liste ein Dokument aus.
+single-keys = Einzelne Buchstaben und Zeichen als Tasten benutzen
+single-keys-hint = Schalten Sie das aus, wenn Sie die Spracheingabe benutzen. Tasten mit Strg und Esc wirken weiterhin.
 key-tab = Tab
 key-tab-meaning = Zum nächsten Bedienelement. Mit Umschalt zum vorigen.
 key-enter = Eingabe
@@ -80,6 +117,16 @@ notices-more = { $count } weitere zeigen
 notice-remove = Diese Mitteilung entfernen
 notice-details = Einzelheiten
 popups = Meldungen
+time-in-words = { $words }, { $time }
+file-size =
+    { $unit ->
+       *[B] { $size } B
+        [KB] { $size } KB
+        [MB] { $size } MB
+        [GB] { $size } GB
+        [TB] { $size } TB
+        [PB] { $size } PB
+    }
 just-now = gerade eben
 welcome = Hallo { $name }, Sie sind angemeldet.
 no-right-for-page = Sie haben nicht das Recht, diese Seite zu öffnen: { $page }.
@@ -126,7 +173,8 @@ unknown-filters = Depaper kennt diese Filter der Adresse nicht: { $names }. Die 
 wrong-filters = Depaper kann den Wert dieser Filter der Adresse nicht lesen: { $names }. Die Liste zeigt die Dokumente ohne sie.
 title-missing = Hier ist nichts
 missing-page = Diese Adresse gibt es nicht, oder Sie dürfen nicht sehen, was dort ist.
-title-failed = Diese Seite konnte nicht geladen werden
+title-failed = Diese Seite lädt nicht
+dialog-failed = Dieser Dialog konnte nicht geladen werden. Prüfen Sie die Verbindung, und versuchen Sie es noch einmal.
 failed-page = Die Verbindung ist unterbrochen, oder Depaper wurde inzwischen aktualisiert.
 load-again = Neu laden
 
@@ -184,9 +232,9 @@ upload-number-in-trash = Ein Dokument im Papierkorb hat diese Archivnummer. Stel
 upload-number-out-of-range = Diese Archivnummer ist zu groß oder zu klein.
 upload-unsupported = Dateien dieser Art können nicht aufgenommen werden.
 upload-gone = Die Datei war weg, bevor der Server sie lesen konnte.
-upload-no-first-script = Das Programm, das vor jedem Import läuft, fehlt auf dem Server. Seine Verwaltung kann das beheben.
+upload-no-first-script = Das Programm, das vor jedem Import läuft, fehlt auf dem Server. Ein Administrator kann das beheben.
 upload-first-script = Das Programm, das vor jedem Import läuft, ist auf dem Server fehlgeschlagen. Der Grund steht im Protokoll des Servers.
-upload-no-last-script = Das Programm, das nach jedem Import läuft, fehlt auf dem Server. Seine Verwaltung kann das beheben.
+upload-no-last-script = Das Programm, das nach jedem Import läuft, fehlt auf dem Server. Ein Administrator kann das beheben.
 upload-last-script = Das Programm, das nach jedem Import läuft, ist auf dem Server fehlgeschlagen. Der Grund steht im Protokoll des Servers.
 upload-too-large = Diese Datei ist größer, als der Server oder sein Proxy erlaubt.
 upload-forbidden = Sie haben nicht das Recht, Dokumente hinzuzufügen.
@@ -210,6 +258,21 @@ document-count-filtered =
         [one] { $count } Dokument mit diesen Filtern
        *[other] { $count } Dokumente mit diesen Filtern
     }
+documents-selected = { $selected } von { $count } ausgewählt
+select = Auswählen
+select-page = Alle Dokumente der Seite auswählen
+select-page-of =
+    { $count ->
+        [one] Diese Seite ({ $count } Dokument)
+       *[other] Diese Seite ({ $count } Dokumente)
+    }
+select-all =
+    { $count ->
+        [one] Die ganze Liste ({ $count } Dokument)
+       *[other] Die ganze Liste ({ $count } Dokumente)
+    }
+select-nothing = Nichts
+selection-not-checked = Depaper kann nicht sagen, welche der ausgewählten Dokumente zu diesen Filtern passen.
 column-title = Titel
 column-correspondent = Korrespondent
 column-created = Datum
@@ -255,6 +318,7 @@ notes =
     }
 shared = Mit anderen geteilt
 dates = Daten
+dates-of = { $date }, Daten von { $title }
 in-note = Notiz:
 open = Öffnen
 open-document = { $title } öffnen
@@ -388,14 +452,21 @@ new-tag = Neues Schlagwort
 name-missing = Diesen Namen gibt es in der Liste nicht.
 name-several = Mehrere Einträge haben diesen Namen. Wählen Sie einen aus der Liste.
 create-name = „{ $name }“ anlegen
-date-incomplete = Dieses Datum ist nicht vollständig.
+date-incomplete = Das ist kein vollständiges Datum. Schreiben Sie es so: { $form }.
+date-form =
+    { $order ->
+        [mdy] MM{ $sign }TT{ $sign }JJJJ
+        [dmy] TT{ $sign }MM{ $sign }JJJJ
+       *[ymd] JJJJ{ $sign }MM{ $sign }TT
+    }
 date-no-day = Dieser Monat hat keinen { $day }. Tag.
+date-year = Schreiben Sie ein Jahr von { $first } bis { $last }.
 name = Name
 create = Anlegen
 cancel = Abbrechen
 no-match = Kein Treffer.
 show-choices = Auswahl zeigen
-show-calendar = Kalender zeigen
+show-calendar = Kalender zeigen: { $field }
 previous-month = Voriger Monat
 next-month = Nächster Monat
 remove = Entfernen:
@@ -467,6 +538,7 @@ file-open = Datei öffnen
 preview-open = Die Datei von { $title } in einem neuen Tab öffnen
 preview-of = Vorschau von { $title }
 print = Drucken
+print-document = { $title } drucken
 print-stop = Drucken abbrechen
 print-prepares = Die Seiten werden für den Druck vorbereitet.
 print-page = Seite { $page } von { $pages }

@@ -54,6 +54,7 @@ What exists now: the server with its [settings](../settings.md), the three datab
 | `depaper-storage` | Files of documents: names, checksums, moves, trash | started, without filename formats and trash |
 | `depaper-processing` | Child processes with limits, OCR, conversion, thumbnails | started, see [document-engines.md](document-engines.md) |
 | `depaper-search` | Full-text index and query language, see [search.md](../search.md). It knows no permissions and no database | started, without similar documents (#208), completion of words (#137) and similar spellings (#136) |
+| `depaper-texts` | The texts that a person reads in an answer, in all languages, and the choice of the language | started, English and German |
 | `depaper-takeover` | Reads an existing database of the reference, see [takeover.md](takeover.md) | started, without MariaDB (#67) |
 | `depaper-archive` | Export, import, bulk download and share link bundles | with #95, #142, #144 and #188 |
 

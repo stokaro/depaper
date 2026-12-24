@@ -1,6 +1,36 @@
 # English is the source of all texts. Every text is written for Depaper.
 # Comments tell translators where a text appears and what a placeholder means.
 
+## Language and dates
+
+# Title of a dialog, and of the entry in the user menu that opens it.
+language-and-dates = Language and dates
+language = Language
+# The first choice. $language is for example "Deutsch (German)".
+language-of-browser = Language of the browser: { $language }
+# $own is the name of a language in itself, and $english in English.
+language-name = { $own } ({ $english })
+# Titles of groups in the list of languages.
+languages-translated = Translated
+languages-incomplete = Incomplete
+languages-missing = Not translated yet
+# At a language. $percent is a number with its sign, for example "80%".
+language-percent = { $percent } translated
+# Below the field, when the user has chosen a language without a translation. $language is for example
+# "American English".
+language-missing-hint = Depaper is not translated into this language yet. The texts are in { $language }. Dates and numbers follow your choice.
+date-language = Dates
+date-language-same = Like the language
+date-language-iso = Year, month, day (ISO 8601)
+# Title of a group with all languages.
+date-languages = Other languages
+date-length = Length of dates
+date-short = Short
+date-medium = Medium
+date-long = Long
+# Examples below the fields. $size is a size of a file.
+format-examples = Examples: { $date } · { $time } · { $number } · { $size }
+
 ## Frame
 
 # Link that keyboard users reach first. It jumps over the navigation.
@@ -68,7 +98,31 @@ account-kind = Kind
 account-administrator = Administrator
 account-user = User
 account-planned = You cannot change your name or your password here yet. An administrator can do it for you.
+
+## Keys
+
+# The list of keys that work on the present page.
 keyboard = Keyboard
+# Heading of the keys that work on every page.
+keys-everywhere = Everywhere
+# Heading of the keys that work while a document is open.
+keys-document = Document
+# Heading of the keys that work in every program.
+keys-ordinary = Controls
+key-list-meaning = Show or hide this list
+key-list-escape = Remove the selection, then the filters
+key-select-all = Select all documents of the list
+key-open-first = Open the first selected document, or the first one of the list
+# The name on the key itself.
+key-ctrl = Ctrl
+# The name on the key itself.
+key-shift = Shift
+# The name on the key itself.
+key-space = Space
+key-space-meaning = Presses a button, and selects a document in the list.
+# A choice in the list of keys. Somebody who dictates can press a letter by accident.
+single-keys = Use single letters and signs as keys
+single-keys-hint = Switch this off if you use speech input. Keys with Ctrl and Esc still work.
 key-tab = Tab
 key-tab-meaning = To the next control. With Shift, to the one before.
 key-enter = Enter
@@ -99,6 +153,18 @@ notice-details = Details
 # Name of the place where short messages appear, for screen readers.
 popups = Messages
 just-now = just now
+# The name of a button with a time. $words is for example "3 days ago", and $time the date with the time of the day.
+time-in-words = { $words }, { $time }
+# The size of a file. $size is a number that is written in the way of the language.
+file-size =
+    { $unit ->
+       *[B] { $size } B
+        [KB] { $size } KB
+        [MB] { $size } MB
+        [GB] { $size } GB
+        [TB] { $size } TB
+        [PB] { $size } PB
+    }
 # After the sign-in. $name is the first name or the user name.
 welcome = Hello { $name }, you are signed in.
 # $page is the name of a page.
@@ -151,6 +217,8 @@ wrong-filters = Depaper cannot read the value of these filters of the address: {
 title-missing = Nothing is here
 missing-page = This address does not exist, or you may not see what is there.
 title-failed = This page could not be loaded
+# A dialog comes from the server when somebody opens it for the first time.
+dialog-failed = This dialog could not be loaded. Check the connection and try again.
 failed-page = The connection may be down, or Depaper was updated in the meantime.
 load-again = Load again
 
@@ -240,6 +308,28 @@ document-count-filtered =
         [one] { $count } document with these filters
        *[other] { $count } documents with these filters
     }
+# In place of the number of documents, as soon as the user has selected one.
+documents-selected = { $selected } of { $count } selected
+# A button with a menu. The user selects documents with it.
+select = Select
+# The box at the top of the table, and a key.
+select-page = Select all documents of the page
+# In the menu "Select". $count is the number of documents on the page.
+select-page-of =
+    { $count ->
+        [one] This page ({ $count } document)
+       *[other] This page ({ $count } documents)
+    }
+# In the menu "Select". $count is the number of documents on all pages of the list.
+select-all =
+    { $count ->
+        [one] The whole list ({ $count } document)
+       *[other] The whole list ({ $count } documents)
+    }
+# In the menu "Select". Takes all documents out of the selection.
+select-nothing = Nothing
+# After a change of the filters. Documents that do not match any more leave the selection.
+selection-not-checked = Depaper cannot say which of the selected documents match these filters.
 column-title = Title
 column-correspondent = Correspondent
 column-created = Date
@@ -294,6 +384,8 @@ notes =
 shared = Shared with others
 # Title of a small box with the date of the document, of its import and of its last change.
 dates = Dates
+# The name of the button that opens this box. $date is what the button shows.
+dates-of = { $date }, dates of { $title }
 # In front of a passage of a note in which the search has found a word.
 in-note = Note:
 open = Open
@@ -445,15 +537,27 @@ name-missing = This name is not in the list.
 name-several = More than one entry has this name. Choose one from the list.
 # $name is what the user has typed. The dialog for a new entry opens with it.
 create-name = Create “{ $name }”
-date-incomplete = This date is not complete.
+# $form is the next text, for example DD.MM.YYYY.
+date-incomplete = This is no complete date. Type it as { $form }.
+# How a date is typed, in an empty field. Use the letters that stand for day, month and year in your
+# language. $sign stands between them. $order says which one comes first.
+date-form =
+    { $order ->
+        [mdy] MM{ $sign }DD{ $sign }YYYY
+        [dmy] DD{ $sign }MM{ $sign }YYYY
+       *[ymd] YYYY{ $sign }MM{ $sign }DD
+    }
 # $day is a number, for example 31 in April.
 date-no-day = This month has no day { $day }.
+# $first and $last are years. Somebody has typed another one, or a year of a calendar with other years.
+date-year = Type a year from { $first } to { $last }.
 name = Name
 create = Create
 cancel = Cancel
 no-match = Nothing matches.
 show-choices = Show choices
-show-calendar = Show calendar
+# $field is the name of a date field.
+show-calendar = Show calendar: { $field }
 previous-month = Previous month
 next-month = Next month
 # Screen readers read the name of the tag after this text, for example "Remove Inbox".
@@ -542,6 +646,8 @@ preview-open = Open the file of { $title } in a new tab
 # Name of the small window beside the list.
 preview-of = Preview of { $title }
 print = Print
+# The button in a list of documents.
+print-document = Print { $title }
 print-stop = Stop printing
 print-prepares = The pages are being prepared for printing.
 print-page = Page { $page } of { $pages }

@@ -44,6 +44,13 @@
   }
 }
 
+/* Next to the heading, a long text would need two lines, and a short one after the first click only one. */
+@container (width < 24rem) {
+  .heading > p {
+    flex: 1 0 100%;
+  }
+}
+
 .area {
   position: relative;
   min-width: 0;
@@ -70,6 +77,9 @@
   .page {
     grid-template-rows: auto auto;
     align-content: start;
+    /* Without it, the list would end at the edge of the window, and nobody could scroll to the rest. */
+    height: max-content;
+    min-height: 100%;
   }
 
   .area {

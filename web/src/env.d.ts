@@ -3,6 +3,12 @@ declare module 'virtual:test-languages' {
   export default catalogs;
 }
 
+declare module 'virtual:language-states' {
+  /** For each catalog, how many percent of the texts are translated. */
+  const states: Record<string, number>;
+  export default states;
+}
+
 interface ImportMetaEnv {
   readonly VITE_LANGUAGE?: string;
 }

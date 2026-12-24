@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, Query};
 use depaper_database::{Connection, FromRow};
+use depaper_texts::Text;
 
 use crate::{Actor, Error, Kind, Problems};
 
@@ -182,9 +183,8 @@ pub(crate) async fn check(
             different.sort_unstable();
             different.dedup();
             if different.len() < ids.len() {
-                let what = table.accounts.in_words();
-                let message = format!("The ID of a {what} occurs more than once in a list.");
-                problems.add(field, message);
+                let kind = table.accounts.code();
+                problems.add(field, Text::RepeatedId { kind });
             }
             let missing =
                 system.check_references(connection, field, table.accounts, &[], &different);
@@ -308,17 +308,12 @@ pub(crate) async fn before_deletion_of_user(
             .take();
         let (count,): (i64,) = connection.fetch_one(&count).await?;
         if count > 0 {
-            objects.push(format!("{} ({count})", kind.in_words()));
+            let kind = kind.code();
+            objects.push(Text::OwnedObjects { kind, count });
         }
     }
     if !objects.is_empty() {
-        let message = format!(
-            "This user owns objects: {}. Documents in the trash count too. Without an owner, \
-             other users could see them. Give them to somebody else first, or keep the account \
-             and set it inactive.",
-            objects.join(", ")
-        );
-        return Err(Problems::one("error", message).into());
+        return Err(Problems::one("error", Text::UserHasObjects { objects }).into());
     }
 
     if let Some((superuser,)) = superuser {

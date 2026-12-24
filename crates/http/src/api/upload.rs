@@ -10,7 +10,7 @@ use std::time::Duration;
 use axum::body::{Body as Content, Bytes, HttpBody};
 use axum::http::header::CONTENT_TYPE;
 use axum::http::{HeaderMap, StatusCode};
-use depaper_core::{Problems, Received};
+use depaper_core::Received;
 use futures_util::stream::{self, Stream, StreamExt};
 use multer::{Field as Part, Multipart};
 
@@ -18,6 +18,7 @@ use super::Failure;
 use super::fields::Fields;
 use super::request::{Body, Call, Input};
 use super::values::{PARTS, Values};
+use crate::texts::Text;
 
 /// The most bytes of all fields that are texts, with their names. They wait in
 /// the database until the import. This is also the most that is kept of a
@@ -74,7 +75,7 @@ impl<I: Input> Body<I> {
         match form.file {
             Some(file) => Ok((input, file)),
             // The input says that it needs the file.
-            None => Err(refused(name, "This field is required.")),
+            None => Err(Failure::invalid(name, Text::FieldRequired)),
         }
     }
 }
@@ -90,10 +91,10 @@ fn idempotency_key(headers: &HeaderMap) -> Result<Option<&str>, Failure> {
     };
     match value.to_str().ok().filter(is_right) {
         Some(key) if values.next().is_none() => Ok(Some(key)),
-        _ => Err(Failure::bad_request(format!(
-            "The header {IDEMPOTENCY_KEY} must be there once, with 1 to {LONGEST_KEY} visible \
-             ASCII characters."
-        ))),
+        _ => Err(Failure::bad_request(Text::WrongUploadKey {
+            header: IDEMPOTENCY_KEY,
+            characters: LONGEST_KEY,
+        })),
     }
 }
 
@@ -117,11 +118,8 @@ impl Form {
         let content_type = content_type.map_or("", |value| value.to_str().unwrap_or_default());
         let essence = content_type.split(';').next().unwrap_or_default().trim();
         if !essence.eq_ignore_ascii_case(PARTS) {
-            let detail = format!("The content type must be {PARTS}.");
-            return Err(Failure::Refused(
-                StatusCode::UNSUPPORTED_MEDIA_TYPE,
-                detail.into(),
-            ));
+            let detail = Text::ContentTypeParts { parts: PARTS };
+            return Err(Failure::Refused(StatusCode::UNSUPPORTED_MEDIA_TYPE, detail));
         }
         let boundary = multer::parse_boundary(content_type).map_err(|_| incorrect())?;
         let mut parts = Multipart::new(self.unread.count(content), boundary);
@@ -132,7 +130,7 @@ impl Form {
                 None => self.read_text(field, part).await?,
                 Some(file) if field == name => {
                     if self.file.is_some() {
-                        return Err(refused(name, "Send only one file with a request."));
+                        return Err(Failure::invalid(name, Text::OneFileOnly));
                     }
                     let imports = &call.request.state.imports;
                     let content = imports.receive(&call.actor, key).await?;
@@ -238,24 +236,22 @@ impl Unread {
             Ok(Err(_)) if self.0.is_too_much() => Err(too_much()),
             Ok(Err(_)) => Err(incorrect()),
             Err(_) => {
-                let detail = "The rest of the content did not arrive.";
-                Err(Failure::Refused(StatusCode::REQUEST_TIMEOUT, detail.into()))
+                let detail = Text::ContentStopped;
+                Err(Failure::Refused(StatusCode::REQUEST_TIMEOUT, detail))
             }
         }
     }
 }
 
 fn too_much() -> Failure {
-    let detail = format!("The fields have more than {LARGEST_TEXTS} bytes.");
-    Failure::Refused(StatusCode::PAYLOAD_TOO_LARGE, detail.into())
+    let detail = Text::FieldsTooLarge {
+        bytes: LARGEST_TEXTS,
+    };
+    Failure::Refused(StatusCode::PAYLOAD_TOO_LARGE, detail)
 }
 
 fn incorrect() -> Failure {
-    Failure::bad_request("The content is not a complete and correct form in several parts.")
-}
-
-fn refused(name: &'static str, problem: &'static str) -> Failure {
-    depaper_core::Error::from(Problems::one(name, problem)).into()
+    Failure::bad_request(Text::ContentNoUpload)
 }
 
 #[cfg(test)]

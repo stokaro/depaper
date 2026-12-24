@@ -10,6 +10,7 @@ repository.workspace = true
 
 [dependencies]
 aho-corasick = "1.1.5"
+depaper-texts = { path = "../texts" }
 # One stemmer for each language that `PAPERLESS_SEARCH_LANGUAGE` can name.
 frostem = { version = "1.20260821.8", default-features = false, features = [
     "arabic", "danish", "dutch", "english", "finnish", "french", "german", "greek", "hungarian",

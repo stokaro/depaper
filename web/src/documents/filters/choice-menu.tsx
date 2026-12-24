@@ -58,15 +58,15 @@ function Entries({
   label,
   children,
 }: ChoiceMenuProps & { onClose: () => void }) {
-  const { text, code } = useLanguage();
+  const { text, formats } = useLanguage();
   const [typed, setTyped] = useState('');
   // The order stays while the menu is open. An entry must not run away from the pointer.
   const [order] = useState(() => ({ chosen: new Set(chosen), counts }));
   const known = items ?? new Map();
   const gone = chosen.filter((id) => items && !known.has(id));
   const entries = useMemo(
-    () => sortEntries((items ?? new Map()).values(), order.counts ?? new Map(), order.chosen, code),
-    [items, order, code],
+    () => sortEntries((items ?? new Map()).values(), order.counts ?? new Map(), order.chosen, formats),
+    [items, order, formats],
   );
   const found = findEntries(entries, typed);
   const rows = [
@@ -176,17 +176,20 @@ function Row({
 }
 
 /** A button that opens a list to choose from. The button says what is chosen. */
-export function ChoiceMenu(props: ChoiceMenuProps) {
+export function ChoiceMenu({
+  isOpen,
+  onOpenChange,
+  ...props
+}: ChoiceMenuProps & { isOpen: boolean; onOpenChange: (isOpen: boolean) => void }) {
   const { text } = useLanguage();
   const { label, items, chosen, empty, summary, onClear } = props;
-  const [isOpen, setIsOpen] = useState(false);
   const isActive = chosen.length > 0 || empty.state !== 'free';
   const [first] = chosen;
   const name = chosen.length === 1 && first !== undefined ? items?.get(first)?.name : undefined;
   const says = summary ?? name ?? (chosen.length ? String(chosen.length) : undefined);
   return (
     <div className={styles.menu} data-active={isActive || undefined}>
-      <DialogTrigger isOpen={isOpen} onOpenChange={setIsOpen}>
+      <DialogTrigger isOpen={isOpen} onOpenChange={onOpenChange}>
         <Button className={styles.button ?? ''}>
           <span>{label}</span>
           {isActive && says && (
@@ -198,7 +201,7 @@ export function ChoiceMenu(props: ChoiceMenuProps) {
         </Button>
         <Popover className={styles.popover ?? ''} placement="bottom start">
           <Dialog aria-label={text('filter-of', { name: label })} className={styles.dialog ?? ''}>
-            <Entries {...props} onClose={() => setIsOpen(false)} />
+            <Entries {...props} onClose={() => onOpenChange(false)} />
           </Dialog>
         </Popover>
       </DialogTrigger>

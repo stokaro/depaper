@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use depaper_database::Connection;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, SelectStatement};
+use depaper_texts::Text;
 
 use super::Document;
 use super::filter::Related;
@@ -86,14 +87,11 @@ async fn check(connection: &mut Connection, actor: &Actor, ids: &[i64]) -> Resul
     }
     let [exist, seen] = counts;
     if exist != ids.len().cast_signed() as i64 {
-        let problem = "One of these documents does not exist, or it is there more than once.";
-        return Err(Problems::one("documents", problem).into());
+        return Err(Problems::one("documents", Text::DocumentsNotUnique).into());
     }
     match exist == seen {
         true => Ok(()),
-        false => Err(Error::Forbidden(
-            "You cannot see one of these documents.".into(),
-        )),
+        false => Err(Error::Forbidden(Text::DocumentOfListHidden)),
     }
 }
 

@@ -39,6 +39,14 @@ describe('a changed preference', () => {
     expect(readPreference(one.current(), 'theme.color')).toBe('#7722aa');
   });
 
+  it('is reported also with the value that it had before', async () => {
+    const store = new PreferenceStore({}, true, serverWith({}));
+    const changes: unknown[] = [];
+    store.subscribe((change) => changes.push(change));
+    await store.change({ language: '' });
+    expect(changes).toEqual([{ language: '' }, undefined]);
+  });
+
   it('waits for the one before', async () => {
     const server = serverWith({});
     const read = server.read;

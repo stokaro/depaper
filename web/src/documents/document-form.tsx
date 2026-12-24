@@ -12,8 +12,8 @@ import type { Preference, PreferenceValue } from '../preferences/table.ts';
 import { useMyself, usePreference } from '../start/app.tsx';
 import type { MessageId } from '../text/catalog.ts';
 import { useLanguage } from '../text/language.tsx';
+import { useFormats } from '../text/use-formats.ts';
 import { CreateLabel, type NewKind } from './create-label.tsx';
-import { useDates } from './dates.ts';
 import { placeOfDifference } from './difference.ts';
 import styles from './document-form.module.css';
 import type { Names } from './names.ts';
@@ -67,7 +67,7 @@ function Line({
   children: ReactNode;
 }) {
   const { text } = useLanguage();
-  const dates = useDates();
+  const dates = useFormats();
   const { stored, values, conflicts, change, keepOwn, sought, onFound } = form;
   const line = useRef<HTMLDivElement>(null);
   const question = useRef<HTMLFieldSetElement>(null);

@@ -130,22 +130,18 @@ test.describe('a document', () => {
     const { created }: Document = await (await request.get(`api/documents/${id}/`)).json();
     await page.goto(`documents/${id}/details`);
     const [year, month, day] = created.split('-');
-    const date = page.getByRole('group', { name: 'Date' });
-    await expect(date).toContainText(`${month}/${day}/${year}`);
+    await expect(page.getByRole('textbox', { name: 'Date' })).toHaveValue(`${month}/${day}/${year}`);
   });
 
   test.describe('with a browser in Los Angeles', () => {
     test.use({ timezoneId: 'America/Los_Angeles' });
 
     test('gets a date that is the same in Tokyo', async ({ page, request, browser }) => {
-      const id = ownDocument(16);
+      const id = ownDocument(111);
       await request.patch(`api/documents/${id}/`, { data: { created: '2020-05-06' } });
-      const date = (page: Page) => page.getByRole('group', { name: 'Date' });
+      const date = (page: Page) => page.getByRole('textbox', { name: 'Date' });
       await page.goto(`documents/${id}/details`);
-      await date(page)
-        .getByRole('spinbutton', { name: /^month/ })
-        .click();
-      await page.keyboard.type('01012026');
+      await date(page).fill('01012026');
       await save(page).click();
       await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
       const { created }: Document = await (await request.get(`api/documents/${id}/`)).json();
@@ -156,7 +152,7 @@ test.describe('a document', () => {
       const other = await tokyo.newPage();
       for (const shown of [page, other]) {
         await shown.goto(`documents/${id}/details`);
-        await expect(date(shown)).toContainText('01/01/2026');
+        await expect(date(shown)).toHaveValue('01/01/2026');
       }
       await tokyo.close();
     });
@@ -189,6 +185,8 @@ test.describe('a document', () => {
     await expect(page.getByRole('alert').filter({ hasText: 'Your entries are still here.' })).toBeVisible();
     await expect(title).toHaveValue('Filed without a network');
     await page.unroute('**/api/documents/*/');
+    // The line about the server goes away, and the button moves up.
+    await expect(page.getByText('Depaper tries again by itself.')).toHaveCount(0);
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
     expect(await (await request.get(`api/documents/${id}/`)).json()).toMatchObject({
@@ -264,10 +262,7 @@ test.describe('a document', () => {
     const id = ownDocument(9);
     const changes = sentChanges(page);
     await page.goto(`documents/${id}/details`);
-    const date = page.getByRole('group', { name: 'Date' });
-    // In Firefox, fill() does nothing in a part of a date. Real keys work.
-    await date.getByRole('spinbutton', { name: /year/ }).click();
-    await page.keyboard.type('2001');
+    await page.getByRole('textbox', { name: 'Date' }).fill('03/04/2001');
     // The page does not know this title when it saves.
     await request.patch(`api/documents/${id}/`, { data: { title: 'Title of somebody else' } });
     await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -474,14 +469,18 @@ test.describe('a document of the list that is gone', () => {
     await page.goto(`documents?tags__id__all=${await ownTag(request, documents)}`);
     await expect.poll(() => shownDocuments(page)).toHaveLength(documents.length);
     const ids = await shownDocuments(page);
+    // The page asks for its neighbors, and then for the state of the list. After that, it asks only from time
+    // to time.
+    const known = page
+      .waitForResponse(/fields=id%2Cmodified/)
+      .then(() => page.waitForResponse(/ordering=-modified/));
     await page
       .locator(`[data-document="${ids[place - 1]}"]`)
       .getByRole('link')
       .first()
       .click();
     await expect(page.getByText(new RegExp(`^\\W*${place}\\W* of \\W*${ids.length}\\W*$`))).toBeVisible();
-    // The page has its own answer now, and asks for the list again only from time to time.
-    await page.waitForLoadState('networkidle');
+    await known;
     return ids;
   };
   const remove = async (request: APIRequestContext, ...documents: (number | undefined)[]) => {
@@ -747,9 +746,9 @@ test.describe('an answer that comes when the user is already somewhere else', ()
     await leave(page);
     await typesIn(page, Number(third));
     await release();
-    await isUntouched(page, Number(third));
     // The user has discarded it, but the request was on its way.
     await expect(page.getByText(/^Saved: \W*Saved late/)).toBeVisible();
+    await isUntouched(page, Number(third));
   });
 
   test('with the next document finds no text that was typed on the old page', async ({ page, request }) => {

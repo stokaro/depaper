@@ -1,5 +1,6 @@
 use depaper_database::FromRow;
 use depaper_database::sea_query::{Expr, ExprTrait};
+use depaper_texts::Text;
 
 use crate::label::{Label, LabelInput};
 use crate::object::Change;
@@ -58,7 +59,7 @@ impl Object for Correspondent {
 }
 
 impl Editable for Correspondent {
-    const TAKEN: (&'static str, &'static str) = Label::TAKEN;
+    const TAKEN: (&'static str, Text) = Label::TAKEN;
     type Input = LabelInput;
 
     fn changed(old: Option<&Self>, input: LabelInput) -> Result<Self, Problems> {

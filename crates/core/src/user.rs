@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Connection, FromRow, folded, sort_key};
+use depaper_texts::Text;
 
 use crate::group::{check_codes, codes, replace, require_added};
 use crate::object::Change;
@@ -215,7 +216,7 @@ impl Object for User {
 }
 
 impl Editable for User {
-    const TAKEN: (&'static str, &'static str) = ("username", "Another user has this name.");
+    const TAKEN: (&'static str, Text) = ("username", Text::UserNameTaken);
     type Input = UserInput;
 
     fn changed(old: Option<&Self>, input: UserInput) -> Result<Self, Problems> {
@@ -246,14 +247,12 @@ impl Editable for User {
                     false => is_username(&name),
                 };
                 if !is_possible {
-                    let message =
-                        "A name has at most 150 characters: letters, digits, and @ . + - _";
-                    problems.add("username", message);
+                    problems.add("username", Text::WrongUserName);
                 }
                 user.username = name;
             }
             Some(_) => {}
-            None if is_new => problems.add("username", "This field is required."),
+            None if is_new => problems.add("username", Text::FieldRequired),
             None => {}
         }
         check_codes(
@@ -265,7 +264,7 @@ impl Editable for User {
             Some(NewPassword(Password::Hash(hash))) => Some(hash),
             // `prepare` makes a hash of every text.
             Some(NewPassword(Password::Text { .. })) => {
-                problems.add("password", "The password was not saved.");
+                problems.add("password", Text::PasswordNotSaved);
                 None
             }
             None => is_new.then(password::Hash::unusable),
@@ -313,8 +312,7 @@ impl Editable for User {
         let (text, has_rules) = (text.clone(), *has_rules);
         // Nobody could sign in with it, see `Archive::check_password`.
         if text.contains('\0') {
-            let message = "The character 0 is not possible.";
-            return Err(Problems::one("password", message).into());
+            return Err(Problems::one("password", Text::CharacterZero).into());
         }
         // The rules compare the password with the names after the change.
         let without_password = UserInput {
@@ -346,16 +344,16 @@ impl Editable for User {
         if actor.is_superuser() {
             return Ok(());
         }
-        let forbidden = |message: &'static str| Err(Error::Forbidden(message.into()));
+        let forbidden = |message| Err(Error::Forbidden(message));
         if old.is_some_and(|user| user.is_superuser) {
-            return forbidden("Only a superuser can change or delete a superuser.");
+            return forbidden(Text::SuperuserProtected);
         }
         let Some(new) = new else {
             return Ok(());
         };
         let state = |user: &Self| (user.is_superuser, user.is_staff);
         if old.map_or((false, false), state) != state(new) {
-            return forbidden("Only a superuser can change who is a superuser or staff.");
+            return forbidden(Text::RanksProtected);
         }
         let (old_groups, old_permissions) = match old {
             Some(user) => (&user.groups[..], &user.permissions[..]),
@@ -371,10 +369,7 @@ impl Editable for User {
             require_added(actor, &[], &codes.into_iter().collect::<Vec<_>>())?;
         }
         if !added.is_empty() && actor.has_less_than_groups(connection, &added).await? {
-            return forbidden(
-                "A group in the list has rights for objects that you lack, so you cannot add \
-                 anybody to it.",
-            );
+            return forbidden(Text::GroupHasMoreRights);
         }
         // With a new password, the actor could act as this user. A new address
         // leads to a new password.
@@ -386,10 +381,7 @@ impl Editable for User {
                 || codes.iter().any(|code| !actor.has_code(code))
                 || actor.has_less_than_user(connection, old.id).await?;
             if has_more {
-                return forbidden(
-                    "This user has rights that you lack, for example for own documents, so you \
-                     cannot set the password or the mail address.",
-                );
+                return forbidden(Text::UserHasMoreRights);
             }
         }
         Ok(())

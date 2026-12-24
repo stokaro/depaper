@@ -12,6 +12,7 @@ use depaper_database::sea_query::{
     SelectStatement,
 };
 use depaper_database::{Connection, FromRow, Record, System, folded};
+use depaper_texts::Text;
 
 use crate::access::not_allowed;
 use crate::sharing::{self, Sharing, SharingInput};
@@ -69,7 +70,7 @@ pub trait Object: Record + Sync + 'static {
 /// A kind of objects with the usual ways to create, change and delete them.
 pub trait Editable: Object {
     /// The field and the message when a name or another unique value is taken.
-    const TAKEN: (&'static str, &'static str);
+    const TAKEN: (&'static str, Text);
 
     /// What an actor can set. A field with `None` keeps its value, and in a new
     /// object it gets the default.

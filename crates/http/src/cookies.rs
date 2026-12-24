@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use axum::http::header::COOKIE;
+use axum::http::header::{AUTHORIZATION, COOKIE};
 use axum::http::{HeaderMap, HeaderValue};
 use depaper_config::Proxy;
 use jiff::{SignedDuration, Timestamp};
@@ -19,11 +19,14 @@ const SECOND_STEP: &str = "depaper_second_step";
 /// removes the cookie. The only value is `signed-in`.
 const NOTICE: &str = "depaper_notice";
 
-/// 52 weeks.
-const CSRF_AGE: Duration = Duration::from_secs(52 * 7 * 24 * 60 * 60);
+/// 52 weeks, for the CSRF token and the language.
+const LONG_AGE: Duration = Duration::from_secs(52 * 7 * 24 * 60 * 60);
 
 /// The interface needs some seconds to start.
 const NOTICE_AGE: Duration = Duration::from_secs(60);
+
+/// No code of a language is longer.
+const LONGEST_LANGUAGE: usize = 35;
 
 /// Shorter values are not from the server.
 const SHORTEST_CSRF_TOKEN: usize = 32;
@@ -60,6 +63,43 @@ impl Cookies {
         read(headers, &format!("{}{LANGUAGE}", self.prefix))
     }
 
+    /// Keeps the language that a user has saved for the pages without a user.
+    /// Scripts of the interface read it, so it is not `HttpOnly`. An empty code
+    /// removes the cookie, and something else than a code changes nothing.
+    ///
+    /// `base` is the path prefix of the server. This cookie belongs to it, as in
+    /// the reference. A browser that still has its cookie would otherwise send
+    /// both, and the old one first.
+    pub fn new_language(&self, code: &str, base: &str) -> Option<HeaderValue> {
+        let is_code = code.len() <= LONGEST_LANGUAGE
+            && code.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+        let age = if code.is_empty() {
+            Duration::ZERO
+        } else {
+            LONG_AGE
+        };
+        let path = if base.is_empty() { "/" } else { base };
+        let code = code.to_ascii_lowercase();
+        is_code.then(|| self.write_for(path, LANGUAGE, &code, Some(age), false))
+    }
+
+    /// The cookie for a browser that has none yet, or the one of another user.
+    /// `code` is the language that the user of the request has saved. Without
+    /// one, the browser keeps its cookie. A program with a token needs none.
+    pub fn missing_language(
+        &self,
+        code: &str,
+        base: &str,
+        headers: &HeaderMap,
+    ) -> Option<HeaderValue> {
+        let known = self.language(headers);
+        let is_known = known.is_some_and(|known| known.eq_ignore_ascii_case(code));
+        if code.is_empty() || is_known || headers.contains_key(AUTHORIZATION) {
+            return None;
+        }
+        self.new_language(code, base)
+    }
+
     /// The key of the sign-in that waits for a code.
     pub fn second_step<'a>(&self, headers: &'a HeaderMap) -> Option<&'a str> {
         read(headers, &format!("{}{SECOND_STEP}", self.prefix))
@@ -91,11 +131,24 @@ impl Cookies {
 
     /// Scripts of the interface read this one, so it is not `HttpOnly`.
     pub fn new_csrf_token(&self, token: &str) -> HeaderValue {
-        self.write(CSRF, token, Some(CSRF_AGE), false)
+        self.write(CSRF, token, Some(LONG_AGE), false)
     }
 
+    /// One session for the whole host, as in the reference. Two installations
+    /// below different paths need different prefixes.
     fn write(
         &self,
+        name: &str,
+        value: &str,
+        age: Option<Duration>,
+        is_hidden: bool,
+    ) -> HeaderValue {
+        self.write_for("/", name, value, age, is_hidden)
+    }
+
+    fn write_for(
+        &self,
+        path: &str,
         name: &str,
         value: &str,
         age: Option<Duration>,
@@ -117,9 +170,7 @@ impl Cookies {
         if is_hidden {
             cookie += "; HttpOnly";
         }
-        // One session for the whole host, as in the reference. Two installations
-        // below different paths need different prefixes.
-        cookie += "; Path=/; SameSite=Lax";
+        cookie += &format!("; Path={path}; SameSite=Lax");
         if self.is_secure {
             cookie += "; Secure";
         }

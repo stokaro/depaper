@@ -30,6 +30,10 @@
   background: var(--manila-wash);
 }
 
+.others svg {
+  flex-shrink: 0;
+}
+
 .other {
   overflow: hidden;
   max-width: 24rem;

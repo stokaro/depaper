@@ -1,0 +1,76 @@
+.field {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.button {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: 1.5rem;
+}
+
+/* The place around the box counts too, and a finger needs it. */
+.row {
+  justify-content: center;
+  min-width: var(--control);
+  min-height: var(--control);
+}
+
+.box {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+}
+
+.box path {
+  display: none;
+  fill: none;
+  stroke: var(--on-press);
+  stroke-width: 2;
+}
+
+.button[data-hovered] .box {
+  border-color: var(--ink);
+}
+
+.button[data-focus-visible] .box {
+  outline: var(--focus);
+  outline-offset: 2px;
+}
+
+.row[data-focus-visible] .box {
+  outline-offset: 1px;
+}
+
+.button[data-selected] .box,
+.button[data-indeterminate] .box {
+  border-color: var(--press);
+  background: var(--press);
+}
+
+.button[data-selected]:not([data-indeterminate]) .check,
+.button[data-indeterminate] .some {
+  display: block;
+}
+
+/* The system has its own colors for the box, and the sign has to be visible on them. */
+@media (forced-colors: active) {
+  .box path {
+    stroke: ButtonText;
+  }
+}
+
+.hint {
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+.hint:empty {
+  display: none;
+}

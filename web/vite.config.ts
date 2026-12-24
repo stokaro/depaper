@@ -7,6 +7,7 @@ import { defineConfig } from 'vitest/config';
 import { createApi, sentHeaders } from './dev/api.ts';
 import { addLiveConnection } from './dev/live.ts';
 import { createTestLanguages } from './dev/test-languages.ts';
+import { readCatalogs, shownTexts, translatedPercent } from './scripts/catalog.ts';
 
 const packages = join(import.meta.dirname, 'node_modules');
 
@@ -155,8 +156,8 @@ function sizeLimit(): Plugin {
   };
 }
 
-/** The comments in the text catalogs are for translators. A browser does not need them. */
-function textsWithoutComments(): Plugin {
+/** The comments in the text catalogs are for translators, and nobody shall see an old translation. */
+function shownCatalogs(): Plugin {
   return {
     name: 'depaper-texts',
     enforce: 'pre',
@@ -164,7 +165,7 @@ function textsWithoutComments(): Plugin {
       const [file = '', query] = id.split('?');
       if (!file.endsWith('.ftl') || query !== 'raw') return null;
       this.addWatchFile(file);
-      const texts = readFileSync(file, 'utf8').replace(/^#.*\n/gm, '');
+      const texts = shownTexts(readFileSync(file, 'utf8'), file);
       return { code: `export default ${JSON.stringify(texts)}`, map: null };
     },
   };
@@ -177,7 +178,8 @@ function textsWithoutComments(): Plugin {
  */
 function libraryTexts(): Plugin {
   const catalogs = readdirSync(join(import.meta.dirname, 'locales'));
-  const used = new Set(catalogs.map((file) => file.slice(0, 2)));
+  // React Aria has the newer code of Norwegian.
+  const used = new Set(catalogs.map((file) => file.slice(0, 2).replace('no', 'nb')));
   return {
     name: 'depaper-library-texts',
     load(id) {
@@ -186,6 +188,22 @@ function libraryTexts(): Plugin {
       )?.[1];
       // React Aria takes English for a language that it does not have.
       return !language || used.has(language) ? null : `export { default } from './en-US.mjs';`;
+    },
+  };
+}
+
+/** How many percent of the texts each language has, so that the interface can name the incomplete ones. */
+function languageStates(): Plugin {
+  const name = 'virtual:language-states';
+  return {
+    name: 'depaper-language-states',
+    resolveId: (id) => (id === name ? `\0${name}` : null),
+    load(id) {
+      if (id !== `\0${name}`) return null;
+      const catalogs = readCatalogs();
+      const english = catalogs.get('en') ?? new Map();
+      const states = [...catalogs].map(([language, texts]) => [language, translatedPercent(english, texts)]);
+      return `export default ${JSON.stringify(Object.fromEntries(states))}`;
     },
   };
 }
@@ -238,7 +256,8 @@ export default defineConfig(({ mode }) => ({
     assetLicenses(),
     compressedFiles(),
     mode === 'production' && sizeLimit(),
-    textsWithoutComments(),
+    shownCatalogs(),
+    languageStates(),
     libraryTexts(),
     testLanguages(mode !== 'production'),
     syntheticApi(),

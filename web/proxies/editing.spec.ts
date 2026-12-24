@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
-import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
+import { type APIRequestContext, expect, type Locator, type Page, test } from '@playwright/test';
 import { createPdf } from '../dev/pdf.ts';
+import { modKey } from '../e2e/test.ts';
 import { violations } from '../e2e/violations.ts';
 import { type Account, headersOf, newUser, headers as ofAdmin, signIn } from './users.ts';
 
@@ -79,6 +80,23 @@ const cards = (page: Page) => page.locator('[data-document]');
 const count = (page: Page) => page.locator('h1 + [role=status]');
 const title = (page: Page) => page.getByRole('textbox', { name: 'Title' });
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+
+/** Goes on with Tab until this control has the focus. At the end of the page, it goes back with Shift. */
+async function tabTo(page: Page, control: Locator): Promise<void> {
+  await expect(control).toBeVisible();
+  let key = 'Tab';
+  for (let step = 0; step < 300; step += 1) {
+    if (await control.evaluate((element) => element === document.activeElement)) return;
+    const before = await page.evaluateHandle(() => document.activeElement);
+    await page.keyboard.press(key);
+    // Firefox leaves the page after the last control, and does not come back to the first one.
+    const isAtEnd = await before.evaluate(
+      (last) => document.activeElement === last || document.activeElement === document.body,
+    );
+    if (isAtEnd && step > 0) key = 'Shift+Tab';
+  }
+  throw new Error(`Tab does not lead to ${control}`);
+}
 
 /** Collects what the browser refuses, and answers that nobody expects. */
 function watch(page: Page): string[] {
@@ -240,6 +258,54 @@ for (const { name, base } of places) {
       await search('garage');
       await expect(cards(page)).toHaveCount(1);
       await expect(page.getByRole('alert')).toHaveCount(0);
+    });
+
+    test('the way of a document needs no mouse: upload, open, tag, save, filter, delete', async ({
+      page,
+      request,
+    }) => {
+      const archive = await Archive.open(page, request, base);
+      const tag = await archive.createTag(`Garden ${randomBytes(4).toString('hex')}`);
+      await page.reload();
+      const { keyboard } = page;
+
+      const chooser = page.waitForEvent('filechooser');
+      await tabTo(page, button(page, 'Upload files'));
+      await keyboard.press('Enter');
+      const buffer = Buffer.from(`Seeds ${tag}\n`);
+      await (await chooser).setFiles({ name: 'seeds.txt', mimeType: 'text/plain', buffer });
+      const link = page.getByRole('region', { name: 'Import status' }).getByRole('link').first();
+      await expect(link).toBeVisible({ timeout: 60_000 });
+      await tabTo(page, link);
+      await keyboard.press('Enter');
+
+      await expect(title(page)).toHaveValue('seeds');
+      const id = Number(/documents\/(\d+)/.exec(page.url())?.[1]);
+      await tabTo(page, page.getByRole('combobox', { name: 'Tags' }));
+      await keyboard.type('garden');
+      await keyboard.press('ArrowDown');
+      await keyboard.press('Enter');
+      await keyboard.press('Escape');
+      await keyboard.press(`${await modKey(page)}+s`);
+      await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+      expect((await archive.read(id)).tags).toEqual([tag]);
+
+      await tabTo(page, button(page, 'Back to the list'));
+      await keyboard.press('Enter');
+      await expect(cards(page)).toHaveCount(1);
+      await keyboard.press('t');
+      await expect(page.getByRole('dialog', { name: /^Filter/ })).toBeVisible();
+      await keyboard.type('garden');
+      await keyboard.press('Enter');
+      await expect(page).toHaveURL(new RegExp(`tags__id__all=${tag}$`));
+      await expect(count(page)).toContainText('with these filters');
+
+      await keyboard.press('o');
+      await tabTo(page, button(page, 'Delete this document'));
+      await keyboard.press('Enter');
+      await tabTo(page, page.getByRole('alertdialog').getByRole('button', { name: /^(?:Delete|Move)/ }));
+      await keyboard.press('Enter');
+      await expect(page.getByText('No document matches these filters.')).toBeVisible();
     });
 
     test('the pages have no violation of the accessibility rules, and fit into 320 pixels', async ({

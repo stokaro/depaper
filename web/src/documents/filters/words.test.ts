@@ -2,13 +2,13 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { documentParameters } from '../../api/parameters.ts';
 import { createLanguage } from '../../text/catalog.ts';
+import { createFormats } from '../../text/formats.ts';
 import type { Names } from '../names.ts';
 import { wordsOf } from './words.ts';
 
 const dates = {
   day: (date: string) => `the day ${date}`,
-  time: (time: string) => `the time ${time}`,
-  dayOf: (time: string) => time,
+  time: (time: string | number) => `the time ${time}`,
 };
 const names = {
   owner: new Map([[2, { id: 2, name: 'Berta' }]]),
@@ -17,10 +17,10 @@ const names = {
 } as unknown as Names;
 const words = (name: string, value: string, code = 'en') => {
   const source = code === 'en' ? undefined : readFileSync(`locales/${code}.ftl`, 'utf8');
-  return wordsOf(name, value, { ...createLanguage(code, source), dates, names }).replaceAll(
-    /[\u2068\u2069]/g,
-    '',
-  );
+  const language = createLanguage(code, source);
+  const { month } = createFormats(language, '', 'medium');
+  const { text } = language;
+  return wordsOf(name, value, { text, dates: { ...dates, month }, names }).replaceAll(/[\u2068\u2069]/g, '');
 };
 
 describe('the words for a filter without a menu', () => {

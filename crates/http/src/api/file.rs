@@ -10,7 +10,6 @@ use std::os::unix::fs::FileExt;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use axum::Json;
 use axum::body::{Body, Bytes};
 use axum::http::header::{
     ACCEPT_RANGES, CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_RANGE,
@@ -26,7 +25,9 @@ use serde_json::{Value, json};
 use tokio::task::spawn_blocking;
 use unicode_normalization::UnicodeNormalization;
 
+use super::Failure;
 use super::endpoint::Answer;
+use crate::texts::Text;
 
 /// How much of a file is in the memory for one request.
 const CHUNK: u64 = 128 * 1024;
@@ -257,9 +258,9 @@ fn parse_range(header: &str, size: u64) -> Option<Result<Range<u64>, Outside>> {
 
 fn outside(size: u64) -> Response {
     let range = [(CONTENT_RANGE, format!("bytes */{size}"))];
-    let detail = format!("The file has only {size} bytes.");
-    let detail = Json(json!({ "detail": detail }));
-    (StatusCode::RANGE_NOT_SATISFIABLE, range, detail).into_response()
+    let detail = Text::FilePartOutside { bytes: size };
+    let answer = Failure::Refused(StatusCode::RANGE_NOT_SATISFIABLE, detail);
+    (range, answer).into_response()
 }
 
 /// The type for the browser. A page of the interface could load a stored file

@@ -14,6 +14,7 @@ use argon2::password_hash::{self, PasswordHasher, PasswordVerifier, phc::Passwor
 use argon2::{Argon2, Params};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use depaper_texts::Text;
 use ring::pbkdf2;
 
 use crate::Error;
@@ -301,20 +302,20 @@ impl Passwords {
 
 /// Why nobody should use this password. `personal` has the names and the mail
 /// address of the user.
-pub fn problem(password: &str, personal: &[&str]) -> Option<&'static str> {
+pub fn problem(password: &str, personal: &[&str]) -> Option<Text> {
     if password.chars().count() < SHORTEST {
-        return Some("A password needs at least 8 characters.");
+        return Some(Text::PasswordTooShort);
     }
     if password.chars().all(char::is_numeric) {
-        return Some("A password needs something else than digits.");
+        return Some(Text::PasswordOnlyDigits);
     }
     let lowercase = password.to_lowercase();
     let mut common = COMMON.lines();
     if common.any(|common| common == lowercase) {
-        return Some("Many people use this password. Choose another one.");
+        return Some(Text::PasswordCommon);
     }
     if personal.iter().any(|text| is_similar(&lowercase, text)) {
-        return Some("This password is too similar to the name or the mail address.");
+        return Some(Text::PasswordSimilar);
     }
     None
 }

@@ -22,11 +22,12 @@ use std::sync::{Arc, PoisonError};
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Connection, counted};
-use depaper_processing::{Processing, Processor, Stop, is_accepted, processor};
+use depaper_processing::{FileError, Processing, Processor, Stop, is_accepted, processor};
 use depaper_storage::MediaStore;
 use depaper_tasks::{
     Bell, Jobs, Key, Kind as TaskKind, Limits, NewTask, Queue, Status, Trigger, add,
 };
+use depaper_texts::Text;
 use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore};
 
 use crate::document::custom_field::read_fields;
@@ -151,8 +152,7 @@ impl Imports {
     /// belongs to nobody, like those of the schedule.
     pub async fn start_job(&self, actor: &Actor, kind: TaskKind) -> Result<String, Error> {
         if !actor.is_superuser() {
-            let message = "Only a superuser can start this work.";
-            return Err(Error::Forbidden(message.into()));
+            return Err(Error::Forbidden(Text::JobNeedsSuperuser));
         }
         let task = NewTask {
             kind,
@@ -301,12 +301,17 @@ impl Imports {
         let media_type = self.media_type(&path).await;
         let media_type = match media_type {
             Ok(media_type) if is_upload && !is_possible(&media_type, &name) => {
-                let problem = format!("Depaper cannot import files of the type {media_type}.");
+                let problem = Text::ImpossibleFileType { media_type };
                 return Err(Problems::one("document", problem).into());
             }
             Ok(media_type) => media_type,
             Err(depaper_processing::Error::File(error)) if is_upload => {
-                let problem = format!("The file cannot be imported: {error}.");
+                let problem = match error {
+                    FileError::Empty => Text::EmptyFile,
+                    error => Text::UnusableFile {
+                        reason: error.to_string(),
+                    },
+                };
                 return Err(Problems::one("document", problem).into());
             }
             Err(error) if is_upload => return Err(Error::Processing(error)),
@@ -510,8 +515,7 @@ struct Source {
 impl Source {
     fn in_place(path: PathBuf) -> Result<Self, Error> {
         if path.to_str().is_none() {
-            let problem = "The path of the file is not a text in UTF-8.";
-            return Err(Problems::one("document", problem).into());
+            return Err(Problems::one("document", Text::PathNotUnicode).into());
         }
         Ok(Self {
             place: Place::Outside(path.clone()),

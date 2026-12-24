@@ -153,6 +153,11 @@
   depaper: private, no-store
   issue: 28
   reason: No browser and no proxy keeps an answer, except for files. Otherwise the way back after the sign-out would show private data again, and a cache could give one visitor the answer for another.
+- case: ui_settings/write
+  field: headers.set-cookie
+  depaper: django_language; Expires; Max-Age=31449600; Path=/; SameSite=Lax
+  issue: 178
+  reason: The answer to a saved language sets its cookie, so that the next sign-in page has the same language.
 - case: auth/*
   field: headers.set-cookie
   reference: messages; HttpOnly; Path=/; SameSite=Lax | csrftoken; Expires; Max-Age=31449600; Path=/; SameSite=Lax | sessionid; Expires; HttpOnly; Max-Age=1814400; Path=/; SameSite=Lax

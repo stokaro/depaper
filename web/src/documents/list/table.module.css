@@ -70,12 +70,16 @@
   background: var(--well);
 }
 
+/* A chosen document has the color of things that can be used, and the one that was open the color of a place. */
 .row[data-selected] {
-  background: var(--manila-wash);
+  background: var(--press-wash);
+}
+
+.row[data-opened] {
   box-shadow: inset 4px 0 0 var(--manila);
 }
 
-[dir="rtl"] .row[data-selected] {
+[dir="rtl"] .row[data-opened] {
   box-shadow: inset -4px 0 0 var(--manila);
 }
 
@@ -93,8 +97,13 @@
   white-space: nowrap;
 }
 
-.preview {
+.check {
+  justify-content: center;
   padding-inline: var(--space-1) 0;
+}
+
+.preview {
+  padding-inline: 0;
 }
 
 .unseen {

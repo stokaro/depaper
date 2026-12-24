@@ -43,7 +43,12 @@ export const isMissing = (items: Name[] | undefined, typed: Typed | undefined): 
   !!typed?.isLeft && !!items && named(items, typed.text).length === 0;
 
 /** Only the visible choices are in the page, because an archive can have thousands of tags. */
-function Choices<Item extends Name>({ children }: { children?: (item: Item) => ReactNode }) {
+function Choices<Item extends Name>({
+  children,
+}: {
+  /** What stands before the name. */
+  children?: (item: Item) => ReactNode;
+}) {
   const { text } = useLanguage();
   return (
     <Popover className={`${styles.popover} ${styles.below}`}>
@@ -54,7 +59,8 @@ function Choices<Item extends Name>({ children }: { children?: (item: Item) => R
         >
           {(item: Item) => (
             <ListBoxItem className={styles.choice} textValue={item.name}>
-              {children?.(item) ?? item.name}
+              {children?.(item)}
+              <bdi>{item.name}</bdi>
             </ListBoxItem>
           )}
         </ListBox>
@@ -233,6 +239,8 @@ export function TagsField({
           >
             <TagList
               className={styles.tags}
+              // The names of the buttons have a language.
+              dependencies={[text]}
               items={selectedItems.filter((item) => item !== null)}
               renderEmptyState={() => <span className={styles.hint}>{text('no-tags')}</span>}
             >
@@ -254,12 +262,7 @@ export function TagsField({
       </ComboBoxValue>
       <Notes hint={hint} error={error ?? reason} />
       <Choices<DocumentTag>>
-        {(tag) => (
-          <>
-            <span className={styles.swatch} style={{ backgroundColor: tag.color }} />
-            {tag.name}
-          </>
-        )}
+        {(tag) => <span className={styles.swatch} style={{ backgroundColor: tag.color }} />}
       </Choices>
     </ComboBox>
   );

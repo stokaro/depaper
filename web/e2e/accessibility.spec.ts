@@ -1,211 +1,163 @@
-import type { Page } from '@playwright/test';
-import { allDocuments, asUser, documentCount, expect, ownUser, showAs, test } from './test.ts';
+import { globSync, readFileSync } from 'node:fs';
+import type { Locator, Page } from '@playwright/test';
+import { dialogsIn } from '../scripts/dialogs.ts';
+import { cutTexts, hiddenFocus, problems, showIn, startAtTop, tooWide, unmarkedTexts } from './rules.ts';
+import { asUser, expect, showAs, test } from './test.ts';
+import {
+  addresses,
+  dialogs,
+  differentAddresses,
+  openList,
+  openPage,
+  popovers,
+  unknownPaths,
+  views,
+} from './views.ts';
 import { violations } from './violations.ts';
 
-/**
- * While a list or a calendar is open, React Aria hides the rest of the page
- * from screen readers. The checker reports the fields behind it, because it
- * cannot know that Tab closes the list first. The last test shows that it does.
- */
-const behindOpenChoices = ['^aria_hidden_nontabbable:'];
+/** The rules of docs/accessibility.md. The pages and dialogs come from views.ts. */
 
-/**
- * React Aria makes the title the header of its row, so that a screen reader says it in
- * every column. HTML wants a `th` for that, and React Aria has a `td`. Browsers and
- * screen readers go by the role.
- */
-const rowHeaders = ['^table_aria_descendants: .*<td [^>]*role="rowheader"'];
+test.use({ expectedMessages: [/400|401|404/] });
 
-interface View {
-  name: string;
-  prepare: (page: Page) => Promise<void>;
-  accepted?: string[];
+const sizes = [
+  { colorScheme: 'light', width: 1440 },
+  { colorScheme: 'light', width: 390 },
+  { colorScheme: 'dark', width: 1440 },
+  { colorScheme: 'dark', width: 390 },
+] as const;
+
+for (const { colorScheme, width } of sizes) {
+  test.describe(`${colorScheme}, ${width} pixels`, () => {
+    // A phone has a finger and no pointer, so its controls are larger.
+    test.use({ colorScheme, viewport: { width, height: 900 }, hasTouch: width < 500, isMobile: width < 500 });
+
+    for (const address of differentAddresses) {
+      test(`the page ${address} has no problem`, async ({ page }) => {
+        await openPage(page, address);
+        expect(await problems(page)).toEqual([]);
+      });
+    }
+
+    for (const { name, prepare, accepted } of views) {
+      test(`${name} has no problem`, async ({ page }) => {
+        await prepare(page);
+        expect(await problems(page, accepted)).toEqual([]);
+      });
+    }
+
+    for (const [name, { opener, open }] of Object.entries(dialogs)) {
+      test(`the dialog "${name}" has no problem`, async ({ page }) => {
+        await open(page, await opener(page));
+        await expect(page.getByRole('dialog').or(page.getByRole('alertdialog'))).toBeVisible();
+        expect(await problems(page)).toEqual([]);
+      });
+    }
+  });
 }
 
-const frameViews: View[] = [
-  {
-    name: 'a planned page',
-    prepare: async (page) => {
-      await page.goto('workflows');
-      await expect(page.getByRole('heading', { name: 'Workflows' })).toBeVisible();
-    },
-  },
-  {
-    name: 'an address without a page',
-    prepare: async (page) => {
-      await page.goto('404');
-      await expect(page.getByRole('heading', { name: 'Nothing is here' })).toBeVisible();
-    },
-  },
-  {
-    name: 'the common parts',
-    prepare: async (page) => {
-      await page.goto('parts');
-      await page.getByRole('button', { name: 'Show an alarm' }).click();
-      await expect(page.getByRole('alertdialog')).toBeVisible();
-    },
-  },
-  {
-    name: 'a dialog',
-    prepare: async (page) => {
-      await page.goto('parts');
-      await page.getByRole('button', { name: 'Open a form' }).click();
-      await expect(page.getByRole('dialog', { name: 'New tag' })).toBeVisible();
-    },
-  },
-  {
-    name: 'the user menu',
-    accepted: behindOpenChoices,
-    prepare: async (page) => {
-      await page.goto('dashboard');
-      await page.getByRole('button', { name: /your account/ }).click();
-      await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeVisible();
-    },
-  },
-  {
-    name: 'the list of notifications',
-    prepare: async (page) => {
-      await asUser(page, { permissions: ['view_uisettings'] });
-      await page.goto('documents');
-      await page.getByRole('button', { name: /^Notifications/ }).click();
-      await expect(page.getByRole('dialog', { name: 'Notifications' })).toBeVisible();
-    },
-  },
-  {
-    name: 'the list of uploads',
-    prepare: async (page) => {
-      await ownUser(page.context());
-      await page.goto('dashboard');
-      const chooser = page.waitForEvent('filechooser');
-      await page.getByRole('button', { name: 'Upload files' }).click();
-      const files = ['letter.pdf', 'program.bin', 'damaged scan.pdf'].map((name) => ({
-        name,
-        mimeType: 'application/pdf',
-        buffer: Buffer.from(`${name} ${Math.random()}`),
-      }));
-      await (await chooser).setFiles(files);
-      await expect(page.getByRole('region', { name: 'Import status' }).getByRole('status')).toHaveText(
-        /\W*2\W* failed, \W*1\W* done$/,
-      );
-    },
-  },
-  {
-    name: 'the dialog of an ended session',
-    prepare: async (page) => {
-      await page.goto('documents/12/details');
-      await page.getByRole('textbox', { name: 'Title' }).fill('Changed');
-      await page.route('**/api/**', (route) => route.fulfill({ status: 401, json: {} }));
-      await page.getByRole('button', { name: 'Save', exact: true }).click();
-      await expect(page.getByRole('alertdialog', { name: 'You are signed out' })).toBeVisible();
-    },
-  },
-  {
-    name: 'the navigation with icons only, and the one of a phone',
-    prepare: async (page) => {
-      await asUser(page, { settings: { slim_sidebar: true } });
-      await page.goto('dashboard');
-      await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
-      const menu = page.getByRole('button', { name: 'Open the navigation' });
-      if (await menu.isVisible()) await menu.click();
-      await expect(page.getByRole('navigation').getByRole('link', { name: 'Documents' })).toBeVisible();
-    },
-  },
-];
-
-const documentViews: View[] = [
-  {
-    name: 'the first page',
-    prepare: async (page) => {
-      await page.goto('dashboard');
-      await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
-    },
-  },
-  {
-    name: 'the document list',
-    prepare: async (page) => {
-      await page.goto('documents');
-      await expect(documentCount(page)).toHaveText(allDocuments);
-    },
-  },
-  {
-    name: 'the document list as a table',
-    accepted: rowHeaders,
-    prepare: async (page) => {
-      await showAs(page, 'table');
-      await page.goto('documents');
-      await expect(page.getByRole('columnheader', { name: 'Title' })).toBeVisible();
-    },
-  },
-  {
-    name: 'the document list with large cards',
-    prepare: async (page) => {
-      await showAs(page, 'largeCards');
-      await page.goto('documents?tags__id__all=3');
-      await expect(page.locator('[data-document]').first()).toBeVisible();
-    },
-  },
-  {
-    name: 'the open filter by tags',
-    accepted: behindOpenChoices,
-    prepare: async (page) => {
-      await page.goto('documents');
-      const tags = page.getByRole('button', { name: /^Tags/ });
-      const more = page.getByRole('button', { name: 'More filters' });
-      await expect(tags.or(more)).toBeVisible();
-      // A phone shows the menu only on request.
-      if (await more.isVisible()) await more.click();
-      await tags.click();
-      await expect(page.getByRole('option').first()).toBeVisible();
-    },
-  },
-  {
-    name: 'a document',
-    prepare: async (page) => {
-      await page.goto('documents/12/details');
-      await expect(page.getByRole('textbox', { name: 'Title' })).toBeVisible();
-    },
-  },
-  {
-    name: 'the preview',
-    prepare: async (page) => {
-      await page.goto('documents/12/preview');
-      await expect(page.getByText('This page belongs to a synthetic document').first()).toBeVisible();
-    },
-  },
-  {
-    name: 'a document with open choices',
-    accepted: behindOpenChoices,
-    prepare: async (page) => {
-      await page.goto('documents/12/details');
-      await page.getByRole('button', { name: 'Show choices Tags' }).click();
-      await expect(page.getByRole('option', { name: 'Warranty' })).toBeVisible();
-    },
-  },
-  {
-    name: 'a document with an open calendar',
-    accepted: behindOpenChoices,
-    prepare: async (page) => {
-      await page.goto('documents/12/details');
-      await page.getByRole('button', { name: /Show calendar/ }).click();
-      await expect(page.getByRole('grid', { name: 'December 2020' })).toBeVisible();
-    },
-  },
-];
-
-test.use({ expectedMessages: [/400|401/] });
-
-for (const colorScheme of ['light', 'dark'] as const) {
-  for (const width of [1440, 390]) {
-    test.describe(`${colorScheme}, ${width} pixels`, () => {
-      test.use({ colorScheme, viewport: { width, height: 900 } });
-      for (const { name, prepare, accepted } of [...documentViews, ...frameViews]) {
-        test(`${name} has no violation`, async ({ page }) => {
-          await prepare(page);
+for (const color of ['#ffff00', '#000033']) {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test.describe(`with the color ${color}, ${colorScheme}`, () => {
+      test.use({ colorScheme });
+      for (const form of ['table', 'smallCards'] as const) {
+        test(`the list as ${form} can be read`, async ({ page }) => {
+          await showAs(page, form);
+          await openList(page, { theme: { color }, documentListSize: 10 });
+          await page
+            .locator('[data-document]')
+            .nth(1)
+            .click({ position: { x: 3, y: 12 } });
+          await expect(page.locator('[data-document][data-selected]')).toHaveCount(1);
+          const accepted = views.find(({ name }) => name === 'the document list as a table')?.accepted;
           expect(await violations(page, accepted)).toEqual([]);
+        });
+      }
+      for (const address of ['documents/12/details', 'parts']) {
+        test(`the page ${address} can be read`, async ({ page }) => {
+          await asUser(page, { settings: { theme: { color } } });
+          await openPage(page, address);
+          expect(await violations(page)).toEqual([]);
         });
       }
     });
   }
+}
+
+test.describe('all pages and dialogs are in these checks', () => {
+  test('each address of the router', () => {
+    expect(unknownPaths(), 'Add them to `others` in e2e/views.ts').toEqual([]);
+  });
+
+  test('each dialog', () => {
+    const folder = new URL('../src/', import.meta.url);
+    const files = globSync('**/*.tsx', { cwd: folder })
+      // Its dialogs are examples for contributors. No release has this page.
+      .filter((file) => !file.endsWith('gallery-page.tsx'))
+      .map((file) => ({ file, ...dialogsIn(readFileSync(new URL(file, folder), 'utf8')) }));
+    expect(
+      files.flatMap(({ file, unclear }) => unclear.map((place) => `${file}:${place}`)),
+      "Write the title as text('...')",
+    ).toEqual([]);
+    const titles = new Set(files.flatMap((file) => file.titles));
+    expect([...titles].sort(), 'Add them to `dialogs` in e2e/views.ts').toEqual(Object.keys(dialogs).sort());
+    // Dialogs in a popover have no title. The view that shows one stands in a table.
+    const own = files.filter(({ hasOwn }) => hasOwn).map(({ file }) => file);
+    expect(own.sort(), 'Add them to `popovers` in e2e/views.ts').toEqual(Object.keys(popovers).sort());
+    expect(views.map(({ name }) => name)).toEqual(expect.arrayContaining(Object.values(popovers)));
+  });
+});
+
+const cutAndWide = async (page: Page) => [...(await cutTexts(page)), ...(await tooWide(page))];
+
+/**
+ * What a user really sees inside of the border: the color of the ground, and the strongest contrast to it. The
+ * styles do not say it, because the browser changes the colors in the high contrast mode.
+ */
+async function colorsOf(page: Page, part: Locator): Promise<{ ground: string; contrast: number }> {
+  const picture = [...(await part.screenshot({ animations: 'disabled' }))];
+  return page.evaluate(async (data) => {
+    const image = await createImageBitmap(new Blob([new Uint8Array(data)]));
+    const canvas = new OffscreenCanvas(image.width - 6, image.height - 6);
+    const drawing = canvas.getContext('2d');
+    drawing?.drawImage(image, -3, -3);
+    const { data: points = [] } = drawing?.getImageData(0, 0, canvas.width, canvas.height) ?? {};
+    const counts = new Map<string, number>();
+    for (let at = 0; at < points.length; at += 4) {
+      const color = [points[at], points[at + 1], points[at + 2]].join();
+      counts.set(color, (counts.get(color) ?? 0) + 1);
+    }
+    const light = (color: string) => {
+      const [red = 0, green = 0, blue = 0] = color.split(',').map((part) => {
+        const value = Number(part) / 255;
+        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * red + 0.7152 * green + 0.0722 * blue + 0.05;
+    };
+    const [[ground] = ['']] = [...counts].sort(([, one], [, more]) => more - one);
+    const contrasts = [...counts.keys()].map((color) => {
+      const [one, two] = [light(color), light(ground)];
+      return Math.max(one, two) / Math.min(one, two);
+    });
+    return { ground, contrast: Math.max(...contrasts) };
+  }, picture);
+}
+
+/** In this mode the browser takes the colors of the system, and all backgrounds are the same. */
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`a choice is visible with the high contrast of the system, ${colorScheme}`, async ({ page }) => {
+    await page.emulateMedia({ forcedColors: 'active', colorScheme });
+    await showAs(page, 'table');
+    await openList(page);
+    const rows = page.locator('[data-document]');
+    await rows.nth(1).click({ position: { x: 3, y: 12 } });
+    const box = (index: number) => rows.nth(index).locator('label span:has(> svg)');
+    expect((await colorsOf(page, box(1))).contrast).toBeGreaterThan(4.5);
+    expect((await colorsOf(page, box(2))).contrast).toBeLessThan(1.1);
+    const form = (name: string) => colorsOf(page, page.getByRole('radio', { name }));
+    const [chosen, other] = [await form('Table'), await form('Small cards')];
+    expect(chosen.ground).not.toBe(other.ground);
+    expect(chosen.contrast).toBeGreaterThan(4.5);
+  });
 }
 
 test('the check finds a field without a name and weak contrast', async ({ page }) => {
@@ -223,6 +175,30 @@ test('the check finds a field without a name and weak contrast', async ({ page }
   expect(found).toContain('text_contrast_sufficient');
 });
 
+test('the checks find a text that is not in the catalog, and one that is cut', async ({ page }) => {
+  await page.goto('dashboard');
+  await showIn(page, 'en-XA');
+  expect([...(await unmarkedTexts(page)), ...(await cutTexts(page))]).toEqual([]);
+  await page.evaluate(() => {
+    const part = document.createElement('section');
+    part.innerHTML = `<p>Exact</p><button aria-label="Close it"></button><p lang="de">Etwas</p><bdi>Anna</bdi>
+      <div><b>[Ţĥé ŵĩðţĥ ĩš ţöö šmåļļ]</b></div>
+      <div><p>[Ţĥé<br>ĥéĩĝĥţ]</p></div>
+      <div><p>[Å<br>ļĩšţ<br>ţĥåţ<br>šçŕöļļš]</p></div>`;
+    const [narrow, low, list] = part.querySelectorAll('div');
+    Object.assign(narrow?.style ?? {}, { width: '5rem', overflow: 'hidden', whiteSpace: 'nowrap' });
+    Object.assign(low?.style ?? {}, { height: '1rem', overflow: 'hidden' });
+    Object.assign(list?.style ?? {}, { height: '3rem', overflow: 'auto' });
+    document.querySelector('main')?.append(part);
+  });
+  expect((await unmarkedTexts(page)).map((one) => one.split(': ')[0])).toEqual([
+    'Exact',
+    'aria-label="Close it"',
+  ]);
+  const cut = (await cutTexts(page)).map((one) => one.split(': ')[0]);
+  expect(cut).toEqual(['[Ţĥé ŵĩðţĥ ĩš ţöö šmåļļ]', 'ĥéĩĝĥţ]']);
+});
+
 test('Tab closes the open choices and never stays behind them', async ({ page }) => {
   await page.goto('documents/12/details');
   await page.getByRole('combobox', { name: 'Document type' }).press('ArrowDown');
@@ -233,27 +209,122 @@ test('Tab closes the open choices and never stays behind them', async ({ page })
   await expect(page.getByRole('button', { name: 'New document type' })).toBeFocused();
 });
 
-// 640 pixels is a window of 1280 pixels with a zoom of 200 percent.
-for (const width of [320, 640]) {
-  test(`every page fits into ${width} pixels`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 700 });
-    for (const address of ['dashboard', 'documents', 'documents/12/details', 'workflows', '404', 'parts']) {
-      await page.goto(address);
-      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-      const tooWide = await page.evaluate(() =>
-        [document.documentElement, ...document.querySelectorAll('header, main, main *')]
-          .filter((element) => element.getBoundingClientRect().right > innerWidth + 1)
-          // The table scrolls inside of its own area.
-          .filter((element) => !element.closest('table'))
-          .map((element) => element.outerHTML.slice(0, 120)),
-      );
-      expect(tooWide, address).toEqual([]);
-    }
-    await page.goto('documents/12/details');
-    await page.getByRole('button', { name: /your account/ }).click();
-    await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeInViewport();
+for (const address of addresses) {
+  test(`the page ${address} has a name, and its first link leads to the content`, async ({ page }) => {
+    await openPage(page, address);
+    const heading = page.getByRole('heading', { level: 1 });
+    await expect(heading).toHaveCount(1);
+    const name = (await heading.textContent())?.trim() ?? '';
+    expect((await page.title()).startsWith(name)).toBe(true);
+    // This page is a small window without the frame.
+    if (address === 'signed-in') return;
+    await startAtTop(page);
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('link', { name: 'Skip to the content' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('main')).toBeFocused();
+    expect(new URL(page.url()).pathname).toBe(`/paperless/${address}`);
   });
 }
+
+for (const address of differentAddresses) {
+  test(`the page ${address} shows where the focus is`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openPage(page, address);
+    expect(await hiddenFocus(page)).toEqual([]);
+  });
+
+  test(`the page ${address} fits into a small window and with large text`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await openPage(page, address);
+    await expect.poll(() => tooWide(page), '320 pixels').toEqual([]);
+    // 640 pixels is a window of 1280 pixels with a zoom of 200 percent.
+    await page.setViewportSize({ width: 640, height: 700 });
+    await expect.poll(() => tooWide(page), 'zoom').toEqual([]);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const browser = await page.context().newCDPSession(page);
+    await browser.send('Page.setFontSizes', { fontSizes: { standard: 32, fixed: 26 } });
+    await expect.poll(() => tooWide(page), 'large text').toEqual([]);
+  });
+}
+
+test.describe('in the language with long and marked texts', () => {
+  test.use({ locale: 'en-XA' });
+  for (const address of differentAddresses.filter((one) => one !== 'parts')) {
+    test(`the page ${address} has all texts from the catalog, and none is cut off`, async ({ page }) => {
+      await openPage(page, address);
+      expect(await unmarkedTexts(page)).toEqual([]);
+      for (const width of [1440, 1024, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        await expect.poll(() => cutTexts(page), `${width} pixels`).toEqual([]);
+      }
+    });
+  }
+});
+
+/**
+ * What was written before the language has changed: messages, and the names of the pages of a file. These texts
+ * come from the catalog too, but nothing writes them again.
+ */
+const older = /^(?:aria-label="Page |You do not have the right|\W*[\w ]+\.\w+\W* was not added\.)/;
+
+const opened = [
+  ...views.map(({ name, prepare }) => ({ name, prepare })),
+  ...Object.entries(dialogs).map(([title, { opener, open }]) => ({
+    name: `the dialog "${title}"`,
+    prepare: async (page: Page) => {
+      await open(page, await opener(page));
+      await expect(page.getByRole('dialog').or(page.getByRole('alertdialog'))).toBeVisible();
+    },
+  })),
+];
+for (const { name, prepare } of opened.filter((one) => one.name !== 'the common parts')) {
+  test(`${name} has all texts from the catalog, and shows them whole`, async ({ page }) => {
+    await prepare(page);
+    const show = async (language: string) => {
+      await showIn(page, language);
+      if (name !== 'the dialog "keyboard"') return;
+      // It asks for the names of the keys when it opens.
+      await page.keyboard.press('?');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await page.keyboard.press('?');
+      await expect(page.getByRole('dialog')).toBeVisible();
+    };
+    await show('en-XA');
+    expect((await unmarkedTexts(page)).filter((text) => !older.test(text))).toEqual([]);
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect.poll(() => cutTexts(page), `${width} pixels`).toEqual([]);
+    }
+    await show('de-DE');
+    await page.setViewportSize({ width: 320, height: 700 });
+    await expect.poll(() => cutAndWide(page), 'German, 320 pixels').toEqual([]);
+  });
+}
+
+test.describe('in German at 320 pixels', () => {
+  test.use({ locale: 'de-DE', viewport: { width: 320, height: 700 } });
+  for (const address of differentAddresses.filter((one) => one !== 'parts')) {
+    test(`the page ${address} shows its texts whole`, async ({ page }) => {
+      await openPage(page, address);
+      await expect.poll(() => cutAndWide(page)).toEqual([]);
+    });
+  }
+});
+
+test.describe('from right to left', () => {
+  test.use({ locale: 'ar-XB' });
+  for (const address of differentAddresses) {
+    test(`the page ${address} fits into its window`, async ({ page }) => {
+      await openPage(page, address);
+      await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        await expect.poll(() => tooWide(page), `${width} pixels`).toEqual([]);
+      }
+    });
+  }
+});
 
 test('nothing moves for a user who does not want movements', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -265,16 +336,20 @@ test('nothing moves for a user who does not want movements', async ({ page }) =>
   expect((await page.evaluate(moving)).filter((duration) => duration !== 0)).toEqual([]);
 });
 
-test('a dialog keeps the focus and gives it back', async ({ page }) => {
-  await page.goto('parts');
-  const button = page.getByRole('button', { name: 'Open a form' });
-  await button.click();
-  const dialog = page.getByRole('dialog', { name: 'New tag' });
-  for (let step = 0; step < 5; step += 1) {
-    await page.keyboard.press('Tab');
-    await expect(dialog.locator(':focus')).toHaveCount(1);
-  }
-  await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0);
-  await expect(button).toBeFocused();
-});
+for (const [name, { opener, open, back }] of Object.entries(dialogs)) {
+  test(`the dialog "${name}" keeps the focus and gives it back`, async ({ page }) => {
+    const button = await opener(page);
+    await open(page, button);
+    const dialog = page.getByRole('dialog').or(page.getByRole('alertdialog'));
+    await expect(dialog).toBeVisible();
+    for (let step = 0; step < 6; step += 1) {
+      await page.keyboard.press('Tab');
+      await expect(dialog.locator(':focus')).toHaveCount(1);
+    }
+    // Only a new sign-in ends this one. session.spec.ts and server.spec.ts look at that.
+    if (name === 'signed-out') return;
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(back?.(page) ?? button).toBeFocused();
+  });
+}

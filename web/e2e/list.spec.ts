@@ -91,6 +91,9 @@ test.describe('the table', () => {
     await expect(created).toHaveAttribute('aria-sort', 'descending');
     // The next press of Enter sorts again.
     await expect(title).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(title).toHaveAttribute('aria-sort', 'ascending');
+    await expect(created).toHaveAttribute('aria-sort', 'none');
   });
 
   test('scrolls sideways inside of its own area on a phone', async ({ page, request }) => {
@@ -106,6 +109,23 @@ test.describe('the table', () => {
     await staysInWidth(page);
   });
 });
+
+for (const form of ['table', 'smallCards'] as const) {
+  test(`the user can scroll to the last document in a small window (${form})`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await showAs(page, form);
+    await page.goto('documents');
+    const rows = page.locator('[data-document]');
+    await expect(rows).toHaveCount(50);
+    await expect(rows.last()).not.toBeInViewport();
+    // A script can scroll everything, and a user only what the page lets scroll.
+    await page.mouse.move(200, 700);
+    await expect(async () => {
+      await page.mouse.wheel(0, 5000);
+      await expect(rows.last()).toBeInViewport({ timeout: 200 });
+    }).toPass();
+  });
+}
 
 test('a tag has an edge in every color, and its name stays readable in the table', async ({
   page,
@@ -195,7 +215,7 @@ test.describe('the form of the list', () => {
       for (const name of ['Table', 'Large cards', 'Small cards']) {
         await form(page, name).click();
         await expect(form(page, name)).toBeChecked();
-        await expect(page.getByRole('columnheader')).toHaveCount(name === 'Table' ? 12 : 0);
+        await expect(page.getByRole('columnheader')).toHaveCount(name === 'Table' ? 13 : 0);
         await expect(page.getByRole('img')).toHaveCount(0);
         await page.reload();
         await expect(form(page, name)).toBeChecked();
@@ -249,7 +269,7 @@ test.describe('the form of the list', () => {
 
 test.describe('a card', () => {
   test('filters by a tag with one click, and gives all back with the next', async ({ page, request }) => {
-    const [one = 0, other = 0] = [ownDocument(1), ownDocument(2)];
+    const [one = 0, other = 0] = [ownDocument(103), ownDocument(104)];
     const tag = await ownTag(request, [one, other]);
     await page.goto(`documents?tags__id__all=${tag}`);
     const tags = card(page, one).getByRole('button', { name: /^Test / });
@@ -264,7 +284,7 @@ test.describe('a card', () => {
   });
 
   test('counts the tags that the user may not see', async ({ page, request }) => {
-    const id = ownDocument(3);
+    const id = ownDocument(105);
     const tag = await ownTag(request, [id]);
     await request.patch(`api/documents/${id}/`, { data: { tags: [tag, 998, 999] } });
     await page.goto(`documents?tags__id__all=${tag}`);
@@ -364,7 +384,9 @@ test.describe('the way to a document and back', () => {
       await page.goBack();
       await expect(card(page, id)).toBeInViewport();
       await expect(card(page, id)).toBeFocused();
-      await expect(card(page, id)).toHaveAttribute('aria-selected', 'true');
+      // It is marked as the place, and it is not selected.
+      await expect(card(page, id)).toHaveAttribute('data-opened', 'true');
+      await expect(card(page, id)).toHaveAttribute('aria-selected', 'false');
 
       await open();
       await page.getByRole('button', { name: 'Back to the list' }).click();
@@ -495,7 +517,7 @@ test.describe('the answers of the server', () => {
   });
 
   test('bring a change of somebody else without a reload', async ({ page, request }) => {
-    const [one, other] = [ownDocument(4), ownDocument(5)];
+    const [one, other] = [ownDocument(106), ownDocument(107)];
     const tag = await ownTag(request, [one]);
     await page.goto(`documents?tags__id__all=${tag}`);
     await expect.poll(() => shownDocuments(page)).toEqual([one]);
@@ -506,7 +528,7 @@ test.describe('the answers of the server', () => {
 });
 
 test('titles of every kind fit into the list', async ({ page, request }) => {
-  const [long, wide, right] = [ownDocument(6), ownDocument(7), ownDocument(8)];
+  const [long, wide, right] = [ownDocument(108), ownDocument(109), ownDocument(110)];
   const tag = await ownTag(request, [long, wide, right]);
   const titles = {
     [long]: 'A long title with many words '.repeat(8).trim(),

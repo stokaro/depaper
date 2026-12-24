@@ -77,7 +77,7 @@ const Entry = memo(function Entry({ upload }: { upload: Upload }) {
         )}
         {document && (
           <Link to={`/documents/${document.id}/details`}>
-            {document.title || text('untitled', { id: String(document.id) })}
+            {document.title ? <bdi>{document.title}</bdi> : text('untitled', { id: String(document.id) })}
           </Link>
         )}
         {canRepeat && <ActionButton onPress={() => uploads.repeat(id)}>{text('upload-repeat')}</ActionButton>}

@@ -56,15 +56,6 @@
   margin: 0;
 }
 
-.facts kbd {
-  padding: 0 var(--space-1);
-  border: 1px solid var(--edge);
-  border-radius: var(--radius-control);
-  color: var(--ink);
-  font: inherit;
-  font-size: var(--text-small);
-}
-
 @media (width < 48rem) {
   .name {
     display: none;

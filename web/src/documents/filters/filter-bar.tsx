@@ -37,19 +37,32 @@ interface BarProps {
   onChange: ChangeFilters;
   onRemoveAll: () => void;
   hasFocus: boolean;
+  /** The menu that is open. A key can open one too. */
+  openMenu: MenuName | undefined;
+  onOpenMenu: (menu: MenuName | undefined) => void;
 }
+
+export type MenuName = 'tag' | keyof typeof menus;
+
+/** The state of one menu, for `ChoiceMenu`. */
+const opening = ({ openMenu, onOpenMenu }: BarProps, name: MenuName) => ({
+  isOpen: openMenu === name,
+  onOpenChange: (isOpen: boolean) => onOpenMenu(isOpen ? name : undefined),
+});
 
 function useCounts(list: { id: number; document_count: number }[] | undefined) {
   return useMemo(() => list && new Map(list.map((one) => [one.id, one.document_count])), [list]);
 }
 
-function TagMenu({ filters, names, counts, onChange }: BarProps) {
+function TagMenu(props: BarProps) {
+  const { filters, names, counts, onChange } = props;
   const { text } = useLanguage();
   const { choice, names: own } = readTags(filters);
   const write = (next: TagChoice) => onChange(own, writeTags(next));
   const tags = names.tag ?? undefined;
   return (
     <ChoiceMenu
+      {...opening(props, 'tag')}
       label={text('title-tags')}
       items={tags}
       counts={useCounts(counts?.selected_tags)}
@@ -90,7 +103,8 @@ const menus = {
   storage_path: { name: 'column-path', empty: 'filter-no-path', counts: 'selected_storage_paths' },
 } as const satisfies Record<string, { name: MessageId; empty: MessageId; counts: keyof Counts }>;
 
-function OneOfMenu({ field, filters, names, counts, onChange }: BarProps & { field: keyof typeof menus }) {
+function OneOfMenu({ field, ...props }: BarProps & { field: keyof typeof menus }) {
+  const { filters, names, counts, onChange } = props;
   const { text } = useLanguage();
   const { choice, names: own } = readOneOf(filters, field);
   const menu = menus[field];
@@ -106,6 +120,7 @@ function OneOfMenu({ field, filters, names, counts, onChange }: BarProps & { fie
   };
   return (
     <ChoiceMenu
+      {...opening(props, field)}
       label={text(menu.name)}
       items={names[field] ?? undefined}
       counts={useCounts(counts?.[menu.counts])}
@@ -147,11 +162,11 @@ interface Menu {
  * A phone has no room for all menus above the documents. It shows the ones in use, and the others on request.
  * A menu that was in use stays when its filter goes, because the focus or the finger is still there.
  */
-function Menus({ menus }: { menus: Menu[] }) {
+function Menus({ menus, open }: { menus: Menu[]; open: MenuName | undefined }) {
   const { text } = useLanguage();
   const isPhone = useNarrow('phone');
   const [isOpen, setOpen] = useState(false);
-  const used = menus.filter(({ isUsed }) => isUsed).map(({ id }) => id);
+  const used = menus.filter(({ id, isUsed }) => isUsed || id === open).map(({ id }) => id);
   const [kept, setKept] = useState(used);
   if (used.some((id) => !kept.includes(id))) setKept([...new Set([...kept, ...used])]);
   const isShown = ({ id }: Menu) => !isPhone || isOpen || kept.includes(id);
@@ -179,7 +194,7 @@ function Menus({ menus }: { menus: Menu[] }) {
 
 /** All filters of the list. The address has their state. */
 export function FilterBar(props: BarProps) {
-  const { filters, names, onChange, onRemoveAll, hasFocus } = props;
+  const { filters, names, onChange, onRemoveAll, hasFocus, openMenu } = props;
   const { text } = useLanguage();
   const myself = useMyself();
   const menuOf = (field: keyof typeof menus) => {
@@ -199,7 +214,10 @@ export function FilterBar(props: BarProps) {
   return (
     <section className={styles.bar} aria-label={text('filters')}>
       <TextFilter filters={filters} onChange={onChange} hasFocus={hasFocus} />
-      <Menus menus={shown.map(({ used: own, ...menu }) => ({ ...menu, isUsed: own.length > 0 }))} />
+      <Menus
+        menus={shown.map(({ used: own, ...menu }) => ({ ...menu, isUsed: own.length > 0 }))}
+        open={openMenu}
+      />
       <OtherFilters filters={others} names={names} onRemove={(name) => onChange([name], {})} />
       {Object.keys(filters).length > 0 && (
         <ActionButton onPress={onRemoveAll}>{text('remove-filters')}</ActionButton>

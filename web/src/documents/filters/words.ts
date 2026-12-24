@@ -1,6 +1,6 @@
 import { documentParameters } from '../../api/parameters.ts';
 import type { Language, MessageId } from '../../text/catalog.ts';
-import type { Dates } from '../dates.ts';
+import type { Formats } from '../../text/formats.ts';
 import type { Names } from '../names.ts';
 
 /** The words for the first part of a parameter. Everything after it is the test. */
@@ -84,7 +84,14 @@ const isDate = (value: string, kind: string | undefined) =>
 export function wordsOf(
   name: string,
   value: string,
-  { text, code, dates, names }: Language & { dates: Dates; names: Names },
+  {
+    text,
+    dates,
+    names,
+  }: Pick<Language, 'text'> & {
+    dates: Pick<Formats, 'day' | 'time' | 'month'>;
+    names: Names;
+  },
 ): string {
   const answer = has(answers, name) && answers[name];
   if (answer) return text(answer[value === 'false' ? 1 : 0] as 'filter-inbox');
@@ -105,11 +112,8 @@ export function wordsOf(
   if (test === 'year') return text('filter-year', { field, date: value });
   if (test === 'day') return text('filter-day', { field, day: value });
   if (test === 'month') {
-    const first = new Date(Date.UTC(2000, Number(value) - 1));
     const isMonth = /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 12;
-    const month = isMonth
-      ? new Intl.DateTimeFormat(code, { month: 'long', timeZone: 'UTC' }).format(first)
-      : value;
+    const month = isMonth ? dates.month(Number(value)) : value;
     return text('filter-month', { field, month });
   }
   if (!has(dateLimits, test)) return `${name} = ${value}`;

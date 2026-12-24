@@ -1,0 +1,318 @@
+## Signing in
+
+sign-in = Anmelden
+sign-in-lead = Geben Sie Ihren Benutzernamen und Ihr Passwort ein.
+user-name = Benutzername
+password = Passwort
+name-missing = Geben Sie Ihren Benutzernamen ein.
+password-missing = Geben Sie Ihr Passwort ein.
+wrong-password = Der Benutzername oder das Passwort ist falsch.
+too-many-attempts =
+    { $minutes ->
+        [one] Für dieses Konto gab es zu viele Versuche. Versuchen Sie es in { $minutes } Minute erneut.
+       *[other] Für dieses Konto gab es zu viele Versuche. Versuchen Sie es in { $minutes } Minuten erneut.
+    }
+
+## Notices on the sign-in page
+
+signed-out = Sie sind abgemeldet.
+share-link-missing = Diesen Freigabelink gibt es nicht.
+share-link-expired = Dieser Freigabelink ist abgelaufen. Bitten Sie den Absender um einen neuen.
+sign-in-over = Diese Anmeldung ist beendet. Geben Sie Ihr Passwort noch einmal ein.
+no-account-yet = Dieses Archiv hat noch kein Konto. Legen Sie das erste auf dem Server mit dem Befehl „depaper createsuperuser“ an.
+passwords-off = Auf diesem Server ist die Anmeldung mit einem Passwort ausgeschaltet. Fragen Sie Ihren Administrator, wie Sie sich anmelden.
+
+## The code after the password
+
+enter-code = Code eingeben
+code-lead = Sie melden sich als { $name } an. Den Code zeigt Ihre Authenticator-App.
+code = Code
+code-hint = Ohne die App können Sie einen Ihrer Wiederherstellungscodes verwenden. Jeder funktioniert einmal.
+continue = Weiter
+cancel = Abbrechen
+code-missing = Geben Sie einen Code ein.
+wrong-code = Dieser Code ist falsch oder wurde schon verwendet. Warten Sie auf den nächsten in der App, oder nehmen Sie einen anderen Wiederherstellungscode.
+
+## Forms that the server refuses
+
+cookie-missing = Ihr Browser hat das Cookie dieser Seite nicht gesendet. Erlauben Sie Cookies und versuchen Sie es erneut.
+unknown-origin = Diese Seite hat eine andere Adresse, als der Server kennt. Ein Administrator kann die öffentliche Adresse in PAPERLESS_URL eintragen oder diese Herkunft in PAPERLESS_CSRF_TRUSTED_ORIGINS ergänzen.
+
+## Links to the sign-in page
+
+to-sign-in = Zur Anmeldung
+other-account = Anderes Konto verwenden
+
+## An account that is turned off
+
+inactive = Dieses Konto ist nicht aktiv
+inactive-reason = Sie können sich nicht anmelden. Bitten Sie Ihren Administrator, das Konto einzuschalten.
+
+## Signing up
+
+sign-up = Registrieren
+sign-up-closed = Auf diesem Server kann sich niemand selbst registrieren. Bitten Sie Ihren Administrator um ein Konto.
+
+## A forgotten password
+
+new-password = Neues Passwort bekommen
+new-password-closed = Dieser Server kann keine E-Mails senden, deshalb gibt es keinen Link für ein neues Passwort. Bitten Sie Ihren Administrator, eines für Sie festzulegen.
+
+## Signing in with the account of another service, for example of the company
+
+other-service = Mit einem anderen Dienst anmelden
+other-service-off = Dieser Server arbeitet noch nicht mit anderen Diensten zusammen. Melden Sie sich mit Ihrem Benutzernamen und Ihrem Passwort an.
+other-service-canceled = Sie haben die Anmeldung beim anderen Dienst abgebrochen und sind deshalb hier nicht angemeldet.
+other-service-failed = Die Anmeldung beim anderen Dienst hat nicht funktioniert, deshalb sind Sie hier nicht angemeldet. Versuchen Sie es erneut, oder fragen Sie Ihren Administrator.
+
+## Problems
+
+problem = Das hat nicht funktioniert
+server-busy = Im Moment melden sich viele an. Warten Sie ein paar Sekunden und versuchen Sie es erneut.
+server-broken = Der Server hat ein Problem. Versuchen Sie es später erneut. Ein Administrator findet den Grund im Protokoll.
+form-not-readable = Der Server konnte dieses Formular nicht lesen. Öffnen Sie die Seite noch einmal und wiederholen Sie Ihre Eingaben.
+
+## The API: the server and the whole request
+
+not-found = Nicht gefunden.
+server-problem = Der Server hat ein Problem. Der Grund steht in seinem Protokoll.
+unknown-host = Dieser Server hat einen anderen Namen. Ein Administrator kann diesen Hostnamen in PAPERLESS_ALLOWED_HOSTS ergänzen.
+wrong-host = Der Header Host ist nicht richtig.
+no-such-file = Diese Datei gibt es nicht.
+interface-missing = Dieser Server hat keine Dateien der Weboberfläche. Die API ist unter /api/.
+impossible-method = Die Methode { $method } ist hier nicht möglich.
+answer-formats = Der Server kann mit { $formats } antworten.
+api-versions = Der Server hat die Versionen 9 und 10 der API.
+too-many-requests =
+    { $seconds ->
+        [one] Zu viele Anfragen. Versuchen Sie es in { $seconds } Sekunde erneut.
+       *[other] Zu viele Anfragen. Versuchen Sie es in { $seconds } Sekunden erneut.
+    }
+passwords-busy = Der Server prüft im Moment viele Passwörter. Versuchen Sie es später erneut.
+searches-busy = Im Moment laufen zu viele langsame Suchen. Versuchen Sie es später erneut.
+too-slow =
+    { $seconds ->
+        [one] Der Server braucht dafür mehr als { $seconds } Sekunde. Verwenden Sie weniger Wörter oder Filter, oder versuchen Sie es später erneut.
+       *[other] Der Server braucht dafür mehr als { $seconds } Sekunden. Verwenden Sie weniger Wörter oder Filter, oder versuchen Sie es später erneut.
+    }
+
+## The API: who sends a request
+
+credential-missing = Diese Anfrage braucht Zugangsdaten, zum Beispiel ein API-Token.
+wrong-authorization = Der Header Authorization ist nicht richtig.
+wrong-token = Das API-Token ist falsch, oder sein Benutzer ist nicht aktiv.
+token-needed = Dieses Konto braucht einen zweiten Faktor. Verwenden Sie ein API-Token.
+wrong-csrf-token = Der Header X-CSRFToken muss den Wert des CSRF-Cookies haben.
+name-or-password-missing = Der Benutzername oder das Passwort fehlt.
+
+## The API: rights
+
+permission-needed = Dafür brauchen Sie das Recht { $permission }.
+object-not-allowed = Ihre Rechte für dieses Objekt erlauben das nicht.
+document-hidden = Sie können dieses Dokument nicht sehen.
+document-of-list-hidden = Sie können eines dieser Dokumente nicht sehen.
+tags-of-others = Unter diesem Schlagwort sind Schlagwörter anderer Benutzer, die Sie nicht löschen können. Es wurde nichts gelöscht.
+permission-not-own = Sie können das Recht { $permission } nicht geben, weil Sie es selbst nicht haben.
+superuser-protected = Nur ein Superuser kann einen Superuser ändern oder löschen.
+ranks-protected = Nur ein Superuser kann ändern, wer Superuser oder Mitarbeiter ist.
+group-has-more-rights = Eine Gruppe in der Liste hat Rechte für Objekte, die Sie nicht haben. Deshalb können Sie niemanden in diese Gruppe aufnehmen.
+user-has-more-rights = Dieser Benutzer hat Rechte, die Sie nicht haben, zum Beispiel für eigene Dokumente. Deshalb können Sie das Passwort und die E-Mail-Adresse nicht festlegen.
+
+## The API: the content of a request
+
+content-types = Der Inhaltstyp muss { $json }, { $form } oder { $parts } sein.
+content-type-parts = Der Inhaltstyp muss { $parts } sein.
+content-too-large = Der Inhalt ist größer als { $bytes } Bytes.
+content-incomplete = Der Inhalt ist nicht vollständig.
+content-stopped = Der Rest des Inhalts ist nicht angekommen.
+content-no-json = Der Inhalt ist kein richtiges JSON: Zeile { $line }, Spalte { $column }.
+content-no-object = Der Inhalt muss ein Objekt mit Feldern sein.
+content-no-form = Der Inhalt ist kein richtiges Formular in mehreren Teilen.
+content-no-upload = Der Inhalt ist kein vollständiges und richtiges Formular in mehreren Teilen.
+fields-too-large = Die Felder haben mehr als { $bytes } Bytes.
+
+## The API: one field of a request. The interface shows these below the field.
+
+field-required = Dieses Feld ist erforderlich.
+field-unknown = Dieses Feld gibt es nicht.
+field-null = Dieses Feld kann nicht null sein.
+field-empty = Dieses Feld kann nicht leer sein.
+no-text = Das muss ein Text sein.
+text-too-long = Dieser Text hat mehr als { $characters } Zeichen.
+character-zero = Das Zeichen 0 ist nicht möglich.
+no-mail-address = Das ist keine E-Mail-Adresse.
+no-boolean = Das muss true oder false sein.
+no-choice = Das ist keiner der möglichen Werte.
+no-id = Das muss die ID eines Objekts sein, eine ganze Zahl.
+no-whole-number = Das muss eine ganze Zahl sein.
+number-out-of-range = Das muss eine Zahl von { $first } bis { $last } sein.
+no-time = Das ist kein Zeitpunkt, zum Beispiel 2026-12-31T23:59:59+01:00.
+no-date = Das ist kein Datum, zum Beispiel 2026-12-31.
+no-file = Das ist keine Datei.
+no-json = Das ist kein richtiges JSON.
+no-object = Das muss ein Objekt sein.
+no-list = Das muss eine Liste sein.
+
+## The API: a filter of a list
+
+filter-no-boolean = Das muss `true` oder `false` sein.
+filter-no-numbers = Das müssen ganze Zahlen mit Kommas sein.
+filter-planned = Diesen Filter hat Depaper noch nicht.
+filter-unknown = Diesen Filter gibt es nicht.
+filter-empty = Dieser Filter hat keinen Wert.
+filter-wrong-type = Das muss ein Text, eine Zahl, true, false oder eine Liste von Zahlen sein.
+order-planned = Depaper kann noch nicht nach einem eigenen Feld sortieren.
+too-many-words = Das hat mehr als { $words } Wörter. Anführungszeichen halten Wörter zusammen.
+
+## The API: other objects in a field
+
+missing-object =
+    { $kind ->
+        [correspondent] Es gibt keinen Korrespondenten mit der ID { $id }.
+        [customfield] Es gibt kein eigenes Feld mit der ID { $id }.
+        [document] Es gibt kein Dokument mit der ID { $id }.
+        [documenttype] Es gibt keine Dokumentart mit der ID { $id }.
+        [group] Es gibt keine Gruppe mit der ID { $id }.
+        [storagepath] Es gibt keinen Speicherpfad mit der ID { $id }.
+        [tag] Es gibt kein Schlagwort mit der ID { $id }.
+        [user] Es gibt keinen Benutzer mit der ID { $id }.
+       *[other] Es gibt kein Objekt mit der ID { $id }.
+    }
+repeated-id =
+    { $kind ->
+        [group] Die ID einer Gruppe kommt in einer Liste mehr als einmal vor.
+       *[user] Die ID eines Benutzers kommt in einer Liste mehr als einmal vor.
+    }
+missing-permission = Es gibt kein Recht „{ $permission }“.
+
+## The API: tags, correspondents, document types and storage paths
+
+name-taken = Ein Objekt mit diesem Namen und diesem Eigentümer gibt es schon.
+wrong-expression = Das ist kein regulärer Ausdruck, den Depaper verwenden kann: { $reason }
+wrong-color = Eine Farbe hat die Form #RRGGBB, zum Beispiel #a6cee3.
+own-parent = Ein Schlagwort kann nicht unter sich selbst stehen.
+parent-below = Das übergeordnete Schlagwort steht unter diesem Schlagwort.
+too-many-levels = Schlagwörter können höchstens { $levels } Ebenen haben.
+
+## The API: accounts and groups
+
+user-name-taken = Ein anderer Benutzer hat diesen Namen.
+group-name-taken = Eine andere Gruppe hat diesen Namen.
+wrong-user-name = Ein Name hat höchstens 150 Zeichen: Buchstaben, Ziffern und @ . + - _
+user-has-objects = Diesem Benutzer gehören Objekte: { $objects }. Auch Dokumente im Papierkorb zählen. Ohne Eigentümer könnten andere Benutzer sie sehen. Geben Sie sie zuerst jemand anderem, oder behalten Sie das Konto und schalten Sie es aus.
+owned-objects =
+    { $kind ->
+        [correspondent] Korrespondenten ({ $count })
+        [document] Dokumente ({ $count })
+        [documenttype] Dokumentarten ({ $count })
+        [mailaccount] E-Mail-Konten ({ $count })
+        [mailrule] E-Mail-Regeln ({ $count })
+        [ocrtemplate] OCR-Vorlagen ({ $count })
+        [paperlesstask] Aufgaben ({ $count })
+        [savedview] gespeicherte Ansichten ({ $count })
+        [sharelink] Freigabelinks ({ $count })
+        [sharelinkbundle] Pakete von Freigabelinks ({ $count })
+        [storagepath] Speicherpfade ({ $count })
+        [tag] Schlagwörter ({ $count })
+       *[other] Objekte ({ $count })
+    }
+password-not-saved = Das Passwort wurde nicht gespeichert.
+password-too-short = Ein Passwort braucht mindestens 8 Zeichen.
+password-only-digits = Ein Passwort braucht noch etwas anderes als Ziffern.
+password-common = Viele Menschen verwenden dieses Passwort. Wählen Sie ein anderes.
+password-similar = Dieses Passwort ist dem Namen oder der E-Mail-Adresse zu ähnlich.
+
+## The API: custom fields
+
+field-name-taken = Ein anderes eigenes Feld hat diesen Namen.
+field-type-in-use = Dokumente haben Werte in diesem Feld, auch solche im Papierkorb. Deshalb kann sich sein Typ nicht ändern. Legen Sie ein neues Feld an.
+wrong-currency = Die Währung in `{ $setting }` muss 3 Zeichen haben.
+choices-missing = Dieser Typ braucht eine Liste von Auswahlmöglichkeiten in `{ $setting }`, mit mindestens einem Eintrag.
+choice-without-label = Jede Auswahlmöglichkeit braucht einen Text in `label`.
+choice-id-no-text = Die `id` einer Auswahlmöglichkeit muss ein Text sein.
+choice-id-twice = Zwei Auswahlmöglichkeiten haben die ID { $id }.
+
+## The API: documents
+
+title-too-long = Ein Titel hat höchstens { $characters } Zeichen.
+serial-number-range = Eine Archivnummer ist eine Zahl von 0 bis { $last }.
+serial-number-taken = Ein anderes Dokument hat diese Archivnummer.
+serial-number-in-trash = Ein Dokument im Papierkorb hat diese Archivnummer. Stellen Sie das Dokument wieder her, oder entfernen Sie es endgültig.
+custom-field-value =
+    { $kind ->
+        [string] Das Feld { $id } braucht einen Text mit höchstens 128 Zeichen.
+        [longtext] Das Feld { $id } braucht einen Text.
+        [url] Das Feld { $id } braucht einen Link mit einem Schema, zum Beispiel https://example.test/.
+        [date] Das Feld { $id } braucht ein Datum in der Form JJJJ-MM-TT.
+        [boolean] Das Feld { $id } braucht true oder false.
+        [integer] Das Feld { $id } braucht eine ganze Zahl von -2147483648 bis 2147483647.
+        [float] Das Feld { $id } braucht eine Zahl.
+        [monetary] Das Feld { $id } braucht einen Betrag wie 11.10 oder EUR11.10.
+        [select] Das Feld { $id } braucht die ID einer seiner Auswahlmöglichkeiten.
+        [documentlink] Das Feld { $id } braucht eine Liste verschiedener Dokument-IDs.
+       *[other] Das Feld { $id } braucht einen Wert von einem anderen Typ.
+    }
+link-to-itself = Ein Dokument kann keinen Link auf sich selbst haben.
+custom-fields-form = Senden Sie eine Liste von IDs oder ein Objekt mit einem Wert für jede ID.
+documents-not-unique = Eines dieser Dokumente gibt es nicht, oder es ist mehr als einmal in der Liste.
+documents-or-all = Nennen Sie die Dokumente in `documents`, oder setzen Sie `all` auf true.
+excluded-without-all = `excluded_documents` funktioniert nur zusammen mit `all`.
+stored-file-missing = Die Datei dieses Dokuments fehlt auf dem Server. Im Protokoll des Servers steht, wo sie sein muss.
+stored-file-unreadable = Der Server kann die Datei dieses Dokuments nicht lesen. Der Grund steht in seinem Protokoll.
+file-part-outside =
+    { $bytes ->
+        [one] Die Datei hat nur { $bytes } Byte.
+       *[other] Die Datei hat nur { $bytes } Bytes.
+    }
+
+## The API: uploads
+
+one-file-only = Senden Sie nur eine Datei mit einer Anfrage.
+wrong-upload-key = Der Header { $header } muss einmal da sein, mit 1 bis { $characters } sichtbaren ASCII-Zeichen.
+upload-key-used = Dieser Benutzer hat mit demselben Idempotency-Key eine andere Datei gesendet. Diese Datei wurde nicht gespeichert.
+file-too-large = Die Datei ist größer als { $bytes } Bytes.
+other-file-size =
+    { $bytes ->
+        [one] Die Datei hat { $bytes } Byte und nicht { $expected }.
+       *[other] Die Datei hat { $bytes } Bytes und nicht { $expected }.
+    }
+impossible-file-type = Depaper kann keine Dateien vom Typ { $media_type } importieren.
+empty-file = Die Datei kann nicht importiert werden: Sie ist leer.
+unusable-file = Die Datei kann nicht importiert werden: { $reason }.
+path-not-unicode = Der Pfad der Datei ist kein Text in UTF-8.
+too-many-imports = Zu viele Ihrer Dateien warten auf den Import. Versuchen Sie es später erneut.
+disk-full = Der Server hat keinen Platz mehr für diese Datei.
+disk-full-for-change = Der Server hat keinen Platz mehr für diese Änderung.
+
+## The API: tasks
+
+tasks-or-all = Senden Sie entweder `tasks` mit einer Liste von Zahlen oder `all` mit true.
+tasks-not-unique = Eine Zahl in dieser Liste kommt zweimal vor, oder Sie sehen keine Aufgabe mit ihr.
+job-needs-superuser = Nur ein Superuser kann diese Aufgabe starten.
+job-not-by-hand = Diese Aufgabe kann niemand von Hand starten.
+job-planned = Diese Version von Depaper kann diese Aufgabe noch nicht ausführen.
+
+## The search
+
+two-searches = `text` und `title_search` funktionieren nicht zusammen. Verwenden Sie eines davon.
+search-too-long = Der Text einer Suche kann höchstens { $characters } Zeichen haben.
+search-too-slow = Diese Suche dauert zu lange. Verwenden Sie weniger Wörter oder weniger der Platzhalter * und ?.
+index-checked = Der Suchindex hat ein Problem, und der Server prüft ihn. In diesem Ergebnis können Dokumente fehlen.
+index-incomplete = Der Suchindex ist noch nicht vollständig, und der Server arbeitet daran. In diesem Ergebnis können Dokumente fehlen.
+index-broken = Der Suchindex hat ein Problem, das im Protokoll des Servers steht. In diesem Ergebnis können Dokumente fehlen.
+index-behind = Der Suchindex hat die letzten Änderungen noch nicht. In diesem Ergebnis können Dokumente fehlen.
+
+## Mistakes in the query language of the search
+
+query-brackets = Mehr als { $brackets } Klammern sind gleichzeitig offen.
+query-range-open = { $field }: Der Bereich „{ $range }“ hat keine schließende Klammer.
+query-no-range = { $field }: „{ $text }“ ist kein Bereich. Schreiben Sie [a to b].
+query-range-of-text = { $field }: „{ $range }“ ist ein Bereich, und dieses Feld hat einen Text. Bereiche funktionieren für Daten und Zahlen.
+query-wildcard = { $field }: „{ $text }“ hat einen Platzhalter, und dieses Feld erlaubt nur ganze Wörter.
+query-number-too-large = { $field }: „{ $text }“ ist zu groß.
+query-no-number = { $field }: „{ $text }“ ist keine ganze Zahl. Schreiben Sie zum Beispiel 100, [100 to 200] oder *.
+query-no-date = { $field }: „{ $text }“ ist kein Datum. Schreiben Sie zum Beispiel 2005, 2005-03, 2005-03-04, today, "last monday" oder [2005 to 2009].
+
+## Lists
+
+list = { $list }, { $next }

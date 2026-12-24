@@ -97,7 +97,10 @@ export async function documentsOfServer(request: APIRequestContext, query: strin
   return { count, results, ids: results.map(({ id }) => id) };
 }
 
-/** A tag that only this test has, on these documents. So other tests do not change the list. */
+/**
+ * A tag that only this test has, on these documents. So other tests do not change the list. They must not change
+ * the tags of these documents either: this reads the tags and then writes all of them, and one tag would be lost.
+ */
 export async function ownTag(request: APIRequestContext, documents: number[]): Promise<number> {
   const name = `Test ${test.info().testId} ${test.info().project.name} ${Math.random()}`;
   const { id } = await (await request.post('api/tags/', { data: { name } })).json();
@@ -118,12 +121,15 @@ export async function showAs(page: Page, form: 'table' | 'smallCards' | 'largeCa
 
 /**
  * An own document for each test and browser, because they share one server. A
- * repeated test gets another one.
+ * repeated test gets another one. The numbers go from 0 to 111, and some tests take several with
+ * `[45, 46].map(ownDocument)`. Two tests with the same number spoil the work of each other now and then.
  */
 export function ownDocument(number: number): number {
   const { project, retry, repeatEachIndex } = test.info();
   const index = ['chromium', 'firefox', 'webkit', 'phone'].indexOf(project.name);
-  return 2000 + index * 2000 + number * 20 + retry + repeatEachIndex * 2;
+  const place = retry + repeatEachIndex * 2;
+  if (number >= 100) return 1000 + index * 240 + (number - 100) * 20 + place;
+  return 2000 + index * 2000 + number * 20 + place;
 }
 
 /** Thirty own documents for a test that works through a stack. There are five stacks for each browser. */
@@ -196,6 +202,10 @@ export async function asUser(page: Page | BrowserContext, account: Account) {
  */
 export const withoutLiveConnection = (page: Page): Promise<void> =>
   page.routeWebSocket(liveAddress, (socket) => socket.close());
+
+/** Ctrl, or Cmd if the browser says that it runs on a Mac. WebKit says so on each system. */
+export const modKey = (page: Page): Promise<'Meta' | 'Control'> =>
+  page.evaluate(() => (/^(?:Mac|iP)/.test(navigator.platform) ? 'Meta' : 'Control'));
 
 /** Tells the page that the user looks at it again. It then asks the server for news. */
 export async function comeBack(page: Page): Promise<void> {

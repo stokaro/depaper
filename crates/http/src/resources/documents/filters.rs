@@ -4,6 +4,7 @@ use depaper_core::{DatePart, Document, Filter, Order, Related, TextMatch, TimeOf
 
 use super::search;
 use crate::api::{Filters, names, offsets, times, year};
+use crate::texts::Text;
 
 pub(super) const ORDERS: &[(&str, Order<Document>)] = &[
     ("id", Document::BY_ID),
@@ -97,11 +98,8 @@ fn texts(filters: &mut Filters<'_, Document>) {
     let text = "Each word is in the title, in the name of the correspondent or in the text. \
                 Quotation marks keep words together.";
     filters.checked_text("search", text, |text| {
-        let problem = || {
-            let most = Document::MOST_WORDS;
-            format!("This has more than {most} words. Quotation marks keep words together.")
-        };
-        Document::with_words(&text).ok_or_else(problem)
+        let words = Document::MOST_WORDS;
+        Document::with_words(&text).ok_or(Text::TooManyWords { words })
     });
     let text = "The title or the text contains this text. Deprecated.";
     filters.text("title_content", text, Document::with_title_or_content);

@@ -1,0 +1,314 @@
+//! The keys of the catalogs, with the types of their placeholders.
+
+use std::fmt;
+
+use fluent_bundle::{FluentArgs, FluentValue};
+
+use crate::Language;
+
+/// Names the texts of the catalog. A text with placeholders has their values.
+macro_rules! texts {
+    ($($id:literal => $text:ident $({ $($value:ident: $kind:ty),+ })?,)+) => {
+        /// A text of the catalog in no language yet. There is no way from a
+        /// `&str` to this type, so every text has its key:
+        ///
+        /// ```compile_fail
+        /// let text: depaper_texts::Text = "Not found.".into();
+        /// ```
+        #[derive(Clone, Debug, PartialEq, Eq)]
+        pub enum Text {
+            $($text $({ $($value: $kind),+ })?,)+
+        }
+
+        impl Text {
+            pub(crate) fn id(&self) -> &'static str {
+                match self {
+                    $(Self::$text { .. } => $id,)+
+                }
+            }
+
+            /// `write` gives the texts inside of this one their language.
+            pub(crate) fn values(&self, write: &dyn Fn(&Text) -> String) -> FluentArgs<'_> {
+                let mut values = FluentArgs::new();
+                match self {
+                    $(Self::$text $({ $($value),+ })? => {
+                        $($(values.set(stringify!($value), $value.placed(write));)+)?
+                    })+
+                }
+                values
+            }
+        }
+
+        /// The key of each text, with its placeholders.
+        #[cfg(test)]
+        pub(crate) const TEXTS: &[(&str, &[&str])] = &[
+            $(($id, &[$($(stringify!($value)),+)?]),)+
+        ];
+    };
+}
+
+texts! {
+    // The pages.
+    "sign-in" => SignIn,
+    "sign-in-lead" => SignInLead,
+    "user-name" => UserName,
+    "password" => Password,
+    "name-missing" => NameMissing,
+    "password-missing" => PasswordMissing,
+    "wrong-password" => WrongPassword,
+    "too-many-attempts" => TooManyAttempts { minutes: u64 },
+    "signed-out" => SignedOut,
+    "share-link-missing" => ShareLinkMissing,
+    "share-link-expired" => ShareLinkExpired,
+    "sign-in-over" => SignInOver,
+    "no-account-yet" => NoAccountYet,
+    "passwords-off" => PasswordsOff,
+    "enter-code" => EnterCode,
+    "code-lead" => CodeLead { name: String },
+    "code" => Code,
+    "code-hint" => CodeHint,
+    "continue" => Continue,
+    "cancel" => Cancel,
+    "code-missing" => CodeMissing,
+    "wrong-code" => WrongCode,
+    "cookie-missing" => CookieMissing,
+    "unknown-origin" => UnknownOrigin,
+    "to-sign-in" => ToSignIn,
+    "other-account" => OtherAccount,
+    "inactive" => Inactive,
+    "inactive-reason" => InactiveReason,
+    "sign-up" => SignUp,
+    "sign-up-closed" => SignUpClosed,
+    "new-password" => NewPassword,
+    "new-password-closed" => NewPasswordClosed,
+    "other-service" => OtherService,
+    "other-service-off" => OtherServiceOff,
+    "other-service-canceled" => OtherServiceCanceled,
+    "other-service-failed" => OtherServiceFailed,
+    "problem" => Problem,
+    "server-busy" => ServerBusy,
+    "server-broken" => ServerBroken,
+    "form-not-readable" => FormNotReadable,
+
+    // The server and the whole request.
+    "not-found" => NotFound,
+    "server-problem" => ServerProblem,
+    "unknown-host" => UnknownHost,
+    "wrong-host" => WrongHost,
+    "no-such-file" => NoSuchFile,
+    "interface-missing" => InterfaceMissing,
+    "impossible-method" => ImpossibleMethod { method: String },
+    "answer-formats" => AnswerFormats { formats: String },
+    "api-versions" => ApiVersions,
+    "too-many-requests" => TooManyRequests { seconds: u64 },
+    "passwords-busy" => PasswordsBusy,
+    "searches-busy" => SearchesBusy,
+    "too-slow" => TooSlow { seconds: u64 },
+
+    // Who sends a request.
+    "credential-missing" => CredentialMissing,
+    "wrong-authorization" => WrongAuthorization,
+    "wrong-token" => WrongToken,
+    "token-needed" => TokenNeeded,
+    "wrong-csrf-token" => WrongCsrfToken,
+    "name-or-password-missing" => NameOrPasswordMissing,
+
+    // Rights.
+    "permission-needed" => PermissionNeeded { permission: String },
+    "object-not-allowed" => ObjectNotAllowed,
+    "document-hidden" => DocumentHidden,
+    "document-of-list-hidden" => DocumentOfListHidden,
+    "tags-of-others" => TagsOfOthers,
+    "permission-not-own" => PermissionNotOwn { permission: String },
+    "superuser-protected" => SuperuserProtected,
+    "ranks-protected" => RanksProtected,
+    "group-has-more-rights" => GroupHasMoreRights,
+    "user-has-more-rights" => UserHasMoreRights,
+
+    // The content of a request.
+    "content-types" => ContentTypes { json: &'static str, form: &'static str, parts: &'static str },
+    "content-type-parts" => ContentTypeParts { parts: &'static str },
+    "content-too-large" => ContentTooLarge { bytes: usize },
+    "content-incomplete" => ContentIncomplete,
+    "content-stopped" => ContentStopped,
+    "content-no-json" => ContentNoJson { line: usize, column: usize },
+    "content-no-object" => ContentNoObject,
+    "content-no-form" => ContentNoForm,
+    "content-no-upload" => ContentNoUpload,
+    "fields-too-large" => FieldsTooLarge { bytes: usize },
+
+    // A field with any value.
+    "field-required" => FieldRequired,
+    "field-unknown" => FieldUnknown,
+    "field-null" => FieldNull,
+    "field-empty" => FieldEmpty,
+    "no-text" => NoText,
+    "text-too-long" => TextTooLong { characters: usize },
+    "character-zero" => CharacterZero,
+    "no-mail-address" => NoMailAddress,
+    "no-boolean" => NoBoolean,
+    "no-choice" => NoChoice,
+    "no-id" => NoId,
+    "no-whole-number" => NoWholeNumber,
+    "number-out-of-range" => NumberOutOfRange { first: i64, last: i64 },
+    "no-time" => NoTime,
+    "no-date" => NoDate,
+    "no-file" => NoFile,
+    "no-json" => NoJson,
+    "no-object" => NoObject,
+    "no-list" => NoList,
+
+    // Filters and the order of a list.
+    "filter-no-boolean" => FilterNoBoolean,
+    "filter-no-numbers" => FilterNoNumbers,
+    "filter-planned" => FilterPlanned,
+    "filter-unknown" => FilterUnknown,
+    "filter-empty" => FilterEmpty,
+    "filter-wrong-type" => FilterWrongType,
+    "order-planned" => OrderPlanned,
+    "too-many-words" => TooManyWords { words: usize },
+
+    // References to other objects.
+    "missing-object" => MissingObject { kind: &'static str, id: i64 },
+    "repeated-id" => RepeatedId { kind: &'static str },
+    "missing-permission" => MissingPermission { permission: String },
+
+    // Tags, correspondents and the other labels.
+    "name-taken" => NameTaken,
+    "wrong-expression" => WrongExpression { reason: String },
+    "wrong-color" => WrongColor,
+    "own-parent" => OwnParent,
+    "parent-below" => ParentBelow,
+    "too-many-levels" => TooManyLevels { levels: usize },
+
+    // Accounts and groups.
+    "user-name-taken" => UserNameTaken,
+    "group-name-taken" => GroupNameTaken,
+    "wrong-user-name" => WrongUserName,
+    "user-has-objects" => UserHasObjects { objects: Vec<Text> },
+    "owned-objects" => OwnedObjects { kind: &'static str, count: i64 },
+    "password-not-saved" => PasswordNotSaved,
+    "password-too-short" => PasswordTooShort,
+    "password-only-digits" => PasswordOnlyDigits,
+    "password-common" => PasswordCommon,
+    "password-similar" => PasswordSimilar,
+
+    // Custom fields.
+    "field-name-taken" => FieldNameTaken,
+    "field-type-in-use" => FieldTypeInUse,
+    "wrong-currency" => WrongCurrency { setting: &'static str },
+    "choices-missing" => ChoicesMissing { setting: &'static str },
+    "choice-without-label" => ChoiceWithoutLabel,
+    "choice-id-no-text" => ChoiceIdNoText,
+    "choice-id-twice" => ChoiceIdTwice { id: String },
+
+    // Documents.
+    "title-too-long" => TitleTooLong { characters: usize },
+    "serial-number-range" => SerialNumberRange { last: i64 },
+    "serial-number-taken" => SerialNumberTaken,
+    "serial-number-in-trash" => SerialNumberInTrash,
+    "custom-field-value" => CustomFieldValue { kind: &'static str, id: i64 },
+    "link-to-itself" => LinkToItself,
+    "custom-fields-form" => CustomFieldsForm,
+    "documents-not-unique" => DocumentsNotUnique,
+    "documents-or-all" => DocumentsOrAll,
+    "excluded-without-all" => ExcludedWithoutAll,
+    "stored-file-missing" => StoredFileMissing,
+    "stored-file-unreadable" => StoredFileUnreadable,
+    "file-part-outside" => FilePartOutside { bytes: u64 },
+
+    // Uploads.
+    "one-file-only" => OneFileOnly,
+    "wrong-upload-key" => WrongUploadKey { header: &'static str, characters: usize },
+    "upload-key-used" => UploadKeyUsed,
+    "file-too-large" => FileTooLarge { bytes: u64 },
+    "other-file-size" => OtherFileSize { bytes: u64, expected: u64 },
+    "impossible-file-type" => ImpossibleFileType { media_type: String },
+    "empty-file" => EmptyFile,
+    "unusable-file" => UnusableFile { reason: String },
+    "path-not-unicode" => PathNotUnicode,
+    "too-many-imports" => TooManyImports,
+    "disk-full" => DiskFull,
+    "disk-full-for-change" => DiskFullForChange,
+
+    // Tasks.
+    "tasks-or-all" => TasksOrAll,
+    "tasks-not-unique" => TasksNotUnique,
+    "job-needs-superuser" => JobNeedsSuperuser,
+    "job-not-by-hand" => JobNotByHand,
+    "job-planned" => JobPlanned,
+
+    // The search.
+    "two-searches" => TwoSearches,
+    "search-too-long" => SearchTooLong { characters: usize },
+    "search-too-slow" => SearchTooSlow,
+    "index-checked" => IndexChecked,
+    "index-incomplete" => IndexIncomplete,
+    "index-broken" => IndexBroken,
+    "index-behind" => IndexBehind,
+    "query-brackets" => QueryBrackets { brackets: usize },
+    "query-range-open" => QueryRangeOpen { field: String, range: String },
+    "query-no-range" => QueryNoRange { field: String, text: String },
+    "query-range-of-text" => QueryRangeOfText { field: String, range: String },
+    "query-wildcard" => QueryWildcard { field: String, text: String },
+    "query-number-too-large" => QueryNumberTooLarge { field: String, text: String },
+    "query-no-number" => QueryNoNumber { field: String, text: String },
+    "query-no-date" => QueryNoDate { field: String, text: String },
+
+    // The parts of a list inside of a text.
+    "list" => List { list: String, next: String },
+}
+
+/// The English text, for the log and for commands on the console.
+impl fmt::Display for Text {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&Language::english().plain_text(self))
+    }
+}
+
+/// What can stand in the place of a placeholder.
+trait Value {
+    fn placed(&self, write: &dyn Fn(&Text) -> String) -> FluentValue<'_>;
+}
+
+impl Value for String {
+    fn placed(&self, _: &dyn Fn(&Text) -> String) -> FluentValue<'_> {
+        self.as_str().into()
+    }
+}
+
+impl Value for &'static str {
+    fn placed(&self, _: &dyn Fn(&Text) -> String) -> FluentValue<'_> {
+        (*self).into()
+    }
+}
+
+/// Fluent knows whole numbers only up to this one exactly.
+const LARGEST: u128 = 1 << 53;
+
+macro_rules! numbers {
+    ($($number:ty),+) => {
+        $(impl Value for $number {
+            /// A number chooses the plural form. A larger one stays exact as a
+            /// text.
+            fn placed(&self, _: &dyn Fn(&Text) -> String) -> FluentValue<'_> {
+                match (*self as i128).unsigned_abs() <= LARGEST {
+                    true => self.into(),
+                    false => self.to_string().into(),
+                }
+            }
+        })+
+    };
+}
+
+numbers!(i64, u64, usize);
+
+/// The texts one after the other, as the language writes a list.
+impl Value for Vec<Text> {
+    fn placed(&self, write: &dyn Fn(&Text) -> String) -> FluentValue<'_> {
+        let mut texts = self.iter().map(write);
+        let first = texts.next().unwrap_or_default();
+        let list = texts.fold(first, |list, next| write(&Text::List { list, next }));
+        list.into()
+    }
+}

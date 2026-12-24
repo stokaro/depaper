@@ -3,6 +3,7 @@
 
 use depaper_database::FromRow;
 use depaper_database::sea_query::{Alias, Condition, Expr, ExprTrait, Query};
+use depaper_texts::Text;
 
 use super::filter::Related;
 use super::parts::FILES;
@@ -148,7 +149,7 @@ impl Archive {
             .cond_where(actor.condition(access, Kind::Document))
             .take();
         let seen: Option<(i64,)> = connection.fetch_optional(&seen).await?;
-        seen.ok_or(Error::Forbidden("You cannot see this document.".into()))?;
+        seen.ok_or(Error::Forbidden(Text::DocumentHidden))?;
 
         let mut found = files;
         match version {

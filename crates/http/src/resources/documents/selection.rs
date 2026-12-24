@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use axum::Json;
 use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
 use depaper_core::{Action, Document, DocumentCounts, DocumentSelection, Kind, Right};
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::Serialize;
@@ -14,9 +15,10 @@ use serde_json::{Map, Value, json};
 use super::search::SearchJson;
 use super::{filters, search};
 use crate::api::{
-    Body, Call, Endpoint, Failure, Fields, Input, PageOf, Parameter, Permission, filter_text,
-    list_parameters, list_selection, read_strictly,
+    Answer, Body, Call, Endpoint, Failure, Fields, Input, PageOf, Parameter, Permission,
+    filter_text, list_parameters, list_selection, read_strictly,
 };
+use crate::texts::{self, Language, Text};
 
 /// How many of the selected documents have an object.
 #[derive(Serialize, JsonSchema)]
@@ -82,11 +84,7 @@ impl Input for SelectionRequest {
 
 impl SelectionRequest {
     pub async fn selection(self, call: &Call) -> Result<DocumentSelection, Failure> {
-        let wrong = |problem: &str| {
-            let problems = json!({ "non_field_errors": [problem] });
-            let problems = problems.as_object().cloned();
-            Err(Failure::Invalid(problems.unwrap_or_default()))
-        };
+        let wrong = |problem| Err(Failure::invalid("non_field_errors", problem));
         if self.is_all {
             let zone = &call.request.state.settings.time_zone;
             let mut filters = read_strictly(&self.filters, zone, filters::read)?;
@@ -95,7 +93,7 @@ impl SelectionRequest {
                 // The client cannot see here that documents are missing.
                 if let Some(warning) = result.warning {
                     let status = StatusCode::SERVICE_UNAVAILABLE;
-                    return Err(Failure::Refused(status, warning.into()));
+                    return Err(Failure::Refused(status, warning));
                 }
                 filters.push(result.filter());
             }
@@ -105,11 +103,11 @@ impl SelectionRequest {
             });
         }
         if !self.excluded.is_empty() {
-            return wrong("`excluded_documents` works only together with `all`.");
+            return wrong(Text::ExcludedWithoutAll);
         }
         match self.documents {
             Some(ids) => Ok(DocumentSelection::Ids(ids)),
-            None => wrong("Name the `documents`, or set `all` to true."),
+            None => wrong(Text::DocumentsOrAll),
         }
     }
 }
@@ -132,14 +130,55 @@ async fn counts(call: &Call, selection: &DocumentSelection) -> Result<CountsJson
 }
 
 /// A page of documents, perhaps with the counts for all pages.
-#[derive(Serialize)]
 pub(super) struct DocumentPage {
-    #[serde(flatten)]
     page: PageOf<Document>,
+    search: Option<PageOfSearch>,
+    selection_data: Option<CountsJson>,
+}
+
+/// The page is a part of the result of a search, which can miss documents.
+struct PageOfSearch {
+    warning: Option<Text>,
+}
+
+#[derive(Serialize)]
+struct PageJson<'a> {
+    #[serde(flatten)]
+    page: &'a PageOf<Document>,
     #[serde(flatten)]
     search: Option<SearchJson>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    selection_data: Option<CountsJson>,
+    selection_data: Option<&'a CountsJson>,
+}
+
+impl DocumentPage {
+    fn json(&self, language: &Language) -> PageJson<'_> {
+        let search = self.search.as_ref();
+        PageJson {
+            page: &self.page,
+            search: search.map(|search| SearchJson::new(search.warning.as_ref(), language)),
+            selection_data: self.selection_data.as_ref(),
+        }
+    }
+}
+
+impl Answer for DocumentPage {
+    const STATUS: StatusCode = StatusCode::OK;
+
+    fn schema(schemas: &mut SchemaGenerator) -> Option<Value> {
+        Some(schemas.subschema_for::<Self>().to_value())
+    }
+
+    fn into_response(self) -> Response {
+        let search = self.search.as_ref();
+        if search.is_none_or(|search| search.warning.is_none()) {
+            return Json(self.json(Language::english())).into_response();
+        }
+        texts::answer(Self::STATUS, Self::MEDIA_TYPE, move |language| {
+            // Numbers, texts and finished JSON always have this form.
+            serde_json::to_vec(&self.json(language)).unwrap_or_default()
+        })
+    }
 }
 
 impl JsonSchema for DocumentPage {
@@ -165,7 +204,7 @@ impl JsonSchema for DocumentPage {
     }
 }
 
-pub(super) async fn list(call: Call) -> Result<Json<DocumentPage>, Failure> {
+pub(super) async fn list(call: Call) -> Result<DocumentPage, Failure> {
     let archive = &call.request.state.archive;
     let query = &call.request.query;
     let selection = list_selection::<Document>(&call)?;
@@ -178,7 +217,8 @@ pub(super) async fn list(call: Call) -> Result<Json<DocumentPage>, Failure> {
             filters.push(result.filter());
             let order = search::order(query);
             let list = archive.list_found(&call.actor, &result, order, selection);
-            (list.await?, Some(result.into()))
+            let warning = result.warning.clone();
+            (list.await?, Some(PageOfSearch { warning }))
         }
     };
     // Any case, because clients in Python send `True`.
@@ -192,11 +232,11 @@ pub(super) async fn list(call: Call) -> Result<Json<DocumentPage>, Failure> {
         }
         false => None,
     };
-    Ok(Json(DocumentPage {
+    Ok(DocumentPage {
         page: PageOf::new(list, &call)?,
         search,
         selection_data,
-    }))
+    })
 }
 
 pub(super) fn parameters() -> Vec<Parameter> {

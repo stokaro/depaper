@@ -2,14 +2,13 @@
 //! the answer.
 
 use axum::Json;
-use depaper_core::{
-    Action, Document, Error, Import, ImportFile, ImportValues, Kind, Problems, Right, Trigger,
-};
+use depaper_core::{Action, Document, Import, ImportFile, ImportValues, Kind, Right, Trigger};
 use serde_json::Value;
 
 use crate::api::{
     Body, Call, Endpoint, Failure, Fields, IDEMPOTENCY_KEY, Input, Parameter, Permission, digits,
 };
+use crate::texts::Text;
 
 /// The field with the file.
 const FILE: &str = "document";
@@ -37,8 +36,11 @@ async fn upload(call: Call, body: Body<Upload>) -> Result<Json<String>, Failure>
     if let Some(expected) = input.size
         && expected != size
     {
-        let problem = format!("The file has {size} bytes and not {expected}.");
-        return Err(Error::from(Problems::one(SIZE, problem)).into());
+        let problem = Text::OtherFileSize {
+            bytes: size,
+            expected,
+        };
+        return Err(Failure::invalid(SIZE, problem));
     }
     let import = Import {
         file: ImportFile::Received(file.content),
@@ -99,8 +101,8 @@ impl Input for Upload {
 
 /// A list of IDs adds the fields without a value. An object has the values.
 /// `null` is like a missing field.
-fn custom_fields(json: Value) -> Result<Vec<(i64, Value)>, String> {
-    let problem = || "Send a list of IDs, or an object with a value for each ID.".to_owned();
+fn custom_fields(json: Value) -> Result<Vec<(i64, Value)>, Text> {
+    let problem = || Text::CustomFieldsForm;
     match json {
         Value::Null => Ok(Vec::new()),
         Value::Array(ids) => {

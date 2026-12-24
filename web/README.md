@@ -15,6 +15,7 @@ pnpm dev                       # http://localhost:5173 with 10,000 synthetic doc
 pnpm check                     # format, lint, types, generated files, translations, licenses, unit tests
 pnpm exec playwright install   # once, downloads the browsers
 pnpm e2e                       # browser and accessibility tests, on the port of DEPAPER_E2E_PORT or 4321
+pnpm texts                     # how much of each language is translated
 ```
 
 `pnpm format` repairs the format. The interface takes the language of the browser. To see another one, start it with `VITE_LANGUAGE=de pnpm dev`. Two languages exist for the work only: `ar-XB` shows the interface from right to left, and `en-XA` makes texts stand out that are not in the catalog.
@@ -36,12 +37,65 @@ pnpm e2e                       # browser and accessibility tests, on the port of
 - Take buttons, fields, menus, dialogs, messages, tables and empty states from `src/parts/`. `pnpm dev` shows all of them at `/parts`. They are built on React Aria Components, which brings the keyboard and the names for screen readers. A new common part also gets a place on this page, because the accessibility tests run there.
 - Show titles and names from the archive with `UserText` or in `<bdi>`. They can run in the other direction than the page.
 - Animations take their time from `--quick` or `--pulse`. Both are 0 for a user who does not want movements.
-- Each text comes from `locales/en.ftl`. `pnpm generate` turns the file into types, so an unknown name or a missing value does not compile. The comments there are for translators, and the build leaves them out.
+- Each text comes from the [catalog](#texts-dates-and-numbers), and so does each form of a date or a number.
+- Each page follows the [rules for accessibility](../docs/accessibility.md). The tests look at every page of `src/pages/table.ts` by themselves.
 - `src/api/schema.ts` and `src/api/parameters.ts` are generated from `api/description.json`. A test of the server compares this file with the description at `/api/schema/`. After a change of the API, run `DEPAPER_UPDATE_DESCRIPTION=1 cargo test -p depaper-http --test description` and then `pnpm generate`.
 
-### A new language
+### Texts, dates and numbers
 
-Copy `locales/en.ftl` to `locales/<code>.ftl` and translate the texts. `pnpm check` names texts that are unknown or have a wrong placeholder. A text that is missing appears in English. A language is loaded only when a user needs it. React Aria has own texts for screen readers. The build keeps those of the languages in `locales/` and leaves the others out.
+```tsx
+const { text } = useLanguage();
+const { day, time, number } = useFormats();
+<p>{text('import-done', { name, count: number(files) })}</p>;
+```
+
+**A text** has an entry in `locales/en.ftl` and a name for its meaning, not for its words. Write a comment above it when the place or a placeholder is not clear: translators see only this file. `pnpm generate` turns the file into types, so an unknown name or a missing value does not compile. `pnpm check` finds texts directly in the code, also a single word in a variable, entries that nobody uses, and wrong placeholders. The comments are not in the build.
+
+- Never put a sentence together from parts. Another language has another order. Use one text with placeholders.
+- A text with a number gets the number itself, `{ count: 3 }`. Fluent then chooses the plural and writes the number in the way of the user.
+- A text from the server comes in the language of the user already, because the first answer of the server also sets the cookie with the language. Do not translate it again.
+- A new meaning of a text makes the translations wrong. Mark them with `pnpm texts changed <name>` before the commit. [translations.md](../docs/translations.md) has the details, and everything that a translator needs, also for a new language.
+
+**A date or a number** never goes to `Intl` directly. `useFormats()` knows the language, the separate language for dates, and the length that the user has chosen (#178):
+
+| Function                             | For                                                                                                                           | Example              |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| `day('2026-03-09')`                  | a day without a time, such as the date of a document. It is the same day in every time zone.                                  | Mar 9, 2026          |
+| `dayOf(moment)`, `time(moment)`      | a moment, in the time zone of the browser                                                                                     | Mar 9, 2026, 4:05 PM |
+| `ago(moment)`                        | how long ago it was. Show it with the part `When`, which also has the exact time for a pointer, a finger and a screen reader. | 3 days ago           |
+| `month(3)`                           | the name of a month                                                                                                           | March                |
+| `number(12345.6)`, `fileSize(bytes)` | numbers                                                                                                                       | 12,345.6 and 1.5 MB  |
+
+The user types a date in `DateField`. It takes short forms such as `9.3.24`, and shows the form of the language in the empty field. 03/04 is a different day in different countries, so a typed date also stands below the field in words, before anything is saved. When another tab changes the language, the typed text keeps the form in which it began. `LanguageFields` in `src/preferences/` has the choice of the language, for the dialog in the user menu and for the settings page (#163).
+
+The language can change without a new load of the page. So read texts and formats while a component renders, and never keep them in a variable of a module. Code outside of React calls `useApp().language.current()` when it needs a text.
+
+### Keys
+
+`useKeys(name, keys)` from `src/keys/use-keys.ts` gives a page its keys. The list that opens with `?` shows them under `name`:
+
+```tsx
+useKeys(text('title-documents'), [
+  { key: 'Mod+Forward', meaning: text('next-page'), run: () => goTo(page + 1) },
+  may(myself, 'view_tag') && { key: 't', meaning: text('open-tags'), run: openTags },
+]);
+```
+
+- `Mod` is Ctrl, and Cmd on a Mac. `Forward` and `Back` are the arrows, in the direction of reading.
+- The common part decides when a key counts: not in a field or a list box with the focus, not behind a dialog, an open menu or open choices, and not while another page loads. A letter that comes quickly after a typed one is text too, because the field can go away while somebody types. Only a letter with `Mod` works in a field too. So a page never listens for keys itself. The arrows, Enter and Escape inside of a control belong to the control.
+- Leave out a key that the user has no right for. `run` checks whether there is something to do.
+- Something that is open and takes Escape for itself needs a role such as `dialog` or `menu`, or the attribute `data-takes-escape`.
+- A user can switch off all keys without `Mod`, except Escape. So each action needs another way too.
+
+### A selection
+
+`useSelection()` in `src/documents/selection/` keeps the documents that the user has chosen. They stay when the user opens another page of the list, another form or a document.
+
+- `chosen` is `{ isAll, ids }`. With `isAll`, everything that matches the filter is chosen, and `ids` are the ones that the user has taken out. The API has the same two forms, `documents` and `all` with `excluded_documents`. Never load a list of IDs to get from one to the other.
+- After a change of the filter or of a document, the page asks the server which of the chosen documents still match. **An action must wait for `isReady`.** Clicks during the question are not lost. The rows of the last answer stay while the next page or order loads, and clicks on them count too.
+- **An action with `isAll` sends the number of documents that the user saw**, in `expected_count`. The whole list also has the documents that arrive later, and nobody has seen them. The server refuses another number with a clear message (#91), and the user confirms again. This is an addition of Depaper: a client that sends no number works as with v3.6.3.
+- The table or the list of cards gets `keys` and gives its changes to `onKeys`. `keys` can be the object that React Aria has given before, because it also knows where a range with Shift begins. A range reaches only over the rows of one page.
+- The first click must not move the rows, or the second click of a double click hits another document. So the number of chosen documents stands in the place of the number of documents. The actions on a selection (#155) take the place of the filters, and need the same height.
 
 ### A new page
 
@@ -50,6 +104,7 @@ Copy `locales/en.ftl` to `locales/<code>.ftl` and translate the texts. `pnpm che
 1. Remove `planned` from the entry of the page.
 2. Add the page to `ready` in `src/pages/router.tsx`, with `lazy`, so that nobody loads it who does not open it. The name there is the whole address, for example `attributes/tags`. The interface does not start with a name that is wrong or missing.
 3. Begin the page with `Page` from `src/parts/page.tsx`. It sets the heading and the name of the browser tab.
+4. Run `pnpm e2e --project=accessibility -g <address>`. The page is there without more work. Add its other states and its dialogs to `e2e/views.ts`. A dialog that is missing there fails a test, also one of React Aria in a popover.
 
 ### A form
 
@@ -82,7 +137,7 @@ A page itself shows only that its own request failed: with `Failure` in the plac
 
 ### A long list
 
-`src/documents/list-page.tsx` is the example. #150 builds on it. These points are decided:
+`src/documents/list-page.tsx` is the example. These points are decided:
 
 - **The address has the state.** Order, page and filters are in the address, so a bookmark, a shared link and the back button work without more code. `sort`, `reverse`, `page` and `view` belong to the interface. Every filter that the API description names goes to the API with its name (`filtersFrom()` in `src/documents/list-address.ts`), also when no menu shows it. The filter bar then has an entry for it that can be removed, with words from `src/documents/filters/words.ts`. A test fails when a parameter has no words. The page names every other parameter in a message, because the server ignores it without a word, and so does a filter with a value that the server cannot read. A new parameter of the interface must be in the list `own` there.
 - **A filter is never shown when the server does not apply it.** `src/documents/filters/choices.ts` reads what a menu shows from the address, and writes it back. No component keeps a filter in its own state. The exception is a text that the user is typing, until it is long enough. On a phone, `filter-bar.tsx` shows only the menus in use, and one button for the others.
@@ -97,12 +152,6 @@ A page itself shows only that its own request failed: with `Failure` in the plac
 - **"Next" follows documents, not places.** The list changes while the user goes through it. `walk.ts` remembers the order in which the documents stood, and `useNeighbors()` compares it with the list by the IDs. It asks for the IDs of a hundred documents on both sides in one request. Two pages of the list from different moments do not fit together, and a document between them would be left out.
 
 What the list looks like (`src/documents/display.ts`) is no part of the address: the form, the visible fields and the last filters stay in the browser, for each user. A tab stores only what the user has changed in it, so that two tabs do not overwrite each other. A new field of a document needs an entry in `fields` there, and its place in `list/table.tsx` and `list/parts.tsx`.
-
-A selection over several pages is not decided yet. Three facts matter for #150:
-
-- The list selects one row at the moment, and only to show which document was open.
-- React Aria takes the selection as a set of IDs. With `selectionBehavior="toggle"` it keeps an ID whose row is not loaded. With `"replace"`, a plain click removes all others. The page must own this set, outside of the table. Store the object that `onSelectionChange` gives, not a copy: it also knows where a range with Shift begins. A range reaches only over loaded rows.
-- Its value `"all"` means "every loaded row" to the table. "All documents of the filter" needs its own state: the filter, and the IDs that the user has removed from it.
 
 ### The preview of a file
 
@@ -130,7 +179,7 @@ The password of a protected file stays in `passwords.ts`, in the memory of the p
 
 ### Preferences
 
-`src/preferences/table.ts` has the names, types and defaults of all preferences of a user. `usePreference()` reads one, and `useApp().preferences.change()` saves it. A change is visible at once. The store reads the newest object before it writes, so another tab and another program do not lose their changes.
+`src/preferences/table.ts` has the names, types and defaults of all preferences of a user. `usePreference()` reads one, and `useApp().preferences.change()` saves it. A change is visible at once. The store reads the newest object before it writes, so another tab and another program do not lose their changes. The names are the ones of the reference. A preference that only Depaper has begins with `depaper.`, so that it never means something else to another program.
 
 ### Notifications
 
@@ -177,7 +226,7 @@ At the start, `src/start/load.ts` asks the server who the user is, before anythi
 
 ## Size
 
-`pnpm build` fails when the interface becomes too large. The limits and their reasons are at `sizeLimits` in `vite.config.ts`.
+`pnpm build` fails when the interface becomes too large. A dialog of the frame loads with `LaterDialog`, and a page with `lazy`. The limits and their reasons are at `sizeLimits` in `vite.config.ts`.
 
 ## Dependencies
 

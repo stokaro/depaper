@@ -22,12 +22,16 @@ interface Finding {
 export async function violations(page: Page, accepted: string[] = []): Promise<string[]> {
   await page.evaluate(checker);
   return page.evaluate(async (acceptedFindings) => {
-    // While something appears, its colors are not the ones that it has in the end.
-    // The bar of an import that runs has no end.
-    const moving = document
-      .getAnimations()
-      .filter(({ effect }) => effect?.getComputedTiming().endTime !== Infinity);
-    await Promise.allSettled(moving.map(({ finished }) => finished));
+    // While something appears, its colors are not the ones that it has in the end. An animation begins only when
+    // the browser draws, so that a list that has just opened has none yet. The bar of an import that runs has no end.
+    const drawn = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const moving = () =>
+      document.getAnimations().filter(({ effect }) => effect?.getComputedTiming().endTime !== Infinity);
+    await drawn();
+    for (let round = 0; round < 10 && moving().length > 0; round += 1) {
+      await Promise.allSettled(moving().map(({ finished }) => finished));
+      await drawn();
+    }
     // Nobody can see or hear a template, but the checker stumbles over its content.
     // Each one comes back to its place, because React still needs it.
     const templates = [...document.querySelectorAll('template')].map((template) => {

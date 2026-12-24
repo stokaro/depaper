@@ -14,7 +14,7 @@ describe('the entries of a filter menu', () => {
         [3, 2],
       ]),
       new Set([0]),
-      'en',
+      ['en'],
     );
     expect(names(entries)).toEqual(['delta', 'Beta', 'Gamma', 'alpha']);
     expect(entries.map(({ count }) => count)).toEqual([0, 4, 2, 0]);
@@ -27,7 +27,7 @@ describe('the entries of a filter menu', () => {
       { id: 3, name: 'Car', parent: null },
       { id: 4, name: 'Of a private parent', parent: 99 },
     ];
-    const entries = sortEntries(tags, new Map([[3, 5]]), new Set([2]), 'en');
+    const entries = sortEntries(tags, new Map([[3, 5]]), new Set([2]), ['en']);
     expect(names(entries)).toEqual(['House', 'Roof', 'Car', 'Of a private parent']);
     expect(entries[1]?.above).toEqual(['House']);
   });
@@ -38,7 +38,7 @@ describe('the entries of a filter menu', () => {
       name: `Tag ${id}`,
       parent: id ? id >> 1 : null,
     }));
-    expect(sortEntries(tags, new Map(), none, 'en')).toHaveLength(5000);
+    expect(sortEntries(tags, new Map(), none, ['en'])).toHaveLength(5000);
   });
 
   it('are found without accents and case, with the words in any order', () => {
@@ -46,7 +46,7 @@ describe('the entries of a filter menu', () => {
       ['Müller GmbH', 'Straßenbau', 'Miller'].map((name, id) => ({ id, name })),
       new Map(),
       none,
-      'de',
+      ['de'],
     );
     expect(names(findEntries(entries, 'muller'))).toEqual(['Müller GmbH']);
     expect(names(findEntries(entries, 'GMBH müll'))).toEqual(['Müller GmbH']);
@@ -59,7 +59,7 @@ describe('the entries of a filter menu', () => {
       ['Tax', 'Tax 2025'].map((name, id) => ({ id, name })),
       new Map(),
       none,
-      'en',
+      ['en'],
     );
     expect(onlyEntry(findEntries(entries, 'tax'), 'tax')?.name).toBe('Tax');
     expect(onlyEntry(findEntries(entries, 'ta'), 'ta')).toBeUndefined();
