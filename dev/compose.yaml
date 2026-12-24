@@ -70,7 +70,7 @@ services:
     healthcheck:
       test: [CMD, pg_isready, --host=127.0.0.1, --username=postgres]
       interval: 1s
-      retries: 60
+      retries: 180
 
   mariadb:
     image: mariadb:${MARIADB_VERSION:-12.3}
@@ -88,4 +88,4 @@ services:
     healthcheck:
       test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
       interval: 1s
-      retries: 60
+      retries: 180
