@@ -47,7 +47,7 @@ export interface MainPage extends Page {
   /** Pages below this one. Its own address leads to the first of them that the user may see. */
   parts?: Page[];
   /** The name in the preference `sidebar.hidden_items`, for an entry that a user can hide. */
-  hides?: 'dashboard' | 'saved_views' | 'share_links' | 'workflows' | 'ocr_templates' | 'mail';
+  hides?: 'dashboard' | 'saved_views' | 'share_links' | 'workflows' | 'ocr_templates' | 'mail' | 'trash';
 }
 
 /**
@@ -129,6 +129,7 @@ export const pages: MainPage[] = [
     group: 'manage',
     rights: ['delete_document'],
     alsoNeeds: 'view_document',
+    hides: 'trash',
   },
   {
     path: 'settings',

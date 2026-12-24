@@ -6,7 +6,7 @@ import {
   expect,
   type Page,
 } from '@playwright/test';
-import { firstWithTrash } from '../dev/trash.ts';
+import { firstWithTrash, trashSettings } from '../dev/trash.ts';
 import type { components } from '../src/api/schema.ts';
 
 interface Checks {
@@ -181,6 +181,8 @@ interface Account {
   first_name?: string;
   permissions?: string[];
   settings?: Record<string, unknown>;
+  /** What the server adds to the preferences in each answer. Nobody stores it. */
+  ofServer?: Record<string, unknown>;
 }
 
 /**
@@ -189,7 +191,7 @@ interface Account {
  * the server of the other tests does not change.
  */
 export async function asUser(page: Page | BrowserContext, account: Account) {
-  const { permissions, settings = {}, ...user } = account;
+  const { permissions, settings = {}, ofServer, ...user } = account;
   const stored = { settings, writes: 0 };
   if (permissions) {
     // The answer about a document says what this user may do with it.
@@ -209,7 +211,7 @@ export async function asUser(page: Page | BrowserContext, account: Account) {
       json: {
         user: { ...answer.user, ...(permissions && { is_staff: false, is_superuser: false }), ...user },
         permissions: permissions ?? answer.permissions,
-        settings: stored.settings,
+        settings: { ...stored.settings, ...ofServer },
       },
     });
   });
@@ -223,13 +225,12 @@ export async function asUser(page: Page | BrowserContext, account: Account) {
 export async function ownTrash(
   page: Page,
   count: number,
-  { permissions = trashRights, settings = {} }: Pick<Account, 'permissions' | 'settings'> = {},
+  { permissions = trashRights, ofServer = {} }: Pick<Account, 'permissions' | 'ofServer'> = {},
 ): Promise<number> {
   const { testId, project, repeatEachIndex, retry } = test.info();
   const hash = createHash('sha256').update(`${testId} ${project.name} ${repeatEachIndex} ${retry}`);
   const id = firstWithTrash + (hash.digest().readUInt32BE() % 1_000_000) * 1000 + count;
-  const ofServer = { trash_delay: 30, trash_cleanup_enabled: true };
-  await asUser(page, { id, permissions, settings: { ...ofServer, ...settings } });
+  await asUser(page, { id, permissions, ofServer: { ...trashSettings, ...ofServer } });
   return id * 1000;
 }
 

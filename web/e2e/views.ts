@@ -401,7 +401,7 @@ const documentViews: View[] = [
   {
     name: 'the empty trash, and a server that does not empty it by itself',
     prepare: async (page) => {
-      await ownTrash(page, 0, { settings: { trash_cleanup_enabled: false } });
+      await ownTrash(page, 0, { ofServer: { trash_cleanup_enabled: false } });
       await page.goto('trash');
       await expect(page.getByText('The trash is empty.')).toBeVisible();
     },

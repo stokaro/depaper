@@ -62,7 +62,7 @@ test('shows what was deleted last at first, and how long it stays', async ({ pag
 });
 
 test('does not promise an end when the server does not empty the trash', async ({ page }) => {
-  await ownTrash(page, 2, { settings: { trash_cleanup_enabled: false } });
+  await ownTrash(page, 2, { ofServer: { trash_cleanup_enabled: false } });
   await page.goto('trash');
   await expect(page.getByText('The server does not do that by itself.')).toBeVisible();
   await expect(rows(page)).toHaveCount(2);
@@ -339,6 +339,26 @@ test.describe('the work of somebody else', () => {
     await expect(rows(page)).toHaveCount(2);
     await expect(row(page, 2)).toHaveCount(0);
   });
+});
+
+test('a user can hide the entry of the trash, and its address still opens it', async ({ page }) => {
+  await ownTrash(page, 1, { permissions: [...trashRights, 'change_uisettings', 'add_uisettings'] });
+  await page.goto('settings');
+  const entry = page
+    .getByRole('navigation', { name: 'Main navigation' })
+    .getByRole('link', { name: 'Trash' });
+  await expect(entry).toBeVisible();
+  const box = page.getByRole('checkbox', { name: 'Trash', exact: true });
+  await expect(box).toBeChecked();
+  await box.press('Space');
+  await expect(entry).toHaveCount(0);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: /^Saved\.$/ })).toBeVisible();
+  await page.goto('trash');
+  await expect(rows(page)).toHaveCount(1);
+  await expect(entry).toHaveCount(0);
+  // The delay is a value of the server in the same object, and the save has not touched it.
+  await expect(page.getByText(/stays here for \W*30\W* days/)).toBeVisible();
 });
 
 test.describe('the rights', () => {

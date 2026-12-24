@@ -11,7 +11,7 @@ import { fileAnswer, sampleDocument } from './files.ts';
 import { createImports } from './imports.ts';
 import { filtered, selectionData, sorted, withHit } from './list.ts';
 import type { Listen } from './live.ts';
-import { createTrash } from './trash.ts';
+import { createTrash, trashSettings } from './trash.ts';
 
 const json = (body: unknown, status = 200): Response => Response.json(body, { status });
 const missing = (): Response => json({ detail: 'Not found.' }, 404);
@@ -187,7 +187,7 @@ export function createApi(archive = createArchive()): {
         stored.set(id, settings);
         return json({ success: true });
       }
-      const settings = { ...stored.get(id), trash_delay: 30, trash_cleanup_enabled: true };
+      const settings = { ...stored.get(id), ...trashSettings };
       return json({ user: { ...user, id }, settings, permissions });
     }
     if (resource === 'tasks') return listAnswer(imports.tasks(url.searchParams), url);
