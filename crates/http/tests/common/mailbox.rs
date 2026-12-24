@@ -37,7 +37,7 @@ impl Letter {
         let link = links.find(|word| word.contains("://")).unwrap();
         assert!(!links.any(|word| word.contains("://")), "{}", self.text);
         let path = link.strip_prefix(PUBLIC);
-        path.unwrap_or_else(|| panic!("the link is {link}"))
+        path.expect("a link that starts with the public address")
     }
 }
 
