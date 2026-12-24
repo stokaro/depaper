@@ -13,7 +13,7 @@ use crate::label::lock_these;
 use crate::object::{Reading, read};
 use crate::{
     Access, Action, Actor, Date, Document, DocumentDetails, Error, Found, Kind, List, Page,
-    Problems, Right, now,
+    Problems, Right, SharingDetails, now,
 };
 
 /// The table of the documents, in all queries of this file.
@@ -61,7 +61,7 @@ pub struct TrashSelection {
     pub page_size: u64,
     /// Whether the result has the IDs of all pages.
     pub with_all_ids: bool,
-    pub with_grants: bool,
+    pub sharing: SharingDetails,
     pub details: DocumentDetails,
 }
 
@@ -317,7 +317,7 @@ async fn read_entries(
         let reading = Reading {
             actor,
             order: &[],
-            with_grants: selection.with_grants,
+            sharing: selection.sharing,
             details,
         };
         let of_entries = rows(connection, &documents);

@@ -10812,6 +10812,14 @@
             }
           },
           {
+            "description": "Adds `user_access`. Only Depaper has it.",
+            "in": "query",
+            "name": "user_access",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "description": "Names of fields with commas. The answer has only these fields.",
             "in": "query",
             "name": "fields",

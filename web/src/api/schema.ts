@@ -5233,6 +5233,8 @@ export interface operations {
                 ordering?: string;
                 /** @description Shows `permissions` in place of `user_can_change` */
                 full_perms?: boolean;
+                /** @description Adds `user_access`. Only Depaper has it. */
+                user_access?: boolean;
                 /** @description Names of fields with commas. The answer has only these fields. */
                 fields?: string;
                 /** @description Shortens `content` to 550 characters */

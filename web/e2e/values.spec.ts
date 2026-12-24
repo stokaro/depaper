@@ -105,9 +105,8 @@ test.describe('custom fields', () => {
     await change(request, id, { custom_fields: allValues });
     await page.setViewportSize({ width: 1280, height: 600 });
     await open(page, id);
-    const box = page.getByRole('checkbox', { name: 'Checked' });
-    await box.focus();
-    await expect(box).toBeInViewport();
+    await page.getByRole('checkbox', { name: 'Checked' }).focus();
+    await expect(section(page).getByText('Checked', { exact: true })).toBeInViewport();
     expect(await page.getByRole('main').evaluate((main) => main.scrollTop)).toBe(0);
   });
 
