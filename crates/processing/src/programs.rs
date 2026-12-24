@@ -1,6 +1,7 @@
 //! The programs and libraries that this crate starts.
 
 use std::env;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -47,13 +48,15 @@ impl Programs {
                 .map(PathBuf::from)
         };
         let absolute = |path: PathBuf| std::path::absolute(&path).unwrap_or(path);
+        let search_path = env::var_os("PATH");
+        let search = |name| search(&own, name, search_path.as_deref());
         Self {
-            file: search(&own, "file"),
-            qpdf: search(&own, "qpdf"),
-            tesseract: search(&own, "tesseract"),
+            file: search("file"),
+            qpdf: search("qpdf"),
+            tesseract: search("tesseract"),
             pdfium: match path("DEPAPER_PDFIUM") {
                 Some(library) => absolute(library),
-                None => search(&own, &library),
+                None => search(&library),
             },
             language_data: path("TESSDATA_PREFIX").map(absolute),
             fonts: font_folders(),
@@ -95,10 +98,11 @@ fn font_folders() -> Vec<PathBuf> {
     folders.map(PathBuf::from).into()
 }
 
-fn search(own: &Path, name: &str) -> PathBuf {
+fn search(own: &Path, name: &str, search_path: Option<&OsStr>) -> PathBuf {
     let beside = own.parent().map(Path::to_owned);
-    let search_path = env::var_os("PATH").unwrap_or_default();
-    let mut places = beside.into_iter().chain(env::split_paths(&search_path));
+    // Without the variable, the system starts the programs in these folders.
+    let search_path = search_path.unwrap_or(OsStr::new("/bin:/usr/bin"));
+    let mut places = beside.into_iter().chain(env::split_paths(search_path));
     let found = places.find_map(|folder| {
         let file = folder.join(name);
         file.is_file()
@@ -106,4 +110,16 @@ fn search(own: &Path, name: &str) -> PathBuf {
     });
     // The error for a program that is not there names it.
     found.unwrap_or_else(|| name.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_program_is_found_without_a_search_path() {
+        let own = Path::new("/does/not/exist/depaper");
+        assert!(search(own, "sh", None).is_absolute());
+        assert_eq!(search(own, "sh", Some(OsStr::new("/dev"))), Path::new("sh"));
+    }
 }
