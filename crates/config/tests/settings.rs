@@ -254,6 +254,8 @@ fn a_key_that_cannot_be_read_stops_only_who_needs_it() {
     let error = settings.secret_key().unwrap_err().to_string();
     let expected = "PAPERLESS_SECRET_KEY_FILE names no file ";
     assert!(error.starts_with(expected), "{error}");
+    let advice = "; correct the path, or set PAPERLESS_SECRET_KEY to the key itself";
+    assert!(error.ends_with(advice), "{error}");
 }
 
 /// Depaper would use SQLite without the name of the server, and would show each

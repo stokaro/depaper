@@ -437,6 +437,10 @@ impl Unread {
             kind,
         } = self;
         let advice = match kind {
+            // There is no default.
+            ErrorKind::NotFound if *name == SECRET_KEY => {
+                format!("correct the path, or set {name} to the key itself")
+            }
             ErrorKind::NotFound => {
                 format!("correct the path, or remove the variable to use the default of {name}")
             }
