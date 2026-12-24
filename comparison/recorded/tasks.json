@@ -553,6 +553,31 @@
       }
     ]
   },
+  "tasks/filter of version 9: GET /api/tasks/?task_name=&task_id={task.contract}": {
+    "checksum": "5f41ef0ebd271e16",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[].status": [],
+              "[].task_file_name": []
+            }
+          }
+        ]
+      }
+    ]
+  },
   "tasks/filter of version 9: GET /api/tasks/?task_name=check_sanity": {
     "checksum": "4dbd953cd7f33e9a",
     "results": [
@@ -844,6 +869,31 @@
                 "Invoice April 2019.pdf",
                 "invoice-2019-03.pdf"
               ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter of version 9: GET /api/tasks/?type=manual_task&type=auto_task&task_id={task.contract}": {
+    "checksum": "dfca32da7158239f",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[].status": [],
+              "[].task_file_name": []
             }
           }
         ]
@@ -2979,6 +3029,32 @@
       }
     ]
   },
+  "tasks/filter: GET /api/tasks/?status=&task_id={task.contract}": {
+    "checksum": "85226ab9119bc6ce",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "status": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
   "tasks/filter: GET /api/tasks/?status=failure": {
     "checksum": "49efc8798c72936b",
     "results": [
@@ -3366,6 +3442,32 @@
                     "title": "Rental contract"
                   }
                 }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/filter: GET /api/tasks/?task_type=&task_id={task.contract}": {
+    "checksum": "a012eb900e990147",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "task_type": [
+                "<text>"
               ]
             }
           }
@@ -5047,6 +5149,32 @@
               "completed": 2,
               "in_progress": 0,
               "needs_attention": 0
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tasks/numbers with parameters: GET /api/tasks/status_counts/?owner=99999": {
+    "checksum": "146f0d83f7255859",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "owner": [
+                "<text>"
+              ]
             }
           }
         ]

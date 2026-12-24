@@ -12,6 +12,7 @@ use std::net::TcpStream;
 use std::process::Command;
 
 use common::{TestDatabase, ptah_program, random_password, reveals};
+use depaper_database::sea_query::Query;
 use depaper_database::{Database, DatabaseSettings, Password, ServerSettings, SetupLock, System};
 use program::{Server, basic, failure, get, get_with, post, program, send_headers};
 use serde_json::json;
@@ -103,10 +104,24 @@ on_every_system! {
             ))
             .await;
         }
-        // The server was off at the time of the job.
-        test.run_sql("UPDATE depaper_job_runs SET due_at = due_at - 86400000000").await;
-        let server = Server::start("serve", &test.settings);
+        // The server was off at the time of the job, which is 21:10 UTC.
+        serve
+            .env("PAPERLESS_TIME_ZONE", "Asia/Kathmandu")
+            .env("PAPERLESS_SESSION_CLEANUP_TASK_CRON", "55 2 * * *");
+        test.run_sql("UPDATE depaper_job_runs SET due_at = due_at - 2 * 86400000000").await;
+        let mut server = Server::run(&mut serve);
         assert_eq!(server.wait_for("removed the sessions that are over "), "count=2");
+        let time = Query::select().column("due_at").from("depaper_job_runs").take();
+        let database = Database::connect(&test.settings).await.unwrap();
+        let (time,): (i64,) = database.connection().await.unwrap().fetch_one(&time).await.unwrap();
+        assert_eq!(time % 86_400_000_000, (21 * 60 + 10) * 60_000_000);
+        server.signal("-TERM");
+        assert!(server.wait_for_end().success());
+
+        // The clock was two days ahead for a while.
+        test.run_sql("UPDATE depaper_job_runs SET due_at = due_at + 2 * 86400000000").await;
+        let server = Server::run(&mut serve);
+        server.wait_for("the last run of a regular job lies in the future");
     }
 }
 

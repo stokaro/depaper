@@ -206,7 +206,7 @@ A step that changes values during the import, such as matching ([#103](https://g
 To add a regular job, write its function and add it in [`jobs.rs`](../apps/depaper/src/jobs.rs) of the program:
 
 - `Jobs::with` is for a job whose runs users see as tasks. The function gets the task and returns what the record says at the end. `POST /api/tasks/run/` can start it as soon as it is there, if it is one of the three kinds for this endpoint.
-- `Jobs::with_silent` is for a small job without a record. It writes to the log.
+- `Jobs::with_silent` is for a small job without a record. It writes to the log. A run that is due while the last one still works does not start, and the job runs again at its next time. Another server does not know about the run that works, so it can start one.
 - In `depaper-config`, the setting with the schedule changes from `planned` to `used`, and `settings.rs` reads it with its default. [settings.md](settings.md#regular-jobs) lists it.
 
 The rest is in [`Jobs`](../crates/tasks/src/jobs.rs): the time zone, missed runs, several servers and runs that wait too long. A job that has nothing to do ends with success.

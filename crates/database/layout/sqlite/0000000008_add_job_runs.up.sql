@@ -1,5 +1,4 @@
 CREATE TABLE "depaper_job_runs" (
-  "job" TEXT NOT NULL,
-  "due_at" BIGINT NOT NULL,
-  PRIMARY KEY ("job", "due_at")
+  "job" TEXT NOT NULL PRIMARY KEY,
+  "due_at" BIGINT NOT NULL
 );

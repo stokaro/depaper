@@ -3,10 +3,30 @@ use std::str::FromStr;
 use jiff::{Timestamp, ZonedDateTime};
 use uuid::Uuid;
 
+/// The first three letters of a name are enough.
 const MONTHS: [&str; 12] = [
-    "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+    "january",
+    "february",
+    "march",
+    "april",
+    "may",
+    "june",
+    "july",
+    "august",
+    "september",
+    "october",
+    "november",
+    "december",
 ];
-const WEEKDAYS: [&str; 7] = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+const WEEKDAYS: [&str; 7] = [
+    "sunday",
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+];
 
 /// When a regular job runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -116,9 +136,10 @@ fn cron(text: &str) -> Option<Cron> {
 /// number or a range, and can have a step.
 fn numbers(field: &str, first: u32, last: u32, names: &[&str]) -> Option<u64> {
     let number = |text: &str| {
+        let is_text = |name: &str| text.eq_ignore_ascii_case(name);
         let name = names
             .iter()
-            .position(|name| text.eq_ignore_ascii_case(name));
+            .position(|name| is_text(name) || is_text(&name[..3]));
         let number = match name {
             Some(position) => first + u32::try_from(position).ok()?,
             None => text.parse().ok()?,
@@ -174,6 +195,10 @@ mod tests {
         let schedule = Schedule::from_str("5/15 1,9-11 * jan,DEC fri-mon");
         assert_eq!(schedule, Ok(Schedule::At(expected)));
         assert_eq!(cron("0 0 * * 7"), cron("0 0 * * sun"));
+        assert_eq!(
+            cron("0 0 * may,September-DECEMBER sunday,tue-Thursday"),
+            cron("0 0 * 5,9-12 0,2-4")
+        );
         assert_eq!(cron("0 0 * * *"), cron("0 0 1-31/1 */1 0-6"));
         assert_eq!(Schedule::from_str("disable"), Ok(Schedule::Disabled));
     }
@@ -279,6 +304,8 @@ mod tests {
             "1- * * * *",
             "1,,2 * * * *",
             "* * * mon *",
+            "* * * janu *",
+            "* * * * thurs",
         ] {
             assert_eq!(Schedule::from_str(text), Err(NotASchedule), "{text}");
         }

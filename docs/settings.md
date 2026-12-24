@@ -127,10 +127,10 @@ The database has points in time in UTC. So another zone changes how they are sho
 | --- | --- | --- |
 | `PAPERLESS_SESSION_CLEANUP_TASK_CRON` | `0 3 * * *` | Remove the sessions that are over |
 
-An expression has five fields: minute, hour, day of the month, month, and day of the week. A field is `*`, a number, a range such as `1-5`, a step such as `*/10`, or a list of these with commas. Months and days of the week also have English names, such as `jan` and `sun`. `0 3 * * mon` is every Monday at 03:00. `disable` turns the job off.
+An expression has five fields: minute, hour, day of the month, month, and day of the week. A field is `*`, a number, a range such as `1-5`, a step such as `*/10`, or a list of these with commas. Months and days of the week also have English names, short or in full, such as `jan`, `january` and `sun`. `0 3 * * mon` is every Monday at 03:00. `disable` turns the job off.
 
 - A day counts when the day of the month **and** the day of the week fit, as in paperless-ngx. Many other programs take a day when one of the two fits.
-- After a stop of the server, a job that was due meanwhile runs once, and not once for each missed time.
+- After a stop of the server, a job that was due meanwhile runs once, and not once for each missed time. After a change of the schedule or of the time zone, a job can also start at once, if the new schedule has a time since the last run. paperless-ngx does the same.
 - When the clock changes to summer time, a job in the hour that is left out runs one hour later. In the hour that comes twice in autumn, jobs run only the first time.
 - Two servers with one database do each run once. They need the same settings.
 - A job with a record in the list of tasks waits for its turn there. If it still waits at its next time, the older run ends with the status `revoked`.

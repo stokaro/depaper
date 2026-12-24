@@ -34,6 +34,8 @@
     - GET /api/tasks/?result=nonsense
     - GET /api/tasks/?date_created_after={date_created.contract}
     - GET /api/tasks/?date_created_before={date_created.contract}
+    - GET /api/tasks/?status=&task_id={task.contract}
+    - GET /api/tasks/?task_type=&task_id={task.contract}
 - case: filter of version 9
   version: 9
   only: ["[].task_file_name", "[].status"]
@@ -54,6 +56,8 @@
     - GET /api/tasks/?trigger_source=api_upload
     - GET /api/tasks/?is_complete=false
     - GET /api/tasks/?name=INVOICE
+    - GET /api/tasks/?task_name=&task_id={task.contract}
+    - GET /api/tasks/?type=manual_task&type=auto_task&task_id={task.contract}
 - case: numbers
   as: [admin, viewer, stranger]
   version: 10
@@ -70,6 +74,7 @@
     - GET /api/tasks/status_counts/?task_type=sanity_check
     - GET /api/tasks/status_counts/?task_type=nonsense
     - GET /api/tasks/status_counts/?name=INVOICE
+    - GET /api/tasks/status_counts/?owner=99999
     - GET /api/tasks/summary/?days=0
     - GET /api/tasks/summary/?days=-3
     - GET /api/tasks/summary/?days=1000

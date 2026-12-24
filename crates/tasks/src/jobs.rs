@@ -8,7 +8,7 @@ use depaper_database::{Connection, Database, Error};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 use serde_json::Map;
-use tokio::task::JoinSet;
+use tokio::task::{AbortHandle, JoinSet};
 
 use crate::claim::{column, line_up};
 use crate::task::{self, NewTask};
@@ -16,9 +16,10 @@ use crate::{Cron, Failure, Kind, Outcome, Running, Schedule, Status, Trigger, no
 
 const TABLE: &str = "depaper_job_runs";
 
-/// A run that is further in the future does not count. The clock of a computer
-/// can be wrong for a while, and its jobs must not stop until that time.
-const LARGEST_ERROR: SignedDuration = SignedDuration::from_hours(24);
+/// A clock that goes back by less than this repeats no run. A last run that is
+/// further in the future comes from a clock that was wrong, and does not count.
+/// Otherwise the job would stop until that time.
+const LARGEST_ERROR: SignedDuration = SignedDuration::from_mins(5);
 
 type Boxed<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 type Recorded = Box<dyn Fn(Running) -> Boxed<Result<Outcome, Failure>> + Send + Sync>;
@@ -98,6 +99,9 @@ impl Jobs {
 
     /// Adds a small job without a record, which writes to the log itself. The
     /// end of the server can interrupt it at any moment.
+    ///
+    /// While a run works, this server starts no other one of this job. The job
+    /// runs again at its next time. Another server does not know about the run.
     #[must_use]
     pub fn with_silent<F>(
         self,
@@ -137,12 +141,20 @@ impl Jobs {
 /// Gives the runs of the jobs out when they are due.
 pub(crate) struct Timetable {
     jobs: Arc<Jobs>,
-    /// The last time of each job that this process knows as given out.
-    given: Vec<Option<Timestamp>>,
+    /// What this process knows about each job with a schedule.
+    known: Vec<Known>,
     /// The jobs without a record that run now.
     silent: JoinSet<()>,
     /// The minute of the last look. A schedule has nothing smaller.
     minute: Option<i64>,
+}
+
+#[derive(Default)]
+struct Known {
+    /// The last time that is given out.
+    given: Option<Timestamp>,
+    /// The last run without a record.
+    run: Option<AbortHandle>,
 }
 
 impl Timetable {
@@ -162,7 +174,7 @@ impl Timetable {
             }
         }
         Ok(Self {
-            given: vec![None; jobs.timed.len()],
+            known: jobs.timed.iter().map(|_| Known::default()).collect(),
             jobs,
             silent: JoinSet::new(),
             minute: None,
@@ -182,17 +194,28 @@ impl Timetable {
             return Ok(());
         }
         let time = now.to_zoned_datetime(self.jobs.zone.clone());
-        for (job, given) in self.jobs.timed.iter().zip(&mut self.given) {
+        for (job, known) in self.jobs.timed.iter().zip(&mut self.known) {
             let due = job.cron.last_until(&time);
-            let Some(new) = due.filter(|due| Some(*due) != *given) else {
+            let Some(new) = due.filter(|due| Some(*due) != known.given) else {
                 continue;
             };
             let is_ours = give_out(database, job, new, now).await?;
-            *given = due;
-            if is_ours && let Start::Silent(run) = &job.start {
-                tracing::debug!(job = job.name, "a regular job starts");
-                self.silent.spawn(run());
+            known.given = due;
+            let Start::Silent(run) = &job.start else {
+                continue;
+            };
+            if !is_ours {
+                continue;
             }
+            if known.run.as_ref().is_some_and(|run| !run.is_finished()) {
+                tracing::warn!(
+                    job = job.name,
+                    "a regular job is due, but its last run still works"
+                );
+                continue;
+            }
+            tracing::debug!(job = job.name, "a regular job starts");
+            known.run = Some(self.silent.spawn(run()));
         }
         self.minute = Some(minute);
         Ok(())
@@ -213,16 +236,23 @@ async fn give_out(
     now: Timestamp,
 ) -> Result<bool, Error> {
     let due = due.as_microsecond();
-    let latest = (now + LARGEST_ERROR).as_microsecond();
     let mut transaction = database.begin().await?;
     line_up(&mut transaction).await?;
     let last = Query::select()
-        .expr(column("due_at").max())
+        .expr(column("due_at"))
         .from(Alias::new(TABLE))
         .and_where(column("job").eq(job.name))
-        .and_where(column("due_at").lte(latest))
         .take();
-    let (last,): (Option<i64>,) = transaction.fetch_one(&last).await?;
+    let last: Option<(i64,)> = transaction.fetch_optional(&last).await?;
+    let mut last = last.map(|(last,)| last);
+    if last.is_some_and(|last| last > (now + LARGEST_ERROR).as_microsecond()) {
+        tracing::warn!(
+            job = job.name,
+            "the last run of a regular job lies in the future, so the clock of a server is or \
+             was wrong"
+        );
+        last = None;
+    }
     if last.is_some_and(|last| last >= due) {
         return Ok(false);
     }
@@ -237,7 +267,8 @@ async fn give_out(
         .values_panic([job.name.into(), due.into()])
         .take();
     transaction.execute(&new).await?;
-    // Nobody can have missed a run of a job that is new here.
+    // Nobody can have missed a run of a job that is new here. After a wrong
+    // clock, nobody knows what was missed.
     let runs = last.is_some();
     if runs && let Start::Task(kind) = job.start {
         revoke(&mut transaction, kind).await?;

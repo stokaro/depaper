@@ -3,6 +3,7 @@
 #[path = "../../database/tests/common/mod.rs"]
 mod common;
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -66,6 +67,8 @@ struct Server {
     stop: oneshot::Sender<()>,
     end: JoinHandle<()>,
     bell: Bell,
+    /// How often this server looked at its clock.
+    looks: Arc<AtomicUsize>,
 }
 
 impl Server {
@@ -84,15 +87,6 @@ impl Test {
             imports: watch::channel(true).0,
             _raw: raw,
         }
-    }
-
-    fn jobs(&self) -> Jobs {
-        self.jobs_in("UTC")
-    }
-
-    fn jobs_in(&self, zone: &str) -> Jobs {
-        let clock = self.clock.clone();
-        Jobs::new(TimeZone::get(zone).unwrap()).with_clock(move || *clock.lock().unwrap())
     }
 
     /// Writes the name and the time on the clock into the journal.
@@ -127,6 +121,17 @@ impl Test {
     }
 
     async fn serve(&self, jobs: Jobs) -> Server {
+        self.serve_ahead(jobs, SignedDuration::ZERO).await
+    }
+
+    /// A server whose clock is ahead of the right time.
+    async fn serve_ahead(&self, jobs: Jobs, ahead: SignedDuration) -> Server {
+        let (clock, looks) = (self.clock.clone(), Arc::new(AtomicUsize::new(0)));
+        let count = looks.clone();
+        let jobs = jobs.with_clock(move || {
+            count.fetch_add(1, Ordering::SeqCst);
+            *clock.lock().unwrap() + ahead
+        });
         let bell = Bell::default();
         let import = Import(self.imports.subscribe());
         let queue = Queue::open(self.database.clone(), import, jobs, LIMITS, bell.clone());
@@ -134,7 +139,12 @@ impl Test {
         let (stop, stopped) = oneshot::channel();
         let run = queue.run(async { stopped.await.unwrap() });
         let end = tokio::spawn(run);
-        Server { stop, end, bell }
+        Server {
+            stop,
+            end,
+            bell,
+            looks,
+        }
     }
 
     async fn add(&self, kind: Kind, trigger: Trigger) {
@@ -156,16 +166,16 @@ impl Test {
         self.look(server).await;
     }
 
-    /// The queue looks at the clock before it starts a task. So all that is due
-    /// has begun when a new import has ended.
+    /// Waits until this server has given out what is due now, and until no task
+    /// is open. The second look begins after the end of the first one.
     async fn look(&self, server: &Server) {
-        self.add(Kind::ConsumeFile, Trigger::ApiUpload).await;
-        server.bell.ring();
-        self.wait_for(|records| {
-            let mut statuses = records.iter().map(|record| record.status.as_str());
-            statuses.all(|status| ["success", "revoked"].contains(&status))
-        })
-        .await;
+        let before = server.looks.load(Ordering::SeqCst);
+        while server.looks.load(Ordering::SeqCst) < before + 2 {
+            server.bell.ring();
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        self.wait_for(|records| records.iter().all(|record| record.finished_at.is_some()))
+            .await;
     }
 
     async fn wait_for(&self, is_ready: impl Fn(&[Record]) -> bool) {
@@ -211,7 +221,7 @@ impl Test {
 on_every_system! {
     async fn a_job_runs_at_its_times(raw: TestDatabase) {
         let test = Test::new(raw, "2026-12-24T10:00:30Z").await;
-        let jobs = test.cleaning(test.jobs(), "*/20 * * * *");
+        let jobs = test.cleaning(Jobs::default(), "*/20 * * * *");
         let server = test.serve(test.learning(jobs, "*/10 * * * *")).await;
         for time in ["10:00:59", "10:09:59", "10:10:00", "10:10:59", "10:19:59", "10:20:01"] {
             test.at(&server, &format!("2026-12-24T{time}Z")).await;
@@ -230,7 +240,7 @@ on_every_system! {
 
     async fn missed_runs_are_made_up_once(raw: TestDatabase) {
         let test = Test::new(raw, "2026-12-24T10:00:30Z").await;
-        let jobs = || test.learning(test.cleaning(test.jobs(), "*/10 * * * *"), "*/10 * * * *");
+        let jobs = || test.learning(test.cleaning(Jobs::default(), "*/10 * * * *"), "*/10 * * * *");
         let server = test.serve(jobs()).await;
         test.look(&server).await;
         server.stop().await;
@@ -249,7 +259,7 @@ on_every_system! {
 
     async fn two_servers_do_each_run_once(raw: TestDatabase) {
         let test = Test::new(raw, "2026-12-24T10:00:30Z").await;
-        let jobs = || test.learning(test.cleaning(test.jobs(), "* * * * *"), "* * * * *");
+        let jobs = || test.learning(test.cleaning(Jobs::default(), "* * * * *"), "* * * * *");
         let servers = [test.serve(jobs()).await, test.serve(jobs()).await];
         test.look(&servers[0]).await;
         test.look(&servers[1]).await;
@@ -273,7 +283,7 @@ on_every_system! {
 
     async fn a_run_that_still_waits_is_dropped_when_the_next_one_is_due(raw: TestDatabase) {
         let test = Test::new(raw, "2026-12-24T10:00:30Z").await;
-        let server = test.serve(test.learning(test.jobs(), "*/10 * * * *")).await;
+        let server = test.serve(test.learning(Jobs::default(), "*/10 * * * *")).await;
         test.look(&server).await;
         test.imports.send_replace(false);
         test.add(Kind::ConsumeFile, Trigger::ApiUpload).await;
@@ -302,11 +312,11 @@ on_every_system! {
 
     async fn a_job_without_a_schedule_runs_only_by_hand(raw: TestDatabase) {
         let test = Test::new(raw, "2026-12-24T10:00:30Z").await;
-        let server = test.serve(test.learning(test.jobs(), "0 * * * *")).await;
+        let server = test.serve(test.learning(Jobs::default(), "0 * * * *")).await;
         test.look(&server).await;
         server.stop().await;
 
-        let server = test.serve(test.learning(test.jobs(), "disable")).await;
+        let server = test.serve(test.learning(Jobs::default(), "disable")).await;
         test.at(&server, "2026-12-25T10:00:30Z").await;
         assert!(test.journal().is_empty());
         test.add(Kind::TrainClassifier, Trigger::Manual).await;
@@ -315,7 +325,7 @@ on_every_system! {
         server.stop().await;
 
         // Nothing was missed meanwhile.
-        let server = test.serve(test.learning(test.jobs(), "0 * * * *")).await;
+        let server = test.serve(test.learning(Jobs::default(), "0 * * * *")).await;
         test.look(&server).await;
         assert!(test.journal().is_empty());
         test.at(&server, "2026-12-25T11:00:00Z").await;
@@ -325,7 +335,7 @@ on_every_system! {
 
     async fn the_schedule_is_in_the_time_zone(raw: TestDatabase) {
         let test = Test::new(raw, "2026-12-23T12:00:00Z").await;
-        let jobs = test.learning(test.jobs_in("Asia/Tokyo"), "0 9 * * *");
+        let jobs = test.learning(Jobs::new(TimeZone::get("Asia/Tokyo").unwrap()), "0 9 * * *");
         let server = test.serve(jobs).await;
         for time in ["2026-12-23T12:00:00Z", "2026-12-23T23:59:59Z", "2026-12-24T00:00:00Z"] {
             test.at(&server, time).await;
@@ -337,7 +347,7 @@ on_every_system! {
     async fn a_defect_and_a_wrong_clock_do_not_stop_a_job(raw: TestDatabase) {
         let test = Test::new(raw, "2040-01-01T00:00:30Z").await;
         let note = test.note("clean");
-        let jobs = test.jobs().with_silent("cleaning", "*/10 * * * *".parse::<Schedule>().unwrap(), move || {
+        let jobs = Jobs::default().with_silent("cleaning", "*/10 * * * *".parse::<Schedule>().unwrap(), move || {
             note();
             async { panic!("a defect") }
         });
@@ -348,5 +358,106 @@ on_every_system! {
         }
         assert_eq!(test.journal(), ["clean 2026-12-24T10:10:30Z", "clean 2026-12-24T10:20:30Z"]);
         server.stop().await;
+    }
+
+    async fn a_clock_that_was_some_hours_ahead_does_not_stop_a_job(raw: TestDatabase) {
+        let test = Test::new(raw, "2026-12-24T09:50:30Z").await;
+        let jobs = test.cleaning(Jobs::default(), "*/10 * * * *");
+        let server = test.serve(test.learning(jobs, "*/10 * * * *")).await;
+        test.look(&server).await;
+        for (hour, wrong) in [(10, "24T10:36:00Z"), (11, "24T16:00:00Z"), (12, "25T08:00:00Z")] {
+            test.at(&server, &format!("2026-12-{wrong}")).await;
+            assert_eq!(test.journal().len(), 2, "{wrong}");
+            // The clock is right again.
+            test.at(&server, &format!("2026-12-24T{hour}:00:30Z")).await;
+            assert!(test.journal().is_empty(), "{wrong}");
+            test.at(&server, &format!("2026-12-24T{hour}:10:30Z")).await;
+            let expected = ["clean", "learn"].map(|name| format!("{name} 2026-12-24T{hour}:10:30Z"));
+            assert_eq!(test.journal(), expected, "{wrong}");
+        }
+        server.stop().await;
+    }
+
+    async fn a_clock_that_goes_back_a_little_repeats_no_run(raw: TestDatabase) {
+        let test = Test::new(raw, "2026-12-24T10:09:30Z").await;
+        let server = test.serve(test.learning(Jobs::default(), "*/10 * * * *")).await;
+        for time in ["10:09:30", "10:10:30", "10:06:30", "10:10:30", "10:19:59"] {
+            test.at(&server, &format!("2026-12-24T{time}Z")).await;
+        }
+        assert_eq!(test.journal(), ["learn 2026-12-24T10:10:30Z"]);
+        server.stop().await;
+    }
+
+    async fn a_server_with_a_wrong_clock_does_not_stop_the_jobs_of_another(raw: TestDatabase) {
+        let test = Test::new(raw, "2026-12-24T10:00:30Z").await;
+        let jobs = || test.learning(test.cleaning(Jobs::default(), "* * * * *"), "* * * * *");
+        let wrong = test.serve_ahead(jobs(), SignedDuration::from_hours(5)).await;
+        test.look(&wrong).await;
+        let right = test.serve(jobs()).await;
+        test.look(&right).await;
+        assert!(test.journal().is_empty());
+        for minute in 1..=3 {
+            *test.clock.lock().unwrap() += SignedDuration::from_mins(1);
+            test.look(&wrong).await;
+            test.look(&right).await;
+            let mut journal = test.journal();
+            journal.dedup();
+            let expected = ["clean", "learn"].map(|name| format!("{name} 2026-12-24T10:{minute:02}:30Z"));
+            assert_eq!(journal, expected);
+        }
+        wrong.stop().await;
+        test.look(&right).await;
+        // This time can find that the last run is in the future.
+        test.at(&right, "2026-12-24T10:04:30Z").await;
+        test.journal();
+        test.at(&right, "2026-12-24T10:05:30Z").await;
+        assert_eq!(test.journal(), ["clean 2026-12-24T10:05:30Z", "learn 2026-12-24T10:05:30Z"]);
+        right.stop().await;
+    }
+
+    async fn a_job_without_a_record_waits_for_its_last_run(raw: TestDatabase) {
+        let test = Test::new(raw, "2026-12-24T10:00:30Z").await;
+        let (note, may_end) = (test.note("clean"), watch::Sender::new(false));
+        let end = may_end.clone();
+        let schedule: Schedule = "*/10 * * * *".parse().unwrap();
+        let jobs = Jobs::default().with_silent("cleaning", schedule, move || {
+            note();
+            let mut end = end.subscribe();
+            async move { drop(end.wait_for(|may_end| *may_end).await) }
+        });
+        let server = test.serve(jobs).await;
+        for time in ["10:00:30", "10:10:30", "10:20:30", "10:30:30"] {
+            test.at(&server, &format!("2026-12-24T{time}Z")).await;
+        }
+        assert_eq!(test.journal(), ["clean 2026-12-24T10:10:30Z"]);
+        may_end.send_replace(true);
+        // The runs that were left out are not made up.
+        test.at(&server, "2026-12-24T10:39:30Z").await;
+        assert!(test.journal().is_empty());
+        test.at(&server, "2026-12-24T10:40:30Z").await;
+        assert_eq!(test.journal(), ["clean 2026-12-24T10:40:30Z"]);
+        server.stop().await;
+    }
+
+    async fn the_end_of_the_server_waits_for_a_job_without_a_record(raw: TestDatabase) {
+        let test = Test::new(raw, "2026-12-24T10:00:30Z").await;
+        let (started, has_ended) = (watch::Sender::new(false), Arc::new(Mutex::new(false)));
+        let schedule: Schedule = "*/10 * * * *".parse().unwrap();
+        let (start, end) = (started.clone(), has_ended.clone());
+        let jobs = Jobs::default().with_silent("cleaning", schedule, move || {
+            start.send_replace(true);
+            let end = end.clone();
+            async move {
+                tokio::time::sleep(Duration::from_millis(300)).await;
+                *end.lock().unwrap() = true;
+            }
+        });
+        let server = test.serve(jobs).await;
+        test.look(&server).await;
+        *test.clock.lock().unwrap() = "2026-12-24T10:10:30Z".parse().unwrap();
+        server.bell.ring();
+        started.subscribe().wait_for(|started| *started).await.unwrap();
+        server.stop().await;
+        assert!(*has_ended.lock().unwrap());
     }
 }
