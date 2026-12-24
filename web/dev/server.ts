@@ -15,6 +15,7 @@ import { pipeline } from 'node:stream/promises';
 import type { ReadableStream } from 'node:stream/web';
 import { parseArgs } from 'node:util';
 import { createApi, sentHeaders } from './api.ts';
+import { addLiveConnection } from './live.ts';
 
 const { values } = parseArgs({
   options: {
@@ -66,7 +67,7 @@ async function answer(request: Request, path: string): Promise<Response> {
   if (path.startsWith('/api/')) {
     const url = new URL(request.url);
     url.pathname = path;
-    return api(new Request(url, request));
+    return api.answer(new Request(url, request));
   }
   if (path === '/healthz') return new Response('ok');
   // The real server writes these pages itself. Here, a link stands for the form.
@@ -97,7 +98,7 @@ async function answer(request: Request, path: string): Promise<Response> {
   return new Response(page.replace('content="">', `content="${nonce}">`), { headers });
 }
 
-createServer(async (incoming, outgoing) => {
+const server = createServer(async (incoming, outgoing) => {
   const url = new URL(incoming.url ?? '/', `http://${incoming.headers.host}`);
   if (!url.pathname.startsWith(values.prefix)) {
     outgoing.writeHead(404).end('Outside of the path prefix');
@@ -120,6 +121,8 @@ createServer(async (incoming, outgoing) => {
   if (!response.body) return outgoing.end();
   // A browser that leaves does not wait for the rest.
   await pipeline(Readable.fromWeb(response.body as ReadableStream), outgoing).catch(() => {});
-}).listen(Number(values.port), '127.0.0.1', () => {
+});
+addLiveConnection(server, `${values.prefix}ws/status/`, api.listen);
+server.listen(Number(values.port), '127.0.0.1', () => {
   console.log(`http://127.0.0.1:${values.port}${values.prefix}`);
 });

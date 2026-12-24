@@ -29,13 +29,22 @@ const workerScript = 'chrome://juggler/content/content/WorkerMain.js';
  */
 const endOfWorker = /Error: Worker was terminated\b.*\/pdf\.worker\.min-/s;
 
+/** The live connection of the page, see docs/live-connection.md. */
+export const liveAddress = /\/ws\/status\/$/;
+
+/**
+ * Browsers write down each live connection that does not open, also when the page itself ends it because the
+ * test takes the server away. The page works without it. The tests of the uploads look at the connection.
+ */
+const lostConnection = /ws:\/\/\S+\/ws\/status\//;
+
 export const test = base.extend<Checks>({
   expectedMessages: [[], { option: true }],
   quiet: [
     async ({ page, baseURL, expectedMessages }, use) => {
       const problems: string[] = [];
       const note = (problem: string) => {
-        if (!endOfWorker.test(problem)) problems.push(problem);
+        if (!endOfWorker.test(problem) && !lostConnection.test(problem)) problems.push(problem);
       };
       page.on('console', (message) => {
         if (message.type() !== 'error') return;
@@ -180,6 +189,13 @@ export async function asUser(page: Page | BrowserContext, account: Account) {
   });
   return stored;
 }
+
+/**
+ * Lets the page work without the live connection, as behind some proxies. It asks the server once at the start
+ * then, and later every 20 seconds.
+ */
+export const withoutLiveConnection = (page: Page): Promise<void> =>
+  page.routeWebSocket(liveAddress, (socket) => socket.close());
 
 /** Tells the page that the user looks at it again. It then asks the server for news. */
 export async function comeBack(page: Page): Promise<void> {

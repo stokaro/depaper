@@ -3,7 +3,7 @@ import { createServer, request as forward } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Locator, Page } from '@playwright/test';
 import { startRelay } from './relay.ts';
-import { asUser, expect, ownUser, test } from './test.ts';
+import { asUser, expect, liveAddress, ownUser, test, withoutLiveConnection } from './test.ts';
 
 test.use({ expectedMessages: [/400|401|403|413|Failed to load|network|Load failed|access control/] });
 
@@ -246,7 +246,7 @@ test('many files leave the page and the server free for other work', async ({ pa
   await expect(panel(page).getByRole('status')).toHaveText(/\W(1,000|300)\W* done$/, { timeout: 150_000 });
   const seconds = (Date.now() - start) / 1000;
   test.info().annotations.push({ type: 'measured', description: `${seconds} s, ${lists} lists` });
-  // The page asks for the tasks once in a second, and only then for the list.
+  // Many documents come together, and the list loads once for all of them.
   expect(lists).toBeLessThan(seconds + 3);
 });
 
@@ -268,17 +268,110 @@ test('the import goes on while the user opens other pages', async ({ page }) => 
   await expect(entry(page, 'damaged letter.pdf')).toContainText('damaged letter.pdf: the file is damaged');
   // A page that is loaded again does not show what is over, but it shows what is still open.
   await choose(page, [file('open.pdf')]);
-  await expect(entry(page, 'open.pdf')).toContainText(/Waits for the server|Is read and stored/);
+  await expect(entry(page, 'open.pdf')).toBeVisible();
+  await expect(entry(page, 'open.pdf').getByRole('progressbar')).toBeVisible();
   await page.reload();
   await expect(entry(page, 'open.pdf')).toBeVisible();
   await expect(entry(page, 'damaged letter.pdf')).toHaveCount(0);
   await expect(entry(page, 'open.pdf').getByRole('link')).toBeVisible();
 });
 
+/** Counts the questions about the tasks. */
+function taskQuestions(page: Page): { count: number } {
+  const questions = { count: 0 };
+  page.on('request', (request) => {
+    if (request.url().includes('/api/tasks/')) questions.count += 1;
+  });
+  return questions;
+}
+
+test.describe('the live connection', () => {
+  /** Waits for the first message, which every connection gets at once. */
+  const isConnected = (page: Page) =>
+    page.waitForEvent('websocket').then((socket) => socket.waitForEvent('framereceived'));
+
+  test('brings each step, and the page asks for the tasks only at the end', async ({ page }) => {
+    const questions = taskQuestions(page);
+    const connected = isConnected(page);
+    await page.goto('dashboard');
+    await connected;
+    // The page asks once for what has happened before.
+    await expect.poll(() => questions.count).toBeGreaterThan(0);
+    await page.waitForTimeout(1500);
+    questions.count = 0;
+    await choose(page, [file('slow steps.pdf')]);
+    await expect(entry(page, 'slow steps.pdf')).toContainText('Its text is read');
+    // A fifth is the transfer, and the rest is the work of the server.
+    await expect(entry(page, 'slow steps.pdf').getByRole('progressbar')).toHaveAttribute(
+      'aria-valuenow',
+      '36',
+    );
+    await expect(entry(page, 'slow steps.pdf')).toContainText(
+      /Its preview is made|Its date is looked up|Is stored/,
+    );
+    expect(questions.count).toBe(0);
+    await expect(entry(page, 'slow steps.pdf').getByRole('link')).toHaveText('slow steps');
+    await page.waitForTimeout(1500);
+    expect(questions.count).toBe(1);
+  });
+
+  test('tells why a file was refused in the language of the user', async ({ page }) => {
+    await page.request.post('api/ui_settings/', { data: { settings: { language: 'de' } } });
+    const connected = isConnected(page);
+    await page.goto('dashboard');
+    await connected;
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Dateien hochladen' }).click();
+    await (await chooser).setFiles([file('slow taken.pdf')]);
+    const taken = page
+      .getByRole('region', { name: 'Importstatus' })
+      .getByRole('listitem')
+      .filter({ hasText: 'slow taken.pdf' });
+    await expect(taken).toContainText('Der Text wird gelesen');
+    await expect(taken).toContainText('Ein anderes Dokument hat diese Archivnummer schon.');
+  });
+
+  test('can break in the middle, and comes back', async ({ page }) => {
+    const connections: { close: () => Promise<void> }[] = [];
+    await page.routeWebSocket(liveAddress, (socket) => {
+      socket.connectToServer();
+      connections.push(socket);
+    });
+    const questions = taskQuestions(page);
+    await page.goto('dashboard');
+    await expect.poll(() => connections.length).toBe(1);
+    await choose(page, [file('slow broken.pdf')]);
+    await expect(entry(page, 'slow broken.pdf')).toContainText('Its text is read');
+    await connections[0]?.close();
+    await expect(entry(page, 'slow broken.pdf').getByRole('link')).toBeVisible();
+    // The server is there all the time, so the page does not say anything about it.
+    await expect(page.getByText('The server does not answer.')).toHaveCount(0);
+    await expect.poll(() => connections.length).toBe(2);
+    await page.waitForTimeout(2500);
+    questions.count = 0;
+    await page.waitForTimeout(3000);
+    expect(questions.count).toBe(0);
+    await choose(page, [file('slow again.pdf')]);
+    await expect(entry(page, 'slow again.pdf')).toContainText('Its text is read');
+  });
+
+  test('is not needed', async ({ page }) => {
+    // Some proxies do not let it through.
+    await withoutLiveConnection(page);
+    await page.goto('dashboard');
+    await choose(page, [file('without.pdf'), file('taken without.pdf')]);
+    await expect(entry(page, 'taken without.pdf').getByRole('progressbar')).toBeVisible();
+    await expect(entry(page, 'taken without.pdf')).toContainText('Is read and stored');
+    await expect(entry(page, 'taken without.pdf')).toContainText('the number is taken');
+    await expect(entry(page, 'without.pdf').filter({ has: page.getByRole('link') })).toHaveCount(1);
+  });
+});
+
 test('the import goes on when a question to the server never gets an answer', async ({ page }) => {
   // For example after a laptop has changed its network.
   let isSilent = false;
   const unanswered: string[] = [];
+  await withoutLiveConnection(page);
   await page.addInitScript(() => {
     const limit = AbortSignal.timeout.bind(AbortSignal);
     AbortSignal.timeout = (milliseconds) => limit(milliseconds / 20);

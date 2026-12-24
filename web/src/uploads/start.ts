@@ -1,3 +1,5 @@
+import { pageAddress } from '../address.ts';
+import { LiveConnection } from '../api/live.ts';
 import { myselfQuery } from '../api/queries.ts';
 import { serverState, subscribeToServer } from '../api/server-state.ts';
 import { notify } from '../notices/store.ts';
@@ -5,12 +7,18 @@ import { may } from '../pages/table.ts';
 import { readPreference } from '../preferences/table.ts';
 import type { App } from '../start/app.tsx';
 import { currentMyself } from '../start/myself.ts';
+import { progressFrom } from './progress.ts';
 import { uploadServer } from './server.ts';
 import { type Upload, UploadStore } from './store.ts';
 import { outcomeText } from './text.ts';
 
-/** Milliseconds between two questions, while an import runs, and while only another program could start one. */
-const pauses = { open: 1000, idle: 20_000 };
+/**
+ * Milliseconds between two questions without the live connection, while an import runs, and while only another
+ * program could start one. With the connection, a question follows only a message that leaves something open.
+ */
+const pauses = { open: 1000, idle: 20_000, message: 200 };
+/** Milliseconds between two times that the lists load again. Another user can import a thousand files. */
+const pauseOfLists = 5000;
 /** A failure in every file of a large folder must not cover the page with popups. */
 const popupsInTenSeconds = 3;
 
@@ -18,14 +26,26 @@ const popupsInTenSeconds = 3;
 export function startUploads(app: Omit<App, 'uploads'>): UploadStore {
   const { queries, preferences, language, myself } = app;
   let popups: number[] = [];
-  let hasNewDocuments = false;
+
+  let listsLoaded = 0;
+  let listTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Once for all documents that come together. A list can be large. */
+  const loadLists = () => {
+    if (listTimer !== undefined) return;
+    const pause = Math.max(pauses.message, listsLoaded + pauseOfLists - Date.now());
+    listTimer = setTimeout(() => {
+      listTimer = undefined;
+      listsLoaded = Date.now();
+      queries.invalidateQueries({ queryKey: ['documents'] });
+    }, pause);
+  };
 
   const onFinished = (upload: Upload) => {
     const { name, step, outcome } = upload;
     // The rights have changed, and the button must follow.
     if (outcome?.kind === 'refused' && outcome.reason === 'forbidden')
       queries.invalidateQueries(myselfQuery, { cancelRefetch: false });
-    if (step === 'done') hasNewDocuments = true;
+    if (step === 'done') loadLists();
     const isFailure = step === 'failed';
     const wants = isFailure ? 'notifications.consumer_failed' : 'notifications.consumer_success';
     if (step === 'handed-over' || !readPreference(preferences.current(), wants)) return;
@@ -59,6 +79,9 @@ export function startUploads(app: Omit<App, 'uploads'>): UploadStore {
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   let isAsking = false;
+  /** The connection was closed for a time, and no message tells what has happened. */
+  let hasGap = true;
+  const hasQuestion = () => hasGap || uploads.hasQuestion();
   const askSoon = (pause: number) => {
     clearTimeout(timer);
     timer = setTimeout(ask, pause);
@@ -66,26 +89,56 @@ export function startUploads(app: Omit<App, 'uploads'>): UploadStore {
   const ask = async () => {
     if (isAsking) return;
     // A hidden tab asks only for its own files.
-    if (serverState() === 'ready' && (uploads.hasOpenTasks() || !document.hidden)) {
+    const isWanted = live.isOpen ? hasQuestion() : uploads.hasOpenTasks() || !document.hidden;
+    if (serverState() === 'ready' && isWanted) {
       isAsking = true;
+      hasGap = false;
       // The frame tells about a server that is away. The next question comes in any case.
-      await uploads.ask().catch(() => {});
+      await uploads.ask().catch(() => {
+        hasGap = true;
+      });
       isAsking = false;
-      // Once for all files of this answer. A list can be large.
-      if (hasNewDocuments) queries.invalidateQueries({ queryKey: ['documents'] });
-      hasNewDocuments = false;
     }
-    askSoon(uploads.hasOpenTasks() ? pauses.open : pauses.idle);
+    if (!live.isOpen) askSoon(uploads.hasOpenTasks() ? pauses.open : pauses.idle);
+    else if (hasQuestion()) askSoon(pauses.open);
+    hadReason = hasReason();
   };
-  void ask();
-  let hadOpenTasks = false;
-  uploads.subscribe(() => {
-    if (uploads.hasOpenTasks() && !hadOpenTasks) askSoon(pauses.open);
-    hadOpenTasks = uploads.hasOpenTasks();
+  /** Whether the next question should come soon. */
+  const hasReason = () => (live.isOpen ? hasQuestion() : uploads.hasOpenTasks());
+  let hadReason = false;
+  const askWithReason = () => {
+    if (hasReason() && !hadReason) askSoon(live.isOpen ? pauses.message : pauses.open);
+    hadReason = hasReason();
+  };
+  uploads.subscribe(askWithReason);
+
+  let wasOpen = false;
+  const live = new LiveConnection({
+    open: () => new WebSocket(`${location.origin.replace(/^http/, 'ws')}${pageAddress('ws/status/')}`),
+    onMessage: (message) => {
+      const heard = progressFrom(message);
+      // An administrator hears about the files of all users.
+      if (heard?.owner === myself.user.id) uploads.hear(heard.progress);
+      else if (heard?.hasDocument) loadLists();
+      askWithReason();
+    },
+    onChange: (isOpen) => {
+      hasGap = true;
+      if (isOpen && wasOpen) loadLists();
+      wasOpen ||= isOpen;
+      void ask();
+    },
   });
-  document.addEventListener('visibilitychange', () => !document.hidden && ask());
+  live.start();
+  void ask();
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    live.check();
+    void ask();
+  });
   subscribeToServer((state) => {
-    if (state !== 'ready') return;
+    if (state !== 'ready') return live.stop();
+    live.start();
     uploads.resume();
     void ask();
   });
