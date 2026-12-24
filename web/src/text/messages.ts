@@ -141,6 +141,7 @@ export interface Messages {
   'title-missing': undefined;
   'missing-page': undefined;
   'title-failed': undefined;
+  'dialog-failed': undefined;
   'failed-page': undefined;
   'load-again': undefined;
   'object-id': { id: string | number };

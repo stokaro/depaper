@@ -174,6 +174,7 @@ wrong-filters = Depaper kann den Wert dieser Filter der Adresse nicht lesen: { $
 title-missing = Hier ist nichts
 missing-page = Diese Adresse gibt es nicht, oder Sie dürfen nicht sehen, was dort ist.
 title-failed = Diese Seite konnte nicht geladen werden
+dialog-failed = Dieser Dialog konnte nicht geladen werden. Prüfen Sie die Verbindung, und versuchen Sie es noch einmal.
 failed-page = Die Verbindung ist unterbrochen, oder Depaper wurde inzwischen aktualisiert.
 load-again = Neu laden
 

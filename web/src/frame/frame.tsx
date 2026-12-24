@@ -3,12 +3,12 @@ import { Dialog, Modal, ModalOverlay, RouterProvider } from 'react-aria-componen
 import { type NavigateOptions, Outlet, useHref, useLocation, useNavigate, useNavigation } from 'react-router';
 import { pageAddress } from '../address.ts';
 import { useListAddress } from '../documents/display.ts';
-import { KeyboardDialog } from '../keys/keyboard-dialog.tsx';
 import { useKeysEverywhere } from '../keys/use-keys.ts';
 import { Popups } from '../notices/popups.tsx';
 import { may } from '../pages/table.ts';
 import { IconButton } from '../parts/button.tsx';
 import { CrossIcon } from '../parts/icons.tsx';
+import { LaterDialog } from '../parts/later-dialog.tsx';
 import { useNarrow } from '../parts/media.ts';
 import { UnsavedQuestion } from '../parts/unsaved.tsx';
 import { useApp, useMyself } from '../start/app.tsx';
@@ -21,6 +21,8 @@ import styles from './frame.module.css';
 import { Navigation, Sidebar } from './navigation.tsx';
 import { AwayNotice, SignedOutDialog } from './server-notices.tsx';
 import { TopBar } from './top-bar.tsx';
+
+const loadKeyboard = async () => (await import('../keys/keyboard-dialog.tsx')).KeyboardDialog;
 
 declare module 'react-aria-components' {
   interface RouterConfig {
@@ -128,7 +130,7 @@ export function Frame() {
       </div>
       {hasDrawer && <Drawer isOpen={isMenuOpen} onClose={() => setIsMenuOpen(false)} />}
       {isPanelOpen && hasUploads && <UploadPanel onClose={foldPanel} />}
-      <KeyboardDialog isOpen={isKeyboardOpen} onClose={() => setIsKeyboardOpen(false)} />
+      <LaterDialog load={loadKeyboard} isOpen={isKeyboardOpen} onClose={() => setIsKeyboardOpen(false)} />
       <DropArea />
       <Popups />
       <UnsavedQuestion />

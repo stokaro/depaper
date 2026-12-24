@@ -110,6 +110,22 @@ test('the first selected document opens, on whatever page it is', async ({ page 
   await expect(page.locator('[data-document]')).toHaveCount(50);
 });
 
+test.describe('a dialog that cannot be loaded', () => {
+  test.use({
+    expectedMessages: [/Failed to load|Failed to fetch|Load failed|NetworkError|dynamically imported/],
+  });
+  test('says so, and opens at the next try', async ({ page }) => {
+    await openList(page);
+    await page.route('**/keyboard-dialog*.js', (route) => route.abort());
+    await page.keyboard.press('?');
+    await expect(page.getByText('This dialog could not be loaded.')).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Keyboard' })).toBeHidden();
+    await page.unroute('**/keyboard-dialog*.js');
+    await page.keyboard.press('?');
+    await expect(page.getByRole('dialog', { name: 'Keyboard' })).toBeVisible();
+  });
+});
+
 test('letters in a field are only text', async ({ page }) => {
   await page.goto(sixty);
   await expect(page.locator('[data-document]')).toHaveCount(50);

@@ -225,7 +225,7 @@ At the start, `src/start/load.ts` asks the server who the user is, before anythi
 
 ## Size
 
-`pnpm build` fails when the interface becomes too large. The limits and their reasons are at `sizeLimits` in `vite.config.ts`.
+`pnpm build` fails when the interface becomes too large. A dialog of the frame loads with `LaterDialog`, and a page with `lazy`. The limits and their reasons are at `sizeLimits` in `vite.config.ts`.
 
 ## Dependencies
 

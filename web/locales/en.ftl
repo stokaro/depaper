@@ -216,6 +216,8 @@ wrong-filters = Depaper cannot read the value of these filters of the address: {
 title-missing = Nothing is here
 missing-page = This address does not exist, or you may not see what is there.
 title-failed = This page could not be loaded
+# A dialog comes from the server when somebody opens it for the first time.
+dialog-failed = This dialog could not be loaded. Check the connection and try again.
 failed-page = The connection may be down, or Depaper was updated in the meantime.
 load-again = Load again
 

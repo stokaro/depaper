@@ -12,12 +12,10 @@ import {
   SettingsIcon,
   SignOutIcon,
 } from '../parts/icons.tsx';
+import { LaterDialog } from '../parts/later-dialog.tsx';
 import { Action, ActionLine, MenuOf } from '../parts/menu.tsx';
-import { LanguageFields } from '../preferences/language-fields.tsx';
-import { useSaveOnTheSide } from '../preferences/save.ts';
-import { useApp, useMyself, usePreference } from '../start/app.tsx';
+import { useApp, useMyself } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
-import { useFormats } from '../text/use-formats.ts';
 import styles from './user-menu.module.css';
 
 /** The account as the server describes it. #176 makes it possible to change it. */
@@ -53,39 +51,7 @@ function AccountDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => vo
   );
 }
 
-function LanguageDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
-  const { text } = useLanguage();
-  const save = useSaveOnTheSide();
-  const formats = useFormats();
-  const [now] = useState(Date.now);
-  const values = {
-    language: usePreference('language'),
-    'date_display.date_locale': usePreference('date_display.date_locale'),
-    'date_display.date_format': usePreference('date_display.date_format'),
-  };
-  return (
-    <Dialog
-      title={text('language-and-dates')}
-      isOpen={isOpen}
-      onClose={onClose}
-      actions={
-        <ActionButton main onPress={onClose}>
-          {text('close')}
-        </ActionButton>
-      }
-    >
-      <LanguageFields values={values} onChange={save} />
-      <p>
-        {text('format-examples', {
-          date: formats.dayOf(now),
-          time: formats.time(now),
-          number: formats.number(12345.6),
-          size: formats.fileSize(1024 ** 2 * 1.5),
-        })}
-      </p>
-    </Dialog>
-  );
-}
+const loadLanguage = async () => (await import('../preferences/language-dialog.tsx')).LanguageDialog;
 
 export function UserMenu({ onKeyboard }: { onKeyboard: () => void }) {
   const { text } = useLanguage();
@@ -138,7 +104,7 @@ export function UserMenu({ onKeyboard }: { onKeyboard: () => void }) {
         </Action>
       </MenuOf>
       <AccountDialog isOpen={dialog === 'account'} onClose={close} />
-      <LanguageDialog isOpen={dialog === 'language'} onClose={close} />
+      <LaterDialog load={loadLanguage} isOpen={dialog === 'language'} onClose={close} />
     </>
   );
 }
