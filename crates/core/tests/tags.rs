@@ -4,8 +4,8 @@ mod common;
 
 use common::{NewDocument, Test, TestDatabase, everything, named, owned_by};
 use depaper_core::{
-    Actor, Archive, Document, DocumentInput, Error, Found, Order, Page, Selection, SharingInput,
-    Tag, TagInput,
+    Actor, Archive, BulkInput, Document, DocumentInput, Error, Found, Order, Page, Selection,
+    SharingInput, Tag, TagInput,
 };
 use serde_json::json;
 
@@ -247,6 +247,48 @@ on_every_system! {
         // The search reads the names and the tree of the tags when it needs them.
         test.change::<Tag>(q, TagInput { label: named("new"), ..Default::default() }).await;
         assert!(test.search_updates().await.is_empty());
+    }
+
+    /// The table in #97.
+    async fn the_tags_of_a_branch_come_and_go_together(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let p = test.tag("P", None).await;
+        let q = test.tag("Q", Some(p)).await;
+        let s = test.tag("S", Some(q)).await;
+        let x = test.tag("X", None).await;
+        let document = NewDocument::default().insert(&test.database).await;
+        let other = NewDocument::default().insert(&test.database).await;
+        for (list, expected) in [
+            (&[s][..], &[p, q, s][..]),
+            (&[s, x], &[x]),
+            (&[q, s, x], &[p, q, s, x]),
+            (&[], &[]),
+        ] {
+            put_tags(&test, document, list).await.unwrap();
+            assert_eq!(tags_of(&test, document).await, expected, "{list:?}");
+        }
+
+        put_tags(&test, document, &[x]).await.unwrap();
+        let both = [document, other];
+        for (remove_tags, add_tags, expected) in [
+            (vec![], vec![s], [&[p, q, s, x][..], &[p, q, s][..]]),
+            (vec![q], vec![], [&[p, x], &[p]]),
+            (vec![p], vec![s], [&[p, q, s, x], &[p, q, s]]),
+            (vec![p, x], vec![], [&[], &[]]),
+        ] {
+            test.search_updates().await;
+            let input = BulkInput { remove_tags, add_tags, ..Default::default() };
+            test.archive.change_documents(&test.system, &both, &input).await.unwrap();
+            for (document, expected) in both.iter().zip(expected) {
+                assert_eq!(tags_of(&test, *document).await, expected, "{input:?}");
+            }
+            assert_eq!(test.search_updates().await, both);
+        }
+        // The history has only what changed.
+        let entries = test.history(other).await;
+        assert_eq!(entries.last().unwrap().changes(), json!({ "tags": {
+            "type": "m2m", "operation": "delete", "objects": ["P", "Q", "S"],
+        } }));
     }
 
     async fn two_moves_at_the_same_moment_make_no_circle(test: TestDatabase) {

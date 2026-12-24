@@ -10,6 +10,7 @@ mod actor;
 mod administrator;
 mod archive;
 mod correspondent;
+mod custom_field;
 mod document;
 mod document_type;
 mod error;
@@ -41,13 +42,14 @@ pub use actor::Actor;
 pub use administrator::{FirstAdministrator, NewAdministrator};
 pub use archive::Archive;
 pub use correspondent::Correspondent;
+pub use custom_field::{CustomField, CustomFieldInput, DataType};
 pub use depaper_database::DatePart;
 pub use depaper_search::{Language, SMALLEST_MEMORY, Within};
 pub use depaper_tasks::{Kind as TaskKind, Status as TaskStatus, Trigger};
 pub use document::{
-    CustomValue, Document, DocumentCounts, DocumentDetails, DocumentInput, DocumentSelection,
-    Duplicate, FieldValue, Note, NoteAuthor, Offsets, Related, StoredVersion, Text, TimeOf,
-    Version,
+    BulkInput, CustomValue, Document, DocumentCounts, DocumentDetails, DocumentInput,
+    DocumentSelection, Duplicate, FieldValue, Note, NoteAuthor, Offsets, Related, StoredVersion,
+    Text, TimeOf, Version,
 };
 pub use document_type::DocumentType;
 pub use error::{Error, Problem, Problems};

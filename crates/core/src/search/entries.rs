@@ -7,13 +7,12 @@ use depaper_database::sea_query::{
 };
 use depaper_database::{Connection, FromRow};
 use depaper_search::{Entry, Index, Stamp};
-use serde_json::Value;
 
 use super::{STAMPS, blocking};
 use crate::access::column;
 use crate::document::{CustomValue, Document, Text, parts};
 use crate::object::existing;
-use crate::{Date, Error, Kind};
+use crate::{Date, Error, Kind, custom_field};
 
 /// A document, and what the index knows its state by: the stamp, and the time of
 /// the last change. Each function that changes a document must write a stamp,
@@ -350,12 +349,7 @@ async fn choices(
         .take();
     let fields: Vec<(i64, Option<String>)> = connection.fetch_all(&fields).await?;
     let fields = fields.into_iter().map(|(id, data)| {
-        let data: Value = serde_json::from_str(&data.unwrap_or_default()).unwrap_or_default();
-        let choices = data["select_options"].as_array().into_iter().flatten();
-        let choices = choices.filter_map(|choice| {
-            let [id, label] = ["id", "label"].map(|name| choice[name].as_str());
-            Some((id?.to_owned(), label?.to_owned()))
-        });
+        let choices = custom_field::choices(data.as_deref()).into_iter();
         (id, choices.collect())
     });
     Ok(fields.collect())

@@ -83,6 +83,8 @@ In one transaction, the function
 3. writes the entries of the history, see below,
 4. leaves a mark for the search index, see below.
 
+`Archive::change_documents` changes the tags and the custom fields of many documents in one transaction, for the bulk actions of the API (#91). The rules below hold there too. If one document cannot change, none does.
+
 The input is a difference and never a complete document. So two people who change different fields at the same time both keep their change.
 
 ### Rules for several documents
@@ -90,6 +92,8 @@ The input is a difference and never a complete document. So two people who chang
 A change that touches more than one document locks all of them first, in the order of their IDs. Otherwise two such changes can wait for each other. The database stops one of them then, and `repeated` runs it again, so the result is still right but late.
 
 A change of a label, for example a tag that moves or is deleted, locks the label first and then its documents, with `label::lock_documents`. A change of one document works in the other direction: it locks the document first and then the tags that it adds. So these two can wait for each other. PostgreSQL notices that after one second, and MariaDB at once.
+
+Custom fields have one order for all changes: `custom_field::hold` locks the fields first, and then the documents together with the ones at the other end of their links. So a choice cannot go away before a document has it, and both ends of a link change together.
 
 ### Archive serial number
 
@@ -109,7 +113,33 @@ These rules also hold when a tag and its documents change at the same moment. Tw
 - Whoever adds a tag to a document locks the tag and looks at its place again, with `hold_places` in `change.rs`. So the tag cannot move or disappear before the document has it.
 - Whoever moves or deletes a tag locks all documents that have it. So a tag that a document has already needs no lock.
 
-The [import](imports.md) creates a document without tags and then calls `change_document` in the same transaction, so these rules hold for new documents too.
+The [import](imports.md) creates a document without tags and then calls `change_document` in the same transaction, so these rules hold for new documents too. A new document also gets the inbox tags that its owner may see, and all of them if it has no owner. Only the rights for the single tag count. The global permission to view tags does not matter here, as in the reference.
+
+A bulk action names the tags to remove and the tags to add. It removes first, so an added tag brings back a tag above it that the same action removes.
+
+### Custom fields
+
+`custom_field.rs` has the definitions, and `document/custom_field.rs` the values.
+
+- A client sends the complete list. A field that is missing goes away with its value. A field without a value (`null`) is not the same as a missing field.
+- The type of the field decides which values are right. An unchanged value is always right, because an old installation can have values that break the rules. A client that sends back what it got must not fail.
+- An error has the position in the list. `Problems::add_in_list` makes one.
+- A value that changes writes an entry in the history for each field. A field that goes away has the value `None` there, like a field without a value.
+
+A field of the type `documentlink` has links to other documents, and each link has two ends:
+
+- A new link needs the right to change the document at the other end. A hidden document is answered like an unknown one. A link that goes away needs no right for the other document.
+- The other document gets the field if it does not have it. If the link goes away, it keeps the field, perhaps with an empty list.
+- Both documents get a new `modified_at`, an entry in the history and a mark for the index.
+- A document has no link to itself. An old installation can have one, and it stays until somebody removes it.
+- A bulk action can give several documents the same list, and the list can have some of these documents. Such a document gets links to all the others, because each of them links to it.
+
+A change of a field can change documents:
+
+- The type cannot change while a document has a value, also a document in the trash.
+- A choice has an ID, and the documents have only the ID. A new label is no change of the documents, but the index has the labels.
+- If a choice goes away, its documents keep the field without a value. If the field goes away, they lose it. Both write `modified_at`, the history and a mark for the index.
+- A saved view loses the column of a deleted field, and orders by `created` if it used the field for its order. Its filters stay as they are.
 
 ### A related object is deleted
 

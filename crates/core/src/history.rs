@@ -83,6 +83,14 @@ fn circumstances(change: &Change<'_>, action: &'static str, changes: &Value) -> 
     ]
 }
 
+/// The text for a value that is not there.
+pub(crate) const NOTHING: &str = "None";
+
+/// The new value of a custom field, also of one that the document lost.
+pub(crate) fn custom_field(name: &str, value: &str) -> Value {
+    json!({ "custom_fields": { "type": "custom_field", "field": name, "value": value } })
+}
+
 /// Tags that a document got or lost.
 pub(crate) fn tags(are_new: bool, names: &[&str]) -> Value {
     let operation = if are_new { "add" } else { "delete" };

@@ -38,6 +38,18 @@ impl Tags {
         tags
     }
 
+    /// The tags after a client named the ones to remove, and the ones to add
+    /// then. A tag takes all below it along, also ones that the actor cannot
+    /// see.
+    pub fn without_and_with(&self, removed: &[i64], added: &[i64]) -> BTreeSet<i64> {
+        let mut removed = removed.to_vec();
+        self.tree.add_descendants(&mut removed);
+        let mut tags = self.current.clone();
+        tags.retain(|tag| !removed.contains(tag));
+        tags.extend(self.with_ancestors(added.iter()));
+        tags
+    }
+
     fn with_ancestors<'i>(&self, tags: impl Iterator<Item = &'i i64>) -> BTreeSet<i64> {
         tags.flat_map(|tag| [vec![*tag], self.tree.ancestors(*tag)].concat())
             .collect()

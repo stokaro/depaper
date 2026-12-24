@@ -12,11 +12,13 @@ use std::pin::Pin;
 use common::documents::insert;
 use common::{NewDocument, Test, TestDatabase, named, random_password};
 use depaper_core::{
-    Correspondent, Document, DocumentInput, DocumentType, Editable, Group, GroupInput, NewPassword,
-    SharingInput, Tag, TagInput, User, UserInput,
+    BulkInput, Correspondent, CustomField, CustomFieldInput, DataType, Document, DocumentInput,
+    DocumentType, Editable, Group, GroupInput, NewPassword, SharingInput, Tag, TagInput, User,
+    UserInput,
 };
 use depaper_database::System;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Func, Query};
+use serde_json::json;
 
 /// The tables that `search::entries` reads, and the documents of a row.
 const IN_THE_INDEX: [(&str, &str); 9] = [
@@ -158,7 +160,11 @@ const OTHER_FUNCTIONS: &[&str] = &[
 
 /// These work with every type that has `Editable`.
 const FOR_EACH_TYPE: [&str; 3] = ["Archive::create", "Opened::save", "Archive::delete"];
-const FOR_DOCUMENTS: [&str; 2] = ["Opened::change", "Archive::move_to_trash"];
+const FOR_DOCUMENTS: [&str; 3] = [
+    "Opened::change",
+    "Archive::change_documents",
+    "Archive::move_to_trash",
+];
 
 fn source_files(folder: &Path, files: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(folder).unwrap() {
@@ -317,8 +323,9 @@ fn delete<T: Editable>(test: &Test, id: i64) -> Work<'_> {
     Box::pin(async move { test.archive.delete::<T>(&test.system, id).await.unwrap() })
 }
 
-async fn change(test: &Test, id: i64) {
+async fn change(test: &Test, id: i64, field: i64) {
     let input = DocumentInput {
+        custom_fields: Some(vec![(field, "two".into())]),
         title: Some("New title".into()),
         content: Some("New text".into()),
         archive_serial_number: Some(Some(17)),
@@ -330,6 +337,30 @@ async fn change(test: &Test, id: i64) {
         .unwrap()
         .change(&input, &sharing, Default::default());
     changed.await.unwrap();
+}
+
+async fn change_many(test: &Test, documents: &[i64], field: i64, tag: i64) {
+    let input = BulkInput {
+        add_tags: vec![tag],
+        add_custom_fields: vec![(field, Some(documents.into()))],
+        ..Default::default()
+    };
+    let changed = test
+        .archive
+        .change_documents(&test.system, documents, &input);
+    changed.await.unwrap();
+}
+
+/// A field with these choices. Their IDs are the names in lower case.
+fn choices(name: &str, labels: &[(&str, &str)]) -> CustomFieldInput {
+    let options = labels.iter();
+    let options = options.map(|(id, label)| json!({ "id": id, "label": label }));
+    let data = json!({ "select_options": options.collect::<Vec<_>>() });
+    CustomFieldInput {
+        name: Some(name.into()),
+        data_type: Some(DataType::Select),
+        extra_data: Some(data.as_object().cloned()),
+    }
 }
 
 /// A document with rows in more tables than a new one has.
@@ -364,7 +395,25 @@ async fn every_change_of_a_document_has_a_stamp() {
         ..Default::default()
     };
     let one = document(test, one, author).await;
-    document(test, NewDocument::default(), author).await;
+    let other = document(test, NewDocument::default(), author).await;
+    let state = choices("State", &[("one", "One"), ("two", "Two")]);
+    let state = test.create::<CustomField>(state).await.object.id;
+    let input = BulkInput {
+        add_custom_fields: vec![(state, Some("one".into()))],
+        ..Default::default()
+    };
+    let changed = test
+        .archive
+        .change_documents(&test.system, &[one], &input)
+        .await;
+    changed.unwrap();
+    let links = CustomFieldInput {
+        name: Some("Links".into()),
+        data_type: Some(DataType::DocumentLink),
+        ..Default::default()
+    };
+    let links = test.create::<CustomField>(links).await.object.id;
+    let done = test.tag("Done", None).await;
     watch(test).await;
 
     let label = named;
@@ -382,82 +431,118 @@ async fn every_change_of_a_document_has_a_stamp() {
         name: Some(name.into()),
         ..Default::default()
     };
-    // `true` if the function changes the first document.
+    // The documents that each function changes.
+    let (no_document, first, both) = (&[][..], &[one][..], &[one, other][..]);
     let steps = [
         (
             "Archive::create Correspondent",
             create::<Correspondent>(test, label("a")),
-            false,
+            no_document,
         ),
         (
             "Opened::save Correspondent",
             save::<Correspondent>(test, bank, label("b")),
-            false,
+            no_document,
         ),
         (
             "Archive::delete Correspondent",
             delete::<Correspondent>(test, bank),
-            true,
+            first,
         ),
         (
             "Archive::create DocumentType",
             create::<DocumentType>(test, label("a")),
-            false,
+            no_document,
         ),
         (
             "Opened::save DocumentType",
             save::<DocumentType>(test, invoice, label("b")),
-            false,
+            no_document,
         ),
         (
             "Archive::delete DocumentType",
             delete::<DocumentType>(test, invoice),
-            true,
+            first,
         ),
         (
             "Archive::create Tag",
             create::<Tag>(test, tag("a", None)),
-            false,
+            no_document,
         ),
         // The documents of the tag get the new parent too.
         (
             "Opened::save Tag",
             save::<Tag>(test, child, tag("b", Some(Some(parent)))),
-            true,
+            first,
         ),
-        ("Archive::delete Tag", delete::<Tag>(test, parent), true),
+        ("Archive::delete Tag", delete::<Tag>(test, parent), first),
         (
             "Archive::create User",
             create::<User>(test, user("a")),
-            false,
+            no_document,
         ),
         (
             "Opened::save User",
             save::<User>(test, author, user("b")),
-            false,
+            no_document,
         ),
-        ("Archive::delete User", delete::<User>(test, author), false),
+        (
+            "Archive::delete User",
+            delete::<User>(test, author),
+            no_document,
+        ),
         (
             "Archive::create Group",
             create::<Group>(test, group_named("a")),
-            false,
+            no_document,
         ),
         (
             "Opened::save Group",
             save::<Group>(test, group, group_named("b")),
-            false,
+            no_document,
         ),
-        ("Archive::delete Group", delete::<Group>(test, group), false),
-        ("Opened::change", Box::pin(change(test, one)), true),
+        (
+            "Archive::delete Group",
+            delete::<Group>(test, group),
+            no_document,
+        ),
+        (
+            "Archive::create CustomField",
+            create::<CustomField>(test, choices("a", &[("one", "One")])),
+            no_document,
+        ),
+        (
+            "Archive::change_documents",
+            Box::pin(change_many(test, both, links, done)),
+            both,
+        ),
+        // A new name of a choice.
+        (
+            "Opened::save CustomField",
+            save::<CustomField>(test, state, choices("b", &[("one", "Uno"), ("two", "Two")])),
+            first,
+        ),
+        // The other document loses its link to the first one.
+        ("Opened::change", Box::pin(change(test, one, state)), both),
+        // A choice goes away.
+        (
+            "Opened::save CustomField",
+            save::<CustomField>(test, state, choices("b", &[("one", "Uno")])),
+            first,
+        ),
+        (
+            "Archive::delete CustomField",
+            delete::<CustomField>(test, state),
+            first,
+        ),
         (
             "Archive::move_to_trash",
             Box::pin(async { test.archive.move_to_trash(&test.system, one).await.unwrap() }),
-            true,
+            first,
         ),
     ];
     let mut names = BTreeSet::new();
-    for (name, work, changes) in steps {
-        let expected = if changes { &[one][..] } else { &[] };
+    for (name, work, expected) in steps {
         check(test, name, work, expected).await;
         names.insert(name.to_owned());
     }
