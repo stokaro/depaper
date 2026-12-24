@@ -23,9 +23,21 @@ go version -m "$program" | awk -F "\t" '
     END { print line }
 ' >"$work/modules"
 
+value() { sed -n "s/^\t\"$1\": \"\(.*\)\",\{0,1\}$/\1/p" <<<"$answer"; }
+
+# The network can fail for a moment. The answer has the reason then.
+download() { # module
+    local try
+    for try in 1 2 3 4 5; do
+        if answer=$(go mod download -json "$1"); then return; fi
+        echo "Try $try to get $1 failed: $(value Error)" >&2
+        [ "$try" = 5 ] || sleep $((try * 2))
+    done
+    return 1
+}
+
 while read -r module sum; do
-    answer=$(go mod download -json "$module")
-    value() { sed -n "s/^\t\"$1\": \"\(.*\)\",\{0,1\}$/\1/p" <<<"$answer"; }
+    download "$module"
     if [ -z "$sum" ] || [ "$(value Sum)" != "$sum" ]; then
         echo "$module does not have the checksum in the program." >&2
         exit 1

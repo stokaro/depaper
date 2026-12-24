@@ -18,7 +18,7 @@ fi
 mkdir -p "$directory"
 work=$(mktemp -d "$directory/download.XXXXXX")
 trap 'rm -rf "$work"' EXIT
-curl --fail --silent --show-error --location --retry 3 --output "$work/verapdf.jar" \
+curl --fail --silent --show-error --location --retry 5 --retry-all-errors --output "$work/verapdf.jar" \
     "https://repo1.maven.org/maven2/org/verapdf/apps/greenfield-apps/$version/greenfield-apps-$version.jar"
 echo "$sum  $work/verapdf.jar" | $check -c - >/dev/null
 mv "$work/verapdf.jar" "$directory/verapdf.jar"

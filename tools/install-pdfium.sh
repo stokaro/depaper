@@ -36,7 +36,7 @@ mkdir -p "$directory"
 work=$(mktemp -d "$directory/download.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 archive=pdfium-$platform.tgz
-curl --fail --silent --show-error --location --retry 3 --output "$work/$archive" \
+curl --fail --silent --show-error --location --retry 5 --retry-all-errors --output "$work/$archive" \
     "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F$version/$archive"
 if command -v sha256sum >/dev/null; then check=sha256sum; else check="shasum -a 256"; fi
 echo "$sum  $work/$archive" | $check -c - >/dev/null
