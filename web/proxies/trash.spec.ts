@@ -8,6 +8,13 @@ const base = 'http://localhost:9480';
 const mark = () => randomBytes(4).toString('hex');
 const rows = (page: Page) => page.getByRole('row', { name: /^(?!Select)/ });
 const row = (page: Page, name: string) => page.getByRole('row', { name, exact: true });
+/** Rests on the sign of a row until the small window shows this text. */
+async function look(page: Page, title: string, text: string) {
+  const sign = page.getByRole('link', { name: new RegExp(`^Open the file of \\W*${title}`) });
+  await sign.hover();
+  await expect(page.getByRole('group', { name: 'Pages of the document' }).getByText(text)).toBeVisible();
+  await page.keyboard.press('Escape');
+}
 const question = (page: Page) => page.getByRole('alertdialog', { name: 'Delete for good?' });
 const confirm = (page: Page) => question(page).getByRole('button', { name: 'Delete for good' });
 
@@ -42,6 +49,7 @@ test('a document comes back with everything, and nobody else sees it in the tras
 
   await page.goto(`${base}/trash`);
   await expect(row(page, `Letter ${own}`)).toContainText(/30\W* days left/);
+  await look(page, `Letter ${own}`, `Letter ${own}`);
   await page.getByRole('button', { name: /^Restore \W*Letter/ }).click();
   await expect(page.getByText('The trash is empty.')).toBeVisible();
   await page.getByRole('link', { name: /^Open \W*Letter/ }).click();
@@ -64,6 +72,8 @@ test('exactly the documents of the question go for good', async ({ page, request
   await page.goto(`${base}/trash`);
   await expect(rows(page)).toHaveCount(2);
   await expect(page.getByRole('row', { name: `one ${own}` })).toContainText(/A version of this document/);
+  await look(page, `one ${own}`, `newer ${own}`);
+  await look(page, `two ${own}`, `two ${own}`);
   await button(page, 'Empty the trash').click();
   await expect(question(page)).toContainText(/2\W* documents disappear/);
   await expect(question(page)).toContainText(/1\W* of them is only a version/);
