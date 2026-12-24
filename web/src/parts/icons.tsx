@@ -291,3 +291,9 @@ export const LockIcon = () => (
     <path d="M3.5 7.25h9v6.25h-9zM5.25 7V5a2.75 2.75 0 0 1 5.5 0v2M8 9.75v1.5" />
   </Icon>
 );
+/** A die. */
+export const RandomIcon = () => (
+  <Icon>
+    <path d="M2.5 2.5h11v11h-11zM5.75 5.75h0M10.25 5.75h0M8 8h0M5.75 10.25h0M10.25 10.25h0" />
+  </Icon>
+);

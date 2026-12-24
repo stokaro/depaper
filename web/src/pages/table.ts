@@ -134,7 +134,6 @@ export const pages: MainPage[] = [
     icon: SettingsIcon,
     group: 'administer',
     rights: ['change_uisettings'],
-    planned: 163,
   },
   {
     path: 'config',

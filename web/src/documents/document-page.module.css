@@ -98,32 +98,6 @@
   background: var(--sheet);
 }
 
-/* The tabs of a folder. */
-.sections {
-  display: flex;
-  gap: var(--space-1);
-  padding: var(--space-2) var(--space-3) 0;
-  border-block-end: 2px solid var(--manila);
-}
-
-.sections a {
-  display: flex;
-  align-items: center;
-  min-height: var(--control);
-  padding-inline: var(--space-4);
-  border-start-start-radius: var(--radius-tab);
-  border-start-end-radius: var(--radius-tab);
-  background: var(--well);
-  color: var(--ink);
-  text-decoration: none;
-}
-
-.sections a[aria-current="page"] {
-  background: var(--manila);
-  color: var(--on-manila);
-  font-weight: var(--weight-strong);
-}
-
 @media (width < 72rem) {
   .page {
     grid-template-columns: minmax(0, 1fr);

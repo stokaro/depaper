@@ -318,6 +318,23 @@ test.describe('a card', () => {
     await expect(first).toContainText('says <i>12</i> & more');
     await expect(first.locator('i:not([aria-hidden] *)')).toHaveCount(0);
   });
+  test('shows a passage of a note only to a user who has not switched notes off', async ({ page }) => {
+    await showAs(page, 'largeCards');
+    const stored = await asUser(page, { settings: {} });
+    await page.route('**/api/documents/?*', async (route) => {
+      const answer = await (await route.fetch()).json();
+      const note_highlights = 'Ask the <b>landlord</b>';
+      answer.results[0].__search_hit__ = { score: 1, rank: 0, highlights: '', note_highlights };
+      await route.fulfill({ json: answer });
+    });
+    await page.goto('documents');
+    const first = page.locator('[data-document]').first();
+    await expect(first).toContainText('Ask the landlord');
+    stored.settings = { notes_enabled: false };
+    await page.reload();
+    await expect(first.getByRole('link').first()).toBeVisible();
+    await expect(first).not.toContainText('landlord');
+  });
   test('marks a part of a word at the start of the text', async ({ page }) => {
     await showAs(page, 'largeCards');
     for (const [word, mark] of [

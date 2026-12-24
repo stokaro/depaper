@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from 'react';
 import { GridList, GridListItem } from 'react-aria-components';
+import { Link } from 'react-router';
 import { type CustomField, RequestError } from '../api/client.ts';
 import { TagLabel } from '../documents/tag-label.tsx';
 import { notify } from '../notices/store.ts';
@@ -8,6 +9,7 @@ import { PrintButton } from '../viewer/print.tsx';
 import { ActionButton, IconButton } from './button.tsx';
 import { CheckField } from './check-field.tsx';
 import { ChoiceField, type Typed } from './choice-fields.tsx';
+import { ColorField } from './color-field.tsx';
 import { CopyId } from './copy-id.tsx';
 import { type CustomEntry, CustomValueField } from './custom-value-field.tsx';
 import { DateField } from './date-field.tsx';
@@ -24,6 +26,7 @@ import { type Option, SelectField } from './select-field.tsx';
 import { noSharing, type SharingTyped, writeSharing } from './sharing.ts';
 import { SharingDialog, type SharingWay } from './sharing-dialog.tsx';
 import { Table } from './table.tsx';
+import { Tabs } from './tabs.tsx';
 import { TagsField } from './tags-field.tsx';
 import type { Unclear } from './unclear.ts';
 import { When } from './when.tsx';
@@ -150,6 +153,7 @@ export function GalleryPage() {
   const [values, setValues] = useState(examples);
   const [length, setLength] = useState<(typeof lengths)[number]['id']>('short');
   const [isOn, setOn] = useState(true);
+  const [color, setColor] = useState<string | Unclear>('#7722aa');
   const [added] = useState(() => Date.now() - 3 * 60 * 60 * 1000);
   const [open, setOpen] = useState<'form' | 'question' | 'access'>();
   const close = () => setOpen(undefined);
@@ -203,6 +207,7 @@ export function GalleryPage() {
             value={isOn}
             onChange={setOn}
           />
+          <ColorField label="Color" value={color} onChange={setColor} standard="#0b5468" />
           <p>
             {'Added '}
             <When time={added} />
@@ -303,6 +308,14 @@ export function GalleryPage() {
         >
           <p>{'12 documents have this tag. They stay in the archive.'}</p>
         </Dialog>
+      </Sample>
+      <Sample title="Tabs">
+        <Tabs label="Parts of a page">
+          <Link to="/parts" aria-current="page">
+            {'The open part'}
+          </Link>
+          <Link to="/settings">{'Another part'}</Link>
+        </Tabs>
       </Sample>
       <Sample title="Table">
         <Table

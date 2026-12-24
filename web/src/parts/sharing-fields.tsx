@@ -41,6 +41,7 @@ export function SharingFields({
   onTyped,
   people,
   reasons = {},
+  isReadOnly = false,
 }: {
   value: Sharing;
   /** The present owner of one object. The user gets a warning before giving away an own object or a free one. */
@@ -52,6 +53,7 @@ export function SharingFields({
   people: People;
   /** The words of the server, by the names of the fields. */
   reasons?: Readonly<Partial<Record<keyof Sharing, string>>>;
+  isReadOnly?: boolean;
 }) {
   const { text } = useLanguage();
   const { users, groups, myself, failed } = people;
@@ -73,7 +75,7 @@ export function SharingFields({
         onChange={(next) => onChange(`${way}_users`, next)}
         {...typing(`${way}_users`)}
         items={users === null ? [] : items(users)}
-        isReadOnly={users === null}
+        isReadOnly={isReadOnly || users === null}
         hidden={(count) => text('unknown-users', { count })}
         empty={text('no-users')}
       />
@@ -83,7 +85,7 @@ export function SharingFields({
         onChange={(next) => onChange(`${way}_groups`, next)}
         {...typing(`${way}_groups`)}
         items={groups === null ? [] : items(groups)}
-        isReadOnly={groups === null}
+        isReadOnly={isReadOnly || groups === null}
         hidden={(count) => text('unknown-groups', { count })}
         empty={text('no-groups')}
       />
@@ -102,6 +104,7 @@ export function SharingFields({
         onChange={(next) => onChange('owner', next)}
         {...typing('owner')}
         items={owners}
+        isReadOnly={isReadOnly}
         hint={isPrivate ? text('private-value') : value.owner === null ? text('access-no-owner') : undefined}
       />
       {isGivenAway(storedOwner, value.owner, myself.id) && (

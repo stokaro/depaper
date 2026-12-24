@@ -2,7 +2,7 @@
 
 The interface is TypeScript with React. It is one application that is loaded once and talks to the HTTP API. [The decision record](../docs/decisions/web-stack.md) explains the choice of the libraries.
 
-It has the frame around all pages: navigation, user menu, notifications, preferences and messages. Every address of paperless-ngx has a page, but most of them only say that their function is planned, and link to its task. Built are the document list with its filters, and the page of a document with its fields, its custom fields, its shared access, its text and its file.
+It has the frame around all pages: navigation, user menu, notifications, preferences and messages. Every address of paperless-ngx has a page, but most of them only say that their function is planned, and link to its task. Built are the document list with its filters, the page of a document with its fields, its custom fields, its shared access, its text and its file, and the settings of a user.
 
 ## Work on it
 
@@ -37,6 +37,7 @@ pnpm texts                     # how much of each language is translated
 - Take buttons, fields, menus, dialogs, messages, tables and empty states from `src/parts/`. `pnpm dev` shows all of them at `/parts`. They are built on React Aria Components, which brings the keyboard and the names for screen readers. A new common part also gets a place on this page, because the accessibility tests run there.
 - Show titles and names from the archive with `UserText` or in `<bdi>`. They can run in the other direction than the page.
 - Animations take their time from `--quick` or `--pulse`. Both are 0 for a user who does not want movements.
+- Things that only stand below each other have margins, not a grid. Safari measures a grid several times for each grid around it. With six of them, each change on the settings page took more than a second there, and in no other browser.
 - Each text comes from the [catalog](#texts-dates-and-numbers), and so does each form of a date or a number.
 - Each page follows the [rules for accessibility](../docs/accessibility.md). The tests look at every page of `src/pages/table.ts` by themselves.
 - `src/api/schema.ts` and `src/api/parameters.ts` are generated from `api/description.json`. A test of the server compares this file with the description at `/api/schema/`. After a change of the API, run `DEPAPER_UPDATE_DESCRIPTION=1 cargo test -p depaper-http --test description` and then `pnpm generate`.
@@ -66,7 +67,7 @@ const { day, time, number } = useFormats();
 | `month(3)`                           | the name of a month                                                                                                           | March                |
 | `number(12345.6)`, `fileSize(bytes)` | numbers                                                                                                                       | 12,345.6 and 1.5 MB  |
 
-The user types a date in `DateField`. It takes short forms such as `9.3.24`, and shows the form of the language in the empty field. 03/04 is a different day in different countries, so a typed date also stands below the field in words, before anything is saved. When another tab changes the language, the typed text keeps the form in which it began. `LanguageFields` in `src/preferences/` has the choice of the language, for the dialog in the user menu and for the settings page (#163).
+The user types a date in `DateField`. It takes short forms such as `9.3.24`, and shows the form of the language in the empty field. 03/04 is a different day in different countries, so a typed date also stands below the field in words, before anything is saved. When another tab changes the language, the typed text keeps the form in which it began. `LanguageFields` in `src/preferences/` has the choice of the language, for the dialog in the user menu and for the settings page.
 
 The language can change without a new load of the page. So read texts and formats while a component renders, and never keep them in a variable of a module. Code outside of React calls `useApp().language.current()` when it needs a text.
 
@@ -137,6 +138,7 @@ Each input is a part of its own in `src/parts/`. It takes `label`, `value`, `onC
 | `NumberField`              | a number in the way of writing of the user                                                        |
 | `MoneyField`               | an amount as `EUR99.90`                                                                           |
 | `LinkField`                | an address. It is a link only with `http`, `https`, `mailto` or `tel`                             |
+| `ColorField`               | a color as `#7722aa`, to type, to pick or by chance. An empty text is no color.                   |
 | `YesNoField`               | yes, no, or no answer                                                                             |
 | `ChoiceField`, `TagsField` | one entry of a list, and tags with the ones above them                                            |
 | `ManyField`                | any number of entries. `TagsField`, the linked documents and the users and groups are built on it |
@@ -208,6 +210,18 @@ The password of a protected file stays in `passwords.ts`, in the memory of the p
 ### Preferences
 
 `src/preferences/table.ts` has the names, types and defaults of all preferences of a user. `usePreference()` reads one, and `useApp().preferences.change()` saves it. A change is visible at once. The store reads the newest object before it writes, so another tab and another program do not lose their changes. The names are the ones of the reference. A preference that only Depaper has begins with `depaper.`, so that it never means something else to another program.
+
+`src/settings/` is the page where a user changes them. It has four parts, and `src/pages/settings.ts` has their addresses.
+
+- **One form has all parts.** An entry stays while the user looks at another part, and one save stores all of them. A tab still asks before it opens another part, so that nobody forgets the save. It asks once about the same entries, and not during a save.
+- **The entries are in the store, not in the page.** They live from `openEntries()` until the page closes. `tryOut()` adds one, `takeBack()` takes one or all of them back, and `saveTried()` stores them in one request. The interface shows the ones in `visibleAtOnce` of the table before they are saved, for example the color. Everything else counts after the save.
+- **A save ends when it is known what the server has.** If no answer comes, `saveTried()` waits for the server and reads the object again. Until then, nobody can say which value is the saved one, so also the former value of a field is an entry.
+- **A change that the server has refused at another place is an entry too.** Otherwise the page would show it as saved, and nobody could save it.
+- **The last thing that the user does counts.** The button at the end of the navigation saves at once. It takes the entry for the same preference out of the form, and leaves all others.
+- **A save sends only what the user has changed.** So an open decision stays open, for example about the check for new versions. If two tabs have the same preference, the last save wins. A list also keeps names that Depaper does not know.
+- **A new field** needs its entry in the table, its texts, and a `Switch`, a `Pick` or an input of `src/parts/` in one of the four files. If its function does not exist yet, its `Group` gets `planned` with the number of the task. The choice is stored, and the page says that it has no effect yet. Remove `planned` together with the task.
+
+**A page that creates an object with an owner sends `newestObjectAccess()` from `src/preferences/new-objects.ts` with it.** It has the owner and the access that the user has chosen on the settings page, and asks the server first, because the choice can come from another device. This is also true for an object that comes from a field, such as a new tag on the page of a document. The dialog says when the object gets no owner or another one, as `create-label.tsx` does. Only documents do not get them, as the page tells the user.
 
 ### Notifications
 

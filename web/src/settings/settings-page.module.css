@@ -1,0 +1,140 @@
+.page {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+}
+
+.top h1 {
+  padding: var(--space-3) var(--space-3) var(--space-2);
+}
+
+.area {
+  /* Hidden inputs scroll with their fields. */
+  position: relative;
+  overflow: auto;
+  min-height: 0;
+  padding: var(--space-4) var(--space-3) var(--space-6);
+}
+
+/*
+ * From here on, things below each other have margins and stand in no grid. Safari measures a grid several times
+ * for each grid around it: with six of them, it needed more than a second for every change on the page.
+ */
+.form {
+  container-type: inline-size;
+  max-width: 62rem;
+}
+
+.form > * + *,
+.access > * + * {
+  margin-block-start: var(--space-4);
+}
+
+.group > * + * {
+  margin-block-start: var(--space-3);
+}
+
+/* A line above each group but the first one, also where the second column stands below the first. */
+.group + .group,
+.columns > * + * {
+  margin-block-start: var(--space-6);
+  padding-block-start: var(--space-4);
+  border-block-start: 1px solid var(--line);
+}
+
+/* Two columns, where they have room beside each other. */
+@container (width >= 46rem) {
+  .columns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-6);
+    align-items: start;
+  }
+
+  .columns > * + * {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+}
+
+.group:focus-visible {
+  outline-offset: var(--space-2);
+}
+
+.group h2 {
+  font-size: var(--text-body);
+  font-weight: var(--weight-strong);
+}
+
+.planned {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+.list {
+  min-inline-size: 0;
+  margin-inline: 0;
+  padding: 0;
+  border: 0;
+}
+
+.list legend {
+  padding: 0;
+  margin-block-end: var(--space-2);
+  font-size: var(--text-small);
+  font-weight: var(--weight-strong);
+}
+
+.boxes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+  gap: var(--space-2) var(--space-4);
+}
+
+.hint {
+  margin-block-start: var(--space-2);
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+.access {
+  max-width: 34rem;
+}
+
+/* The buttons stay in reach while the fields scroll. */
+.end {
+  padding: var(--space-2) var(--space-3);
+  border-block-start: 1px solid var(--line);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.end > * + .actions {
+  margin-block-start: var(--space-2);
+}
+
+.saved {
+  color: var(--good);
+}
+
+/* A window with little height has no room for a part that scrolls alone. So the whole page scrolls. */
+@media (height < 36rem) {
+  .page {
+    grid-template-rows: auto auto auto;
+    align-content: start;
+  }
+
+  .area {
+    overflow: visible;
+  }
+}

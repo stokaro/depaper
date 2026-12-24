@@ -10,6 +10,7 @@ import { findDocument, findSerialNumber, type Gone } from './documents.ts';
 import { FailurePage } from './failure-page.tsx';
 import { MissingPage } from './missing-page.tsx';
 import { PlannedPage } from './planned-page.tsx';
+import { isSettingsSection } from './settings.ts';
 import { SignedInPage } from './signed-in-page.tsx';
 import { isOpen, olderAddresses, type Page, pages } from './table.ts';
 
@@ -29,6 +30,9 @@ const ready: Record<string, RouteObject> = {
     shouldRevalidate: ({ currentUrl, nextUrl, defaultShouldRevalidate }) =>
       defaultShouldRevalidate &&
       (currentUrl.pathname !== nextUrl.pathname || currentUrl.search === nextUrl.search),
+  },
+  settings: {
+    lazy: async () => ({ Component: (await import('../settings/settings-page.tsx')).SettingsPage }),
   },
 };
 
@@ -68,7 +72,23 @@ export function createRouter({ queries, myself: first, failure, language }: App)
     return { path, loader: guarded(page), ...ready[path] } as RouteObject;
   };
 
+  /**
+   * The navigation leads to the address without a part, and only a user with the right to change the settings
+   * finds it there. The parts are open for everybody who can use the interface.
+   */
+  const settingsLoader =
+    (page: Page): Loader =>
+    (args) => {
+      const { section } = args.params;
+      if (section === undefined) return guarded(page)(args);
+      const toFirst: Loader = () => (isSettingsSection(section) ? null : replace(`/${page.path}/general`));
+      return guarded({ ...page, rights: ['view_uisettings'] }, toFirst)(args);
+    };
+
   const routes = pages.flatMap((page): RouteObject[] => {
+    // One route for all parts, so that the form with its entries stays when another part opens.
+    if (page.path === 'settings')
+      return [{ ...pageRoute(page), path: 'settings/:section?', loader: settingsLoader(page) }];
     if (!page.parts) return [pageRoute(page)];
     const firstPart: Loader = ({ request }) => {
       const myself = queries.getQueryData(myselfQuery.queryKey) ?? first;
@@ -92,7 +112,6 @@ export function createRouter({ queries, myself: first, failure, language }: App)
     rights: ['view_savedview'],
     planned: 154,
   };
-  const settings = pages.find(({ path }) => path === 'settings') as Page;
 
   const older = Object.entries(olderAddresses).map(([path, target]) => ({
     path,
@@ -116,8 +135,6 @@ export function createRouter({ queries, myself: first, failure, language }: App)
               { path: 'documents/:id/:section?', ...documentRoute },
               { path: 'asn/:number', loader: guarded(view, findSerialNumber), element: null },
               pageRoute(savedView, 'view/:id'),
-              // The sections of the settings are open for everybody who can use the interface (#163).
-              pageRoute({ ...settings, rights: ['view_uisettings'] }, 'settings/:section'),
               ...older,
               {
                 path: 'documentproperties/:section',

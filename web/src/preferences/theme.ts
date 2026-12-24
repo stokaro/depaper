@@ -4,6 +4,9 @@ import { type Json, readPreference } from './table.ts';
 
 type Color = [number, number, number];
 
+/** What the color of the product in tokens.css is on a light page. */
+export const productColor = '#0b5468';
+
 /**
  * The backgrounds of tokens.css that are the closest to the text on them. A
  * color that is readable there is readable everywhere.
