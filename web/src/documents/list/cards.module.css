@@ -15,6 +15,7 @@
 }
 
 .card {
+  position: relative;
   display: grid;
   min-width: 0;
   overflow: hidden;
@@ -33,11 +34,50 @@
   outline-offset: 1px;
 }
 
-/* The place where you are has the color of the folder tab. */
+/* The document that was open is the place where you are, with the color of the folder tab. */
+.card[data-opened] {
+  border-block-start-color: var(--manila);
+  box-shadow: inset 0 3px 0 var(--manila);
+}
+
 .card[data-selected] {
-  border-color: var(--manila);
-  background: var(--manila-wash);
-  box-shadow: 0 0 0 1px var(--manila);
+  border-color: var(--press);
+  background: var(--press-wash);
+  outline: 1px solid var(--press);
+}
+
+.card[data-selected][data-focus-visible] {
+  outline: var(--focus);
+}
+
+/* The sign at the corner of a chosen card. Color alone would not be enough. */
+.mark {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: var(--space-2);
+  inset-inline-start: var(--space-2);
+  display: none;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: var(--radius-control);
+  background: var(--press);
+  box-shadow: 0 0 0 2px var(--sheet);
+}
+
+.card[data-selected] .mark {
+  display: block;
+}
+
+.mark::after {
+  position: absolute;
+  inset-block-start: 0.2rem;
+  left: 0.475rem;
+  width: 0.4rem;
+  height: 0.75rem;
+  border: solid var(--on-press);
+  border-width: 0 2px 2px 0;
+  content: "";
+  transform: rotate(45deg);
 }
 
 .small {

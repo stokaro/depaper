@@ -57,7 +57,7 @@ Decided on 2026-12-23 with #57. A file comes from a stranger, and the page belon
 | Need | Carried by | State |
 | --- | --- | --- |
 | Bookmarked addresses, path prefix (#52) | React Router with the prefix from `<base href>` | built, planned pages say that they are planned |
-| Document list as table and cards (#53) | table and list of React Aria, the server cuts the list into pages | built with three forms at every width. The selection (#150), saved views (#101) and fields of the user (#99) are planned. |
+| Document list as table and cards (#53) | table and list of React Aria, the server cuts the list into pages | built with three forms at every width, with a selection over all pages (#150). Saved views (#101) and fields of the user (#99) are planned. |
 | Filters (#54) | choices with search, state in the address | built for text, number and attributes. The menus for dates and owners are planned (#149), but such a filter in an address works. |
 | Upload by dropping files (#55) | file button of React Aria, and the drag events of the window, because a file can be dropped on every page | built, asks the task list while there is no live connection |
 | Document page with fields (#56) | form that sends only changed fields and keeps entries after an error | built. Notes, history, permissions and the other sections are planned (#160), and so are fields of the user (#99). |
@@ -66,7 +66,8 @@ Decided on 2026-12-23 with #57. A file comes from a stranger, and the page belon
 | Sign-in pages (#59) | plain HTML from the server with the same tokens, and Fluent files of its own in `crates/http/locales` | built in English and German. The forms for signing up and for a new password are planned (#75), and so are the buttons of identity providers (#77). |
 | Page editor | pictures of the pages by PDF.js, order by drag and drop of React Aria | planned |
 | Live updates | WebSocket that marks data in TanStack Query as old | planned |
-| Languages (#178, #179) | one Fluent file for each language, loaded only when needed | English and German, one test language from right to left |
+| Languages (#178, #179) | one Fluent file for each language, loaded only when needed. [translations.md](translations.md) has the decision about the languages. | English and German, one test language from right to left |
+| Keys (#150) | one list of keys, and one place that listens | built for the frame, the list and the document. The key `/` comes with the search (#151). |
 
 ## The prototype
 
@@ -81,7 +82,7 @@ The interface began with it. It showed a list of 10,000 synthetic documents, a d
 | From right to left, at 1440 and 390 pixels | mirrored, nothing wider than the window |
 | Browsers from the end of 2024: Chromium 131, Firefox 132, WebKit 18.2 | list, form, preview and search work, checked once by hand with a script |
 
-An automated check finds only a part of the problems. A test with a real screen reader and on a real phone was not done and belongs to #180.
+An automated check finds only a part of the problems. [accessibility.md](../accessibility.md) has the rules, the checks, and the steps for a person with a screen reader before each release. Nobody has done these steps yet, and nobody has tried a real phone.
 
 One rule of the checker is accepted for open choices and calendars: it reports the fields behind them, because it cannot see that Tab closes the list first. A test shows that Tab does so.
 

@@ -1,8 +1,9 @@
 import type { CSSProperties } from 'react';
 import { Cell, Column, Row, Table, TableBody, TableHeader } from 'react-aria-components';
 import type { Document } from '../../api/client.ts';
+import { RowCheck } from '../../parts/check-field.tsx';
 import { useLanguage } from '../../text/language.tsx';
-import { useDates } from '../dates.ts';
+import { useFormats } from '../../text/use-formats.ts';
 import { type FieldId, fields } from '../display.ts';
 import type { Order, OrderField } from '../list-address.ts';
 import { useList } from './context.tsx';
@@ -13,7 +14,7 @@ import type { FormProps } from './types.ts';
 const isNumber = (id: FieldId) => id === 'pagecount';
 
 function Value({ id, document }: { id: FieldId; document: Document }) {
-  const dates = useDates();
+  const dates = useFormats();
   switch (id) {
     case 'title':
       return <TitleLink document={document} />;
@@ -45,8 +46,9 @@ function Value({ id, document }: { id: FieldId; document: Document }) {
 function DocumentRow({
   document,
   visible,
+  opened,
   refOf,
-}: Pick<FormProps, 'refOf'> & { document: Document; visible: FieldId[] }) {
+}: Pick<FormProps, 'opened' | 'refOf'> & { document: Document; visible: FieldId[] }) {
   const title = useTitle(document);
   return (
     <Row
@@ -55,7 +57,11 @@ function DocumentRow({
       className={styles.row ?? ''}
       textValue={title}
       data-document={document.id}
+      data-opened={document.id === opened || undefined}
     >
+      <Cell className={`${styles.cell} ${styles.check}`}>
+        <RowCheck />
+      </Cell>
       <Cell className={`${styles.cell} ${styles.preview}`}>
         <Preview document={document} />
       </Cell>
@@ -75,7 +81,7 @@ export function DocumentTable({
   onOrder,
   selected,
   onSelect,
-  onOpen,
+  opened,
   refOf,
 }: FormProps & { order: Order; onOrder: (field: OrderField) => void }) {
   const { text } = useLanguage();
@@ -86,17 +92,22 @@ export function DocumentTable({
       aria-label={text('title-documents')}
       className={styles.table ?? ''}
       style={
-        { '--columns': ['max-content', ...visible.map((id) => fields[id].width)].join(' ') } as CSSProperties
+        {
+          '--columns': ['max-content', 'max-content', ...visible.map((id) => fields[id].width)].join(' '),
+        } as CSSProperties
       }
-      selectionMode="single"
-      selectionBehavior="replace"
+      selectionMode="multiple"
+      // The page decides what Escape does (#150).
+      escapeKeyBehavior="none"
       selectedKeys={selected}
       onSelectionChange={onSelect}
       sortDescriptor={{ column: order.field, direction: order.descending ? 'descending' : 'ascending' }}
       onSortChange={({ column }) => onOrder(column as OrderField)}
-      onRowAction={(key) => onOpen(Number(key))}
     >
       <TableHeader className={styles.head ?? ''}>
+        <Column id="check" className={`${styles.column} ${styles.check}`}>
+          <RowCheck aria-label={text('select-page')} />
+        </Column>
         <Column id="preview" className={styles.column ?? ''}>
           <span className={styles.unseen}>{text('section-preview')}</span>
         </Column>
@@ -116,8 +127,8 @@ export function DocumentTable({
           );
         })}
       </TableHeader>
-      <TableBody items={documents} dependencies={[list, visible]}>
-        {(document) => <DocumentRow document={document} visible={visible} refOf={refOf} />}
+      <TableBody items={documents} dependencies={[list, visible, opened]}>
+        {(document) => <DocumentRow document={document} visible={visible} opened={opened} refOf={refOf} />}
       </TableBody>
     </Table>
   );

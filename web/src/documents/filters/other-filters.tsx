@@ -2,7 +2,7 @@ import { ActionButton } from '../../parts/button.tsx';
 import { useFocusStays } from '../../parts/focus.ts';
 import { CrossIcon } from '../../parts/icons.tsx';
 import { useLanguage } from '../../text/language.tsx';
-import { useDates } from '../dates.ts';
+import { useFormats } from '../../text/use-formats.ts';
 import type { Filters } from '../list-address.ts';
 import type { Names } from '../names.ts';
 import styles from './filter-bar.module.css';
@@ -18,9 +18,8 @@ export function OtherFilters({
   names: Names;
   onRemove: (name: string) => void;
 }) {
-  const language = useLanguage();
-  const { text } = language;
-  const dates = useDates();
+  const { text } = useLanguage();
+  const dates = useFormats();
   const { ref, ...stays } = useFocusStays();
   const entries = Object.entries(filters);
   if (!entries.length) return null;
@@ -34,7 +33,7 @@ export function OtherFilters({
       aria-label={text('other-filters')}
     >
       {entries.map(([name, value]) => {
-        const label = wordsOf(name, value, { ...language, dates, names });
+        const label = wordsOf(name, value, { text, dates, names });
         return (
           <li key={name}>
             <ActionButton aria-label={text('remove-filter', { name: label })} onPress={() => onRemove(name)}>

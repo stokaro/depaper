@@ -26,19 +26,21 @@ export default defineConfig({
     {
       name: 'chromium',
       testMatch:
-        /(desktop|list|filters|document|entries|frame|preferences|server|upload|choices|preview|native-viewer|languages|accessibility|session)\.spec/,
+        /(desktop|list|filters|document|entries|frame|preferences|formats|selection|keys|server|upload|choices|preview|native-viewer|languages|session)\.spec/,
       use: { ...devices['Desktop Chrome'] },
     },
+    // The rules of docs/accessibility.md for each page and each dialog. CI has a job of its own for them.
+    { name: 'accessibility', testMatch: /accessibility\.spec/, use: { ...devices['Desktop Chrome'] } },
     {
       name: 'firefox',
       testMatch:
-        /(desktop|list|filters|document|entries|frame|preferences|server|upload|choices|preview|native-viewer)\.spec/,
+        /(desktop|list|filters|document|entries|frame|preferences|formats|selection|keys|server|upload|choices|preview|native-viewer)\.spec/,
       use: { ...devices['Desktop Firefox'] },
     },
     {
       name: 'webkit',
       testMatch:
-        /(desktop|list|filters|document|entries|frame|preferences|server|upload|choices|preview|native-viewer)\.spec/,
+        /(desktop|list|filters|document|entries|frame|preferences|formats|selection|keys|server|upload|choices|preview|native-viewer)\.spec/,
       use: { ...devices['Desktop Safari'] },
     },
     {

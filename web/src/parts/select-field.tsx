@@ -1,0 +1,79 @@
+import {
+  Button,
+  Header,
+  Label,
+  ListBox,
+  ListBoxItem,
+  ListBoxSection,
+  Popover,
+  Select,
+  SelectValue,
+  Text,
+} from 'react-aria-components';
+import styles from './fields.module.css';
+import { type FieldProps, Notes } from './fields.tsx';
+import { DownIcon } from './icons.tsx';
+
+export interface Option<Id extends string> {
+  id: Id;
+  label: string;
+  /** Says more about the option, for example an example. */
+  note?: string | undefined;
+}
+
+export interface OptionGroup<Id extends string> {
+  /** One group alone needs no title. */
+  title: string;
+  options: Option<Id>[];
+}
+
+/** Picks one of a fixed number of options. A list that can have any length belongs into `ChoiceField`. */
+export function SelectField<Id extends string>({
+  label,
+  value,
+  onChange,
+  groups,
+  error,
+  hint,
+  isReadOnly = false,
+}: FieldProps<Id> & { groups: OptionGroup<Id>[] }) {
+  const items = (options: Option<Id>[]) =>
+    options.map(({ id, label: name, note }) => (
+      <ListBoxItem key={id} id={id} textValue={name} className={`${styles.choice} ${styles.option}`}>
+        <Text slot="label">{name}</Text>
+        {note && (
+          <Text slot="description" className={styles.note}>
+            {note}
+          </Text>
+        )}
+      </ListBoxItem>
+    ));
+  return (
+    <Select
+      className={styles.field}
+      value={value}
+      onChange={(key) => key !== value && onChange(key as Id)}
+      isInvalid={!!error}
+      isDisabled={isReadOnly}
+    >
+      <Label className={styles.label}>{label}</Label>
+      <Button className={`${styles.input} ${styles.select}`}>
+        <SelectValue className={styles.selected}>{({ selectedText }) => selectedText || value}</SelectValue>
+        <DownIcon />
+      </Button>
+      <Notes hint={hint} error={error} />
+      <Popover className={`${styles.popover} ${styles.wide}`}>
+        <ListBox className={styles.choices}>
+          {groups.length === 1
+            ? items(groups[0]?.options ?? [])
+            : groups.map(({ title, options }) => (
+                <ListBoxSection key={title}>
+                  <Header className={styles.group}>{title}</Header>
+                  {items(options)}
+                </ListBoxSection>
+              ))}
+        </ListBox>
+      </Popover>
+    </Select>
+  );
+}

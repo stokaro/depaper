@@ -17,9 +17,9 @@ import { insideRow, RowButton, RowLink } from '../../parts/row-link.tsx';
 import { UserText } from '../../parts/user-text.tsx';
 import { useMyself, usePreference } from '../../start/app.tsx';
 import { useLanguage } from '../../text/language.tsx';
+import { useFormats } from '../../text/use-formats.ts';
 import { downloadAddress, thumbnailAddress } from '../../viewer/file.ts';
 import { PreviewControl } from '../../viewer/preview-control.tsx';
-import { useDates } from '../dates.ts';
 import type { FieldId } from '../display.ts';
 import { type OneOfField, readOneOf, readTags, tagState } from '../filters/choices.ts';
 import { tagPath } from '../names.ts';
@@ -98,7 +98,7 @@ export function Attribute({
 
 /** The first tags of a document, how many more there are, and how many the user may not see. */
 export function Tags({ ids, limit }: { ids: number[]; limit: number }) {
-  const { text, code } = useLanguage();
+  const { text, formats } = useLanguage();
   const { names, filters, onFilter } = useList();
   const showsPath = usePreference('tags.show_hierarchy');
   const all = names.tag;
@@ -107,7 +107,7 @@ export function Tags({ ids, limit }: { ids: number[]; limit: number }) {
   const known = ids
     .flatMap((id) => all.get(id) ?? [])
     .map((tag) => ({ tag, name: nameOf(tag) }))
-    .sort((one, other) => one.name.localeCompare(other.name, code));
+    .sort((one, other) => one.name.localeCompare(other.name, formats));
   const { choice } = readTags(filters);
   const hidden = ids.length - known.length;
   const more = known.slice(limit);
@@ -137,13 +137,15 @@ export function Tags({ ids, limit }: { ids: number[]; limit: number }) {
 /** The date of a document. A press shows all three dates. */
 export function DateDetails({ document }: { document: Document }) {
   const { text } = useLanguage();
-  const dates = useDates();
+  const dates = useFormats();
   return (
     <DialogTrigger>
       <span {...insideRow}>
-        <Button className={styles.date ?? ''}>
+        <Button
+          className={styles.date ?? ''}
+          aria-label={text('dates-of', { date: dates.day(document.created), title: useTitle(document) })}
+        >
           <CalendarIcon />
-          <span className={styles.unseen}>{text('column-created')} </span>
           {dates.day(document.created)}
         </Button>
       </span>
@@ -170,7 +172,7 @@ export function Facts({ document }: { document: Document }) {
   const { text } = useLanguage();
   const { user } = useMyself();
   const { visible } = useList();
-  const dates = useDates();
+  const dates = useFormats();
   const shows = (id: FieldId) => visible.includes(id);
   return (
     <div className={styles.facts}>

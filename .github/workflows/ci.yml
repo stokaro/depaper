@@ -135,17 +135,18 @@ jobs:
 
   web:
     # The tests of all browsers take too long for one job.
-    name: web (${{ matrix.browser }})
+    name: web (${{ matrix.part }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { browser: chromium, projects: --project=chromium }
-          - { browser: firefox, projects: --project=firefox }
+          - { part: chromium, browser: chromium, projects: --project=chromium }
+          - { part: accessibility, browser: chromium, projects: --project=accessibility }
+          - { part: firefox, browser: firefox, projects: --project=firefox }
           # The phone of the tests has this browser too.
-          - { browser: webkit, projects: --project=webkit --project=phone }
+          - { part: webkit, browser: webkit, projects: --project=webkit --project=phone }
     defaults:
       run:
         working-directory: web
@@ -175,7 +176,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: web-tests-${{ matrix.browser }}
+          name: web-tests-${{ matrix.part }}
           path: |
             web/playwright-report
             web/test-results

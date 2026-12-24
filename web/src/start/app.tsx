@@ -5,7 +5,7 @@ import type { Myself, RequestError } from '../api/client.ts';
 import { myselfQuery } from '../api/queries.ts';
 import type { PreferenceStore } from '../preferences/store.ts';
 import { type Preference, type PreferenceValue, readPreference } from '../preferences/table.ts';
-import type { Language } from '../text/catalog.ts';
+import type { LanguageStore } from '../text/store.ts';
 import type { UploadStore } from '../uploads/store.ts';
 
 /** What is known before the first page appears. */
@@ -15,7 +15,7 @@ export interface App {
   /** Why the server did not say who the user is. Then the interface shows only its frame. */
   failure: RequestError | undefined;
   preferences: PreferenceStore;
-  language: Language;
+  language: LanguageStore;
   queries: QueryClient;
   /** The files that go to the server from here. */
   uploads: UploadStore;

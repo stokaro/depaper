@@ -44,6 +44,13 @@
   }
 }
 
+/* Next to the heading, a long text would need two lines, and a short one after the first click only one. */
+@container (width < 24rem) {
+  .heading > p {
+    flex: 1 0 100%;
+  }
+}
+
 .area {
   position: relative;
   min-width: 0;

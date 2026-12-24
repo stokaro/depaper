@@ -30,9 +30,9 @@ export function sortEntries(
   sources: Iterable<Source>,
   counts: ReadonlyMap<number, number>,
   chosen: ReadonlySet<number>,
-  language: string,
+  languages: string[],
 ): Entry[] {
-  const { compare } = new Intl.Collator(language, { numeric: true });
+  const { compare } = new Intl.Collator(languages, { numeric: true });
   const all = new Map([...sources].map((source) => [source.id, source]));
   const children = new Map<number | null, Source[]>();
   for (const source of all.values()) {

@@ -6,6 +6,7 @@ import { notify } from '../notices/store.ts';
 import { PreviewControl } from '../viewer/preview-control.tsx';
 import { PrintButton } from '../viewer/print.tsx';
 import { ActionButton, IconButton } from './button.tsx';
+import { CheckField } from './check-field.tsx';
 import { ChoiceField, TagsField, type Typed } from './choice-fields.tsx';
 import { CopyId } from './copy-id.tsx';
 import { DateField } from './date-field.tsx';
@@ -17,7 +18,9 @@ import { Loading } from './loading.tsx';
 import { Action, ActionLine, MenuOf } from './menu.tsx';
 import { EmptyState, Failure, Message } from './message.tsx';
 import { Page } from './page.tsx';
+import { type Option, SelectField } from './select-field.tsx';
 import { Table } from './table.tsx';
+import { When } from './when.tsx';
 
 const tag = (id: number, name: string, color: string, text_color: string) => ({
   id,
@@ -28,6 +31,11 @@ const tag = (id: number, name: string, color: string, text_color: string) => ({
   document_count: id * 7,
 });
 const tags = [tag(1, 'Inbox', '#1f6f8b', '#ffffff'), tag(2, 'Tax', '#f2c66d', '#000000')];
+
+const lengths = [
+  { id: 'short', label: 'Short', note: '3/9/24' },
+  { id: 'long', label: 'Long', note: 'March 9, 2024' },
+] as const satisfies Option<string>[];
 
 /** The documents of dev/files.ts, in the same order. */
 const files = [
@@ -72,6 +80,9 @@ export function GalleryPage() {
   const [choice, setChoice] = useState<number | null>(1);
   const [chosen, setChosen] = useState([1, 2]);
   const [typed, setTyped] = useState<{ one?: Typed | undefined; many?: Typed | undefined }>({});
+  const [length, setLength] = useState<(typeof lengths)[number]['id']>('short');
+  const [isOn, setOn] = useState(true);
+  const [added] = useState(() => Date.now() - 3 * 60 * 60 * 1000);
   const [open, setOpen] = useState<'form' | 'question'>();
   const close = () => setOpen(undefined);
   return (
@@ -112,6 +123,23 @@ export function GalleryPage() {
           <TextInputField label="Title that cannot be changed" value={title} onChange={setTitle} isReadOnly />
           <WholeNumberField label="Number" value={serial} onChange={setSerial} />
           <DateField label="Date" value={date} onChange={setDate} />
+          <SelectField
+            label="One of a few"
+            value={length}
+            onChange={setLength}
+            groups={[{ title: 'Lengths', options: lengths }]}
+          />
+          <CheckField
+            label="Yes or no"
+            hint="A press on the text changes it too."
+            value={isOn}
+            onChange={setOn}
+          />
+          <p>
+            {'Added '}
+            <When time={added} />
+            {', a time in words'}
+          </p>
           <ChoiceField
             label="One of a list"
             items={tags}
@@ -212,7 +240,7 @@ export function GalleryPage() {
             <GridListItem textValue={file.title} className={styles.file ?? ''}>
               <span>{file.title}</span>
               <PreviewControl document={file} words={['monday', 'invented']} />
-              <PrintButton document={file} />
+              <PrintButton document={file} isInList />
             </GridListItem>
           )}
         </GridList>

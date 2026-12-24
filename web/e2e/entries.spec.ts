@@ -9,9 +9,8 @@ const save = (page: Page) => page.getByRole('button', { name: 'Save', exact: tru
 const saved = (page: Page) => page.getByText('Saved.', { exact: true });
 const title = (page: Page) => page.getByRole('textbox', { name: 'Title' });
 const field = (page: Page, name: string) => page.getByRole('combobox', { name });
-const date = (page: Page) => page.getByRole('group', { name: 'Date' });
-const part = (page: Page, name: 'month' | 'day' | 'year') =>
-  date(page).getByRole('spinbutton', { name: new RegExp(`^${name}`) });
+const date = (page: Page) => page.getByRole('textbox', { name: 'Date' });
+const incomplete = 'This is no complete date. Type it as';
 const refusal = (page: Page, name: string) =>
   page.getByRole('alert').filter({ hasText: new RegExp(`Nothing was saved.*${name}`) });
 
@@ -26,94 +25,86 @@ async function open(page: Page, id: number): Promise<unknown[]> {
 }
 
 test.describe('a date', () => {
-  test('with two digits for the year gets the whole year before the save', async ({ page, request }) => {
+  test('is typed in many ways, and the field shows what it means', async ({ page, request }) => {
     const id = ownDocument(80);
     await change(request, id, { created: '2020-05-06' });
     const changes = await open(page, id);
+    await expect(date(page)).toHaveValue('05/06/2020');
+    const thisYear = new Date().getFullYear();
     for (const [typed, shown, stored] of [
-      ['030424', '03/04/2024', '2024-03-04'],
+      ['03/09/2024', '03/09/2024', '2024-03-09'],
+      ['3.4.24', '03/04/2024', '2024-03-04'],
       ['030487', '03/04/1987', '1987-03-04'],
-      // The field shows one digit here, but the user has typed two.
-      ['030404', '03/04/2004', '2004-03-04'],
       ['12311999', '12/31/1999', '1999-12-31'],
+      ['0309', `03/09/${thisYear}`, `${thisYear}-03-09`],
+      ['2004-03-04', '03/04/2004', '2004-03-04'],
     ] as const) {
-      await part(page, 'month').click();
-      await page.keyboard.type(typed);
+      await date(page).fill(typed);
       await title(page).click();
-      await expect(date(page)).toContainText(shown);
+      await expect(date(page)).toHaveValue(shown);
       await save(page).click();
       await expect(saved(page)).toBeVisible();
       expect(changes.at(-1)).toEqual({ created: stored });
     }
-    // The user can also press the button right after the last digit.
-    await part(page, 'month').click();
-    await page.keyboard.type('070825');
-    await save(page).click();
+    // The user can also press Enter right after the last digit.
+    await date(page).fill('070825');
+    await date(page).press('Enter');
     await expect(saved(page)).toBeVisible();
-    await expect(date(page)).toContainText('07/08/2025');
+    await expect(date(page)).toHaveValue('07/08/2025');
     expect(changes.at(-1)).toEqual({ created: '2025-07-08' });
   });
 
-  test('that is not complete stops the save, and says so at the field', async ({ page, request }) => {
+  test('that is not complete stays, stops the save, and says so at the field', async ({ page, request }) => {
     const id = ownDocument(81);
     await change(request, id, { created: '2020-01-06' });
     const changes = await open(page, id);
     await title(page).fill('Changed together with the date');
-    await part(page, 'year').click();
-    for (let digit = 0; digit < 4; digit += 1) await page.keyboard.press('Backspace');
-    await expect(date(page)).toContainText('01/06/yyyy');
-    await title(page).click();
-    await expect(page.getByText('This date is not complete.')).toBeVisible();
-    for (const name of ['Save', 'Save and go to list']) {
-      await page.getByRole('link', { name: 'Content', exact: true }).click();
-      await page.getByRole('button', { name, exact: true }).click();
+    for (const typed of ['1/6', '1/6/2', '010', '01/06/202', 'January 6', '']) {
+      await date(page).fill(typed);
+      await expect(page.getByText(incomplete)).toHaveCount(0);
+      await title(page).click();
+      await expect(page.getByText(incomplete)).toContainText('MM/DD/YYYY');
+      await expect(date(page)).toHaveValue(typed);
+      await save(page).click();
       await expect(refusal(page, 'Date')).toBeVisible();
-      await expect(page).toHaveURL(new RegExp(`/documents/${id}/details$`));
-      await expect(date(page).locator(':focus')).toHaveCount(1);
+      // The keyboard is where the user has to go on.
+      await expect(date(page)).toBeFocused();
     }
     expect(changes).toEqual([]);
-    expect(await violations(page)).toEqual([]);
-    await page.keyboard.type('02032021');
+    await expect(date(page)).toHaveAttribute('placeholder', 'MM/DD/YYYY');
+    await date(page).fill('02032021');
     await save(page).click();
     await expect(saved(page)).toBeVisible();
     expect(changes).toEqual([{ title: 'Changed together with the date', created: '2021-02-03' }]);
   });
 
-  test('does not guess a year from one or three digits, and comes back with "Discard"', async ({
-    page,
-    request,
-  }) => {
+  test('comes back with "Discard"', async ({ page, request }) => {
     const id = ownDocument(82);
     await change(request, id, { created: '2020-01-06' });
     const changes = await open(page, id);
-    for (const digits of ['2', '202']) {
-      await part(page, 'year').click();
-      await page.keyboard.type(digits);
-      await title(page).click();
-      await expect(page.getByText('This date is not complete.')).toBeVisible();
-      await save(page).click();
-      await expect(refusal(page, 'Date')).toBeVisible();
-      await page.getByRole('button', { name: 'Discard' }).click();
-      await expect(date(page)).toContainText('01/06/2020');
-      await expect(page.getByText('This date is not complete.')).toHaveCount(0);
-      await expect(save(page)).toBeDisabled();
-    }
+    await date(page).fill('1/6');
+    await title(page).click();
+    await expect(page.getByText(incomplete)).toBeVisible();
+    await page.getByRole('button', { name: 'Discard changes' }).click();
+    await expect(date(page)).toHaveValue('01/06/2020');
+    await expect(page.getByText(incomplete)).toHaveCount(0);
     expect(changes).toEqual([]);
   });
 
-  test('with a day that does not exist is not replaced by another day', async ({ page, request }) => {
+  test('that does not exist is marked and not sent', async ({ page, request }) => {
     const id = ownDocument(83);
     await change(request, id, { created: '2020-01-06' });
     const changes = await open(page, id);
-    await part(page, 'month').click();
-    await page.keyboard.type('04312025');
-    await save(page).click();
+    await date(page).fill('04312025');
+    // The user does not have to leave the field for it.
     await expect(page.getByText(/This month has no day \W*31\W*\./)).toBeVisible();
+    await expect(date(page)).toHaveAttribute('aria-invalid', 'true');
+    await save(page).click();
     await expect(refusal(page, 'Date')).toBeVisible();
-    await expect(date(page)).toContainText('04/dd/2025');
-    await expect(part(page, 'day')).toBeFocused();
+    await expect(date(page)).toHaveValue('04312025');
+    await expect(date(page)).toBeFocused();
     expect(changes).toEqual([]);
-    await page.keyboard.type('30');
+    await date(page).fill('04302025');
     await save(page).click();
     await expect(saved(page)).toBeVisible();
     expect(changes).toEqual([{ created: '2025-04-30' }]);
@@ -123,24 +114,33 @@ test.describe('a date', () => {
     const id = ownDocument(84);
     await change(request, id, { created: '0850-03-04' });
     const changes = await open(page, id);
-    await expect(date(page)).toContainText('03/04/850');
-    await part(page, 'year').click();
+    await expect(date(page)).toHaveValue('03/04/0850');
+    await date(page).click();
     await title(page).fill('A copy of an old charter');
     await save(page).click();
     await expect(saved(page)).toBeVisible();
-    await part(page, 'day').click();
-    await page.keyboard.type('05');
+    await date(page).fill('03/05/0962');
     await save(page).click();
     await expect(saved(page)).toBeVisible();
-    await part(page, 'year').click();
-    await page.keyboard.type('0962');
+    expect(changes).toEqual([{ title: 'A copy of an old charter' }, { created: '0962-03-05' }]);
+  });
+
+  test('can come from the calendar, with the keyboard too', async ({ page, request }) => {
+    const id = ownDocument(89);
+    await change(request, id, { created: '2020-01-06' });
+    const changes = await open(page, id);
+    await date(page).fill('02/05/2021');
+    await page.getByRole('button', { name: /^Show calendar: \W*Date/ }).press('Enter');
+    const calendar = page.getByRole('grid', { name: 'February 2021' });
+    await expect(calendar).toBeVisible();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    await expect(calendar).toHaveCount(0);
+    await expect(date(page)).toHaveValue('02/06/2021');
+    await expect(page.getByRole('button', { name: /^Show calendar/ })).toBeFocused();
     await save(page).click();
     await expect(saved(page)).toBeVisible();
-    expect(changes).toEqual([
-      { title: 'A copy of an old charter' },
-      { created: '0850-03-05' },
-      { created: '0962-03-05' },
-    ]);
+    expect(changes).toEqual([{ created: '2021-02-06' }]);
   });
 });
 
@@ -351,9 +351,7 @@ test.describe('a stack of thirty documents on pages of ten', () => {
     await expect(page.getByText(/^\W*4\W* of \W*30\W*$/)).toBeVisible();
     // It moves behind the ninth one, which is still on the same page.
     const { created }: Document = await (await request.get(`api/documents/${ids[8]}/`)).json();
-    const [year, month, day] = created.split('-');
-    await part(page, 'month').click();
-    await page.keyboard.type(`${month}${day}${year}`);
+    await date(page).fill(created);
     await save(page).click();
     await expect(saved(page)).toBeVisible();
     // The page has the new list now.

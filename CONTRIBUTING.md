@@ -70,6 +70,8 @@ A change of the API also needs `cargo xtask compare`. It sends requests to Depap
 
 [Add a resource to the REST API](docs/api-resources.md) shows how to build on the rules for access, pages and errors. [Settings](docs/settings.md) explains the variables, and `crates/config/src/names.rs` how to add one.
 
+[Add or correct a translation](docs/translations.md) is for people who translate Depaper. Its rules about the origin of texts also hold for new English texts. A change of the interface follows the [rules for accessibility](docs/accessibility.md), and [web/README.md](web/README.md) shows how to add a page.
+
 [Tables of the database](docs/database-tables.md) lists the tables, and [Database changes](docs/database-changes.md) explains how to change them. A new dependency needs a license from the list in `deny.toml`.
 
 ## License

@@ -1,15 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { Selection } from 'react-aria-components';
+import { type SyntheticEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { RequestError } from '../api/client.ts';
-import { documentsQuery } from '../api/queries.ts';
+import { documentsQuery, matchingIds } from '../api/queries.ts';
+import { useKeys } from '../keys/use-keys.ts';
+import { notify } from '../notices/store.ts';
+import { may, type Right } from '../pages/table.ts';
 import { ActionButton } from '../parts/button.tsx';
 import { useIsHere } from '../parts/here.ts';
 import { hasMouse } from '../parts/media.ts';
-import { EmptyState, Failure, Message } from '../parts/message.tsx';
+import { EmptyState, Failure, Message, useFailureText } from '../parts/message.tsx';
 import { PageTitle } from '../parts/page-title.tsx';
-import { usePreference } from '../start/app.tsx';
+import { useMyself, usePreference } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { useDisplay, useFields } from './display.ts';
 import {
@@ -22,11 +24,11 @@ import {
   writeOneOf,
   writeTags,
 } from './filters/choices.ts';
-import { type ChangeFilters, FilterBar } from './filters/filter-bar.tsx';
+import { type ChangeFilters, FilterBar, type MenuName } from './filters/filter-bar.tsx';
 import { useFreshList } from './fresh-list.ts';
 import { DocumentCards } from './list/cards.tsx';
 import { ListContext } from './list/context.tsx';
-import { DisplayMenu, FormSwitch, Pager, SortMenu } from './list/controls.tsx';
+import { DisplayMenu, FormSwitch, Pager, SelectMenu, SortMenu } from './list/controls.tsx';
 import { warningOf } from './list/passages.ts';
 import { DocumentTable } from './list/table.tsx';
 import {
@@ -48,6 +50,8 @@ import {
 import styles from './list-page.module.css';
 import { tagsBelow, useNames } from './names.ts';
 import { forgetOpened, lastOpened, noteScroll, restoreScroll } from './place.ts';
+import { isChosen } from './selection/selection.ts';
+import { useSelection } from './selection/use-selection.ts';
 
 /** A list with more documents than this has the pages at its end too. */
 const longList = 10;
@@ -58,10 +62,17 @@ function nextOrder(order: Order | undefined, field: OrderField): Order | undefin
   return order.descending ? undefined : { field, descending: true };
 }
 
+/** The document of a row or a card, if the user means the row itself and not a control in it. */
+function documentOf({ target }: SyntheticEvent): number | undefined {
+  if (!(target instanceof Element) || target.closest('a, button, input, label')) return undefined;
+  return Number(target.closest('[data-document]')?.getAttribute('data-document')) || undefined;
+}
+
 export function DocumentListPage() {
   const { text } = useLanguage();
   const [address, setAddress] = useSearchParams();
-  const { search } = useLocation();
+  const { search, state } = useLocation();
+  const myself = useMyself();
   const navigate = useNavigate();
   const [display, changeDisplay] = useDisplay();
   const { visible } = useFields();
@@ -70,7 +81,8 @@ export function DocumentListPage() {
   const filters = useMemo(() => filtersFrom(address), [address]);
   const order = orderFrom(address);
   const page = pageFrom(address);
-  const list = useQuery(documentsQuery({ filters, ordering: order && orderText(order), page, pageSize }));
+  const ordering = order && orderText(order);
+  const list = useQuery(documentsQuery({ filters, ordering, page, pageSize }));
   const { data, error } = list;
   const documents = data?.results;
   const { names, failed } = useNames(documents, list.dataUpdatedAt);
@@ -91,7 +103,17 @@ export function DocumentListPage() {
   const area = useRef<HTMLDivElement>(null);
   const [returned] = useState(lastOpened);
   useEffect(forgetOpened, []);
-  const [selected, setSelected] = useState<Selection>(() => new Set(returned ? [returned] : []));
+  const selection = useSelection(
+    filters,
+    data && !list.isPlaceholderData
+      ? {
+          documents: data.results,
+          count: data.count,
+          question: JSON.stringify([filters, ordering, page, pageSize]),
+          time: list.dataUpdatedAt,
+        }
+      : undefined,
+  );
   const isBack = useRef(false);
   const showAgain = (row: HTMLElement | null) => {
     if (!row || !area.current || isBack.current) return;
@@ -146,15 +168,52 @@ export function DocumentListPage() {
   const status = () => {
     if (isWaiting) return text('loading');
     if (!data) return '';
+    if (selection.count) return text('documents-selected', { selected: selection.count, count: data.count });
     return text(isFiltered ? 'document-count-filtered' : 'document-count', { count: data.count });
   };
   const form = {
     documents: documents ?? [],
-    selected,
-    onSelect: setSelected,
+    selected: selection.keys,
+    onSelect: selection.onKeys,
+    opened: returned,
     refOf: (id: number) => (id === returned ? showAgain : undefined),
-    onOpen: (id: number) => navigate(`/documents/${id}/details`, { state: { list: search } }),
   };
+  const open = (id: number | undefined) =>
+    id !== undefined && navigate(`/documents/${id}/details`, { state: { list: search } });
+  const failureText = useFailureText();
+  const tellFailure = (failure: unknown) => notify({ kind: 'alarm', text: failureText(failure) });
+  const { chosen, count: chosenCount } = selection;
+  const openFirst = async () => {
+    const onPage = documents?.find(({ id }) => !chosenCount || isChosen(chosen, id));
+    if (onPage && (page === 1 || !chosenCount)) return open(onPage.id);
+    // The first one can be on another page of the list.
+    const ids = await matchingIds(filters, chosen.isAll ? undefined : [...chosen.ids], ordering);
+    if (isHere()) open(ids.find((id) => isChosen(chosen, id)));
+  };
+
+  const [openMenu, setOpenMenu] = useState<MenuName>();
+  const menuKey = (key: 't' | 'y' | 'u' | 'i', menu: MenuName, right: Right, name: string) =>
+    may(myself, right) && {
+      key,
+      meaning: text('filter-of', { name }),
+      run: () => setOpenMenu(menu),
+    };
+  useKeys(text('title-documents'), [
+    {
+      key: 'Escape',
+      meaning: text('key-list-escape'),
+      run: () => (chosenCount ? selection.clear() : isFiltered && removeAll()),
+    },
+    { key: 'a', meaning: text('key-select-all'), run: selection.selectAll },
+    { key: 'p', meaning: text('select-page'), run: selection.selectPage },
+    { key: 'o', meaning: text('key-open-first'), run: () => void openFirst().catch(tellFailure) },
+    menuKey('t', 'tag', 'view_tag', text('title-tags')),
+    menuKey('y', 'correspondent', 'view_correspondent', text('column-correspondent')),
+    menuKey('u', 'document_type', 'view_documenttype', text('field-type')),
+    menuKey('i', 'storage_path', 'view_storagepath', text('column-path')),
+    { key: 'Mod+Forward', meaning: text('next-page'), run: () => page < pages && goTo(page + 1) },
+    { key: 'Mod+Back', meaning: text('previous-page'), run: () => page > 1 && goTo(page - 1) },
+  ]);
 
   return (
     <div className={styles.page}>
@@ -170,6 +229,14 @@ export function DocumentListPage() {
               hasRelevance={hasRelevance(filters)}
               onOrder={(next) => setAddress((current) => withOrder(current, next))}
             />
+            <SelectMenu
+              onPage={data?.results.length ?? 0}
+              total={data?.count ?? 0}
+              selected={chosenCount}
+              onSelectPage={selection.selectPage}
+              onSelectAll={selection.selectAll}
+              onClear={selection.clear}
+            />
             <FormSwitch />
             <DisplayMenu />
           </div>
@@ -180,7 +247,10 @@ export function DocumentListPage() {
           counts={data?.selection_data ?? undefined}
           onChange={changeFilters}
           onRemoveAll={removeAll}
-          hasFocus={!returned && hasMouse()}
+          // Who comes with a key wants to go on with keys. In a field, they would only write.
+          hasFocus={!returned && !state?.byKey && hasMouse()}
+          openMenu={openMenu}
+          onOpenMenu={setOpenMenu}
         />
         {address.has('view') && <Message kind="info">{text('saved-view-planned')}</Message>}
         {unknown.length > 0 && (
@@ -199,16 +269,31 @@ export function DocumentListPage() {
           </Message>
         )}
         {list.isError && !isBeyond && <Failure error={error} onRetry={() => void list.refetch()} />}
+        {selection.error !== undefined && !list.isError && (
+          <Failure error={selection.error} onRetry={selection.retry}>
+            <p>{text('selection-not-checked')}</p>
+          </Failure>
+        )}
         {failed.length > 0 && !list.isError && (
           <Failure error={failed[0]?.error} onRetry={() => failed.forEach((query) => void query.refetch())} />
         )}
       </header>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: the rows are the controls, and this is one place for all */}
       <div
         ref={area}
         className={styles.area}
         // Firefox stops with Tab at each area that scrolls. The rows take the keyboard here.
         tabIndex={-1}
         aria-busy={isWaiting}
+        onDoubleClick={(event) => open(documentOf(event))}
+        onKeyDownCapture={(event) => {
+          if (event.key !== 'Enter' || event.ctrlKey || event.metaKey) return;
+          const id = documentOf(event);
+          if (id === undefined) return;
+          event.preventDefault();
+          event.stopPropagation();
+          open(id);
+        }}
       >
         {data && data.count === 0 && !isWaiting && (
           <EmptyState title={text(isFiltered ? 'no-matches' : 'no-documents')}>

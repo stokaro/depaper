@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useRef, useState, useSyncExternalStore } from 'react';
 import { Button, Dialog, DialogTrigger, Heading, Popover } from 'react-aria-components';
 import { NoticeContent } from '../notices/notice.tsx';
 import {
@@ -10,27 +10,9 @@ import {
 } from '../notices/store.ts';
 import { ActionButton, IconButton } from '../parts/button.tsx';
 import { BellIcon, CrossIcon } from '../parts/icons.tsx';
+import { When } from '../parts/when.tsx';
 import { useLanguage } from '../text/language.tsx';
 import styles from './bell.module.css';
-
-/** The time since a moment in words. It changes while somebody looks at it. */
-function Since({ time }: { time: number }) {
-  const { text, code } = useLanguage();
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 20_000);
-    return () => clearInterval(timer);
-  }, []);
-  const minutes = Math.floor((now - time) / 60_000);
-  const format = new Intl.RelativeTimeFormat(code, { numeric: 'auto' });
-  const words =
-    minutes < 1
-      ? text('just-now')
-      : minutes < 60
-        ? format.format(-minutes, 'minute')
-        : format.format(-Math.floor(minutes / 60), 'hour');
-  return <time dateTime={new Date(time).toISOString()}>{words}</time>;
-}
 
 /** How many notices the list shows at first, and with each step more. Thousands of them would open slowly. */
 const step = 50;
@@ -89,7 +71,7 @@ export function Bell() {
                   onPress={() => remove(notice.id)}
                 />
                 <p className={styles.time}>
-                  <Since time={notice.time} />
+                  <When time={notice.time} />
                 </p>
               </li>
             ))}

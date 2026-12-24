@@ -197,6 +197,10 @@ export async function asUser(page: Page | BrowserContext, account: Account) {
 export const withoutLiveConnection = (page: Page): Promise<void> =>
   page.routeWebSocket(liveAddress, (socket) => socket.close());
 
+/** Ctrl, or Cmd if the browser says that it runs on a Mac. WebKit says so on each system. */
+export const modKey = (page: Page): Promise<'Meta' | 'Control'> =>
+  page.evaluate(() => (/^(?:Mac|iP)/.test(navigator.platform) ? 'Meta' : 'Control'));
+
 /** Tells the page that the user looks at it again. It then asks the server for news. */
 export async function comeBack(page: Page): Promise<void> {
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })));

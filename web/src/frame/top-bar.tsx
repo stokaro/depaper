@@ -46,7 +46,15 @@ function Brand() {
 }
 
 /** The bar above every page. `actions` are the controls that work on every page. */
-export function TopBar({ onMenu, actions }: { onMenu?: (() => void) | undefined; actions?: ReactNode }) {
+export function TopBar({
+  onMenu,
+  onKeyboard,
+  actions,
+}: {
+  onMenu?: (() => void) | undefined;
+  onKeyboard: () => void;
+  actions?: ReactNode;
+}) {
   const { text } = useLanguage();
   return (
     <header className={styles.bar}>
@@ -55,7 +63,7 @@ export function TopBar({ onMenu, actions }: { onMenu?: (() => void) | undefined;
       <div className={styles.actions}>
         {actions}
         <Bell />
-        <UserMenu />
+        <UserMenu onKeyboard={onKeyboard} />
       </div>
     </header>
   );

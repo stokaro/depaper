@@ -80,24 +80,56 @@
   color: var(--ink);
 }
 
-.typed {
-  flex: 1;
-}
-
-.date {
-  display: flex;
+.input .date {
   font-variant-numeric: tabular-nums;
 }
 
-.segment {
-  padding-inline: 2px;
-  border-radius: 2px;
+/* The parts of a date keep their order, and the text still begins where the line begins. */
+[dir="rtl"] .date {
+  text-align: end;
 }
 
-.segment[data-focused] {
-  outline: none;
-  background: var(--press);
-  color: var(--on-press);
+.select {
+  justify-content: space-between;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+.select[data-disabled] {
+  background: var(--well);
+}
+
+.selected {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wide {
+  width: max-content;
+}
+
+.group {
+  padding: var(--space-2);
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+  font-weight: var(--weight-strong);
+}
+
+.choice.option {
+  flex-wrap: wrap;
+  column-gap: var(--space-2);
+  row-gap: 0;
+}
+
+.note {
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+.choice[data-focused] .note {
+  color: inherit;
 }
 
 .popover {

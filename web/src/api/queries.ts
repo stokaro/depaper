@@ -68,6 +68,34 @@ export const listPartQuery = ({ filters, ordering, page, pageSize }: ListQuestio
     },
   });
 
+/** An address with more IDs than this gets too long for some servers in front of Depaper. */
+const idsAtOnce = 300;
+const mostParts = 5;
+
+/** The IDs of all documents that match a filter, in the order of the list. With `among`, only of these. */
+export async function matchingIds(
+  filters: ListQuestion['filters'],
+  among?: readonly number[],
+  ordering?: string,
+): Promise<number[]> {
+  const ask = async (more?: { id__in: string }) => {
+    const query = { ...filters, ...more, ...(ordering && { ordering }), page_size: everything, fields: 'id' };
+    const { results } = body(await api.GET('/api/documents/', { params: { query } }));
+    return results.map(({ id }) => id);
+  };
+  if (!among) return ask();
+  const isShort = among.length <= idsAtOnce * mostParts;
+  // The filter can have a list of IDs itself. The order of the list needs one single answer.
+  if ('id__in' in filters || !isShort || (ordering !== undefined && among.length > idsAtOnce)) {
+    const wanted = new Set(among);
+    return (await ask()).filter((id) => wanted.has(id));
+  }
+  const parts = Array.from({ length: Math.ceil(among.length / idsAtOnce) }, (_, index) =>
+    among.slice(index * idsAtOnce, (index + 1) * idsAtOnce),
+  );
+  return (await Promise.all(parts.map((ids) => ask({ id__in: ids.join() })))).flat();
+}
+
 /** The number of documents and the one that was changed last. */
 export interface ListState {
   count: number;

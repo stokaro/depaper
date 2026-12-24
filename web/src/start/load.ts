@@ -6,8 +6,8 @@ import { report } from '../api/server-state.ts';
 import { PreferenceStore } from '../preferences/store.ts';
 import { readPreference } from '../preferences/table.ts';
 import { loadLanguage } from '../text/load.ts';
+import { LanguageStore } from '../text/store.ts';
 import type { App } from './app.tsx';
-import { wantedLanguages } from './languages.ts';
 
 /** The user while the server has not said who it is. Nothing is allowed. */
 const nobody: Myself = {
@@ -100,7 +100,17 @@ export async function loadApp(queries: QueryClient): Promise<Omit<App, 'uploads'
   window.addEventListener('beforeunload', (event) => preferences.hasUnsent() && event.preventDefault());
   // VITE_LANGUAGE is for the work on the interface, see README.md.
   const { VITE_LANGUAGE } = import.meta.env;
-  const chosen = VITE_LANGUAGE ?? readPreference(myself.settings, 'language');
-  const wanted = wantedLanguages(chosen, readCookie('django_language'), navigator.languages);
-  return { myself, failure, preferences, language: await loadLanguage(wanted), queries };
+  const stored = () => readPreference(preferences.current(), 'language');
+  const browser = navigator.languages;
+  const cookie = readCookie('django_language');
+  const first = await loadLanguage({ chosen: VITE_LANGUAGE ?? stored(), cookie, browser });
+  const language = new LanguageStore(first, loadLanguage);
+  let chosen = stored();
+  preferences.subscribe(() => {
+    if (stored() === chosen) return;
+    chosen = stored();
+    // The cookie has the choice before this one.
+    void language.change({ chosen, cookie: undefined, browser });
+  });
+  return { myself, failure, preferences, language, queries };
 }

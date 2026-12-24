@@ -6,7 +6,8 @@ export interface FormProps {
   documents: Document[];
   selected: Selection;
   onSelect: (selected: Selection) => void;
-  onOpen: (id: number) => void;
+  /** The document that the user comes back from. */
+  opened: number | undefined;
   /** Gets the row or the card of the document that the user comes back from, when it is in the page. */
   refOf: (id: number) => ((element: HTMLElement | null) => void) | undefined;
 }

@@ -52,8 +52,8 @@ export function createRouter({ queries, myself: first, failure, language }: App)
       if (failure) return null;
       const myself = queries.getQueryData(myselfQuery.queryKey) ?? first;
       if (isOpen(page, myself)) return loader?.(args) ?? null;
-      const name = language.text(page.name);
-      notify({ kind: 'alarm', text: language.text('no-right-for-page', { page: name }) });
+      const name = language.current().text(page.name);
+      notify({ kind: 'alarm', text: language.current().text('no-right-for-page', { page: name }) });
       return replace('/dashboard');
     };
 

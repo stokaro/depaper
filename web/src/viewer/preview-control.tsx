@@ -85,6 +85,7 @@ export function PreviewControl({ document: file, words = [] }: { document: FileO
           placement="end"
           offset={6}
           onOpenChange={setOpen}
+          data-takes-escape
           className={`${styles.window} ${displayOf(file) === 'none' ? styles.short : ''}`}
         >
           <section

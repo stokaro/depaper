@@ -15,6 +15,7 @@
     "generate": "node scripts/generate.ts",
     "format": "biome check --write .",
     "check": "biome ci . && tsc -p tsconfig.json && tsc -p tsconfig.tools.json && node scripts/generate.ts --check && node scripts/check-texts.ts && node scripts/check-licenses.ts && vitest run",
+    "texts": "node scripts/texts.ts",
     "test": "vitest run",
     "e2e": "playwright test",
     "screenshots": "vite build --mode test && node scripts/screenshots.ts"

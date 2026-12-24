@@ -48,6 +48,42 @@ for (const { name, base } of places) {
       await expect(heading(page)).toHaveText('Nothing is here');
     });
 
+    test('the chosen language is the one of the messages and of the page after the sign-out', async ({
+      page,
+      request,
+    }) => {
+      const user = await newUser(request, base, mine);
+      await page.goto(`${base}/dashboard`);
+      await signIn(page, user);
+      await userMenu(page).click();
+      await page.getByRole('menuitem', { name: 'Language and dates' }).click();
+      await page
+        .getByRole('button', { name: /Language$/ })
+        .first()
+        .click();
+      await page.getByRole('option', { name: 'Deutsch' }).click();
+      await expect(page.getByRole('dialog', { name: 'Sprache und Datum' })).toBeVisible();
+      await page.getByRole('dialog').getByRole('button', { name: 'Schließen' }).click();
+      // The server itself writes this text.
+      const message = async () => {
+        const answer = await page.evaluate(async (address) => {
+          const { headers, status } = await fetch(address);
+          return { status, language: headers.get('content-language') };
+        }, `${base}/api/documents/999999999/`);
+        return answer;
+      };
+      await expect.poll(message).toMatchObject({ language: 'de-de' });
+      await page.reload();
+      await expect(heading(page)).toHaveText('Übersicht');
+      await page
+        .getByRole('banner')
+        .getByRole('button', { name: /Ihr Konto/ })
+        .click();
+      await page.getByRole('menuitem', { name: 'Abmelden' }).click();
+      await expect(page.locator('html')).toHaveAttribute('lang', /^de/);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(/abgemeldet/i);
+    });
+
     test('preferences keep the keys of other clients and the changes of another tab', async ({
       page,
       context,

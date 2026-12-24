@@ -16,6 +16,7 @@ import {
 import { DownIcon, MinusIcon, PlusIcon, UpIcon } from '../parts/icons.tsx';
 import { usePreference } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
+import { useFormats } from '../text/use-formats.ts';
 import { FileFailure, Locked, Waiting } from './file-message.tsx';
 import { PasswordForm } from './password-form.tsx';
 import { keepPassword, passwordOf, useKeptPassword } from './passwords.ts';
@@ -37,7 +38,8 @@ interface Props {
 
 /** Shows all pages of a PDF below each other, with selectable text, zoom, page number and search. */
 export default function PdfViewer({ id, content, words, isSmall }: Props) {
-  const { text, code } = useLanguage();
+  const { text } = useLanguage();
+  const { number } = useFormats();
   const container = useRef<HTMLDivElement>(null);
   const pdf = useRef<PdfPages>(null);
   const [state, setState] = useState(closed);
@@ -137,7 +139,7 @@ export default function PdfViewer({ id, content, words, isSmall }: Props) {
   const zoomName = (value: Zoom) => {
     if (value === 'page-width') return text('zoom-page-width');
     if (value === 'page-fit') return text('zoom-page-fit');
-    return new Intl.NumberFormat(code, { style: 'percent' }).format(Number(value));
+    return number(Number(value), { style: 'percent' });
   };
   const zooms: Zoom[] = ['page-width', 'page-fit', ...zoomSteps.map((percent): Zoom => `${percent / 100}`)];
 

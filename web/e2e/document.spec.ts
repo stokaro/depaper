@@ -130,8 +130,7 @@ test.describe('a document', () => {
     const { created }: Document = await (await request.get(`api/documents/${id}/`)).json();
     await page.goto(`documents/${id}/details`);
     const [year, month, day] = created.split('-');
-    const date = page.getByRole('group', { name: 'Date' });
-    await expect(date).toContainText(`${month}/${day}/${year}`);
+    await expect(page.getByRole('textbox', { name: 'Date' })).toHaveValue(`${month}/${day}/${year}`);
   });
 
   test.describe('with a browser in Los Angeles', () => {
@@ -264,10 +263,7 @@ test.describe('a document', () => {
     const id = ownDocument(9);
     const changes = sentChanges(page);
     await page.goto(`documents/${id}/details`);
-    const date = page.getByRole('group', { name: 'Date' });
-    // In Firefox, fill() does nothing in a part of a date. Real keys work.
-    await date.getByRole('spinbutton', { name: /year/ }).click();
-    await page.keyboard.type('2001');
+    await page.getByRole('textbox', { name: 'Date' }).fill('03/04/2001');
     // The page does not know this title when it saves.
     await request.patch(`api/documents/${id}/`, { data: { title: 'Title of somebody else' } });
     await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -474,14 +470,18 @@ test.describe('a document of the list that is gone', () => {
     await page.goto(`documents?tags__id__all=${await ownTag(request, documents)}`);
     await expect.poll(() => shownDocuments(page)).toHaveLength(documents.length);
     const ids = await shownDocuments(page);
+    // The page asks for its neighbors, and then for the state of the list. After that, it asks only from time
+    // to time.
+    const known = page
+      .waitForResponse(/fields=id%2Cmodified/)
+      .then(() => page.waitForResponse(/ordering=-modified/));
     await page
       .locator(`[data-document="${ids[place - 1]}"]`)
       .getByRole('link')
       .first()
       .click();
     await expect(page.getByText(new RegExp(`^\\W*${place}\\W* of \\W*${ids.length}\\W*$`))).toBeVisible();
-    // The page has its own answer now, and asks for the list again only from time to time.
-    await page.waitForLoadState('networkidle');
+    await known;
     return ids;
   };
   const remove = async (request: APIRequestContext, ...documents: (number | undefined)[]) => {

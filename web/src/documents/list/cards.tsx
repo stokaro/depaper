@@ -110,8 +110,9 @@ function LargeCard({ document }: { document: Document }) {
 function Item({
   document,
   isLarge,
+  opened,
   refOf,
-}: Pick<FormProps, 'refOf'> & { document: Document; isLarge: boolean }) {
+}: Pick<FormProps, 'opened' | 'refOf'> & { document: Document; isLarge: boolean }) {
   const Card = isLarge ? LargeCard : SmallCard;
   return (
     <GridListItem
@@ -120,7 +121,9 @@ function Item({
       textValue={useTitle(document)}
       className={`${styles.card} ${isLarge ? styles.large : styles.small}`}
       data-document={document.id}
+      data-opened={document.id === opened || undefined}
     >
+      <span className={styles.mark} aria-hidden="true" />
       <Card document={document} />
     </GridListItem>
   );
@@ -132,7 +135,7 @@ export function DocumentCards({
   isLarge,
   selected,
   onSelect,
-  onOpen,
+  opened,
   refOf,
 }: FormProps & { isLarge: boolean }) {
   const { text } = useLanguage();
@@ -144,14 +147,14 @@ export function DocumentCards({
       layout={isLarge ? 'stack' : 'grid'}
       keyboardNavigationBehavior="tab"
       items={documents}
-      dependencies={[list, isLarge]}
-      selectionMode="single"
-      selectionBehavior="replace"
+      dependencies={[list, isLarge, opened]}
+      selectionMode="multiple"
+      // The page decides what Escape does (#150).
+      escapeKeyBehavior="none"
       selectedKeys={selected}
       onSelectionChange={onSelect}
-      onAction={(key) => onOpen(Number(key))}
     >
-      {(document) => <Item document={document} isLarge={isLarge} refOf={refOf} />}
+      {(document) => <Item document={document} isLarge={isLarge} opened={opened} refOf={refOf} />}
     </GridList>
   );
 }

@@ -4,11 +4,20 @@ import { documentation } from '../address.ts';
 import { may } from '../pages/table.ts';
 import { ActionButton } from '../parts/button.tsx';
 import { Dialog } from '../parts/dialog.tsx';
-import { BookIcon, KeyboardIcon, PersonIcon, SettingsIcon, SignOutIcon } from '../parts/icons.tsx';
+import {
+  BookIcon,
+  KeyboardIcon,
+  LanguageIcon,
+  PersonIcon,
+  SettingsIcon,
+  SignOutIcon,
+} from '../parts/icons.tsx';
 import { Action, ActionLine, MenuOf } from '../parts/menu.tsx';
-import { useApp, useMyself } from '../start/app.tsx';
-import type { MessageId } from '../text/catalog.ts';
+import { LanguageFields } from '../preferences/language-fields.tsx';
+import { useSaveOnTheSide } from '../preferences/save.ts';
+import { useApp, useMyself, usePreference } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
+import { useFormats } from '../text/use-formats.ts';
 import styles from './user-menu.module.css';
 
 /** The account as the server describes it. #176 makes it possible to change it. */
@@ -44,20 +53,19 @@ function AccountDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => vo
   );
 }
 
-const keys: { keys: MessageId; meaning: MessageId }[] = [
-  { keys: 'key-tab', meaning: 'key-tab-meaning' },
-  { keys: 'key-enter', meaning: 'key-enter-meaning' },
-  { keys: 'key-arrows', meaning: 'key-arrows-meaning' },
-  { keys: 'key-escape', meaning: 'key-escape-meaning' },
-  { keys: 'key-f6', meaning: 'key-f6-meaning' },
-];
-
-/** The keys that work everywhere. #150 adds the ones of the single pages. */
-function KeyboardDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
+function LanguageDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const { text } = useLanguage();
+  const save = useSaveOnTheSide();
+  const formats = useFormats();
+  const [now] = useState(Date.now);
+  const values = {
+    language: usePreference('language'),
+    'date_display.date_locale': usePreference('date_display.date_locale'),
+    'date_display.date_format': usePreference('date_display.date_format'),
+  };
   return (
     <Dialog
-      title={text('keyboard')}
+      title={text('language-and-dates')}
       isOpen={isOpen}
       onClose={onClose}
       actions={
@@ -66,25 +74,24 @@ function KeyboardDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => v
         </ActionButton>
       }
     >
-      <dl className={styles.facts}>
-        {keys.map((entry) => (
-          <div key={entry.keys}>
-            <dt>
-              <kbd>{text(entry.keys as 'key-tab')}</kbd>
-            </dt>
-            <dd>{text(entry.meaning as 'key-tab-meaning')}</dd>
-          </div>
-        ))}
-      </dl>
+      <LanguageFields values={values} onChange={save} />
+      <p>
+        {text('format-examples', {
+          date: formats.dayOf(now),
+          time: formats.time(now),
+          number: formats.number(12345.6),
+          size: formats.fileSize(1024 ** 2 * 1.5),
+        })}
+      </p>
     </Dialog>
   );
 }
 
-export function UserMenu() {
+export function UserMenu({ onKeyboard }: { onKeyboard: () => void }) {
   const { text } = useLanguage();
   const { failure } = useApp();
   const myself = useMyself();
-  const [dialog, setDialog] = useState<'account' | 'keyboard'>();
+  const [dialog, setDialog] = useState<'account' | 'language'>();
   const { username, first_name } = myself.user;
   const name = first_name || username;
   const close = () => setDialog(undefined);
@@ -115,7 +122,10 @@ export function UserMenu() {
             {text('title-settings')}
           </Action>
         )}
-        <Action icon={<KeyboardIcon />} onAction={() => setDialog('keyboard')}>
+        <Action icon={<LanguageIcon />} onAction={() => setDialog('language')}>
+          {text('language-and-dates')}
+        </Action>
+        <Action icon={<KeyboardIcon />} onAction={onKeyboard}>
           {text('keyboard')}
         </Action>
         <Action icon={<BookIcon />} href={documentation} target="_blank" rel="noreferrer">
@@ -128,7 +138,7 @@ export function UserMenu() {
         </Action>
       </MenuOf>
       <AccountDialog isOpen={dialog === 'account'} onClose={close} />
-      <KeyboardDialog isOpen={dialog === 'keyboard'} onClose={close} />
+      <LanguageDialog isOpen={dialog === 'language'} onClose={close} />
     </>
   );
 }

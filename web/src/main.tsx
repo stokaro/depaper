@@ -18,8 +18,13 @@ import { startUploads } from './uploads/start.ts';
 const loaded = await loadApp(createQueries());
 const app = { ...loaded, uploads: startUploads(loaded) };
 const { language, preferences, queries } = app;
-document.documentElement.lang = language.code;
-document.documentElement.dir = language.direction;
+const applyLanguage = () => {
+  const { locale, direction } = language.current();
+  document.documentElement.lang = locale;
+  document.documentElement.dir = direction;
+};
+applyLanguage();
+language.subscribe(applyLanguage);
 applyTheme(preferences.current());
 preferences.subscribe(() => applyTheme(preferences.current()));
 const mayEnter = app.failure?.kind !== 'forbidden';
@@ -30,7 +35,7 @@ const root = document.getElementById('root');
 if (!root) throw new Error('index.html has no element with the ID root');
 createRoot(root).render(
   <StrictMode>
-    <LanguageProvider language={language}>
+    <LanguageProvider store={language}>
       <QueryClientProvider client={queries}>
         <AppProvider app={app}>
           {router ? (

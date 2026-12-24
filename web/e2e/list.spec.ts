@@ -91,6 +91,9 @@ test.describe('the table', () => {
     await expect(created).toHaveAttribute('aria-sort', 'descending');
     // The next press of Enter sorts again.
     await expect(title).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(title).toHaveAttribute('aria-sort', 'ascending');
+    await expect(created).toHaveAttribute('aria-sort', 'none');
   });
 
   test('scrolls sideways inside of its own area on a phone', async ({ page, request }) => {
@@ -195,7 +198,7 @@ test.describe('the form of the list', () => {
       for (const name of ['Table', 'Large cards', 'Small cards']) {
         await form(page, name).click();
         await expect(form(page, name)).toBeChecked();
-        await expect(page.getByRole('columnheader')).toHaveCount(name === 'Table' ? 12 : 0);
+        await expect(page.getByRole('columnheader')).toHaveCount(name === 'Table' ? 13 : 0);
         await expect(page.getByRole('img')).toHaveCount(0);
         await page.reload();
         await expect(form(page, name)).toBeChecked();
@@ -364,7 +367,9 @@ test.describe('the way to a document and back', () => {
       await page.goBack();
       await expect(card(page, id)).toBeInViewport();
       await expect(card(page, id)).toBeFocused();
-      await expect(card(page, id)).toHaveAttribute('aria-selected', 'true');
+      // It is marked as the place, and it is not selected.
+      await expect(card(page, id)).toHaveAttribute('data-opened', 'true');
+      await expect(card(page, id)).toHaveAttribute('aria-selected', 'false');
 
       await open();
       await page.getByRole('button', { name: 'Back to the list' }).click();

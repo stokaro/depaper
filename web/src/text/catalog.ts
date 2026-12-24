@@ -1,5 +1,6 @@
-import { FluentBundle, FluentResource, type FluentVariable } from '@fluent/bundle';
+import { FluentBundle, FluentNumber, FluentResource, type FluentVariable } from '@fluent/bundle';
 import english from '../../locales/en.ftl?raw';
+import { catalogFor, intlCodes, standardCode } from './languages.ts';
 import type { Messages } from './messages.ts';
 
 export type MessageId = keyof Messages;
@@ -11,35 +12,34 @@ export type Translate = <Id extends MessageId>(
 ) => string;
 
 export interface Language {
-  /** Language and region that the texts, dates and numbers follow, for example `de-AT`. */
+  /** The wanted language, for example `vi-vn`. Dates and numbers follow it, also when the texts are English. */
   code: string;
+  /** The language that the texts really have, for the page and for screen readers, for example `en-US`. */
+  locale: string;
   direction: 'ltr' | 'rtl';
+  /** The codes for the functions in `Intl` that write numbers and sort names. */
+  formats: string[];
   text: Translate;
 }
 
 const rightToLeftScripts = new Set(['Arab', 'Hebr', 'Syrc', 'Thaa', 'Nkoo', 'Adlm']);
 
-function directionOf(code: string): 'ltr' | 'rtl' {
+export function directionOf(code: string): 'ltr' | 'rtl' {
   return rightToLeftScripts.has(new Intl.Locale(code).maximize().script ?? '') ? 'rtl' : 'ltr';
 }
 
-/**
- * Finds the first wanted language that has a catalog: with its region first,
- * then without. The region stays in the answer, because dates follow it.
- */
-export function chooseLanguage(
-  wanted: readonly string[],
-  available: readonly string[],
-): { catalog: string; code: string } {
-  for (const code of wanted) {
-    const parts = code.split('-');
-    for (let length = parts.length; length > 0; length -= 1) {
-      const candidate = parts.slice(0, length).join('-').toLowerCase();
-      const catalog = available.find((name) => name.toLowerCase() === candidate);
-      if (catalog) return { catalog, code };
-    }
+/** The words around a number choose its plural form. Its signs follow the wanted language. */
+class LocalNumber extends FluentNumber {
+  private readonly format: Intl.NumberFormat;
+
+  constructor(value: number, format: Intl.NumberFormat) {
+    super(value);
+    this.format = format;
   }
-  return { catalog: 'en', code: 'en-US' };
+
+  override toString(): string {
+    return this.format.format(this.value);
+  }
 }
 
 function bundle(code: string, source: string): FluentBundle {
@@ -50,15 +50,26 @@ function bundle(code: string, source: string): FluentBundle {
 
 /** Puts a catalog in front of the English one, so that a missing text appears in English. */
 export function createLanguage(code: string, source?: string): Language {
-  const bundles = [...(source ? [bundle(code, source)] : []), bundle(source ? 'en' : code, english)];
+  const isEnglish = catalogFor(code, ['en']) !== undefined;
+  const locale = source || isEnglish ? standardCode(code) : 'en-US';
+  const bundles = [...(source ? [bundle(locale, source)] : []), bundle('en', english)];
+  const formats = intlCodes(code);
+  const numbers = new Intl.NumberFormat(formats);
   return {
     code,
-    direction: directionOf(code),
+    locale,
+    direction: directionOf(locale),
+    formats,
     text: (id, ...[values]) => {
+      const shown = Object.fromEntries(
+        Object.entries<string | number>(values ?? {}).map(([name, value]): [string, FluentVariable] => [
+          name,
+          typeof value === 'number' ? new LocalNumber(value, numbers) : value,
+        ]),
+      );
       for (const candidate of bundles) {
         const pattern = candidate.getMessage(id)?.value;
-        if (pattern)
-          return candidate.formatPattern(pattern, (values ?? {}) as Record<string, FluentVariable>);
+        if (pattern) return candidate.formatPattern(pattern, shown);
       }
       return id;
     },
