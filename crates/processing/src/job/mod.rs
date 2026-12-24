@@ -11,6 +11,7 @@ mod convert;
 mod document;
 mod edit;
 mod encode;
+mod fax;
 mod fonts;
 mod free_fonts;
 #[cfg(test)]
@@ -38,6 +39,7 @@ mod scan;
 mod source;
 mod tesseract;
 mod text_picture;
+mod tiff_file;
 mod viewer;
 
 use std::fs::File;

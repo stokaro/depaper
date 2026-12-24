@@ -2,8 +2,9 @@
 
 use std::path::Path;
 
+use anyhow::bail;
 use depaper_core::{Archive, ImportSettings, Imports};
-use depaper_processing::{Error, Processing, Programs, Stop, remove_leftovers};
+use depaper_processing::{Processing, Programs, Stop, remove_leftovers};
 use depaper_storage::{LOCK_LIMIT, MediaStore};
 use depaper_tasks::{Limits, Patience};
 use tokio::task::spawn_blocking;
@@ -22,7 +23,7 @@ pub struct Engines {
 /// # Errors
 ///
 /// No document could be read with these settings.
-pub fn check(settings: &depaper_config::Settings) -> anyhow::Result<Engines> {
+pub fn check(settings: &depaper_config::Settings, is_container: bool) -> anyhow::Result<Engines> {
     let (reading, warnings) = processing::settings(settings)?;
     let (thumbnails, warning) = processing::thumbnails(settings);
     for warning in warnings.into_iter().chain(warning) {
@@ -30,9 +31,9 @@ pub fn check(settings: &depaper_config::Settings) -> anyhow::Result<Engines> {
     }
     tracing::debug!(?reading, "the settings for reading documents");
     let processing = Processing::new(Programs::find(), processing::limits(settings));
-    match processing.check_languages(&reading.languages, &Stop::default()) {
-        Ok(()) => {}
-        Err(Error::Settings(error)) => return Err(error.into()),
+    match processing.missing_languages(&reading.languages, &Stop::default()) {
+        Ok(missing) if missing.is_empty() => {}
+        Ok(missing) => bail!(explain_missing(&missing, is_container)),
         // Texts need no text recognition, and the documents are still there to
         // read. The import of a scan fails with the same message.
         Err(error) => tracing::warn!("the text recognition does not work: {error}"),
@@ -47,6 +48,28 @@ pub fn check(settings: &depaper_config::Settings) -> anyhow::Result<Engines> {
             thumbnails,
         },
     })
+}
+
+fn explain_missing(languages: &[String], is_container: bool) -> String {
+    let names = languages.join(", ");
+    if !is_container {
+        return format!(
+            "PAPERLESS_OCR_LANGUAGE needs data for Tesseract that is not installed: {names}; \
+             install it, or take the language out of the setting"
+        );
+    }
+    let files: Vec<_> = languages
+        .iter()
+        .map(|language| format!("{language}.traineddata"))
+        .collect();
+    format!(
+        "PAPERLESS_OCR_LANGUAGE needs data for Tesseract that is not in this image: {names}. \
+         PAPERLESS_OCR_LANGUAGES installs no languages yet, see \
+         https://github.com/stokaro/depaper/issues/70. Until then, get {} from \
+         https://github.com/tesseract-ocr/tessdata_fast and mount it into \
+         /usr/share/tesseract-ocr/5/tessdata, or take the language out of PAPERLESS_OCR_LANGUAGE",
+        files.join(" and ")
+    )
 }
 
 impl Engines {

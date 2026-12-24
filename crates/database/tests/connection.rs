@@ -686,3 +686,47 @@ async fn a_silent_transaction_ends_on_postgres() {
 async fn a_silent_transaction_ends_on_mariadb() {
     a_silent_transaction_ends(System::MariaDb).await;
 }
+
+/// PostgreSQL accepts connections before it answers queries, for example while
+/// it repairs its files after a power failure.
+#[tokio::test]
+async fn a_server_that_starts_is_not_ready() {
+    use depaper_database::{DatabaseSettings, Password, ServerSettings, is_starting};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let codes = ["57P03", "57P03", "28P01"];
+    let server = tokio::spawn(async move {
+        let mut codes = codes.iter();
+        while !codes.as_slice().is_empty() {
+            let (mut client, _) = listener.accept().await.unwrap();
+            let mut request = vec![0; 1024];
+            let length = client.read(&mut request).await.unwrap();
+            // The wish for encryption always has these eight bytes.
+            if length == 8 && request.starts_with(&[0, 0, 0, 8, 4, 210, 22, 47]) {
+                client.write_all(b"N").await.unwrap();
+                continue;
+            }
+            let code = codes.next().unwrap();
+            let fields = format!("SFATAL\0VFATAL\0C{code}\0Mthe reason\0\0");
+            let length = u32::try_from(fields.len() + 4).unwrap().to_be_bytes();
+            let answer = [b"E", &length[..], fields.as_bytes()].concat();
+            client.write_all(&answer).await.unwrap();
+        }
+    });
+    let password = Password::new(random_password());
+    let server_settings = ServerSettings::new("127.0.0.1", port, "depaper", "depaper", password);
+    let settings = DatabaseSettings::Postgres(server_settings);
+    for _ in 0..2 {
+        let reason = is_starting(&settings)
+            .await
+            .expect("the server is not ready");
+        assert!(reason.contains("the reason"), "{reason}");
+    }
+    // The start goes on, and the first connection says what is wrong.
+    assert_eq!(is_starting(&settings).await, None);
+    server.await.unwrap();
+    // Nobody listens on the port anymore.
+    assert!(is_starting(&settings).await.is_some());
+    assert_eq!(is_starting(&DatabaseSettings::sqlite("/none")).await, None);
+}

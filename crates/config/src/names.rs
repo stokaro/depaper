@@ -100,8 +100,21 @@ pub(crate) fn find(name: &str) -> Option<&'static Setting> {
     SETTINGS.iter().find(|setting| setting.name == name)
 }
 
+/// Whether Kubernetes made this variable for a service with the name
+/// `paperless`. It is no setting, and so it is no spelling mistake either.
+pub(crate) fn is_from_kubernetes(name: &str) -> bool {
+    let Some(rest) = name.strip_prefix("PAPERLESS_") else {
+        return false;
+    };
+    let is_port = |rest: &str| rest.starts_with(|first: char| first.is_ascii_digit());
+    rest == "SERVICE_HOST"
+        || rest.starts_with("SERVICE_PORT")
+        || rest.strip_prefix("PORT_").is_some_and(is_port)
+}
+
 pub(crate) static SETTINGS: &[Setting] = &[
     // Start
+    used("DEPAPER_CONTAINER"),
     used("DEPAPER_MAX_UPLOAD_SIZE"),
     used("DEPAPER_PTAH"),
     used("DEPAPER_WEB_DIR"),
@@ -114,12 +127,13 @@ pub(crate) static SETTINGS: &[Setting] = &[
     used("GRANIAN_HOST"),
     used("PAPERLESS_PORT"),
     used("GRANIAN_PORT"),
-    planned("PAPERLESS_WEBSERVER_WORKERS", 23)
+    // One process answers all requests, with a thread for each processor.
+    not_needed("PAPERLESS_WEBSERVER_WORKERS")
         .checked::<i64>()
         .or_empty(),
-    planned("GRANIAN_WORKERS", 23).checked::<i64>().or_empty(),
-    planned("USERMAP_UID", 23).checked::<u32>().or_empty(),
-    planned("USERMAP_GID", 23).checked::<u32>().or_empty(),
+    not_needed("GRANIAN_WORKERS").checked::<i64>().or_empty(),
+    used("USERMAP_UID"),
+    used("USERMAP_GID"),
     planned("PAPERLESS_ENABLE_COMPRESSION", 182).checked::<bool>(),
     not_needed("PAPERLESS_SRC_DIR"),
     not_needed("PAPERLESS_START_TIME_S"),

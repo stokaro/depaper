@@ -32,7 +32,7 @@ The rules for child processes are in the [server architecture](server-architectu
 | `facts` | PDF | own text of each page, the mark "tagged", signed or not, protected or not | #43, #115 |
 | `process` | file, kind, settings | the text, the number of pages, the archive file if the rules ask for one, and the report | #43, #44, #45, #114 |
 | `picture` | file, kind, page, largest width and height | the picture, upright and on white, as WebP | #46 |
-| `languages`, `check_languages` | | the languages with data | #43, #70 |
+| `languages`, `missing_languages` | | the languages with data, and those without | #43, #70 |
 
 `process` makes the decisions of #43 and #44 itself: whether text recognition runs, which text counts, and whether there is an archive file. So the import, the workflow of new processing (#118) and the tests all follow the same rules.
 
@@ -50,9 +50,11 @@ An **error** has a type, so that the caller can tell the person what to do:
 
 | Error | Example |
 | --- | --- |
-| about the file | damaged and not to repair, an unsupported type, a page that PDF/A does not allow, over a limit |
+| about the file | damaged and not to repair, an unsupported type or kind of picture, a page that PDF/A does not allow, over a limit |
 | about the settings | a value that is not supported, a language without data |
 | about the installation | a program is missing, was stopped by the system, needed too much memory or time, may not use a file, or the disk is full |
+
+A picture of an unsupported kind is not a damaged one. The libraries tell the two apart, and the error does too: the person can save the picture in another format. Such kinds are TIFF files with rare compressions or colors, and JPEG files with 12 bits for each color.
 
 The third kind says nothing about the file. An import must not call a file damaged because qpdf or Tesseract did not start. The exit code shows the difference: qpdf ends with 0, with 3 if it repaired something, and with 2 if it could not read the file. No exit code, or 126 and 127 from a shell, means that it did not run. Two exit codes do not say enough: qpdf also ends with 2 if the system refuses it a file, and Tesseract ends with 1 then, as for a page without readable text. There Depaper looks at the message.
 
@@ -168,6 +170,28 @@ PDFium takes one direction for all letters of a page that are drawn alone. On a 
 The text has an empty line where the next line does not stand directly below the last one: after a gap of more than three line heights, and at the start of another column. `pdftotext` writes such lines, and the reference stores them. In 253 files of the tests and the reviews, Depaper agreed with `pdftotext` in 682 of 693 places. In the other 11, a table begins after a smaller gap.
 
 Text recognition has the same step. Tesseract adds signs for the direction (U+200E and U+200F), which must be removed, or a search does not find the word. In Chinese and Japanese it gives nearly each letter as a word of its own. Depaper joins the letters that stand side by side, or a search for a word of two letters finds nothing.
+
+### TIFF files
+
+TIFF is a frame for many kinds of data. Depaper reads those that v3.6.3 reads. The crate `tiff` does not know all of them, so Depaper gives it each frame as a new file whose pixels have a form that the crate knows. The pixels are unpacked while the crate reads them:
+
+| Kind | Who unpacks it |
+| --- | --- |
+| Fax group 3 (compressions 2, 3 and 32771) | own code after the standard ITU-T T.4, with the tables of codes in the crate `fax` |
+| LZW, also in the form from before TIFF 6.0 | `weezl`. The crate `tiff` uses it too, but refuses some tiles that are wider than the picture |
+| LZMA, Zstandard | `lzma-rust2` and `ruzstd`, with at most 128 MiB for each strip |
+| Each color stored alone | the crate `tiff` reads each color as a gray picture, and Depaper puts them together |
+| BigTIFF, the first pixel in the lowest bit, palettes, gray values with a sign | the new file does not have these properties |
+
+89 invented pages of these kinds went through v3.6.3 and Depaper (2026-12-23):
+
+- v3.6.3 shows 66 of them upright, black on white and with all words, and so does Depaper. 29 have the same size on paper. The other 37 have 204 x 196 dpi, as faxes do. v3.6.3 takes 204 dpi for both directions, so its page is 4% too flat. Depaper keeps the right height, and its picture has 1728 x 2290 pixels in place of 1728 x 2200.
+- 10 are right only in Depaper: colors with 16 bits, a BigTIFF file with the high byte first, compression 32771, and a fax with the normal resolution, which v3.6.3 shows with half the height.
+- 13 are not right in v3.6.3. Depaper refuses two of them that v3.6.3 imports. Both are faxes whose file describes its compression wrongly, and v3.6.3 finds no word in them. Signed values other than gray with 8 bits are not supported in both.
+
+The two numbers of a resolution can be different, as in a fax. Then Depaper makes the picture longer on one side, so that its pixels are square. If a mistake in the numbers would make it larger than `PAPERLESS_OCR_MAX_IMAGE_PIXELS` allows, Depaper does not use them, and the report says so. With 0, which is no limit for the file itself, the usual 100 million pixels count here. This holds for all kinds of pictures.
+
+A fax can lose lines on the telephone network. A line that cannot be read looks like the line above it, missing lines are white, and the report has their number.
 
 ## The options
 
@@ -354,7 +378,6 @@ Depaper does not begin with a further page if all pages in work would have more 
 - Other viewers than PDFium and poppler. If PDFium itself shows a page wrongly, the comparison does not find it.
 - Real scans. The project does not use real documents.
 - A memory comparison with the reference.
-- The size of the image. It is known when #23 is done.
 
 ## What is worse than in the reference
 
@@ -373,6 +396,7 @@ Depaper does not begin with a further page if all pages in work would have more 
 | A page with some millions of lines | imported | the import fails at the limit of 1 GB for one process, and the reason names the limit | see [The boundary](#the-boundary) |
 | PDFs that everybody can open but not print or copy | archive file without this protection, if one is wanted | never an archive file. The text is the same. | #115 |
 | Letters that no free font has or that nobody can know, in a PDF without its fonts | archive file without these letters | no archive file | see [above](#fonts-that-are-not-in-the-file) |
+| A fax whose TIFF file describes its own compression wrongly | imported, but nobody can read the page | the same, or refused as damaged if almost no line is good | none |
 
 ### What the archive file loses
 
@@ -436,11 +460,12 @@ This is a technical summary and not legal advice.
 | Tesseract | 5.5.0 | Apache-2.0 | program from Debian |
 | Leptonica | 1.84.1 | BSD-2-Clause | library from Debian |
 | Language data | 4.1.0 | Apache-2.0 | from Debian |
-| qpdf | 12.2.0 | Apache-2.0 | program, own build |
+| qpdf | 12.4.4 | Apache-2.0 | program, own build. The measurements above used 12.2.0 from Debian. |
 | PDFium | 161.0.8218 | BSD-3-Clause and Apache-2.0, with parts under other permissive licenses | library with a fixed checksum from [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) |
 | `pdfium-render` | 0.9.8 | MIT or Apache-2.0 | linked. It needs `libloading` under the ISC license. |
-| `fax`, `tiff` | 0.3.0, 0.11.3 | MIT | linked |
-| `image`, `heif-oxide`, `read-fonts` | 0.25.10, 0.4.0, 0.47.0 | MIT or Apache-2.0 | linked |
+| `fax`, `tiff`, `ruzstd` | 0.3.0, 0.11.3, 0.9.1 | MIT | linked |
+| `lzma-rust2` | 0.27.0 | Apache-2.0 | linked |
+| `image`, `heif-oxide`, `read-fonts`, `weezl` | 0.25.10, 0.4.0, 0.47.0, 0.1.12 | MIT or Apache-2.0 | linked |
 | Color profiles from [Compact-ICC-Profiles](https://github.com/saucecontrol/Compact-ICC-Profiles) | v2 micro | CC0-1.0 | built in |
 | Liberation fonts | 2.1.5 | OFL-1.1 | files from the Debian package `fonts-liberation`, 4 MB, for PDFs without their fonts. Liberation Serif is also built into the program for the thumbnails of texts, with its license in `crates/processing/fonts`. |
 | `ab_glyph` | 0.2.33 | Apache-2.0 | linked, draws the thumbnails of texts |
@@ -451,8 +476,8 @@ This is a technical summary and not legal advice.
 Whoever publishes the image must:
 
 - Add the license texts and copyright notices of all parts. For PDFium this is the whole folder `licenses` of the download.
-- Offer the source of the copyleft parts that come from Debian, in the same versions, for as long as the image can be downloaded. The base system has such parts, and so have `bash` and `gpg`, which #23 needs. Debian's Tesseract also brings some as libraries, for example JBIG-KIT (GPL-2.0 or later), librtmp and GnuTLS (LGPL). None of them is linked into Depaper. See the open question below.
-- Build qpdf from its source with its own cryptography. The packages of Debian and the downloads of the qpdf project contain GnuTLS (LGPL). A build of 12.4.4 without it worked on arm64.
+- Offer the source of the copyleft parts that come from Debian, in the same versions, for as long as the image can be downloaded. The base system has such parts, for example `bash`. `gpg` is not in the image. Debian's Tesseract also brings some as libraries, for example librtmp and GnuTLS (LGPL). None of them is linked into Depaper.
+- Build qpdf from its source with its own cryptography. The packages of Debian and the downloads of the qpdf project contain GnuTLS (LGPL). `image/Dockerfile` does this on amd64 and arm64.
 - Consider patents. HEIC pictures use HEVC, and the license of a decoder does not cover patents of others. `--no-default-features` for `depaper-processing` leaves HEIC out, and then a HEIC file is an unsupported type. The patents on HEVC were not examined here.
 - Publish the list of all parts with versions and licenses (#63).
 
@@ -465,14 +490,11 @@ Whoever publishes the image must:
 
 The binding `pdfium-render` contains `unsafe` code, but its interface does not, so `unsafe` stays forbidden in all crates of Depaper. Only the child process loads the library.
 
-### Open question for the owner
+### Tesseract without JBIG-KIT
 
-The question about GPL and AGPL programs has a second part. Tesseract is under Apache-2.0, but the program from Debian loads JBIG-KIT, which is under GPL-2.0 or later, through its library for TIFF files. May the image contain it?
+The program Tesseract from Debian loads JBIG-KIT, which is under GPL-2.0 or later, through its library for TIFF files. The image does not contain it, so it needs no answer of the owner. `image/Dockerfile` builds libtiff from the source of Debian with the same patches and without the compression JBIG. Tesseract and Leptonica stay the packages of Debian. Debian's security updates for libtiff arrive with the next build of the image, because the build takes the current source.
 
-- **With a yes,** the package from Debian stays, with the duty to offer the source.
-- **With a no,** the image needs an own build of Leptonica and Tesseract without TIFF files. Depaper reads TIFF files itself and gives Tesseract another format, so nothing is lost. The build and its updates are then work of this project. This was not tried.
-
-Until there is an answer, no image with Tesseract is published.
+Depaper reads TIFF files itself and gives Tesseract another format, so its own work does not change. A TIFF file with the compression JBIG is not supported, with and without JBIG-KIT. A file from `tiffcp -c jbig` failed in v3.6.3, in Depaper and also in the unchanged Tesseract of Debian.
 
 ## Consequences
 

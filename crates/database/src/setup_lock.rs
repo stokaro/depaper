@@ -1,6 +1,6 @@
 use std::fs::{File, TryLockError};
-use std::io;
-use std::path::PathBuf;
+use std::io::{self, ErrorKind};
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use sqlx::{AssertSqlSafe, Executor, MySqlConnection, PgConnection};
@@ -36,31 +36,28 @@ enum Holder {
 impl SetupLock {
     /// Waits until the lock is free.
     pub async fn acquire(settings: &DatabaseSettings) -> Result<Self, Error> {
-        let settings = &*settle_encryption(settings).await?;
-        let mut holder = match settings {
-            DatabaseSettings::Sqlite { file, .. } => {
-                let path = file.with_extension("setup-lock");
-                match File::options().create(true).append(true).open(&path) {
-                    Ok(file) => Holder::Sqlite { path, file },
-                    Err(source) => return Err(Error::LockFile { path, source }),
-                }
-            }
-            // The connection has nothing to do while the lock is held, and a
-            // server can have a short limit for that.
-            DatabaseSettings::Postgres(server) => {
-                let mut connection = postgres_connection(settings, server).await?;
-                connection.execute("SET idle_session_timeout = 0").await?;
-                Holder::Postgres(connection)
-            }
-            DatabaseSettings::MariaDb(server) => {
-                let mut connection = mariadb_connection(settings, server).await?;
-                // One year is the highest value.
-                connection
-                    .execute("SET SESSION wait_timeout = 31536000")
-                    .await?;
-                Holder::MariaDb(connection)
-            }
-        };
+        let holder = Holder::open(settings, true).await?;
+        Self::wait(holder.expect("the file of the lock is created")).await
+    }
+
+    /// The same, but it creates no file. Without one, no process prepares the
+    /// SQLite database.
+    pub async fn acquire_existing(settings: &DatabaseSettings) -> Result<Option<Self>, Error> {
+        match Holder::open(settings, false).await? {
+            Some(holder) => Self::wait(holder).await.map(Some),
+            None => Ok(None),
+        }
+    }
+
+    /// Whether a process has this lock, or had it before.
+    pub fn exists(settings: &DatabaseSettings) -> bool {
+        match settings {
+            DatabaseSettings::Sqlite { file, .. } => lock_file(file).exists(),
+            _ => true,
+        }
+    }
+
+    async fn wait(mut holder: Holder) -> Result<Self, Error> {
         let mut waiting = false;
         while !holder.try_lock().await? {
             if !waiting {
@@ -85,7 +82,43 @@ impl SetupLock {
     }
 }
 
+fn lock_file(database: &Path) -> PathBuf {
+    database.with_extension("setup-lock")
+}
+
 impl Holder {
+    /// Returns nothing if the file is missing and must not be created.
+    async fn open(settings: &DatabaseSettings, create: bool) -> Result<Option<Self>, Error> {
+        let settings = &*settle_encryption(settings).await?;
+        Ok(Some(match settings {
+            DatabaseSettings::Sqlite { file, .. } => {
+                let path = lock_file(file);
+                match File::options().create(create).append(true).open(&path) {
+                    Ok(file) => Self::Sqlite { path, file },
+                    Err(error) if !create && error.kind() == ErrorKind::NotFound => {
+                        return Ok(None);
+                    }
+                    Err(source) => return Err(Error::LockFile { path, source }),
+                }
+            }
+            // The connection has nothing to do while the lock is held, and a
+            // server can have a short limit for that.
+            DatabaseSettings::Postgres(server) => {
+                let mut connection = postgres_connection(settings, server).await?;
+                connection.execute("SET idle_session_timeout = 0").await?;
+                Self::Postgres(connection)
+            }
+            DatabaseSettings::MariaDb(server) => {
+                let mut connection = mariadb_connection(settings, server).await?;
+                // One year is the highest value.
+                connection
+                    .execute("SET SESSION wait_timeout = 31536000")
+                    .await?;
+                Self::MariaDb(connection)
+            }
+        }))
+    }
+
     async fn try_lock(&mut self) -> Result<bool, Error> {
         match self {
             Self::Sqlite { path, file } => match file.try_lock() {

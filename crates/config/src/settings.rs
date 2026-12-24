@@ -10,7 +10,10 @@ use url::Url;
 
 use crate::database;
 use crate::sources::Values;
-use crate::value::{AnyNumber, CookiePrefix, ExistingFile, OptionalJson, Port, Value};
+use crate::value::{
+    AbsolutePath, AnyNumber, CookiePrefix, ExistingFile, Id, OptionalJson, OwnPort,
+};
+use crate::value::{Port, Value};
 use crate::{
     ArchiveFileGeneration, BasePath, Cleaning, ColorConversion, HttpsHeader, INSTALLATION, OcrMode,
     OutputType, Problems, Rate, Schedule, SecretKey,
@@ -30,6 +33,7 @@ pub struct Settings {
     pub web: Option<PathBuf>,
     pub time_zone: TimeZone,
     pub listen: Listen,
+    pub container_folders: Vec<ContainerFolder>,
     pub database: DatabaseSettings,
     pub directories: Directories,
     pub proxy: Proxy,
@@ -66,6 +70,36 @@ pub struct Settings {
 pub struct Listen {
     pub address: IpAddr,
     pub port: u16,
+}
+
+/// What root needs at the start of the container. Only the environment sets it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Container {
+    /// The image sets this. Then a process of root becomes this user.
+    pub is_container: bool,
+    pub user: ContainerUser,
+    pub folders: Vec<ContainerFolder>,
+}
+
+/// The IDs of the user `paperless` in the container, if they are not 1000.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ContainerUser {
+    pub uid: Option<u32>,
+    pub gid: Option<u32>,
+}
+
+/// A folder that the start of the container creates and gives to its user.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ContainerFolder {
+    /// The absolute path as somebody wrote it. `Directories` has followed its
+    /// links already, but root must look at each of them.
+    pub path: PathBuf,
+    /// The setting with this path. Some folders have a fixed place.
+    pub setting: Option<&'static str>,
+    /// Whether documents are lost when this folder is not in a volume.
+    pub keeps_documents: bool,
+    /// Whether nobody else may look into it.
+    pub is_private: bool,
 }
 
 /// The folders of an installation. The paths are absolute.
@@ -173,6 +207,7 @@ impl Settings {
             web: values.get_filled("DEPAPER_WEB_DIR"),
             time_zone: values.get("PAPERLESS_TIME_ZONE").unwrap_or(TimeZone::UTC),
             listen: Listen::read(values),
+            container_folders: ContainerFolder::read_all(values),
             database: database::read(values, &directories.data),
             directories,
             proxy: Proxy::read(values),
@@ -215,34 +250,85 @@ impl Settings {
 }
 
 impl Listen {
-    fn read(values: &mut Values) -> Self {
+    pub(crate) fn read(values: &mut Values) -> Self {
         let address = values
             .get("GRANIAN_HOST")
             .or(values.get_filled("PAPERLESS_BIND_ADDR"));
-        let port = values
-            .get_filled("GRANIAN_PORT")
-            .or(values.get_filled("PAPERLESS_PORT"));
+        let port = values.get_filled("GRANIAN_PORT").map(|Port(port)| port);
+        let own = match values.get_filled("PAPERLESS_PORT") {
+            Some(OwnPort::Port(port)) => Some(port),
+            Some(OwnPort::OfKubernetes) => {
+                values.warnings.push(
+                    "PAPERLESS_PORT has the address of a service of Kubernetes, which has no \
+                     effect; set GRANIAN_PORT for another port than 8000"
+                        .into(),
+                );
+                None
+            }
+            None => None,
+        };
         Self {
             address: address.unwrap_or(Ipv6Addr::UNSPECIFIED.into()),
-            port: port.map_or(8000, |Port(port)| port),
+            port: port.or(own).unwrap_or(8000),
         }
     }
 }
 
 impl Directories {
     fn read(values: &mut Values) -> Self {
-        let mut directory = |name, default| {
-            let path = values.get_filled(name);
-            path.unwrap_or_else(|| Path::new(INSTALLATION).join(default))
-        };
+        let home = Path::new(INSTALLATION);
+        let mut directory = |setting, default| values.get_filled(setting).unwrap_or(default);
         Self {
-            data: directory("PAPERLESS_DATA_DIR", "data"),
-            media: directory("PAPERLESS_MEDIA_ROOT", "media"),
-            consumption: directory("PAPERLESS_CONSUMPTION_DIR", "consume"),
-            scratch: values
-                .get_filled("PAPERLESS_SCRATCH_DIR")
-                .unwrap_or_else(|| std::env::temp_dir().join("paperless")),
+            data: directory("PAPERLESS_DATA_DIR", home.join("data")),
+            media: directory("PAPERLESS_MEDIA_ROOT", home.join("media")),
+            consumption: directory("PAPERLESS_CONSUMPTION_DIR", home.join("consume")),
+            scratch: directory("PAPERLESS_SCRATCH_DIR", scratch()),
         }
+    }
+}
+
+fn scratch() -> PathBuf {
+    std::env::temp_dir().join("paperless")
+}
+
+impl Container {
+    pub(crate) fn read(values: &mut Values) -> Self {
+        Self {
+            is_container: values.get("DEPAPER_CONTAINER").unwrap_or(false),
+            user: ContainerUser {
+                uid: values.get_filled("USERMAP_UID").map(|Id(id)| id),
+                gid: values.get_filled("USERMAP_GID").map(|Id(id)| id),
+            },
+            folders: ContainerFolder::read_all(values),
+        }
+    }
+}
+
+impl ContainerFolder {
+    fn read_all(values: &mut Values) -> Vec<Self> {
+        let home = Path::new(INSTALLATION);
+        let of_settings = [
+            ("PAPERLESS_DATA_DIR", home.join("data"), true),
+            ("PAPERLESS_MEDIA_ROOT", home.join("media"), true),
+            ("PAPERLESS_CONSUMPTION_DIR", home.join("consume"), false),
+            ("PAPERLESS_SCRATCH_DIR", scratch(), false),
+        ];
+        let of_settings = of_settings.map(|(setting, default, keeps_documents)| Self {
+            path: values
+                .get_filled(setting)
+                .map_or(default, |AbsolutePath(path)| path),
+            setting: Some(setting),
+            keeps_documents,
+            is_private: false,
+        });
+        // For exports, and for the keys of encrypted mail.
+        let fixed = [("export", false), (".gnupg", true)].map(|(name, is_private)| Self {
+            path: home.join(name),
+            setting: None,
+            keeps_documents: false,
+            is_private,
+        });
+        of_settings.into_iter().chain(fixed).collect()
     }
 }
 

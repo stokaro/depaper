@@ -23,6 +23,12 @@ pub enum Error {
 pub enum FileError {
     #[error("Depaper cannot process files of the type {media_type}")]
     Unsupported { media_type: String },
+    /// The file can be fine. Other programs may show it.
+    #[error(
+        "Depaper does not support this kind of picture: {reason}. Save it in another format, \
+         for example PDF or PNG, and import it again"
+    )]
+    PictureNotSupported { reason: String },
     #[error("the file is empty")]
     Empty,
     #[error("the file is damaged and cannot be repaired: {reason}")]

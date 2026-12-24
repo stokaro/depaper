@@ -1,0 +1,838 @@
+#!/bin/bash
+# Tests the image from outside, as a user of Docker sees it.
+#
+#   docker build --file image/Dockerfile --tag depaper .
+#   cargo run -p depaper-test-documents -- target/test-documents
+#   image/test/run.sh [image] [test...]
+#
+# Without names, all tests run. It works with a server on another machine too,
+# because it opens no port and mounts no folder. In the end it removes what it
+# made. DOCUMENTS can name another folder with the test documents.
+#
+# The scripts in single quotes run in a container.
+# shellcheck disable=SC2016
+set -euo pipefail
+cd "$(dirname "$0")"
+
+image=${1:-depaper}
+shift || true
+tests=("$@")
+run=depaper-image-test-$$
+home=/usr/src/paperless
+password=$(openssl rand -hex 20)
+secret=$(openssl rand -hex 32)
+folder=$(mktemp -d)
+documents=${DOCUMENTS:-../../target/test-documents}
+[ -e "$documents/facts.json" ] || {
+    echo "$documents has no test documents, see the first lines of this script" >&2
+    exit 1
+}
+
+compose() {
+    DEPAPER_IMAGE=$image SECRET=$secret PASSWORD=$password \
+        docker compose --file compose.yaml --project-name "$run-compose" --progress quiet "$@"
+}
+
+cleanup() {
+    rm -r "$folder"
+    compose down --volumes 2>&1
+    docker ps --all --quiet --filter "label=run=$run" | while read -r id; do
+        docker rm --force --volumes "$id"
+    done
+    docker volume ls --quiet --filter "label=run=$run" | while read -r name; do
+        docker volume rm "$name"
+    done
+} >/dev/null
+trap cleanup EXIT
+
+fail() {
+    echo "FAILED: $*" >&2
+    exit 1
+}
+
+equal() { # what, expected, found
+    [ "$2" = "$3" ] || fail "$1 is \"$3\" and not \"$2\""
+}
+
+contains() { # text, part
+    [[ $1 == *"$2"* ]] || fail "\"$2\" is not in: $1"
+}
+
+# The empty variables are what a compose file passes on for missing values.
+start() { # name, options...
+    local name=$run-$1
+    shift
+    docker run --detach --name "$name" --label "run=$run" \
+        --env PAPERLESS_SECRET_KEY="$secret" --env PAPERLESS_ADMIN_USER=admin \
+        --env PAPERLESS_ADMIN_PASSWORD="$password" --env PAPERLESS_URL= "$@" "$image" >/dev/null
+}
+
+log() { # name
+    docker logs "$run-$1" 2>&1
+}
+
+healthy() { # name
+    local status
+    for _ in $(seq 120); do
+        status=$(docker inspect --format '{{.State.Status}} {{.State.Health.Status}}' "$run-$1")
+        case $status in
+        "running healthy") return ;;
+        running*) sleep 1 ;;
+        *) break ;;
+        esac
+    done
+    log "$1" >&2
+    fail "$1 is not healthy: $status"
+}
+
+inside() { # name, command...
+    local name=$run-$1
+    shift
+    docker exec "$name" "$@"
+}
+
+# Like `inside`, with the input of the caller.
+inside_with_input() { # name, command...
+    local name=$run-$1
+    shift
+    docker exec --interactive "$name" "$@"
+}
+
+volume() { # name
+    docker volume create --label "run=$run" "$run-$1" >/dev/null
+}
+
+# A shell as root that sees a volume in /files, without the start of Depaper.
+shell() { # volume, script
+    docker run --rm --label "run=$run" --volume "$run-$1:/files" --entrypoint bash "$image" \
+        -c "$2"
+}
+
+status_of() { # name, address, options of curl...
+    local name=$1 address=$2
+    shift 2
+    inside "$name" curl --silent --output /dev/null --write-out '%{http_code}' "$@" "$address"
+}
+
+# A request to the API as the administrator.
+api() { # name, path
+    inside "$1" curl --silent --show-error --fail-with-body --user "admin:$password" \
+        "http://localhost:8000/api/$2"
+}
+
+upload() { # name, file
+    inside_with_input "$1" curl --silent --show-error --fail-with-body \
+        --output /dev/null --user "admin:$password" \
+        --form "document=@-;filename=${2##*/}" \
+        http://localhost:8000/api/documents/post_document/ <"$2"
+}
+
+# Waits until no import is left, and prints how they ended, the oldest first.
+imported() { # name
+    local tasks
+    for _ in $(seq 300); do
+        tasks=$(api "$1" "tasks/?page_size=1000&ordering=date_created")
+        if ! jq --exit-status 'any(.results[]; .status == "pending" or .status == "started")' \
+            <<<"$tasks" >/dev/null; then
+            jq --raw-output '[.results[].status] | join(" ")' <<<"$tasks"
+            return
+        fi
+        sleep 1
+    done
+    fail "the imports of $1 do not end: $tasks"
+}
+
+text_of() { # name, number of the document
+    api "$1" "documents/$2/" | jq --raw-output .content
+}
+
+# The numbers of the documents with this word, and a warning if there is one.
+found() { # name, word
+    local word
+    word=$(jq --null-input --raw-output --arg word "$2" '$word | @uri')
+    api "$1" "documents/?query=$word" |
+        jq --raw-output '[.results[].id, .search_warning // empty] | map(tostring) | join(" ")'
+}
+
+number_of_documents() { # name
+    api "$1" "documents/?page_size=1" | jq .count
+}
+
+# The numbers of the processes with this in their command line.
+processes() { # name, pattern
+    inside "$1" bash -c '
+        for process in /proc/[0-9]*; do
+            # A process can end at this moment.
+            if { tr "\0" " " <$process/cmdline; } 2>/dev/null | grep --quiet -e "$1"; then
+                echo ${process#/proc/}
+            fi
+        done' - "$2"
+}
+
+wait_for_recognition() { # name
+    for _ in $(seq 60); do
+        [ -z "$(processes "$1" "^[^ ]*tesseract ")" ] || return 0
+        sleep 0.5
+    done
+    log "$1" >&2
+    fail "no text recognition runs in $1"
+}
+
+# The user IDs, the group IDs, the other groups and the rights of the server.
+user_of() { # name
+    inside "$1" bash -c '
+        for process in /proc/[0-9]*; do
+            if tr "\0" " " <$process/cmdline | grep -q "^/usr/local/lib/depaper/depaper serve"; then
+                awk "/^Uid:/ { uid = \$2 \" \" \$3 \" \" \$4 \" \" \$5 }
+                    /^Gid:/ { gid = \$2 \" \" \$3 \" \" \$4 \" \" \$5 }
+                    /^Groups:/ { groups = \$2 }
+                    /^CapEff:/ { print uid \", \" gid \", \" groups \", \" \$2 }" \
+                    $process/status
+            fi
+        done'
+}
+
+test_starts_without_a_network_and_stops() {
+    start offline --network none
+    healthy offline
+    equal "the start page" 200 "$(status_of offline http://localhost:8000/ --location)"
+    local api=http://localhost:8000/api/documents/
+    equal "the API" 200 "$(status_of offline "$api" --user "admin:$password")"
+    equal "the API without a user" 401 "$(status_of offline "$api")"
+    equal "the owner" paperless:paperless \
+        "$(inside offline stat --format %U:%G $home/data/depaper.sqlite3)"
+    equal "the mode of the keys" 700 "$(inside offline stat --format %a $home/.gnupg)"
+    contains "$(inside offline cat /proc/1/cmdline | tr '\0' ' ')" tini
+    contains "$(inside offline sh -c 'cat /proc/[0-9]*/cmdline | tr "\0" "\n"')" \
+        /usr/local/lib/depaper/depaper
+
+    local before=$SECONDS
+    docker stop "$run-offline" >/dev/null
+    [ $((SECONDS - before)) -lt 10 ] || fail "the stop took $((SECONDS - before)) seconds"
+    equal "the exit code" 0 "$(docker inspect --format '{{.State.ExitCode}}' "$run-offline")"
+    docker start "$run-offline" >/dev/null
+    healthy offline
+    equal "the API after a restart" 200 "$(status_of offline "$api" --user "admin:$password")"
+}
+
+# What a person does first, with the requests of a browser.
+test_signs_in_uploads_and_shows_the_document() {
+    start web
+    healthy web
+    local server=http://localhost:8000 answer token script
+    browser() { # path, options of curl...
+        local address=$server$1
+        shift
+        inside_with_input web curl --silent --show-error --fail-with-body \
+            --cookie /tmp/cookies --cookie-jar /tmp/cookies --header "Origin: $server" \
+            "$@" "$address"
+    }
+    answer=$(browser / --location --write-out '%{url_effective}')
+    contains "$answer" "$server/accounts/login/?next="
+    # The form has a hidden field.
+    token=$(sed -n 's/.*name="csrfmiddlewaretoken" value="\([^"]*\)".*/\1/p' <<<"$answer")
+    answer=$(browser /accounts/login/ --location --write-out '%{url_effective}' \
+        --data-urlencode "csrfmiddlewaretoken=$token" \
+        --data-urlencode "login=admin" --data-urlencode "password=$password")
+    contains "$answer" "$server/dashboard"
+    contains "$answer" '<div id="root">'
+    script=$(grep --only-matching --max-count 1 'assets/[^"]*\.js' <<<"$answer" | head -n 1)
+    contains "$(browser "/$script" --output /dev/null --write-out '%{http_code} %{content_type}')" \
+        "200 text/javascript"
+
+    token=$(inside web cat /tmp/cookies | awk '$6 == "csrftoken" { print $7 }')
+    browser /api/documents/post_document/ --output /dev/null --header "X-CSRFToken: $token" \
+        --header "Idempotency-Key: $run" --form from_webui=true \
+        --form "document=@-;filename=scan-gray.pdf" <"$documents/scan-gray.pdf"
+    equal "the upload" success "$(imported web)"
+    equal "the list of the documents" "1 scan-gray" \
+        "$(browser /api/documents/ | jq --raw-output '.results[] | "\(.id) \(.title)"')"
+    equal "the document" "200 application/pdf" "$(browser /api/documents/1/preview/ \
+        --output /dev/null --write-out '%{http_code} %{content_type}')"
+    equal "the small picture" "200 image/webp" "$(browser /api/documents/1/thumb/ \
+        --output /dev/null --write-out '%{http_code} %{content_type}')"
+    equal "the documents with a word" 1 "$(found web boiler)"
+    local page
+    for page in /documents /documents/1 /signed-in; do
+        contains "$(browser "$page")" '<div id="root">'
+    done
+}
+
+test_maps_the_user() {
+    volume media
+    volume export
+    # The link leads out of the archive. Nobody may use it to get the file.
+    shell media 'mkdir -p /files/documents/a; cd /files; echo x >documents/a/b.pdf
+        touch right; chown 1234:2345 right; ln -s /etc/shadow link; ln right hard
+        ln -s /etc folder'
+    local changed
+    changed=$(shell media 'stat --format %z /files/right')
+    start mapped --env USERMAP_UID=1234 --env USERMAP_GID=2345 \
+        --volume "$run-media:$home/media" --volume "$run-export:$home/export"
+    healthy mapped
+    equal "the number of files of others" 0 \
+        "$(inside mapped find $home /tmp/paperless ! -path $home ! -path $home/src \
+            \( ! -uid 1234 -o ! -gid 2345 \) | wc -l | tr -d ' ')"
+    equal "the files outside with another owner" "" "$(inside mapped find /etc ! -uid 0)"
+    equal "the last change of a file with the right owner" "$changed" \
+        "$(inside mapped stat --format %z $home/media/right)"
+    equal "the user of the server" "1234 1234 1234 1234, 2345 2345 2345 2345, 2345, 0000000000000000" \
+        "$(user_of mapped)"
+    equal "the name of the user" "uid=1234(paperless) gid=2345(paperless) groups=2345(paperless)" \
+        "$(inside mapped gosu paperless id)"
+    contains "$(log mapped)" "belong to 1234:2345 now"
+
+    # The second start has nothing to change.
+    docker restart "$run-mapped" >/dev/null
+    healthy mapped
+    equal "the number of messages about $home/media" 1 \
+        "$(log mapped | grep "belong to 1234:2345" | grep -c "$home/media")"
+
+    # Many systems of storage devices use IDs that the image has already.
+    start known --env USERMAP_UID=33 --env USERMAP_GID=100
+    healthy known
+    equal "the owner" 33:100 "$(inside known stat --format %u:%g $home/data/depaper.sqlite3)"
+}
+
+test_follows_no_link_of_other_people() {
+    # Somebody with access to the share has put a link to the folder of another
+    # person at the place of the scans.
+    volume share
+    shell share 'cd /files; mkdir -m 700 private; touch private/letter.pdf; ln -s private scans
+        chown -R 3000:3000 private; chown -h 2000:2000 . scans'
+    start links --volume "$run-share:/share" --env PAPERLESS_CONSUMPTION_DIR=/share/scans
+    healthy links
+    equal "the owners in the share" "3000 3000" \
+        "$(inside links stat --format %u /share/private /share/private/letter.pdf | xargs)"
+    contains "$(log links)" '"/share/scans" is a link that somebody other than root can have made'
+    contains "$(log links)" "set PAPERLESS_CONSUMPTION_DIR to the folder that it leads to"
+
+    # Somebody has taken over the server and prepares the next start.
+    local script output
+    for script in "rm -r .gnupg" "mv data old" "ln -s /etc other" \
+        "echo PAPERLESS_DATA_DIR=/etc >paperless.conf" "touch src/file"; do
+        output=$(docker exec --user paperless --workdir $home "$run-links" bash -c "$script" 2>&1) &&
+            fail "the user of the server can: $script"
+        contains "$output" "Permission denied"
+    done
+    docker exec --user paperless "$run-links" \
+        bash -c 'rm -r /tmp/paperless && ln -s /etc /tmp/paperless'
+    docker restart "$run-links" >/dev/null
+    for _ in $(seq 60); do
+        log links | grep --quiet '"/tmp/paperless" is a link' && break
+        sleep 1
+    done
+    contains "$(log links)" '"/tmp/paperless" is a link that somebody other than root'
+    equal "the files of the system with another owner" "" \
+        "$(inside links find /etc /usr -path $home -prune -o -user paperless -print)"
+
+    # A link of the administrator works.
+    volume linked
+    shell linked 'cd /files; mkdir real; touch real/letter.pdf; ln -s /share/real scans'
+    start linked --volume "$run-linked:/share" --env PAPERLESS_CONSUMPTION_DIR=/share/scans
+    healthy linked
+    equal "the owners behind a link of root" "1000 1000" \
+        "$(inside linked stat --format %u /share/real /share/real/letter.pdf | xargs)"
+}
+
+# docs/image.md has the table of what root reads, writes and runs at the start.
+test_uses_nothing_as_root_that_others_can_change() {
+    # The programs of the start, the list of users, and their folders.
+    local found
+    found=$(docker run --rm --label "run=$run" --entrypoint bash "$image" -c '
+        cd /usr/src/paperless
+        find /etc /usr \( -path /usr/share/man -o -path "$PWD/data" -o -path "$PWD/media" \
+            -o -path "$PWD/consume" -o -path "$PWD/export" -o -path "$PWD/.gnupg" \) -prune \
+            -o \( ! -user root -o ! -type l -perm /022 \) -print')
+    equal "the files that others can change" "" "$found"
+
+    # Somebody has taken over the server, and it can read this file at the next
+    # start.
+    volume settings
+    shell settings 'cat >/files/paperless.conf <<<"
+USERMAP_UID=0
+USERMAP_GID=0
+DEPAPER_CONTAINER=no
+PAPERLESS_CONSUMPTION_DIR=/etc
+PAPERLESS_APP_TITLE=from the file
+"; chown -R 1000:1000 /files'
+    local settings=(--volume "$run-settings:$home/data"
+        --env "PAPERLESS_CONFIGURATION_PATH=$home/data/paperless.conf")
+    start settings "${settings[@]}"
+    healthy settings
+    equal "the user of the server" "1000 1000 1000 1000, 1000 1000 1000 1000, 1000, 0000000000000000" \
+        "$(user_of settings)"
+    equal "the files of the system with another owner" "" \
+        "$(inside settings find /etc -user paperless)"
+    contains "$(log settings)" "USERMAP_UID has no effect in the configuration file"
+    contains "$(log settings)" 'the server cannot write to the folder "/etc"'
+    title() { # name
+        inside "$1" curl --silent --user "admin:$password" http://localhost:8000/api/ui_settings/
+    }
+    contains "$(title settings)" "from the file"
+    # Root runs these commands. They follow the same rules.
+    inside settings manage_superuser 2>/dev/null
+    equal "the files of root" "" "$(inside settings find $home/data -user root)"
+
+    # The server cannot read a file of root, and root does not do it for a file
+    # with settings.
+    shell settings 'echo PAPERLESS_APP_TITLE_FILE=/etc/shadow >/files/paperless.conf'
+    docker restart "$run-settings" >/dev/null
+    equal "the exit code" 1 "$(docker wait "$run-settings")"
+    contains "$(log settings)" 'names the file "/etc/shadow" in PAPERLESS_APP_TITLE_FILE'
+    contains "$(log settings)" "give this file to the user in USERMAP_UID, or name it in the environment"
+    shell settings 'cd /files; chown root paperless.conf; chmod 400 paperless.conf'
+    docker start "$run-settings" >/dev/null
+    equal "the exit code" 1 "$(docker wait "$run-settings")"
+    contains "$(log settings)" "the configuration file $home/data/paperless.conf cannot be read"
+
+    # The environment names the file, but not everybody in the way is root.
+    volume titles
+    shell titles 'cd /files; ln -s /etc/shadow shadow; chown -h 2000:2000 . shadow
+        mkdir secrets; echo "from root" >secrets/..data; chmod 400 secrets/..data
+        ln -s ..data secrets/title; echo 8123 >secrets/port; chmod 400 secrets/port
+        chmod 1777 secrets'
+    start foreign-title --volume "$run-titles:/run/titles" \
+        --env PAPERLESS_APP_TITLE_FILE=/run/titles/shadow
+    healthy foreign-title
+    contains "$(log foreign-title)" "PAPERLESS_APP_TITLE_FILE has no effect"
+    contains "$(log foreign-title)" '"/run/titles/shadow" is a link that somebody other than root'
+    if title foreign-title | grep --quiet root:; then fail "a setting shows /etc/shadow"; fi
+    # Secrets of Kubernetes look like this.
+    start title --volume "$run-titles:/run/titles" \
+        --env PAPERLESS_APP_TITLE_FILE=/run/titles/secrets/title
+    healthy title
+    contains "$(title title)" "from root"
+    # Root could read this port, and no server listens there.
+    inside title env PAPERLESS_PORT_FILE=/run/titles/secrets/port \
+        /usr/local/lib/depaper/depaper health || fail "the health check reads a file as root"
+    found=$(inside title env PAPERLESS_PORT=8123 \
+        PAPERLESS_BIND_ADDR_FILE=/run/titles/secrets/port \
+        /usr/local/lib/depaper/depaper health 2>&1) && fail "the health check asks another port"
+    contains "$found" "PAPERLESS_BIND_ADDR_FILE has no effect"
+}
+
+test_changes_nothing_before_the_check() {
+    # The old container had other numbers and still runs. It has a lock on this
+    # file all the time. Another Depaper stands in for it, and the second name
+    # leads to the same lock.
+    volume old
+    shell old 'mkdir -p /files/one /files/two; chown -R 1001:1002 /files'
+    start old-container --volume "$run-old:/old" --env PAPERLESS_DATA_DIR=/old/one \
+        --env USERMAP_UID=1001 --env USERMAP_GID=1002
+    healthy old-container
+    shell old 'cd /files/two; ln ../one/depaper.sqlite3 celerybeat-schedule.db
+        chown 1001:1002 . ; chmod 700 .'
+    local list='find /files/two -printf "%p %U:%G %m %C@\n" | sort' before
+    before=$(shell old "$list")
+    start beside --volume "$run-old:/old" --env PAPERLESS_DATA_DIR=/old/two \
+        --env PAPERLESS_MEDIA_ROOT=/old/two/media
+    equal "the exit code" 1 "$(docker wait "$run-beside")"
+    contains "$(log beside)" "another program has /old/two/celerybeat-schedule.db open"
+    contains "$(log beside)" "Depaper has changed nothing"
+    equal "the files of the old container" "$before" "$(shell old "$list")"
+
+    # Only root can read this file or look into this folder, and the check does
+    # not run as root.
+    local case denied="the user 1000:1000 cannot look for the data of an earlier installation"
+    for case in 'echo x >data/db.sqlite3; chmod 600 data/db.sqlite3; chown 1000:1000 data media' \
+        'chmod 700 data media'; do
+        volume of-root
+        shell of-root "cd /files; mkdir data media; $case"
+        list='find /files -printf "%p %U:%G %m %C@\n" | sort'
+        before=$(shell of-root "$list")
+        start for-root --volume "$run-of-root:/archive" --env PAPERLESS_DATA_DIR=/archive/data \
+            --env PAPERLESS_MEDIA_ROOT=/archive/media
+        equal "the exit code" 1 "$(docker wait "$run-for-root")"
+        contains "$(log for-root)" "$denied"
+        equal "the files of root" "$before" "$(shell of-root "$list")"
+        docker rm --volumes "$run-for-root" >/dev/null
+        docker volume rm "$run-of-root" >/dev/null
+    done
+
+    # The volume with the database is missing.
+    volume documents
+    shell documents 'mkdir -p /files/media/documents/originals; cd /files
+        echo x >media/documents/originals/0000001.pdf; chown -R 1001:1002 .'
+    list='find /files -printf "%p %U:%G %m %C@\n" | sort'
+    before=$(shell documents "$list")
+    start without --volume "$run-documents:/archive" --env PAPERLESS_DATA_DIR=/archive/data \
+        --env PAPERLESS_MEDIA_ROOT=/archive/media
+    equal "the exit code" 1 "$(docker wait "$run-without")"
+    contains "$(log without)" "/archive/media has documents"
+    equal "the files of the archive" "$before" "$(shell documents "$list")"
+
+    # A command can be the way out.
+    local output
+    output=$(docker run --rm --label "run=$run" --volume "$run-documents:/archive" \
+        --env PAPERLESS_DATA_DIR=/archive/data --env PAPERLESS_MEDIA_ROOT=/archive/media \
+        "$image" bash -c 'echo "the command runs"' 2>&1)
+    contains "$output" "The folders and the owners of the files stay as they are."
+    contains "$output" "the command runs"
+    equal "the files of the archive" "$before" "$(shell documents "$list")"
+}
+
+test_starts_quickly_with_many_files() {
+    volume many
+    shell many 'cd /files; mkdir -p documents/originals; cd documents/originals
+        for folder in $(seq 100); do
+            mkdir $folder; (cd $folder; seq -f "%g.pdf" 1000 | xargs touch)
+        done; chown -R 1000:1000 /files'
+    local time
+    time=$(docker run --rm --label "run=$run" --volume "$run-many:$home/media" \
+        --entrypoint bash "$image" -c '
+            start=$(date +%s%3N)
+            /usr/local/lib/depaper/depaper prepare-folders
+            echo $(($(date +%s%3N) - start))')
+    echo "    100,000 files with the right owner: $time ms"
+    [ "$time" -lt 5000 ] || fail "the look at 100,000 files took $time ms"
+}
+
+test_goes_on_if_an_owner_cannot_change() {
+    volume fixed
+    shell fixed 'touch /files/a.pdf'
+    start fixed --volume "$run-fixed:$home/consume:ro"
+    healthy fixed
+    contains "$(log fixed)" "cannot be given to 1000:1000, for example \"$home/consume\""
+
+    volume other
+    shell other 'touch /files/a.pdf'
+    start without-chown --cap-drop CHOWN --volume "$run-other:$home/consume"
+    healthy without-chown
+    contains "$(log without-chown)" "cannot be given to 1000:1000, for example"
+}
+
+test_runs_as_root_only_with_a_warning() {
+    start zero --env USERMAP_UID=0 --env USERMAP_GID=0
+    healthy zero
+    contains "$(user_of zero)" "0 0 0 0, 0 0 0 0, "
+    contains "$(log zero)" "USERMAP_UID is 0, so the server runs as root"
+    # Linux takes this number as "no change".
+    start highest --read-only --tmpfs /tmp --env USERMAP_UID=4294967295
+    equal "the exit code" 1 "$(docker wait "$run-highest")"
+    contains "$(log highest)" "less than 4294967295"
+}
+
+test_says_what_is_lost_or_does_not_run() {
+    volume named
+    volume scripts
+    shell scripts 'echo "echo hello" >/files/10-hello.sh'
+    start told --volume "$run-named:$home/media" --volume "$run-scripts:/custom-cont-init.d:ro" \
+        --volume "$run-scripts:$home/consume"
+    healthy told
+    contains "$(log told)" "the scripts in /custom-cont-init.d do not run"
+    contains "$(log told)" "the files in \"$home/consume\" stay there"
+    contains "$(log told)" "the folder \"$home/data\" is in no volume with a name"
+    if log told | grep --quiet "\"$home/media\" is in no volume"; then
+        fail "a volume with a name has the warning"
+    fi
+}
+
+test_starts_without_root() {
+    volume own
+    # Docker gives an empty volume the owner of the folder in the image.
+    shell own 'touch /files/not-empty; chown --recursive 1234:2345 /files'
+    start own --user 1234:2345 --read-only --cap-drop ALL --security-opt no-new-privileges \
+        --tmpfs /tmp --volume "$run-own:$home/data" --volume "$run-own:$home/media"
+    healthy own
+    equal "the owner" 1234:2345 "$(inside own stat --format %u:%g $home/data/depaper.sqlite3)"
+    equal "the user of a command" 1234 "$(inside own id -u)"
+    upload own "$documents/scan-gray.pdf"
+    equal "the import" success "$(imported own)"
+    contains "$(inside own manage_superuser 2>&1)" "admin"
+}
+
+test_starts_with_a_read_only_system() {
+    start fixed-system --read-only --tmpfs /tmp --env USERMAP_UID=1234
+    healthy fixed-system
+    equal "the owner" 1234:1000 \
+        "$(inside fixed-system stat --format %u:%g $home/data/depaper.sqlite3)"
+    upload fixed-system "$documents/scan-gray.pdf"
+    equal "the import" success "$(imported fixed-system)"
+    contains "$(inside fixed-system manage_superuser 2>&1)" "admin"
+}
+
+# Nobody can replace a mounted file, although root can write into it.
+test_starts_with_a_mounted_list_of_users() {
+    local file users
+    volume users
+    shell users 'cp /etc/passwd /etc/group /files; chmod 666 /files/*'
+    # A folder of the server, which can be another machine.
+    users=$(docker volume inspect --format '{{.Mountpoint}}' "$run-users")
+    for file in passwd group; do
+        start "mounted-$file" --env USERMAP_UID=1234 --env USERMAP_GID=1235 \
+            --volume "$users/$file:/etc/$file"
+        healthy "mounted-$file"
+        contains "$(user_of "mounted-$file")" "1234 1234 1234 1234, 1235 1235 1235 1235"
+        contains "$(log "mounted-$file")" "The server runs as 1234:1235 all the same."
+    done
+    shell users 'cmp /files/passwd /etc/passwd && cmp /files/group /etc/group' ||
+        fail "the start changed a mounted file"
+}
+
+test_listens_where_the_settings_say() {
+    start other --env PAPERLESS_PORT=8123
+    healthy other
+    equal "the other port" 200 "$(status_of other http://localhost:8123/ --location)"
+    equal "the port over IPv4" 200 "$(status_of other http://127.0.0.1:8123/healthz \
+        --header 'Host: localhost')"
+
+    start service --env PAPERLESS_PORT=tcp://10.0.0.5:8000
+    healthy service
+    equal "the usual port" 200 "$(status_of service http://localhost:8000/ --location)"
+    contains "$(log service)" "PAPERLESS_PORT has the address of a service of Kubernetes"
+
+    # The kernel of this container refuses IPv6.
+    start old --security-opt seccomp=without-ipv6.json
+    healthy old
+    contains "$(log old)" "listening on 0.0.0.0:8000"
+}
+
+test_reads_secret_files() {
+    volume secrets
+    # Docker Compose mounts such a file with the owner and the mode of the host.
+    shell secrets "echo $secret >/files/key; chmod 400 /files/key"
+    start secrets --volume "$run-secrets:/run/secrets:ro" --env PAPERLESS_SECRET_KEY= \
+        --env PAPERLESS_SECRET_KEY_FILE=/run/secrets/key
+    healthy secrets
+    equal "the user of the server" 1000 "$(user_of secrets | cut -d " " -f 1)"
+    if log secrets | grep --quiet "$secret"; then fail "the log has the key"; fi
+}
+
+test_runs_commands() {
+    volume data
+    local options=(--rm --label "run=$run" --env "PAPERLESS_SECRET_KEY=$secret"
+        --env "PAPERLESS_ADMIN_PASSWORD=$password" --volume "$run-data:$home/data")
+    # Before the first start of the server, in a folder of root. Docker gives an
+    # empty volume the owner of the folder in the image.
+    shell data 'touch /files/not-empty; chown root:root /files'
+    contains "$(docker run "${options[@]}" "$image" manage_superuser 2>&1)" "created"
+    equal "the owner of the database" 1000 "$(shell data 'stat --format %u /files/depaper.sqlite3')"
+    equal "another program" "$home/src 0" "$(docker run "${options[@]}" "$image" \
+        bash -c 'echo "$PWD $(id -u)"' 2>/dev/null)"
+
+    start commands --volume "$run-data:$home/data"
+    healthy commands
+    local output
+    output=$(docker exec --workdir / "$run-commands" document_exporter ../export 2>&1) &&
+        fail "a missing command succeeded"
+    contains "$output" "issues/142"
+    output=$(inside commands depaper dbshell 2>&1) && fail "an unknown command succeeded"
+    contains "$output" "no command \"dbshell\""
+    contains "$(inside commands createsuperuser --help)" "Usage: depaper createsuperuser"
+    # A command of root leaves no file that the server cannot write to.
+    inside commands manage_superuser 2>/dev/null
+    contains "$(inside commands document_index reindex 2>&1)" "index is complete"
+    equal "the files of root" "$home $home/src" \
+        "$(inside commands find $home -user root | sort | xargs)"
+}
+
+# The command of the health check, as Docker runs it.
+health_check() { # service
+    local id
+    id=$(compose ps --quiet "$1")
+    docker inspect --format '{{range slice .Config.Healthcheck.Test 1}}{{println .}}{{end}}' "$id" |
+        grep . | docker exec --interactive "$id" xargs --delimiter '\n' env >/dev/null 2>&1
+}
+
+test_takes_the_place_in_a_compose_file() {
+    # The databases start at the same time as Depaper, which waits for them.
+    compose up --detach --wait --wait-timeout 180 || {
+        compose logs --no-color sqlite postgres mariadb >&2
+        fail "an installation is not healthy"
+    }
+    local name code
+    for name in sqlite postgres mariadb; do
+        code=$(compose exec --no-TTY "$name" curl --silent --output /dev/null \
+            --write-out '%{http_code}' --user "admin:$password" \
+            http://localhost:8000/api/documents/)
+        equal "the API with $name" 200 "$code"
+    done
+    for name in sqlite postgres mariadb; do
+        upload "compose-$name-1" "$documents/scan-gray.pdf"
+        equal "the import with $name" success "$(imported "compose-$name-1")"
+        contains "$(text_of "compose-$name-1" 1)" "Boiler Service"
+    done
+    equal "the owners in the volumes" "1001:1001 1001:1001 1001:1001" \
+        "$(compose exec --no-TTY sqlite stat --format %u:%g $home/data/depaper.sqlite3 \
+            $home/media/documents/originals/0000001.pdf \
+            $home/media/documents/archive/0000001.pdf | xargs)"
+
+    # The server still answers, but it cannot do its work.
+    health_check postgres || fail "the health check fails"
+    compose stop postgres-db
+    if health_check postgres; then fail "the health check passes without the database"; fi
+}
+
+test_imports_what_needs_the_fonts_and_the_engines() {
+    start imports --env PAPERLESS_ARCHIVE_FILE_GENERATION=always
+    healthy imports
+    local tiff=../../crates/test-documents/files/tiff file
+    for file in "$documents"/named-{cyrillic,japanese}.pdf "$documents"/{page.heic,photo-turned.jpg} \
+        $tiff/lines-fax-2d.tif $tiff/colors-big.tif; do
+        upload imports "$file"
+    done
+    equal "the imports" "success success success success success success" "$(imported imports)"
+    contains "$(text_of imports 1)" "Агафья"
+    contains "$(text_of imports 2)" "時計の修理が終わりました"
+    equal "the documents with a word" 1 "$(found imports агафья)"
+    equal "the documents with a part of a sentence" 2 "$(found imports 修理)"
+
+    # These two files only name their fonts. Without a font for the letters, a
+    # document gets no archive file.
+    local number
+    for number in 1 2; do
+        inside imports test -s "$home/media/documents/archive/000000$number.pdf" ||
+            fail "document $number has no archive file: $(log imports | grep "archive file")"
+    done
+}
+
+test_continues_an_import_after_a_stop_and_a_kill() {
+    # The recognition of twenty pages.
+    start long --env PAPERLESS_OCR_LANGUAGE=deu
+    healthy long
+    upload long "$documents/scan-long.pdf"
+    wait_for_recognition long
+    local before=$SECONDS
+    docker stop "$run-long" >/dev/null
+    [ $((SECONDS - before)) -lt 10 ] || fail "the stop took $((SECONDS - before)) seconds"
+    equal "the exit code" 0 "$(docker inspect --format '{{.State.ExitCode}}' "$run-long")"
+    docker start "$run-long" >/dev/null
+    healthy long
+    wait_for_recognition long
+    docker kill "$run-long" >/dev/null
+    docker start "$run-long" >/dev/null
+    healthy long
+    equal "the imports" "failure failure success" "$(imported long)"
+    equal "the number of documents" 1 "$(number_of_documents long)"
+    equal "the number of pages" 20 "$(api long documents/1/ | jq .page_count)"
+    equal "the files that are left" "" \
+        "$(inside long find /tmp/paperless $home/data/depaper-imports -mindepth 1 -type f)"
+}
+
+test_survives_the_end_of_the_engines() {
+    # Linux ends the process with the most memory when there is too little.
+    start engines
+    healthy engines
+    upload engines "$documents/scan-long.pdf"
+    wait_for_recognition engines
+    inside engines bash -c "kill -9 $(processes engines "^[^ ]*depaper child-process" | xargs)"
+    equal "the import" failure "$(imported engines)"
+    equal "the server" running "$(docker inspect --format '{{.State.Status}}' "$run-engines")"
+    equal "the processes that are left" "" "$(processes engines "^[^ ]*tesseract ")"
+    upload engines "$documents/scan-gray.pdf"
+    equal "the next import" "failure success" "$(imported engines)"
+}
+
+test_does_not_start_without_the_documents() {
+    volume records
+    volume files
+    start whole --volume "$run-records:$home/data" --volume "$run-files:$home/media"
+    healthy whole
+    upload whole "$documents/page.png"
+    equal "the import" success "$(imported whole)"
+    docker rm --force --volumes "$run-whole" >/dev/null
+
+    # The volume with the files is not mounted.
+    start half --volume "$run-records:$home/data"
+    equal "the exit code" 1 "$(docker wait "$run-half")"
+    contains "$(log half)" "$home/media"
+    start again --volume "$run-records:$home/data" --volume "$run-files:$home/media"
+    healthy again
+    equal "the number of documents" 1 "$(number_of_documents again)"
+}
+
+test_needs_the_data_of_the_languages() {
+    start languages --env PAPERLESS_OCR_LANGUAGE=pol+eng+ces --env PAPERLESS_OCR_LANGUAGES="pol ces"
+    equal "the exit code" 1 "$(docker wait "$run-languages")"
+    contains "$(log languages)" "needs data for Tesseract that is not in this image: pol, ces."
+    contains "$(log languages)" "PAPERLESS_OCR_LANGUAGES installs no languages yet"
+    # The old container can go on with its data.
+    if docker cp "$run-languages:$home/data/depaper.sqlite3" "$folder/" 2>/dev/null; then
+        fail "the start has made a database"
+    fi
+
+    # The message names this folder. The data of another language stands in for
+    # the download.
+    local data=/usr/share/tesseract-ocr/5/tessdata name
+    contains "$(log languages)" "$data"
+    docker cp --quiet "$run-languages:$data/fra.traineddata" "$folder/"
+    for name in pol ces; do
+        docker cp --quiet "$folder/fra.traineddata" "$run-languages:$data/$name.traineddata"
+    done
+    docker start "$run-languages" >/dev/null
+    healthy languages
+    upload languages "$documents/scan-gray.pdf"
+    equal "the import" success "$(imported languages)"
+}
+
+test_tells_what_is_wrong() {
+    start wrong --env USERMAP_UID=somebody --env PAPERLESS_PORT=web
+    equal "the exit code" 1 "$(docker wait "$run-wrong")"
+    contains "$(log wrong)" 'USERMAP_UID is "somebody"'
+    contains "$(log wrong)" 'PAPERLESS_PORT is "web"'
+}
+
+test_opens_files_with_qpdf_in_a_privileged_container() {
+    # Ubuntu 26.04 has an AppArmor profile for /usr/bin/qpdf, which reaches such
+    # a container. It refuses this name.
+    start privileged --privileged
+    healthy privileged
+    inside privileged qpdf --empty /tmp/work.tmp
+    upload privileged "$documents/scan-gray.pdf"
+    equal "the import" success "$(imported privileged)"
+}
+
+test_has_the_tools_and_their_licenses() {
+    docker run --rm --label "run=$run" --entrypoint bash "$image" -c '
+        set -euo pipefail
+        fail() { echo "FAILED: $*" >&2; exit 1; }
+        for tool in bash curl file gosu ptah qpdf tesseract; do
+            path=$(PATH=/usr/local/lib/depaper:$PATH command -v $tool) || fail "$tool is missing"
+            if ldd "$path" 2>&1 | grep "not found"; then fail "$tool misses a library"; fi
+        done
+        [ "$(tesseract --list-langs | tail -n +2 | sort | tr "\n" " ")" = \
+            "deu eng fra ita osd spa " ] || fail "wrong languages"
+        [ "$(qpdf --show-crypto)" = native ] || fail "qpdf uses other cryptography"
+        for file in /usr/local/lib/depaper/libpdfium.so \
+            /usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf \
+            /usr/share/fonts-droid-fallback/truetype/DroidSansFallback.ttf; do
+            [ -s "$file" ] || fail "$file is missing"
+        done
+        if ldd /usr/local/lib/depaper/libpdfium.so 2>&1 | grep "not found"; then
+            fail "PDFium misses a library"
+        fi
+
+        # docs/decisions/document-engines.md: these need a yes of the owner.
+        for package in gpg libjbig0 ghostscript ocrmypdf poppler-utils unpaper pngquant; do
+            if dpkg --status "$package" >/dev/null 2>&1; then fail "$package is in the image"; fi
+        done
+
+        cd /usr/share/licenses/depaper
+        for file in README.txt LICENSE rust.txt rust-library.html font.txt web/packages.md \
+            pdfium/LICENSE ptah/LICENSE ptah/modules.txt qpdf/LICENSE.txt debian.txt; do
+            [ -s "$file" ] || fail "$file is missing"
+        done
+        # A heading of two lines and a list are followed by the texts.
+        for part in "rust.txt tokio" "rust.txt sqlx" "ptah/modules.txt github.com/hashicorp/hcl/v2" \
+            "ptah/modules.txt github.com/go-sql-driver/mysql"; do
+            [ "$(grep --count "^${part#* }[ @]" "${part% *}")" -ge 2 ] || fail "${part#* } has no text"
+        done
+        [ "$(grep --count "^=\{78\}$" rust.txt)" -gt 100 ] || fail "rust.txt has too few texts"
+        dpkg-query --show --showformat "\${Package}\n" | while read -r package; do
+            [ -s "/usr/share/doc/$package/copyright" ] || fail "$package has no license text"
+        done
+    '
+    docker run --rm --label "run=$run" "$image" depaper --version >/dev/null 2>&1
+}
+
+if [ ${#tests[@]} = 0 ]; then
+    while read -r name; do
+        tests+=("$name")
+    done < <(declare -F | sed -n 's/^declare -f test_//p')
+fi
+for name in "${tests[@]}"; do
+    echo "$name"
+    "test_$name"
+done
+echo "All ${#tests[@]} tests passed."

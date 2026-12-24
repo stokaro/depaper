@@ -59,3 +59,9 @@ The pictures show letters of Noto Naskh Arabic and Noto Serif Hebrew (Debian pac
 ```sh
 python3 picture-cmyk.py page.png picture-cmyk.jpg
 ```
+
+`files/tiff/` has small TIFF files of rare kinds. All files whose name begins with `lines`, `colors` or `gray` show the same picture as the file with only this name. libtiff 4.7.0 wrote them, so they show whether Depaper reads what another program writes. Pillow 11.1.0 draws the pictures:
+
+```sh
+python3 make.py <folder>
+```

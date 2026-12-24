@@ -522,6 +522,33 @@ pub async fn settle_encryption(
     Ok(Cow::Owned(settled))
 }
 
+/// Why a database server cannot answer yet, for a start that waits for it. A
+/// server that refuses the settings is ready: the next connection says why.
+/// This writes nothing to the log, because the caller asks again and again.
+pub async fn is_starting(settings: &DatabaseSettings) -> Option<String> {
+    let mut settings = settings.clone();
+    let system = settings.system();
+    let (DatabaseSettings::Postgres(server) | DatabaseSettings::MariaDb(server)) = &mut settings
+    else {
+        return None;
+    };
+    let mut result = try_connection(system, server).await;
+    if server.encryption == Encryption::Preferred
+        && let Err(error) = &result
+        && (is_dropped(error) || is_encryption_failure(error))
+    {
+        server.encryption = Encryption::Off;
+        result = try_connection(system, server).await;
+    }
+    let error = result.err()?;
+    let is_starting = match &error {
+        // PostgreSQL answers this while it starts and while it repairs its files.
+        sqlx::Error::Database(error) => error.code().is_some_and(|code| code == "57P03"),
+        error => matches!(error, sqlx::Error::Io(_)) && !is_encryption_failure(error),
+    };
+    is_starting.then(|| error.to_string())
+}
+
 async fn try_connection(system: System, server: &ServerSettings) -> Result<(), sqlx::Error> {
     if system == System::Postgres {
         let options = postgres_options(server);
