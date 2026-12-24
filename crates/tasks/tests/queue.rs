@@ -573,7 +573,7 @@ on_every_system! {
         let two = Limits { at_once: 2, ..ONE };
         let database = Database::connect(&relay.settings).await.unwrap();
         let cut_off = test.serve_with(database, &script, two).await;
-        test.wait_for(&["started", "started"]).await;
+        script.journal_with(2).await;
         let other = test.serve(&script, two).await;
         relay.cut();
         test.wait_for(&["failure", "failure", "started"]).await;
@@ -593,7 +593,7 @@ on_every_system! {
         let script = Script::default();
         let database = Database::connect(&relay.settings).await.unwrap();
         let server = test.serve_with(database, &script, ONE).await;
-        test.wait_for(&["started"]).await;
+        script.journal_with(1).await;
         relay.cut();
         script.journal_with(2).await;
         relay.open();
