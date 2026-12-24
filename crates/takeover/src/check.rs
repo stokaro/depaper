@@ -1,6 +1,7 @@
 //! Finds the old database and makes sure that the takeover understands it.
 
 use std::collections::HashSet;
+use std::path::Path;
 use std::time::Duration;
 
 use depaper_database::{DatabaseSettings, Snapshot, System};
@@ -294,10 +295,7 @@ impl OldDatabase {
             );
             return Ok(());
         };
-        let mut needed = files::size(&old).await?;
-        let mut log = old.into_os_string();
-        log.push("-wal");
-        needed += files::size(log.as_ref()).await?;
+        let mut needed = size_with_log(&old).await?;
         // The new tables have the text of a document a second time, for searches.
         let sql = "SELECT COALESCE(SUM(octet_length(content)), 0) FROM documents_document";
         needed += self.snapshot.all::<(i64,)>(sql.into()).await?[0]
@@ -305,9 +303,9 @@ impl OldDatabase {
             .cast_unsigned();
         // A measured file was 3 percent larger than this sum.
         needed += needed / 10;
-        // An earlier attempt can have left a file, and the next one fills it
-        // again.
-        needed = needed.saturating_sub(files::size(file).await?);
+        // An earlier attempt can have left its files, and the next one fills
+        // them again.
+        needed = needed.saturating_sub(size_with_log(file).await?);
         let directory = file.parent().unwrap_or(file);
         let free = depaper_storage::free_space(directory)?;
         if free < needed {
@@ -319,6 +317,13 @@ impl OldDatabase {
         }
         Ok(())
     }
+}
+
+/// The size of a database of SQLite. New rows are in a second file at first.
+async fn size_with_log(file: &Path) -> Result<u64, Error> {
+    let mut log = file.as_os_str().to_owned();
+    log.push("-wal");
+    Ok(files::size(file).await? + files::size(log.as_ref()).await?)
 }
 
 /// The trash of v3.6.3 does not open when a document in it has a missing owner.
