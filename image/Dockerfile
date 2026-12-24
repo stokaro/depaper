@@ -228,7 +228,27 @@ RUN pnpm install --frozen-lockfile
 COPY web ./
 RUN pnpm build
 
-FROM ${RUST} AS program
+# Only what names the dependencies of the server, with empty programs. While this
+# stays the same, the stage `dependencies` does not run again.
+FROM ${ALPINE} AS manifests
+WORKDIR /build
+COPY Cargo.toml Cargo.lock ./
+COPY .cargo .cargo
+COPY comparison comparison
+COPY xtask xtask
+COPY apps apps
+COPY crates crates
+RUN set -eu; \
+    for manifest in $(find */ -name Cargo.toml); do \
+        cd "/build/${manifest%/*}"; \
+        find . -mindepth 1 -maxdepth 1 ! -name Cargo.toml -exec rm -rf {} +; \
+        mkdir src tests; \
+        touch src/lib.rs tests/engines.rs; \
+        echo 'fn main() {}' | tee src/main.rs >build.rs; \
+        cd /build; \
+    done
+
+FROM ${RUST} AS compiler
 WORKDIR /build
 RUN apk add --no-cache curl g++ make
 # PDFium is a library of its own, and only a program that is not static can load
@@ -236,10 +256,23 @@ RUN apk add --no-cache curl g++ make
 # the linker finds these lines in place of the shared file.
 RUN mkdir /link && echo 'INPUT(-lgcc_eh -lgcc)' >/link/libgcc_s.so
 ENV RUSTFLAGS="-C target-feature=-crt-static -L native=/link"
-COPY tools/install-pdfium.sh tools/install-ptah.sh tools/
-RUN tools/install-ptah.sh /out/ptah && tools/install-pdfium.sh /out/pdfium
 COPY rust-toolchain.toml ./
 RUN rustup toolchain install
+
+FROM compiler AS compiled
+COPY --from=manifests /build ./
+RUN cargo build --release --locked --package depaper && cargo clean --release --workspace
+
+# The dependencies need more time than the server itself, so CI keeps this stage too.
+FROM scratch AS dependencies
+COPY --from=compiled /build/target /build/target
+COPY --from=compiled /usr/local/cargo/git /usr/local/cargo/git
+COPY --from=compiled /usr/local/cargo/registry /usr/local/cargo/registry
+
+FROM compiler AS program
+COPY --from=dependencies / /
+COPY tools/install-pdfium.sh tools/install-ptah.sh tools/
+RUN tools/install-ptah.sh /out/ptah && tools/install-pdfium.sh /out/pdfium
 COPY Cargo.toml Cargo.lock LICENSE ./
 COPY .cargo .cargo
 COPY comparison comparison

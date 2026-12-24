@@ -53,18 +53,25 @@ jobs:
           - { name: "files of veraPDF to PDF/A-3", runner: ubuntu-latest, command: "corpus 3" }
     env:
       CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
       DEPAPER_SMALL_DISK: /small-disk
+      # The jobs for the files of veraPDF compile less.
+      WRITES_CACHE: ${{ github.ref == 'refs/heads/main' && startsWith(matrix.name, 'engines') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        id: cache
         with:
           shared-key: engines-${{ runner.arch }}
           # The script builds only if the versions in it changed.
           cache-directories: /opt/tesseract
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ env.WRITES_CACHE }}
+      # The new cache would get the old dependencies too, see ci.yml.
+      - if: env.WRITES_CACHE == 'true' && steps.cache.outputs.cache-hit != 'true'
+        run: rm -rf target
       - run: tools/install-engine-packages.sh
       - run: apt-get install --yes --quiet --no-install-recommends cmake
       - run: tools/install-tesseract.sh /opt/tesseract
