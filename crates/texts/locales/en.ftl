@@ -259,6 +259,8 @@ content-type-parts = The content type must be { $parts }.
 content-too-large = The content is larger than { $bytes } bytes.
 content-incomplete = The content is not complete.
 content-stopped = The rest of the content did not arrive.
+# A program has sent the name in a wrong form. Browsers do not do this.
+file-name-not-readable = The name of the file is not readable. Send it in UTF-8 or ISO-8859-1.
 content-no-json = The content is not correct JSON: line { $line }, column { $column }.
 # An object of JSON.
 content-no-object = The content must be an object with fields.

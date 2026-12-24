@@ -11,6 +11,7 @@ use serde_json::{Map, Value};
 use tokio::time::{Instant, timeout_at};
 
 use super::Failure;
+use super::file_name::file_name;
 use crate::texts::Text;
 
 /// The largest content that describes an object. Files do not come this way.
@@ -113,9 +114,7 @@ impl Values {
                 (name.into_owned(), value.into_owned())
             })))
         } else {
-            let parts = parts(content_type, bytes).await;
-            let (pairs, small_files) =
-                parts.map_err(|_| Failure::bad_request(Text::ContentNoForm))?;
+            let (pairs, small_files) = parts(content_type, bytes).await?;
             Ok(Self {
                 small_files,
                 ..Self::from_form(pairs)
@@ -203,18 +202,19 @@ impl From<Map<String, Value>> for Values {
 type Parts = (Vec<(String, String)>, BTreeMap<String, Option<SmallFile>>);
 
 /// The parts that are texts, and the ones that are files.
-async fn parts(content_type: &str, bytes: Bytes) -> Result<Parts, multer::Error> {
-    let boundary = multer::parse_boundary(content_type)?;
+async fn parts(content_type: &str, bytes: Bytes) -> Result<Parts, Failure> {
+    let incorrect = |_| Failure::bad_request(Text::ContentNoForm);
+    let boundary = multer::parse_boundary(content_type).map_err(incorrect)?;
     let content = Full::new(bytes).into_data_stream();
     let mut parts = multer::Multipart::new(content, boundary);
     let (mut pairs, mut files) = (Vec::new(), BTreeMap::new());
-    while let Some(part) = parts.next_field().await? {
+    while let Some(part) = parts.next_field().await.map_err(incorrect)? {
         // Without a name, it is a field that nobody knows.
         let field = part.name().unwrap_or_default().to_owned();
-        match part.file_name().map(str::to_owned) {
-            None => pairs.push((field, part.text().await?)),
+        match file_name(&part)? {
+            None => pairs.push((field, part.text().await.map_err(incorrect)?)),
             Some(name) => {
-                let content = part.bytes().await?;
+                let content = part.bytes().await.map_err(incorrect)?;
                 // A browser sends this if nobody has chosen a file.
                 if name.is_empty() && content.is_empty() {
                     files.entry(field).or_default();

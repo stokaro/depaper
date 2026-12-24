@@ -191,6 +191,7 @@ content-type-parts = Der Inhaltstyp muss { $parts } sein.
 content-too-large = Der Inhalt ist größer als { $bytes } Bytes.
 content-incomplete = Der Inhalt ist nicht vollständig.
 content-stopped = Der Rest des Inhalts ist nicht angekommen.
+file-name-not-readable = Der Name der Datei ist nicht lesbar. Senden Sie ihn in UTF-8 oder ISO-8859-1.
 content-no-json = Der Inhalt ist kein richtiges JSON: Zeile { $line }, Spalte { $column }.
 content-no-object = Der Inhalt muss ein Objekt mit Feldern sein.
 content-no-form = Der Inhalt ist kein richtiges Formular in mehreren Teilen.

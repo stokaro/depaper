@@ -65,6 +65,10 @@ Depaper compares the SHA-256 checksum with the originals and archive files of al
 - Two files for the same document at the same moment both become versions. The one whose import ends last is the newest one.
 - An [`Idempotency-Key`](#send-a-file-again) is for the file and its document together. The same key with the same file for another document is 422, because the version would be missing there.
 
+### The name of the file
+
+A client gives the name in the form as `filename="scan.pdf"`, or as `filename*=utf-8''B%C3%BCro.pdf` if it has other letters. Depaper reads the second form in UTF-8 and ISO-8859-1. If both are there, the second one counts, because it has the exact name. If it cannot be decoded, the first one counts, and without a first one the answer is 400. paperless-ngx v3.6.3 imports such a file with a replacement character in its name.
+
 ### Send a file again
 
 A client that loses the connection during an upload does not know whether the server has the file. It can send the file again without a second document, when it gave the file a key the first time:

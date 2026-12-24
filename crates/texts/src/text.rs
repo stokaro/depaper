@@ -170,6 +170,7 @@ texts! {
     "content-too-large" => ContentTooLarge { bytes: usize },
     "content-incomplete" => ContentIncomplete,
     "content-stopped" => ContentStopped,
+    "file-name-not-readable" => FileNameNotReadable,
     "content-no-json" => ContentNoJson { line: usize, column: usize },
     "content-no-object" => ContentNoObject,
     "content-no-form" => ContentNoForm,
