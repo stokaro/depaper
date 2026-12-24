@@ -912,11 +912,34 @@ async fn a_problem_with_the_disk_does_not_stop_the_archive() {
             .unwrap()
             .contains("folder of the search index")
     );
-    assert_eq!(server.log.lines("is not in step: ").len(), 1);
+    // The server has tried it twice by now.
+    for line in ["so Depaper builds a new one", "is not in step: "] {
+        assert_eq!(server.log.lines(line).len(), 1, "{line}");
+    }
     fs::remove_file(&folder).unwrap();
     server.ready().await;
     assert_eq!(server.find(&test.system, &query("zork")).await, [id]);
     assert_eq!(server.log.lines("the search index works again").len(), 1);
+}
+
+/// One server writes many entries, and the other one waits for it.
+#[tokio::test]
+async fn two_servers_write_one_line_about_the_same_work() {
+    let (test, folder, server) = ready(1).await;
+    drop(server);
+    copy(&test, 1, 5000).await;
+    // Both write into the same log, and it begins with the second one.
+    let first = start(&test, folder.path(), ENGLISH);
+    let second = start(&test, folder.path(), ENGLISH);
+    first.ready().await;
+    second.ready().await;
+    for server in [&first, &second] {
+        let found = server.find(&test.system, &query("pelican")).await;
+        assert_eq!(found.len(), 5000);
+    }
+    for line in ["need a new entry", "the search index is complete"] {
+        assert_eq!(second.log.lines(line).len(), 1, "{line}");
+    }
 }
 
 #[tokio::test]

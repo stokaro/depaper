@@ -1,6 +1,7 @@
 //! Brings the index in step with the database.
 
 use std::collections::BTreeSet;
+use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -77,19 +78,33 @@ impl Archive {
                 }
                 Err(error) => {
                     let problem = causes(&error);
-                    if known_problem.as_ref() != Some(&problem) {
+                    let general = without_files(&problem, &search.0.folder);
+                    if known_problem.as_ref() != Some(&general) {
                         let (folder, problem) = (search.0.folder.display(), escaped(&problem));
                         tracing::error!("the search index in {folder} is not in step: {problem}");
                     }
                     keeper.start_again();
-                    search.set_progress(Progress::Failed(problem.clone()));
-                    known_problem = Some(problem);
+                    search.set_progress(Progress::Failed(problem));
+                    known_problem = Some(general);
                     sleep(pause).await;
                     pause = Ord::min(pause * 2, LONGEST_PAUSE);
                 }
             }
         }
     }
+}
+
+/// A problem without the names of files in the folder. Each try makes new ones,
+/// and a full disk stays the same problem.
+fn without_files(problem: &str, folder: &Path) -> String {
+    let folder = folder.display().to_string();
+    let mut parts = problem.split(&*folder);
+    let mut text = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let end = part.find(|next: char| next.is_whitespace() || matches!(next, '"' | '\''));
+        text.push_str(&part[end.unwrap_or(part.len())..]);
+    }
+    text
 }
 
 /// The place of the index. It belongs to this archive, and to the last takeover
@@ -127,8 +142,11 @@ pub(super) struct Keeper<'a> {
     compared: Option<Instant>,
     /// Whether the files of the index are as the server wrote them.
     is_checked: bool,
-    /// Whether the log has the beginning of a new index and not its end.
-    is_begun: bool,
+    /// Why there is a new index, if the log has its beginning and not its end.
+    begun: Option<String>,
+    /// Whether the log says that many documents need an entry, and not yet that
+    /// all have one.
+    is_announced: bool,
     /// How many entries changed since the start.
     pub written: usize,
 }
@@ -142,12 +160,14 @@ impl<'a> Keeper<'a> {
             writer: None,
             compared: None,
             is_checked: false,
-            is_begun: false,
+            begun: None,
+            is_announced: false,
             written: 0,
         }
     }
 
-    /// Forgets what the last steps did, because a step failed.
+    /// Forgets what the last steps did, because a step failed. The log still has
+    /// what they wrote.
     fn start_again(&mut self) {
         self.writer = None;
         self.compared = None;
@@ -181,23 +201,24 @@ impl<'a> Keeper<'a> {
         let mut work = entries::differences(index.clone(), states.clone(), is_full).await?;
         if !work.is_empty() {
             // Another server on the same folder can have done it.
-            let of_others = index.clone();
-            blocking(move || of_others.refresh()).await?;
-            work = entries::differences(index.clone(), states, is_full).await?;
+            work = after_others(&index, &states, is_full).await?;
         }
-        let is_large = work.len() > MANY;
         if !work.is_empty() {
             let all = Ord::max(count, usize::try_from(index.len()).unwrap_or(usize::MAX));
-            match self.write(&index, work, all).await {
+            let writer = match self.writer(&index, work.len(), all).await {
                 Err(Error::SearchIndex(depaper_search::Error::Busy)) => return Ok(Next::AtWork),
-                result => result?,
-            }
+                writer => writer?,
+            };
+            // Or it ended its work a moment ago.
+            work = after_others(&index, &states, is_full).await?;
+            self.write(writer, work, all).await?;
         }
         if is_full {
             self.compared = Some(Instant::now());
         }
         self.search.0.looked_at.store(began, Ordering::Relaxed);
-        if std::mem::take(&mut self.is_begun) || is_large {
+        let is_announced = std::mem::take(&mut self.is_announced);
+        if self.begun.take().is_some() || is_announced {
             let documents = counted(index.len(), "document");
             tracing::info!("the search index is complete, with {documents}");
         }
@@ -245,7 +266,10 @@ impl<'a> Keeper<'a> {
 
     /// Puts an empty index in the place of the old one. The next steps fill it.
     async fn begin(&mut self, problem: &str) -> Result<Index, Error> {
-        tracing::info!("{problem}, so Depaper builds a new one from the database");
+        if self.begun.as_deref() != Some(problem) {
+            tracing::info!("{problem}, so Depaper builds a new one from the database");
+            self.begun = Some(problem.into());
+        }
         self.start_again();
         self.search.set_progress(Progress::Unknown);
         let folder = match &self.folder {
@@ -259,31 +283,37 @@ impl<'a> Keeper<'a> {
         })
         .await?;
         self.is_checked = true;
-        self.is_begun = true;
         self.search.set_index(Some(index.clone()));
         Ok(index)
     }
 
-    async fn write(&mut self, index: &Index, work: Vec<State>, all: usize) -> Result<(), Error> {
+    /// A writer for so many entries. Only one server on a folder can have one.
+    async fn writer(&mut self, index: &Index, left: usize, all: usize) -> Result<Writer, Error> {
+        let (memory, threads) = match left > MANY {
+            true => {
+                self.search.set_progress(Progress::Behind { left, all });
+                // The next one is larger.
+                self.writer = None;
+                (MEMORY_FOR_MANY, THREADS_FOR_MANY)
+            }
+            false => (SMALLEST_MEMORY, 1),
+        };
+        match self.writer.take() {
+            Some(writer) => Ok(writer),
+            None => {
+                let index = index.clone();
+                blocking(move || index.writer(memory, threads)).await
+            }
+        }
+    }
+
+    async fn write(&mut self, writer: Writer, work: Vec<State>, all: usize) -> Result<(), Error> {
         let is_large = work.len() > MANY;
-        if is_large {
+        if is_large && !self.is_announced {
             let left = work.len();
             tracing::info!("{left} of {all} documents need a new entry in the search index");
-            self.search.set_progress(Progress::Behind { left, all });
-            // The next one is larger.
-            self.writer = None;
+            self.is_announced = true;
         }
-        let writer = match self.writer.take() {
-            Some(writer) => writer,
-            None => {
-                let (memory, threads) = match is_large {
-                    true => (MEMORY_FOR_MANY, THREADS_FOR_MANY),
-                    false => (SMALLEST_MEMORY, 1),
-                };
-                let index = index.clone();
-                blocking(move || index.writer(memory, threads)).await?
-            }
-        };
         let writer = fill(self.archive, writer, &work, |left| {
             if is_large {
                 self.search.set_progress(Progress::Behind { left, all });
@@ -305,6 +335,13 @@ impl<'a> Keeper<'a> {
             None => Next::Wait,
         })
     }
+}
+
+/// What is still to do after the last changes of another server on the folder.
+async fn after_others(index: &Index, states: &[State], is_full: bool) -> Result<Vec<State>, Error> {
+    let of_others = index.clone();
+    blocking(move || of_others.refresh()).await?;
+    entries::differences(index.clone(), states.to_vec(), is_full).await
 }
 
 /// Removes what a stop or an earlier index left. A problem with that is no
@@ -376,4 +413,28 @@ pub(super) async fn fill(
         }
     }
     Ok(writer)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_full_disk_is_the_same_problem_with_each_try() {
+        let problem = |file: &str| {
+            let text = format!(
+                "the search index has a problem: No space left on device in \"/data dir/search{file}\", \
+                 and nothing else"
+            );
+            without_files(&text, Path::new("/data dir/search"))
+        };
+        assert_eq!(problem("/index-17/a1.term"), problem("/index-18/ff.pos"));
+        let expected = "the search index has a problem: No space left on device in \"\", and \
+                        nothing else";
+        assert_eq!(problem("/index-17/a1.term"), expected);
+        assert_eq!(
+            without_files("another one", Path::new("/data")),
+            "another one"
+        );
+    }
 }
