@@ -457,7 +457,15 @@ async fn other_program() {
     let Some(file) = env::var_os("DEPAPER_TEST_OPEN") else {
         return;
     };
-    let mut connection = open_sqlite(Path::new(&file)).await;
+    let file = Path::new(&file);
+    if env::var_os("DEPAPER_TEST_FLOCK").is_some() {
+        let file = fs::File::create(file).unwrap();
+        file.try_lock().unwrap();
+        println!("ready");
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        return;
+    }
+    let mut connection = open_sqlite(file).await;
     let query = sqlx::query("SELECT count(*) FROM sqlite_master");
     query.execute(&mut connection).await.unwrap();
     println!("ready");
@@ -470,23 +478,41 @@ const SCHEDULE: &str = "celerybeat-schedule.db";
 
 #[tokio::test]
 async fn a_program_with_the_old_file_stops_the_start() {
-    a_running_program_stops_the_start(System::Sqlite, "db.sqlite3").await;
+    a_running_program_stops_the_start(System::Sqlite, "db.sqlite3", Lock::OfSqlite).await;
 }
 
 #[tokio::test]
 async fn an_idle_old_container_with_sqlite_stops_the_start() {
-    a_running_program_stops_the_start(System::Sqlite, SCHEDULE).await;
+    a_running_program_stops_the_start(System::Sqlite, SCHEDULE, Lock::OfSqlite).await;
+}
+
+#[tokio::test]
+async fn an_idle_old_container_from_version_2_stops_the_start() {
+    a_running_program_stops_the_start(System::Sqlite, SCHEDULE, Lock::Flock).await;
 }
 
 #[tokio::test]
 #[ignore = "needs database servers, run `cargo xtask check --databases`"]
 async fn an_idle_old_container_with_postgresql_stops_the_start() {
-    a_running_program_stops_the_start(System::Postgres, SCHEDULE).await;
+    a_running_program_stops_the_start(System::Postgres, SCHEDULE, Lock::OfSqlite).await;
+    a_running_program_stops_the_start(System::Postgres, SCHEDULE, Lock::Flock).await;
+}
+
+/// The schedule of a new v3.6.3 is an SQLite file. After an update from version
+/// 2 it is a file of GDBM, which has the other kind of lock.
+#[derive(Clone, Copy)]
+enum Lock {
+    OfSqlite,
+    Flock,
 }
 
 /// Another program that has the file open.
-fn open_in_another_program(file: &Path) -> Child {
-    let mut other = Command::new(env::current_exe().unwrap())
+fn open_in_another_program(file: &Path, lock: Lock) -> Child {
+    let mut other = Command::new(env::current_exe().unwrap());
+    if matches!(lock, Lock::Flock) {
+        other.env("DEPAPER_TEST_FLOCK", "1");
+    }
+    let mut other = other
         .args(["--exact", "other_program", "--nocapture"])
         .env("DEPAPER_TEST_OPEN", file)
         .stdout(Stdio::piped())
@@ -498,10 +524,10 @@ fn open_in_another_program(file: &Path) -> Child {
     other
 }
 
-async fn a_running_program_stops_the_start(system: System, file: &str) {
+async fn a_running_program_stops_the_start(system: System, file: &str, lock: Lock) {
     let old = Installation::old(system).await;
     let path = old.places.data_directory.join(file);
-    let mut other = open_in_another_program(&path);
+    let mut other = open_in_another_program(&path, lock);
     old.start_fails(&["another program", file]).await;
     // A start waits a short time for the end of the old container.
     let (started, ()) = tokio::join!(old.start(), async {
@@ -513,7 +539,7 @@ async fn a_running_program_stops_the_start(system: System, file: &str) {
 
     // Somebody started the old container again after the takeover. Depaper does
     // not need the old database anymore, so a backup may read it.
-    let mut other = open_in_another_program(&path);
+    let mut other = open_in_another_program(&path, lock);
     if file == SCHEDULE {
         let content = old.content().await;
         old.start_fails(&["another program", file, "paperless-ngx"])

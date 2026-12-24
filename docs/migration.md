@@ -10,7 +10,14 @@
 2. Stop its containers.
 3. Copy the volumes with the data folder, the media folder and the database. This is the way back to exactly this moment.
 
-Never run paperless-ngx and Depaper at the same time on the same data. Depaper stops if it notices a running paperless-ngx with the same data folder, but it cannot see one on another computer.
+Never run paperless-ngx and Depaper at the same time on the same data. Each start and each command of Depaper stops if it notices that the old container runs. It looks for a lock on `celerybeat-schedule.db` in the data folder, which paperless-ngx v3.6.3 keeps open the whole time. So it does not notice the old container in these cases:
+
+- It runs on another computer, or the file system of the data folder has no locks, as some network shares.
+- It has another data folder than Depaper, also if both use the same database server or media folder.
+- The file is not there, because somebody deleted it while the old container ran, or because the old container keeps its schedule in another place.
+- It starts after Depaper. The server of Depaper does not look again while it runs.
+
+`docker ps` on each computer that can reach the data shows it for sure.
 
 ## Versions
 

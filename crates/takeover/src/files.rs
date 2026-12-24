@@ -4,6 +4,8 @@ use std::fs::{self, File};
 use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
 
+use rustix::fs::{FlockOperation, flock};
+use rustix::io::Errno;
 use rustix::process::{Flock, FlockType, fcntl_getlk};
 
 use crate::Error;
@@ -102,8 +104,10 @@ fn has_file(directory: &Path) -> io::Result<bool> {
     Ok(false)
 }
 
-/// Whether another program has a lock on a file. SQLite has one as long as a
-/// connection uses the write-ahead log.
+/// Whether another program has a lock on a file. Linux has two kinds of locks,
+/// and a program with one does not notice the other. SQLite has the first kind as
+/// long as a connection uses the write-ahead log, and GDBM the second one as long
+/// as the file is open.
 ///
 /// This process must not have the file open as a database, because the end of
 /// this function removes all its locks on the file.
@@ -116,7 +120,13 @@ pub async fn is_in_use(file: &Path) -> Result<bool, Error> {
         let lock = fcntl_getlk(&file, &Flock::from(FlockType::WriteLock));
         // Some network file systems have no locks. SQLite cannot use them
         // either.
-        Ok(matches!(lock, Ok(Some(_))))
+        if matches!(lock, Ok(Some(_))) {
+            return Ok(true);
+        }
+        // The only way to ask is to take the lock. A shared one does not disturb
+        // another start of Depaper, and it ends with this function.
+        let lock = flock(&file, FlockOperation::NonBlockingLockShared);
+        Ok(lock == Err(Errno::WOULDBLOCK))
     })
     .await
 }
