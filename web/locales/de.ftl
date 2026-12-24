@@ -226,6 +226,7 @@ upload-step-handed-over = Der Server hat die Datei. Sie dürfen nicht sehen, wie
 upload-step-done = Fertig
 upload-step-failed = Fehlgeschlagen
 upload-copy = Das Archiv hat schon ein Dokument mit demselben Inhalt.
+upload-missing = Das Dokument hat nicht alles aus dieser Datei
 upload-duplicate = Das Archiv hat diese Datei schon.
 upload-duplicate-in-trash = Diese Datei ist schon im Papierkorb. Stellen Sie sie dort wieder her, oder leeren Sie den Papierkorb und senden Sie sie noch einmal.
 upload-refused = Der Server hat diese Datei nicht angenommen.

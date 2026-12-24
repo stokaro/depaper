@@ -35,6 +35,7 @@ const Entry = memo(function Entry({ upload }: { upload: Upload }) {
   const isUnclear = step === 'working' && !upload.progress;
   const document = outcome?.document;
   const more = outcome && outcomeText(language, outcome);
+  const missing = outcome?.kind === 'imported' && outcome.missing;
   return (
     <li className={styles.entry}>
       <UserText>{name}</UserText>
@@ -74,6 +75,18 @@ const Entry = memo(function Entry({ upload }: { upload: Upload }) {
           <p className={styles.reason}>
             <bdi>{more}</bdi>
           </p>
+        )}
+        {missing && missing.length > 0 && (
+          <details className={styles.missing}>
+            <summary>{text('upload-missing')}</summary>
+            <ul>
+              {missing.map((part) => (
+                <li key={part}>
+                  <bdi>{part}</bdi>
+                </li>
+              ))}
+            </ul>
+          </details>
         )}
         {document && (
           <Link to={`/documents/${document.id}/details`}>

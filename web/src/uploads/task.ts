@@ -14,6 +14,8 @@ export interface Task {
     duplicate_in_trash?: boolean | undefined;
     error_message?: string | undefined;
     reason?: string | undefined;
+    /** What the document does not have from its file, in sentences in the language of the user. */
+    missing?: string[] | undefined;
     /** The server was interrupted, and this task does the work again. */
     next_task_id?: string | undefined;
   };
@@ -22,11 +24,13 @@ export interface Task {
 type Answer = Pick<components['schemas']['Task'], keyof Task>;
 
 const text = (value: unknown) => (typeof value === 'string' ? value : undefined);
+const texts = (value: unknown) =>
+  Array.isArray(value) ? value.filter((part) => typeof part === 'string') : undefined;
 const number = (value: unknown) => (typeof value === 'number' ? value : undefined);
 
 /** The description leaves the content of both objects open, because it depends on the type of the task. */
 export function taskFrom({ id, task_id, status, input_data, result_data }: Answer): Task {
-  const { document_id, duplicate_of, duplicate_in_trash, error_message, reason, next_task_id } =
+  const { document_id, duplicate_of, duplicate_in_trash, error_message, reason, missing, next_task_id } =
     result_data ?? {};
   return {
     id,
@@ -39,6 +43,7 @@ export function taskFrom({ id, task_id, status, input_data, result_data }: Answe
       duplicate_in_trash: duplicate_in_trash === true,
       error_message: text(error_message),
       reason: text(reason),
+      missing: texts(missing),
       next_task_id: text(next_task_id),
     },
   };

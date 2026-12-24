@@ -178,6 +178,7 @@ export interface Messages {
   'upload-step-done': undefined;
   'upload-step-failed': undefined;
   'upload-copy': undefined;
+  'upload-missing': undefined;
   'upload-duplicate': undefined;
   'upload-duplicate-in-trash': undefined;
   'upload-refused': undefined;
