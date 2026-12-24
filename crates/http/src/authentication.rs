@@ -12,6 +12,7 @@ use crate::State;
 use crate::address::{Client, Visit, is_public};
 use crate::api::Failure;
 use crate::limit;
+use crate::texts::Text;
 
 const TOKEN_CHALLENGE: &str = "Token";
 const PASSWORD_CHALLENGE: &str = "Basic realm=\"api\"";
@@ -49,25 +50,21 @@ pub(crate) async fn actor(
 }
 
 async fn by_password(state: &State, value: &str, client: Client) -> Result<Actor, Failure> {
-    let wrong = |detail: &'static str| Failure::NoCredential {
+    let wrong = |detail| Failure::NoCredential {
         challenge: PASSWORD_CHALLENGE,
-        detail: detail.into(),
+        detail,
     };
     let text = STANDARD
         .decode(value)
         .ok()
         .and_then(|bytes| String::from_utf8(bytes).ok());
     let Some((name, password)) = text.as_deref().and_then(|text| text.split_once(':')) else {
-        return Err(wrong("The header Authorization is not correct."));
+        return Err(wrong(Text::WrongAuthorization));
     };
     match check_password(state, name, password, client).await? {
         PasswordCheck::Right(actor) => Ok(actor),
-        PasswordCheck::NeedsCode(_) => Err(wrong(
-            "This account needs a second factor. Use an API token.",
-        )),
-        PasswordCheck::Wrong | PasswordCheck::Inactive => {
-            Err(wrong("The user name or the password is wrong."))
-        }
+        PasswordCheck::NeedsCode(_) => Err(wrong(Text::TokenNeeded)),
+        PasswordCheck::Wrong | PasswordCheck::Inactive => Err(wrong(Text::WrongPassword)),
     }
 }
 
@@ -136,7 +133,7 @@ async fn by_token(state: &State, token: &str) -> Result<Actor, Failure> {
     let actor = state.archive.by_token(token).await?;
     actor.ok_or(Failure::NoCredential {
         challenge: TOKEN_CHALLENGE,
-        detail: "The API token is wrong, or its user is not active.".into(),
+        detail: Text::WrongToken,
     })
 }
 
@@ -145,7 +142,7 @@ async fn by_token(state: &State, token: &str) -> Result<Actor, Failure> {
 pub(crate) fn missing(state: &State, headers: &HeaderMap) -> Failure {
     let missing = Failure::NoCredential {
         challenge: TOKEN_CHALLENGE,
-        detail: "This request needs a credential, for example an API token.".into(),
+        detail: Text::CredentialMissing,
     };
     match state.cookies.session(headers) {
         None => missing,
@@ -169,7 +166,7 @@ async fn by_session(
     let is_safe = [Method::GET, Method::HEAD, Method::OPTIONS].contains(&request.method);
     if !is_safe {
         check_origin(state, headers, visit, None)
-            .map_err(|reason| Failure::Refused(StatusCode::FORBIDDEN, reason.detail().into()))?;
+            .map_err(|reason| Failure::Refused(StatusCode::FORBIDDEN, reason.detail()))?;
     }
     Ok(Some(actor))
 }
@@ -194,14 +191,10 @@ pub(crate) enum Untrusted {
 
 impl Untrusted {
     /// The text for a client of the API. The pages have their own ones.
-    fn detail(self) -> &'static str {
+    fn detail(self) -> Text {
         match self {
-            Self::Origin => {
-                "This page has another address than the server knows. An administrator can set the \
-                 public address in PAPERLESS_URL, or add this origin to \
-                 PAPERLESS_CSRF_TRUSTED_ORIGINS."
-            }
-            Self::Token => "The header X-CSRFToken must have the value of the CSRF cookie.",
+            Self::Origin => Text::UnknownOrigin,
+            Self::Token => Text::WrongCsrfToken,
         }
     }
 }

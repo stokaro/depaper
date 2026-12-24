@@ -15,6 +15,7 @@ use crate::api::{
 };
 use crate::notices::escaped;
 use crate::redirect;
+use crate::texts::Text;
 
 pub(super) fn endpoints() -> [Endpoint<Call>; 3] {
     let permission = Permission::Always(Right::To(Action::View, Kind::Document));
@@ -182,15 +183,13 @@ fn missing(version: &StoredVersion, error: &Error) -> Failure {
     let text = escaped(error.to_string());
     tracing::error!("cannot send the file {id} of the document {document}: {text}");
     let (status, detail) = match error {
-        Error::Missing { .. } | Error::OtherUnicodeForm { .. } | Error::NotAFolder { .. } => (
-            StatusCode::NOT_FOUND,
-            "The file of this document is missing on the server. The log of the server says where \
-             it must be.",
-        ),
+        Error::Missing { .. } | Error::OtherUnicodeForm { .. } | Error::NotAFolder { .. } => {
+            (StatusCode::NOT_FOUND, Text::StoredFileMissing)
+        }
         _ => (
             StatusCode::INTERNAL_SERVER_ERROR,
-            "The server cannot read the file of this document. Its log has the reason.",
+            Text::StoredFileUnreadable,
         ),
     };
-    Failure::Refused(status, detail.into())
+    Failure::Refused(status, detail)
 }

@@ -762,7 +762,10 @@ async fn a_result_has_scores_and_passages() {
         };
         let problems: Vec<_> = problems.into_iter().collect();
         assert_eq!(problems[0].field, "query");
-        assert!(problems[0].message.contains(message), "{problems:?}");
+        assert!(
+            problems[0].message.to_string().contains(message),
+            "{problems:?}"
+        );
     }
     server.search(system, &words(&"a".repeat(4096))).await;
 }
@@ -901,7 +904,7 @@ async fn a_problem_with_the_disk_does_not_stop_the_archive() {
     }
     change(&test, id, title("zork")).await;
     let result = server.search(&test.system, &query("zork")).await;
-    assert!(result.warning.unwrap().contains("problem"));
+    assert!(result.warning.unwrap().to_string().contains("problem"));
     let state = server.archive.search_index().unwrap().state();
     assert!(
         state

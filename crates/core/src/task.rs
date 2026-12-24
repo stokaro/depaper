@@ -6,6 +6,7 @@ mod numbers;
 use depaper_database::sea_query::{Alias, Condition, Expr, ExprTrait, Query};
 use depaper_database::{Connection, FromRow};
 use depaper_tasks::{Kind as TaskKind, Status as TaskStatus, Trigger};
+use depaper_texts::Text;
 use serde_json::{Map, Value};
 
 use crate::access::column;
@@ -419,9 +420,7 @@ impl Archive {
                 let (found,): (i64,) = transaction.fetch_one(&found).await?;
                 // A repeated number counts once here.
                 if found.unsigned_abs() != tasks.len() as u64 {
-                    let problem = "A number in this list is there twice, or you see no task with \
-                                   it.";
-                    return Err(Problems::one("tasks", problem).into());
+                    return Err(Problems::one("tasks", Text::TasksNotUnique).into());
                 }
                 transaction
                     .execute(update.and_where(system.id_in_set(id(), tasks)))

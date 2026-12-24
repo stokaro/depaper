@@ -176,7 +176,7 @@ A ZIP file becomes a list of its files with their names, sizes and checksums, an
 
 ### Texts
 
-The words of errors are not compared. Clients cannot rely on them, because the reference translates them into the language of the header `Accept-Language`. Depaper writes its own. There are two exceptions so far, and `exact_text` or a rule compares them:
+The words of errors are not compared. Clients cannot rely on them, because the reference translates them into the language of the header `Accept-Language`. Depaper writes its own, in the language of the cookie or of the same header. The suite sends no header, so it sees the English ones. There are two exceptions so far, and `exact_text` or a rule compares them:
 
 - `POST /api/token/` for a user with a second factor. The text is the only sign that the client must ask for a code, and not for another password ([#24](https://github.com/stokaro/depaper/issues/24)).
 - The sentence about a new document in the tasks of version 9, which contains its ID ([#111](https://github.com/stokaro/depaper/issues/111)).

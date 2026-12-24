@@ -4,6 +4,7 @@ mod dates;
 mod reader;
 mod values;
 
+use depaper_texts::Text;
 use jiff::ZonedDateTime;
 
 use crate::Language;
@@ -178,7 +179,7 @@ impl Search {
     }
 
     /// Reads the query language. The error has a text for each problem.
-    pub fn of_query(text: &str, context: &Context) -> Result<Self, Vec<String>> {
+    pub fn of_query(text: &str, context: &Context) -> Result<Self, Vec<Text>> {
         Ok(Self {
             node: reader::read(text, context)?,
             language: context.language,

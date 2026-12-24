@@ -135,7 +135,7 @@ fn no_text_breaks_the_search() {
                 found += usize::from(!hits.is_empty());
             }
             Err(problems) => {
-                assert!(!problems.is_empty() && problems.iter().all(|text| !text.is_empty()));
+                assert!(!problems.is_empty());
                 refused += 1;
             }
         }

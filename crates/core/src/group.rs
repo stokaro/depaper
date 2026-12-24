@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Connection, FromRow, folded, sort_key};
+use depaper_texts::Text;
 
 use crate::object::Change;
 use crate::preferences::{self, Holder};
@@ -66,14 +67,14 @@ impl Object for Group {
 }
 
 impl Editable for Group {
-    const TAKEN: (&'static str, &'static str) = ("name", "Another group has this name.");
+    const TAKEN: (&'static str, Text) = ("name", Text::GroupNameTaken);
     type Input = GroupInput;
 
     fn changed(old: Option<&Self>, input: GroupInput) -> Result<Self, Problems> {
         let mut problems = Problems::default();
         let name = input.name.or(old.map(|old| old.name.clone()));
         if name.is_none() {
-            problems.add("name", "This field is required.");
+            problems.add("name", Text::FieldRequired);
         }
         check_codes(&mut problems, "permissions", input.permissions.as_deref());
         let group = Self {
@@ -127,7 +128,8 @@ impl Editable for Group {
 /// Reports codes that the reference does not know.
 pub(crate) fn check_codes(problems: &mut Problems, field: &'static str, codes: Option<&[String]>) {
     for code in right::unknown(codes.unwrap_or_default()) {
-        problems.add(field, format!("There is no permission \"{code}\"."));
+        let permission = code.to_string();
+        problems.add(field, Text::MissingPermission { permission });
     }
 }
 
@@ -138,8 +140,8 @@ pub(crate) fn require_added(actor: &Actor, old: &[String], new: &[String]) -> Re
         .find(|code| !old.contains(code) && !actor.has_code(code))
     {
         Some(code) => {
-            let message = format!("You cannot give the permission {code}, because you lack it.");
-            Err(Error::Forbidden(message.into()))
+            let permission = code.clone();
+            Err(Error::Forbidden(Text::PermissionNotOwn { permission }))
         }
         None => Ok(()),
     }

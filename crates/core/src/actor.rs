@@ -4,6 +4,7 @@ use std::net::IpAddr;
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query, UnionType};
 use depaper_database::{Connection, FromRow};
+use depaper_texts::Text;
 
 use crate::{Action, Error, Kind, Right, escaped, right};
 
@@ -168,8 +169,8 @@ impl Actor {
         match self.may(right) {
             true => Ok(()),
             false => {
-                let message = format!("This needs the permission {}.", right.code());
-                Err(Error::Forbidden(message.into()))
+                let permission = right.code();
+                Err(Error::Forbidden(Text::PermissionNeeded { permission }))
             }
         }
     }

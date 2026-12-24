@@ -1,23 +1,25 @@
 //! Reads the fields of a request. The same code describes them for `OPTIONS`
 //! and for the schema, so that the description is always the truth.
 
+use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 
 use depaper_core::Date;
 use jiff::Timestamp;
 use jiff::civil::{self, DateTime};
 use jiff::tz::TimeZone;
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 
 use super::Failure;
 use super::values::Values;
+use crate::texts::{Text, Texts};
 
 /// The fields of an object in a request. A wrong field does not stop the
 /// others, so the client gets all problems at once.
 pub struct Fields<'a> {
     source: Source<'a>,
     zone: &'a TimeZone,
-    problems: Map<String, Value>,
+    problems: BTreeMap<String, Texts>,
     known: Vec<&'static str>,
     described: Vec<Description>,
 }
@@ -72,7 +74,7 @@ impl<'a> Fields<'a> {
         Self {
             source: Source::Request { values, is_partial },
             zone,
-            problems: Map::new(),
+            problems: BTreeMap::new(),
             known: Vec::new(),
             described: Vec::new(),
         }
@@ -83,7 +85,7 @@ impl<'a> Fields<'a> {
         let mut fields = Fields {
             source: Source::Description,
             zone: &TimeZone::UTC,
-            problems: Map::new(),
+            problems: BTreeMap::new(),
             known: Vec::new(),
             described: Vec::new(),
         };
@@ -124,7 +126,7 @@ impl<'a> Fields<'a> {
         };
         for name in values.names() {
             if !self.known.contains(&name.as_str()) {
-                let problem = "There is no such field.".into();
+                let problem = Texts::One(Text::FieldUnknown);
                 self.problems.insert(name.clone(), problem);
             }
         }
@@ -141,13 +143,10 @@ pub struct Field<'f, 'a> {
     can_be_null: bool,
 }
 
-type Read<T> = Result<T, Value>;
+type Read<T> = Result<T, Texts>;
 
-pub(super) const NO_TIME: &str = "This is not a time, for example 2026-12-31T23:59:59+01:00.";
-pub(super) const NO_DATE: &str = "This is not a date, for example 2026-12-31.";
-
-fn problem<T>(text: impl Into<String>) -> Read<T> {
-    Err(json!([text.into()]))
+fn problem<T>(text: Text) -> Read<T> {
+    Err(Texts::List(vec![text]))
 }
 
 impl Field<'_, '_> {
@@ -190,10 +189,12 @@ impl Field<'_, '_> {
             let text = text(value)?;
             let text = text.trim();
             if text.is_empty() && !can_be_empty {
-                return problem("This field cannot be empty.");
+                return problem(Text::FieldEmpty);
             }
             if text.chars().count() > longest {
-                return problem(format!("This text has more than {longest} characters."));
+                return problem(Text::TextTooLong {
+                    characters: longest,
+                });
             }
             Ok(text.to_owned())
         })
@@ -202,7 +203,7 @@ impl Field<'_, '_> {
     /// A text that stays as it is, with its spaces. It is for passwords.
     pub fn secret(self) -> Option<String> {
         let read = |value: &Value| match text(value)? {
-            text if text.is_empty() => problem("This field cannot be empty."),
+            text if text.is_empty() => problem(Text::FieldEmpty),
             text => Ok(text),
         };
         self.read(Kind::Text { longest: None }, read)
@@ -222,7 +223,7 @@ impl Field<'_, '_> {
             let text = text.trim();
             match text.is_empty() || is_mail_address(text) {
                 true => Ok(text.to_owned()),
-                false => problem("This is not a mail address."),
+                false => problem(Text::NoMailAddress),
             }
         })
     }
@@ -246,7 +247,7 @@ impl Field<'_, '_> {
             match word.as_str() {
                 "true" | "t" | "yes" | "y" | "on" | "1" => Ok(true),
                 "false" | "f" | "no" | "n" | "off" | "0" => Ok(false),
-                _ => problem("This must be true or false."),
+                _ => problem(Text::NoBoolean),
             }
         });
         value.or(is_empty_box.then_some(false))
@@ -265,7 +266,7 @@ impl Field<'_, '_> {
             let mut choices = choices.iter();
             match choices.find(|(number, ..)| number.to_string() == word) {
                 Some((.., value)) => Ok(*value),
-                None => problem("This is not one of the possible values."),
+                None => problem(Text::NoChoice),
             }
         })
     }
@@ -277,7 +278,7 @@ impl Field<'_, '_> {
             let found = words.iter().find(|(name, _)| value == name);
             match found {
                 Some((_, value)) => Ok(*value),
-                None => problem("This is not one of the possible values."),
+                None => problem(Text::NoChoice),
             }
         })
     }
@@ -298,11 +299,10 @@ impl Field<'_, '_> {
         let read = |field: Self| {
             field.read(Kind::Number, |value| match whole_number(value)? {
                 number if range.contains(&number) => Ok(number),
-                _ => problem(format!(
-                    "This must be a number from {} to {}.",
-                    range.start(),
-                    range.end()
-                )),
+                _ => {
+                    let (first, last) = (*range.start(), *range.end());
+                    problem(Text::NumberOutOfRange { first, last })
+                }
             })
         };
         match is_empty_text {
@@ -326,7 +326,7 @@ impl Field<'_, '_> {
         self.read(Kind::Time, |value| {
             match value.as_str().and_then(|text| time(text, zone)) {
                 Some(time) => Ok(time),
-                None => problem(NO_TIME),
+                None => problem(Text::NoTime),
             }
         })
     }
@@ -354,7 +354,7 @@ impl Field<'_, '_> {
             });
             match date.filter(|date| date.year() > 0) {
                 Some(date) => Ok(date),
-                None => problem(NO_DATE),
+                None => problem(Text::NoDate),
             }
         })
     }
@@ -366,12 +366,12 @@ impl Field<'_, '_> {
             Source::Description => false,
         };
         if !has_file {
-            let _: Option<()> = self.read(Kind::File, |_| problem("This is not a file."));
+            let _: Option<()> = self.read(Kind::File, |_| problem(Text::NoFile));
         }
     }
 
     /// A text with JSON in it. An empty one is like a missing field.
-    pub fn json<T>(self, read: impl FnOnce(Value) -> Result<T, String>) -> Option<T> {
+    pub fn json<T>(self, read: impl FnOnce(Value) -> Result<T, Text>) -> Option<T> {
         self.read(Kind::Text { longest: None }, |value| {
             let text = text(value)?;
             if text.trim().is_empty() {
@@ -379,7 +379,7 @@ impl Field<'_, '_> {
             }
             match serde_json::from_str(&text) {
                 Ok(json) => read(json).map(Some).or_else(problem),
-                Err(_) => problem("This is not correct JSON."),
+                Err(_) => problem(Text::NoJson),
             }
         })
         .flatten()
@@ -395,7 +395,7 @@ impl Field<'_, '_> {
     pub fn object<T>(self, read: impl FnOnce(&mut Fields<'_>) -> T) -> Option<T> {
         if let Source::Description = self.fields.source {
             let kind = Kind::Object(Fields::describe(read));
-            return self.read(kind, |_| problem(""));
+            return self.read(kind, |_| problem(Text::NoObject));
         }
         let (is_form, zone) = (self.is_in_form(), self.fields.zone);
         self.read(Kind::Object(Vec::new()), |value| {
@@ -413,7 +413,7 @@ impl Field<'_, '_> {
                 Value::String(text) if from_form => serde_json::from_str(text).ok(),
                 _ => None,
             };
-            object.map_or_else(|| problem("This must be an object."), Ok)
+            object.map_or_else(|| problem(Text::NoObject), Ok)
         })
     }
 
@@ -442,10 +442,10 @@ impl Field<'_, '_> {
     fn list<T>(self, kind: Kind, read: impl Fn(&Value) -> Read<T>) -> Option<Vec<T>> {
         self.read(Kind::List(Box::new(kind)), |value| {
             let Value::Array(items) = value else {
-                return problem("This must be a list.");
+                return problem(Text::NoList);
             };
             let mut results = Vec::with_capacity(items.len());
-            let mut problems = Map::new();
+            let mut problems = BTreeMap::new();
             for (index, item) in items.iter().enumerate() {
                 match read(item) {
                     Ok(result) => results.push(result),
@@ -460,7 +460,7 @@ impl Field<'_, '_> {
             }
             match problems.is_empty() {
                 true => Ok(results),
-                false => Err(Value::Object(problems)),
+                false => Err(Texts::Of(problems)),
             }
         })
     }
@@ -493,9 +493,9 @@ impl Field<'_, '_> {
         // An empty control of a form sends an empty text.
         let is_empty = |value: &Value| values.is_form() && !is_text && value == "";
         let result = match value {
-            Some(Value::Null) if !is_any => problem("This field cannot be null."),
+            Some(Value::Null) if !is_any => problem(Text::FieldNull),
             Some(value) if !is_empty(&value) => read(&value),
-            _ if is_required && !is_partial => problem("This field is required."),
+            _ if is_required && !is_partial => problem(Text::FieldRequired),
             _ => return None,
         };
         match result {
@@ -523,10 +523,10 @@ fn text(value: &Value) -> Read<String> {
     let text = match value {
         Value::String(text) => text.clone(),
         Value::Number(number) => number.to_string(),
-        _ => return problem("This must be a text."),
+        _ => return problem(Text::NoText),
     };
     match text.contains('\0') {
-        true => problem("The character 0 is not possible."),
+        true => problem(Text::CharacterZero),
         false => Ok(text),
     }
 }
@@ -534,14 +534,14 @@ fn text(value: &Value) -> Read<String> {
 fn id(value: &Value) -> Read<i64> {
     match integer(value) {
         Some(id) => Ok(id),
-        None => problem("This must be the ID of an object, a whole number."),
+        None => problem(Text::NoId),
     }
 }
 
 fn whole_number(value: &Value) -> Read<i64> {
     match integer(value) {
         Some(number) => Ok(number),
-        None => problem("This must be a whole number."),
+        None => problem(Text::NoWholeNumber),
     }
 }
 
@@ -569,14 +569,16 @@ fn object<T>(
     read: impl FnOnce(&mut Fields<'_>) -> T,
 ) -> Read<T> {
     let Some(object) = as_object(value, is_form) else {
-        return Err(json!({ "non_field_errors": ["This must be an object."] }));
+        let problems = Texts::List(vec![Text::NoObject]);
+        let of_object = BTreeMap::from([("non_field_errors".into(), problems)]);
+        return Err(Texts::Of(of_object));
     };
     let values = Values::from(object);
     let mut fields = Fields::new(&values, false, zone);
     let result = read(&mut fields);
     match fields.problems.is_empty() {
         true => Ok(result),
-        false => Err(Value::Object(fields.problems)),
+        false => Err(Texts::Of(fields.problems)),
     }
 }
 
@@ -601,7 +603,10 @@ fn is_mail_address(text: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
+    use crate::texts::Language;
 
     fn from_json<T>(json: Value, read: impl FnOnce(&mut Fields<'_>) -> T) -> Result<T, Value> {
         let Value::Object(fields) = json else {
@@ -626,7 +631,7 @@ mod tests {
         let result = read(&mut fields);
         match fields.finish(result) {
             Ok(result) => Ok(result),
-            Err(Failure::Invalid(problems)) => Err(problems.into()),
+            Err(Failure::Invalid(problems)) => Err(Texts::Of(problems).json(Language::english())),
             Err(other) => panic!("{other:?}"),
         }
     }

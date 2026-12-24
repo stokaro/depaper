@@ -4,6 +4,7 @@ use depaper_database::sea_query::{
     Alias, Expr, ExprTrait, LockType, Order, Query, SelectStatement,
 };
 use depaper_database::{Connection, System, folded, sort_key};
+use depaper_texts::Text as Message;
 use serde_json::{Map, Value};
 
 use super::custom_field::{self, Linked, OtherEnds, Values};
@@ -183,8 +184,7 @@ pub(super) async fn change_document(
         .take();
     match change.connection.execute(&update).await {
         Err(error) if error.is_unique_violation() => {
-            let problem = NumberProblem::Taken.to_string();
-            return Err(Problems::one("archive_serial_number", problem).into());
+            return Err(Problems::one("archive_serial_number", Message::SerialNumberTaken).into());
         }
         result => result?,
     };
@@ -251,19 +251,14 @@ pub(crate) enum NumberProblem {
     TakenInTrash,
 }
 
-impl std::fmt::Display for NumberProblem {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::OutOfRange => write!(
-                formatter,
-                "An archive serial number is a number from 0 to {}.",
-                Document::LARGEST_SERIAL_NUMBER
-            ),
-            Self::Taken => formatter.write_str("Another document has this archive serial number."),
-            Self::TakenInTrash => formatter.write_str(
-                "A document in the trash has this archive serial number. Restore that document \
-                 or remove it for good.",
-            ),
+impl From<NumberProblem> for Message {
+    fn from(problem: NumberProblem) -> Self {
+        match problem {
+            NumberProblem::OutOfRange => Self::SerialNumberRange {
+                last: Document::LARGEST_SERIAL_NUMBER,
+            },
+            NumberProblem::Taken => Self::SerialNumberTaken,
+            NumberProblem::TakenInTrash => Self::SerialNumberInTrash,
         }
     }
 }
@@ -279,11 +274,8 @@ async fn problems(
     let mut problems = sharing::check(connection, sharing).await?;
     let title = input.title.as_deref().unwrap_or_default();
     if title.chars().count() > Document::LONGEST_TITLE {
-        let message = format!(
-            "A title has at most {} characters.",
-            Document::LONGEST_TITLE
-        );
-        problems.add("title", message);
+        let characters = Document::LONGEST_TITLE;
+        problems.add("title", Message::TitleTooLong { characters });
     }
     let references = [
         (
@@ -317,7 +309,7 @@ async fn problems(
     if let Some(number) = number.filter(|number| Some(*number) != old.archive_serial_number)
         && let Some(problem) = problem_of_number(connection, actor, number).await?
     {
-        problems.add("archive_serial_number", problem.to_string());
+        problems.add("archive_serial_number", problem);
     }
     Ok(problems)
 }

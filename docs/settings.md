@@ -172,7 +172,7 @@ After five wrong passwords or codes for one account within five minutes, both pa
 
 A check of a password needs 64 MiB of memory. At most four run at the same time, and fewer on a computer with less than seven processors. The others wait for a few seconds. An API token needs no such check, so use one for a program that sends many requests. [The decision about passwords](decisions/passwords.md) has the details.
 
-The pages use the language in the cookie `django_language`, then the languages of the browser, then English. `PAPERLESS_COOKIE_PREFIX` changes the name of this cookie too. There are texts in English and German.
+The pages and the errors of the API use the language in the cookie `django_language`, then the languages of the browser or the app (`Accept-Language`), then English. `PAPERLESS_COOKIE_PREFIX` changes the name of this cookie too. There are texts in English and German.
 
 Signing up, new passwords by mail and other services for the sign-in do not exist yet. Their addresses explain what to do instead.
 

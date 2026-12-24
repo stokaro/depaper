@@ -1,6 +1,7 @@
-use std::borrow::Cow;
 use std::path::PathBuf;
 use std::time::Duration;
+
+use depaper_texts::Text;
 
 /// Why the archive did not do what an actor asked for.
 #[derive(Debug, thiserror::Error)]
@@ -11,7 +12,7 @@ pub enum Error {
     NotFound,
 
     #[error("{0}")]
-    Forbidden(Cow<'static, str>),
+    Forbidden(Text),
 
     /// The user can correct this.
     #[error("the input is wrong: {0}")]
@@ -100,14 +101,14 @@ pub struct Problem {
     pub field: &'static str,
     /// For a list of objects: the position in the list, and the field there.
     pub place: Option<(usize, &'static str)>,
-    pub message: Cow<'static, str>,
+    pub message: Text,
 }
 
 impl Problems {
     /// The name in the API for a problem with a whole object in a list.
     pub const WHOLE: &'static str = "non_field_errors";
 
-    pub fn one(field: &'static str, message: impl Into<Cow<'static, str>>) -> Self {
+    pub fn one(field: &'static str, message: Text) -> Self {
         let mut problems = Self::default();
         problems.add(field, message);
         problems
@@ -115,11 +116,11 @@ impl Problems {
 
     /// After the first messages for a field, the others do not help anybody.
     /// Without this limit, a long wrong list has a very long answer.
-    pub fn add(&mut self, field: &'static str, message: impl Into<Cow<'static, str>>) {
+    pub fn add(&mut self, field: &'static str, message: Text) {
         self.push(Problem {
             field,
             place: None,
-            message: message.into(),
+            message,
         });
     }
 
@@ -129,12 +130,12 @@ impl Problems {
         field: &'static str,
         position: usize,
         name: &'static str,
-        message: impl Into<Cow<'static, str>>,
+        message: Text,
     ) {
         self.push(Problem {
             field,
             place: Some((position, name)),
-            message: message.into(),
+            message,
         });
     }
 

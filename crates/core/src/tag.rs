@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Connection, FromRow};
+use depaper_texts::Text;
 
 use crate::document::touch;
 use crate::label::{Label, LabelInput};
@@ -160,7 +161,7 @@ fn branch(all: &BTreeMap<i64, Vec<Found<Tag>>>, tag: i64, levels: usize) -> Vec<
 }
 
 impl Editable for Tag {
-    const TAKEN: (&'static str, &'static str) = Label::TAKEN;
+    const TAKEN: (&'static str, Text) = Label::TAKEN;
     type Input = TagInput;
 
     fn changed(old: Option<&Self>, input: TagInput) -> Result<Self, Problems> {
@@ -169,8 +170,7 @@ impl Editable for Tag {
         let color = color.unwrap_or_else(|| DEFAULT_COLOR.into());
         // An old installation can have a color that breaks the rule.
         if channels(&color).is_none() && old.is_none_or(|old| old.color != color) {
-            let message = "A color has the form #RRGGBB, for example #a6cee3.";
-            problems.add("color", message);
+            problems.add("color", Text::WrongColor);
         }
         let label = match Label::changed(old.map(|old| &old.label), input.label) {
             Ok(label) => label,
@@ -262,16 +262,15 @@ impl Editable for Tag {
 }
 
 /// Why a tag cannot be below this parent.
-fn problem(tree: &Tree, tag: Option<i64>, parent: i64) -> Option<String> {
+fn problem(tree: &Tree, tag: Option<i64>, parent: i64) -> Option<Text> {
     if tag == Some(parent) {
-        return Some("A tag cannot be its own parent.".into());
+        return Some(Text::OwnParent);
     }
     if tag.is_some_and(|tag| tree.ancestors(parent).contains(&tag)) {
-        return Some("The parent is below this tag.".into());
+        return Some(Text::ParentBelow);
     }
     let height = tag.map_or(1, |tag| tree.height(tag));
-    (tree.level(parent) + height > LEVELS)
-        .then(|| format!("Tags can have at most {LEVELS} levels."))
+    (tree.level(parent) + height > LEVELS).then_some(Text::TooManyLevels { levels: LEVELS })
 }
 
 /// Whoever deletes a tag deletes all tags below it.
@@ -293,10 +292,7 @@ async fn check_deletion(
     let deletable: Vec<(i64,)> = connection.fetch_all(&deletable).await?;
     match deletable.len() == descendants.len() {
         true => Ok(()),
-        false => Err(Error::Forbidden(
-            "Below this tag are tags of other users that you cannot delete. Nothing was deleted."
-                .into(),
-        )),
+        false => Err(Error::Forbidden(Text::TagsOfOthers)),
     }
 }
 

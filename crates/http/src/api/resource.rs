@@ -19,6 +19,7 @@ use super::fields::Fields;
 use super::filters::{Filters, Parameter};
 use super::request::{Body, Call, Input};
 use super::{Failure, Query, Version};
+use crate::texts::Text;
 
 const PAGE_SIZE: u64 = 25;
 const LARGEST_PAGE: u64 = 100_000;
@@ -392,7 +393,7 @@ impl<T: Resource> Shown<T> {
             tracing::error!(%error, "an object has no JSON");
             Failure::Refused(
                 axum::http::StatusCode::INTERNAL_SERVER_ERROR,
-                "The server has a problem. Its log has the reason.".into(),
+                Text::ServerProblem,
             )
         })?;
         if let Some(sharing) = found.sharing {

@@ -299,10 +299,11 @@ async fn a_second_factor_closes_basic_authentication() {
         if let Some(code) = code {
             json["code"] = code.into();
         }
-        server.post(TOKEN, &json).send().await
+        let call = server.post(TOKEN, &json);
+        call.header("accept-language", "de").send().await
     };
     // Clients know these two texts. They have no other sign that they must ask
-    // for a code.
+    // for a code. So the texts are the same in every language.
     for (code, text) in [
         (None, "MFA code is required"),
         (Some("000"), "Invalid MFA code"),

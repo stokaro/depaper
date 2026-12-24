@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, LockType, Order, Query};
 use depaper_database::{Connection, folded_value};
+use depaper_texts::Text;
 use serde_json::{Value, json};
 
 use super::change::these;
@@ -89,7 +90,7 @@ impl Definition {
     /// Reads a value in the form of the API. Null means that the field has no
     /// value, and every type allows it. The error is a sentence for the user.
     /// Whether linked documents exist is the business of the caller.
-    pub fn read(&self, value: &Value) -> Result<Option<CustomValue>, String> {
+    pub fn read(&self, value: &Value) -> Result<Option<CustomValue>, Text> {
         if value.is_null() {
             return Ok(None);
         }
@@ -109,21 +110,9 @@ impl Definition {
             DataType::Select => as_text().filter(|id| self.choice(id).is_some()).map(text),
             DataType::DocumentLink => documents(value).map(CustomValue::Documents),
         });
-        read.map(Some).ok_or_else(|| {
-            let expected = match self.data_type {
-                Some(DataType::String) => "a text with at most 128 characters",
-                Some(DataType::LongText) => "a text",
-                Some(DataType::Url) => "a link with a scheme, such as https://example.test/",
-                Some(DataType::Date) => "a date in the form YYYY-MM-DD",
-                Some(DataType::Boolean) => "true or false",
-                Some(DataType::Integer) => "a whole number from -2147483648 to 2147483647",
-                Some(DataType::Float) => "a number",
-                Some(DataType::Monetary) => "an amount such as 11.10 or EUR11.10",
-                Some(DataType::Select) => "the ID of one of its choices",
-                Some(DataType::DocumentLink) => "a list of different document IDs",
-                None => "a value of another type",
-            };
-            format!("The field {} needs {expected}.", self.id)
+        read.map(Some).ok_or_else(|| Text::CustomFieldValue {
+            kind: self.data_type.map_or("other", DataType::name),
+            id: self.id,
         })
     }
 
@@ -393,7 +382,7 @@ pub(super) async fn read_list<'a>(
         let current = old.custom_fields.iter().find(|field| field.field_id == *id);
         let field = fields.get(id);
         let Some(field) = field.filter(|_| sees_fields || current.is_some()) else {
-            let problem = format!("There is no custom field with the ID {id}.");
+            let problem = access::unknown(Kind::CustomField, *id);
             problems.add_in_list(LIST, position, "field", problem);
             continue;
         };
@@ -415,7 +404,7 @@ pub(super) async fn read_list<'a>(
         };
         for id in new_links(current, read.as_ref()) {
             let problem = match id == old.id {
-                true => "A document cannot have a link to itself.".into(),
+                true => Text::LinkToItself,
                 false if unknown.contains(&id) => access::unknown(Kind::Document, id),
                 false => continue,
             };
@@ -802,7 +791,7 @@ async fn record(
 mod tests {
     use super::*;
 
-    fn read(data_type: &str, value: Value) -> Result<Option<Value>, String> {
+    fn read(data_type: &str, value: Value) -> Result<Option<Value>, Text> {
         let field = Definition {
             id: 3,
             name: "Field".into(),
@@ -944,7 +933,7 @@ mod tests {
             ("documentlink", json!(["x"])),
             ("unheard-of", json!("1")),
         ] {
-            let problem = read(data_type, value.clone()).unwrap_err();
+            let problem = read(data_type, value.clone()).unwrap_err().to_string();
             assert!(
                 problem.starts_with("The field 3 needs "),
                 "{data_type} {value}: {problem}"

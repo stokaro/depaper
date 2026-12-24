@@ -1,7 +1,7 @@
 //! Reads the filters of a list from the parameters. The same code describes
 //! them for the schema.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Bound;
 
 use depaper_core::{Date, Filter, Object, TextMatch};
@@ -9,8 +9,9 @@ use jiff::tz::TimeZone;
 use serde_json::{Map, Value, json};
 
 use super::days::Limits;
-use super::fields::{NO_DATE, NO_TIME, time};
+use super::fields::time;
 use super::{ApiRequest, Failure, Query, Version};
+use crate::texts::{Text, Texts};
 
 /// Makes the names of parameters: `names!("title": "gt", "lt")` has
 /// `title__gt` and `title__lt`.
@@ -44,7 +45,7 @@ pub struct Filters<'a, T> {
     /// Nothing for the description of all versions.
     version: Option<Version>,
     found: Vec<Filter<T>>,
-    problems: Map<String, Value>,
+    problems: BTreeMap<String, Texts>,
     described: Vec<Parameter>,
 }
 
@@ -135,7 +136,7 @@ impl<'a, T: Object> Filters<'a, T> {
             is_strict: false,
             version,
             found: Vec::new(),
-            problems: Map::new(),
+            problems: BTreeMap::new(),
             described: Vec::new(),
         }
     }
@@ -205,7 +206,7 @@ impl<'a, T: Object> Filters<'a, T> {
         &mut self,
         name: &'static str,
         description: impl Into<String>,
-        filter: impl FnOnce(String) -> Result<Filter<T>, String>,
+        filter: impl FnOnce(String) -> Result<Filter<T>, Text>,
     ) {
         self.described.push(Parameter::text(name, description));
         let text = self.value(name).map(str::trim).unwrap_or_default();
@@ -213,15 +214,14 @@ impl<'a, T: Object> Filters<'a, T> {
             return;
         }
         let filter = match text.chars().count() > TextMatch::LONGEST {
-            true => Err(format!(
-                "This text has more than {} characters.",
-                TextMatch::LONGEST
-            )),
+            true => Err(Text::TextTooLong {
+                characters: TextMatch::LONGEST,
+            }),
             false => filter(text.to_owned()),
         };
         match filter {
             Ok(filter) => self.found.push(filter),
-            Err(problem) => self.refuse(name, &problem),
+            Err(problem) => self.refuse(name, problem),
         }
     }
 
@@ -263,7 +263,7 @@ impl<'a, T: Object> Filters<'a, T> {
         match value {
             Some(value) => self.found.push(filter(value)),
             None if self.is_strict && self.value(name).is_some() => {
-                self.refuse(name, "This must be `true` or `false`.");
+                self.refuse(name, Text::FilterNoBoolean);
             }
             None => {}
         }
@@ -282,7 +282,7 @@ impl<'a, T: Object> Filters<'a, T> {
     fn single<V>(
         &mut self,
         parameter: Parameter,
-        read: impl FnOnce(&str, &TimeZone) -> Result<V, &'static str>,
+        read: impl FnOnce(&str, &TimeZone) -> Result<V, Text>,
         filter: impl FnOnce(V) -> Filter<T>,
     ) {
         let name = parameter.name;
@@ -303,7 +303,7 @@ impl<'a, T: Object> Filters<'a, T> {
         self.described.push(Parameter::text(name, description));
         match self.list(name) {
             Some(Some(numbers)) => self.found.push(filter(numbers)),
-            Some(None) => self.refuse(name, "This must be whole numbers with commas."),
+            Some(None) => self.refuse(name, Text::FilterNoNumbers),
             None => {}
         }
     }
@@ -369,7 +369,7 @@ impl<'a, T: Object> Filters<'a, T> {
     ) {
         let words = ["After", "At or after", "Before", "At or before"];
         let descriptions = words.map(|words| format!("{words} this point in time"));
-        let read = |text: &str, zone: &TimeZone| time(text, zone).ok_or(NO_TIME);
+        let read = |text: &str, zone: &TimeZone| time(text, zone).ok_or(Text::NoTime);
         self.limits(names, descriptions, Parameter::time, read, filter);
     }
 
@@ -378,7 +378,7 @@ impl<'a, T: Object> Filters<'a, T> {
         names: [&'static str; 4],
         descriptions: [String; 4],
         parameter: fn(&'static str, String) -> Parameter,
-        read: impl Fn(&str, &TimeZone) -> Result<V, &'static str>,
+        read: impl Fn(&str, &TimeZone) -> Result<V, Text>,
         filter: impl Fn(Limits<V>) -> Filter<T>,
     ) {
         type Make<V> = fn(V) -> Limits<V>;
@@ -406,7 +406,7 @@ impl<'a, T: Object> Filters<'a, T> {
             let text = "Depaper does not have this filter yet, and refuses it.";
             self.described.push(Parameter::text(name, text));
             if self.query.get(name).is_some() {
-                self.refuse(name, "Depaper does not have this filter yet.");
+                self.refuse(name, Text::FilterPlanned);
             }
         }
     }
@@ -416,7 +416,7 @@ impl<'a, T: Object> Filters<'a, T> {
         let names = self.query.get("ordering").unwrap_or_default().split(',');
         let mut names = names.map(|name| name.trim().trim_start_matches('-'));
         if names.any(|name| name.starts_with(beginning)) {
-            self.refuse("ordering", "Depaper cannot sort by a custom field yet.");
+            self.refuse("ordering", Text::OrderPlanned);
         }
     }
 
@@ -446,7 +446,7 @@ impl<'a, T: Object> Filters<'a, T> {
             let of_word = choices.iter().filter(|(known, _)| *known == word);
             found.extend(of_word.map(|(_, value)| *value));
             if found.len() == before && !ignores_others {
-                self.refuse(name, "This is not one of the possible values.");
+                self.refuse(name, Text::NoChoice);
             }
         }
         if !found.is_empty() {
@@ -464,7 +464,7 @@ impl<'a, T: Object> Filters<'a, T> {
         self.described.push(Parameter::time(name, description));
         match self.value(name).map(|value| time(value.trim(), self.zone)) {
             Some(Some(time)) => self.found.push(filter(time)),
-            Some(None) => self.refuse(name, NO_TIME),
+            Some(None) => self.refuse(name, Text::NoTime),
             None => {}
         }
     }
@@ -474,8 +474,9 @@ impl<'a, T: Object> Filters<'a, T> {
         query.get(name).filter(|value| !value.is_empty())
     }
 
-    fn refuse(&mut self, name: &str, problem: &str) {
-        self.problems.insert(name.into(), json!([problem]));
+    fn refuse(&mut self, name: &str, problem: Text) {
+        self.problems
+            .insert(name.into(), Texts::List(vec![problem]));
     }
 }
 
@@ -487,13 +488,13 @@ pub(crate) fn read_strictly<T: Object>(
     read: impl FnOnce(&mut Filters<'_, T>),
 ) -> Result<Vec<Filter<T>>, Failure> {
     let mut query = Query::default();
-    let mut problems = Map::new();
+    let mut problems = BTreeMap::new();
     for (name, value) in values {
         match filter_text(value) {
             Some(text) => query.0.push((name.clone(), text)),
             None => {
-                let problem = "This must be a text, a number, a boolean or a list of numbers.";
-                problems.insert(name.clone(), json!([problem]));
+                let problem = Texts::List(vec![Text::FilterWrongType]);
+                problems.insert(name.clone(), problem);
             }
         }
     }
@@ -508,9 +509,9 @@ pub(crate) fn read_strictly<T: Object>(
             continue;
         }
         if !filters.described.iter().any(|known| known.name == name) {
-            filters.refuse(name, "There is no such filter.");
+            filters.refuse(name, Text::FilterUnknown);
         } else if value.trim().is_empty() {
-            filters.refuse(name, "This filter has no value.");
+            filters.refuse(name, Text::FilterEmpty);
         }
     }
     filters.finish()
@@ -531,13 +532,13 @@ pub(crate) fn filter_text(value: &Value) -> Option<String> {
     }
 }
 
-fn number(text: &str, _: &TimeZone) -> Result<i64, &'static str> {
-    text.parse().map_err(|_| "This must be a whole number.")
+fn number(text: &str, _: &TimeZone) -> Result<i64, Text> {
+    text.parse().map_err(|_| Text::NoWholeNumber)
 }
 
 /// A day like `2026-12-31`. A client that sends a time with it expects a
 /// comparison with the time, so that is an error.
-fn day(text: &str, _: &TimeZone) -> Result<Date, &'static str> {
+fn day(text: &str, _: &TimeZone) -> Result<Date, Text> {
     let has_only_a_day = text.bytes().all(|c| c.is_ascii_digit() || c == b'-');
     let day = has_only_a_day.then(|| text.parse::<jiff::civil::Date>().ok());
     let day = day.flatten().filter(|day| day.year() > 0);
@@ -545,5 +546,5 @@ fn day(text: &str, _: &TimeZone) -> Result<Date, &'static str> {
         let number = day.day_of_year().unsigned_abs();
         Date::from_ordinal_date(day.year().into(), number).ok()
     });
-    day.ok_or(NO_DATE)
+    day.ok_or(Text::NoDate)
 }

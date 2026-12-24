@@ -245,7 +245,7 @@ fn password(person: &mut impl Person, name: &str, texts: &[&str]) -> anyhow::Res
         let Some(problem) = password_problem(&password, texts) else {
             return Ok(password);
         };
-        person.tell(problem);
+        person.tell(&problem.to_string());
         let answer = person.answer("Use this password anyway? [y/N] ")?;
         if ["y", "yes"].contains(&answer.to_lowercase().as_str()) {
             return Ok(password);

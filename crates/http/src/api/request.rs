@@ -17,6 +17,7 @@ use super::values::Values;
 use super::{Failure, Version};
 use crate::State;
 use crate::address::Visit;
+use crate::texts::Text;
 
 /// A request to a path of the API.
 pub struct ApiRequest {
@@ -90,7 +91,7 @@ impl ApiRequest {
     pub fn origin(&self) -> Result<String, Failure> {
         match self.visit.origin() {
             Some(origin) => Ok(origin + self.state.base()),
-            None => Err(Failure::bad_request("The header Host is not correct.")),
+            None => Err(Failure::bad_request(Text::WrongHost)),
         }
     }
 }

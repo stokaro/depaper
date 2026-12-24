@@ -1,5 +1,6 @@
 //! Names of fields, and the values of the ones that are not text.
 
+use depaper_texts::Text;
 use jiff::ZonedDateTime;
 
 use super::{Named, Node, NumberField, TextField, dates};
@@ -86,22 +87,26 @@ impl TextField {
     }
 }
 
-pub(super) fn number(name: &str, field: NumberField, text: &str) -> Result<Node, String> {
+pub(super) fn number(name: &str, field: NumberField, text: &str) -> Result<Node, Text> {
     match text {
         "*" => Ok(Node::Has(field)),
         _ => whole_number(name, text).map(|number| Node::Range(field, number, number)),
     }
 }
 
-fn whole_number(name: &str, text: &str) -> Result<i64, String> {
+fn whole_number(name: &str, text: &str) -> Result<i64, Text> {
     let is_number = !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
-    let wrong = |problem: &str| format!("{name}: \"{text}\" is {problem}");
+    let (field, written) = (name.to_owned(), text.to_owned());
     match text.parse() {
         Ok(number) if is_number => Ok(number),
-        Err(_) if is_number => Err(wrong("too large.")),
-        _ => Err(wrong(
-            "not a whole number. Write for example 100, [100 to 200] or *.",
-        )),
+        Err(_) if is_number => Err(Text::QueryNumberTooLarge {
+            field,
+            text: written,
+        }),
+        _ => Err(Text::QueryNoNumber {
+            field,
+            text: written,
+        }),
     }
 }
 
@@ -117,7 +122,7 @@ pub(super) fn number_range(
     name: &str,
     field: NumberField,
     range: &Range<'_>,
-) -> Result<Node, String> {
+) -> Result<Node, Text> {
     let read = |text: &str| match text {
         "" => Ok(None),
         text => whole_number(name, text).map(Some),
@@ -138,7 +143,7 @@ pub(super) fn date(
     text: &str,
     now: &ZonedDateTime,
     is_quoted: bool,
-) -> Result<Node, String> {
+) -> Result<Node, Text> {
     let period = dates::read(text, now, is_quoted).ok_or_else(|| wrong_date(name, text))?;
     Ok(within(field, Some(&period), Some(&period)))
 }
@@ -149,7 +154,7 @@ pub(super) fn date_range(
     field: NumberField,
     range: &Range<'_>,
     now: &ZonedDateTime,
-) -> Result<Node, String> {
+) -> Result<Node, Text> {
     let read = |text: &str| {
         let value = text
             .strip_prefix('\'')
@@ -171,11 +176,9 @@ pub(super) fn date_range(
     })
 }
 
-fn wrong_date(name: &str, text: &str) -> String {
-    format!(
-        "{name}: \"{text}\" is not a date. Write for example 2005, 2005-03, 2005-03-04, today, \
-         \"last monday\" or [2005 to 2009]."
-    )
+fn wrong_date(name: &str, text: &str) -> Text {
+    let (field, text) = (name.into(), text.into());
+    Text::QueryNoDate { field, text }
 }
 
 /// From the start of the first period to the end of the last one.

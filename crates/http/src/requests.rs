@@ -23,6 +23,8 @@ use depaper_core::{Changes, escaped};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, oneshot};
 use tower::Layer;
 
+use crate::texts::{self, Text};
+
 /// When so many changes go on without a client, new ones wait. This protects the
 /// memory: a client can send a change, leave and send the next one, so the
 /// number of connections does not limit how many are on their way.
@@ -103,8 +105,7 @@ async fn run(State(requests): State<Requests>, request: Request, next: Next) -> 
     });
     work.await.unwrap_or_else(|error| {
         tracing::error!("a request ended with a defect: {}", escaped(error));
-        let text = "The server has a problem. Its log has the reason.";
-        (StatusCode::INTERNAL_SERVER_ERROR, text).into_response()
+        texts::plain(StatusCode::INTERNAL_SERVER_ERROR, Text::ServerProblem)
     })
 }
 

@@ -13,6 +13,7 @@ use depaper_database::{Connection, escaped};
 use depaper_processing::{Identified, Processed, Processor, Source, Stop, neutral_thumbnail};
 use depaper_storage::{Folder, MediaLock, MediaStore, default_name, extension, thumbnail_name};
 use depaper_tasks::{ATTEMPTS, Cause, Failure, Kind, Outcome, Running, Task, Work};
+use depaper_texts::Text;
 use tokio::time::sleep;
 
 use super::area::{FOLDER, Incoming, checksum};
@@ -1000,6 +1001,7 @@ fn number_refused(name: &str, number: i64, problem: NumberProblem) -> End {
         NumberProblem::Taken => ImportStep::AsnAlreadyExists,
         NumberProblem::TakenInTrash => ImportStep::AsnAlreadyExistsInTrash,
     };
+    let problem = Text::from(problem);
     let message = format!("The archive serial number {number} is not possible. {problem}");
     failed(name, step, message)
 }

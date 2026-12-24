@@ -63,7 +63,7 @@ Decided on 2026-12-23 with #57. A file comes from a stranger, and the page belon
 | Document page with fields (#56) | form that sends only changed fields and keeps entries after an error | built. Notes, history, permissions and the other sections are planned (#160), and so are fields of the user (#99). |
 | Preview, search, text selection, printing (#57) | PDF.js, or the viewer of the browser if the user prefers it | built. Older versions of a document (#216) and removing a protection (#217) are planned. |
 | Preferences (#58) | a store that saves single changes and keeps unknown keys | built, the page for the settings is planned (#163) |
-| Sign-in pages (#59) | plain HTML from the server with the same tokens, and Fluent files of its own in `crates/http/locales` | built in English and German. The forms for signing up and for a new password are planned (#75), and so are the buttons of identity providers (#77). |
+| Sign-in pages (#59) | plain HTML from the server with the same tokens, and Fluent files of its own in `crates/texts/locales`, together with the errors of the API | built in English and German. The forms for signing up and for a new password are planned (#75), and so are the buttons of identity providers (#77). |
 | Page editor | pictures of the pages by PDF.js, order by drag and drop of React Aria | planned |
 | Live updates | WebSocket that marks data in TanStack Query as old | planned |
 | Languages (#178, #179) | one Fluent file for each language, loaded only when needed. [translations.md](translations.md) has the decision about the languages. | English and German, one test language from right to left |

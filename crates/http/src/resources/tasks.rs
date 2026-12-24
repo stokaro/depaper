@@ -10,12 +10,13 @@ use depaper_core::{
 use jiff::{SignedDuration, Timestamp};
 use schemars::JsonSchema;
 use serde::Serialize;
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 
 use crate::api::{
     Body, Call, Endpoint, Failure, Fields, Filters, Input, PageOf, Parameter, Permission, Resource,
     Shown, Target, Version, common_parameters, list_parameters, page_of, whole_list,
 };
+use crate::texts::Text;
 
 #[derive(Serialize, JsonSchema)]
 #[schemars(rename = "Task")]
@@ -339,11 +340,7 @@ async fn acknowledge(call: Call, body: Body<SeenTasks>) -> Result<Json<Acknowled
     let SeenTasks { tasks, all } = body.read(&call.request).await?;
     let is_all = all == Some(true);
     if tasks.is_some() == is_all {
-        let problem = "Send either `tasks` with a list of numbers, or `all` with true.";
-        return Err(Failure::Invalid(Map::from_iter([(
-            "non_field_errors".into(),
-            json!([problem]),
-        )])));
+        return Err(Failure::invalid("non_field_errors", Text::TasksOrAll));
     }
     let archive = &call.request.state.archive;
     let result = archive.acknowledge_tasks(&call.actor, tasks.as_deref());

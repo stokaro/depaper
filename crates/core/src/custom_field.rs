@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query, SelectStatement};
 use depaper_database::{Connection, FromRow, folded, sort_key};
+use depaper_texts::Text;
 use serde_json::Value;
 
 use crate::document::parts::VALUES;
@@ -164,19 +165,19 @@ impl Object for CustomField {
 }
 
 impl Editable for CustomField {
-    const TAKEN: (&'static str, &'static str) = ("name", "Another custom field has this name.");
+    const TAKEN: (&'static str, Text) = ("name", Text::FieldNameTaken);
     type Input = CustomFieldInput;
 
     fn changed(old: Option<&Self>, input: CustomFieldInput) -> Result<Self, Problems> {
         let mut problems = Problems::default();
         let name = input.name.or(old.map(|old| old.name.clone()));
         if name.is_none() {
-            problems.add("name", "This field is required.");
+            problems.add("name", Text::FieldRequired);
         }
         let data_type = input.data_type.map(|data_type| data_type.name().to_owned());
         let data_type = data_type.or(old.map(|old| old.data_type.clone()));
         if data_type.is_none() {
-            problems.add("data_type", "This field is required.");
+            problems.add("data_type", Text::FieldRequired);
         }
         let has_new_type = old.map(|old| &old.data_type) != data_type.as_ref();
         let field = Self {
@@ -272,11 +273,7 @@ impl Editable for CustomField {
         let value: Option<(i64,)> = connection.fetch_optional(&value).await?;
         match value {
             None => Ok(()),
-            Some(_) => {
-                let problem = "Documents have values of this field, also ones in the trash. So \
-                               its type cannot change. Create a new field.";
-                Err(Problems::one("data_type", problem).into())
-            }
+            Some(_) => Err(Problems::one("data_type", Text::FieldTypeInUse).into()),
         }
     }
 
@@ -321,7 +318,7 @@ impl Editable for CustomField {
 /// Finds what is wrong with the settings of a field.
 fn check_settings(problems: &mut Problems, data_type: Option<&str>, data: &Value) {
     if !data.is_null() && !data.is_object() {
-        problems.add("extra_data", "This must be an object.");
+        problems.add("extra_data", Text::NoObject);
         return;
     }
     let setting = |key| data.get(key).unwrap_or(&Value::Null);
@@ -330,9 +327,7 @@ fn check_settings(problems: &mut Problems, data_type: Option<&str>, data: &Value
         Some(DataType::Monetary) => match setting(CURRENCY) {
             Value::Null => None,
             Value::String(currency) if [0, 3].contains(&currency.chars().count()) => None,
-            _ => Some(format!(
-                "The currency in `{CURRENCY}` must have 3 characters."
-            )),
+            _ => Some(Text::WrongCurrency { setting: CURRENCY }),
         },
         _ => None,
     };
@@ -341,26 +336,24 @@ fn check_settings(problems: &mut Problems, data_type: Option<&str>, data: &Value
     }
 }
 
-fn problem_of_choices(choices: &Value) -> Option<String> {
+fn problem_of_choices(choices: &Value) -> Option<Text> {
     let choices = choices.as_array().filter(|choices| !choices.is_empty());
     let Some(choices) = choices else {
-        return Some(format!(
-            "This type needs a list of choices in `{CHOICES}`, with at least one choice."
-        ));
+        return Some(Text::ChoicesMissing { setting: CHOICES });
     };
     let mut ids = BTreeSet::new();
     for choice in choices {
         let label = choice["label"].as_str();
         if label.is_none_or(|label| label.trim().is_empty()) {
-            return Some("Each choice needs a text in `label`.".into());
+            return Some(Text::ChoiceWithoutLabel);
         }
         // PostgreSQL cannot store the character 0.
         let id = choice["id"].as_str().filter(|id| !id.contains('\0'));
         let Some(id) = id else {
-            return Some("The `id` of a choice must be a text.".into());
+            return Some(Text::ChoiceIdNoText);
         };
         if !ids.insert(id) {
-            return Some(format!("Two choices have the ID {id}."));
+            return Some(Text::ChoiceIdTwice { id: id.into() });
         }
     }
     None

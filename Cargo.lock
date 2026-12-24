@@ -1332,6 +1332,7 @@ dependencies = [
  "depaper-search",
  "depaper-storage",
  "depaper-tasks",
+ "depaper-texts",
  "fancy-regex",
  "jiff",
  "ring",
@@ -1380,8 +1381,7 @@ dependencies = [
  "depaper-database",
  "depaper-processing",
  "depaper-storage",
- "fluent-bundle",
- "fluent-syntax",
+ "depaper-texts",
  "form_urlencoded",
  "futures-util",
  "http-body-util",
@@ -1399,7 +1399,6 @@ dependencies = [
  "tokio-tungstenite",
  "tower",
  "tracing",
- "unic-langid",
  "unicode-normalization",
  "url",
  "uuid",
@@ -1437,6 +1436,7 @@ name = "depaper-search"
 version = "0.0.0"
 dependencies = [
  "aho-corasick",
+ "depaper-texts",
  "frostem",
  "jiff",
  "serde",
@@ -1509,6 +1509,15 @@ dependencies = [
  "sha2 0.11.3",
  "subsetter",
  "tiff",
+]
+
+[[package]]
+name = "depaper-texts"
+version = "0.0.0"
+dependencies = [
+ "fluent-bundle",
+ "fluent-syntax",
+ "unic-langid",
 ]
 
 [[package]]

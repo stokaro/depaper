@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use depaper_database::Connection;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_search::{Context, Hit, LONGEST, Named, Names, Passages, Search, Within};
+use depaper_texts::Text as Message;
 use jiff::Timestamp;
 use tokio::time::timeout_at;
 
@@ -46,7 +47,7 @@ pub struct SearchResult {
     /// The end of the time for the passages.
     until: Instant,
     /// What the result can miss, in words for the user.
-    pub warning: Option<String>,
+    pub warning: Option<Message>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -240,8 +241,8 @@ impl SearchIndex {
         let texts = words.map(|(words, _)| words).into_iter().chain(&text.query);
         for text in texts {
             if text.trim().chars().count() > LONGEST {
-                let problem =
-                    format!("The text of a search can have at most {LONGEST} characters.");
+                let characters = LONGEST;
+                let problem = Message::SearchTooLong { characters };
                 return Err(Problems::one("query", problem).into());
             }
         }
@@ -273,13 +274,11 @@ impl SearchIndex {
     async fn result_of(
         &self,
         find: impl FnOnce() -> Result<Vec<Hit>, depaper_search::Error> + Send + 'static,
-    ) -> Result<Result<Vec<Hit>, String>, Error> {
+    ) -> Result<Result<Vec<Hit>, Message>, Error> {
         match blocking(find).await {
             Ok(hits) => Ok(Ok(hits)),
             Err(Error::SearchIndex(depaper_search::Error::TooExpensive)) => {
-                let problem = "This search takes too long. Use fewer words, or fewer of the \
-                               wildcards * and ?.";
-                Err(Problems::one("query", problem).into())
+                Err(Problems::one("query", Message::SearchTooSlow).into())
             }
             Err(error) => self.suspect(error).map(Err),
         }

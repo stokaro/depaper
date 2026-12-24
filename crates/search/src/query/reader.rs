@@ -2,6 +2,8 @@
 //! here, because old saved views have it: a missing bracket is there in
 //! thought, and an operator without a neighbor is a word.
 
+use depaper_texts::Text;
+
 use super::values::{self, Field, Range};
 use super::{Context, Node, Phrase, Places, Term, TextField, dates};
 use crate::Named;
@@ -45,7 +47,7 @@ enum Token<'a> {
     Value(Option<Node>),
 }
 
-pub(super) fn read(text: &str, context: &Context) -> Result<Node, Vec<String>> {
+pub(super) fn read(text: &str, context: &Context) -> Result<Node, Vec<Text>> {
     let mut lexer = Lexer {
         rest: text,
         context,
@@ -76,7 +78,7 @@ struct Lexer<'a, 'c> {
     /// The field of each open bracket.
     fields: Vec<FieldName>,
     tokens: Vec<Token<'a>>,
-    problems: Vec<String>,
+    problems: Vec<Text>,
 }
 
 impl<'a> Lexer<'a, '_> {
@@ -122,8 +124,8 @@ impl<'a> Lexer<'a, '_> {
                 Some('(') => {
                     self.rest = &self.rest[1..];
                     if self.fields.len() == DEEPEST {
-                        let problem = format!("More than {DEEPEST} brackets are open at one time.");
-                        self.problems.push(problem);
+                        let brackets = DEEPEST;
+                        self.problems.push(Text::QueryBrackets { brackets });
                         return;
                     }
                     self.fields.push(named);
@@ -147,7 +149,7 @@ impl<'a> Lexer<'a, '_> {
         self.tokens.push(Token::Value(node));
     }
 
-    fn result(&mut self, node: Result<Option<Node>, String>) {
+    fn result(&mut self, node: Result<Option<Node>, Text>) {
         match node {
             Ok(node) => self.value(node),
             Err(problem) => {
@@ -219,15 +221,15 @@ impl<'a> Lexer<'a, '_> {
         let start = self.rest;
         let Some(end) = start.find([']', '}']) else {
             self.rest = "";
-            let problem = format!("{name}: The range \"{start}\" has no closing bracket.");
-            return self.result(Err(problem));
+            let (field, range) = (name.into(), start.into());
+            return self.result(Err(Text::QueryRangeOpen { field, range }));
         };
         let inside = &start[1..end];
         let written = &start[..=end];
         self.rest = &start[end + 1..];
         let Some((first, last)) = ends(inside) else {
-            let problem = format!("{name}: \"{written}\" is not a range. Write [a to b].");
-            return self.result(Err(problem));
+            let (field, text) = (name.into(), written.into());
+            return self.result(Err(Text::QueryNoRange { field, text }));
         };
         let range = Range {
             start: first,
@@ -238,10 +240,10 @@ impl<'a> Lexer<'a, '_> {
             Field::Number(field) => values::number_range(name, field, &range)
                 .map(|node| self.visible_number(field, node)),
             Field::Date(field) => values::date_range(name, field, &range, &self.context.now),
-            Field::Text(_) | Field::Checksum => Err(format!(
-                "{name}: \"{written}\" is a range, and this field has a text. Ranges work for \
-                 dates and numbers."
-            )),
+            Field::Text(_) | Field::Checksum => Err(Text::QueryRangeOfText {
+                field: name.into(),
+                range: written.into(),
+            }),
         };
         self.result(node.map(Some));
     }
@@ -285,10 +287,10 @@ impl<'a> Lexer<'a, '_> {
             Some((name, Field::Text(field))) => {
                 match field.allows_patterns() || !Pattern::has_wildcard(text) {
                     true => Ok(self.visible(field, term(Places::One(field), text, context))),
-                    false => Err(format!(
-                        "{name}: \"{text}\" has a wildcard, and this field allows complete words \
-                         only."
-                    )),
+                    false => Err(Text::QueryWildcard {
+                        field: name.into(),
+                        text: text.into(),
+                    }),
                 }
             }
             Some((name, field)) => self.plain_value(name, field, text, false).map(Some),
@@ -303,7 +305,7 @@ impl<'a> Lexer<'a, '_> {
         field: Field,
         text: &str,
         is_quoted: bool,
-    ) -> Result<Node, String> {
+    ) -> Result<Node, Text> {
         match field {
             Field::Number(field) => {
                 let node = values::number(name, field, text)?;
@@ -870,7 +872,11 @@ mod tests {
             assert_eq!(tree(query), format!("{count} problems"), "{query}");
         }
         let problems = read("created:foo", &context()).unwrap_err();
-        assert!(problems[0].starts_with("created: \"foo\" is not a date."));
+        assert!(
+            problems[0]
+                .to_string()
+                .starts_with("created: \"foo\" is not a date.")
+        );
     }
 
     #[test]

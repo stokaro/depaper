@@ -6,9 +6,10 @@ use axum::body::{Body, Bytes, HttpBody};
 use axum::http::header::CONTENT_TYPE;
 use axum::http::{HeaderMap, StatusCode};
 use http_body_util::{BodyExt, Full, LengthLimitError, Limited};
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 
 use super::Failure;
+use crate::texts::Text;
 
 /// The largest content that describes an object. Files do not come this way.
 const LARGEST: usize = 16 * 1024 * 1024;
@@ -47,22 +48,20 @@ impl Values {
         let essence = content_type.split(';').next().unwrap_or_default().trim();
         let is = |other: &str| essence.eq_ignore_ascii_case(other);
         if !is(JSON) && !is(FORM) && !is(PARTS) {
-            let detail = format!("The content type must be {JSON}, {FORM} or {PARTS}.");
-            return Err(Failure::Refused(
-                StatusCode::UNSUPPORTED_MEDIA_TYPE,
-                detail.into(),
-            ));
+            let detail = Text::ContentTypes {
+                json: JSON,
+                form: FORM,
+                parts: PARTS,
+            };
+            return Err(Failure::Refused(StatusCode::UNSUPPORTED_MEDIA_TYPE, detail));
         }
         let bytes = match Limited::new(body, largest).collect().await {
             Ok(bytes) => bytes.to_bytes(),
             Err(error) if error.is::<LengthLimitError>() => {
-                let detail = format!("The content is larger than {largest} bytes.");
-                return Err(Failure::Refused(
-                    StatusCode::PAYLOAD_TOO_LARGE,
-                    detail.into(),
-                ));
+                let detail = Text::ContentTooLarge { bytes: largest };
+                return Err(Failure::Refused(StatusCode::PAYLOAD_TOO_LARGE, detail));
             }
-            Err(_) => return Err(Failure::bad_request("The content is not complete.")),
+            Err(_) => return Err(Failure::bad_request(Text::ContentIncomplete)),
         };
         if is(JSON) {
             Self::from_json(&bytes)
@@ -73,9 +72,8 @@ impl Values {
             })))
         } else {
             let pairs = parts(content_type, bytes).await;
-            pairs.map(Self::from_form).map_err(|_| {
-                Failure::bad_request("The content is not a correct form in several parts.")
-            })
+            let pairs = pairs.map(Self::from_form);
+            pairs.map_err(|_| Failure::bad_request(Text::ContentNoForm))
         }
     }
 
@@ -85,15 +83,11 @@ impl Values {
         }
         match serde_json::from_slice(bytes) {
             Ok(Value::Object(fields)) => Ok(Self::from(fields)),
-            Ok(_) => Err(Failure::Invalid(Map::from_iter([(
-                "non_field_errors".into(),
-                json!(["The content must be an object with fields."]),
-            )]))),
-            Err(error) => Err(Failure::bad_request(format!(
-                "The content is not correct JSON: line {}, column {}.",
-                error.line(),
-                error.column()
-            ))),
+            Ok(_) => Err(Failure::invalid("non_field_errors", Text::ContentNoObject)),
+            Err(error) => Err(Failure::bad_request(Text::ContentNoJson {
+                line: error.line(),
+                column: error.column(),
+            })),
         }
     }
 

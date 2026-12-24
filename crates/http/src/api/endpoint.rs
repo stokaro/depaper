@@ -20,6 +20,7 @@ use super::request::{ApiRequest, Body, Call, Input};
 use super::rest::read_to_its_end;
 use super::{Failure, accept, add_versions, options, values};
 use crate::authentication;
+use crate::texts::Text;
 
 /// The global permission that a request needs. An endpoint cannot leave it out.
 #[derive(Clone, Copy, Debug)]
@@ -452,11 +453,9 @@ impl<C: Caller> Endpoint<C> {
             return self.options(caller).await;
         }
         let Some(operation) = self.find(&method) else {
-            let detail = format!("The method {method} is not possible here.");
-            return Err(Failure::Refused(
-                StatusCode::METHOD_NOT_ALLOWED,
-                detail.into(),
-            ));
+            let method = method.to_string();
+            let detail = Text::ImpossibleMethod { method };
+            return Err(Failure::Refused(StatusCode::METHOD_NOT_ALLOWED, detail));
         };
         if C::IS_USER && !method.is_safe() {
             caller.request().state.requests.place_for_change().await;
