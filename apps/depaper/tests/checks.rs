@@ -12,7 +12,7 @@ use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use common::TestDatabase;
+use common::{TestDatabase, random_password};
 use depaper_database::System;
 use program::{MEDIA, Server, failure, program};
 
@@ -175,6 +175,42 @@ async fn commands_stop_on_errors() {
         command.env_remove("PAPERLESS_SECRET_KEY");
         let log = failure(command.env(LANGUAGE, "xyz"));
         contains(&log, &["not installed: xyz;"]);
+/// Somebody has named the file of a password in the wrong variable. Many
+/// messages have a value of these settings.
+#[tokio::test]
+async fn no_message_has_the_content_of_a_secret_file() {
+    let test = TestDatabase::create(System::Sqlite).await;
+    let secret = random_password();
+    let file = test.directory.path().join("password");
+    fs::write(&file, format!("{secret}\n")).unwrap();
+    let mut check = complete("check", &test);
+    for name in [
+        "PAPERLESS_DATA_DIR",
+        "PAPERLESS_MEDIA_ROOT",
+        CONSUMPTION,
+        "PAPERLESS_TRASH_DIR",
+        "PAPERLESS_EMPTY_TRASH_DIR",
+        LANGUAGE,
+        "PAPERLESS_DBHOST",
+        "PAPERLESS_DBNAME",
+        "PAPERLESS_DBUSER",
+        "PAPERLESS_TIME_ZONE",
+    ] {
+        let variable = format!("{name}_FILE");
+        check.env(&variable, &file);
+        if name.starts_with("PAPERLESS_DB") {
+            // Nobody listens there.
+            check.env("PAPERLESS_DBHOST", "127.0.0.1");
+            check.env("PAPERLESS_DBPORT", "1");
+        }
+        let (code, log) = output(&mut check);
+        assert_eq!(code, Some(1), "{variable}: {log}");
+        assert!(!log.contains(&secret), "{variable}: {log}");
+        contains(&log, &[name]);
+        check.env_remove(&variable);
+    }
+}
+
         assert!(!test.directory.path().join("depaper.sqlite3").exists());
         let (code, log) = output(command.env_remove(LANGUAGE));
         assert_eq!(code, Some(0), "{log}");

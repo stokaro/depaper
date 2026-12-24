@@ -343,3 +343,38 @@ fn sqlite_has_its_own_options() {
         ]
     );
 }
+
+/// SQLite has no password. The name of the server decides which database is
+/// meant.
+#[test]
+fn unreadable_settings_of_a_server_are_harmless_with_sqlite() {
+    let load = |variables: &[(&str, &str)]| {
+        let variables = variables.iter();
+        load(variables.map(|(name, value)| (name.into(), value.into())))
+    };
+    for name in [
+        "DBNAME",
+        "DBUSER",
+        "DBPASS",
+        "DBPORT",
+        "DB_OPTIONS",
+        "DBSSLMODE",
+        "DBSSLKEY",
+    ] {
+        let variable = &*format!("PAPERLESS_{name}_FILE");
+        let unread = (variable, "/nonexistent");
+        let loaded = load(&[unread]);
+        assert!(loaded.settings.is_ok(), "{variable}");
+        assert!(loaded.warnings[0].starts_with(&format!("{variable} has no effect")));
+        for host in [
+            ("PAPERLESS_DBHOST", "db"),
+            ("PAPERLESS_DBHOST_FILE", "/nonexistent"),
+            ("PAPERLESS_DBENGINE_FILE", "/nonexistent"),
+        ] {
+            let error = load(&[unread, host]).settings.unwrap_err().to_string();
+            let expected = format!("{variable} names no file ");
+            assert!(error.contains(&expected), "{error}");
+            assert_eq!(error.contains(host.0), host.1 != "db", "{error}");
+        }
+    }
+}

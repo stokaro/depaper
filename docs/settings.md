@@ -187,8 +187,10 @@ environment:
 
 - The file replaces a value that is set directly. If the two are different, the log has a warning.
 - Depaper removes one newline at the end of the file, because most editors add one. paperless-ngx keeps it.
-- If the file cannot be read, the start stops, because the default could mean another archive or less protection. An empty variable counts as such a file. The start goes on with a warning if the setting also has a value, if it has no effect in this version, or if it is about the [first administrator](#first-administrator). So you can remove the file with this password after the first start.
-- The log never shows the content.
+- If the file cannot be read, the start stops, because the default could mean another archive or less protection. The start goes on with a warning if the setting also has a value, if it has no effect in this version, or if it is about the [first administrator](#first-administrator). So you can remove the file with this password after the first start. The same is true for the user, the password, the port and the options of a database server if the archive is in SQLite. But if `PAPERLESS_DBHOST_FILE` or `PAPERLESS_DBENGINE_FILE` cannot be read, nobody knows which database is meant, and the start stops.
+- An empty variable, such as `PAPERLESS_DBPASS_FILE=`, counts as not set, and the log has a warning.
+- If `PAPERLESS_SECRET_KEY_FILE` cannot be read, the server does not start. The commands do not need the key, so they work.
+- The log does not show the content. If a message is about the value, it says `[content of PAPERLESS_DBNAME_FILE]` in its place. The exceptions are values that cannot be a password, such as a number, a port or a time zone that Depaper knows.
 - `PAPERLESS_MODEL_FILE` and `PAPERLESS_OCR_SKIP_ARCHIVE_FILE` are settings of their own and do not name a secret file.
 
 In the [container](image.md), a file that the environment names can belong to root and have the mode 0400. A file that `paperless.conf` names is read with the rights of the server, because the server may be able to change `paperless.conf`. If only root can read such a file, the start stops and says so. The way out is to name the file in the environment, or to give the server the right to read it.

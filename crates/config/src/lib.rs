@@ -7,6 +7,7 @@
 
 mod database;
 mod file;
+mod hidden;
 mod names;
 mod schedule;
 mod settings;
@@ -19,6 +20,7 @@ use std::path::{Path, PathBuf};
 
 pub use depaper_database::Password;
 pub use depaper_search::Language;
+pub use hidden::Hidden;
 pub use jiff::tz::TimeZone;
 pub use schedule::{Cron, Schedule};
 pub use settings::{
@@ -53,6 +55,8 @@ pub struct Loaded {
     pub usable: Settings,
     pub warnings: Vec<String>,
     pub notes: Vec<String>,
+    /// What the log must not show, also in the messages of other crates.
+    pub hidden: Hidden,
 }
 
 /// Everything that is wrong with the settings. Each text names the variable.
@@ -127,6 +131,8 @@ impl Environment {
         }
         values.check_names();
         let settings = Settings::read(&mut values);
+        let unused = database::without_effect(&settings.database, &values);
+        values.report_unread(unused);
         Loaded {
             settings: match values.problems.is_empty() {
                 true => Ok(settings.clone()),
@@ -135,6 +141,7 @@ impl Environment {
             usable: settings,
             warnings: values.warnings,
             notes: values.notes,
+            hidden: values.hidden,
         }
     }
 }

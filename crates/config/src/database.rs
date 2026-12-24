@@ -13,8 +13,15 @@ use crate::value::{Engine, ExistingFile, Port, Refusal, Value, choice};
 
 const OPTIONS: &str = "PAPERLESS_DB_OPTIONS";
 
-/// The older variables that only a server needs.
-const OF_A_SERVER: [&str; 5] = [
+/// The settings that only a server needs. The older ones begin with
+/// `PAPERLESS_DB_POOLSIZE`.
+const OF_A_SERVER: [&str; 10] = [
+    "PAPERLESS_DBNAME",
+    "PAPERLESS_DBUSER",
+    "PAPERLESS_DBPASS",
+    "PAPERLESS_DBPORT",
+    // SQLite takes only a time limit from it.
+    OPTIONS,
     "PAPERLESS_DB_POOLSIZE",
     "PAPERLESS_DBSSLMODE",
     "PAPERLESS_DBSSLROOTCERT",
@@ -41,6 +48,21 @@ pub(crate) fn read(values: &mut Values, data: &Path) -> DatabaseSettings {
     settings
 }
 
+/// The settings that mean nothing for the chosen database. If the name of the
+/// server is in a file that cannot be read, nobody knows which one is meant.
+pub(crate) fn without_effect(
+    settings: &DatabaseSettings,
+    values: &Values,
+) -> &'static [&'static str] {
+    let is_known = !["PAPERLESS_DBENGINE", "PAPERLESS_DBHOST"]
+        .iter()
+        .any(|name| values.is_unread(name));
+    match settings {
+        DatabaseSettings::Sqlite { .. } if is_known => &OF_A_SERVER,
+        _ => &[],
+    }
+}
+
 fn sqlite(options: &mut Options, data: &Path) -> DatabaseSettings {
     let timeout = options.take("timeout", Some("PAPERLESS_DB_TIMEOUT"));
     for name in ["init_command", "transaction_mode"] {
@@ -50,7 +72,7 @@ fn sqlite(options: &mut Options, data: &Path) -> DatabaseSettings {
             ));
         }
     }
-    for name in OF_A_SERVER {
+    for name in &OF_A_SERVER[5..] {
         if options.values.is_filled(name) {
             options.values.warnings.push(format!(
                 "{name} is deprecated and has no effect on SQLite, so remove it; {OPTIONS} has \
@@ -86,8 +108,8 @@ fn server(options: &mut Options, default_port: u16, names: &Names) -> ServerSett
     let user = values
         .get_filled("PAPERLESS_DBUSER")
         .unwrap_or_else(|| "paperless".to_owned());
-    let mut text = |name| values.get(name).unwrap_or_else(|| "paperless".to_owned());
-    let password = Password::new(text("PAPERLESS_DBPASS"));
+    let password = values.get("PAPERLESS_DBPASS");
+    let password = password.unwrap_or_else(|| Password::new("paperless"));
     let port = values
         .get("PAPERLESS_DBPORT")
         .map_or(default_port, |Port(port)| port);
@@ -257,6 +279,10 @@ enum Authority {
 }
 
 impl Value for Authority {
+    fn shown(text: &str) -> Vec<String> {
+        ExistingFile::shown(text)
+    }
+
     fn parse(text: &str) -> Result<Self, Refusal> {
         if text == "system" {
             return Ok(Self::System);
@@ -306,6 +332,10 @@ impl MariaDbMode {
 struct Seconds(Duration);
 
 impl Value for Seconds {
+    fn shown(_: &str) -> Vec<String> {
+        vec![]
+    }
+
     fn parse(text: &str) -> Result<Self, Refusal> {
         match text.trim().parse() {
             Ok(seconds) if (0.0..=86_400.0).contains(&seconds) => {
@@ -385,6 +415,9 @@ impl<'v> Options<'v> {
     fn warn_about_the_rest(self) {
         if !self.pairs.is_empty() {
             let names: Vec<_> = self.pairs.into_keys().collect();
+            for name in &names {
+                self.values.hide(OPTIONS, name);
+            }
             self.values.warnings.push(format!(
                 "Depaper does not know these options in {OPTIONS} and does not use them: {}",
                 names.join(", ")

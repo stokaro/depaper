@@ -6,13 +6,14 @@ mod commands;
 mod container;
 mod health;
 mod imports;
+mod log;
 mod processing;
 mod search;
 mod sessions;
 
 use std::collections::BTreeSet;
 use std::ffi::OsString;
-use std::io::{self, IsTerminal};
+use std::io;
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::process::ExitCode;
 
@@ -33,7 +34,6 @@ use tokio::net::TcpListener;
 use tokio::runtime::Runtime;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::oneshot;
-use tracing::Level;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -167,7 +167,7 @@ fn main() -> ExitCode {
         _ => Step::Work,
     };
     if step != Step::Work {
-        start_log(false);
+        log::start(false);
     }
     let environment = Environment::new(std::env::vars_os());
     let container = environment.container();
@@ -177,7 +177,7 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         (Command::Health, Ok(container)) => {
-            start_log(false);
+            log::start(false);
             let address = container::listen(environment, container);
             return end(address.and_then(|(listen, unread)| health::check(listen, &unread)));
         }
@@ -192,7 +192,7 @@ fn main() -> ExitCode {
         Ok(loaded) => loaded,
         Err(error) => {
             if step == Step::Work {
-                start_log(false);
+                log::start(false);
             }
             tracing::error!("{error:#}");
             return ExitCode::FAILURE;
@@ -203,9 +203,11 @@ fn main() -> ExitCode {
         usable: mut settings,
         warnings,
         notes,
+        hidden,
     } = loaded;
+    log::hide(hidden);
     if step == Step::Work {
-        start_log(result.is_ok() && settings.debug);
+        log::start(result.is_ok() && settings.debug);
     }
     if !command.is_part_of_the_image() {
         for note in notes {
@@ -285,15 +287,6 @@ fn unknown(words: &[OsString]) -> ! {
     let message = format!("Depaper has no command {:?}", name.unwrap_or_default());
     let kind = ErrorKind::InvalidSubcommand;
     Arguments::command().error(kind, message).exit()
-}
-
-fn start_log(debug: bool) {
-    let level = if debug { Level::DEBUG } else { Level::INFO };
-    tracing_subscriber::fmt()
-        .with_max_level(level)
-        .with_writer(std::io::stderr)
-        .with_ansi(std::io::stderr().is_terminal())
-        .init();
 }
 
 /// Runs the future, and does not wait for other work that it leaves behind.

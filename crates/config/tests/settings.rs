@@ -207,7 +207,7 @@ fn the_address_comes_with_the_files_that_cannot_be_read() {
 fn a_secret_file_that_cannot_be_read_does_not_change_the_value() {
     let files = Files::new();
     let directory = files.0.path().to_str().unwrap();
-    for path in ["/nonexistent", directory, ""] {
+    for path in ["/nonexistent", directory] {
         let loaded = load_text(&[("PAPERLESS_PORT", "1"), ("PAPERLESS_PORT_FILE", path)]);
         assert_eq!(loaded.settings.unwrap().listen.port, 1);
         let warning = &loaded.warnings[0];
@@ -215,8 +215,45 @@ fn a_secret_file_that_cannot_be_read_does_not_change_the_value() {
             warning.starts_with("PAPERLESS_PORT_FILE has no effect"),
             "{warning}"
         );
-        assert!(path.is_empty() || !warning.contains(path), "{warning}");
+        assert!(!warning.contains(path), "{warning}");
     }
+}
+
+/// Compose files pass an empty variable for a missing value.
+#[test]
+fn an_empty_name_of_a_secret_file_counts_as_not_set() {
+    let files = Files::new();
+    let names = [
+        "PAPERLESS_DBHOST_FILE",
+        "PAPERLESS_DBPASS_FILE",
+        "PAPERLESS_APP_TITLE_FILE",
+        "PAPERLESS_DATA_DIR_FILE",
+        "PAPERLESS_SECRET_KEY_FILE",
+    ];
+    for name in names {
+        let conf = files.write("conf", format!("{name}=\n"));
+        for variable in [(name, ""), ("PAPERLESS_CONFIGURATION_PATH", conf.as_str())] {
+            let loaded = load_text(&[variable]);
+            let expected = format!("{name} is empty, so it counts as not set");
+            assert_eq!(loaded.warnings, [expected]);
+            let settings = loaded.settings.unwrap();
+            assert!(matches!(settings.database, DatabaseSettings::Sqlite { .. }));
+            let error = settings.secret_key().unwrap_err().to_string();
+            assert!(
+                error.starts_with("PAPERLESS_SECRET_KEY is not set"),
+                "{error}"
+            );
+        }
+    }
+}
+
+/// A command that signs nothing can run as a user who cannot read the key.
+#[test]
+fn a_key_that_cannot_be_read_stops_only_who_needs_it() {
+    let settings = settings(&[("PAPERLESS_SECRET_KEY_FILE", "/nonexistent")]);
+    let error = settings.secret_key().unwrap_err().to_string();
+    let expected = "PAPERLESS_SECRET_KEY_FILE names no file ";
+    assert!(error.starts_with(expected), "{error}");
 }
 
 /// Depaper would use SQLite without the name of the server, and would show each
@@ -227,15 +264,19 @@ fn a_secret_file_that_cannot_be_read_does_not_become_the_default() {
     let directory = files.0.path().to_str().unwrap();
     let conf = |text: &str| files.write("conf", text);
     let configuration = "PAPERLESS_CONFIGURATION_PATH";
-    for name in ["PAPERLESS_DBHOST", "PAPERLESS_ALLOWED_HOSTS"] {
+    for name in [
+        "PAPERLESS_DBHOST",
+        "PAPERLESS_ALLOWED_HOSTS",
+        "PAPERLESS_APP_TITLE",
+    ] {
         let variable = format!("{name}_FILE");
-        for path in ["/nonexistent", directory, ""] {
+        for path in ["/nonexistent", directory] {
             let text = problem(&[(&variable, path)]);
             assert!(
                 text.starts_with(&format!("{variable} names no file ")),
                 "{text}"
             );
-            assert!(path.is_empty() || !text.contains(path), "{text}");
+            assert!(!text.contains(path), "{text}");
         }
         let text = problem(&[(configuration, &conf(&format!("{variable}=/nonexistent\n")))]);
         assert!(text.starts_with(&variable), "{text}");
@@ -507,12 +548,13 @@ fn a_file_for_root_alone_in_the_configuration_file_stops_the_start() {
             .map(drop)
             .map_err(|problems| problems.to_string())
     };
-    // Without a container, it is the same as a file that does not exist.
     let text = problem(SettingsFiles::All).unwrap_err();
     assert!(
         text.starts_with("PAPERLESS_APP_TITLE_FILE names no file "),
         "{text}"
     );
+    // The default is no way out here.
+    assert!(text.ends_with("the right to read it"), "{text}");
     let text = problem(SettingsFiles::AllWithoutRoot).unwrap_err();
     for part in [
         &secret,

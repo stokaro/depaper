@@ -23,8 +23,8 @@ use crate::{
 /// effect yet, see `names.rs`.
 #[derive(Clone, Debug)]
 pub struct Settings {
-    /// Nothing for a command without the key, see `Settings::secret_key`.
-    secret_key: Option<SecretKey>,
+    /// The reason if there is none, see `Settings::secret_key`.
+    secret_key: Result<SecretKey, String>,
     /// Whether the log contains more. Answers never do.
     pub debug: bool,
     /// The program that applies the migrations. Without it, Depaper searches.
@@ -212,7 +212,7 @@ impl Settings {
             );
         }
         Self {
-            secret_key: values.get("PAPERLESS_SECRET_KEY"),
+            secret_key: values.secret_key(),
             debug,
             ptah: values.get_filled("DEPAPER_PTAH"),
             web: values.get_filled("DEPAPER_WEB_DIR"),
@@ -250,13 +250,8 @@ impl Settings {
     /// A command that signs nothing works without it, so that a job which only
     /// prepares the database does not have to know the key.
     pub fn secret_key(&self) -> Result<&SecretKey, Problems> {
-        self.secret_key.as_ref().ok_or_else(|| {
-            Problems(vec![
-                "PAPERLESS_SECRET_KEY is not set; set it to a long random text that nobody else \
-                 knows, for example the output of `openssl rand -hex 32`"
-                    .into(),
-            ])
-        })
+        let key = self.secret_key.as_ref();
+        key.map_err(|reason| Problems(vec![reason.clone()]))
     }
 }
 
@@ -431,7 +426,7 @@ impl SignIn {
 
 impl Administrator {
     fn read(values: &mut Values) -> Self {
-        let mut password = |name| values.get_filled::<String>(name).map(Password::new);
+        let mut password = |name| values.get_filled::<Password>(name);
         Self {
             password: password("PAPERLESS_ADMIN_PASSWORD"),
             password_for_command: password("DJANGO_SUPERUSER_PASSWORD"),
@@ -475,11 +470,14 @@ impl Ocr {
         };
         let warning = advice.map(|advice| format!("PAPERLESS_OCR_MODE={advice}"));
         values.warnings.extend(warning);
+        // Some messages name only the languages that are missing.
+        let languages: Option<String> = values.get("PAPERLESS_OCR_LANGUAGE");
+        for language in languages.iter().flat_map(|languages| languages.split('+')) {
+            values.hide("PAPERLESS_OCR_LANGUAGE", language);
+        }
         Self {
             mode: values.get("PAPERLESS_OCR_MODE").unwrap_or(OcrMode::Auto),
-            language: values
-                .get("PAPERLESS_OCR_LANGUAGE")
-                .unwrap_or_else(|| "eng".into()),
+            language: languages.unwrap_or_else(|| "eng".into()),
             archive_files: values
                 .get("PAPERLESS_ARCHIVE_FILE_GENERATION")
                 .unwrap_or(ArchiveFileGeneration::Auto),
