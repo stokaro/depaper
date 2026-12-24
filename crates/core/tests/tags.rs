@@ -2,11 +2,15 @@
 
 mod common;
 
+use std::time::Duration;
+
 use common::{NewDocument, Test, TestDatabase, everything, named, owned_by};
 use depaper_core::{
     Actor, Archive, BulkInput, Document, DocumentInput, Error, Found, Order, Page, Selection,
     SharingDetails, SharingInput, Tag, TagInput,
 };
+use depaper_database::System;
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use serde_json::json;
 
 const TAGS: [&str; 4] = ["view_tag", "add_tag", "change_tag", "delete_tag"];
@@ -404,4 +408,40 @@ on_every_system! {
             assert!(tags.is_empty(), "{round}: {tags:?}");
         }
     }
+}
+
+/// When a list has nearly all rows of a table, MariaDB prefers to read the
+/// whole table.
+async fn a_document_gets_tags_while_another_tag_is_locked(system: System) {
+    let test = Test::new(TestDatabase::create(system).await).await;
+    let document = NewDocument::default().insert(&test.database).await;
+    let mut tags = Vec::new();
+    for number in 0..20 {
+        tags.push(test.tag(&format!("tag {number}"), None).await);
+    }
+    let locked = tags.remove(7);
+    let lock = Query::update()
+        .table(Alias::new("depaper_tags"))
+        .value(Alias::new("name"), "locked")
+        .and_where(Expr::col(Alias::new("id")).eq(locked))
+        .take();
+    let mut other = test.database.begin().await.unwrap();
+    assert_eq!(other.execute(&lock).await.unwrap(), 1);
+    let change = put_tags(&test, document, &tags);
+    let put = tokio::time::timeout(Duration::from_secs(20), change).await;
+    let put = put.expect("the change waits for a tag that it does not need");
+    assert_eq!(put.unwrap(), tags);
+    drop(other);
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
+async fn a_document_gets_tags_while_another_tag_is_locked_with_postgres() {
+    a_document_gets_tags_while_another_tag_is_locked(System::Postgres).await;
+}
+
+#[tokio::test]
+#[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+async fn a_document_gets_tags_while_another_tag_is_locked_with_mariadb() {
+    a_document_gets_tags_while_another_tag_is_locked(System::MariaDb).await;
 }

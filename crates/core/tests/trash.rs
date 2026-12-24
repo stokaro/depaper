@@ -6,6 +6,7 @@ mod common;
 mod files;
 
 use std::collections::BTreeSet;
+use std::time::Duration;
 
 use common::documents::insert;
 use common::{NewDocument, NewFile, Test, TestDatabase, grants, holders, input};
@@ -14,7 +15,8 @@ use depaper_core::{
     DocumentDetails, DocumentInput, Error, Month, Page, SharingDetails, SharingInput, Tag, Text,
     Trash, TrashOrder, TrashSelection,
 };
-use depaper_database::sea_query::{Expr, ExprTrait, Query};
+use depaper_database::System;
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use files::Files;
 
 const USER: [&str; 4] = [
@@ -676,4 +678,136 @@ async fn no_text_of_a_removed_document_is_in_the_database_file() {
         .await
         .unwrap();
     assert!(!has_word().await);
+}
+
+/// Changes an own document in every way.
+async fn change_in_all_ways(archive: &Archive, [first, second]: [i64; 2], tag: i64, field: i64) {
+    let test = &archive.test;
+    let version = NewFile::default();
+    let version = version.insert_version(&test.database, first).await;
+    let steps = async {
+        println!("change");
+        let change = DocumentInput {
+            title: Some("new".into()),
+            tags: Some(vec![tag]),
+            custom_fields: Some(vec![(field, "new".into())]),
+            ..Default::default()
+        };
+        let opened = test.archive.open::<Document>(&test.system, first).await;
+        let sharing = SharingInput::default();
+        let changed = opened
+            .unwrap()
+            .change(&change, &sharing, Default::default());
+        changed.await.unwrap();
+        println!("bulk");
+        let bulk = BulkInput {
+            add_custom_fields: vec![(field, Some("bulk".into()))],
+            ..Default::default()
+        };
+        let both = [second, first];
+        let changed = test.archive.change_documents(&test.system, &both, &bulk);
+        changed.await.unwrap();
+        println!("version");
+        archive.delete_version(first, version).await;
+        println!("trash");
+        archive.delete(second).await;
+        println!("restore");
+        let both = [second, version];
+        archive.trash.restore(&test.system, &both).await.unwrap();
+        println!("empty");
+        archive.delete(second).await;
+        let removed = archive.trash.empty(&test.system, Some(&[second])).await;
+        assert_eq!(removed.unwrap(), [second]);
+        println!("tag");
+        test.archive.delete::<Tag>(&test.system, tag).await.unwrap();
+        println!("field");
+        let deleted = test.archive.delete::<CustomField>(&test.system, field);
+        deleted.await.unwrap();
+    };
+    let steps = tokio::time::timeout(Duration::from_secs(20), steps).await;
+    steps.expect("a change waits for a row that is not its own");
+}
+
+/// In a small archive, MariaDB prefers to read a whole table, also to find one
+/// row.
+async fn a_change_waits_only_for_its_own_rows(system: System) {
+    let archive = Archive::new(TestDatabase::create(system).await).await;
+    let test = &archive.test;
+    let mut documents = Vec::new();
+    for _ in 0..4 {
+        let document = archive.insert(NewDocument::default()).await;
+        let name = format!("{document}.pdf");
+        archive.files.give(&test.database, document, &name).await;
+        documents.push(document);
+    }
+    let [own, also_own, other, _] = documents[..] else {
+        unreachable!()
+    };
+    let (tag, other_tag) = (test.tag("own", None).await, test.tag("other", None).await);
+    let mut fields = Vec::new();
+    for name in ["own", "other"] {
+        let field = CustomFieldInput {
+            name: Some(name.into()),
+            data_type: Some(DataType::String),
+            ..Default::default()
+        };
+        fields.push(test.create::<CustomField>(field).await.object.id);
+    }
+    let change = DocumentInput {
+        tags: Some(vec![other_tag]),
+        custom_fields: Some(vec![(fields[1], "other".into())]),
+        ..Default::default()
+    };
+    let opened = test.archive.open::<Document>(&test.system, other).await;
+    let sharing = SharingInput::default();
+    let changed = opened
+        .unwrap()
+        .change(&change, &sharing, Default::default());
+    changed.await.unwrap();
+
+    // Another server hangs in a change of the other document.
+    let mut silent = test.database.begin().await.unwrap();
+    for (table, column, value, id) in [
+        ("depaper_documents", "title", "x", "id"),
+        (
+            "depaper_document_files",
+            "version_label",
+            "x",
+            "document_id",
+        ),
+        ("depaper_document_texts", "content", "x", "file_id"),
+        (
+            "depaper_custom_field_values",
+            "text_value",
+            "x",
+            "document_id",
+        ),
+    ] {
+        let update = Query::update()
+            .table(Alias::new(table))
+            .value(Alias::new(column), value)
+            .and_where(Expr::col(Alias::new(id)).eq(other))
+            .take();
+        assert_eq!(silent.execute(&update).await.unwrap(), 1, "{table}");
+    }
+    let update = Query::update()
+        .table(Alias::new("depaper_custom_fields"))
+        .value(Alias::new("name"), "x")
+        .and_where(Expr::col(Alias::new("id")).eq(fields[1]))
+        .take();
+    assert_eq!(silent.execute(&update).await.unwrap(), 1);
+    change_in_all_ways(&archive, [own, also_own], tag, fields[0]).await;
+    drop(silent);
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
+async fn a_change_waits_only_for_its_own_rows_with_postgres() {
+    a_change_waits_only_for_its_own_rows(System::Postgres).await;
+}
+
+#[tokio::test]
+#[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+async fn a_change_waits_only_for_its_own_rows_with_mariadb() {
+    a_change_waits_only_for_its_own_rows(System::MariaDb).await;
 }

@@ -273,14 +273,15 @@ impl Archive {
         drop(connection);
         let mut links = Vec::new();
         for (id,) in accounts {
-            links.extend(self.new_password_link(id).await?);
+            links.extend(repeated(|| self.new_password_link(id)).await?);
         }
         Ok(links)
     }
 
     async fn new_password_link(&self, user: i64) -> Result<Option<NewPasswordLink>, Error> {
         let mut transaction = self.database().begin().await?;
-        if lock_account(&mut transaction, user).await?.is_none() {
+        let lock = LockType::Share;
+        if lock_account(&mut transaction, user, lock).await?.is_none() {
             return Ok(None);
         }
         let address = Query::select()
@@ -347,7 +348,8 @@ impl Archive {
         User::prepare(self, Some(&user), &mut input).await?;
         let user = User::changed(Some(&user), input)?;
         let mut transaction = self.database().begin().await?;
-        if lock_account(&mut transaction, id).await?.is_none() {
+        let lock = LockType::Update;
+        if lock_account(&mut transaction, id, lock).await?.is_none() {
             return Ok(None);
         }
         let purpose = Purpose::NewPassword {

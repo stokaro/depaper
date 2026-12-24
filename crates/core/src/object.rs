@@ -7,6 +7,7 @@ use std::marker::PhantomData;
 use std::pin::Pin;
 use std::sync::Arc;
 
+use depaper_database::sea_query::extension::mysql::{IndexHintScope, MySqlSelectStatementExt};
 use depaper_database::sea_query::{
     Alias, Condition, Expr, ExprTrait, LikeExpr, LockType, NullOrdering, Order as Direction, Query,
     SelectStatement,
@@ -27,6 +28,10 @@ pub(crate) const LARGE_PAGE: u64 = 1000;
 
 /// How often a change runs again after a conflict with another one.
 const REPETITIONS: usize = 5;
+
+/// From 1,000 IDs on, MariaDB makes a table of the list and can ignore the
+/// index.
+const LOCKS_AT_ONCE: usize = 500;
 
 /// One kind of objects, and how to read them. `docs/api-resources.md` explains
 /// how to add one.
@@ -928,6 +933,34 @@ pub(crate) async fn lock<T: Object>(connection: &mut Connection, id: i64) -> Res
         .take();
     connection.fetch_optional::<(i64,)>(&lock).await?;
     Ok(())
+}
+
+/// Reads the rows with these IDs, and keeps everybody from changing them until
+/// the end of the transaction. `rows` has the table and the columns. An ID
+/// without a row is no error.
+///
+/// The locks follow the order of the IDs, see [`lock_all`]. Without the name of
+/// the index, MariaDB can read the whole table to find a few rows, and then it
+/// locks all of them and waits for the locks of others.
+pub(crate) async fn lock_rows<R: Record>(
+    connection: &mut Connection,
+    rows: &SelectStatement,
+    ids: &[i64],
+) -> Result<Vec<R>, Error> {
+    let ids: Vec<_> = BTreeSet::from_iter(ids).into_iter().copied().collect();
+    let id = || Alias::new("id");
+    let mut found = Vec::with_capacity(ids.len());
+    for ids in ids.chunks(LOCKS_AT_ONCE) {
+        let lock = rows
+            .clone()
+            .force_index(Alias::new("PRIMARY"), IndexHintScope::All)
+            .and_where(Expr::col(id()).is_in(ids.iter().copied()))
+            .order_by(id(), Direction::Asc)
+            .lock(LockType::Update)
+            .take();
+        found.extend(connection.fetch_all(&lock).await?);
+    }
+    Ok(found)
 }
 
 /// All locks follow the order of the IDs, so two changes never wait for each

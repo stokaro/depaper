@@ -19,7 +19,7 @@ use depaper_core::{
     SharingInput, Tag, TagInput, User, UserInput,
 };
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, Query};
-use depaper_database::{Database, FromRow};
+use depaper_database::{Database, FromRow, System};
 use ring::pbkdf2;
 use tokio::time::sleep;
 
@@ -200,6 +200,24 @@ impl Test {
             assert!(start.elapsed() < Duration::from_secs(30), "{rows:?}");
             sleep(Duration::from_millis(20)).await;
         }
+    }
+
+    /// Waits until so many connections wait for a lock. With MariaDB, only an
+    /// administrator sees the locks. No statement of these tests takes so long
+    /// without one.
+    pub async fn wait_for_locks(&self, count: i64) {
+        let waiting = match self.database.system() {
+            System::Postgres => {
+                "pg_stat_activity WHERE datname = current_database() \
+                 AND wait_event_type = 'Lock'"
+            }
+            System::MariaDb => {
+                "information_schema.processlist WHERE db = DATABASE() \
+                 AND command <> 'Sleep' AND id <> CONNECTION_ID() AND time_ms > 300"
+            }
+            System::Sqlite => panic!("SQLite has no locks of rows"),
+        };
+        self.wait_for(count, waiting).await;
     }
 
     /// The stored form of a password.

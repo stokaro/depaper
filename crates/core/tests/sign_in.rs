@@ -8,16 +8,16 @@ mod log;
 use std::time::{Duration, Instant};
 
 use common::app::{App, RecoveryCodes};
-use common::{Test, TestDatabase, old_hash, random_password};
+use common::{NewDocument, Test, TestDatabase, old_hash, random_password};
 use depaper_core::{
     Actor, Archive, CodeCheck, FirstAdministrator, NewAdministrator, NewPassword, PasswordCheck,
     SharingInput, User, UserInput,
 };
-use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, LockType, Query};
 use depaper_database::{System, Transaction};
 use log::Log;
 use tokio::task::JoinSet;
-use tokio::time::sleep;
+use tokio::time::{sleep, timeout};
 
 async fn check(test: &Test, name: &str, password: &str) -> PasswordCheck {
     let check = test.archive.check_password(name, password, None);
@@ -419,6 +419,88 @@ on_every_system! {
         assert!(test.password_hash(*id).await.starts_with(NEW_FORM));
     }
 
+    /// An import holds a lock on the user who gets the document until its end,
+    /// and its server can hang.
+    async fn a_sign_in_does_not_wait_for_a_new_document(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let archive = &test.archive;
+        // SQLite has one writer at a time. No other server can hang there.
+        if test.database.system() == System::Sqlite {
+            return;
+        }
+        let (anna, password) = test.user("anna", &[]).await;
+        test.sql("UPDATE depaper_users SET email = 'anna@example.com'").await;
+        let app = App::turn_on(&test, anna).await;
+        let key = first_step(&test, "anna", &password).await;
+        let actor = test.actor(anna).await;
+
+        let document = NewDocument { owner: Some(anna), ..Default::default() };
+        let mut import = test.database.begin().await.unwrap();
+        document.write(&mut import).await;
+        let sign_ins = async {
+            assert!(archive.token_for(&actor).await.unwrap().is_some());
+            assert!(archive.start_session(&actor, HOUR).await.unwrap().is_some());
+            first_step(&test, "anna", &password).await;
+            let session = second_step(&test, &key, &app.code(1)).await;
+            assert!(matches!(session, CodeCheck::Right(_)));
+            archive.new_password_links("anna@example.com").await.unwrap()
+        };
+        let links = timeout(Duration::from_secs(20), sign_ins).await;
+        assert_eq!(links.expect("a sign-in waits for the import").len(), 1);
+        import.commit().await.unwrap();
+    }
+
+    /// They share their lock on the account, so they do not take turns.
+    async fn many_sign_ins_of_a_user_at_the_same_moment_all_work(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let (anna, password) = test.user("anna", &[]).await;
+        test.sql("UPDATE depaper_users SET email = 'anna@example.com'").await;
+        for _ in 0..5 {
+            // Each new session removes the old ones first.
+            for _ in 0..5 {
+                start_session(&test, anna, 0).await;
+            }
+            test.sql("DELETE FROM depaper_api_tokens").await;
+            let actor = test.actor(anna).await;
+            let mut sign_ins = JoinSet::new();
+            for number in 0..24 {
+                let (archive, actor) = (test.archive.clone(), actor.clone());
+                sign_ins.spawn(async move {
+                    match number % 3 {
+                        0 => archive.token_for(&actor).await.map(|token| token.is_some()),
+                        1 => archive.start_session(&actor, HOUR).await.map(|key| key.is_some()),
+                        _ => {
+                            let links = archive.new_password_links("anna@example.com").await;
+                            links.map(|links| links.len() == 1)
+                        }
+                    }
+                });
+            }
+            while let Some(result) = sign_ins.join_next().await {
+                assert!(result.unwrap().unwrap());
+            }
+        }
+
+        // One of the second steps uses the code, and no other can use it again.
+        // The app has another code when 30 seconds are over.
+        let code = App::turn_on(&test, anna).await.code(1);
+        let mut steps = JoinSet::new();
+        for _ in 0..8 {
+            let key = first_step(&test, "anna", &password).await;
+            let (archive, code) = (test.archive.clone(), code.clone());
+            steps.spawn(async move { archive.finish_second_step(&key, &code, HOUR).await });
+        }
+        let mut right = 0;
+        while let Some(result) = steps.join_next().await {
+            match result.unwrap().unwrap() {
+                CodeCheck::Right(_) => right += 1,
+                CodeCheck::Wrong => {}
+                CodeCheck::Over => panic!("the sign-in has ended"),
+            }
+        }
+        assert_eq!(right, 1);
+    }
+
     async fn a_code_of_the_app_works_once(test: TestDatabase) {
         let test = Test::new(test).await;
         let (anna, password) = test.user("anna", &[]).await;
@@ -645,9 +727,7 @@ async fn sign_in_during(change: (&str, Expr)) -> (Test, i64, String) {
         .take();
     transaction.execute(&update).await.unwrap();
     let commit = async {
-        let waiting = "pg_stat_activity WHERE datname = current_database() \
-                       AND wait_event_type = 'Lock'";
-        test.wait_for(1, waiting).await;
+        test.wait_for_locks(1).await;
         transaction.commit().await.unwrap();
     };
     let (result, ()) = tokio::join!(check(&test, "anna", &password), commit);
@@ -715,4 +795,145 @@ async fn the_log_names_a_user_whose_password_cannot_be_checked() {
     let lines = log.lines(&format!("the stored password of user {anna}"));
     assert_eq!(lines.len(), 3, "{lines:?}");
     assert!(lines.iter().all(|line| !line.contains('$')), "{lines:?}");
+}
+
+/// Changes an account while every kind of sign-in begins. They wait until the
+/// change is there, and then the account may not sign in like this anymore.
+async fn sign_ins_wait_for_a_change(system: System) {
+    for is_new_password in [true, false] {
+        let test = Test::new(TestDatabase::create(system).await).await;
+        let (anna, password) = test.user("anna", &[]).await;
+        test.sql("UPDATE depaper_users SET email = 'anna@example.com'")
+            .await;
+        let code = App::turn_on(&test, anna).await.code(1);
+        let key = first_step(&test, "anna", &password).await;
+        let actor = test.actor(anna).await;
+
+        let (column, value) = match is_new_password {
+            true => ("password_hash", Expr::from("another")),
+            false => ("is_active", false.into()),
+        };
+        let mut change = test.database.begin().await.unwrap();
+        let update = Query::update()
+            .table(Alias::new("depaper_users"))
+            .value(Alias::new(column), value)
+            .and_where(Expr::col(Alias::new("id")).eq(anna))
+            .take();
+        change.execute(&update).await.unwrap();
+        if is_new_password {
+            let sessions = Query::delete()
+                .from_table(Alias::new("depaper_sessions"))
+                .take();
+            assert_eq!(change.execute(&sessions).await.unwrap(), 1);
+        }
+        let commit = async {
+            test.wait_for_locks(4).await;
+            change.commit().await.unwrap();
+        };
+        let (token, session, step, links, ()) = tokio::join!(
+            test.archive.token_for(&actor),
+            test.archive.start_session(&actor, HOUR),
+            second_step(&test, &key, &code),
+            test.archive.new_password_links("anna@example.com"),
+            commit
+        );
+        assert_eq!(token.unwrap(), None, "{column}");
+        assert_eq!(session.unwrap(), None, "{column}");
+        assert!(matches!(step, CodeCheck::Over), "{column}");
+        // Whoever has the mail address may ask for a link at any time.
+        assert_eq!(links.unwrap().len(), usize::from(is_new_password));
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
+async fn sign_ins_wait_for_a_change_with_postgres() {
+    sign_ins_wait_for_a_change(System::Postgres).await;
+}
+
+#[tokio::test]
+#[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+async fn sign_ins_wait_for_a_change_with_mariadb() {
+    sign_ins_wait_for_a_change(System::MariaDb).await;
+}
+
+/// Two sign-ins of one user have both ended their waiting row, and now each one
+/// needs what the other one has. MariaDB stops one of them, and it runs again.
+async fn two_second_steps_at_the_same_point(system: System) {
+    let test = Test::new(TestDatabase::create(system).await).await;
+    let (anna, password) = test.user("anna", &[]).await;
+    App::turn_on(&test, anna).await;
+    let codes = RecoveryCodes::add(&test, anna, 0).await;
+    let one = first_step(&test, "anna", &password).await;
+    let other = first_step(&test, "anna", &password).await;
+    let row = Query::select()
+        .column(Alias::new("secret"))
+        .from(Alias::new("depaper_second_factors"))
+        .and_where(Expr::col(Alias::new("kind")).eq("recovery_codes"))
+        .lock(LockType::Update)
+        .take();
+    let mut transaction = test.database.begin().await.unwrap();
+    let _: (String,) = transaction.fetch_one(&row).await.unwrap();
+    let commit = async {
+        test.wait_for_locks(2).await;
+        transaction.commit().await.unwrap();
+    };
+    let (first, second) = (codes.code(0), codes.code(1));
+    let (one, other, ()) = tokio::join!(
+        second_step(&test, &one, &first),
+        second_step(&test, &other, &second),
+        commit
+    );
+    assert!(matches!(one, CodeCheck::Right(_)));
+    assert!(matches!(other, CodeCheck::Right(_)));
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
+async fn two_second_steps_both_work_with_postgres() {
+    two_second_steps_at_the_same_point(System::Postgres).await;
+}
+
+#[tokio::test]
+#[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+async fn two_second_steps_both_work_with_mariadb() {
+    two_second_steps_at_the_same_point(System::MariaDb).await;
+}
+
+/// Somebody has used a recovery code, and this is not committed yet. A second
+/// sign-in with the same code waits and gets nothing.
+async fn a_recovery_code_waits_for_its_first_use(system: System) {
+    let test = Test::new(TestDatabase::create(system).await).await;
+    let (anna, password) = test.user("anna", &[]).await;
+    App::turn_on(&test, anna).await;
+    let codes = RecoveryCodes::add(&test, anna, 0).await;
+    let key = first_step(&test, "anna", &password).await;
+    let mut first = test.database.begin().await.unwrap();
+    let update = Query::update()
+        .table(Alias::new("depaper_second_factors"))
+        .value(Alias::new("secret"), codes.stored(1))
+        .and_where(Expr::col(Alias::new("kind")).eq("recovery_codes"))
+        .take();
+    assert_eq!(first.execute(&update).await.unwrap(), 1);
+    let commit = async {
+        test.wait_for_locks(1).await;
+        first.commit().await.unwrap();
+    };
+    let code = codes.code(0);
+    let (second, ()) = tokio::join!(second_step(&test, &key, &code), commit);
+    assert!(matches!(second, CodeCheck::Wrong));
+    let other = second_step(&test, &key, &codes.code(1)).await;
+    assert!(matches!(other, CodeCheck::Right(_)));
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
+async fn a_recovery_code_waits_for_its_first_use_with_postgres() {
+    a_recovery_code_waits_for_its_first_use(System::Postgres).await;
+}
+
+#[tokio::test]
+#[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+async fn a_recovery_code_waits_for_its_first_use_with_mariadb() {
+    a_recovery_code_waits_for_its_first_use(System::MariaDb).await;
 }

@@ -1,9 +1,7 @@
 //! What tags, correspondents, document types and storage paths have in common:
 //! a name, and a text that finds the documents they belong to.
 
-use depaper_database::sea_query::{
-    Alias, Expr, ExprTrait, LockType, Order, Query, SelectStatement,
-};
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query, SelectStatement};
 use depaper_database::{Connection, System, folded, sort_key};
 use depaper_texts::Text;
 use fancy_regex::Regex;
@@ -12,7 +10,7 @@ use unicode_normalization::UnicodeNormalization;
 
 use crate::access::column;
 use crate::document::parts::{TAGS, VALUES};
-use crate::object::Change;
+use crate::object::{Change, lock_rows};
 use crate::{Actor, Error, Kind, Problems, history, search, workflow};
 
 /// How the text of a label finds documents. The numbers are the ones of the
@@ -191,15 +189,11 @@ pub(crate) async fn lock_these(
     connection: &mut Connection,
     documents: &[i64],
 ) -> Result<(), Error> {
-    let id = || Expr::col(Alias::new("id"));
-    let lock = Query::select()
-        .expr(id())
+    let rows = Query::select()
+        .column(Alias::new("id"))
         .from(Alias::new(Kind::Document.place().table))
-        .and_where(connection.system().id_in_set(id(), documents))
-        .order_by(Alias::new("id"), Order::Asc)
-        .lock(LockType::Update)
         .take();
-    connection.fetch_all::<(i64,)>(&lock).await?;
+    lock_rows::<(i64,)>(connection, &rows, documents).await?;
     Ok(())
 }
 

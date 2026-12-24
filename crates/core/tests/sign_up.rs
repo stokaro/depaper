@@ -465,8 +465,8 @@ on_every_system! {
 
 /// Two first visitors have both seen that nobody has an account, and none of
 /// them has written anything. The lock of a group that both join keeps them
-/// there. `waiting` has a row for each connection that waits for a lock.
-async fn two_at_the_same_point(system: System, waiting: &str) {
+/// there.
+async fn two_at_the_same_point(system: System) {
     let test = Test::new(TestDatabase::create(system).await).await;
     test.group("new", &[]).await;
     let mut transaction = test.database.begin().await.unwrap();
@@ -488,7 +488,7 @@ async fn two_at_the_same_point(system: System, waiting: &str) {
             archive.sign_up(new(name, ""), rules).await.unwrap()
         });
     }
-    test.wait_for(2, waiting).await;
+    test.wait_for_locks(2).await;
     transaction.commit().await.unwrap();
     let accounts: Vec<_> = visitors.join_all().await.into_iter().flatten().collect();
     assert_eq!(accounts.len(), 1);
@@ -496,20 +496,52 @@ async fn two_at_the_same_point(system: System, waiting: &str) {
     assert_eq!(users(&test).await, 1);
 }
 
+/// Two requests with one link are between their lock on the account and the end
+/// of the link, because somebody else holds the row of the link. They must take
+/// turns and not wait for each other.
+async fn one_link_twice_at_the_same_point(system: System) {
+    let test = Test::new(TestDatabase::create(system).await).await;
+    with_address(&test, "anna", "anna@example.org").await;
+    let link = link(&test, "anna@example.org").await;
+    let row = Query::select()
+        .column(Alias::new("user_id"))
+        .from(Alias::new("depaper_sessions"))
+        .lock(LockType::Update)
+        .take();
+    let mut transaction = test.database.begin().await.unwrap();
+    let _: (i64,) = transaction.fetch_one(&row).await.unwrap();
+    let mut requests = JoinSet::new();
+    for _ in 0..2 {
+        let (archive, link) = (test.archive.clone(), link.clone());
+        requests.spawn(async move { archive.renew_password(&link, random_password()).await });
+    }
+    test.wait_for_locks(2).await;
+    transaction.commit().await.unwrap();
+    let results = requests.join_all().await;
+    let renewed = results.into_iter().filter_map(Result::unwrap);
+    assert_eq!(renewed.count(), 1);
+}
+
 #[tokio::test]
 #[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
 async fn postgres_has_one_first_account() {
-    let waiting = "pg_stat_activity WHERE datname = current_database() \
-                   AND wait_event_type = 'Lock'";
-    two_at_the_same_point(System::Postgres, waiting).await;
+    two_at_the_same_point(System::Postgres).await;
 }
 
 #[tokio::test]
 #[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
 async fn mariadb_has_one_first_account() {
-    // Only an administrator of the database sees the locks. No statement here
-    // takes so long without one.
-    let waiting = "information_schema.processlist WHERE db = DATABASE() \
-                   AND command <> 'Sleep' AND id <> CONNECTION_ID() AND time_ms > 300";
-    two_at_the_same_point(System::MariaDb, waiting).await;
+    two_at_the_same_point(System::MariaDb).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
+async fn two_requests_with_one_link_take_turns_with_postgres() {
+    one_link_twice_at_the_same_point(System::Postgres).await;
+}
+
+#[tokio::test]
+#[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+async fn two_requests_with_one_link_take_turns_with_mariadb() {
+    one_link_twice_at_the_same_point(System::MariaDb).await;
 }

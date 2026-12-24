@@ -78,7 +78,13 @@ impl NewDocument {
     /// Returns the ID.
     pub async fn insert(&self, database: &Database) -> i64 {
         let mut transaction = database.begin().await.unwrap();
-        let connection = &mut *transaction;
+        let id = self.write(&mut transaction).await;
+        transaction.commit().await.unwrap();
+        id
+    }
+
+    /// Like `insert`, in the transaction of the caller.
+    pub async fn write(&self, connection: &mut Connection) -> i64 {
         let id = next_id(connection).await;
         let values = [
             ("id", id.into()),
@@ -103,7 +109,6 @@ impl NewDocument {
             insert(connection, "depaper_document_tags", values).await;
         }
         mark(connection, id).await;
-        transaction.commit().await.unwrap();
         id
     }
 }
