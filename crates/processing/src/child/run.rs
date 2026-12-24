@@ -24,6 +24,10 @@ const MOST_MESSAGES: u64 = 64 << 10;
 /// How long the end of a killed group may take. Usually it needs less than a
 /// millisecond, but a process can wait for a slow disk.
 const LONGEST_END: Duration = Duration::from_secs(10);
+/// The time between two looks at what a process does, and how many of them must
+/// find nothing.
+const BETWEEN_LOOKS: Duration = Duration::from_millis(100);
+const IDLE_LOOKS: u32 = 5;
 
 /// What one process may use, in bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -66,7 +70,7 @@ pub fn run(call: Call<'_>, stop: &Stop) -> Result<Ended> {
         program: name.into(),
         seconds: started.elapsed().as_secs(),
         worked: work.as_ref().map(|work| work.seconds),
-        was_idle: work.is_some_and(|work| work.is_idle),
+        was_idle: work.is_some_and(|work| work.was_idle),
     };
     let left = call.end.saturating_duration_since(started);
     if left.is_zero() {
@@ -108,12 +112,17 @@ pub fn run(call: Call<'_>, stop: &Stop) -> Result<Ended> {
         is_finished: false,
     };
     let mut pause = Duration::from_millis(1);
+    let mut watch = Watch::default();
     while !child.has_ended()? {
         if stop.is_stopped() {
             return Err(Error::Canceled);
         }
-        if Instant::now() >= call.end {
-            return Err(too_long(child.work()).into());
+        let left = call.end.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(too_long(watch.result(&child)).into());
+        }
+        if left <= BETWEEN_LOOKS * (IDLE_LOOKS * 2) {
+            watch.look(&child);
         }
         std::thread::sleep(pause);
         pause = (pause * 2).min(Duration::from_millis(20));
@@ -145,7 +154,7 @@ pub fn run(call: Call<'_>, stop: &Stop) -> Result<Ended> {
             Err(match Signal::from_named_raw(signal) {
                 Some(Signal::XCPU) => too_long(Some(Work {
                     seconds: started.elapsed().as_secs(),
-                    is_idle: false,
+                    was_idle: false,
                 }))
                 .into(),
                 Some(Signal::XFSZ) => {
@@ -184,9 +193,53 @@ struct Work {
     /// How long a processor worked for it. On a busy machine this can be much
     /// less than the time since its start.
     seconds: u64,
-    /// No part of it was ready to run. It waited for something, so more time
-    /// would not have helped.
-    is_idle: bool,
+    /// It waited for something, so more time would not have helped.
+    was_idle: bool,
+}
+
+/// Looks at a process before its time is over. A single look at the end can be
+/// wrong: a child process has the same end as the program that it waits for, so
+/// it stops the program just then, and nothing of the two is ready to run.
+#[derive(Default)]
+struct Watch {
+    last: Option<Instant>,
+    ticks: u64,
+    /// How many looks in a row found nothing that works.
+    idle: u32,
+}
+
+impl Watch {
+    fn look(&mut self, process: &Running) {
+        if self.last.is_some_and(|last| last.elapsed() < BETWEEN_LOOKS) {
+            return;
+        }
+        self.last = Some(Instant::now());
+        let Some(now) = process.activity() else {
+            self.idle = 0;
+            return;
+        };
+        let is_idle = !now.is_busy && now.ticks == self.ticks;
+        self.idle = if is_idle { self.idle + 1 } else { 0 };
+        self.ticks = now.ticks;
+    }
+
+    /// Nothing if the system does not tell what the process did.
+    fn result(&self, process: &Running) -> Option<Work> {
+        // The time of a program that has just ended can be lost.
+        let ticks = process.activity()?.ticks.max(self.ticks);
+        Some(Work {
+            seconds: ticks / rustix::param::clock_ticks_per_second(),
+            was_idle: self.idle >= IDLE_LOOKS,
+        })
+    }
+}
+
+/// What a process does at one moment.
+struct Activity {
+    /// The processor time since its start.
+    ticks: u64,
+    /// A part of it is ready to run.
+    is_busy: bool,
 }
 
 /// The file `stat` of a process or a thread, as Linux writes it.
@@ -241,11 +294,11 @@ impl Running {
         }
     }
 
-    /// What the process did until now, with its group if it leads one. Nothing
-    /// if the system does not tell it.
-    fn work(&self) -> Option<Work> {
+    /// What the process does now, with its group if it leads one. Nothing if
+    /// the system does not tell it.
+    fn activity(&self) -> Option<Activity> {
         let own = self.child.id();
-        let (mut ticks, mut is_idle, mut is_found) = (0, true, false);
+        let (mut ticks, mut is_busy, mut is_found) = (0, false, false);
         for process in std::fs::read_dir("/proc").ok()?.flatten() {
             let folder = process.path();
             let is_own = process.file_name() == *own.to_string();
@@ -261,12 +314,9 @@ impl Running {
             // The process itself only shows what its first thread does.
             let threads = std::fs::read_dir(folder.join("task")).into_iter().flatten();
             let mut threads = threads.flatten().filter_map(|it| Status::read(&it.path()));
-            is_idle &= threads.all(|thread| !thread.is_busy);
+            is_busy |= threads.any(|thread| thread.is_busy);
         }
-        is_found.then(|| Work {
-            seconds: ticks / rustix::param::clock_ticks_per_second(),
-            is_idle,
-        })
+        is_found.then_some(Activity { ticks, is_busy })
     }
 
     fn finish(&mut self) -> io::Result<std::process::ExitStatus> {
@@ -468,11 +518,22 @@ mod tests {
             // A program in the group of the process that started it.
             ("exec sleep 5", false, true),
             ("while :; do :; done", false, false),
+            // It worked until a moment ago.
+            (
+                "timeout 1.4 sh -c 'while :; do :; done'; sleep 5",
+                true,
+                false,
+            ),
         ] {
             let running = start(line, leads_group);
-            std::thread::sleep(Duration::from_millis(1500));
-            let work = running.work().expect(line);
-            assert_eq!(work.is_idle, is_idle, "{line}, {leads_group}");
+            let mut watch = Watch::default();
+            let end = Instant::now() + Duration::from_millis(1500);
+            while Instant::now() < end {
+                watch.look(&running);
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            let work = watch.result(&running).expect(line);
+            assert_eq!(work.was_idle, is_idle, "{line}, {leads_group}");
             assert!(work.seconds <= 1, "{line}, {leads_group}");
         }
     }
