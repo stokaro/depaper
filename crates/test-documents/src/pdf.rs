@@ -15,7 +15,7 @@ use pdf_writer::types::{
     ActionType, AnnotationFlags, AnnotationType, CidFontType, FieldType, FontFlags, SystemInfo,
     TextRenderingMode, UnicodeCmap,
 };
-use pdf_writer::writers::Action;
+use pdf_writer::writers::{Action, WMode};
 use pdf_writer::{Content, Filter, Finish, Name, Pdf, Rect, Ref, Str, TextStr};
 use subsetter::GlyphRemapper;
 
@@ -656,7 +656,10 @@ impl File {
         for (code, (letter, _)) in (0_u16..).zip(&embedded.letters).skip(1) {
             map.pair(code, *letter);
         }
-        self.pdf.cmap(to_unicode, &map.finish());
+        // Some programs name the direction of the lines also here.
+        self.pdf
+            .cmap(to_unicode, &map.finish())
+            .writing_mode(WMode::Horizontal);
     }
 }
 
