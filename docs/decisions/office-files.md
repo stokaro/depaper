@@ -46,7 +46,7 @@ The PDF of the converter then goes through `Processing::process` like the PDF of
 A file whose text is lost without a report must not enter the archive as if it were complete. So:
 
 - A type that is not good enough is refused with a reason.
-- `missing` has one line for each part that the converter left out: a picture that cannot be read, a letter without a font, pages after the limit. After 1,000 lines it only has the number of the others.
+- `missing` has one line for each part that the converter left out: a picture that cannot be read, a letter without a font, pages after the limit. WordCraft names 256 letters and 256 pictures and gives the number of the others, and after 1,000 lines Depaper does the same.
 - The text of a file has a limit of 64 MB, and a file above it is refused. A value of the metadata is cut after 10,000 bytes, and `missing` says so.
 - The import of #116 also compares the words of the text with the words on the pages, and names those that no page has.
 

@@ -377,6 +377,41 @@ fn a_hostile_office_file_ends_only_its_own_call() {
     }
 }
 
+/// WordCraft lists 256 pictures and 256 letters, and gives the numbers of all.
+#[test]
+fn a_long_list_of_missing_parts_says_how_many_more_there_are() {
+    let folder = folder("many-missing");
+    let letter = office::docx();
+    let body = "word/document.xml";
+    let (_, content) = letter.parts.iter().find(|(name, _)| name == body).unwrap();
+    let text = std::str::from_utf8(content).unwrap();
+    let start = text[..text.find("<w:drawing>").unwrap()]
+        .rfind("<w:p>")
+        .unwrap();
+    let end = start + text[start..].find("</w:p>").unwrap() + "</w:p>".len();
+    let picture = &text[start..end];
+    // Egyptian hieroglyphs. The fonts of Depaper do not have them.
+    let letters: String = (0x13000..0x13000 + 300)
+        .filter_map(char::from_u32)
+        .collect();
+    let mut parts = format!("<w:p><w:r><w:t>{letters}</w:t></w:r></w:p>");
+    for number in 0..300 {
+        parts += &picture.replace("rId5", &format!("rId{}", 1000 + number));
+    }
+    let content = changed(&letter, body, "<w:body>", &format!("<w:body>{parts}"));
+    let file = folder.join("many.docx");
+    std::fs::write(&file, content).unwrap();
+    let office = PROCESSING.office(&file, DOCX, &Stop::default()).unwrap();
+    let is_there = |line: &str| office.missing.iter().any(|other| other == line);
+    let end = &office.missing[office.missing.len() - 1..];
+    assert!(
+        is_there("no font has 44 more letters of the file"),
+        "{end:?}"
+    );
+    assert!(is_there("44 more pictures are left out"), "{end:?}");
+    assert_eq!(office.missing.len(), 2 * (256 + 1));
+}
+
 /// Changes a few places in the parts of the files, before they are packed.
 /// `DEPAPER_FUZZ_FILES` sets the number of files, and `DEPAPER_FUZZ_START`
 /// starts with other ones.

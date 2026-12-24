@@ -94,6 +94,7 @@ fn metadata(document: &Document) -> Metadata {
     }
 }
 
+/// WordCraft lists 256 letters and 256 pictures, and counts all of them.
 fn missing(
     document: &Document,
     layout: &wordcraft_layout::DocLayout,
@@ -101,14 +102,29 @@ fn missing(
 ) -> Vec<String> {
     let display = options.display_options();
     let glyphs = layout.missing_glyphs(document, &display, None);
-    let glyphs = glyphs.chars.iter();
-    let glyphs = glyphs.map(|(letter, count)| no_font(*letter, *count));
-    let (pictures, ..) =
+    let letters = glyphs.chars.iter();
+    let mut lines: Vec<_> = letters
+        .map(|(letter, count)| no_font(*letter, *count))
+        .collect();
+    let more = glyphs.total.saturating_sub(glyphs.chars.len());
+    if more > 0 {
+        lines.push(format!("no font has {more} more letters of the file"));
+    }
+
+    let not_read = &document.missing_pictures;
+    let (not_drawn, _, total) =
         wordcraft_layout::undecodable_pictures(document, layout, None, &display, StrictOutput::Pdf);
-    let pictures = document.missing_pictures.list.iter().chain(&pictures);
-    let pictures = pictures.map(|picture| {
+    lines.extend(not_read.list.iter().chain(&not_drawn).map(|picture| {
         let reason = picture.reason.label();
         format!("the picture {:?} is left out: {reason}", picture.part)
-    });
-    glyphs.chain(pictures).collect()
+    }));
+    let listed = not_read.list.len() + not_drawn.len();
+    let more = not_read
+        .total
+        .saturating_add(total)
+        .saturating_sub(listed as u64);
+    if more > 0 {
+        lines.push(format!("{more} more pictures are left out"));
+    }
+    lines
 }
