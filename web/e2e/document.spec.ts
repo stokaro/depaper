@@ -137,14 +137,11 @@ test.describe('a document', () => {
     test.use({ timezoneId: 'America/Los_Angeles' });
 
     test('gets a date that is the same in Tokyo', async ({ page, request, browser }) => {
-      const id = ownDocument(16);
+      const id = ownDocument(111);
       await request.patch(`api/documents/${id}/`, { data: { created: '2020-05-06' } });
-      const date = (page: Page) => page.getByRole('group', { name: 'Date' });
+      const date = (page: Page) => page.getByRole('textbox', { name: 'Date' });
       await page.goto(`documents/${id}/details`);
-      await date(page)
-        .getByRole('spinbutton', { name: /^month/ })
-        .click();
-      await page.keyboard.type('01012026');
+      await date(page).fill('01012026');
       await save(page).click();
       await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
       const { created }: Document = await (await request.get(`api/documents/${id}/`)).json();
@@ -155,7 +152,7 @@ test.describe('a document', () => {
       const other = await tokyo.newPage();
       for (const shown of [page, other]) {
         await shown.goto(`documents/${id}/details`);
-        await expect(date(shown)).toContainText('01/01/2026');
+        await expect(date(shown)).toHaveValue('01/01/2026');
       }
       await tokyo.close();
     });
