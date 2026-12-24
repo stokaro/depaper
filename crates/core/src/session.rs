@@ -5,12 +5,14 @@
 //! sign-in that waits for its code. The purpose is a part of the hash. So the
 //! key of one never works as the key of the other.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use depaper_database::Connection;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, LockType, Query};
 use ring::hmac;
 
+use crate::access::column;
 use crate::random::{hexadecimal, random_text};
 use crate::{Actor, Archive, Error, PasswordOnly, now, second_factor};
 
@@ -225,6 +227,11 @@ impl Archive {
         Ok(connection.execute(&delete).await?)
     }
 
+    /// The name of a session in [`users`].
+    pub(crate) fn session_hash(&self, key: &str) -> String {
+        self.key_hash(key, Purpose::Session)
+    }
+
     fn key_hash(&self, key: &str, purpose: Purpose) -> String {
         let purpose = match purpose {
             Purpose::Session => "session",
@@ -233,6 +240,35 @@ impl Archive {
         let text = format!("{purpose} {key}");
         hexadecimal(hmac::sign(self.secret_key(), text.as_bytes()).as_ref())
     }
+}
+
+/// The users of these sessions, by the hash of the session. The ones that are
+/// over are missing, and the ones of users who may not sign in anymore.
+pub(crate) async fn users(
+    connection: &mut Connection,
+    sessions: &[String],
+) -> Result<BTreeMap<String, i64>, Error> {
+    let sessions_table = "depaper_sessions";
+    let mut users = BTreeMap::new();
+    // A statement can have a limited number of values.
+    for some in sessions.chunks(1000) {
+        let read = Query::select()
+            .exprs(["key_hash", "user_id"].map(|name| column(sessions_table, name)))
+            .from(Alias::new(sessions_table))
+            .inner_join(
+                Alias::new("depaper_users"),
+                column("depaper_users", "id")
+                    .equals((Alias::new(sessions_table), Alias::new("user_id"))),
+            )
+            .and_where(column(sessions_table, "key_hash").is_in(some))
+            .and_where(column(sessions_table, "expires_at").gt(now()))
+            .and_where(column("depaper_users", "is_active").eq(true))
+            .and_where(column("depaper_users", "is_internal").eq(false))
+            .take();
+        let rows: Vec<(String, i64)> = connection.fetch_all(&read).await?;
+        users.extend(rows);
+    }
+    Ok(users)
 }
 
 /// The hash of the password of an active account. Until the end of the

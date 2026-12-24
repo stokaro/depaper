@@ -7,6 +7,7 @@ use ring::hmac;
 use tokio::sync::{Mutex, Semaphore};
 use tokio::time::timeout;
 
+use crate::live::Live;
 use crate::object::Change;
 use crate::password::Passwords;
 use crate::search::SearchIndex;
@@ -29,6 +30,7 @@ pub struct Archive {
     secret_key: hmac::Key,
     keeps_history: bool,
     search: Option<SearchIndex>,
+    live: Live,
 }
 
 impl Archive {
@@ -43,6 +45,7 @@ impl Archive {
             secret_key: hmac::Key::new(hmac::HMAC_SHA256, &[]),
             keeps_history: true,
             search: None,
+            live: Live::default(),
         }
     }
 
@@ -149,6 +152,10 @@ impl Archive {
     /// stops it, the others leave the connections for other requests.
     pub(crate) fn renewals(&self) -> &Mutex<()> {
         &self.renewals
+    }
+
+    pub(crate) fn live(&self) -> &Live {
+        &self.live
     }
 
     pub(crate) fn secret_key(&self) -> &hmac::Key {

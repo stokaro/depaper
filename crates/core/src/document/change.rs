@@ -11,6 +11,7 @@ use super::parts::{self, TAGS};
 use super::tags::Tags;
 use super::{Document, DocumentDetails, Text};
 use crate::history::UPDATE;
+use crate::live::Event;
 use crate::object::{Change, existing, lock, new_owner, repeated, to_change, written};
 use crate::tree::Tree;
 use crate::{
@@ -63,6 +64,9 @@ impl Opened<'_, Document> {
         let mut transaction = self.archive.database().begin().await?;
         let mut change = self.archive.change(&mut transaction, self.actor);
         change_document(&mut change, id, details.version, input, sharing).await?;
+        Event::DocumentChanged { id }
+            .write(change.connection)
+            .await?;
         let reading = Reading {
             actor: self.actor,
             order: &[],
@@ -71,6 +75,7 @@ impl Opened<'_, Document> {
         };
         let written = written(&mut transaction, &reading, id).await?;
         transaction.commit().await?;
+        self.archive.ring();
         Ok(written)
     }
 }
@@ -507,8 +512,12 @@ impl Archive {
             transaction.execute(&update).await?;
             let this = Query::select().expr(Expr::val(id)).take();
             search::update_later(&mut transaction, this).await?;
+            let deleted = Event::DocumentsDeleted { ids: vec![id] };
+            deleted.write(&mut transaction).await?;
             Ok(transaction.commit().await?)
         })
-        .await
+        .await?;
+        self.ring();
+        Ok(())
     }
 }

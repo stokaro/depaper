@@ -1,4 +1,4 @@
-h1:uIrN3IOpyXEUM10pEN61++vMXUgmET3idBhUj75Indo=
+h1:A4SIZ3AyTEklOEUnlYkOmyc5BA5ZgQ88IUm/Q8gxF+8=
 0000000001_installation.down.sql h1:8Ak34cQ/ZslTf4dH/pJB8dXjnciySD3rUvOEObcIxuo=
 0000000001_installation.up.sql h1:PwqcAf14e0UMMliy7SNvI9+5/0LxeB2GmKN7Dpq4ebE=
 0000000002_add_archive.down.sql h1:5ph5riH9AyyQTmwLZ68w/mv8xGWFOEITPmVoWtuM9mA=
@@ -15,3 +15,5 @@ h1:uIrN3IOpyXEUM10pEN61++vMXUgmET3idBhUj75Indo=
 0000000007_add_upload_keys.up.sql h1:ip4HqFnMLzvdlW3XcuwkaJ1f+qWFoH7N3ZqN2UpcKPY=
 0000000008_add_job_runs.down.sql h1:Q8ZV5Ak9rgNBlO9ZO927X3iILq5mEuuz7SXA/ABaku4=
 0000000008_add_job_runs.up.sql h1:JS1yupqy2od1uSZZp1xfBjir5xDYYVXbF7Eirqkh8wQ=
+0000000009_add_live_events.down.sql h1:gm5g5kTNPgD+/zSNp8vlD562Bmbd4Wa5dqtecYTjzb0=
+0000000009_add_live_events.up.sql h1:G5/wY0cGXkpch7kpfEyi376mtSqQ30Juf1gIoQoRLHs=

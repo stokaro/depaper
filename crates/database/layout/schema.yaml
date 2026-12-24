@@ -953,6 +953,19 @@ tables:
       job: { type: VARCHAR(50), primary: true, not_null: true }
       due_at: { type: BIGINT, not_null: true }
 
+  # What the live connections have to tell, for a few minutes. Each server that
+  # uses this database reads the new rows. Who gets a message is decided when it
+  # is sent, see docs/live-connection.md.
+  depaper_live_events:
+    platform: *table
+    columns:
+      id: { type: BIGSERIAL, primary: true, auto_increment: true }
+      created_at: { type: BIGINT, not_null: true }
+      # A JSON object with the kind of the event and its values.
+      event: { type: TEXT, not_null: true, platform: { mariadb: { type: LONGTEXT } } }
+    indexes:
+      depaper_live_events_created: { fields: [created_at] }
+
   # Settings that an administrator saved in the web interface. They win over
   # the environment. A setting without a row has no saved value.
   depaper_configuration:
