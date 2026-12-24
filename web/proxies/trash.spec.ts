@@ -104,3 +104,44 @@ test('an open page shows the new file that another program sends', async ({ page
   await button(page, 'Save').click();
   await expect(preview.getByText(`Signed ${own}`).first()).toBeVisible();
 });
+
+test('another title does not begin the file again while it loads', async ({ page, request }) => {
+  test.slow();
+  const archive = await Archive.open(page, request, base);
+  const own = mark();
+  const file = createPdf(`Report ${own}`, 'Anna', 60);
+  const id = await archive.import('report.pdf', file, { title: 'Report' });
+  const preview = page.getByRole('region', { name: 'Preview', exact: true });
+  const asked: string[] = [];
+  const tags = new Set<string | undefined>();
+  let release = () => {};
+  const saved = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  // The server sends small parts. All behind the first one wait for the new title.
+  await page.route('**/preview/*', async (route) => {
+    const headers = route.request().headers();
+    const [, first, last] = /^bytes=(\d+)-(\d*)$/.exec(headers.range ?? '') ?? [];
+    const start = Number(first);
+    asked.push(headers.range ?? '');
+    if (start > 0) await saved;
+    const answer = await route.fetch({
+      headers: { ...headers, range: `bytes=${start}-${last || start + 9_999}` },
+    });
+    tags.add(answer.headers().etag);
+    await route.fulfill({ response: answer });
+  });
+  await page.goto(`${base}/documents/${id}/preview`);
+  await expect.poll(() => asked.length).toBeGreaterThan(1);
+  await archive.change(id, { title: 'Report of the year' });
+  release();
+  const number = page.getByRole('textbox', { name: 'Page' });
+  await expect(preview.getByText(/^of \W*60\W*$/)).toBeVisible();
+  await number.fill('60');
+  await number.press('Enter');
+  await expect(
+    page.getByRole('region', { name: /^Page \W*60\W*$/ }).getByText(`Report ${own}`, { exact: true }),
+  ).toBeVisible();
+  expect(tags.size).toBe(2);
+  expect(asked.filter((range) => range === 'bytes=0-')).toHaveLength(1);
+});

@@ -4,16 +4,18 @@ A deleted document goes to the trash first. It can come back unchanged, until so
 
 ## In the web interface
 
-The page "Trash" lists what this user can restore or remove for good. What was deleted last comes first. Each row shows how many days are left. A sign opens the file, without a restore. A phone shows the days below the title.
+The page "Trash" lists what this user can restore or remove for good. What was deleted last comes first. Each row shows how many days are left, and on the last one "Less than a day left". A sign opens the file, without a restore. A phone shows the days below the title.
 
 - **Restore** works at once. A message then leads to the document.
 - **Delete for good** asks first, for one document or for the selected ones of the page.
 - **Empty the trash** is for all pages. The question says how many documents go, and exactly these go. A document that comes to the trash while the question is open stays there. If somebody has restored one of them in the meantime, the server refuses the request, and the page says so.
-- The page sends 200 documents at once and shows how far it is. A refused request deletes none of its 200, and the page sends no more. You can open other pages meanwhile. If you close the tab, the rest stays in the trash. When something goes wrong in the middle, the message says how many documents are gone already.
-- If the connection breaks before the answer comes, nobody knows whether the server has done it. The page says this too, and loads the list again.
+- The page sends 200 documents at once and shows how far it is. A refused request deletes none of its 200, and the page sends no more. You can open other pages meanwhile. If you close the tab or sign out, the work stops, and the rest stays in the trash. When something goes wrong in the middle, the message says how many documents are gone already.
+- If the connection breaks before the answer comes, nobody knows whether the server has done it. The page says this too, and loads the list again. After an error of the server, it loads the list first and then says so. A full disk is different: the server has changed nothing then, and the page says that.
 - When the [clean-up is switched off](#settings), the page says so and shows no days.
 
 The page needs `delete_document` and `view_document`. If an administrator takes one of them away while it is open, the buttons go away.
+
+Who does not need the trash can hide it from the navigation, in the settings under "Visible entries". Its address `/trash` still opens it.
 
 ## Delete, restore, empty
 

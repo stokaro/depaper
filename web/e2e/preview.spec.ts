@@ -578,45 +578,171 @@ test.describe('a new version of the file', () => {
     await expect(page.getByRole('button', { name: 'Print' })).toHaveCount(0);
   });
 
-  test('never gives the pages of two files', async ({ page }) => {
-    const files = ['Before', 'After'].map((title) => Buffer.from(createPdf(title, 'Depaper', 300)));
-    let now = 0;
-    let change = () => {};
+  /** The newest version of the document has so many pages. */
+  const withVersions = async (page: Page, id: number) => {
+    const counts = [20];
+    const newest = () => id + counts.length - 1;
+    await page.route(requestsOf(id), async (route) => {
+      const document: Document = await (await route.fetch()).json();
+      const versions = counts.map((_, index) => ({ ...document.versions[0], id: id + index })).reverse();
+      await route.fulfill({ json: { ...document, versions } });
+    });
+    await page.route('**/preview/*', (route) => {
+      const version = Number(new URL(route.request().url()).searchParams.get('version'));
+      const body = Buffer.from(createPdf(`Version ${version - id}`, 'Depaper', counts[version - id] ?? 1));
+      return route.fulfill({ body, contentType: 'application/pdf' });
+    });
+    return { add: (pages: number) => void counts.push(pages), newest };
+  };
+
+  test('opens at the page of the old one, or at its last page', async ({ page }) => {
+    const id = sample('hostilePdf');
+    const versions = await withVersions(page, id);
+    await page.goto(`documents/${id}/preview`);
+    const number = page.getByRole('textbox', { name: 'Page' });
+    await expect(page.getByText(/^of \W*20\W*$/)).toBeVisible();
+    await number.fill('12');
+    await number.press('Enter');
+    await expect(sheet(page, 12).getByText('Version 0', { exact: true })).toBeVisible();
+    for (const [pages, expected] of [
+      [30, 12],
+      [4, 4],
+    ] as const) {
+      versions.add(pages);
+      await comeBack(page);
+      const title = `Version ${versions.newest() - id}`;
+      await expect(sheet(page, expected).getByText(title, { exact: true })).toBeInViewport();
+      await expect(number).toHaveValue(String(expected));
+    }
+  });
+
+  interface Served {
+    file: Buffer;
+    /** Names the content. */
+    mark: string;
+    /** Names the content and the title. */
+    tag: string;
+  }
+
+  /**
+   * Sends a file in parts of this size, as the server does. The first part arrives. The parts between the
+   * bytes of `held` wait for `change`, and then they belong to what the server has after it.
+   */
+  const inParts = async (page: Page, before: Served, size: number, held: [number, number]) => {
+    let now = before;
+    let release = () => {};
     const changed = new Promise<void>((resolve) => {
-      change = resolve;
+      release = resolve;
     });
+    const asked: string[] = [];
     await page.route('**/preview/*', async (route) => {
-      const [, first, last] = /^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range ?? '') ?? [];
+      const { range = '' } = route.request().headers();
+      const [, first, last] = /^bytes=(\d+)-(\d*)$/.exec(range) ?? [];
       const start = Number(first);
-      // The beginning and the end arrive. The part between them waits, and then it belongs to the new file.
-      if (start >= 100_000 && start < 300_000) await changed;
-      const file = files[now] ?? Buffer.alloc(0);
-      const end = Math.min(last ? Number(last) + 1 : start + 100_000, file.length);
-      await route.fulfill({
-        status: 206,
-        body: file.subarray(start, end),
-        headers: {
-          'Content-Type': 'application/pdf',
-          'Accept-Ranges': 'bytes',
-          'Content-Range': `bytes ${start}-${end - 1}/${file.length}`,
-          ETag: `"${now}"`,
-        },
-      });
+      asked.push(range);
+      if (start >= held[0] && start < held[1]) await changed;
+      const { file, mark, tag } = now;
+      const headers = {
+        'Content-Type': 'application/pdf',
+        'Accept-Ranges': 'bytes',
+        'Depaper-File-Mark': mark,
+        ETag: tag,
+      };
+      if (start >= file.length) {
+        await route.fulfill({
+          status: 416,
+          headers: { 'Content-Range': `bytes */${file.length}` },
+          json: {},
+        });
+        return;
+      }
+      const end = Math.min(last ? Number(last) + 1 : start + size, file.length);
+      const place = `bytes ${start}-${end - 1}/${file.length}`;
+      const body = file.subarray(start, end);
+      await route.fulfill({ status: 206, body, headers: { ...headers, 'Content-Range': place } });
     });
+    const change = (next: Partial<Served>) => {
+      now = { ...now, ...next };
+      release();
+    };
+    return {
+      change,
+      asked,
+      /** How often the page has begun with the file. PDF.js can ask for its first bytes too, with an end. */
+      times: () => asked.filter((range) => range === 'bytes=0-').length,
+    };
+  };
+  const pdf = (title: string, pages: number) => Buffer.from(createPdf(title, 'Depaper', pages));
+
+  test.describe('or another file for the same one', () => {
+    test.use({ expectedMessages: [/status of 416/] });
+
+    for (const [name, count, expected] of [
+      ['a file with as many pages', 300, 150],
+      ['a much shorter file', 5, 5],
+    ] as const) {
+      test(`never gives the pages of two files: ${name}`, async ({ page }) => {
+        const before = { file: pdf('Before', 300), mark: 'before', tag: '"1"' };
+        // The beginning and the end arrive. The part between them waits.
+        const { change } = await inParts(page, before, 100_000, [100_000, 300_000]);
+        await page.goto(`documents/${sample('slowPdf')}/preview`);
+        await expect(sheet(page, 1).getByText('Before', { exact: true })).toBeVisible();
+        const number = page.getByRole('textbox', { name: 'Page' });
+        await number.fill('150');
+        await number.press('Enter');
+        change({ file: pdf('After', count), mark: 'after', tag: '"2"' });
+        await expect(sheet(page, expected).getByText('After', { exact: true })).toBeVisible();
+        await expect(number).toHaveValue(String(expected));
+        await expect(number).toBeFocused();
+        await number.fill('1');
+        await number.press('Enter');
+        await expect(sheet(page, 1).getByText('After', { exact: true })).toBeVisible();
+      });
+    }
+  });
+
+  test('is not there when somebody saves another title while the file loads', async ({ page }) => {
+    const before = { file: pdf('Contract', 300), mark: 'same', tag: '"1"' };
+    const { times, change } = await inParts(page, before, 100_000, [100_000, 300_000]);
     await page.goto(`documents/${sample('slowPdf')}/preview`);
-    await expect(sheet(page, 1).getByText('Before', { exact: true })).toBeVisible();
+    await expect(sheet(page, 1).getByText('Contract', { exact: true })).toBeVisible();
+    await sheet(page, 1).evaluate((element) => element.setAttribute('data-first', ''));
     const number = page.getByRole('textbox', { name: 'Page' });
     await number.fill('150');
     await number.press('Enter');
-    now = 1;
-    change();
-    await expect(sheet(page, 150).getByText('After', { exact: true })).toBeVisible();
-    await expect(number).toHaveValue('150');
-    await expect(number).toBeFocused();
-    await number.fill('1');
-    await number.press('Enter');
-    await expect(sheet(page, 1).getByText('After', { exact: true })).toBeVisible();
+    change({ tag: '"2"' });
+    await expect(sheet(page, 150).getByText('Contract', { exact: true })).toBeVisible();
+    // The pages are still the first ones, and nothing was loaded again.
+    await expect(page.locator('.page[data-first]')).toHaveCount(1);
+    expect(times()).toBe(1);
   });
+
+  for (const [name, next] of [
+    ['prints on after a new title', { tag: '"2"' }],
+    ['never prints the pages of two files', { file: pdf('After', 20), mark: 'after', tag: '"2"' }],
+  ] as const) {
+    test(name, async ({ page }) => {
+      await catchPrint(page);
+      const before = { file: pdf('Before', 20), mark: 'before', tag: '"1"' };
+      const { asked, times, change } = await inParts(page, before, 10_000, [10_000, before.file.length]);
+      // On a narrow page the preview is not open, so all requests are from the printer.
+      await page.setViewportSize({ width: 700, height: 800 });
+      await page.goto(`documents/${sample('slowPdf')}/details`);
+      await page.getByRole('button', { name: 'Print' }).click();
+      await expect.poll(() => asked.length).toBeGreaterThan(1);
+      change(next);
+      if ('file' in next) {
+        const message = page
+          .getByRole('alertdialog')
+          .filter({ hasText: /was not printed, because its file has/ });
+        await expect(message).toBeVisible();
+        expect(await printed(page)).toBe(0);
+        await page.getByRole('button', { name: 'Print' }).click();
+      }
+      await expect.poll(() => printed(page)).toBe(20);
+      expect(times()).toBe('file' in next ? 2 : 1);
+    });
+  }
 });
 
 test.describe('a slow or broken way to the file', () => {

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, type RefObject, useEffect, useRef, useState } from 'react';
 import { RequestError } from '../api/failure.ts';
 import { LaterPart } from '../parts/later-part.tsx';
 import { usePreference } from '../start/app.tsx';
@@ -8,6 +8,7 @@ import {
   displayOf,
   fetchFile,
   numberOf,
+  type Place,
   previewAddress,
   previewWithWords,
   reasonOfFailure,
@@ -28,13 +29,15 @@ interface Props {
   words: string[];
   /** Without controls, for a small window beside something else. */
   isSmall: boolean;
+  /** Only files with pages have one. */
+  place?: RefObject<Place>;
 }
 
 /** Another file gets another key, so nothing asks for the same one again. */
 const once = { staleTime: 'static', gcTime: 0 } as const;
 
 /** Chooses how a file is shown, and loads only what this file needs. */
-export function FileView({ file, words, isSmall }: Props) {
+export function FileView({ file, words, isSmall, place }: Props) {
   const { text } = useLanguage();
   const wantsNative = usePreference('document_details.native_pdf_viewer');
   switch (displayOf(file)) {
@@ -45,10 +48,10 @@ export function FileView({ file, words, isSmall }: Props) {
           <iframe className={styles.native} src={previewWithWords(file, words)} title={text('viewer')} />
         </div>
       ) : (
-        <Pages file={file} words={words} isSmall={isSmall} />
+        <Pages file={file} words={words} isSmall={isSmall} place={place} />
       );
     case 'tiff':
-      return <TiffFile file={file} words={words} isSmall={isSmall} />;
+      return <TiffFile file={file} words={words} isSmall={isSmall} place={place} />;
     case 'picture':
       return <Picture file={file} isSmall={isSmall} />;
     case 'text':

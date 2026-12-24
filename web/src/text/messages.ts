@@ -451,6 +451,7 @@ export interface Messages {
   'trash-left': undefined;
   'trash-actions': undefined;
   'trash-days': { days: number };
+  'trash-last-day': undefined;
   'trash-due': undefined;
   'trash-version': undefined;
   'trash-version-file': { file: string | number };
@@ -458,6 +459,7 @@ export interface Messages {
   'trash-ask-one': { title: string | number };
   'trash-ask-version': { title: string | number };
   'trash-ask-many': { count: number };
+  'trash-ask-only-versions': { count: number };
   'trash-ask-versions': { versions: number };
   'trash-ask-forever': undefined;
   'trash-confirm': undefined;
@@ -468,9 +470,11 @@ export interface Messages {
   'trash-restored': { title: string | number };
   'trash-restored-version': { title: string | number };
   'trash-restored-many': { count: number };
+  'trash-restored-versions': { count: number };
   'trash-deleted': { title: string | number };
   'trash-deleted-version': { title: string | number };
   'trash-deleted-many': { count: number };
+  'trash-deleted-versions': { count: number };
   'trash-less-deleted': { done: string | number; total: string | number };
   'trash-restore-changed': undefined;
   'trash-delete-changed': { done: number; total: string | number };
@@ -478,6 +482,10 @@ export interface Messages {
   'trash-delete-failed': { done: number; total: string | number };
   'trash-restore-open': undefined;
   'trash-delete-open': { done: number; total: string | number };
+  'trash-restore-broken': undefined;
+  'trash-delete-broken': { done: number; total: string | number };
+  'trash-loaded-again': undefined;
+  'trash-not-loaded': undefined;
   'empty-field': { field: string | number };
   'remove-hidden-title': undefined;
   'remove-hidden-reason': { entry: string | number };
@@ -659,6 +667,7 @@ export interface Messages {
   'print-page': { page: string | number; pages: string | number };
   'print-failed': { title: string | number };
   'print-long': undefined;
+  'print-changed': { title: string | number };
   'try-again': undefined;
   'failure-away': undefined;
   'failure-signed-out': undefined;
@@ -666,6 +675,7 @@ export interface Messages {
   'failure-missing': undefined;
   'failure-refused': undefined;
   'failure-busy': undefined;
+  'failure-full': undefined;
   'failure-broken': undefined;
   'failure-here': undefined;
 }

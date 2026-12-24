@@ -199,9 +199,9 @@ What the list looks like (`src/documents/display.ts`) is no part of the address:
 
 ### The preview of a file
 
-`src/viewer/` shows files. Other pages use three parts of it. Each one takes a document of the API, with its `versions`, and shows the newest file of it. `mime_type` and `archived_file_name` of a document belong to its first file, so nothing but `fileOf()` in `file.ts` reads them. The addresses name the version, so a page never gets a mix of two files:
+`src/viewer/` shows files. Other pages use three parts of it. Each one takes a document of the API, with its `versions`, and shows the newest file of it. `mime_type` and `archived_file_name` of a document belong to its first file, so nothing but `fileOf()` in `file.ts` reads them. The addresses name the version, and `file-parts.ts` compares the header `Depaper-File-Mark` of all parts, so a page never gets a mix of two files. The `ETag` is no use for that, because a new title changes it:
 
-- **`FilePreview`** is the large preview. It fills its place. `words` are marked in the file from the start.
+- **`FilePreview`** is the large preview. It fills its place. `words` are marked in the file from the start. A new version opens at the page of the old one.
 - **`PreviewControl`** is a sign for a row or a card. A click opens the file in a new tab. After half a second of rest, a small window shows the file. A row can have it without a cost, because nothing is loaded before that.
 - **`PrintButton`** opens the print dialog with the same file that the preview shows. It renders nothing for a file without a preview.
 

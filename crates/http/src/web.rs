@@ -15,7 +15,7 @@ use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use depaper_storage::Folder;
 
-use crate::api::{Answer, Content, StoredFile, Use, Validators, blocking, disposition};
+use crate::api::{Answer, Content, StoredFile, Use, Validators, blocking, disposition, mark_of};
 use crate::pages::{self, server_problem};
 use crate::random::random_text;
 use crate::texts::{self, Text};
@@ -328,7 +328,8 @@ pub(crate) async fn logo(state: &State, request: Request) -> Response {
         return missing();
     };
     let file = StoredFile {
-        validators: Some(Validators::new("logo", &metadata, 0)),
+        mark: None,
+        validators: Some(Validators::new(&mark_of("logo", &metadata), &metadata, 0)),
         content: Content::Open(file),
         metadata,
         media_type: media_type.into(),

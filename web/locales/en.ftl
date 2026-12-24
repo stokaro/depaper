@@ -684,6 +684,8 @@ trash-days =
         [one] { $days } day left
        *[other] { $days } days left
     }
+# In the same column, in place of the last day.
+trash-last-day = Less than a day left
 # In the same column, when the time is over.
 trash-due = Goes with the next clean-up
 # Below the title: the entry is one file version of a document, and the document itself is not in the trash.
@@ -697,6 +699,12 @@ trash-ask-many =
     { $count ->
         [one] { $count } document disappears with its file and all its data.
        *[other] { $count } documents disappear with their files and all their data.
+    }
+# When there are only single versions. Several of them can belong to one document.
+trash-ask-only-versions =
+    { $count ->
+        [one] { $count } version disappears with its file. Its document stays.
+       *[other] { $count } versions disappear with their files. Their documents stay.
     }
 # After the sentence with the number.
 trash-ask-versions =
@@ -720,12 +728,22 @@ trash-restored-many =
         [one] { $count } document restored
        *[other] { $count } documents restored
     }
+trash-restored-versions =
+    { $count ->
+        [one] { $count } version restored
+       *[other] { $count } versions restored
+    }
 trash-deleted = Deleted for good: { $title }
 trash-deleted-version = Deleted for good: a version of { $title }
 trash-deleted-many =
     { $count ->
         [one] { $count } document deleted for good
        *[other] { $count } documents deleted for good
+    }
+trash-deleted-versions =
+    { $count ->
+        [one] { $count } version deleted for good
+       *[other] { $count } versions deleted for good
     }
 trash-less-deleted = { $done } of { $total } documents deleted for good. The others were not in the trash anymore.
 # Somebody else has restored or deleted one of the documents, so the server did nothing.
@@ -735,7 +753,7 @@ trash-delete-changed =
         [0] Nothing was deleted, because the trash has changed in the meantime. Look at the list again.
        *[other] { $done } of { $total } documents are deleted for good. The rest was not deleted, because the trash has changed in the meantime. Look at the list again.
     }
-# The reason follows, for example that the right is missing.
+# The reason follows as a sentence of its own, for example that the disk is full.
 trash-restore-failed = Nothing was restored.
 trash-delete-failed =
     { $done ->
@@ -749,6 +767,15 @@ trash-delete-open =
         [0] The server did not answer, so nobody knows yet whether something was deleted. Look at the list again in a moment.
        *[other] { $done } of { $total } documents are deleted for good. Then the server did not answer, so nobody knows yet about the others. Look at the list again in a moment.
     }
+# The server answered with an error of its own. One of the two sentences about the list follows.
+trash-restore-broken = The server had an error during the restore.
+trash-delete-broken =
+    { $done ->
+        [0] The server had an error during the deletion.
+       *[other] { $done } of { $total } documents are deleted for good. Then the server had an error.
+    }
+trash-loaded-again = The list was loaded again. It shows what is still in the trash.
+trash-not-loaded = The list could not be loaded again, so nobody knows yet what is still in the trash. Look at it in a moment.
 
 ## Fields for all kinds of values
 
@@ -1039,6 +1066,8 @@ print-prepares = The pages are being prepared for printing.
 print-page = Page { $page } of { $pages }
 print-failed = { $title } cannot be printed.
 print-long = This text is too long to print it from here. Download the file instead.
+# Somebody has replaced the file while its pages were on the way.
+print-changed = { $title } was not printed, because its file has changed in the meantime. Print it again.
 
 ## Failures
 
@@ -1049,5 +1078,6 @@ failure-forbidden = You do not have the right to do this.
 failure-missing = This does not exist, or you may not see it.
 failure-refused = The server does not accept this.
 failure-busy = The server has too much to do. Try again in a moment.
+failure-full = The disk of the server is full.
 failure-broken = The server has a problem. Its log has the reason.
 failure-here = Something went wrong on this page.

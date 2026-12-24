@@ -6,7 +6,15 @@ import { Dialog } from '../parts/dialog.tsx';
 import { CrossIcon, PrintIcon } from '../parts/icons.tsx';
 import { useFailureText } from '../parts/message.tsx';
 import { useLanguage } from '../text/language.tsx';
-import { displayOf, type FileOf, fileOf, numberOf, reasonOfFailure, TextTooLong } from './file.ts';
+import {
+  ChangedFile,
+  displayOf,
+  type FileOf,
+  fileOf,
+  numberOf,
+  reasonOfFailure,
+  TextTooLong,
+} from './file.ts';
 import type { PasswordForm } from './password-form.tsx';
 import { usePasswordMemory } from './passwords.ts';
 import type { Question } from './print-file.ts';
@@ -62,6 +70,10 @@ export function PrintButton({ document, isInList = false }: { document: FileOf; 
       });
     } catch (error) {
       if (!isCurrent()) return;
+      if (error instanceof ChangedFile) {
+        notify({ kind: 'alarm', text: text('print-changed', { title }) });
+        return stop();
+      }
       const isKnown = error instanceof RequestError || error instanceof TextTooLong;
       const reason = isKnown ? error : await reasonOfFailure(file);
       if (!isCurrent()) return;

@@ -19,7 +19,7 @@ import { UserText } from '../../parts/user-text.tsx';
 import { useMyself, usePreference } from '../../start/app.tsx';
 import { useLanguage } from '../../text/language.tsx';
 import { useFormats } from '../../text/use-formats.ts';
-import { downloadAddress, thumbnailAddress } from '../../viewer/file.ts';
+import { downloadAddress, type FileOf, fileOf, thumbnailAddress } from '../../viewer/file.ts';
 import { PreviewControl } from '../../viewer/preview-control.tsx';
 import type { FieldId } from '../display.ts';
 import { type OneOfField, readOneOf, readTags, tagState } from '../filters/choices.ts';
@@ -253,10 +253,11 @@ export function CardActions({ document }: { document: Document }) {
 }
 
 /** The first page as a small picture. The browser loads it when it comes near the window. */
-export function Thumbnail({ document }: { document: Pick<Document, 'id'> }) {
+export function Thumbnail({ document }: { document: FileOf }) {
   const isInverted = usePreference('dark_mode.thumb_inverted');
-  const [failed, setFailed] = useState<number>();
-  if (failed === document.id) {
+  const address = thumbnailAddress(fileOf(document));
+  const [failed, setFailed] = useState<string>();
+  if (failed === address) {
     return (
       <span className={styles.noPicture}>
         <FileIcon />
@@ -267,11 +268,11 @@ export function Thumbnail({ document }: { document: Pick<Document, 'id'> }) {
     <img
       className={styles.picture}
       data-inverted={isInverted || undefined}
-      src={thumbnailAddress(document)}
+      src={address}
       alt=""
       loading="lazy"
       decoding="async"
-      onError={() => setFailed(document.id)}
+      onError={() => setFailed(address)}
     />
   );
 }

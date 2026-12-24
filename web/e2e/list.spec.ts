@@ -292,8 +292,25 @@ test.describe('a card', () => {
     await expect(card(page, id)).not.toContainText(/\b99[89]\b/);
   });
 
+  test('shows the picture of the newest version', async ({ page }) => {
+    let version = 0;
+    await page.route('**/api/documents/?*', async (route) => {
+      const answer = await (await route.fetch()).json();
+      const [{ id, versions }] = answer.results;
+      if (version) versions.unshift({ ...versions[0], id: version });
+      await route.fulfill({ json: answer });
+      version ||= id;
+    });
+    await page.goto('documents');
+    const picture = page.locator('[data-document]').first().locator('img');
+    await expect(picture).toHaveAttribute('src', /\/thumb\/\?version=\d+$/);
+    version += 9_000;
+    await comeBack(page);
+    await expect(picture).toHaveAttribute('src', new RegExp(`/thumb/\\?version=${version}$`));
+  });
+
   test('has a sign when there is no picture of the document', async ({ page }) => {
-    await page.route('**/thumb/', (route) => route.fulfill({ status: 404, json: {} }));
+    await page.route('**/thumb/*', (route) => route.fulfill({ status: 404, json: {} }));
     await page.goto('documents');
     const first = page.locator('[data-document]').first();
     await expect(first.getByRole('link', { name: /^Open (?!the file)/ })).toBeVisible();

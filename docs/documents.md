@@ -73,6 +73,7 @@ For the download, the preview and the thumbnail, everything that sends a stored 
 - The server opens the file once and takes the size, the time and the content from it. If a new file takes its place, the client still gets the old one completely. If the file gets shorter, the connection breaks. The server keeps 128 KiB of a file in the memory for each request.
 - A client can ask for one part of a file with `Range`. The reference always sends the whole file.
 - `ETag` has the checksum of the database, the size and the time of the open file, and the name for the client. So a thumbnail gets a new tag when it is made again, and a preview when the title changes. The preview and the thumbnail send `Cache-Control: no-cache`: the browser keeps the file and asks each time. A download has no tag.
+- `Depaper-File-Mark` is the same without the name for the client, and a download has it too. It tells a client that loads a file in parts whether all of them belong to the same file, see the [additions](api-resources.md#additions-of-depaper).
 - A missing file is 404, and a name that leads out of its folder is 500. Only the log has the name of the file, together with the ID of the document.
 
 ### Versions

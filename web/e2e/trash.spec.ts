@@ -1,5 +1,14 @@
 import type { Page, Route } from '@playwright/test';
-import { asUser, expect, modKey, ownTrash, test, trashRights, withoutLiveConnection } from './test.ts';
+import {
+  asUser,
+  comeBack,
+  expect,
+  modKey,
+  ownTrash,
+  test,
+  trashRights,
+  withoutLiveConnection,
+} from './test.ts';
 
 const rows = (page: Page) => page.getByRole('row', { name: /Old letter/ });
 const row = (page: Page, number: number) =>
@@ -57,7 +66,7 @@ test('shows what was deleted last at first, and how long it stays', async ({ pag
   await page.getByRole('group', { name: 'Pages of the list' }).getByRole('button', { name: 'Next' }).click();
   await expect(page).toHaveURL(/\/trash\?page=2$/);
   await expect(rows(page)).toHaveCount(6);
-  await expect(row(page, 30)).toContainText(/1\W* day left/);
+  await expect(row(page, 30)).toContainText('Less than a day left');
   await expect(row(page, 31)).toContainText('Goes with the next clean-up');
 });
 
@@ -110,6 +119,71 @@ test('a single version says so, and its document opens after the restore', async
     .click();
   const link = notice(page, /^Restored: a version of/).getByRole('link');
   await expect(link).toHaveAttribute('href', /\/documents\/12\/details$/);
+});
+
+test('a trash with nothing but versions never says that a document goes', async ({ page }) => {
+  await ownTrash(page, 3);
+  await page.route('**/api/trash/?*', async (route) => {
+    const answer = await (await route.fetch()).json();
+    for (const entry of answer.results) entry.root_document = 12;
+    await route.fulfill({ json: answer });
+  });
+  await page.goto('trash');
+  await choose(page, 1);
+  await choose(page, 2);
+  const tools = page.getByRole('group', { name: 'Selected documents' });
+  await tools.getByRole('button', { name: 'Restore' }).click();
+  await expect(notice(page, /^\W*2\W* versions restored/)).toBeVisible();
+  await expect(rows(page)).toHaveCount(1);
+  await emptyButton(page).click();
+  await expect(question(page)).toContainText(/1\W* version disappears with its file. Its document stays./);
+  await expect(question(page)).not.toContainText(/document disappears|only a version/);
+  await confirm(page).click();
+  await expect(notice(page, /^\W*1\W* version deleted for good/)).toBeVisible();
+});
+
+test('two presses at the same moment are one work', async ({ page }) => {
+  await ownTrash(page, 2);
+  const sent = await changesOf(page, pass);
+  await page.goto('trash');
+  await expect(rows(page)).toHaveCount(2);
+  // The page has no time to disable the second button.
+  await page.evaluate(() => {
+    for (const button of document.querySelectorAll<HTMLElement>('button[aria-label^="Restore "]'))
+      button.click();
+  });
+  await expect(notice(page, /^Restored: \W*Old letter 1/)).toBeVisible();
+  await expect(rows(page)).toHaveCount(1);
+  expect(sent).toHaveLength(1);
+});
+
+test('the buttons wait for the new list', async ({ page }) => {
+  await ownTrash(page, 3);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await changesOf(page, async (route) => {
+    await route.continue();
+    await page.route('**/api/trash/?*', async (other) => {
+      await held;
+      await other.continue();
+    });
+  });
+  await page.goto('trash');
+  const restore = row(page, 3).getByRole('button', { name: /^Restore/ });
+  await row(page, 1)
+    .getByRole('button', { name: /^Restore/ })
+    .click();
+  // The server has done it, and the row is still there.
+  await expect(notice(page, /^Restored: \W*Old letter 1/)).toBeVisible();
+  await expect(rows(page)).toHaveCount(3);
+  await expect(restore).toHaveAttribute('aria-disabled', 'true');
+  await expect(emptyButton(page)).toHaveAttribute('aria-disabled', 'true');
+  release();
+  await expect(rows(page)).toHaveCount(2);
+  await expect(restore).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(emptyButton(page)).not.toHaveAttribute('aria-disabled', 'true');
 });
 
 test('two chosen documents go for good after a question, and a third one stays', async ({ page }) => {
@@ -315,6 +389,61 @@ test.describe('an answer that gets lost', () => {
   }
 });
 
+test.describe('an error of the server', () => {
+  test.use({ expectedMessages: [/status of 50[07]/] });
+
+  for (const [name, restores, nothing] of [
+    ['a restore', true, /^Nothing was restored\. The disk of the server is full\./],
+    ['a deletion', false, /^Nothing was deleted\. The disk of the server is full\./],
+  ] as const) {
+    const act = async (page: Page) => {
+      await page.goto('trash');
+      await row(page, 2)
+        .getByRole('button', { name: restores ? /^Restore/ : /^Delete/ })
+        .click();
+      if (!restores) await confirm(page).click();
+    };
+
+    test(`with a full disk is a refusal of ${name}`, async ({ page }) => {
+      await ownTrash(page, 3);
+      await changesOf(page, (route) =>
+        route.fulfill({ status: 507, json: { detail: 'The server has no space left for this change.' } }),
+      );
+      await act(page);
+      await expect(notice(page, nothing)).toBeVisible();
+      await expect(rows(page)).toHaveCount(3);
+    });
+
+    test(`during ${name} leads to the new list`, async ({ page }) => {
+      await ownTrash(page, 3);
+      await changesOf(page, async (route) => {
+        await route.fetch();
+        await route.fulfill({ status: 500, json: { detail: 'x' } });
+      });
+      await act(page);
+      const message = notice(page, /^The server had an error during the (?:restore|deletion)\. The list was/);
+      await expect(message).toBeVisible();
+      await expect(rows(page)).toHaveCount(2);
+      await expect(row(page, 2)).toHaveCount(0);
+    });
+  }
+
+  test('says so when the list does not come again either', async ({ page }) => {
+    await ownTrash(page, 3);
+    await changesOf(page, async (route) => {
+      await page.route('**/api/trash/?*', (other) => other.fulfill({ status: 500, json: {} }));
+      await route.fulfill({ status: 500, json: {} });
+    });
+    await page.goto('trash');
+    await row(page, 2)
+      .getByRole('button', { name: /^Restore/ })
+      .click();
+    await expect(
+      notice(page, /^The server had an error during the restore\. The list could not be loaded again/),
+    ).toBeVisible();
+  });
+});
+
 test.describe('the work of somebody else', () => {
   test('appears through the live connection', async ({ page }) => {
     const first = await ownTrash(page, 3);
@@ -376,6 +505,28 @@ test.describe('the rights', () => {
       await expect(navigation.getByRole('link', { name: 'Trash' })).toHaveCount(0);
     });
   }
+
+  test('that end for the documents take "Empty the trash" away too', async ({ page }) => {
+    await ownTrash(page, 2);
+    let isTaken = false;
+    await page.route('**/api/trash/?*', async (route) => {
+      const answer = await (await route.fetch()).json();
+      if (isTaken) for (const { user_access } of answer.results) user_access.delete = false;
+      await route.fulfill({ json: answer });
+    });
+    await page.goto('trash');
+    await emptyButton(page).focus();
+    isTaken = true;
+    await comeBack(page);
+    await expect(
+      page.getByText('You do not have the right to restore or delete these documents.'),
+    ).toBeVisible();
+    await expect(page.locator('main').getByRole('button', { name: /^(?:Restore|Delete|Empty)/ })).toHaveCount(
+      0,
+    );
+    await expect(rows(page)).toHaveCount(2);
+    await expect(page.locator('#content')).toBeFocused();
+  });
 
   test('that end while the page is open take the actions away', async ({ page }) => {
     await ownTrash(page, 2);

@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
   Button,
   Group,
@@ -17,7 +17,7 @@ import { DownIcon, MinusIcon, PlusIcon, UpIcon } from '../parts/icons.tsx';
 import { usePreference } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { useFormats } from '../text/use-formats.ts';
-import { ChangedFile, numberOf, type StoredFile } from './file.ts';
+import { ChangedFile, numberOf, type Place, type StoredFile } from './file.ts';
 import { FileFailure, Locked, Waiting } from './file-message.tsx';
 import { PasswordForm } from './password-form.tsx';
 import { keepPassword, passwordOf, useKeptPassword } from './passwords.ts';
@@ -35,10 +35,11 @@ interface Props {
   words: string[];
   /** Only the pages, for a small window beside something else. */
   isSmall: boolean;
+  place?: RefObject<Place> | undefined;
 }
 
 /** Shows all pages of a PDF below each other, with selectable text, zoom, page number and search. */
-export default function PdfViewer({ file, content, words, isSmall }: Props) {
+export default function PdfViewer({ file, content, words, isSmall, place }: Props) {
   const { text } = useLanguage();
   const { number } = useFormats();
   const id = numberOf(file);
@@ -53,7 +54,9 @@ export default function PdfViewer({ file, content, words, isSmall }: Props) {
   const [typed, setTyped] = useState<string>();
   const query = typed ?? words;
   // A new one opens the file again, at the page where the user was.
-  const [opening, setOpening] = useState({ page: 1 });
+  const [opening, setOpening] = useState(() => ({
+    page: place?.current.id === file.id ? place.current.page : 1,
+  }));
 
   const open = useEffectEvent((area: HTMLDivElement) => {
     let given = passwordOf(id);
@@ -70,6 +73,7 @@ export default function PdfViewer({ file, content, words, isSmall }: Props) {
       pageName: (page) => text('page-number', { page }),
       onChange: (change) => {
         setState((current) => ({ ...current, ...change }));
+        if (place && change.page) place.current = { id: file.id, page: change.page };
         if (!change.pages || given === undefined) return;
         keepPassword(id, given);
         setQuestion(undefined);

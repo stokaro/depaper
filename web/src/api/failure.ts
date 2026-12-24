@@ -9,9 +9,11 @@ import type { components } from './schema.ts';
  * - `missing`: there is no such object, or the user may not see it.
  * - `refused`: a value is wrong. The reasons belong to the fields of the form.
  * - `busy`: too much to do. The same request can succeed later.
+ * - `full`: no space on the disk. The transaction of the request has changed nothing.
  * - `broken`: an error of the server.
  */
-export type FailureKind = 'away' | 'signed-out' | 'forbidden' | 'missing' | 'refused' | 'busy' | 'broken';
+export type FailureKind =
+  'away' | 'signed-out' | 'forbidden' | 'missing' | 'refused' | 'busy' | 'full' | 'broken';
 
 function kindOf(status: number, wait?: number): FailureKind {
   // A server that names a time is there. Without it, the answer comes from a proxy.
@@ -21,6 +23,7 @@ function kindOf(status: number, wait?: number): FailureKind {
   if (status === 403) return 'forbidden';
   if (status === 404) return 'missing';
   if (status === 429) return 'busy';
+  if (status === 507) return 'full';
   return status >= 500 ? 'broken' : 'refused';
 }
 

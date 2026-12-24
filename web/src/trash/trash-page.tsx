@@ -29,14 +29,18 @@ import styles from './trash-page.module.css';
 import { type Order, useTrashWork } from './use-work.ts';
 import { atOnce } from './work.ts';
 
-/** A question before entries go for good. It is about exactly these, whatever happens to the trash meanwhile. */
-interface Question extends Order {
-  /** How many of them are single versions of a document that stays. */
-  versions: number;
-}
-
 const none: TrashEntry[] = [];
-const isVersion = ({ root_document }: Pick<TrashEntry, 'root_document'>) => root_document !== null;
+
+type Chosen = Pick<TrashEntry, 'id' | 'root_document'>;
+const isVersion = ({ root_document }: Chosen | TrashEntry) => root_document !== null;
+
+/** The user has chosen exactly these, whatever happens to the trash meanwhile. */
+const orderFor = (action: Order['action'], chosen: readonly Chosen[], entry?: TrashEntry): Order => ({
+  action,
+  ids: chosen.map(({ id }) => id),
+  versions: chosen.filter(isVersion).length,
+  entry,
+});
 
 /** What the server says about the time after which documents leave the trash. */
 function useDelay(): number | undefined {
@@ -65,23 +69,22 @@ export function TrashPage() {
   }, [isBeyond, isHere, setAddress]);
   const goTo = (next: number) => setAddress((current) => withPage(current, next));
 
-  // The buttons go away with the last document.
-  const hadRows = useRef(false);
+  const myself = useMyself();
+  const mayDelete = may(myself, 'delete_document') && may(myself, 'view_document');
+  const isFixed = ({ user_access }: TrashEntry) => !mayDelete || user_access?.delete !== true;
+  const hasActions = entries.some((entry) => !isFixed(entry));
+  // The buttons go away with the last document, and when somebody takes the right away.
+  const hadActions = useRef(false);
   useEffect(() => {
-    if (hadRows.current && count === 0 && document.activeElement === document.body) focusContent();
-    hadRows.current = count > 0;
-  }, [count]);
+    if (hadActions.current && !hasActions && document.activeElement === document.body) focusContent();
+    hadActions.current = hasActions;
+  }, [hasActions]);
 
-  const [question, setQuestion] = useState<Question>();
+  const [question, setQuestion] = useState<Order>();
   const [isAsking, setAsking] = useState(false);
   const [isCounting, setCounting] = useState(false);
-  const ask = (chosen: readonly Pick<TrashEntry, 'id' | 'root_document'>[], entry?: TrashEntry) => {
-    setQuestion({
-      action: 'empty',
-      ids: chosen.map(({ id }) => id),
-      versions: chosen.filter(isVersion).length,
-      entry,
-    });
+  const ask = (chosen: readonly Chosen[], entry?: TrashEntry) => {
+    setQuestion(orderFor('empty', chosen, entry));
     setAsking(true);
   };
   // The question says a number, and exactly these entries go. What comes to the trash after that stays.
@@ -101,9 +104,6 @@ export function TrashPage() {
 
   const chosen = entries.filter(({ id }) => selection.ids.includes(id));
   const onlyOne = chosen.length === 1 ? chosen[0] : undefined;
-  const myself = useMyself();
-  const mayDelete = may(myself, 'delete_document') && may(myself, 'view_document');
-  const isFixed = ({ user_access }: TrashEntry) => !mayDelete || user_access?.delete !== true;
   const isWaiting = list.isPending || list.isPlaceholderData || isBeyond;
   const isBusy = !!work || isCounting;
 
@@ -124,8 +124,7 @@ export function TrashPage() {
     <Page
       title={text('title-trash')}
       actions={
-        mayDelete &&
-        count > 0 && (
+        hasActions && (
           <ActionButton isDisabled={isBusy} onPress={askForAll}>
             {text('trash-empty')}
           </ActionButton>
@@ -146,12 +145,12 @@ export function TrashPage() {
       )}
       {count > 0 && (
         <div className={styles.list} aria-busy={isWaiting}>
-          {mayDelete && (
+          {hasActions && (
             // biome-ignore lint/a11y/useSemanticElements: a fieldset is for a form
             <div role="group" aria-label={text('trash-selected')} className={styles.tools}>
               <ActionButton
                 isDisabled={isBusy || !chosen.length}
-                onPress={() => start({ action: 'restore', ids: selection.ids, entry: onlyOne })}
+                onPress={() => start(orderFor('restore', chosen, onlyOne))}
               >
                 <RestoreIcon />
                 {text('trash-restore-selected')}
@@ -169,7 +168,7 @@ export function TrashPage() {
             now={list.dataUpdatedAt}
             isFixed={isFixed}
             isBusy={isBusy}
-            onRestore={(entry) => start({ action: 'restore', ids: [entry.id], entry })}
+            onRestore={(entry) => start(orderFor('restore', [entry], entry))}
             onDelete={(entry) => ask([entry], entry)}
           />
           <ListLine isBusy={isWaiting} page={page} pages={pages} onPage={goTo}>
@@ -218,7 +217,8 @@ function Entries({
   const left = ({ deleted_at }: TrashEntry) => {
     if (delay === undefined || deleted_at === null) return undefined;
     const days = daysLeft(Date.parse(deleted_at), delay, now);
-    return days ? text('trash-days', { days }) : text('trash-due');
+    if (days === 0) return text('trash-due');
+    return days === 1 ? text('trash-last-day') : text('trash-days', { days });
   };
   const title = (entry: TrashEntry) => (
     <div className={styles.title}>
@@ -317,7 +317,7 @@ function Asking({
   ...props
 }: {
   /** It stays while the dialog goes away. */
-  question: Question | undefined;
+  question: Order | undefined;
   isOpen: boolean;
   onClose: () => void;
   onConfirm: () => void;
@@ -326,14 +326,18 @@ function Asking({
   const { ids = [], versions = 0, entry } = question ?? {};
   const title = entry && (entry.title || text('untitled', { id: String(entry.root_document ?? entry.id) }));
   const count = ids.length;
+  const areVersions = versions === count;
   const reason = () => {
-    if (title === undefined) return text('trash-ask-many', { count });
+    if (title === undefined)
+      return text(areVersions ? 'trash-ask-only-versions' : 'trash-ask-many', { count });
     return versions ? text('trash-ask-version', { title }) : text('trash-ask-one', { title });
   };
   return (
     <RemovalQuestion {...props} title={text('trash-ask')} confirm={text('trash-confirm')}>
       <p>{reason()}</p>
-      {title === undefined && versions > 0 && <p>{text('trash-ask-versions', { versions })}</p>}
+      {title === undefined && versions > 0 && !areVersions && (
+        <p>{text('trash-ask-versions', { versions })}</p>
+      )}
       <p>{text('trash-ask-forever')}</p>
     </RemovalQuestion>
   );

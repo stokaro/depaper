@@ -30,15 +30,21 @@ function set(next: TrashWork | undefined): void {
   for (const listener of listeners) listener();
 }
 
+/** Begins the work, or returns false while there is another one. The user sees the change of the buttons later. */
+export function beginWork(action: TrashAction, total: number): boolean {
+  if (work) return false;
+  set({ action, done: 0, total });
+  return true;
+}
+
 /** Sends one request, and returns the IDs that the server has restored or removed. */
 export type Send = (action: TrashAction, ids: number[]) => Promise<readonly number[]>;
 
 /**
- * Sends the IDs in portions, and stops at the first failure. `currentWork()` then still has the number of
- * what is done, until somebody calls `endWork`.
+ * Sends the IDs in portions after `beginWork`, and stops at the first failure. `currentWork()` then still has
+ * the number of what is done, until somebody calls `endWork`.
  */
 export async function runWork(action: TrashAction, ids: readonly number[], send: Send): Promise<void> {
-  set({ action, done: 0, total: ids.length });
   for (let start = 0; start < ids.length; start += atOnce) {
     const { length } = await send(action, ids.slice(start, start + atOnce));
     set({ action, done: (work?.done ?? 0) + length, total: ids.length });

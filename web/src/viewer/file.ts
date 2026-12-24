@@ -26,6 +26,12 @@ export interface ShownFile extends StoredFile {
   hasArchive: boolean;
 }
 
+/** Where the user is in the file of a document. A new version of the file opens at the same page. */
+export interface Place {
+  id: number;
+  page: number;
+}
+
 /** The file that clients get for a document. The type of the document itself belongs to its first file. */
 export function fileOf(document: FileOf): ShownFile {
   const { id, title, mime_type, archived_file_name, root_document, versions } = document;
@@ -78,7 +84,7 @@ export function displayOf({ type, hasArchive }: Pick<ShownFile, 'type' | 'hasArc
 /** The file has arrived, but nobody can read it. */
 export class UnreadableFile extends Error {}
 
-/** The parts that the server sends now belong to another file than the ones before. */
+/** The parts that the server sends now are from another file than the ones before. */
 export class ChangedFile extends Error {}
 
 /** Asks for the file with the methods of the API, so that the frame hears of an ended session. */

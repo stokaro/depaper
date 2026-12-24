@@ -1,6 +1,7 @@
+import { useRef } from 'react';
 import { Boundary } from '../parts/boundary.tsx';
 import { useLanguage } from '../text/language.tsx';
-import { type FileOf, fileOf, keyOf, numberOf, UnreadableFile } from './file.ts';
+import { type FileOf, fileOf, keyOf, numberOf, type Place, UnreadableFile } from './file.ts';
 import { FileFailure } from './file-message.tsx';
 import { FileView } from './file-view.tsx';
 import { usePasswordMemory } from './passwords.ts';
@@ -14,10 +15,11 @@ export function FilePreview({ document, words = [] }: { document: FileOf; words?
   const { text } = useLanguage();
   const file = fileOf(document);
   usePasswordMemory(numberOf(file));
+  const place = useRef<Place>({ id: file.id, page: 1 });
   return (
     <section className={styles.viewer} aria-label={text('section-preview')}>
       <Boundary
-        // A new version is shown from the start.
+        // Nothing of the old version stays but the number of the page.
         key={keyOf(file)}
         fallback={
           <div className={styles.message}>
@@ -25,7 +27,7 @@ export function FilePreview({ document, words = [] }: { document: FileOf; words?
           </div>
         }
       >
-        <FileView file={file} words={words} isSmall={false} />
+        <FileView file={file} words={words} isSmall={false} place={place} />
       </Boundary>
     </section>
   );
