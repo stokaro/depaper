@@ -75,6 +75,37 @@ impl Installation {
             .current_dir(self.directory.path().join("src"));
         command
     }
+
+    /// Starts the program and returns its address.
+    fn serve(&self, settings: &[(&str, &str)], log: &Path) -> Result<(Child, String)> {
+        let mut process = self
+            .command()
+            .envs(settings.iter().copied())
+            .arg("serve")
+            .stderr(Stdio::piped())
+            .spawn()
+            .with_context(|| format!("{} does not start", self.program.display()))?;
+        let mut lines = BufReader::new(process.stderr.take().context("no log")?).lines();
+        let mut log = std::fs::File::create(log)?;
+        let mut last = String::new();
+        let url = loop {
+            let Some(line) = lines.next().transpose()? else {
+                bail!("Depaper ended at its start: {last}");
+            };
+            writeln!(log, "{line}")?;
+            if let Some((_, address)) = line.split_once("listening on ") {
+                break format!("http://{}", address.trim());
+            }
+            last = line;
+        };
+        // The program would stop at a full pipe.
+        std::thread::spawn(move || {
+            for line in lines.map_while(Result::ok) {
+                let _ = writeln!(log, "{line}");
+            }
+        });
+        Ok((process, url))
+    }
 }
 
 impl Depaper {
@@ -138,31 +169,7 @@ impl Depaper {
             directory,
             settings,
         };
-        let mut process = installation
-            .command()
-            .arg("serve")
-            .stderr(Stdio::piped())
-            .spawn()
-            .with_context(|| format!("{} does not start", program.display()))?;
-        let mut lines = BufReader::new(process.stderr.take().context("no log")?).lines();
-        let mut log = std::fs::File::create(log)?;
-        let mut last = String::new();
-        let url = loop {
-            let Some(line) = lines.next().transpose()? else {
-                bail!("Depaper ended at its start: {last}");
-            };
-            writeln!(log, "{line}")?;
-            if let Some((_, address)) = line.split_once("listening on ") {
-                break format!("http://{}", address.trim());
-            }
-            last = line;
-        };
-        // The program would stop at a full pipe.
-        std::thread::spawn(move || {
-            for line in lines.map_while(Result::ok) {
-                let _ = writeln!(log, "{line}");
-            }
-        });
+        let (process, url) = installation.serve(&[], log)?;
         Ok(Self {
             process,
             url,
@@ -170,6 +177,19 @@ impl Depaper {
             clock: old.clock,
             installation: Rc::new(installation),
         })
+    }
+
+    /// Ends the program and starts it again on the same files. Its address is
+    /// another one then.
+    pub fn restart(&mut self, settings: &[(&str, &str)], log: &Path) -> Result<()> {
+        self.end();
+        (self.process, self.url) = self.installation.serve(settings, log)?;
+        Ok(())
+    }
+
+    fn end(&mut self) {
+        let _ = self.process.kill();
+        let _ = self.process.wait();
     }
 
     pub fn server(&self) -> Server {
@@ -231,7 +251,6 @@ impl Host for Rc<Installation> {
 
 impl Drop for Depaper {
     fn drop(&mut self) {
-        let _ = self.process.kill();
-        let _ = self.process.wait();
+        self.end();
     }
 }

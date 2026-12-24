@@ -11,7 +11,7 @@ use crate::Language;
 use crate::query::{Named, NumberField, TextField};
 use crate::text::{ChunkTokenizer, WordTokenizer};
 
-pub(crate) const VERSION: u32 = 1;
+pub(crate) const VERSION: u32 = 2;
 
 /// What the index knows about one document.
 #[derive(Clone, Debug, Default, PartialEq)]

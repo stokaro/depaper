@@ -760,9 +760,11 @@ export interface components {
             title?: string;
         };
         DocumentSelectionRequest: {
+            /** @description With `true`, all documents that pass the `filters` are selected, except the `excluded_documents`. Otherwise `documents` has the IDs. */
             all?: boolean;
             documents?: number[];
             excluded_documents?: number[];
+            /** @description The parameters of the list of documents. With a search, send the `ordering` of the list too. Without it, or with an order by `score`, the weak documents that such a list leaves out are not selected. A list with another order shows them. */
             filters?: {
                 [key: string]: unknown;
             };

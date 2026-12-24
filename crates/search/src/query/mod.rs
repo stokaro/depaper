@@ -8,6 +8,7 @@ use depaper_texts::Text;
 use jiff::ZonedDateTime;
 
 use crate::Language;
+use crate::near::has_near_words;
 use crate::pattern::Pattern;
 use crate::simple::Simple;
 
@@ -58,6 +59,8 @@ pub(crate) enum Node {
     Nothing,
     All,
     Term(Places, Term),
+    /// The same, and also the documents with a small typing error in a word.
+    Near(Places, Term),
     /// The field has a value.
     Has(NumberField),
     /// Both ends belong to the range.
@@ -87,6 +90,24 @@ impl Node {
             _ => {}
         }
     }
+
+    /// Lets words match with a small typing error. Nothing changes below a `Not`,
+    /// because a document must not be missing for a word that it does not have.
+    fn tolerate_errors(self) -> Self {
+        let all = |nodes: Vec<Self>| nodes.into_iter().map(Self::tolerate_errors).collect();
+        let both = |nodes: Box<[Self; 2]>| Box::new(nodes.map(Self::tolerate_errors));
+        match self {
+            Self::Term(places, term) if places.have_near_words() && term.has_near_words() => {
+                Self::Near(places, term)
+            }
+            Self::And(nodes) => Self::And(all(nodes)),
+            Self::Or(nodes) => Self::Or(all(nodes)),
+            Self::Maybe(nodes) => Self::Maybe(both(nodes)),
+            Self::Require(nodes) => Self::Require(both(nodes)),
+            Self::Boost(node, boost) => Self::Boost(Box::new(node.tolerate_errors()), boost),
+            node => node,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -107,6 +128,16 @@ pub(crate) enum Term {
     Pattern(Pattern),
     /// Any word at all.
     Any,
+}
+
+impl Term {
+    fn has_near_words(&self) -> bool {
+        match self {
+            Self::Word(word) => has_near_words(word),
+            Self::Phrase(phrase) => phrase.tokens.iter().any(|(_, word)| has_near_words(word)),
+            _ => false,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -143,6 +174,11 @@ impl Places {
     pub fn includes(self, field: TextField) -> bool {
         self.fields().any(|(one, _)| one == field)
     }
+
+    /// Only the fields that a word without a field looks at.
+    fn have_near_words(self) -> bool {
+        self.fields().all(|(field, _)| Self::Usual.includes(field))
+    }
 }
 
 /// What the meaning of a query depends on.
@@ -153,6 +189,8 @@ pub struct Context {
     pub now: ZonedDateTime,
     /// Without it, notes do not match anything.
     pub sees_notes: bool,
+    /// Whether a word also finds others with a small typing error.
+    pub is_tolerant: bool,
 }
 
 /// Where the simple search looks.
@@ -166,6 +204,9 @@ pub enum Within {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Search {
     pub(crate) node: Node,
+    /// The same without typing errors, if the search tolerates any. These
+    /// documents are better than all others.
+    pub(crate) exact: Option<Node>,
     pub(crate) language: Option<Language>,
 }
 
@@ -174,14 +215,21 @@ impl Search {
     pub fn of_words(text: &str, within: Within) -> Self {
         Self {
             node: Node::Simple(Simple::read(text, within)),
+            exact: None,
             language: None,
         }
     }
 
     /// Reads the query language. The error has a text for each problem.
     pub fn of_query(text: &str, context: &Context) -> Result<Self, Vec<Text>> {
+        let node = reader::read(text, context)?;
+        let (node, exact) = match context.is_tolerant {
+            true => (node.clone().tolerate_errors(), Some(node)),
+            false => (node, None),
+        };
         Ok(Self {
-            node: reader::read(text, context)?,
+            node,
+            exact,
             language: context.language,
         })
     }
@@ -190,7 +238,7 @@ impl Search {
     pub fn names(&self) -> Vec<Named> {
         let mut names = Vec::new();
         self.node.each(&mut |node| {
-            if let Node::Term(places, _) = node {
+            if let Node::Term(places, _) | Node::Near(places, _) = node {
                 for (field, _) in places.fields() {
                     match field {
                         TextField::NameOf(named) if !names.contains(&named) => names.push(named),
@@ -206,8 +254,17 @@ impl Search {
     /// The scores stay.
     #[must_use]
     pub fn among(self, other: Self) -> Self {
+        let require = |one, other| Node::Require(Box::new([one, other]));
+        let exact = match (self.exact, other.exact) {
+            (None, None) => None,
+            (one, two) => Some(require(
+                one.unwrap_or_else(|| self.node.clone()),
+                two.unwrap_or_else(|| other.node.clone()),
+            )),
+        };
         Self {
-            node: Node::Require(Box::new([self.node, other.node])),
+            node: require(self.node, other.node),
+            exact,
             language: other.language,
         }
     }

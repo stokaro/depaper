@@ -9,6 +9,7 @@ mod index;
 mod language;
 mod matching;
 mod names;
+mod near;
 mod passage;
 mod pattern;
 mod query;

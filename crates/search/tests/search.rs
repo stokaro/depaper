@@ -3,7 +3,7 @@
 mod common;
 
 use common::{TestIndex, entry, index};
-use depaper_search::{Entry, Language, Named, Names, Search, Within};
+use depaper_search::{Context, Entry, Language, Named, Names, Search, Within};
 
 fn sorted(mut ids: Vec<i64>) -> Vec<i64> {
     ids.sort_unstable();
@@ -235,6 +235,65 @@ fn hidden_documents_change_nothing() {
     let expected = alone.among(&search, &seen);
     let found = with_others.among(&search, &seen);
     assert_eq!((found.len(), &found), (6, &expected));
+}
+
+/// A saved view with `created:today` shows other documents on the next day.
+#[test]
+fn the_day_of_the_question_counts() {
+    let mut index = index(None);
+    let day = |number: i64, id| Entry {
+        // 2026-05-06
+        created: 20579 + number,
+        ..entry(id, "Letter", "")
+    };
+    index.put([day(-1, 1), day(0, 2), day(1, 3)]);
+    for (now, query, expected) in [
+        (
+            "2026-05-06T00:00:00+02:00[Europe/Berlin]",
+            "created:today",
+            &[2][..],
+        ),
+        (
+            "2026-05-06T23:59:59+02:00[Europe/Berlin]",
+            "created:today",
+            &[2],
+        ),
+        (
+            "2026-05-07T00:00:00+02:00[Europe/Berlin]",
+            "created:today",
+            &[3],
+        ),
+        (
+            "2026-05-07T00:00:00+02:00[Europe/Berlin]",
+            "created:yesterday",
+            &[2],
+        ),
+        (
+            "2026-05-07T00:00:00+02:00[Europe/Berlin]",
+            "created:[-1 day to now]",
+            &[2, 3],
+        ),
+        // The same moment as in Berlin, but another day.
+        (
+            "2026-05-06T18:00:00-04:00[America/New_York]",
+            "created:today",
+            &[2],
+        ),
+    ] {
+        let context = Context {
+            language: None,
+            now: now.parse().unwrap(),
+            sees_notes: true,
+            is_tolerant: false,
+        };
+        let search = Search::of_query(query, &context).unwrap();
+        let hits = index.hits(&search);
+        assert_eq!(
+            sorted(hits.iter().map(|hit| hit.id).collect()),
+            expected,
+            "{now} {query}"
+        );
+    }
 }
 
 #[test]

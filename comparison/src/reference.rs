@@ -231,6 +231,18 @@ impl Reference {
         }
     }
 
+    /// Starts the reference again on its data. With `near`, it finds words with
+    /// a typing error too.
+    pub fn restart(&mut self, suite: &Suite, near: bool) -> Result<()> {
+        let file = suite.directory.join("compose.near.yaml");
+        self.project.files.retain(|other| *other != file);
+        if near {
+            self.project.files.push(file);
+        }
+        self.project.compose(&["up", "--detach"])?;
+        self.wait()
+    }
+
     pub fn server(&self) -> Result<Server> {
         Ok(Server {
             client: Client::new(&self.state.url),

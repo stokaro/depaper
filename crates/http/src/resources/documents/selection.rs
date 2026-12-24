@@ -73,10 +73,17 @@ impl Input for SelectionRequest {
     }
 
     fn read(fields: &mut Fields<'_>) -> Self {
+        let of_all = "With `true`, all documents that pass the `filters` are selected, except the \
+                      `excluded_documents`. Otherwise `documents` has the IDs.";
+        let of_filters = "The parameters of the list of documents. With a search, send the \
+                          `ordering` of the list too. Without it, or with an order by `score`, \
+                          the weak documents that such a list leaves out are not selected. A list \
+                          with another order shows them.";
+        let filters = fields.field("filters").about(of_filters).any_object();
         Self {
             documents: fields.field("documents").ids(),
-            is_all: fields.field("all").boolean().unwrap_or(false),
-            filters: fields.field("filters").any_object().unwrap_or_default(),
+            is_all: fields.field("all").about(of_all).boolean().unwrap_or(false),
+            filters: filters.unwrap_or_default(),
             excluded: fields.field("excluded_documents").ids().unwrap_or_default(),
         }
     }
@@ -95,7 +102,9 @@ impl SelectionRequest {
                     let status = StatusCode::SERVICE_UNAVAILABLE;
                     return Err(Failure::Refused(status, warning));
                 }
-                filters.push(result.filter());
+                // The operation is for the documents of the list that the user saw.
+                let ordering = self.filters.get("ordering").and_then(filter_text);
+                filters.push(result.filter(search::order(ordering.as_deref())));
             }
             return Ok(DocumentSelection::Matching {
                 filters,
@@ -214,8 +223,8 @@ pub(super) async fn list(call: Call) -> Result<DocumentPage, Failure> {
         None => (archive.list(&call.actor, selection).await?, None),
         Some(text) => {
             let result = search::search(&call, &text).await?;
-            filters.push(result.filter());
-            let order = search::order(query);
+            let order = search::order(query.get("ordering"));
+            filters.push(result.filter(order));
             let list = archive.list_found(&call.actor, &result, order, selection);
             let warning = result.warning.clone();
             (list.await?, Some(PageOfSearch { warning }))

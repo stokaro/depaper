@@ -99,6 +99,9 @@ impl Comparison<'_> {
                 same_set(reference, found)
             });
         }
+        for ask in &queries.near {
+            self.add("same documents with typing errors", ask, same_set);
+        }
         for Dates { ask, from, to } in &queries.dates {
             let expected = corpus.created_between(from, to).join(" ");
             self.add("right dates", ask, |_, found| same_set(&expected, found));

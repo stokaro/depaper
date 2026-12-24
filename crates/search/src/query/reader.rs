@@ -257,7 +257,18 @@ impl<'a> Lexer<'a, '_> {
         let is_text = matches!(named, None | Some((_, Field::Text(_) | Field::Checksum)));
         if !is_text {
             let is_date = matches!(named, Some((_, Field::Date(_))));
-            text = &self.rest[..end_of_value(self.rest, is_date)];
+            if let Some((name, Field::Date(_))) = named
+                && let Some(value) = dates::without_quotes(self.rest, &context.now)
+            {
+                self.rest = &self.rest[value.len()..];
+                let (field, text) = (name.into(), value.into());
+                return self.result(Err(Text::QueryQuotesMissing { field, text }));
+            }
+            // The comma in `created:24,dec` belongs to the date.
+            let is_whole = is_date && text.contains(',');
+            if !(is_whole && dates::read(text, &context.now, false).is_some()) {
+                text = &self.rest[..end_of_value(self.rest, is_date)];
+            }
             // `created:previous month`
             let after = &self.rest[text.len()..];
             let second = after.trim_start();
@@ -381,6 +392,15 @@ fn everything(text: &str) -> Option<&str> {
     rest.chars().next().is_none_or(ends).then_some(rest)
 }
 
+/// The words of `[fox]`. Whoever copies them from a text does not look for a word
+/// of one letter. `[a-f]` and `[!a-f]` are sets of characters.
+fn in_brackets(text: &str) -> Option<&str> {
+    let inside = text.strip_prefix('[')?.strip_suffix(']')?;
+    let letters: Vec<_> = inside.trim_start_matches('!').chars().collect();
+    let is_set = matches!(*letters, [_, '-', _]) || inside.contains('[');
+    (!is_set).then_some(inside)
+}
+
 /// Splits `a to b`, `a to` and `to b`.
 fn ends(text: &str) -> Option<(&str, &str)> {
     let mut words = text.match_indices(|character: char| "tT".contains(character));
@@ -423,6 +443,7 @@ fn term(places: Places, text: &str, context: &Context) -> Option<Node> {
         if Pattern::is_everything(word) {
             continue;
         }
+        let word = in_brackets(word).unwrap_or(word);
         let is_asian = words(word).any(|word| word.is_asian);
         if Pattern::has_wildcard(word) && !is_asian {
             let pattern = Pattern::read(word, context.language);
@@ -645,6 +666,7 @@ mod tests {
             language: Some(Language::English),
             now: "2026-05-06T10:20:30+02:00[Europe/Berlin]".parse().unwrap(),
             sees_notes: true,
+            is_tolerant: false,
         }
     }
 
@@ -681,6 +703,7 @@ mod tests {
                 }
                 text
             }
+            Node::Near(..) => unreachable!("the parser knows only exact words"),
             Node::Has(field) => format!("{field:?}:*"),
             Node::Range(field, from, to) => format!("{field:?}:{from}..{to}"),
             Node::Checksum(pattern) => format!("checksum:{}", pattern.fixed_part()),
@@ -809,6 +832,19 @@ mod tests {
                 "Created:20544..20579",
             ),
             ("created:\"last monday\"", "Created:20577..20577"),
+            ("created:december a", "and(Created:20788..20818 a)"),
+            ("created:today 2005", "and(Created:20579..20579 2005)"),
+            ("created:january,1970", "Created:0..30"),
+            ("created:2,jan,1970 a", "and(Created:1..1 a)"),
+            (
+                "created:jan,2,1970,tag:a",
+                "and(Created:1..1 NameOf(Tag):a)",
+            ),
+            ("created:may,6^2", "Created:20579..20579^2"),
+            ("created:\"6 may\" a", "and(Created:20579..20579 a)"),
+            ("created:[2 jan, 1970 to jan 5, 1970]", "Created:1..4"),
+            ("created:december,a", "and(Created:20788..20818 a)"),
+            ("created:[2005 to 9999]", "Created:12784..2932895"),
             ("added:1970-01-02", "Added:82800000000..169199999999"),
             (
                 "added:\"1970-01-02T00:00:00Z\"",
@@ -831,6 +867,16 @@ mod tests {
             ("A-13*", "and(a ~13)"),
             ("[kl]ettle", "~ettl"),
             ("title:201[2-9]", "Title:~201"),
+            // Nobody looks for a word of one letter in this way.
+            ("[fox]", "fox"),
+            ("a [fox-dog]^2", "and(a and(fox dog)^2)"),
+            ("title:[fox]", "Title:fox"),
+            ("tag:[a] b", "and(NameOf(Tag):a b)"),
+            ("[a-f]", "~"),
+            ("[!a-f]", "~"),
+            ("[!ab]", "ab"),
+            ("title:[!a]", "Title:a"),
+            ("[!ab]c", "~c"),
             ("東京都", "\"0東京 1京都\"1"),
             ("東", "東?"),
             ("\"東\"", "東?"),
@@ -857,6 +903,17 @@ mod tests {
             ("created:202*", 1),
             ("created:*", 1),
             ("created:next month", 1),
+            ("created:december 2026", 1),
+            ("created:december 12 2019", 1),
+            ("created:december 12", 1),
+            ("created:24 dec a", 1),
+            ("created:december,2019,a", 1),
+            ("created:december, 2019", 1),
+            ("created:12 december 2019 a", 1),
+            ("created:last monday,a", 1),
+            ("(created:-1 week)", 1),
+            ("created:2005-03-04 15:30", 1),
+            ("created:0000", 1),
             ("asn:>100", 1),
             ("asn:-5", 1),
             ("asn:1.5", 1),
@@ -877,12 +934,17 @@ mod tests {
                 .to_string()
                 .starts_with("created: \"foo\" is not a date.")
         );
+        let problems = read("a created:december 2026 b", &context()).unwrap_err();
+        let expected = "created: Write quotes around several words: created:\"december 2026\".";
+        assert_eq!(problems[0].to_string(), expected);
+        assert_eq!(problems.len(), 1);
     }
 
     #[test]
     fn notes_match_nothing_without_the_permission() {
         let context = Context {
             sees_notes: false,
+            is_tolerant: false,
             ..context()
         };
         for query in [

@@ -135,6 +135,30 @@ async fn the_first_start_builds_the_index_and_the_next_ones_use_it() {
 }
 
 #[tokio::test]
+async fn the_settings_of_the_search_have_an_effect() {
+    let archive = Archive::with_documents(3).await;
+    let threshold = "PAPERLESS_ADVANCED_FUZZY_SEARCH_THRESHOLD";
+    let found = |value: Option<&str>, query: &str| {
+        let mut serve = archive.program(&["serve"]);
+        serve.envs(value.map(|value| (threshold, value)));
+        let server = Server::run(&mut serve);
+        archive.count(&server.wait_for("listening on "), query)
+    };
+    assert_eq!(found(None, "query=pelcan"), 0);
+    assert_eq!(found(Some("0.5"), "query=pelcan"), 3);
+    assert_eq!(found(Some("0.5"), "query=NOT%20pelcan"), 3);
+
+    let refusal = |name: &str, value: &str| failure(archive.program(&["serve"]).env(name, value));
+    let log = refusal("PAPERLESS_SEARCH_LANGUAGE", "xx");
+    assert!(log.contains("PAPERLESS_SEARCH_LANGUAGE"), "{log}");
+    for allowed in ["ar", "arabic", "de", "german", "tr", "turkish"] {
+        assert!(log.contains(allowed), "{log}");
+    }
+    let log = refusal(threshold, "high");
+    assert!(log.contains(threshold), "{log}");
+}
+
+#[tokio::test]
 async fn a_kill_during_the_build_loses_nothing() {
     let archive = Archive::with_documents(3000).await;
     for _ in 0..2 {

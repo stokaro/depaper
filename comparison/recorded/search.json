@@ -27,6 +27,110 @@
       }
     ]
   },
+  "search/broken query: GET /api/documents/?query=asn:-5": {
+    "checksum": "0620f947c32d6c20",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "query": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/broken query: GET /api/documents/?query=asn:100..200": {
+    "checksum": "b3903e4625bea87a",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "query": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/broken query: GET /api/documents/?query=created:*": {
+    "checksum": "ed4a63b7c2af6f17",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "query": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/broken query: GET /api/documents/?query=created:2023-02-29": {
+    "checksum": "10ec853df8d0cc39",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "query": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
   "search/broken query: GET /api/documents/?query=created:2024 TO 2025": {
     "checksum": "6bddb4508a410c5c",
     "results": [
@@ -81,6 +185,111 @@
   },
   "search/broken query: GET /api/documents/?query=created:[": {
     "checksum": "1f456b5f63fcc757",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "query": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/broken query: GET /api/documents/?query=created:[foo to bar]": {
+    "checksum": "7fa5a17f2d7d2018",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "query": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/broken query: GET /api/documents/?query=created:december 2026": {
+    "checksum": "44135122077a6f8b",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "query": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/broken query: GET /api/documents/?query=created:foo asn:abc": {
+    "checksum": "8cd90d8f1a8bbb03",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "query": [
+                "<text>",
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/broken query: GET /api/documents/?query=title:[a to b] asn:abc": {
+    "checksum": "17d76192831b3109",
     "results": [
       {
         "for": [

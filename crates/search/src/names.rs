@@ -6,6 +6,7 @@ use tantivy::tokenizer::{TokenStream, Tokenizer};
 
 use crate::Language;
 use crate::matching::reachable;
+use crate::near::{has_near_words, is_near};
 use crate::pattern::Pattern;
 use crate::query::{Named, Phrase};
 use crate::text::{WordTokenizer, folded, words};
@@ -59,17 +60,34 @@ impl Name {
         count(&self.places(word))
     }
 
+    pub fn has_near(&self, word: &str) -> bool {
+        self.tokens.iter().any(|(_, token)| is_near(word, token))
+    }
+
     /// How many tokens begin with this letter.
     pub fn count_letter(&self, letter: &str) -> u32 {
         count(&self.places_of_letter(letter))
     }
 
     pub fn count_phrase(&self, phrase: &Phrase) -> u32 {
+        self.count_places(phrase, |word| self.places(word))
+    }
+
+    /// Whether the phrase is there with small typing errors.
+    pub fn has_near_phrase(&self, phrase: &Phrase) -> bool {
+        let places = |word: &str| match has_near_words(word) {
+            true => self.places_of(|token| is_near(word, token)),
+            false => self.places(word),
+        };
+        self.count_places(phrase, places) > 0
+    }
+
+    fn count_places(&self, phrase: &Phrase, places: impl Fn(&str) -> Vec<u32>) -> u32 {
         let Some(((_, first), others)) = phrase.tokens.split_first() else {
             return 0;
         };
-        let (mut last, mut ends, mut next) = (0, self.places(first), Vec::new());
-        let words = others.iter().map(|(at, word)| (at, self.places(word)));
+        let (mut last, mut ends, mut next) = (0, places(first), Vec::new());
+        let words = others.iter().map(|(at, word)| (at, places(word)));
         let letter = phrase.letter.iter();
         let letter = letter.map(|(at, letter)| (at, self.places_of_letter(letter)));
         for (distance, places) in words.chain(letter) {
@@ -89,13 +107,15 @@ impl Name {
     }
 
     fn places(&self, word: &str) -> Vec<u32> {
-        let tokens = self.tokens.iter().filter(|(_, token)| token == word);
-        tokens.map(|(place, _)| *place).collect()
+        self.places_of(|token| token == word)
     }
 
     fn places_of_letter(&self, letter: &str) -> Vec<u32> {
-        let tokens = self.tokens.iter();
-        let tokens = tokens.filter(|(_, token)| token.starts_with(letter));
+        self.places_of(|token| token.starts_with(letter))
+    }
+
+    fn places_of(&self, is_right: impl Fn(&str) -> bool) -> Vec<u32> {
+        let tokens = self.tokens.iter().filter(|(_, token)| is_right(token));
         tokens.map(|(place, _)| *place).collect()
     }
 }

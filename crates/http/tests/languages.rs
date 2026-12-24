@@ -377,15 +377,31 @@ async fn an_unknown_host_name_is_explained_in_the_language_of_the_browser() {
 async fn a_problem_of_the_search_is_in_the_language_of_the_browser() {
     let server = server().await;
     let user = server.superuser("anna").await;
-    let path = "/api/documents/?query=created:foo";
-    for (language, expected) in [
-        ("en", "created: \"foo\" is not a date. Write for example "),
+    for (query, language, expected) in [
         (
+            "created:foo",
+            "en",
+            "created: \"foo\" is not a date. Write for example ",
+        ),
+        (
+            "created:foo",
             "de",
             "created: „foo“ ist kein Datum. Schreiben Sie zum Beispiel ",
         ),
+        (
+            "created:december 2026",
+            "de",
+            "created: Setzen Sie mehrere Wörter in Anführungszeichen: created:\"december 2026\".",
+        ),
+        (
+            "created:[november to 2026]",
+            "de",
+            "created: „november“ braucht ein Jahr, weil am Ende des Bereichs ein Jahr allein \
+             steht. Schreiben Sie zum Beispiel [november 2026 to 2026].",
+        ),
     ] {
-        let call = user.request("GET", path);
+        let query = query.replace(' ', "%20");
+        let call = user.request("GET", &format!("/api/documents/?query={query}"));
         let answer = call.header("accept-language", language).send().await;
         answer.wrong(&["query"]);
         let text = answer.json["query"][0].as_str().unwrap();

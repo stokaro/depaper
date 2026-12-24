@@ -115,14 +115,14 @@ fn another_language_or_version_needs_a_new_index() {
         "the search index is of another archive"
     );
     Index::open(folder, ENGLISH, "").unwrap();
-    fs::write(
-        folder.join("depaper.json"),
-        r#"{"version":0,"language":"english","archive":""}"#,
-    )
-    .unwrap();
-    let problem = Index::open(folder, ENGLISH, "").err().unwrap();
-    let expected = "the search index is from another version of Depaper";
-    assert_eq!(problem.to_string(), expected);
+    // Version 1 has other base forms of Arabic words.
+    for version in [0, 1] {
+        let text = format!(r#"{{"version":{version},"language":"english","archive":""}}"#);
+        fs::write(folder.join("depaper.json"), text).unwrap();
+        let problem = Index::open(folder, ENGLISH, "").err().unwrap();
+        let expected = "the search index is from another version of Depaper";
+        assert_eq!(problem.to_string(), expected, "{version}");
+    }
 }
 
 #[test]

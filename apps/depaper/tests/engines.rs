@@ -178,6 +178,7 @@ async fn the_search_finds_an_imported_file_by_its_words() {
         index,
         Some(Language::English),
         depaper_config::TimeZone::UTC,
+        None,
     );
     importer.test.archive = importer.test.archive.clone().with_search(index);
     let archive = importer.test.archive.clone();

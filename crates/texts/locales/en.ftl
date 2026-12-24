@@ -395,6 +395,8 @@ query-wildcard = { $field }: "{ $text }" has a wildcard, and this field allows c
 query-number-too-large = { $field }: "{ $text }" is too large.
 query-no-number = { $field }: "{ $text }" is not a whole number. Write for example 100, [100 to 200] or *.
 query-no-date = { $field }: "{ $text }" is not a date. Write for example 2005, 2005-03, 2005-03-04, today, "last monday" or [2005 to 2009].
+query-quotes-missing = { $field }: Write quotes around several words: { $field }:"{ $text }".
+query-year-missing = { $field }: "{ $text }" needs a year, because the range ends with a year alone. Write for example [{ $text } { $year } to { $end }].
 
 ## Lists
 

@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use std::time::Instant;
 
 use common::{entry, in_a_minute, index};
-use depaper_search::{Language, Search, Within};
+use depaper_search::{Hit, Language, Search, Within};
 
 /// The numbers of the generator xorshift64.
 struct Random(u64);
@@ -118,9 +118,16 @@ fn no_text_breaks_the_search() {
     let (mut found, mut refused) = (0, 0);
     for _ in 0..1200 {
         let query = text(&mut random, 14);
+        index.is_tolerant = false;
+        let exact = index.read(&query).map(|search| index.hits(&search));
+        index.is_tolerant = true;
         match index.read(&query) {
             Ok(search) => {
                 let hits = index.hits(&search);
+                // The tolerance for typing errors only adds documents.
+                let ids: BTreeSet<_> = hits.iter().map(|hit| hit.id).collect();
+                let has_all = |exact: Vec<_>| exact.iter().all(|hit: &Hit| ids.contains(&hit.id));
+                assert!(exact.is_ok_and(has_all), "{query}");
                 assert!(
                     hits.iter()
                         .all(|hit| hit.score.is_finite() && hit.score >= 0.0),

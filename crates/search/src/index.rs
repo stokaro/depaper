@@ -71,6 +71,9 @@ pub struct Hit {
     pub id: i64,
     /// Higher is better, and never negative.
     pub score: f32,
+    /// How near this document is to the best one, between 0 and 1. A weak match
+    /// is worth more here than in the relation of the scores.
+    pub relation: f32,
 }
 
 impl Index {
@@ -211,12 +214,15 @@ impl Index {
             until,
         };
         let space = Space::new(searcher.segment_readers(), around, is_allowed)?;
-        let (found, scores) = space.find(&search.node)?;
+        let (found, scores) = space.find(search)?;
+        let best = found.iter().map(|position| scores[position]);
+        let best = best.fold(0.0, f32::max);
         let hits = space.ids(&found)?.into_iter();
         let mut hits: Vec<_> = hits
             .map(|(id, position)| Hit {
                 id,
                 score: scores[position],
+                relation: space.relation(scores[position], best),
             })
             .collect();
         hits.sort_unstable_by(|one, other| {

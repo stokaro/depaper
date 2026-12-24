@@ -17,6 +17,8 @@ pub struct TestIndex {
     pub writer: Writer,
     pub names: Names,
     pub language: Option<Language>,
+    /// Whether queries find words with a typing error.
+    pub is_tolerant: bool,
 }
 
 pub fn index(language: Option<Language>) -> TestIndex {
@@ -45,6 +47,7 @@ pub fn index(language: Option<Language>) -> TestIndex {
         writer,
         names,
         language,
+        is_tolerant: false,
     }
 }
 
@@ -70,6 +73,7 @@ impl TestIndex {
             language: self.language,
             now: "2026-05-06T10:20:30+02:00[Europe/Berlin]".parse().unwrap(),
             sees_notes: true,
+            is_tolerant: self.is_tolerant,
         };
         Search::of_query(query, &context)
     }

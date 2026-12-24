@@ -43,6 +43,8 @@ pub struct SearchResult {
     search: Arc<Search>,
     /// The best one first.
     hits: Vec<Hit>,
+    /// Weaker documents are only in lists with another order.
+    least_relation: Option<f64>,
     has_note_passages: bool,
     /// The end of the time for the passages.
     until: Instant,
@@ -74,9 +76,20 @@ pub struct SearchHit {
 }
 
 impl SearchResult {
-    /// Lets only the found documents through.
-    pub fn filter(&self) -> Filter<Document> {
-        Filter::ids(self.hits.iter().map(|hit| hit.id).collect())
+    /// Lets only the documents through that a list in this order has.
+    pub fn filter(&self, order: SearchOrder) -> Filter<Document> {
+        Filter::ids(self.hits(order).iter().map(|hit| hit.id).collect())
+    }
+
+    fn hits(&self, order: SearchOrder) -> &[Hit] {
+        let least = self.least_relation;
+        let Some(least) = least.filter(|_| order != SearchOrder::Usual) else {
+            return &self.hits;
+        };
+        let end = self
+            .hits
+            .partition_point(|hit| f64::from(hit.relation) >= least);
+        &self.hits[..end]
     }
 
     /// The score of each document, between 0 and 1.
@@ -127,6 +140,7 @@ impl Archive {
         Ok(SearchResult {
             search,
             hits,
+            least_relation: search_index.0.least_relation,
             has_note_passages: text.query.is_some() && sees_notes,
             until,
             warning,
@@ -144,7 +158,7 @@ impl Archive {
     ) -> Result<List<Document>, Error> {
         let page_size = selection.page_size;
         let text = selection.details.text;
-        selection.filters.push(result.filter());
+        selection.filters.push(result.filter(order));
         let mut list = match order {
             SearchOrder::Usual => self.list(actor, selection).await?,
             _ => {
@@ -252,6 +266,7 @@ impl SearchIndex {
                 language: self.0.language,
                 now,
                 sees_notes,
+                is_tolerant: self.0.least_relation.is_some(),
             };
             Search::of_query(query, &context).map_err(|texts| {
                 let mut problems = Problems::default();

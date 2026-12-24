@@ -142,6 +142,9 @@ fn object(fields: &[Description], is_partial: bool) -> Value {
         if field.can_be_null {
             schema["nullable"] = true.into();
         }
+        if !field.about.is_empty() {
+            schema["description"] = field.about.into();
+        }
         (field.name.to_owned(), schema)
     });
     let mut object = json!({

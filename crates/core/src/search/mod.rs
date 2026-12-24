@@ -91,6 +91,7 @@ struct Shared {
     folder: PathBuf,
     language: Option<Language>,
     time_zone: TimeZone,
+    least_relation: Option<f64>,
     /// What searches use.
     index: RwLock<Option<Index>>,
     progress: Mutex<Progress>,
@@ -140,12 +141,23 @@ impl SearchIndex {
     /// The index in this folder. Nothing happens before
     /// `Archive::keep_search_index`. The language is for the forms of words, and
     /// the time zone decides where a day begins.
-    pub fn new(folder: PathBuf, language: Option<Language>, time_zone: TimeZone) -> Self {
+    ///
+    /// With a `least_relation`, a query also finds words with a small typing
+    /// error. A result in the order of the scores then leaves out the documents
+    /// that are too weak beside the best one, which has the relation 1.
+    pub fn new(
+        folder: PathBuf,
+        language: Option<Language>,
+        time_zone: TimeZone,
+        least_relation: Option<f64>,
+    ) -> Self {
         let cores = std::thread::available_parallelism().map_or(1, usize::from);
         Self(Arc::new(Shared {
             folder,
             language,
             time_zone,
+            // The best document itself is always good enough.
+            least_relation: least_relation.map(|least| least.min(1.0)),
             index: RwLock::default(),
             progress: Mutex::new(Progress::Unknown),
             looked_at: AtomicI64::new(0),

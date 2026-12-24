@@ -2,13 +2,36 @@
 
 use jiff::civil::{Date, DateTime, Time, Weekday};
 use jiff::tz::TimeZone;
-use jiff::{Span, ToSpan, ZonedDateTime};
+use jiff::{Span, Timestamp, ToSpan, ZonedDateTime};
 
 /// A period. The end does not belong to it.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Period {
     pub start: ZonedDateTime,
     pub end: ZonedDateTime,
+    /// Whether the user wrote a month or a day without a year.
+    pub lacks_year: bool,
+}
+
+impl Period {
+    pub fn is_year(&self) -> bool {
+        let next = self.start.checked_add(1.year());
+        let is_first_day = self.start.day_of_year() == 1;
+        is_first_day && next.is_ok_and(|next| next == self.end)
+    }
+
+    /// The year of its last moment.
+    pub fn last_year(&self) -> i16 {
+        let last = self.end.checked_sub(1.microsecond());
+        last.map_or(self.end.year(), |last| last.year())
+    }
+
+    fn without_year(self) -> Self {
+        Self {
+            lacks_year: true,
+            ..self
+        }
+    }
 }
 
 const MONTHS: [&str; 12] = [
@@ -43,11 +66,81 @@ pub(super) fn has_two_words(first: &str, second: &str) -> bool {
     is_first && Unit::of_calendar(&second.to_lowercase()).is_some()
 }
 
+/// The first words of a text without quotes, if they are a date only with
+/// them: `december 2026`. The user would not know why he finds nothing.
+pub(super) fn without_quotes<'a>(text: &'a str, now: &ZonedDateTime) -> Option<&'a str> {
+    let end = text.find(['(', ')']).unwrap_or(text.len());
+    let text = &text[..end];
+    let ends = text.match_indices(|next: char| next.is_whitespace() || next == ',');
+    let ends = ends.map(|(end, _)| end).chain([text.len()]);
+    // No date has more parts.
+    let mut values: Vec<_> = ends.take(6).map(|end| text[..end].trim_end()).collect();
+    values.reverse();
+    values.into_iter().find(|value| {
+        let words: Vec<_> = value.split_whitespace().collect();
+        match &*words {
+            [_] | [] => false,
+            [first, second] if has_two_words(first, second) => false,
+            _ => read(value, now, true).is_some(),
+        }
+    })
+}
+
+/// The first and the last period of a range. An end is nothing if the user left
+/// it out. The error is the value that is not a date.
+///
+/// A start without a year gets the year of the end, and an end without a year
+/// gets this year. If the start is later then, the one without a year moves: the
+/// start one year back, or the end to the next year that fits. If both have a
+/// year, they change places.
+pub(super) fn read_range<'a>(
+    start: &'a str,
+    end: &'a str,
+    now: &ZonedDateTime,
+) -> Result<[Option<Period>; 2], &'a str> {
+    let read = |text: &'a str, year: i16| match text {
+        "" => Ok(None),
+        text => read_in(year, text, now, true).map(Some).ok_or(text),
+    };
+    let mut last = read(end, now.year())?;
+    let year_of_start = match &last {
+        Some(last) if !last.lacks_year => last.last_year(),
+        _ => now.year(),
+    };
+    let mut first = read(start, year_of_start)?;
+    let is_wrong = |first: &Option<Period>, last: &Option<Period>| match (first, last) {
+        (Some(first), Some(last)) => first.start >= last.end,
+        _ => false,
+    };
+    if is_wrong(&first, &last) {
+        let has_year = |period: &Option<Period>| period.as_ref().is_some_and(|one| !one.lacks_year);
+        if !has_year(&first) {
+            first = read(start, year_of_start - 1)?;
+        } else if !has_year(&last) {
+            let year = first
+                .as_ref()
+                .map_or(now.year(), |first| first.start.year());
+            last = read(end, year)?;
+            if is_wrong(&first, &last) {
+                last = read(end, year + 1)?;
+            }
+        } else {
+            std::mem::swap(&mut first, &mut last);
+        }
+    }
+    Ok([first, last])
+}
+
 /// Reads one value. `is_quoted` allows values of several words.
 pub(super) fn read(text: &str, now: &ZonedDateTime, is_quoted: bool) -> Option<Period> {
+    read_in(now.year(), text, now, is_quoted)
+}
+
+/// Reads one value. A month or a day without a year is in this one.
+fn read_in(year: i16, text: &str, now: &ZonedDateTime, is_quoted: bool) -> Option<Period> {
     // `2005*` is `2005`.
     let text = text.trim().trim_end_matches('*');
-    let reader = Reader { now };
+    let reader = Reader { now, year };
     if text.starts_with(|character: char| character.is_ascii_digit())
         && let Some(period) = reader.written(text)
     {
@@ -63,6 +156,7 @@ pub(super) fn read(text: &str, now: &ZonedDateTime, is_quoted: bool) -> Option<P
     let text = text.to_lowercase();
     let words: Vec<_> = text.split_whitespace().collect();
     match &*words {
+        [word] if word.contains(',') => reader.with_name(&words),
         [word] => reader.word(word),
         [first, second] => match reader.calendar(first, second) {
             Some(period) => Some(period),
@@ -76,6 +170,7 @@ pub(super) fn read(text: &str, now: &ZonedDateTime, is_quoted: bool) -> Option<P
 
 struct Reader<'a> {
     now: &'a ZonedDateTime,
+    year: i16,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -144,6 +239,7 @@ fn long_unit(name: &str) -> Option<Unit> {
 }
 
 fn month(name: &str) -> Option<i8> {
+    let name = if name == "sept" { "sep" } else { name };
     let is_it = |month: &&str| **month == *name || name.len() == 3 && month.starts_with(name);
     let position = MONTHS.iter().position(is_it)?;
     i8::try_from(position + 1).ok()
@@ -155,17 +251,38 @@ fn digits<T: std::str::FromStr>(text: &str, lengths: &[usize]) -> Option<T> {
     is_right.then(|| text.parse().ok())?
 }
 
+fn year_of(text: &str) -> Option<i16> {
+    digits(text, &[4]).filter(|year| *year > 0)
+}
+
+/// `5`, `05` and `5th`
+fn day_of(text: &str) -> Option<i8> {
+    let end = text.find(|character: char| !character.is_ascii_digit());
+    let (number, ending) = text.split_at(end.unwrap_or(text.len()));
+    let day = digits(number, &[1, 2])?;
+    let right = match day {
+        1 | 21 | 31 => "st",
+        2 | 22 => "nd",
+        3 | 23 => "rd",
+        _ => "th",
+    };
+    (ending.is_empty() || ending == right).then_some(day)
+}
+
 impl Reader<'_> {
     fn zone(&self) -> &TimeZone {
         self.now.time_zone()
     }
 
     fn period(&self, start: DateTime, length: Span) -> Option<Period> {
-        let end = start.checked_add(length).ok()?;
         let at = |time: DateTime| time.to_zoned_datetime(self.zone().clone()).ok();
+        // People write 9999 for a time that never comes.
+        let last = || Timestamp::MAX.to_zoned_datetime(self.zone().clone());
+        let end = start.checked_add(length).ok().and_then(at);
         Some(Period {
             start: at(start)?,
-            end: at(end)?,
+            end: end.unwrap_or_else(last),
+            lacks_year: false,
         })
     }
 
@@ -175,7 +292,11 @@ impl Reader<'_> {
 
     fn moment(&self, moment: ZonedDateTime) -> Option<Period> {
         let end = moment.checked_add(1.microsecond()).ok()?;
-        Some(Period { start: moment, end })
+        Some(Period {
+            start: moment,
+            end,
+            lacks_year: false,
+        })
     }
 
     /// `2005`, `2005-03`, `20050304`, `2005-03-04 15:30` and so on.
@@ -229,7 +350,7 @@ impl Reader<'_> {
 
     fn date(&self, year: &str, month: Option<&str>, day: Option<&str>) -> Option<Period> {
         let first = Date::new(
-            digits(year, &[4])?,
+            year_of(year)?,
             month.map_or(Some(1), |month| digits(month, &[2]))?,
             day.map_or(Some(1), |day| digits(day, &[2]))?,
         );
@@ -258,11 +379,7 @@ impl Reader<'_> {
             3 => 1.second(),
             _ => return None,
         };
-        let date = Date::new(
-            digits(year, &[4])?,
-            digits(month, &[2])?,
-            digits(day, &[2])?,
-        );
+        let date = Date::new(year_of(year)?, digits(month, &[2])?, digits(day, &[2])?);
         let time = Time::new(part(0)?, part(1)?, part(2)?, 0);
         let start = date
             .ok()?
@@ -270,7 +387,11 @@ impl Reader<'_> {
             .to_zoned_datetime(zone)
             .ok()?;
         let end = start.checked_add(length).ok()?;
-        Some(Period { start, end })
+        Some(Period {
+            start,
+            end,
+            lacks_year: false,
+        })
     }
 
     fn word(&self, word: &str) -> Option<Period> {
@@ -283,7 +404,9 @@ impl Reader<'_> {
             "yesterday" => self.day(today.yesterday().ok()?),
             "tomorrow" => self.day(today.tomorrow().ok()?),
             _ if word.starts_with(['-', '+']) => self.moved(word, long_unit),
-            _ => self.month(today.year(), month(word)?),
+            _ => self
+                .month(self.year, month(word)?)
+                .map(Period::without_year),
         }
     }
 
@@ -338,8 +461,6 @@ impl Reader<'_> {
 
     /// The values that need quotes.
     fn words(&self, words: &[&str]) -> Option<Period> {
-        let year = |text: &str| digits::<i16>(text, &[4]);
-        let day = |text: &str| digits::<i8>(text, &[1, 2]);
         match words {
             [which @ ("last" | "next"), name] => {
                 let mut days = WEEKDAYS.iter();
@@ -350,14 +471,30 @@ impl Reader<'_> {
                 self.day(self.now.date().nth_weekday(nth, *weekday).ok()?)
             }
             [sign, ..] if sign.starts_with(['-', '+']) => self.moved(&words.join(" "), long_unit),
-            [name, of_year] => self.month(year(of_year)?, month(name)?),
-            [one, other, of_year] => {
-                let (day, month) = match month(other) {
-                    Some(month) => (day(one)?, month),
-                    None => (day(other)?, month(one)?),
-                };
-                self.day(Date::new(year(of_year)?, month, day).ok()?)
-            }
+            _ => self.with_name(words),
+        }
+    }
+
+    /// A day or a month with the name of the month: `december 2025`, `24 dec`,
+    /// `december 24, 2025`, `2025 dec 24`.
+    fn with_name(&self, words: &[&str]) -> Option<Period> {
+        // A comma can stand between two parts, with or without a space.
+        let text = words.join(" ").replace(", ", " ");
+        let parts: Vec<_> = text.split([' ', ',']).collect();
+        let day = |year: i16, one: &str, other: &str| {
+            let (month, day) = match month(one) {
+                Some(month) => (month, day_of(other)?),
+                None => (month(other)?, day_of(one)?),
+            };
+            self.day(Date::new(year, month, day).ok()?)
+        };
+        match &*parts {
+            [name, year] if year_of(year).is_some() => self.month(year_of(year)?, month(name)?),
+            [one, other] => day(self.year, one, other).map(Period::without_year),
+            [one, other, last] => match year_of(one) {
+                Some(year) => day(year, other, last),
+                None => day(year_of(last)?, one, other),
+            },
             _ => None,
         }
     }
@@ -425,6 +562,22 @@ mod tests {
             ("december 2026", "2026-12-01 2027-01-01"),
             ("12 december 2019", "2019-12-12 2019-12-13"),
             ("December 5 2019", "2019-12-05 2019-12-06"),
+            ("December 5, 2019", "2019-12-05 2019-12-06"),
+            ("December 5,2019", "2019-12-05 2019-12-06"),
+            ("5 december, 2019", "2019-12-05 2019-12-06"),
+            ("2019 dec 5", "2019-12-05 2019-12-06"),
+            ("2019 5 dec", "2019-12-05 2019-12-06"),
+            ("5, dec, 2019", "2019-12-05 2019-12-06"),
+            ("dec,5", "2026-12-05 2026-12-06"),
+            ("dec 1st 2019", "2019-12-01 2019-12-02"),
+            ("dec 5", "2026-12-05 2026-12-06"),
+            ("5 Dec", "2026-12-05 2026-12-06"),
+            ("december 5th", "2026-12-05 2026-12-06"),
+            ("sept", "2026-09-01 2026-10-01"),
+            ("sept 2023", "2023-09-01 2023-10-01"),
+            ("december, 2023", "2023-12-01 2024-01-01"),
+            ("december,2023", "2023-12-01 2024-01-01"),
+            ("22nd december 2019", "2019-12-22 2019-12-23"),
             ("last monday", "2026-05-04 2026-05-05"),
             ("last wednesday", "2026-04-29 2026-04-30"),
             ("next tuesday", "2026-05-12 2026-05-13"),
@@ -457,7 +610,19 @@ mod tests {
             "200",
             "foo",
             "2 days ago",
+            "2st december 2019",
+            "december 5,, 2019",
+            "december 5, 2019,",
+            ",december 2019",
+            "december , 2019",
+            "feb 29",
+            "dec 32",
+            "2019 dec",
+            "dec 2019 5",
+            "septe",
             "next month",
+            "0000",
+            "0000-01-01",
             ">2005",
             "2005-03-04T15:30:00+02:00",
             "2005-03-04T15:30:00.5",

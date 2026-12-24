@@ -39,7 +39,7 @@ The list ignores an unknown filter and an unknown order, because old clients sen
 
 A filter that has to read something first is a `Filter::reading`. It gets the reader and the connection, and returns a condition. `Filter::ids` lets a list of documents through. Both work together with all other filters, the orders, the pages, `all` and the counts, and cannot show a hidden document.
 
-The [search](search.md) is not a filter, because it can wait for the index and has a warning, scores and passages in its result. `Archive::search` returns a `SearchResult`. Its `filter()` is for selections and counts, and `Archive::list_found` makes a page of a list from it.
+The [search](search.md) is not a filter, because it can wait for the index and has a warning, scores and passages in its result. `Archive::search` returns a `SearchResult`. Its `filter(order)` is for selections and counts of a list in this order, and `Archive::list_found` makes a page of a list from it.
 
 With 100,000 documents, 5,000 tags and 400,000 tags on documents, most filters answer in less than 0.4 seconds on the three systems, and all in about one second at most. Only the filters that look into the texts take longer, see [database-tables.md](database-tables.md): 0.4 to 1 second with SQLite and PostgreSQL, and 1 to 4 seconds with MariaDB. A search with 20 words is in these numbers too, because it reads each text once. A machine with other work can need several times as long. We found no filter that a new index makes faster.
 
@@ -58,6 +58,7 @@ A database goes on with a statement when the client is gone, and the statement k
 
 - In a list of IDs, an unknown document is a wrong value, and a hidden one is `Forbidden`. Nothing happens then.
 - With filters, the operation can change many documents. So `read_strictly` in `crates/http/src/api/filters.rs` refuses everything that the list ignores: an unknown filter, an empty value, a part of a list that is not a number. A spelling mistake would select documents that the user does not mean.
+- With a search in the filters, a client also sends the `ordering` of its list in `filters`. With a [threshold](search.md#typing-errors), a list in the order of the scores leaves out weak documents, and a list with another order shows them. Without `ordering`, the selection is the one of the first list, so an operation on a list by date would miss some documents. v3.6.3 leaves them out in both cases.
 
 ### Files
 
