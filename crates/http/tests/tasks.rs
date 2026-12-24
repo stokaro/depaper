@@ -3,9 +3,9 @@
 
 mod common;
 
-use common::{Answer, NewDocument, Server, TestDatabase, User, insert};
+use common::{Answer, NewDocument, NewFile, Server, TestDatabase, User, insert};
 use depaper_core::{TaskKind, UserInput};
-use depaper_database::sea_query::Expr;
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, Query};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use serde_json::{Value, json};
@@ -412,6 +412,52 @@ on_every_system! {
         assert_eq!(missing(&bert, "en").await, Value::Null);
         assert_eq!(ids(&ada, "?result=secretword").await, [0; 0]);
         old(&ada, "/api/tasks/1/").await.ok();
+    }
+
+    /// The uploader still sees the task when the document is gone.
+    async fn the_words_of_a_document_go_with_it(database: TestDatabase) {
+        let server = Server::new(database).await;
+        let ada = server.user("ada", &READER).await;
+        let admin = server.superuser("admin").await;
+        let own = document(&server, "Letter", Some(admin.id)).await;
+        let other = document(&server, "Bill", Some(admin.id)).await;
+        let version = NewFile::default().insert_version(&server.test.database, own).await;
+        let words = json!([{ "kind": "words", "count": 1, "names": ["Secretword"] }]);
+        for (id, file) in [(1, own), (2, version), (3, other)] {
+            let result = json!({ "document_id": file, "missing": words });
+            let task = Row { result: Some(result), ..Row::new_document(ada.id, file) };
+            task.insert(&server, id).await;
+        }
+        let stored = async || {
+            let mut connection = server.test.database.connection().await.unwrap();
+            let results = Query::select()
+                .columns(["id", "result"].map(Alias::new))
+                .from(Alias::new("depaper_tasks"))
+                .and_where(Expr::col(Alias::new("kind")).eq("consume_file"))
+                .and_where(Expr::col(Alias::new("result")).like("%Secretword%"))
+                .order_by(Alias::new("id"), Order::Asc)
+                .take();
+            let results: Vec<(i64, String)> = connection.fetch_all(&results).await.unwrap();
+            results.into_iter().map(|(id, _)| id).collect::<Vec<_>>()
+        };
+        let empty = async |path: String, id: i64| {
+            assert!(admin.delete(&path).await.status.is_success(), "{path}");
+            let emptied = json!({ "action": "empty", "documents": [id] });
+            admin.send("POST", "/api/trash/", emptied).await.ok();
+        };
+
+        let path = format!("/api/documents/{own}/");
+        assert_eq!(stored().await, [1, 2, 3]);
+        empty(format!("{path}versions/{version}/"), version).await;
+        assert_eq!(stored().await, [1, 3]);
+        empty(path, own).await;
+        assert_eq!(stored().await, [3]);
+        for id in [1, 2, 3] {
+            let answer = ada.get(&format!("/api/tasks/{id}/")).await;
+            assert!(!answer.ok().to_string().contains("Secretword"), "{}", answer.text);
+        }
+        let task = ada.get("/api/tasks/1/").await;
+        assert_eq!(task.ok()["result_data"], json!({ "document_id": own }));
     }
 
     /// Only somebody who sees the document can do something about it.

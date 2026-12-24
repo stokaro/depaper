@@ -52,7 +52,7 @@ When a document goes for good, these go with it:
 
 These stay:
 
-- The record of its import in the list of tasks, with the file name and the values that the upload had, such as the title. It never has the text.
+- The record of its import in the list of tasks, with the file name and the values that the upload had, such as the title. It never has the text. If the import of an office file noted words that it could not put on a page, this list goes with the document.
 - The ID. No other document ever gets it.
 - What the database has not cleaned up yet. SQLite writes zeros over deleted rows, and the file beside the database (`-wal`) can have the old pages until SQLite writes over them. PostgreSQL and MariaDB keep deleted rows until their own clean-up (`VACUUM` and purge) comes by, and the blocks on the disk longer than that.
 - Backups and exports. Nobody can remove a document from them but you.

@@ -2,6 +2,7 @@
 
 use depaper_database::Connection;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query, SelectStatement};
+use serde_json::{Map, Value};
 
 use super::entries::{Entry, documents_of, still_there};
 use super::notes::{self, NotedFile};
@@ -63,6 +64,8 @@ pub(super) async fn remove(
     sharing::remove_all(connection, "share_link", &links).await?;
     pack_bundles_again(connection, &documents, &versions).await?;
 
+    forget_missing_words(connection, &versions).await?;
+
     let column = |name| Expr::col(Alias::new(name));
     let of_versions = column("object_kind")
         .eq("document")
@@ -99,6 +102,35 @@ pub(super) async fn remove(
         versions,
         lost,
     })
+}
+
+/// The record of an import stays, but not the list of what the document lacks,
+/// because it has words of the text.
+async fn forget_missing_words(connection: &mut Connection, versions: &[i64]) -> Result<(), Error> {
+    const TASKS: &str = "depaper_tasks";
+    const LIST: &str = "missing";
+    let column = |name| Expr::col(Alias::new(name));
+    let of_versions = connection.system();
+    let of_versions = of_versions.id_in_set(column("document_id"), versions);
+    let tasks = Query::select()
+        .columns(["id", "result"].map(Alias::new))
+        .from(Alias::new(TASKS))
+        .and_where(of_versions)
+        .and_where(column("result").like(format!("%\"{LIST}\"%")))
+        .take();
+    let tasks: Vec<(i64, String)> = connection.fetch_all(&tasks).await?;
+    for (id, result) in tasks {
+        // The queue has written it. A text that nobody can read goes completely.
+        let mut result: Map<String, Value> = serde_json::from_str(&result).unwrap_or_default();
+        result.remove(LIST);
+        let update = Query::update()
+            .table(Alias::new(TASKS))
+            .value(Alias::new("result"), Value::Object(result).to_string())
+            .and_where(column("id").eq(id))
+            .take();
+        connection.execute(&update).await?;
+    }
+    Ok(())
 }
 
 async fn versions_of(connection: &mut Connection, documents: &[i64]) -> Result<Vec<i64>, Error> {
