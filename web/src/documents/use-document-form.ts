@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { api, body, type Document, RequestError } from '../api/client.ts';
 import {
   customFieldsQuery,
@@ -175,7 +176,7 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
   }
   const [typed, setTyped] = useState<AllTyped>({});
   const current = useRef({ draft, typed });
-  useEffect(() => {
+  useLayoutEffect(() => {
     current.current = { draft, typed };
   });
   const hasChanges = isChanged(draft) || Object.keys(typed).length > 0;
@@ -236,7 +237,9 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
         });
         all = refreshAfter(all, fieldsOf(now), lost);
         // The page goes the same step. It shows another value at its field, and its merged lists are the ones
-        // that are sent now.
+        // that are sent now. It goes at once, because the next answer can be faster than a later render. The
+        // changes of somebody else would then look like entries of the user.
+        flushSync(() => setDraft((present) => refreshAfter(present, fieldsOf(now), lost)));
         queries.setQueryData(queryKey, now);
         if (hasLostField(leaveOut(all, deletedOf(all, present)))) present = await newestFields(present);
         const deletedBefore = deletedOf(all, present);

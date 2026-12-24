@@ -501,6 +501,30 @@ test.describe('a save', () => {
     await expect(field(page, 'Floor area')).toHaveValue('2.5');
   });
 
+  test('keeps the tags of somebody else when the answer is faster than the page', async ({
+    page,
+    request,
+  }) => {
+    const id = ownDocument(270);
+    await change(request, id, { tags: [4] });
+    await page.clock.install();
+    await open(page, id);
+    await change(request, id, { tags: [5] });
+    await page.getByRole('combobox', { name: 'Tags' }).fill('Warranty');
+    await page.keyboard.press('Enter');
+    await expect(chosen(page, 'Tags')).toHaveCount(2);
+    // The page draws what it has read with a timer. This one waits until the save has its answer.
+    await page.clock.pauseAt(Date.now() + 60_000);
+    const answer = page.waitForResponse((one) => one.request().method() === 'PATCH');
+    await save(page).click();
+    await (await answer).finished();
+    await page.clock.resume();
+    await expect(saved(page)).toBeVisible();
+    await expect(save(page)).toBeDisabled();
+    await expect(chosen(page, 'Tags').filter({ hasText: 'House' })).toHaveCount(0);
+    expect((await stored(request, id)).tags.sort()).toEqual([5, 8]);
+  });
+
   test('begins again when somebody else saves in the middle of it', async ({ page, request }) => {
     const id = ownDocument(214);
     await change(request, id, { custom_fields: [{ field: 1, value: 'K-1' }] });

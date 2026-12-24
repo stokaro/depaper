@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { api, body, type Document, RequestError } from '../api/client.ts';
 import { documentQuery, isStillSeen, withAccess } from '../api/queries.ts';
 import { notify } from '../notices/store.ts';
@@ -70,7 +71,7 @@ export function AccessDialog({
   const [draft, setDraft] = useState<Draft<Sharing>>();
   const [typed, setTyped] = useState<SharingTyped>({});
   const current = useRef(draft);
-  useEffect(() => {
+  useLayoutEffect(() => {
     current.current = draft;
   });
   const close = () => {
@@ -99,8 +100,9 @@ export function AccessDialog({
         });
         latest = refreshAfter(latest, readSharing(now), lost);
         const { edits } = latest;
-        // The dialog goes the same step, so that it shows what is sent now.
-        setDraft((present) => present && refreshAfter(present, readSharing(now), lost));
+        // The dialog goes the same step, so that it shows what is sent now. It goes at once, because the next
+        // answer can be faster than a later render.
+        flushSync(() => setDraft((present) => present && refreshAfter(present, readSharing(now), lost)));
         if (conflicts(latest).length > 0) throw new Stop();
         if (!isChanged(latest)) return { answer: undefined, sharing: readSharing(now), sent: edits };
         const query = { ...withAccess, unchanged_since: now.modified };
