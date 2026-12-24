@@ -833,6 +833,22 @@ fn a_font_with_a_name_in_an_old_encoding_has_a_replacement() {
     }
 }
 
+/// Names of people have signs that few fonts have.
+#[test]
+fn a_rare_sign_in_a_chinese_name_is_drawn() {
+    let font = Named {
+        entries: &long("SimSun", "UniGB-UTF16-H", "GB1"),
+        flags: None,
+        table: &[],
+    };
+    let name = utf16("王㛃");
+    let line: &[Piece<'_>] = &[(PLAIN, b"Name: "), ("A", &name)];
+    let file = page_of(&folder("rare-sign"), "a.pdf", &[font], &[line]);
+    let processed = read(&file, always);
+    assert_archive(&processed, Output::PdfA2);
+    assert_eq!(processed.text, "Name: 王㛃");
+}
+
 /// The encoding can put the signs of `Symbol` at other codes.
 #[test]
 fn signs_of_symbol_can_have_other_codes() {
