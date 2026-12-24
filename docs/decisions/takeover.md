@@ -47,7 +47,8 @@ A schema of its own on PostgreSQL was the alternative to the prefix. It needs th
   | missing | found | begins the takeover |
   | started, not finished | found | empties Depaper's own tables and begins the takeover again |
   | started, not finished | none | stops, and says that the old database must be reachable again |
-  | finished | found or not | goes on without reading the old database |
+  | finished | none | goes on, and uses only the files that it [knows](#files-that-both-programs-name) |
+  | finished | found | goes on with Depaper's data, and [compares the files](#files-that-both-programs-name) with the old database |
   | no mark, Depaper never had a document, and the folder for originals has files | none | stops, and says that the old database is probably missing |
   | no mark | none | goes on |
   | no mark, Depaper has documents | found | goes on with Depaper's data and writes a warning with the two commands below |
@@ -64,8 +65,9 @@ A schema of its own on PostgreSQL was the alternative to the prefix. It needs th
   | Command | Mark | Effect at the next start |
   | --- | --- | --- |
   | `depaper old-database ignore` | "takeover declined" | Depaper keeps its data and does not look at the old database again. |
+  | the same after a finished takeover | none | Depaper does not warn anymore about the documents that only the old database has now, and about the files that are lost now. |
   | `depaper old-database take-over --delete-depaper-data` | "takeover started" | Depaper empties its tables and takes the old data over. |
-  | the same after a finished takeover | none | Nothing. The command refuses and names the second option. |
+  | this second command after a finished takeover | none | Nothing. The command refuses and names the second option. |
   | the same with `--delete-changes-since-takeover` | "takeover started" | Depaper takes the old data over again. Everything that changed since the first takeover is lost. |
 
   Without the option, the second command changes nothing and prints how many documents it would remove from the archive. Their files stay in the media directory, so the user can import them again. It first checks the old database as in step 2, and it also works after `ignore`. After a finished takeover, the message has the number of documents that were added since then. It also warns that files are missing for the old data if Depaper has renamed or deleted them. A second takeover is useful during a trial, when a user goes back to the reference for some days. In all other cases it destroys work, so one option is not enough. Both commands refuse to run between "takeover started" and "takeover finished", because the tables are incomplete then. In a container that does not start, they run with `docker compose run --rm <service> depaper old-database ...`. These are commands and not settings, because a setting that deletes data stays in the compose file and would act again after a backup is restored.
@@ -92,10 +94,107 @@ The old tables stay untouched without a time limit. A user goes back by changing
 
 - The reference then shows the state of the moment of the takeover.
 - Everybody signs in with the password of that moment. A password that was changed in Depaper is unknown there.
-- Documents, tags and settings that were added in Depaper are missing there. Files of new documents remain in the media directory, and the reference does not know them. It gives their numbers to its own new documents. In a test with v3.6.3 it replaced the thumbnails of these numbers, but no original.
+- Documents, tags and settings that were added in Depaper are missing there. Files of new documents remain in the media directory, and the reference does not know them. It gives their numbers to its own new documents.
 - Files that Depaper renamed or deleted after the takeover are missing for the reference. This also happens without an action of the user, when the trash is emptied by the schedule.
 
 So the way back is complete only as long as nothing changed in Depaper. The migration guide tells users to make a backup before the switch and to test before they add documents. An export of Depaper is no way back, see [exports.md](exports.md).
+
+### Files that both programs name
+
+After a way back, a user can return to Depaper. Then the two programs have two lists of documents and one media directory. Both count on from the same number, so the number 15 means two documents with two owners. We looked at a running v3.6.3 from outside ([#255](https://github.com/stokaro/depaper/issues/255), [#256](https://github.com/stokaro/depaper/issues/256)). This table says what one program can do to the other one, and what a user has to know:
+
+| What | v3.6.3 on the data of Depaper | Depaper after the return |
+| --- | --- | --- |
+| Thumbnails | It names them after the number only, and replaces or deletes what is in `documents/thumbnails`. | Depaper stores its own in `documents/depaper-thumbnails`, where v3.6.3 writes nothing. A document from the takeover has its old thumbnail until v3.6.3 replaces it. Then it has none, until [#118](https://github.com/stokaro/depaper/issues/118) can make it again. |
+| Originals and archive files with a number as the name | It takes a free name such as `0000015_01.pdf`, and replaces nothing. | An import takes only a number whose names are all free. Depaper never replaces a file. |
+| Originals and archive files with a name from a filename format | It renames its files when a title or another value changes, and gives a free name to the next document. So the path of a document from the takeover can be the one of a private document of somebody else. | Depaper sends only a file that it knows, see below. |
+| Versions | They are files with a number of their own, like documents. | The same as for documents. |
+| Interrupted imports | It can use a name that a killed import of Depaper wanted. | A note says which file belongs to the import, and not only its name. Depaper deletes no other file, and none that the old database names. |
+| Trash | When v3.6.3 empties it, the files of its own documents go. It can give their names to documents that it still has. | A document that was deleted there is still in Depaper, without its files. The final deletion in Depaper is [#86](https://github.com/stokaro/depaper/issues/86). It must ask the old database first, and keep a file at a place that belongs to another document there. |
+| Logo | It takes another name if a file with this name is there. A new logo deletes its last one. | Not built yet ([#80](https://github.com/stokaro/depaper/issues/80)). |
+| Share links and packed files | The name of a ZIP file is the random address of its link, so no other link gets it. The administrator can delete a link or its file there. | Not built yet ([#96](https://github.com/stokaro/depaper/issues/96), [#188](https://github.com/stokaro/depaper/issues/188)). A link that was deleted there will still be valid in Depaper. Delete it in both. |
+| Search index | `index` in the data directory | `depaper-search` in the data directory. Each program finds only its own documents. |
+| Waiting uploads | It does not know `depaper-imports` in the data directory. | The imports go on after the return. A second takeover removes the imports from the database. Their files stay in the folder, and the log of each start has their number and their size. [Imports](../imports.md#the-file-after-a-failure) says how to upload them again. |
+| Locks | Both use `media.lock`, so they do not write a file at the same moment. | The same. This does not make it safe to run both at once. |
+| Rights and owners | The administrator makes a document private there. | Depaper still has the rights of the takeover, so everybody who could see the document before still sees it. Change the rights in Depaper too, or take the data over again. |
+| Accounts, passwords and tokens | They are in separate tables after the takeover. | An account or a token that was closed in one program still works in the other one. Close it in both. |
+| Sessions | It does not know the sessions of Depaper. Both use a cookie with the same name, so a new sign-in ends the use of the old session in this browser. | A session of Depaper that nobody ended still works in a browser that has its cookie. |
+| Links with a number | `/documents/15/` opens the document of the running program. | The same. The rights count in both. |
+
+**What Depaper sends.** A path does not say whose file is there. So Depaper has a note about each file: its number, its size and the time of its last change, as the file system gives them, and a checksum of the content. A new name changes none of these. A file is the right one in two cases only:
+
+- Its number, its size and its time are the known ones. Then nobody has to read it.
+- Its content has the known checksum. The new number, size and time get into the note, so the next request does not read the file again.
+
+Equal content shows nobody anything new, so it does not matter which program wrote the file. The old database is no proof. It can be older or newer than the media directory, and v3.6.3 can have used the media directory with another database, which Depaper never sees. Everything else is refused: the API answers as for a missing file, the log has the path, and Depaper does not touch what is there.
+
+The checksums of originals and of most archive files come from the old database. The takeover reads the thumbnails, and archive files without a checksum, and notes their checksums. At that moment the media directory and the old database belong together. An import notes all of it for its own files.
+
+This has a price: if v3.6.3 processes a document again, it makes a new archive file and a new thumbnail, and Depaper sends neither. The original is still there. [#118](https://github.com/stokaro/depaper/issues/118) will make both again in Depaper. A second takeover also takes them over.
+
+**Files that somebody changes by hand.** v3.6.3 sends what is at the path. So does Depaper in an installation that never took an old database over, because nobody else writes there. After a takeover, Depaper cannot tell a user who changes a file from v3.6.3 that replaces it, and refuses both. The message in the log names both reasons. The user can put the known file back, or upload the changed one as a new document.
+
+**The same document.** The old database says where v3.6.3 has moved a file, and which documents only v3.6.3 has. For this, Depaper has to know which document is the same. A number alone does not say it: a new or a restored database of v3.6.3 gives the numbers again. A number means the same document only if the time when it was added is the same in both databases, to the millisecond. We looked at 40 steps with a running v3.6.3, each with SQLite and with PostgreSQL: uploads, changes of values, notes, edits of pages, new versions, merging, new processing, trash, restarts and the regular tasks. None of them changed this time, and the API ignores a new value for it. An export and an import of v3.6.3 keep only its milliseconds.
+
+**The comparison at the start.** It needs a finished takeover. Depaper reads the numbers, times and paths of all documents in the old database, and not their texts. If v3.6.3 has worked since the last start, it also looks at every file, with one question to the file system for each. Otherwise it looks only at files that were lost before, and at files that have another path in the old database.
+
+| What the start finds | What Depaper does |
+| --- | --- |
+| the right file at the path that Depaper has | uses it |
+| the right file at the path that the old database has for the same document | uses the new path |
+| another file, a folder, a link, or a thumbnail without content | counts it as lost |
+| nothing | counts it as lost |
+
+The path of a lost file can be the new path of another document. Then the lost document gives the path up and gets a free one, usually its number. So only the deleted one of three documents with the same title is lost, although v3.6.3 gives new names to the other two.
+
+A long comparison says at its beginning how many files it looks at, and how far it is every ten seconds. The port is closed until the end. The results are written after each 1000 documents, so a start that somebody stops goes on where it was.
+
+The path that v3.6.3 gives to a document can contain a title that the readers in Depaper do not know. So a download never has such a path as its name, also not with `follow_formatting`.
+
+**Before Depaper moves, replaces or deletes a file** of a document from the takeover, it must ask the old database whether another document has this path now. No function does this yet. It is a part of [#86](https://github.com/stokaro/depaper/issues/86) and [#140](https://github.com/stokaro/depaper/issues/140). The clean-up after an interrupted import asks already.
+
+**Without the old database.** An administrator can remove the old data after the takeover. The database can also be damaged, locked or changed. Then nobody can say where a file is now, and the first start without it looks at every file. A file that v3.6.3 renamed counts as lost. The log says that the old data is gone, or why Depaper cannot read it, and what follows from it. When the old data is readable again, the next start finds the renamed files. If the old data is gone, later starts look only at files that were lost before.
+
+Depaper sees that v3.6.3 has worked at three things: `db.sqlite3` and `celerybeat-schedule.db` in the data directory, and the folder `documents/thumbnails`. Each run of v3.6.3 changes the second one, on every system. If v3.6.3 worked with another data directory, the start can miss it. Then the first request for a replaced file finds it out, and the next start names it.
+
+**When every original is gone,** the start does not mark anything as lost and stops, because the [media folder is probably missing](../imports.md#a-media-folder-without-the-documents).
+
+**The cost.** We measured starts with 100,000 documents of 10,000 characters each, on a busy server with 2 processors for Depaper. The old SQLite file had 1 GB. The numbers are what the program read, and the time until it accepted requests:
+
+| Start | SQLite | PostgreSQL |
+| --- | --- | --- |
+| without the comparison | 7 MB, 0.5 seconds | 0.7 to 0.9 seconds |
+| nothing has changed | 31 MB, 1.2 seconds | 1.2 seconds |
+| v3.6.3 has worked, and no file has changed | 57 MB, 2.6 seconds | 2.8 seconds |
+| v3.6.3 has given a new name to every document | 134 MB, 5.4 seconds | 23 seconds |
+| the first one without the old data | 49 MB, 2.6 seconds | 3.5 seconds |
+| each later one without the old data | 8 MB, 0.6 seconds | 0.8 seconds |
+| every file has a new number, because somebody copied the media directory | 97 MB and all files, 9 seconds | 18 seconds and all files |
+
+The files of this test were very small. With real ones, the last start takes as long as it takes to read the whole archive once.
+
+**Lost files.** Each start writes a warning with their number and the first ten IDs. `depaper old-database report` prints the complete list: each lost file with its path, also the old one if another document has that place now, and the numbers of all documents that only the old database has. It changes nothing. The administrator can bring a file back:
+
+- Put it at the path that the report names, for example from a backup, and start Depaper again. The time of the file does not matter.
+- Upload a copy of the original. It becomes a new document. A document without its file does not count as a duplicate, so this also works with `PAPERLESS_CONSUMER_DELETE_DUPLICATES`.
+
+**Documents that only v3.6.3 has.** Depaper does not take them over by itself, because it cannot know which of two changed documents is right. Each start writes a warning with their number and the first ten IDs. A document of v3.6.3 with the number of another document in Depaper is one of them.
+
+The administrator has three ways:
+
+1. Keep the data of Depaper and add the documents. Start v3.6.3 again, download the documents, start Depaper and upload them. Their tags and other values have to be set again. Then run `depaper old-database ignore`.
+2. Use the data of v3.6.3. Run `depaper old-database take-over --delete-depaper-data --delete-changes-since-takeover` and start Depaper. The documents, files and rights are those of v3.6.3 then. Everything that was made in Depaper since the takeover is gone from the archive: added documents, changed values, new users, waiting imports. The files of the added documents stay in the media directory under their numbers, and those of waiting imports in `depaper-imports`, so a user can upload them again.
+3. Do without them. Run `depaper old-database ignore`.
+
+The second way also ends the loss of files, because the documents are those of v3.6.3 then. The third one ends both warnings, and the files stay lost. A document that is added later, or a file that is lost later, is reported again.
+
+**Limits.**
+
+- Do not run both programs at once. Depaper reads the old database at its start and not later.
+- Some administrators remove the old data, put it back later from a backup, use v3.6.3, and remove it again before the next start of Depaper. This start sees it only if v3.6.3 added or deleted a document or a version meanwhile. Otherwise only the server finds a replaced file, when somebody asks for it.
+- A file that somebody changed by hand before the takeover is known by its number, size and time only, because the checksum in the old database is another one. Depaper sends it until somebody copies the media directory. Then it is lost.
+- Some network file systems give a file another number after a restart, or each time. Then Depaper reads a file again at the first request, or at each one.
+- An installation that a development version of Depaper made has no notes about its thumbnails. They count as lost after a takeover, and a message of its own says why.
 
 ## Versions
 
@@ -121,4 +220,5 @@ A database of a real installation has other sizes. The check of the free space o
 ## What this makes harder
 
 - The first start takes time and space for the second copy. The log shows the progress.
-- Changes that the reference writes after the takeover are not seen. The two programs must not run on the same data at the same time. Each start and each command of Depaper looks for the lock of the old container on `celerybeat-schedule.db` in the data directory, and stops with a message. No other file in the data directory has a lock while v3.6.3 is idle, so there is no second sign. Depaper does not notice an old container on another computer, one that starts later, one with another data directory, one whose schedule file was deleted or is in another place, or any on a file system without locks. [migration.md](../migration.md) tells the user.
+- Changes that the reference writes after the takeover are not seen, apart from new names of files. The two programs must not run on the same data at the same time. Each start and each command of Depaper looks for the lock of the old container on `celerybeat-schedule.db` in the data directory, and stops with a message. Only `depaper old-database report` and `ignore` do not, because they only read the old data, and a user needs the report while v3.6.3 runs. No other file in the data directory has a lock while v3.6.3 is idle, so there is no second sign. Depaper does not notice an old container on another computer, one that starts later, one with another data directory, one whose schedule file was deleted or is in another place, or any on a file system without locks. [migration.md](../migration.md) tells the user.
+- When Depaper begins to rename files ([#140](https://github.com/stokaro/depaper/issues/140)), the old database has another path for each document that Depaper renamed. The comparison looks at both places at each start, and the file says which one is right.

@@ -20,7 +20,7 @@ pub(crate) use change::{NumberProblem, problem_of_number, touch};
 pub use filter::{Offsets, Related, TimeOf};
 pub use parts::{CustomValue, Duplicate, FieldValue, Note, NoteAuthor, Version};
 pub use selection::{DocumentCounts, DocumentSelection};
-pub use stored::StoredVersion;
+pub use stored::{FileCheck, Location, StoredVersion};
 
 use crate::{Actor, Column, Date, Error, Kind, Object, Order, Reading, SearchHit, sharing};
 

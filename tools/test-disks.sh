@@ -1,7 +1,8 @@
 #!/bin/sh
-# Mounts the small file systems that the tests of depaper-storage need: one that
-# is soon full, and one with a small archive that cannot be written. Linux also
-# gets one with a journal, whose image shows what is left after a power failure.
+# Mounts the small file systems that the tests need: one that is soon full, one
+# with a small archive that cannot be written, and one that ignores case. Linux
+# also gets one with a journal, whose image shows what is left after a power
+# failure.
 # Linux needs sudo for this, macOS does not.
 #
 # Usage: tools/test-disks.sh mount|unmount
@@ -11,6 +12,7 @@ disks="${TMPDIR:-/tmp}/depaper-test-disks"
 small="$disks/small"
 read_only="$disks/read-only"
 journal="$disks/journal"
+any_case="$disks/any-case"
 
 make_archive() {
     mkdir -p "$1/empty" "$1/media/documents/originals" "$1/media/documents/archive" \
@@ -27,6 +29,14 @@ mount_linux() {
     truncate -s 16M "$journal.img"
     /usr/sbin/mkfs.ext4 -q -E "root_owner=$(id -u):$(id -g)" "$journal.img"
     sudo mount -o loop "$journal.img" "$journal"
+    mkdir "$any_case"
+    truncate -s 16M "$any_case.img"
+    /usr/sbin/mkfs.ext4 -q -O casefold \
+        -E "encoding=utf8,root_owner=$(id -u):$(id -g)" "$any_case.img"
+    sudo mount -o loop "$any_case.img" "$any_case"
+    # Only an empty folder can get this mark. New folders in it inherit it.
+    mkdir "$any_case/media"
+    chattr +F "$any_case/media"
 }
 
 mount_macos() {
@@ -36,6 +46,10 @@ mount_macos() {
     hdiutil create -quiet -srcfolder "$disks/content" -volname depaper-read-only \
         "$disks/read-only.dmg"
     hdiutil attach -quiet -nobrowse -readonly -mountpoint "$read_only" "$disks/read-only.dmg"
+    mkdir "$any_case"
+    hdiutil create -quiet -size 16m -fs HFS+ -volname depaper-any-case "$disks/any-case.dmg"
+    hdiutil attach -quiet -nobrowse -mountpoint "$any_case" "$disks/any-case.dmg"
+    mkdir "$any_case/media"
 }
 
 case "${1:-}" in
@@ -48,7 +62,7 @@ mount)
     if [ "$(uname)" = Darwin ]; then mount_macos; else mount_linux; fi
     ;;
 unmount)
-    for disk in "$small" "$read_only" "$journal"; do
+    for disk in "$small" "$read_only" "$journal" "$any_case"; do
         [ -d "$disk" ] || continue
         if [ "$(uname)" = Darwin ]; then
             hdiutil detach -quiet "$disk" || true

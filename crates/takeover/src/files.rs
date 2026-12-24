@@ -4,6 +4,7 @@ use std::fs::{self, File};
 use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
 
+use depaper_storage::Identity;
 use rustix::fs::{FlockOperation, flock};
 use rustix::io::Errno;
 use rustix::process::{Flock, FlockType, fcntl_getlk};
@@ -28,6 +29,16 @@ pub async fn size(path: &Path) -> Result<u64, Error> {
     blocking(path, |path| match path.metadata() {
         Ok(metadata) => Ok(metadata.len()),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(0),
+        Err(error) => Err(error),
+    })
+    .await
+}
+
+/// Which file is at a path now, as a text.
+pub async fn identity(path: &Path) -> Result<Option<Identity>, Error> {
+    blocking(path, |path| match path.metadata() {
+        Ok(metadata) => Ok(Some(Identity::of(&metadata))),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
     })
     .await

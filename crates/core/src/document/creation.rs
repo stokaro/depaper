@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query, SelectStatement};
 use depaper_database::{Connection, folded, sort_key};
+use depaper_storage::Identity;
 use serde_json::{Map, Value, json};
 use time::OffsetDateTime;
 
@@ -37,7 +38,20 @@ pub(crate) struct NewFile {
     pub original_name: String,
     pub page_count: Option<i32>,
     pub archive: Option<ArchiveCopy>,
+    /// After a way back, they show whether paperless-ngx has put other files
+    /// there.
+    pub notes: FileNotes,
     pub text: String,
+}
+
+/// What tells whether the files are still the right ones, beside the checksums
+/// that a document has.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct FileNotes {
+    pub original: Option<Identity>,
+    pub archive: Option<Identity>,
+    pub thumbnail: Option<Identity>,
+    pub thumbnail_checksum: Option<String>,
 }
 
 /// The archive file, which has a name of its own in the database.
@@ -151,7 +165,7 @@ async fn insert_rows(
     insert(connection, "depaper_documents", document).await?;
     // Without a path, the original has the usual name for its number.
     let archive = file.archive.as_ref();
-    let row: [(&str, Expr); 11] = [
+    let row: [(&str, Expr); 12] = [
         ("id", new.id.into()),
         ("document_id", new.id.into()),
         ("version_number", 0.into()),
@@ -169,8 +183,22 @@ async fn insert_rows(
             "archive_checksum",
             archive.map(|copy| copy.checksum.as_str()).into(),
         ),
+        ("has_own_thumbnail", true.into()),
     ];
     insert(connection, "depaper_document_files", row).await?;
+    let notes = &file.notes;
+    let text = |identity: &Option<Identity>| identity.as_ref().map(|i| i.as_str().to_owned());
+    let identities: [(&str, Expr); 5] = [
+        ("file_id", new.id.into()),
+        ("original", text(&notes.original).into()),
+        ("archive", text(&notes.archive).into()),
+        ("thumbnail", text(&notes.thumbnail).into()),
+        (
+            "thumbnail_checksum",
+            notes.thumbnail_checksum.clone().into(),
+        ),
+    ];
+    insert(connection, "depaper_file_identities", identities).await?;
     write_text(connection, new.id, false, &file.text).await
 }
 

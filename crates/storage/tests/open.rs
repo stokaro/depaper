@@ -12,10 +12,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use common::{TestMedia, names, tree};
 use depaper_storage::{Error, Folder, MediaStore, Refusal};
 
-const FOLDERS: [(Folder, &str); 5] = [
+const FOLDERS: [(Folder, &str); 6] = [
     (Folder::Originals, "documents/originals"),
     (Folder::ArchiveFiles, "documents/archive"),
-    (Folder::Thumbnails, "documents/thumbnails"),
+    (Folder::Thumbnails, "documents/depaper-thumbnails"),
+    (Folder::OldThumbnails, "documents/thumbnails"),
     (Folder::ShareLinkBundles, "documents/share_link_bundles"),
     (Folder::Logo, "logo"),
 ];
@@ -23,13 +24,23 @@ const FOLDERS: [(Folder, &str); 5] = [
 #[test]
 fn an_empty_media_folder_gets_the_missing_folders_and_nothing_else() {
     let media = TestMedia::new();
-    let expected = [
-        "documents",
-        "documents/archive",
-        "documents/originals",
-        "documents/thumbnails",
-    ];
+    let expected = ["documents", "documents/archive", "documents/originals"];
     assert_eq!(names(&media.root), expected);
+}
+
+/// A start leaves the media folder of an existing installation as it is. So the
+/// folder of Depaper comes with its first file.
+#[test]
+fn the_folders_of_paperless_are_enough_for_a_start() {
+    let directory = tempfile::tempdir().unwrap();
+    for folder in ["originals", "archive", "thumbnails"] {
+        fs::create_dir_all(directory.path().join("documents").join(folder)).unwrap();
+    }
+    let before = names(directory.path());
+    let store = MediaStore::open(directory.path()).unwrap();
+    let missing = store.open_file(Folder::Thumbnails, "0000001.webp");
+    assert!(matches!(missing, Err(Error::Missing { .. })), "{missing:?}");
+    assert_eq!(names(directory.path()), before);
 }
 
 #[test]
@@ -52,7 +63,7 @@ fn an_existing_installation_stays_as_it_is() {
     media.put(Folder::Originals, "2024/Kontoauszug März 2024.pdf", b"one");
     media.put(Folder::Originals, "2024/unknown to the database", b"two");
     media.put(Folder::ArchiveFiles, "2024/Rent_v2.pdf", b"three");
-    media.put(Folder::Thumbnails, "0000001.webp", b"four");
+    media.put(Folder::OldThumbnails, "0000001.webp", b"four");
     media.put(Folder::ShareLinkBundles, "slug.zip", b"five");
     media.put(Folder::Logo, "logo.svg", b"six");
     fs::write(media.root.join("media.lock"), "").unwrap();

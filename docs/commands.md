@@ -42,7 +42,11 @@ Messages go to the standard error output, line by line and without control chara
 | `document_index reindex` | Builds the [search index](search.md) again. |
 | `document_index optimize` | Does nothing and ends with 0, because the index needs no such care. It exists for old cron jobs. |
 
-`depaper serve` starts the server. `depaper old-database` is about the old data of a [takeover](decisions/takeover.md).
+`depaper serve` starts the server. `depaper old-database` is about the old data of a [takeover](decisions/takeover.md). Its three commands work without the checks of the installation, because they are a way out when something is wrong:
+
+- `report` prints the files that the last start did not find, and the documents that only the old database has. It writes to the standard output and changes nothing.
+- `ignore` ends the messages of the start about them.
+- `take-over` removes the data of Depaper and takes the old data over at the next start. It asks for a confirmation of each loss with an option.
 
 `migrate` and `createsuperuser` accept `--noinput` and `--no-input`.
 

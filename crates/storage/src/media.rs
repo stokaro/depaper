@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use crate::checksum::{CopyError, copy};
 use crate::place::Place;
-use crate::{Error, StoredFile};
+use crate::{Error, Identity, StoredFile};
 
 /// The folders of the media folder. Each has its own names, and a name never
 /// leads out of its folder.
@@ -12,25 +12,34 @@ use crate::{Error, StoredFile};
 pub enum Folder {
     Originals,
     ArchiveFiles,
+    /// The thumbnails that Depaper makes. paperless-ngx v3.6.3 names its
+    /// thumbnails after the number of the document and replaces what is there.
+    /// After a way back, it gives numbers of Depaper to other documents. So the
+    /// two programs never write into one folder.
     Thumbnails,
+    /// The thumbnails of paperless-ngx. Depaper only reads them.
+    OldThumbnails,
     ShareLinkBundles,
     Logo,
 }
 
 impl Folder {
-    pub(crate) const ALL: [Self; 5] = [
+    pub(crate) const ALL: [Self; 6] = [
         Self::Originals,
         Self::ArchiveFiles,
         Self::Thumbnails,
+        Self::OldThumbnails,
         Self::ShareLinkBundles,
         Self::Logo,
     ];
 
-    fn path(self) -> &'static str {
+    /// Its place below the media folder.
+    pub fn path(self) -> &'static str {
         match self {
             Self::Originals => "documents/originals",
             Self::ArchiveFiles => "documents/archive",
-            Self::Thumbnails => "documents/thumbnails",
+            Self::Thumbnails => "documents/depaper-thumbnails",
+            Self::OldThumbnails => "documents/thumbnails",
             Self::ShareLinkBundles => "documents/share_link_bundles",
             Self::Logo => "logo",
         }
@@ -45,10 +54,11 @@ pub struct MediaStore {
 
 impl MediaStore {
     /// Uses an existing media folder and creates the missing folders for
-    /// documents in it. It changes nothing else.
+    /// originals and archive files in it. It changes nothing else: the folder for
+    /// the thumbnails of Depaper comes with its first file.
     pub fn open(root: &Path) -> Result<Self, Error> {
         let store = Self::find(root)?;
-        for folder in [Folder::Originals, Folder::ArchiveFiles, Folder::Thumbnails] {
+        for folder in [Folder::Originals, Folder::ArchiveFiles] {
             store.create(folder)?;
         }
         Ok(store)
@@ -92,6 +102,28 @@ impl MediaStore {
                 Error::at(self.folder(folder).join(name), source)
             }
         })
+    }
+
+    /// What the file at this place is, without a look at its content. This is
+    /// one question to the file system, so it is cheap for many files on a
+    /// network disk. The path can lead over a link, so use it only to recognize
+    /// a file, and never to read one.
+    pub fn identity(&self, folder: Folder, name: &str) -> Option<Identity> {
+        let folder = self.folder(folder);
+        let path = Place::new(&folder, name).ok()?.path();
+        let metadata = fs::symlink_metadata(path).ok()?;
+        metadata.is_file().then(|| Identity::of(&metadata))
+    }
+
+    /// Reads the whole file, and says which one it is and what it contains.
+    pub fn read_identity(&self, folder: Folder, name: &str) -> Result<(Identity, String), Error> {
+        let failed = |source| Error::at(self.folder(folder).join(name), source);
+        let mut file = self.open_file(folder, name)?;
+        // A change while it is read gives it another identity.
+        let identity = Identity::of(&file.metadata().map_err(failed)?);
+        let content = copy(&mut file, &mut io::sink());
+        let content = content.map_err(|(CopyError::Read(e) | CopyError::Write(e))| failed(e))?;
+        Ok((identity, content.sha256))
     }
 
     /// Compares the file on disk with the SHA-256 checksum in the database.

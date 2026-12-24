@@ -1,8 +1,8 @@
-use std::fs::{self, Metadata};
+use std::fs;
 use std::io;
-use std::os::unix::fs::MetadataExt;
 use std::path::PathBuf;
 
+use depaper_storage::Identity;
 use serde_json::{Value, json};
 
 use super::area::Area;
@@ -85,29 +85,6 @@ impl Place {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
             _ => Ok(()),
         }
-    }
-}
-
-/// Tells whether a file of a user is still the one that was imported. A user
-/// can put another one with the same name there at any time.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(super) struct Identity(String);
-
-impl Identity {
-    /// The number of the device is not in it, because it can be another one
-    /// after a restart.
-    pub fn of(file: &Metadata) -> Self {
-        let (size, number) = (file.size(), file.ino());
-        let (seconds, nanoseconds) = (file.mtime(), file.mtime_nsec());
-        Self(format!("{number}-{size}-{seconds}.{nanoseconds:09}"))
-    }
-
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-
-    pub fn from_text(text: &str) -> Self {
-        Self(text.into())
     }
 }
 

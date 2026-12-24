@@ -13,7 +13,7 @@ mod search;
 
 use std::collections::BTreeSet;
 use std::ffi::OsString;
-use std::io;
+use std::io::{self, Write};
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::process::ExitCode;
 
@@ -134,8 +134,12 @@ impl Command {
 /// Each one writes the decision, and the next start of the server follows it.
 #[derive(Subcommand)]
 enum OldDatabase {
-    /// Keep the data of Depaper and do not look at the old database again
+    /// Keep the data of Depaper and go on without the documents that only the
+    /// old database has now, and without the files that are lost now
     Ignore,
+    /// Print every file that the last start did not find, and every document
+    /// that only the old database has. This changes nothing
+    Report,
     /// Remove the data of Depaper and take the old database over
     TakeOver {
         /// Confirm that all documents leave the archive of Depaper. Their files
@@ -444,7 +448,16 @@ async fn decide(decision: &OldDatabase, places: &Places) -> anyhow::Result<()> {
     match decision {
         OldDatabase::Ignore => {
             depaper_takeover::ignore(places).await?;
-            tracing::info!("Depaper keeps its data and does not look at the old database again");
+            tracing::info!(
+                "Depaper keeps its data and goes on without the documents that only the old \
+                 database has now, and without the files that are lost now"
+            );
+        }
+        OldDatabase::Report => {
+            let report = depaper_takeover::report(places).await?;
+            // `print!` panics if nobody reads a long report to its end.
+            let written = io::stdout().write_all(report.as_bytes());
+            written.context("cannot write the report")?;
         }
         OldDatabase::TakeOver {
             delete_depaper_data,

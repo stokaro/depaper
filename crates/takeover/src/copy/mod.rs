@@ -107,7 +107,10 @@ impl Copy<'_, '_> {
     }
 
     fn report(&self) {
-        tracing::info!("the takeover is complete: {}", self.writer.summary());
+        tracing::info!(
+            "the old data is in the new tables: {}",
+            self.writer.summary()
+        );
         for (what, count) in &self.known.left_out {
             tracing::warn!("not taken over ({count}): {what}");
         }

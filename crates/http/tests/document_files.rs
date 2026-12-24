@@ -4,6 +4,7 @@
 mod common;
 
 use std::fs::{self, File};
+use std::os::unix::fs::symlink;
 use std::time::{Duration, SystemTime};
 
 use axum::body::Body;
@@ -11,6 +12,7 @@ use axum::http::Request;
 use common::{NewDocument, NewFile, Server, TestDatabase, User, grants, random_password};
 use depaper_core::{Date, Month};
 use depaper_database::System;
+use depaper_storage::Identity;
 use http_body_util::BodyExt;
 use serde_json::json;
 
@@ -148,6 +150,20 @@ async fn a_name_works_in_every_browser() {
             .header("content-disposition")
             .ends_with("%E6%9C%AC.txt")
     );
+
+    // After a way back, paperless-ngx has put a new title into the path. The
+    // document in Depaper still has the old one, and also its readers.
+    let followed = "UPDATE depaper_document_files SET has_followed_path = TRUE";
+    server.test.sql(followed).await;
+    for name in ["download/", "preview/"] {
+        let answer = admin
+            .get(&path(id, &format!("{name}?follow_formatting=true")))
+            .await;
+        assert_eq!(answer.text, "in a folder");
+        let name = answer.header("content-disposition");
+        assert!(name.contains("filename=\"2020-02-03 Bank_"), "{name}");
+        assert!(!name.contains("Rent"), "{name}");
+    }
 }
 
 #[tokio::test]
@@ -204,6 +220,165 @@ async fn a_client_chooses_a_version() {
             let answer = admin.get(&path(id, &format!("{name}{query}"))).await;
             answer.refused(404);
         }
+    }
+}
+
+/// The last start has not found the file, and something else is at its place.
+#[tokio::test]
+async fn a_lost_file_looks_like_a_missing_one() {
+    let server = server().await;
+    let anna = server.user("anna", &["view_document"]).await;
+    let mut new = of_type("image/png");
+    new.file.has_archive_file = true;
+    let id = new.insert(&server.test.database).await;
+    let get = async |name: &str| anna.get(&path(id, name)).await;
+    let missing = get("download/").await;
+    missing.refused(404);
+    store(&server, "originals/0000001.png", "secret");
+    store(&server, "archive/0000001.pdf", "secret");
+    store(&server, "thumbnails/0000001.webp", "secret");
+    let files = [
+        ("original", "download/?original=true"),
+        ("archive", "download/"),
+        ("thumbnail", "thumb/"),
+    ];
+    for (lost, _) in files {
+        let mark = format!("UPDATE depaper_document_files SET lost_files = '{lost}'");
+        server.test.sql(&mark).await;
+        for (name, address) in files {
+            let answer = get(address).await;
+            if name == lost {
+                answer.refused(404);
+                assert_eq!(answer.text, missing.text, "{name}");
+            } else {
+                answer.ok();
+            }
+        }
+    }
+    let all = "UPDATE depaper_document_files SET lost_files = 'original,archive,thumbnail'";
+    server.test.sql(all).await;
+    for (_, address) in files {
+        get(address).await.refused(404);
+    }
+}
+
+const FILES: [(&str, &str); 3] = [
+    ("originals/0000001.txt", "download/?original=true"),
+    ("archive/0000001.pdf", "download/"),
+    ("thumbnails/0000001.webp", "thumb/"),
+];
+
+/// A document with the notes about its three files, each with the content
+/// "right".
+async fn with_notes(server: &Server) -> i64 {
+    let mut new = of_type("text/plain");
+    new.file.has_archive_file = true;
+    let id = new.insert(&server.test.database).await;
+    let identities = FILES.map(|(name, _)| {
+        store(server, name, "right");
+        identity(server, name)
+    });
+    // Calculated with another program.
+    let checksum = "27042f4e6eca7d0b2a7ee4026df2ecfa51d3339e6d122aa099118ecd8563bad9";
+    let known = format!(
+        "INSERT INTO depaper_file_identities (file_id, original, archive, thumbnail, \
+         thumbnail_checksum) VALUES ({id}, '{}', '{checksum}'); \
+         UPDATE depaper_document_files SET checksum = '{checksum}', archive_checksum = '{checksum}'",
+        identities.join("', '")
+    );
+    server.test.sql(&known).await;
+    id
+}
+
+fn identity(server: &Server, name: &str) -> String {
+    let path = server.folder.path().join("media/documents").join(name);
+    let identity = Identity::of(&fs::metadata(path).unwrap());
+    identity.as_str().to_owned()
+}
+
+/// paperless-ngx or somebody else has put another file there since the last
+/// start.
+#[tokio::test]
+async fn after_a_takeover_only_known_files_are_sent() {
+    let server = server().await;
+    let anna = server.user("anna", &["view_document"]).await;
+    let id = with_notes(&server).await;
+    let taken_over = "UPDATE depaper_installation SET takeover = 'finished'";
+    server.test.sql(taken_over).await;
+    let folder = server.folder.path().join("media/documents");
+    for (name, address) in FILES {
+        let get = async || anna.get(&path(id, address)).await;
+        assert_eq!(get().await.text, "right");
+
+        // Another time, but the right content.
+        let file = File::options().write(true).open(folder.join(name));
+        let time = SystemTime::UNIX_EPOCH;
+        file.unwrap().set_modified(time).unwrap();
+        // Sending does not depend on the note about it.
+        let refuse = "CREATE TRIGGER refuse BEFORE INSERT ON depaper_file_identities \
+                      BEGIN SELECT RAISE(ABORT, 'refused'); END";
+        server.test.sql(refuse).await;
+        assert_eq!(get().await.text, "right", "{name}");
+        server.test.sql("DROP TRIGGER refuse").await;
+        assert_eq!(get().await.text, "right", "{name}");
+        // The next request does not read all of it again.
+        let forget = "UPDATE depaper_document_files SET checksum = 'x', archive_checksum = 'x'; \
+                      UPDATE depaper_file_identities SET thumbnail_checksum = 'x'";
+        server.test.sql(forget).await;
+        assert_eq!(get().await.text, "right", "{name}");
+
+        store(&server, name, "secret");
+        let answer = get().await;
+        answer.refused(404);
+        assert!(!answer.text.contains("secret"));
+        // It counts as lost until the next start.
+        store(&server, name, "right");
+        get().await.refused(404);
+        let checksum = "27042f4e6eca7d0b2a7ee4026df2ecfa51d3339e6d122aa099118ecd8563bad9";
+        let found = format!(
+            "UPDATE depaper_document_files SET checksum = '{checksum}', \
+             archive_checksum = '{checksum}', lost_files = NULL; \
+             UPDATE depaper_file_identities SET thumbnail_checksum = '{checksum}'"
+        );
+        server.test.sql(&found).await;
+        assert_eq!(get().await.text, "right", "{name}");
+    }
+}
+
+/// Nobody else writes into the media folder then, so the reference and Depaper
+/// send what is there.
+#[tokio::test]
+async fn without_a_takeover_a_file_can_change() {
+    let server = server().await;
+    let anna = server.user("anna", &["view_document"]).await;
+    let id = with_notes(&server).await;
+    for (name, address) in FILES {
+        store(&server, name, "changed by hand");
+        let answer = anna.get(&path(id, address)).await;
+        assert_eq!(answer.text, "changed by hand");
+    }
+}
+
+/// Something else is at the place of a file.
+#[tokio::test]
+async fn a_folder_a_link_or_an_empty_thumbnail_is_a_missing_file() {
+    let server = server().await;
+    let anna = server.user("anna", &["view_document"]).await;
+    let id = with_notes(&server).await;
+    let folder = server.folder.path().join("media/documents");
+    for (name, address) in FILES {
+        let place = folder.join(name);
+        fs::remove_file(&place).unwrap();
+        fs::create_dir(&place).unwrap();
+        anna.get(&path(id, address)).await.refused(404);
+        fs::remove_dir(&place).unwrap();
+        symlink("/etc/hostname", &place).unwrap();
+        anna.get(&path(id, address)).await.refused(404);
+        fs::remove_file(&place).unwrap();
+        store(&server, name, "");
+        let answer = anna.get(&path(id, address)).await;
+        let expected = if address == "thumb/" { 404 } else { 200 };
+        assert_eq!(answer.status, expected, "{name}");
     }
 }
 
@@ -518,7 +693,7 @@ async fn a_missing_or_forbidden_file_is_an_error_without_its_place() {
     }
     let originals = server.folder.path().join("media/documents/originals");
     fs::create_dir_all(&originals).unwrap();
-    std::os::unix::fs::symlink(
+    symlink(
         server.folder.path().join("secret.txt"),
         originals.join("link.pdf"),
     )
@@ -528,7 +703,7 @@ async fn a_missing_or_forbidden_file_is_an_error_without_its_place() {
         .sql("UPDATE depaper_document_files SET original_path = 'link.pdf'")
         .await;
     let answer = admin.get(&path(id, "download/")).await;
-    answer.refused(500);
+    answer.refused(404);
     assert!(is_silent(&answer.text), "{}", answer.text);
 }
 

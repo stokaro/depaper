@@ -4,12 +4,12 @@ mod common;
 
 use std::fs;
 use std::io::{self, Cursor, Read};
-use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use common::{TestMedia, content, names, tree};
-use depaper_storage::{Error, Folder, Refusal, StoredFile, extension, is_temporary_name};
+use depaper_storage::{Error, Folder, Identity, Refusal, StoredFile, extension, is_temporary_name};
 
 const LIMIT: Duration = Duration::from_secs(20);
 
@@ -303,6 +303,7 @@ fn only_leftover_temporary_files_are_removed() {
     fs::write(outside.join(leftover), "outside").unwrap();
     symlink(&outside, media.path(Folder::Originals, "link")).unwrap();
     fs::create_dir(media.store.folder(Folder::Logo)).unwrap();
+    fs::create_dir(media.store.folder(Folder::Thumbnails)).unwrap();
     let before = content(tree(media.directory.path()));
 
     media.put(Folder::Originals, &format!("2024/{leftover}"), b"half");
@@ -335,6 +336,52 @@ fn a_document_cannot_get_the_name_of_a_temporary_file() {
     }
 }
 
+/// After a way back, paperless-ngx has other documents under the numbers of
+/// Depaper, and it replaces the thumbnails there.
+#[test]
+fn depaper_writes_nothing_into_the_thumbnails_of_paperless() {
+    let media = TestMedia::new();
+    match store(&media, Folder::OldThumbnails, "0000001.webp", b"a") {
+        Err(Error::NameRefused {
+            reason: Refusal::ReadOnlyFolder,
+            ..
+        }) => {}
+        other => panic!("{other:?}"),
+    }
+    store(&media, Folder::Thumbnails, "0000001.webp", b"a").unwrap();
+    assert!(!media.path(Folder::OldThumbnails, "").exists());
+}
+
+#[test]
+fn a_prepared_file_is_known_before_anybody_finds_it() {
+    let media = TestMedia::new();
+    let path = media.path(Folder::Originals, "2024/a.pdf");
+    let lock = media.store.lock(LIMIT).unwrap();
+    let time = Some(SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000_000));
+    let prepare = || lock.prepare(Folder::Originals, "2024/a.pdf", &mut &b"a"[..], time);
+
+    drop(prepare().unwrap());
+    let folder = media.path(Folder::Originals, "");
+    assert!(names(&folder).is_empty(), "{:?}", names(&folder));
+
+    let prepared = prepare().unwrap();
+    assert!(!path.exists());
+    let before = prepared.metadata().unwrap();
+    assert_eq!(prepared.keep(&lock).unwrap().size, 1);
+    let after = fs::metadata(&path).unwrap();
+    assert_eq!(before.ino(), after.ino());
+    assert_eq!(before.modified().unwrap(), after.modified().unwrap());
+
+    // Another program can take the name in between.
+    fs::remove_file(&path).unwrap();
+    let prepared = prepare().unwrap_or_else(|error| panic!("{error}"));
+    fs::write(&path, "of another program").unwrap();
+    let kept = prepared.keep(&lock);
+    assert!(matches!(kept, Err(Error::AlreadyExists { .. })), "{kept:?}");
+    assert_eq!(fs::read(&path).unwrap(), b"of another program");
+    assert_eq!(names(&folder), ["2024", "2024/a.pdf"]);
+}
+
 fn store(
     media: &TestMedia,
     folder: Folder,
@@ -343,4 +390,48 @@ fn store(
 ) -> Result<StoredFile, Error> {
     let lock = media.store.lock(LIMIT).unwrap();
     lock.store(folder, name, &mut content, None)
+}
+
+/// A user or another program can replace a file, and its place says nothing
+/// then.
+#[test]
+fn a_file_is_recognized_until_it_is_another_one() {
+    let media = TestMedia::new();
+    let folder = Folder::Originals;
+    let seen = |name| media.store.identity(folder, name);
+    let modified = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000_000);
+    let write = |name, content| {
+        let path = media.put(folder, name, content);
+        let file = fs::File::options().write(true).open(path).unwrap();
+        file.set_modified(modified).unwrap();
+    };
+    write("2024/a.txt", b"one");
+    let first = seen("2024/a.txt").unwrap();
+    assert_eq!(seen("2024/a.txt").as_ref(), Some(&first));
+    let (identity, checksum) = media.store.read_identity(folder, "2024/a.txt").unwrap();
+    assert_eq!(identity, first);
+    assert_eq!(
+        checksum,
+        media.store.checksum(folder, "2024/a.txt").unwrap().sha256
+    );
+
+    // The same size and the same time. Files from one ZIP file can have both.
+    write("2024/b.txt", b"two");
+    let path = |name| media.path(folder, name);
+    fs::rename(path("2024/a.txt"), path("c.txt")).unwrap();
+    fs::rename(path("2024/b.txt"), path("2024/a.txt")).unwrap();
+    assert_ne!(seen("2024/a.txt").unwrap(), first);
+    assert_eq!(seen("c.txt").as_ref(), Some(&first));
+    write("empty.txt", b"");
+    assert!(seen("empty.txt").unwrap().is_empty());
+    assert!(!first.is_empty() && !Identity::from_text("").is_empty());
+
+    symlink(path("c.txt"), path("link.txt")).unwrap();
+    for name in ["2024", "link.txt", "missing", "../originals/c.txt", ""] {
+        assert_eq!(seen(name), None, "{name}");
+    }
+    assert!(matches!(
+        media.store.read_identity(folder, "missing"),
+        Err(Error::Missing { .. })
+    ));
 }

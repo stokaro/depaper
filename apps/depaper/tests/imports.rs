@@ -139,8 +139,8 @@ on_every_system! {
         assert_eq!(test.search_updates().await, [id]);
 
         let name = format!("documents/originals/{id:07}.txt");
-        let thumbnail = format!("documents/thumbnails/{id:07}.webp");
-        assert_eq!(importer.files("media"), [name.clone(), thumbnail.clone()]);
+        let thumbnail = format!("documents/depaper-thumbnails/{id:07}.webp");
+        assert_eq!(importer.files("media"), [thumbnail.clone(), name.clone()]);
         assert_eq!(fs::read(importer.path("media").join(name)).unwrap(), content.as_bytes());
         let picture = fs::read(importer.path("media").join(thumbnail)).unwrap();
         assert_eq!((&picture[..4], &picture[8..12]), (&b"RIFF"[..], &b"WEBP"[..]));
@@ -374,6 +374,38 @@ on_every_system! {
         assert_eq!(importer.files("data"), [""; 0]);
         assert_eq!(importer.document_ids().await.len(), 2);
         assert_eq!(importer.files("media").len(), 4);
+        working.stop().await;
+    }
+
+    /// The log asks the user to upload a lost file again. Then its copy must not
+    /// be deleted because of the document that has lost it.
+    async fn a_document_without_its_file_is_no_duplicate(database: TestDatabase) {
+        let mut importer = Importer::new(database).await;
+        importer.settings.deletes_duplicates = true;
+        let working = importer.start().await;
+        let original = |id: i64| importer.path("media/documents/originals").join(format!("{id:07}.txt"));
+        let import = async |name: &str, content: &str| {
+            let path = importer.file(name, content.as_bytes());
+            let end = importer.end_of(&working.consume(&path).await).await;
+            assert!(importer.is_tidy().await);
+            assert!(!path.exists());
+            end.result["document_id"].as_i64()
+        };
+        // Without any original, the media folder would count as missing.
+        let other = import("other.txt", "other").await.unwrap();
+        // The file is gone, and then it has another content.
+        let first = import("a.txt", "text").await.unwrap();
+        std::fs::remove_file(original(first)).unwrap();
+        let second = import("b.txt", "text").await.unwrap();
+        std::fs::write(original(second), "of somebody else").unwrap();
+        let third = import("c.txt", "text").await.unwrap();
+        let documents = BTreeSet::from_iter(importer.document_ids().await);
+        assert_eq!(documents, BTreeSet::from([other, first, second, third]));
+        assert_eq!(std::fs::read(original(third)).unwrap(), b"text");
+
+        // This one is there, so the setting counts again.
+        assert_eq!(import("d.txt", "text").await, None);
+        assert_eq!(importer.document_ids().await.len(), 4);
         working.stop().await;
     }
 

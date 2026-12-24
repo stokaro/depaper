@@ -1,7 +1,7 @@
 //! The work of one import, from the file to the document.
 
 use std::fs::{self, File};
-use std::io::{self, ErrorKind};
+use std::io::{self, ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::pin::pin;
 use std::sync::Arc;
@@ -11,18 +11,20 @@ use std::time::{Duration, SystemTime};
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Connection, escaped};
 use depaper_processing::{Identified, Processed, Processor, Source, Stop, neutral_thumbnail};
-use depaper_storage::{Folder, MediaLock, MediaStore, default_name, extension, thumbnail_name};
+use depaper_storage::{
+    Folder, Identity, MediaLock, MediaStore, PreparedFile, default_name, extension, thumbnail_name,
+};
 use depaper_tasks::{ATTEMPTS, Cause, Failure, Kind, Outcome, Running, Task, Work};
 use depaper_texts::Text;
 use tokio::time::sleep;
 
 use super::area::{FOLDER, Incoming, checksum};
 use super::duplicate::{self, Match};
-use super::notes::{self, Note, StoredFiles};
-use super::place::{Identity, Place};
+use super::notes::{self, Note, OwnFile, StoredFiles};
+use super::place::Place;
 use super::values::{ImportValues, title};
 use super::{Imports, Inner, blocking, progress};
-use crate::document::creation::{ArchiveCopy, NewDocument, NewFile, create_document};
+use crate::document::creation::{ArchiveCopy, FileNotes, NewDocument, NewFile, create_document};
 use crate::document::{NumberProblem, problem_of_number};
 use crate::{Actor, Date, Error, ImportStep, Month};
 
@@ -206,7 +208,7 @@ impl Imports {
         self.tell(task, ImportStep::NewFile).await;
         self.look_for_media(task, &name).await?;
         let file = Arc::new(self.open_source(task, &name, stop).await?);
-        self.look_for_duplicates(task, &name, &file).await?;
+        let lost = self.look_for_duplicates(task, &name, &file).await?;
         self.check_number(task, &name, &values).await?;
         let (media_type, source) = self.identify(&name, &file, stop).await?;
         self.tell(task, ImportStep::ParsingDocument).await;
@@ -256,10 +258,11 @@ impl Imports {
                 original_name: name.clone(),
                 page_count: page_count.and_then(|count| i32::try_from(count).ok()),
                 archive: stored.archive,
+                notes: stored.notes,
                 text,
             },
         };
-        self.commit(task, &name, &new, &file, traces).await?;
+        self.commit(task, &name, &new, &file, &lost, traces).await?;
         tracing::info!(document = new.id, file = %escaped(&name), "imported a document");
         Ok(outcome(new.id))
     }
@@ -370,33 +373,51 @@ impl Imports {
         }
     }
 
+    /// The result are the versions that should have this file and do not. A
+    /// document without its file is no reason to delete the copy of a user.
     async fn look_for_duplicates(
         &self,
         task: &Running,
         name: &str,
         file: &Opened,
-    ) -> Result<(), End> {
+    ) -> Result<Vec<i64>, End> {
         let database = self.0.archive.database();
         let found = self.persist(task, name, || async {
             let mut connection = database.connection().await?;
-            let Some(found) = duplicate::find(&mut connection, &file.checksum).await? else {
-                return Ok(None);
-            };
-            let reader = Actor::for_messages(&mut connection, task.owner_id).await?;
-            Ok(Some((found, found.step(&mut connection, &reader).await?)))
+            duplicate::find(&mut connection, &file.checksum).await
         });
-        let Some((found, step)) = found.await? else {
-            return Ok(());
+        let found = found.await?;
+        let (media, checksum) = (self.0.media.clone(), file.checksum.clone());
+        let (found, lost) = blocking(move || {
+            let mut lost = Vec::new();
+            let mut found = found.into_iter();
+            let found = found.find(|found| {
+                let has_content = found.has_content(&media, &checksum);
+                if !has_content {
+                    lost.push(found.file_id);
+                }
+                has_content
+            });
+            (found, lost)
+        })
+        .await;
+        let Some(found) = found else {
+            return Ok(lost);
         };
         if self.0.settings.deletes_duplicates {
-            return Err(refused(name, file, &found, step));
+            let step = self.persist(task, name, || async {
+                let mut connection = database.connection().await?;
+                let reader = Actor::for_messages(&mut connection, task.owner_id).await?;
+                found.step(&mut connection, &reader).await
+            });
+            return Err(refused(name, file, &found, step.await?));
         }
         tracing::warn!(
             file = %escaped(name),
             document = found.id,
             "the archive has this file already, and gets it once more"
         );
-        Ok(())
+        Ok(lost)
     }
 
     /// The final transaction checks it again. This check saves the work.
@@ -511,9 +532,9 @@ impl Imports {
     ) -> Result<Stored, End> {
         for skipped in 0..MOST_SKIPPED {
             let id = self.persist(task, name, || self.new_number()).await?;
-            let files = contents.names(id);
+            let names = contents.names(id);
             let lock = self.lock_media(name, stop).await?;
-            let (media, names) = (self.0.media.clone(), files.clone());
+            let media = self.0.media.clone();
             let is_free = blocking(move || are_free(&media, &names)).await;
             if !is_free.map_err(|error| self.cannot_store(name, &error))? {
                 continue;
@@ -525,14 +546,24 @@ impl Imports {
                      documents for them, so the import takes the number {id}"
                 );
             }
+            let (lock, prepared) = {
+                let contents = Arc::clone(contents);
+                blocking(move || {
+                    let prepared = contents.prepare(&lock, id);
+                    (lock, prepared)
+                })
+                .await
+            };
+            let prepared = prepared.map_err(|error| self.cannot_store(name, &error))?;
+            // The note comes before the final names. Otherwise nobody could say
+            // later whose file has such a name.
             let note = Note {
-                files: files.clone(),
+                files: prepared.own.clone(),
                 ..Note::new(contents.file.place.clone(), contents.file.identity.clone())
             };
             self.write_note(task, name, &note).await?;
-            traces.files = files;
-            let contents = Arc::clone(contents);
-            let stored = blocking(move || contents.store(&lock, id)).await;
+            traces.files = note.files;
+            let stored = blocking(move || prepared.keep(&lock)).await;
             return stored.map_err(|error| self.cannot_store(name, &error));
         }
         let message = "The media folder has too many files without a document. Compare it with \
@@ -620,11 +651,12 @@ impl Imports {
         name: &str,
         new: &NewDocument,
         file: &Opened,
+        lost: &[i64],
         traces: &mut Traces,
     ) -> Result<(), End> {
         let is_unclear = AtomicBool::new(false);
         let committed = self.persist(task, name, || async {
-            let answer = self.try_to_commit(task, new, file, &is_unclear).await;
+            let answer = self.try_to_commit(task, new, file, lost, &is_unclear).await;
             match answer {
                 // This is an end, and not a failure of the database.
                 Err(Refused::Database(error)) => Err(error),
@@ -654,6 +686,7 @@ impl Imports {
         task: &Running,
         new: &NewDocument,
         file: &Opened,
+        lost: &[i64],
         is_unclear: &AtomicBool,
     ) -> Result<(), Refused> {
         let archive = &self.0.archive;
@@ -674,11 +707,20 @@ impl Imports {
         }
         let owner = progress::owner(&mut transaction, task).await?;
         let reader = Actor::for_messages(&mut transaction, owner).await?;
-        if self.0.settings.deletes_duplicates
-            && let Some(found) = duplicate::find(&mut transaction, &new.file.checksum).await?
-        {
-            let step = found.step(&mut transaction, &reader).await?;
-            return Err(Refused::Duplicate(found, step));
+        if self.0.settings.deletes_duplicates {
+            let mut found = duplicate::find(&mut transaction, &new.file.checksum).await?;
+            found.retain(|found| !lost.contains(&found.file_id));
+            if !found.is_empty() {
+                // Another import has stored it since the first look. That one
+                // has read the content, and others wait for this transaction.
+                let media = self.0.media.clone();
+                let found =
+                    blocking(move || found.into_iter().find(|found| found.has_file(&media)));
+                if let Some(found) = found.await {
+                    let step = found.step(&mut transaction, &reader).await?;
+                    return Err(Refused::Duplicate(found, step));
+                }
+            }
         }
         let actor = Actor::system();
         let mut change = archive.change(&mut transaction, &actor);
@@ -858,12 +900,9 @@ impl Imports {
             let Ok(lock) = media.lock(Duration::from_secs(2)) else {
                 return;
             };
-            for (folder, name) in files {
-                match lock.delete(folder, &name) {
-                    Ok(()) | Err(depaper_storage::Error::Missing { .. }) => {}
-                    Err(error) => {
-                        tracing::warn!("cannot remove a file of a stopped import: {error}");
-                    }
+            for file in files {
+                if let Err(error) = file.delete(&media, &lock) {
+                    tracing::warn!("cannot remove a file of a stopped import: {error}");
                 }
             }
         })
@@ -891,10 +930,18 @@ struct Contents {
 struct Stored {
     id: i64,
     archive: Option<ArchiveCopy>,
+    notes: FileNotes,
+}
+
+/// The complete files of a document, which do not have their names yet.
+struct Prepared {
+    stored: Stored,
+    files: Vec<PreparedFile>,
+    own: StoredFiles,
 }
 
 impl Contents {
-    fn names(&self, id: i64) -> StoredFiles {
+    fn names(&self, id: i64) -> Vec<(Folder, String)> {
         let mut names = vec![(Folder::Originals, default_name(id, &self.extension))];
         if self.archive.is_some() {
             names.push((Folder::ArchiveFiles, default_name(id, ".pdf")));
@@ -903,39 +950,84 @@ impl Contents {
         names
     }
 
-    fn store(&self, lock: &MediaLock, id: i64) -> Result<Stored, depaper_storage::Error> {
+    fn prepare(&self, lock: &MediaLock, id: i64) -> Result<Prepared, depaper_storage::Error> {
         let open = |path: &Path| File::open(path).map_err(depaper_storage::Error::ReadSource);
+        let mut prepared = Prepared {
+            stored: Stored {
+                id,
+                archive: None,
+                notes: FileNotes::default(),
+            },
+            files: Vec::new(),
+            own: Vec::new(),
+        };
         let name = default_name(id, &self.extension);
         let modified = Some(self.file.modified);
         let mut source = open(&self.file.path)?;
-        let original = lock.store(Folder::Originals, &name, &mut source, modified)?;
-        if original.sha256 != self.file.checksum {
+        let checksum = prepared.add(lock, Folder::Originals, &name, &mut source, modified)?;
+        if checksum != self.file.checksum {
             let changed = io::Error::other("the file changed during its import");
             return Err(depaper_storage::Error::ReadSource(changed));
         }
-        let archive = match &self.archive {
-            None => None,
-            Some(archive) => {
-                let path = default_name(id, ".pdf");
-                let mut archive = open(archive)?;
-                let stored = lock.store(Folder::ArchiveFiles, &path, &mut archive, None)?;
-                Some(ArchiveCopy {
-                    path,
-                    checksum: stored.sha256,
-                })
-            }
-        };
+        if let Some(archive) = &self.archive {
+            let path = default_name(id, ".pdf");
+            let mut archive = open(archive)?;
+            let checksum = prepared.add(lock, Folder::ArchiveFiles, &path, &mut archive, None)?;
+            prepared.stored.archive = Some(ArchiveCopy { path, checksum });
+        }
         let thumbnail = &mut &self.thumbnail[..];
-        lock.store(Folder::Thumbnails, &thumbnail_name(id), thumbnail, None)?;
-        Ok(Stored { id, archive })
+        let name = thumbnail_name(id);
+        let checksum = prepared.add(lock, Folder::Thumbnails, &name, thumbnail, None)?;
+        prepared.stored.notes.thumbnail_checksum = Some(checksum);
+        Ok(prepared)
+    }
+}
+
+impl Prepared {
+    /// Copies one file, and returns its checksum.
+    fn add(
+        &mut self,
+        lock: &MediaLock,
+        folder: Folder,
+        name: &str,
+        source: &mut impl Read,
+        modified: Option<SystemTime>,
+    ) -> Result<String, depaper_storage::Error> {
+        let file = lock.prepare(folder, name, source, modified)?;
+        let identity = Identity::of(&file.metadata()?);
+        let notes = &mut self.stored.notes;
+        let note = match folder {
+            Folder::Originals => &mut notes.original,
+            Folder::ArchiveFiles => &mut notes.archive,
+            _ => &mut notes.thumbnail,
+        };
+        *note = Some(identity.clone());
+        self.own.push(OwnFile {
+            folder,
+            name: name.into(),
+            identity,
+        });
+        let checksum = file.stored().sha256.clone();
+        self.files.push(file);
+        Ok(checksum)
+    }
+
+    fn keep(self, lock: &MediaLock) -> Result<Stored, depaper_storage::Error> {
+        for file in self.files {
+            file.keep(lock)?;
+        }
+        Ok(self.stored)
     }
 }
 
 /// Whether nobody has these names. A file without a document can be valuable,
 /// for example after an old backup of the database was restored. An import does
 /// not write its name into a note, and so nobody deletes it.
-fn are_free(media: &MediaStore, files: &StoredFiles) -> Result<bool, depaper_storage::Error> {
-    for (folder, name) in files {
+fn are_free(
+    media: &MediaStore,
+    names: &[(Folder, String)],
+) -> Result<bool, depaper_storage::Error> {
+    for (folder, name) in names {
         match media.open_file(*folder, name) {
             Err(depaper_storage::Error::Missing { .. }) => {}
             Ok(_) | Err(depaper_storage::Error::NotAFile { .. }) => return Ok(false),

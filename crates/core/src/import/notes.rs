@@ -7,20 +7,68 @@
 //! Whoever finds a note without a running import does what it says.
 
 use std::io;
+use std::path::PathBuf;
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Connection, FromRow, escaped};
-use depaper_storage::{Folder, MediaLock, MediaStore};
+use depaper_storage::{Error as StorageError, Folder, Identity, MediaLock, MediaStore};
 use depaper_tasks::Status;
 use serde_json::{Value, json};
 
 use super::area::Area;
-use super::place::{Identity, Place};
+use super::place::Place;
 
 const TABLE: &str = "depaper_unfinished_imports";
 
-/// The files that an import stores, below their folders.
-pub(super) type StoredFiles = Vec<(Folder, String)>;
+/// A file that an import stores.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct OwnFile {
+    pub folder: Folder,
+    /// Below the folder.
+    pub name: String,
+    /// The import knows its file before the file has this name. paperless-ngx
+    /// v3.6.3 gives the same numbers to other documents after a way back, so
+    /// another file with this name can be an original there.
+    pub identity: Identity,
+}
+
+pub(super) type StoredFiles = Vec<OwnFile>;
+
+impl OwnFile {
+    /// Whether the file with this name is this one. Nobody has it, or it is the
+    /// file of somebody else: both are `false`.
+    fn is_there(&self, media: &MediaStore) -> Result<bool, StorageError> {
+        let file = match media.open_file(self.folder, &self.name) {
+            Err(StorageError::Missing { .. }) => return Ok(false),
+            file => file?,
+        };
+        let metadata = file.metadata().map_err(|source| StorageError::Io {
+            path: self.path(media),
+            source,
+        })?;
+        let is_ours = Identity::of(&metadata) == self.identity;
+        if !is_ours {
+            tracing::warn!(
+                "{} is not the file that an interrupted import stored there, so it stays",
+                self.path(media).display()
+            );
+        }
+        Ok(is_ours)
+    }
+
+    /// Deletes the file, and never another one with its name.
+    pub fn delete(&self, media: &MediaStore, lock: &MediaLock) -> Result<(), StorageError> {
+        if self.is_there(media)? {
+            lock.delete(self.folder, &self.name)?;
+            tracing::debug!(self.name, "removed a file of an unfinished import");
+        }
+        Ok(())
+    }
+
+    fn path(&self, media: &MediaStore) -> PathBuf {
+        media.folder(self.folder).join(&self.name)
+    }
+}
 
 const FOLDERS: [(Folder, &str); 3] = [
     (Folder::Originals, "originals"),
@@ -57,9 +105,9 @@ impl Note {
     }
 
     fn to_json(&self) -> Value {
-        let files = self.files.iter().filter_map(|(folder, name)| {
-            let (_, word) = FOLDERS.iter().find(|(known, _)| known == folder)?;
-            Some(json!([word, name]))
+        let files = self.files.iter().filter_map(|file| {
+            let (_, word) = FOLDERS.iter().find(|(known, _)| *known == file.folder)?;
+            Some(json!([word, file.name, file.identity.as_str()]))
         });
         json!({
             "source": self.source.to_json(),
@@ -74,7 +122,11 @@ impl Note {
         let files = note["files"].as_array()?.iter().map(|file| {
             let word = file[0].as_str()?;
             let (folder, _) = FOLDERS.iter().find(|(_, known)| *known == word)?;
-            Some((*folder, file[1].as_str()?.to_owned()))
+            Some(OwnFile {
+                folder: *folder,
+                name: file[1].as_str()?.into(),
+                identity: Identity::from_text(file[2].as_str()?),
+            })
         });
         Some(Self {
             source: Place::from_json(&note["source"])?,
@@ -116,24 +168,20 @@ impl Note {
             }
         };
         let mut is_done = true;
-        for (folder, name) in &self.files {
+        for file in &self.files {
             if !has_source {
-                if media.open_file(*folder, name).is_ok() {
+                if file.is_there(media).unwrap_or_default() {
                     tracing::warn!(
                         "{} belongs to no document, and its source {place} is gone, so Depaper \
                          keeps it; import it again if you miss the document",
-                        media.folder(*folder).join(name).display()
+                        file.path(media).display()
                     );
                 }
                 continue;
             }
-            match lock.delete(*folder, name) {
-                Ok(()) => tracing::debug!(name, "removed a file of an unfinished import"),
-                Err(depaper_storage::Error::Missing { .. }) => {}
-                Err(error) => {
-                    tracing::warn!("cannot remove a file of an unfinished import: {error}");
-                    is_done = false;
-                }
+            if let Err(error) = file.delete(media, lock) {
+                tracing::warn!("cannot remove a file of an unfinished import: {error}");
+                is_done = false;
             }
         }
         if !self.delete_source || !is_done {
@@ -228,25 +276,49 @@ mod tests {
             source: Place::Area("0f".into()),
             identity: Identity::from_text("1-2-3.4"),
             delete_source: true,
-            files: vec![
-                (Folder::Originals, "0000012.pdf".to_owned()),
-                (Folder::ArchiveFiles, "0000012.pdf".to_owned()),
-                (Folder::Thumbnails, "0000012.webp".to_owned()),
-            ],
+            files: [
+                (Folder::Originals, "0000012.pdf"),
+                (Folder::ArchiveFiles, "0000012.pdf"),
+                (Folder::Thumbnails, "0000012.webp"),
+            ]
+            .map(|(folder, name)| OwnFile {
+                folder,
+                name: name.into(),
+                identity: Identity::from_text("4-5-6.7"),
+            })
+            .into(),
         };
         assert_eq!(Note::read(&note.to_json().to_string()), Some(note));
         assert_eq!(Note::read("{}"), None);
     }
 
     /// Follows a note about the file `12.pdf`, and returns whether the source
-    /// and the stored file are still there.
-    fn follow(source: Option<&str>, is_other: bool, delete_source: bool) -> (bool, bool) {
+    /// and the stored file are still there. `is_replaced` puts the file of
+    /// another program at the place of the stored one.
+    fn follow(
+        source: Option<&str>,
+        is_other: bool,
+        delete_source: bool,
+        is_replaced: bool,
+    ) -> (bool, bool) {
         let folder = tempfile::tempdir().unwrap();
         let media = MediaStore::open(folder.path()).unwrap();
         let area = Area::open(folder.path()).unwrap();
         let lock = media.lock(std::time::Duration::ZERO).unwrap();
-        let stored = lock.store(Folder::Originals, "12.pdf", &mut &b"text"[..], None);
-        stored.unwrap();
+        let text = || &b"text"[..];
+        let prepared = lock.prepare(Folder::Originals, "12.pdf", &mut text(), None);
+        let prepared = prepared.unwrap();
+        let own = OwnFile {
+            folder: Folder::Originals,
+            name: "12.pdf".into(),
+            identity: Identity::of(&prepared.metadata().unwrap()),
+        };
+        if is_replaced {
+            // The same content, because the user sends the same file there.
+            std::fs::write(own.path(&media), text()).unwrap();
+        } else {
+            prepared.keep(&lock).unwrap();
+        }
         let path = folder.path().join("letter.pdf");
         std::fs::write(&path, "text").unwrap();
         let identity = Identity::of(&std::fs::symlink_metadata(&path).unwrap());
@@ -260,7 +332,7 @@ mod tests {
             source: Place::Outside(path.clone()),
             identity,
             delete_source,
-            files: vec![(Folder::Originals, "12.pdf".into())],
+            files: vec![own],
         };
         assert!(note.follow(&media, &lock, &area));
         assert!(note.follow(&media, &lock, &area));
@@ -270,9 +342,17 @@ mod tests {
 
     #[test]
     fn a_file_without_a_document_goes_only_while_its_source_is_there() {
+        let follow = |source, is_other, delete| follow(source, is_other, delete, false);
         assert_eq!(follow(Some("the same"), false, false), (true, false));
         assert_eq!(follow(Some("the same"), false, true), (false, false));
         assert_eq!(follow(None, false, true), (false, true));
         assert_eq!(follow(Some("another"), true, true), (true, true));
+    }
+
+    #[test]
+    fn the_file_of_another_program_with_the_same_name_stays() {
+        assert_eq!(follow(Some("the same"), false, false, true), (true, true));
+        assert_eq!(follow(Some("the same"), false, true, true), (false, true));
+        assert_eq!(follow(None, false, true, true), (false, true));
     }
 }

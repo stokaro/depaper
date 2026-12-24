@@ -168,6 +168,9 @@ pub enum Error {
     #[error("the takeover of the old database has begun but not ended. Start Depaper to finish it")]
     Unfinished,
 
+    #[error("Depaper has not taken an old database over, so there is nothing to compare")]
+    NoTakeover,
+
     #[error(
         "this would remove {} from the archive of Depaper. The files stay in the media directory. \
          Nothing has changed. To do it, add the option --delete-depaper-data",
@@ -201,6 +204,11 @@ pub enum Error {
 
 /// The commands for the case that both archives exist.
 pub const IGNORE: &str = "depaper old-database ignore";
+/// The complete lists that a message of the log shortens.
+pub const REPORT: &str = "depaper old-database report";
 pub const TAKE_OVER: &str = "depaper old-database take-over --delete-depaper-data";
+/// The same after a takeover.
+pub const TAKE_OVER_AGAIN: &str =
+    "depaper old-database take-over --delete-depaper-data --delete-changes-since-takeover";
 /// A container that does not start cannot run a command with `docker exec`.
 pub const IN_CONTAINER: &str = "In a container that does not start, put \"docker compose run --rm <service>\" before the command";

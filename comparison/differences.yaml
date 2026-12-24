@@ -983,6 +983,11 @@
   depaper: "Alder Bank"
   issue: 33
   reason: A document without a value comes last in both directions of an order.
+- case: document-files/*
+  field: body.*
+  reference: <WebP picture>
+  issue: 255
+  reason: Depaper stores the thumbnails that it makes in documents/depaper-thumbnails. In documents/thumbnails, paperless-ngx would replace them after a way back.
 - case: documents-upload/sent again with the same key
   field: body.count
   reference: 2

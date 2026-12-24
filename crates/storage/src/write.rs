@@ -1,8 +1,8 @@
 use std::ffi::OsStr;
-use std::fs::File;
+use std::fs::{File, Metadata};
 use std::io::{self, Read};
 use std::os::unix::ffi::OsStrExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use rustix::fs::{
@@ -43,15 +43,32 @@ impl MediaLock {
         source: &mut impl Read,
         modified: Option<SystemTime>,
     ) -> Result<StoredFile, Error> {
+        self.prepare(folder, name, source, modified)?.keep(self)
+    }
+
+    /// The first half of [`MediaLock::store`]: the file is complete and
+    /// durable, but it has a temporary name. The caller can write down which
+    /// file it is before anybody finds it under `name`.
+    pub fn prepare(
+        &self,
+        folder: Folder,
+        name: &str,
+        source: &mut impl Read,
+        modified: Option<SystemTime>,
+    ) -> Result<PreparedFile, Error> {
         let root = self.media.folder(folder);
         let place = Place::new(&root, name)?;
         refuse_temporary(&place)?;
-        // The folders for documents exist since the start. If one is gone, its
-        // disk is probably not mounted, and a new folder would hide the file.
-        if matches!(folder, Folder::ShareLinkBundles | Folder::Logo) {
+        if folder == Folder::OldThumbnails {
+            return Err(place.refused(Refusal::ReadOnlyFolder));
+        }
+        // The folders for originals and archive files exist since the start. If
+        // one is gone, its disk is probably not mounted, and a new folder would
+        // hide the file. The other folders begin with their first file.
+        if !matches!(folder, Folder::Originals | Folder::ArchiveFiles) {
             self.media.create(folder)?;
         }
-        write(&place, source, modified)
+        prepare(&place, source, modified)
     }
 
     /// Gives a stored file another name in the same folder, and removes the
@@ -125,73 +142,132 @@ fn refuse_temporary(place: &Place) -> Result<(), Error> {
     Ok(())
 }
 
-fn write(
+fn prepare(
     place: &Place,
     source: &mut impl Read,
     modified: Option<SystemTime>,
-) -> Result<StoredFile, Error> {
-    let stored = place.create_folder().and_then(|folder| {
+) -> Result<PreparedFile, Error> {
+    let prepared = place.create_folder().and_then(|folder| {
         // The last step finds an existing file too. This check saves the copy.
         if place.exists(&folder)? {
             return Err(Error::AlreadyExists { path: place.path() });
         }
+        PreparedFile::write(place, folder, source, modified)
+    });
+    if prepared.is_err() {
+        place.remove_empty_folders();
+    }
+    prepared
+}
+
+/// A complete file with a temporary name. It disappears again unless
+/// [`PreparedFile::keep`] gives it its final name.
+#[derive(Debug)]
+pub struct PreparedFile {
+    entry: Entry,
+    file: File,
+    stored: StoredFile,
+}
+
+impl PreparedFile {
+    fn write(
+        place: &Place,
+        folder: File,
+        source: &mut impl Read,
+        modified: Option<SystemTime>,
+    ) -> Result<Self, Error> {
         let failed = |source| Error::at(place.path(), source);
-        let mut new = NewFile::create(&folder).map_err(failed)?;
-        let stored = copy(source, &mut new.file).map_err(|error| match error {
+        let temporary = format!("{TEMPORARY}{}", Uuid::new_v4().simple());
+        let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::CLOEXEC;
+        // The mask of the process applies, so that the files are as readable
+        // for backups as those of the existing installation.
+        let file = openat(&folder, &temporary, flags, Mode::from(0o666))
+            .map_err(|errno| failed(errno.into()))?;
+        let mut file = File::from(file);
+        let entry = Entry {
+            root: place.root.into(),
+            name: place.name.into(),
+            folder,
+            current: temporary,
+            is_kept: false,
+        };
+        let stored = copy(source, &mut file).map_err(|error| match error {
             CopyError::Read(source) => Error::ReadSource(source),
             CopyError::Write(source) => failed(source),
         })?;
         if let Some(modified) = modified {
-            let _ = new.file.set_modified(modified);
+            let _ = file.set_modified(modified);
         }
-        new.keep_as(place.file).map_err(failed)?;
-        Ok(stored)
-    });
-    if stored.is_err() {
-        place.remove_empty_folders();
-    }
-    stored
-}
-
-/// A file that disappears again unless it gets its final name.
-struct NewFile<'a> {
-    folder: &'a File,
-    file: File,
-    name: String,
-    kept: bool,
-}
-
-impl<'a> NewFile<'a> {
-    fn create(folder: &'a File) -> io::Result<Self> {
-        let name = format!("{TEMPORARY}{}", Uuid::new_v4().simple());
-        let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::CLOEXEC;
-        // The mask of the process applies, so that the files are as readable
-        // for backups as those of the existing installation.
-        let file = openat(folder, &name, flags, Mode::from(0o666))?;
+        // First the bytes, then the name. The other order could leave an empty
+        // file under the final name after a power failure.
+        file.sync_all().map_err(failed)?;
         Ok(Self {
-            folder,
-            file: file.into(),
-            name,
-            kept: false,
+            entry,
+            file,
+            stored,
         })
     }
 
-    fn keep_as(mut self, name: &str) -> io::Result<()> {
-        // First the bytes, then the name. The other order could leave an empty
-        // file under the final name after a power failure.
-        self.file.sync_all()?;
-        rename_new(self.folder, &self.name, self.folder, name)?;
-        self.name = name.into();
-        sync_folder(self.folder)?;
-        self.kept = true;
+    /// What the file contains.
+    pub fn stored(&self) -> &StoredFile {
+        &self.stored
+    }
+
+    /// What the system knows about the file. Its number, its size and its time
+    /// stay the same when it gets the final name.
+    pub fn metadata(&self) -> Result<Metadata, Error> {
+        let metadata = self.file.metadata();
+        metadata.map_err(|source| Error::at(self.entry.path(), source))
+    }
+
+    /// Gives the file its final name. If there is a file with this name, it
+    /// stays, and the result is an error.
+    pub fn keep(self, _lock: &MediaLock) -> Result<StoredFile, Error> {
+        self.finish()
+    }
+
+    fn finish(mut self) -> Result<StoredFile, Error> {
+        self.entry.finish()?;
+        Ok(self.stored)
+    }
+}
+
+/// The name of a new file, which disappears unless it becomes the final one.
+#[derive(Debug)]
+struct Entry {
+    root: PathBuf,
+    /// The final name below the root.
+    name: String,
+    folder: File,
+    /// The name in the folder now.
+    current: String,
+    is_kept: bool,
+}
+
+impl Entry {
+    fn path(&self) -> PathBuf {
+        self.root.join(&self.name)
+    }
+
+    fn finish(&mut self) -> Result<(), Error> {
+        let name = Place::new(&self.root, &self.name)?.file.to_owned();
+        rename_new(&self.folder, &self.current, &self.folder, &name)
+            .map_err(|errno| Error::at(self.path(), errno))?;
+        self.current = name;
+        sync_folder(&self.folder).map_err(|source| Error::at(self.path(), source))?;
+        self.is_kept = true;
         Ok(())
     }
 }
 
-impl Drop for NewFile<'_> {
+impl Drop for Entry {
     fn drop(&mut self) {
-        if !self.kept {
-            let _ = unlinkat(self.folder, &self.name, AtFlags::empty());
+        if self.is_kept {
+            return;
+        }
+        let _ = unlinkat(&self.folder, &self.current, AtFlags::empty());
+        if let Ok(place) = Place::new(&self.root, &self.name) {
+            place.remove_empty_folders();
         }
     }
 }
@@ -260,7 +336,7 @@ fn copy_and_delete(
 ) -> Result<(), Error> {
     let mut file = from.open_file()?;
     let modified = file.metadata().and_then(|metadata| metadata.modified());
-    write(to, &mut file, modified.ok())?;
+    prepare(to, &mut file, modified.ok())?.finish()?;
     if let Err(errno) = unlinkat(from_folder, from.file, AtFlags::empty()) {
         let _ = unlinkat(to_folder, to.file, AtFlags::empty());
         return Err(Error::at(from.path(), errno));
