@@ -1,4 +1,80 @@
 {
+  "system/arguments of the text recognition": {
+    "checksum": "9e3a4a773fd556b5",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "user_args": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "user_args": null
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "user_args": "{\"no_such_option\": 1}"
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "user_args": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "user_args": null
+            }
+          }
+        ]
+      }
+    ]
+  },
   "system/change of the configuration": {
     "checksum": "70b7642dad72e34e",
     "results": [
@@ -222,27 +298,7 @@
                 "color_conversion_strategy": null,
                 "deskew": null,
                 "externally_configured_variables": [
-                  "PAPERLESS_ADMIN_PASSWORD",
-                  "PAPERLESS_ADMIN_USER",
-                  "PAPERLESS_EMAIL_TASK_CRON",
-                  "PAPERLESS_EMPTY_TRASH_TASK_CRON",
-                  "PAPERLESS_INDEX_TASK_CRON",
-                  "PAPERLESS_LLM_INDEX_TASK_CRON",
-                  "PAPERLESS_OCR_LANGUAGE",
-                  "PAPERLESS_POST_CONSUME_SCRIPT",
-                  "PAPERLESS_PRE_CONSUME_SCRIPT",
-                  "PAPERLESS_REDIS",
-                  "PAPERLESS_SANITY_TASK_CRON",
-                  "PAPERLESS_SECRET_KEY",
-                  "PAPERLESS_SESSION_CLEANUP_TASK_CRON",
-                  "PAPERLESS_SHARE_LINK_BUNDLE_CLEANUP_CRON",
-                  "PAPERLESS_SRC_DIR",
-                  "PAPERLESS_START_TIME_S",
-                  "PAPERLESS_TASK_WORKERS",
-                  "PAPERLESS_TIME_ZONE",
-                  "PAPERLESS_TOKEN_THROTTLE_RATE",
-                  "PAPERLESS_TRAIN_TASK_CRON",
-                  "PAPERLESS_WORKFLOW_SCHEDULED_TASK_CRON"
+                  "<name of a setting>"
                 ],
                 "id": 1,
                 "image_dpi": null,
@@ -292,6 +348,273 @@
             },
             "body": {
               "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "system/icon of the page: HEAD /favicon.ico as nobody": {
+    "checksum": "9d1fb9bcd8012456",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-disposition": "inline; filename=\"favicon.ico\"",
+              "content-type": "image/x-icon"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "system/logo": {
+    "checksum": "253d895d5ce931d4",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "text/html; charset=utf-8"
+            },
+            "body": "<page>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "app_logo": "<server>/logo/our_logo.png"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "app_logo": "<server>/logo/our_logo.png"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "settings.app_logo": "/logo/our_logo.png"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-disposition": "attachment; filename=\"our_logo.png\"",
+              "content-type": "image/png"
+            },
+            "body": {
+              "file": "PNG 92096 bytes, 3a4ffefc9cd986a341b3bb9cb86ffb00301b645b6f9c6cfb0307e8c9c89bacb6"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-disposition": "attachment; filename=\"our_logo.png\"",
+              "content-type": "image/png"
+            },
+            "body": {
+              "file": "PNG 92096 bytes, 3a4ffefc9cd986a341b3bb9cb86ffb00301b645b6f9c6cfb0307e8c9c89bacb6"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-disposition": "attachment; filename=\"our_logo.png\"",
+              "content-type": "image/png"
+            },
+            "body": {
+              "file": "PNG 92096 bytes, 3a4ffefc9cd986a341b3bb9cb86ffb00301b645b6f9c6cfb0307e8c9c89bacb6"
+            }
+          },
+          {
+            "status": 200,
+            "body": {
+              "our_logo.png": "PNG 92096 bytes, 3a4ffefc9cd986a341b3bb9cb86ffb00301b645b6f9c6cfb0307e8c9c89bacb6"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "app_logo": "<server>/logo/drawing.svg"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-disposition": "attachment; filename=\"drawing.svg\"",
+              "content-type": "image/svg+xml"
+            },
+            "body": {
+              "file": "text 89 bytes, 056eec4af204ab6a40c4676a7361fbc9c6216a753f316d303a6606c95d2aa3ad"
+            }
+          },
+          {
+            "status": 200,
+            "body": {
+              "drawing.svg": "text 89 bytes, 056eec4af204ab6a40c4676a7361fbc9c6216a753f316d303a6606c95d2aa3ad"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "app_logo": null
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "text/html; charset=utf-8"
+            },
+            "body": "<page>"
+          },
+          {
+            "status": 200,
+            "body": {}
+          }
+        ]
+      }
+    ]
+  },
+  "system/logo that is refused": {
+    "checksum": "96688fc2ce92d898",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "app_logo": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "app_logo": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "app_logo": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "app_logo": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "app_logo": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "app_logo": null
             }
           }
         ]
@@ -409,6 +732,217 @@
       }
     ]
   },
+  "system/methods of the configuration: GET /api/config/1/": {
+    "checksum": "2b9d9e596ba76cf4",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "ai_enabled": null,
+              "app_logo": null,
+              "app_title": null,
+              "archive_file_generation": null,
+              "barcode_asn_prefix": null,
+              "barcode_dpi": null,
+              "barcode_enable_asn": null,
+              "barcode_enable_tag": null,
+              "barcode_enable_tiff_support": null,
+              "barcode_max_pages": null,
+              "barcode_retain_split_pages": null,
+              "barcode_store_values": null,
+              "barcode_string": null,
+              "barcode_tag_mapping": null,
+              "barcode_tag_split": null,
+              "barcode_upscale": null,
+              "barcodes_enabled": null,
+              "color_conversion_strategy": null,
+              "deskew": null,
+              "externally_configured_variables": [
+                "<name of a setting>"
+              ],
+              "id": 1,
+              "image_dpi": null,
+              "language": null,
+              "llm_api_key": null,
+              "llm_backend": null,
+              "llm_context_size": null,
+              "llm_embedding_api_key": null,
+              "llm_embedding_backend": null,
+              "llm_embedding_chunk_size": null,
+              "llm_embedding_endpoint": null,
+              "llm_embedding_model": null,
+              "llm_endpoint": null,
+              "llm_model": null,
+              "llm_output_language": null,
+              "llm_request_timeout": null,
+              "max_image_pixels": null,
+              "mode": null,
+              "output_type": null,
+              "pages": null,
+              "remote_ocr_api_key": null,
+              "remote_ocr_endpoint": null,
+              "remote_ocr_engine": null,
+              "remote_ocr_mode": null,
+              "rotate_pages": null,
+              "rotate_pages_threshold": null,
+              "unpaper_clean": null,
+              "user_args": null
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "system/methods of the configuration: GET /api/config/1/ as nobody": {
+    "checksum": "d380bcfe9b3983dd",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 401,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "www-authenticate": "Token"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "system/methods of the configuration: GET /api/config/1/ as viewer": {
+    "checksum": "e3045a32055593a6",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "system/methods of the configuration: GET /api/config/4711/": {
+    "checksum": "d74c65ed671c3eb4",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "system/methods of the configuration: GET /api/config/x/": {
+    "checksum": "b72c026ee5359d0a",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "system/methods of the configuration: PATCH /api/config/4711/ {\"app_title\":\"x\"}": {
+    "checksum": "278996f66a599e88",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "system/methods of the configuration: POST /api/config/ {\"app_title\":\"x\"}": {
+    "checksum": "68b4702577334770",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 405,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
   "system/release notes that are refused: GET /api/release_notes/ as nobody": {
     "checksum": "158b8ab118e62aaf",
     "results": [
@@ -449,6 +983,78 @@
               "x-version": "3.6.3"
             },
             "body": "<page>"
+          }
+        ]
+      }
+    ]
+  },
+  "system/secrets of the configuration": {
+    "checksum": "0508e96d84fccc1f",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "llm_api_key": "**********"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "llm_api_key": "**********"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "llm_api_key": "**********"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "llm_api_key": null
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "llm_api_key": null
+            }
           }
         ]
       }
@@ -616,6 +1222,632 @@
               "tasks.llmindex_status": "DISABLED",
               "tasks.redis_status": "OK",
               "tasks.sanity_check_status": "OK"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "system/values of the configuration": {
+    "checksum": "0b0f25bb9fe97bd0",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "ai_enabled": null,
+              "app_logo": null,
+              "app_title": null,
+              "archive_file_generation": "never",
+              "barcode_asn_prefix": null,
+              "barcode_dpi": null,
+              "barcode_enable_asn": null,
+              "barcode_enable_tag": null,
+              "barcode_enable_tiff_support": null,
+              "barcode_max_pages": null,
+              "barcode_retain_split_pages": null,
+              "barcode_store_values": null,
+              "barcode_string": null,
+              "barcode_tag_mapping": null,
+              "barcode_tag_split": null,
+              "barcode_upscale": null,
+              "barcodes_enabled": null,
+              "color_conversion_strategy": "Gray",
+              "deskew": false,
+              "externally_configured_variables": [
+                "<name of a setting>"
+              ],
+              "id": 1,
+              "image_dpi": 200,
+              "language": "deu+eng",
+              "llm_api_key": null,
+              "llm_backend": null,
+              "llm_context_size": null,
+              "llm_embedding_api_key": null,
+              "llm_embedding_backend": null,
+              "llm_embedding_chunk_size": null,
+              "llm_embedding_endpoint": null,
+              "llm_embedding_model": null,
+              "llm_endpoint": null,
+              "llm_model": null,
+              "llm_output_language": null,
+              "llm_request_timeout": null,
+              "max_image_pixels": 1000000.0,
+              "mode": "force",
+              "output_type": "pdfa-3",
+              "pages": 3,
+              "remote_ocr_api_key": null,
+              "remote_ocr_endpoint": null,
+              "remote_ocr_engine": null,
+              "remote_ocr_mode": null,
+              "rotate_pages": false,
+              "rotate_pages_threshold": 5.5,
+              "unpaper_clean": "clean-final",
+              "user_args": "{\"optimize\": 1}"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "ai_enabled": null,
+              "app_logo": null,
+              "app_title": null,
+              "archive_file_generation": "never",
+              "barcode_asn_prefix": "DOC",
+              "barcode_dpi": 200,
+              "barcode_enable_asn": true,
+              "barcode_enable_tag": true,
+              "barcode_enable_tiff_support": true,
+              "barcode_max_pages": 2,
+              "barcode_retain_split_pages": true,
+              "barcode_store_values": null,
+              "barcode_string": "CUT",
+              "barcode_tag_mapping": "{\"TAG:(.*)\": \"\\\\g<1>\"}",
+              "barcode_tag_split": true,
+              "barcode_upscale": 1.5,
+              "barcodes_enabled": true,
+              "color_conversion_strategy": "Gray",
+              "deskew": false,
+              "externally_configured_variables": [
+                "<name of a setting>"
+              ],
+              "id": 1,
+              "image_dpi": 200,
+              "language": "deu+eng",
+              "llm_api_key": null,
+              "llm_backend": null,
+              "llm_context_size": null,
+              "llm_embedding_api_key": null,
+              "llm_embedding_backend": null,
+              "llm_embedding_chunk_size": null,
+              "llm_embedding_endpoint": null,
+              "llm_embedding_model": null,
+              "llm_endpoint": null,
+              "llm_model": null,
+              "llm_output_language": null,
+              "llm_request_timeout": null,
+              "max_image_pixels": 1000000.0,
+              "mode": "force",
+              "output_type": "pdfa-3",
+              "pages": 3,
+              "remote_ocr_api_key": null,
+              "remote_ocr_endpoint": null,
+              "remote_ocr_engine": null,
+              "remote_ocr_mode": null,
+              "rotate_pages": false,
+              "rotate_pages_threshold": 5.5,
+              "unpaper_clean": "clean-final",
+              "user_args": "{\"optimize\": 1}"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": [
+              {
+                "ai_enabled": null,
+                "app_logo": null,
+                "app_title": null,
+                "archive_file_generation": "never",
+                "barcode_asn_prefix": "DOC",
+                "barcode_dpi": 200,
+                "barcode_enable_asn": true,
+                "barcode_enable_tag": true,
+                "barcode_enable_tiff_support": true,
+                "barcode_max_pages": 2,
+                "barcode_retain_split_pages": true,
+                "barcode_store_values": null,
+                "barcode_string": "CUT",
+                "barcode_tag_mapping": "{\"TAG:(.*)\": \"\\\\g<1>\"}",
+                "barcode_tag_split": true,
+                "barcode_upscale": 1.5,
+                "barcodes_enabled": true,
+                "color_conversion_strategy": "Gray",
+                "deskew": false,
+                "externally_configured_variables": [
+                  "<name of a setting>"
+                ],
+                "id": 1,
+                "image_dpi": 200,
+                "language": "deu+eng",
+                "llm_api_key": null,
+                "llm_backend": null,
+                "llm_context_size": null,
+                "llm_embedding_api_key": null,
+                "llm_embedding_backend": null,
+                "llm_embedding_chunk_size": null,
+                "llm_embedding_endpoint": null,
+                "llm_embedding_model": null,
+                "llm_endpoint": null,
+                "llm_model": null,
+                "llm_output_language": null,
+                "llm_request_timeout": null,
+                "max_image_pixels": 1000000.0,
+                "mode": "force",
+                "output_type": "pdfa-3",
+                "pages": 3,
+                "remote_ocr_api_key": null,
+                "remote_ocr_endpoint": null,
+                "remote_ocr_engine": null,
+                "remote_ocr_mode": null,
+                "rotate_pages": false,
+                "rotate_pages_threshold": 5.5,
+                "unpaper_clean": "clean-final",
+                "user_args": "{\"optimize\": 1}"
+              }
+            ]
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "ai_enabled": null,
+              "app_logo": null,
+              "app_title": null,
+              "archive_file_generation": null,
+              "barcode_asn_prefix": "DOC",
+              "barcode_dpi": 200,
+              "barcode_enable_asn": true,
+              "barcode_enable_tag": true,
+              "barcode_enable_tiff_support": true,
+              "barcode_max_pages": 2,
+              "barcode_retain_split_pages": true,
+              "barcode_store_values": null,
+              "barcode_string": "CUT",
+              "barcode_tag_mapping": "{\"TAG:(.*)\": \"\\\\g<1>\"}",
+              "barcode_tag_split": true,
+              "barcode_upscale": 1.5,
+              "barcodes_enabled": true,
+              "color_conversion_strategy": null,
+              "deskew": null,
+              "externally_configured_variables": [
+                "<name of a setting>"
+              ],
+              "id": 1,
+              "image_dpi": null,
+              "language": null,
+              "llm_api_key": null,
+              "llm_backend": null,
+              "llm_context_size": null,
+              "llm_embedding_api_key": null,
+              "llm_embedding_backend": null,
+              "llm_embedding_chunk_size": null,
+              "llm_embedding_endpoint": null,
+              "llm_embedding_model": null,
+              "llm_endpoint": null,
+              "llm_model": null,
+              "llm_output_language": null,
+              "llm_request_timeout": null,
+              "max_image_pixels": null,
+              "mode": null,
+              "output_type": null,
+              "pages": null,
+              "remote_ocr_api_key": null,
+              "remote_ocr_endpoint": null,
+              "remote_ocr_engine": null,
+              "remote_ocr_mode": null,
+              "rotate_pages": null,
+              "rotate_pages_threshold": null,
+              "unpaper_clean": null,
+              "user_args": null
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "ai_enabled": null,
+              "app_logo": null,
+              "app_title": null,
+              "archive_file_generation": null,
+              "barcode_asn_prefix": null,
+              "barcode_dpi": null,
+              "barcode_enable_asn": null,
+              "barcode_enable_tag": null,
+              "barcode_enable_tiff_support": null,
+              "barcode_max_pages": null,
+              "barcode_retain_split_pages": null,
+              "barcode_store_values": null,
+              "barcode_string": null,
+              "barcode_tag_mapping": null,
+              "barcode_tag_split": null,
+              "barcode_upscale": null,
+              "barcodes_enabled": null,
+              "color_conversion_strategy": null,
+              "deskew": null,
+              "externally_configured_variables": [
+                "<name of a setting>"
+              ],
+              "id": 1,
+              "image_dpi": null,
+              "language": null,
+              "llm_api_key": null,
+              "llm_backend": null,
+              "llm_context_size": null,
+              "llm_embedding_api_key": null,
+              "llm_embedding_backend": null,
+              "llm_embedding_chunk_size": null,
+              "llm_embedding_endpoint": null,
+              "llm_embedding_model": null,
+              "llm_endpoint": null,
+              "llm_model": null,
+              "llm_output_language": null,
+              "llm_request_timeout": null,
+              "max_image_pixels": null,
+              "mode": null,
+              "output_type": null,
+              "pages": null,
+              "remote_ocr_api_key": null,
+              "remote_ocr_endpoint": null,
+              "remote_ocr_engine": null,
+              "remote_ocr_mode": null,
+              "rotate_pages": null,
+              "rotate_pages_threshold": null,
+              "unpaper_clean": null,
+              "user_args": null
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "system/values of the configuration that are refused: PATCH /api/config/1/ {\"app_title\":\"A title that is much longer than forty-eight characters\"}": {
+    "checksum": "de6dbd86d8642222",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "app_title": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "system/values of the configuration that are refused: PATCH /api/config/1/ {\"archive_file_generation\":\"sometimes\"}": {
+    "checksum": "b6679b7c82b61c09",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "archive_file_generation": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "system/values of the configuration that are refused: PATCH /api/config/1/ {\"barcode_dpi\":0}": {
+    "checksum": "178f1b302b83aa84",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "barcode_dpi": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "system/values of the configuration that are refused: PATCH /api/config/1/ {\"barcode_upscale\":0.5}": {
+    "checksum": "1d6fa141fe59c5be",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "barcode_upscale": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "system/values of the configuration that are refused: PATCH /api/config/1/ {\"deskew\":\"perhaps\"}": {
+    "checksum": "749433938595ff4a",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "deskew": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "system/values of the configuration that are refused: PATCH /api/config/1/ {\"image_dpi\":0}": {
+    "checksum": "d9370d09bd150157",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "image_dpi": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "system/values of the configuration that are refused: PATCH /api/config/1/ {\"llm_endpoint\":\"not an address\"}": {
+    "checksum": "75a5a1d4e4569abe",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "llm_endpoint": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "system/values of the configuration that are refused: PATCH /api/config/1/ {\"max_image_pixels\":-1}": {
+    "checksum": "02af762814628ddd",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "max_image_pixels": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "system/values of the configuration that are refused: PATCH /api/config/1/ {\"mode\":\"always\"}": {
+    "checksum": "b1d08836819434f8",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "mode": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "system/values of the configuration that are refused: PATCH /api/config/1/ {\"pages\":-1}": {
+    "checksum": "ef1c724ceb2b1b26",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "pages": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "system/values of the configuration that are refused: PATCH /api/config/1/ {\"pages\":1.5}": {
+    "checksum": "1659dffef4edb0ec",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "pages": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "system/values of the configuration that are refused: PATCH /api/config/1/ {\"rotate_pages_threshold\":-1}": {
+    "checksum": "8c672ff2174f0be2",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "rotate_pages_threshold": [
+                "<text>"
+              ]
             }
           }
         ]

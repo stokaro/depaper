@@ -63,8 +63,8 @@ impl DocumentText {
             }
             _ if self.noise > 0 => [self.start.into_bytes(), noise(self.noise)].concat(),
             (None, Some("pdf")) => pdf(&self.pages),
-            (None, Some("txt" | "csv")) => self.pages.concat().into_bytes(),
-            _ => bail!("a file with pages needs the ending pdf, txt or csv"),
+            (None, Some("txt" | "csv" | "svg")) => self.pages.concat().into_bytes(),
+            _ => bail!("a file with pages needs the ending pdf, txt, csv or svg"),
         };
         Ok(Document {
             file: self.file,

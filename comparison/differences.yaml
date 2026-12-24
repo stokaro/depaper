@@ -1116,3 +1116,117 @@
   reference: {type: documents_deleted, data: {documents: ["{document.listed}"]}}
   issue: 83
   reason: Only users who could see a document hear that it is gone. The reference tells everybody.
+- case: system/*
+  field: headers.allow
+  reference: GET, POST, HEAD, OPTIONS
+  depaper: GET, HEAD, OPTIONS
+  issue: 80
+  reason: There is one application configuration, so nobody can create another. The reference names POST in the list of methods, and refuses it.
+- case: "system/methods of the configuration: POST *"
+  field: headers.content-type
+  depaper: application/json
+  issue: 25
+  reason: An error of the API always has a body with JSON.
+- case: "system/methods of the configuration: POST *"
+  field: body
+  depaper: {detail: <text>}
+  issue: 25
+  reason: An error of the API always has a body with JSON.
+- case: "system/icon of the page: *"
+  field: headers.cache-control
+  depaper: public, max-age=3600
+  issue: 80
+  reason: A browser asks for the icon only once in an hour.
+- case: system/logo
+  field: body
+  reference: <page>
+  depaper: <text>
+  issue: 80
+  reason: Without a logo, the answer is a short text and no page.
+- case: system/logo
+  field: headers.content-type
+  reference: text/html; charset=utf-8
+  depaper: text/plain; charset=utf-8
+  issue: 80
+  reason: Without a logo, the answer is a short text and no page.
+- case: system/logo
+  field: headers.cache-control
+  depaper: no-cache
+  issue: 80
+  reason: A browser asks whether the logo is still the same, so everybody sees a new logo at once.
+- case: system/logo
+  field: body.*
+  reference: PNG 92096 bytes, 3a4ffefc9cd986a341b3bb9cb86ffb00301b645b6f9c6cfb0307e8c9c89bacb6
+  depaper: PNG 109524 bytes, 3925d7421c27aa8330b60f6fbddecb3a6b97ba816c7ecf5dec13b984b78afe1a
+  issue: 80
+  reason: Both programs write the picture again, so the bytes are different. Depaper leaves the metadata out.
+- case: system/logo
+  field: headers.content-disposition
+  reference: attachment; filename="our_logo.png"
+  depaper: attachment; filename="our_logo.png"; filename*=utf-8''our_logo.png
+  issue: 80
+  reason: The header has the name in both forms, as for the file of a document.
+- case: system/logo
+  field: headers.content-disposition
+  reference: attachment; filename="drawing.svg"
+  depaper: attachment; filename="drawing.svg"; filename*=utf-8''drawing.svg
+  issue: 80
+  reason: The header has the name in both forms, as for the file of a document.
+- case: system/arguments of the text recognition
+  field: status
+  reference: 400
+  depaper: 200
+  issue: 80
+  reason: A client can send the arguments as an object too, and not only as a text with JSON. The answer always has the text.
+- case: system/arguments of the text recognition
+  field: body.user_args
+  reference: [<text>]
+  depaper: '{"optimize":1}'
+  issue: 80
+  reason: A client can send the arguments as an object too, and not only as a text with JSON. The answer always has the text.
+- case: system/arguments of the text recognition
+  field: status
+  reference: 200
+  depaper: 400
+  issue: 80
+  reason: Depaper refuses an argument that it does not know. Otherwise a typing error would have no effect, and nobody would see why.
+- case: system/arguments of the text recognition
+  field: body.user_args
+  reference: '{"no_such_option": 1}'
+  depaper: [<text>]
+  issue: 80
+  reason: Depaper refuses an argument that it does not know. Otherwise a typing error would have no effect, and nobody would see why.
+- case: "auth/permissions on lists: GET /api/config/*"
+  field: headers.allow
+  reference: GET, POST, HEAD, OPTIONS
+  depaper: GET, HEAD, OPTIONS
+  issue: 80
+  reason: There is one application configuration, so nobody can create another. The reference names POST in the list of methods, and refuses it.
+- case: accounts/*second factor
+  field: headers.set-cookie
+  reference: sessionid; Expires; HttpOnly; Max-Age=1814400; Path=/; SameSite=Lax
+  issue: 76
+  reason: A client with an API token gets no session, also not when it sets up an authenticator app.
+- case: accounts/second factor
+  field: headers.set-cookie
+  reference: messages; HttpOnly; Path=/; SameSite=Lax
+  issue: 76
+  reason: Depaper has no messages that wait in a cookie for the next page.
+- case: accounts/start with a second factor
+  field: body.url
+  reference: "otpauth://totp/root%40localhost?secret=<secret>&issuer=<name of the program>"
+  depaper: "otpauth://totp/admin?secret=<secret>&issuer=<name of the program>"
+  issue: 76
+  reason: The app shows the user name, because the sign-in asks for it. The reference shows the mail address if the account has one.
+- case: accounts/second factor of another user
+  field: body
+  reference: <page>
+  depaper: {detail: <text>}
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: accounts/second factor of another user
+  field: headers.content-type
+  reference: text/html; charset=utf-8
+  depaper: application/json
+  issue: 25
+  reason: An error of the API is always JSON.
