@@ -13,7 +13,7 @@ apt-get install --yes --quiet --no-install-recommends \
     tesseract-ocr-ara tesseract-ocr-chi-sim tesseract-ocr-heb tesseract-ocr-jpn
 # The free fonts for PDFs that only name their fonts, and for office files.
 apt-get install --yes --quiet --no-install-recommends \
-    fonts-liberation fonts-droid-fallback
+    fonts-liberation fonts-droid-fallback fonts-crosextra-carlito fonts-crosextra-caladea
 # Only the tests need these: veraPDF runs on Java, Poppler is a second opinion
 # about the PDFs, and strace shows what the converter for office files opens.
 apt-get install --yes --quiet --no-install-recommends default-jre-headless poppler-utils strace

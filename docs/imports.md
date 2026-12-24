@@ -48,7 +48,7 @@ Depaper reads these office files itself. It needs no Tika, no Gotenberg and no L
 - The date of the document is the day of creation that the file has. A time without a time zone counts in the one of the server. A date before 1980 is no date.
 - Fields and tables of contents stay as the author saved them.
 - OCR never runs, so a text inside of a picture is not found.
-- The pages have the fonts of the server.
+- The pages have the fonts of the server. Calibri and Cambria, the usual fonts of Office, need the free fonts Carlito and Caladea, which have the same widths and are in the image. Without them the import works too, but lines and pages can end at other places. On Debian they are in the packages `fonts-crosextra-carlito` and `fonts-crosextra-caladea`.
 - No macro runs, and nothing is loaded that the file names, neither from the network nor from the server.
 - The conversion of one file may take 5 minutes, or `PAPERLESS_WORKER_TIMEOUT` if that is shorter.
 

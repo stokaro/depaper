@@ -27,6 +27,8 @@ usr/share/tesseract-ocr/5/tessdata/configs/* | tesseract | Apache-2.0
 usr/share/tesseract-ocr/5/tessdata/tessconfigs/* | tesseract | Apache-2.0
 usr/share/tesseract-ocr/5/tessdata/pdf.ttf | tesseract | Apache-2.0
 usr/share/tesseract-ocr/5/tessdata/*.traineddata | language-data | Apache-2.0
+usr/local/share/fonts/caladea/*.ttf | font-caladea | OFL-1.1
+usr/local/share/fonts/carlito/*.ttf | font-carlito | OFL-1.1
 usr/local/share/fonts/liberation/*.ttf | font-liberation | OFL-1.1
 usr/local/share/fonts/droid/*.ttf | font-droid | Apache-2.0
 

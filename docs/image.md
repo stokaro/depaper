@@ -31,6 +31,7 @@ On amd64, a download has 128 MB, and the image on Debian had 167 MB. `docker ima
 | Port | 8000, or the one in `PAPERLESS_PORT` or `GRANIAN_PORT` |
 | User | `paperless` with the IDs 1000, or those in `USERMAP_UID` and `USERMAP_GID` |
 | Own scripts | `/custom-cont-init.d`, with the names `bash`, `sh`, `curl` and `gosu`, see [own scripts](#own-scripts) |
+| Fonts | Liberation and Droid Sans Fallback for PDF files that do not contain their fonts, and for office files. Carlito and Caladea take the place of Calibri and Cambria in [office files](imports.md#office-files). PDF files, scans and texts do not use them. A logo in the format SVG can, as it can use every font here. |
 | Text recognition | Tesseract with English, German, French, Italian and Spanish, and more with `PAPERLESS_OCR_LANGUAGES` |
 
 ## What is missing
@@ -314,7 +315,7 @@ No distribution updates the parts of this image. A repaired version comes only w
 | Ptah | [`tools/install-ptah.sh`](../tools/install-ptah.sh) and `crates/database/src/ptah.rs` | its [releases](https://github.com/stokaro/ptah/releases) |
 | gosu | `ADD` line, and the version of Go in `GO` | its [notes about security](https://github.com/tianon/gosu/blob/master/SECURITY.md) |
 | musl, OpenSSL, zlib, libjpeg-turbo, libedit, ncurses, certificates, time zones | none: the build takes the newest packages of the Alpine version in `ALPINE` and `RUST` | [the list of Alpine](https://security.alpinelinux.org) |
-| Fonts for PDFs | none: the newest packages of Debian 13 | [the list of Debian](https://www.debian.org/security/) |
+| Fonts | none: the newest packages of Debian 13 | [the list of Debian](https://www.debian.org/security/) |
 | Packages of the web interface | `web/pnpm-lock.yaml` | `pnpm audit` in `web/` |
 
 To update a part, change its version and its checksum, build the image and run its [tests](#tests). With a wrong checksum the build stops. A new version of `bash` or `sh` can change the [list of differences](#the-shell), and the tests say so. Three of the files in `image/shells/repairs` go away with the next version of Oils, and each file says when. The build stops if one does not fit any more. The packages of Alpine and Debian have no checksum in this repository, but the signature of the distribution. For new ones, build without old layers:

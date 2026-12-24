@@ -588,6 +588,31 @@ fn a_document_inside_of_a_letter_is_not_lost_in_silence() {
     assert_eq!(office.missing, expected);
 }
 
+/// Lines and pages end at the same places only with the same widths.
+#[test]
+fn the_usual_fonts_of_office_have_free_ones_in_their_place() {
+    let folder = folder("office-fonts");
+    let bold = "<w:rPr><w:b/></w:rPr>";
+    let cambria = "<w:rPr><w:rFonts w:ascii=\"Cambria\" w:hAnsi=\"Cambria\"/><w:b/></w:rPr>";
+    let letter = changed(&office::docx(), LETTER, bold, cambria);
+    let minor = "<a:minorFont><a:latin typeface=\"Arial\"/>";
+    let calibri = minor.replace("Arial", "Calibri");
+    let talk = changed(&office::pptx(), "ppt/theme/theme1.xml", minor, &calibri);
+    // Its only font is Calibri.
+    let table = pack(&office::xlsx().parts);
+    for (name, media_type, content, font) in [
+        ("letter.docx", DOCX, letter, "Caladea-Bold"),
+        ("table.xlsx", XLSX, table, "Carlito"),
+        ("talk.pptx", PPTX, talk, "Carlito"),
+    ] {
+        let file = folder.join(name);
+        std::fs::write(&file, content).unwrap();
+        let office = PROCESSING.office(&file, media_type, &Stop::default());
+        let fonts = fonts(&office.unwrap().pdf);
+        assert!(fonts.contains(font), "{name}: {fonts}");
+    }
+}
+
 /// They stand in a stream of numbered values, and not in a part with XML.
 #[test]
 fn a_file_from_before_2007_has_its_properties_too() {

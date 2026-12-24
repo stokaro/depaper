@@ -146,7 +146,7 @@ The words of the 334 converted `xlsx` files were read from their XML and looked 
 
 224 of the 334 files have no line at all. 320 have a date of creation.
 
-A number that is wider than its column is `####` on the page, as in Excel, and the text has the number. 25 files have 1,867 such cells. Nobody has looked at these files in Excel, so it is not known which of them are too narrow there too. Two differences remain ([#297](https://github.com/stokaro/depaper/issues/297)): a date with the name of a month in another language has the English name, and GridCraft makes a column a little narrower than LibreOffice.
+A number that is wider than its column is `####` on the page, as in Excel, and the text has the number. With Liberation Sans in place of Calibri, 25 files had 1,867 such cells. With Carlito, 17 files have 1,309. Nobody has looked at these files in Excel, so it is not known which of them are too narrow there too. Two differences remain ([#297](https://github.com/stokaro/depaper/issues/297)): a date with the name of a month in another language has the English name, and GridCraft makes a column a little narrower than LibreOffice.
 
 For tables, the PDF has at least 99% of the words of 197 of 247 `xlsx` and 189 of 305 `xls` files. The largest losses are pages after the limit of 2,000, which the report names, and header, footer, comments and charts of `xls` files. Many small ones are words that the edge of a cell cuts at another letter than in LibreOffice.
 
@@ -343,7 +343,8 @@ WordCraft, GridCraft and DeckCraft each name another commit of craft-libs, so ab
 Removing the symbols and optimizing across crates (`lto = "thin"`) makes the program on Alpine Linux 64.6 MB, and the build takes 27 minutes in place of 10. Depaper does not do that now. [#301](https://github.com/stokaro/depaper/issues/301) looks for a way that costs less.
 
 - The build on Alpine Linux needs no other C library and no fontconfig. The three invented files were converted there with an empty environment, with all words and all fonts.
-- The libraries look for fonts in `/usr/share/fonts`, `/usr/local/share/fonts` and the font folders of the user. The image has Liberation and Droid Sans Fallback in `/usr/local/share/fonts`, and nothing else is needed.
+- The libraries look for fonts in `/usr/share/fonts`, `/usr/local/share/fonts` and the font folders of the user. The image has Liberation, Droid Sans Fallback, Carlito and Caladea in `/usr/local/share/fonts`, and nothing else is needed.
+- Carlito and Caladea have the widths of Calibri and Cambria, the usual fonts of Office since 2007, so lines and pages end at the same places. They add 3.1 MB. WordCraft and DeckCraft ask for them by name, and `crates/sheet-pdf` does it for tables. Without them, Liberation Sans and Serif take their place. PDF files, scans and texts do not use them, because Depaper asks for the files of Liberation and Droid Sans Fallback by their names there. The 78 test documents gave the same texts, positions of words and pictures of pages with the two fonts and without them. A logo in the format SVG can use every installed font, so also these.
 - The first build takes 10 minutes longer on 3 processors.
 - A build with an empty cache downloads the four repositories of ArtCraft, 0.9 GB. That takes about 70 seconds longer, for each package of the workspace, because Cargo reads the description of each package in `Cargo.lock`.
 
@@ -356,6 +357,7 @@ All crates are under "MIT or Apache-2.0" or another license that `deny.toml` had
 | `jpeg-encoder` | (MIT or Apache-2.0) and IJG | This software is based in part on the work of the Independent JPEG Group. This sentence must stay in the documentation. |
 | Source Sans 3, Inter, Source Serif 4, JetBrains Mono, built in by WordCraft | OFL-1.1 | The license text goes with the program. The fonts are not sold alone. |
 | Liberation Serif, built in by `crates/last-font` | OFL-1.1 | the same, and Depaper has the text already |
+| Carlito and Caladea, files from the Debian packages `fonts-crosextra-carlito` and `fonts-crosextra-caladea` | OFL-1.1 | The license texts are in the folder of the licenses of the image. |
 
 There is no font under the Ubuntu license, and no code under a copyleft license. The names of licenses alone do not show that, so the comments of all packages were searched for programs under a copyleft license. [`xtask/origins.md`](../../xtask/origins.md) has the result, and `cargo xtask licenses` repeats the search for the packages of the program. `cargo xtask licenses` collects the texts for the image. It now also reads the fonts of ArtCraft, and it has the texts of two projects that leave them out of their packages.
 
