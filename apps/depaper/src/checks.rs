@@ -100,7 +100,11 @@ fn check_folders(settings: &Settings, responsible: Folders, findings: &mut Findi
         needed.push(usual);
     }
     for (setting, folder) in needed {
+        // The container does not create a folder for the trash.
+        let mut of_container = settings.container_folders.iter();
+        let comes_later = of_container.any(|one| one.path == folder);
         let result = match responsible {
+            _ if !comes_later && !folder.exists() => Err(ErrorKind::NotFound.into()),
             Folders::Ready => is_writable(&folder),
             Folders::CreatedLater if folder.exists() => is_writable(&folder),
             Folders::CreatedLater | Folders::RepairedLater => is_not_read_only(&folder),
@@ -149,6 +153,13 @@ fn explain(setting: &str, folder: &Path, error: &io::Error) -> String {
                 format!("give it to the user {user}, who runs Depaper,"),
             )
         }
+        // The same error means that there is no free inode.
+        ErrorKind::StorageFull | ErrorKind::QuotaExceeded => (
+            format!("the disk with the folder {folder:?} can take no more files: {error}"),
+            "free some space there. If it has free space, it has too many files: remove some, or \
+             use a disk with more inodes,"
+                .to_owned(),
+        ),
         _ => (
             format!("Depaper cannot write to the folder {folder:?}: {error}"),
             "repair it,".to_owned(),
@@ -160,4 +171,29 @@ fn explain(setting: &str, folder: &Path, error: &io::Error) -> String {
 /// The settings for a check that may not leave a folder behind.
 pub fn without_traces(settings: &mut Settings) {
     settings.directories.scratch = std::env::temp_dir();
+}
+
+#[cfg(test)]
+mod tests {
+    use rustix::io::Errno;
+
+    use super::*;
+
+    /// Linux has one error for both.
+    #[test]
+    fn a_disk_without_inodes_is_explained() {
+        let text = explain(
+            "PAPERLESS_DATA_DIR",
+            Path::new("/data"),
+            &Errno::NOSPC.into(),
+        );
+        for part in [
+            "\"/data\"",
+            "free some space",
+            "inodes",
+            "PAPERLESS_DATA_DIR",
+        ] {
+            assert!(text.contains(part), "{text}");
+        }
+    }
 }

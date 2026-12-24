@@ -134,14 +134,29 @@ async fn a_folder_must_be_there_and_writable() {
 async fn the_command_check_changes_nothing() {
     let test = TestDatabase::create(System::Sqlite).await;
     let mut check = complete("check", &test);
-    let (code, log) = output(&mut check);
+    let scratch = test.directory.path().join("scratch");
+    let (code, log) = output(check.env("PAPERLESS_SCRATCH_DIR", &scratch));
     assert_eq!(code, Some(0), "{log}");
+    assert!(!scratch.exists());
     contains(&log, &["the checks found no error"]);
     assert!(
         !log.contains(" WARN ") || log.contains("no web interface"),
         "{log}"
     );
     assert!(!test.directory.path().join("depaper.sqlite3").exists());
+
+    // The next start of the container creates the data folder, but not the trash.
+    let missing = test.directory.path().join("missing");
+    let mut in_container = complete_again("check", &test);
+    in_container
+        .env("DEPAPER_CONTAINER", "yes")
+        .env("PAPERLESS_DATA_DIR", &missing);
+    let (code, log) = output(&mut in_container);
+    assert_eq!(code, Some(0), "{log}");
+    let (code, log) = output(in_container.env("PAPERLESS_TRASH_DIR", missing.join("trash")));
+    assert_eq!(code, Some(1), "{log}");
+    contains(&log, &["does not exist", "correct PAPERLESS_TRASH_DIR"]);
+    assert!(!missing.exists());
 
     // The same beside a running server.
     let server = Server::run(complete_again("serve", &test).env(LANGUAGE, "deu"));
@@ -160,21 +175,6 @@ async fn the_command_check_changes_nothing() {
     contains(&log, &["PAPERLESS_SECRET_KEY is not set"]);
 }
 
-/// Like `complete`, for a test that has the programs already.
-fn complete_again(name: &str, test: &TestDatabase) -> Command {
-    fs::remove_dir_all(test.directory.path().join("programs")).unwrap();
-    complete(name, test)
-}
-
-#[tokio::test]
-async fn commands_stop_on_errors() {
-    let test = TestDatabase::create(System::Sqlite).await;
-    for name in ["migrate", "manage_superuser"] {
-        let mut command = complete(name, &test);
-        // A command without this need works without the key.
-        command.env_remove("PAPERLESS_SECRET_KEY");
-        let log = failure(command.env(LANGUAGE, "xyz"));
-        contains(&log, &["not installed: xyz;"]);
 /// Somebody has named the file of a password in the wrong variable. Many
 /// messages have a value of these settings.
 #[tokio::test]
@@ -211,6 +211,21 @@ async fn no_message_has_the_content_of_a_secret_file() {
     }
 }
 
+/// Like `complete`, for a test that has the programs already.
+fn complete_again(name: &str, test: &TestDatabase) -> Command {
+    fs::remove_dir_all(test.directory.path().join("programs")).unwrap();
+    complete(name, test)
+}
+
+#[tokio::test]
+async fn commands_stop_on_errors() {
+    let test = TestDatabase::create(System::Sqlite).await;
+    for name in ["migrate", "manage_superuser"] {
+        let mut command = complete(name, &test);
+        // A command without this need works without the key.
+        command.env_remove("PAPERLESS_SECRET_KEY");
+        let log = failure(command.env(LANGUAGE, "xyz"));
+        contains(&log, &["not installed: xyz;"]);
         assert!(!test.directory.path().join("depaper.sqlite3").exists());
         let (code, log) = output(command.env_remove(LANGUAGE));
         assert_eq!(code, Some(0), "{log}");

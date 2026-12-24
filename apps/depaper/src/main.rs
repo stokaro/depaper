@@ -165,16 +165,20 @@ fn main() -> ExitCode {
         }
         _ => {}
     }
+    let environment = Environment::new(std::env::vars_os());
+    let container = environment.container();
+    let is_container = container.as_ref().is_ok_and(|one| one.is_container);
     let step = match command {
         Command::CheckStart { .. } => Step::Check,
+        // The next start of the container repairs some things, so they are no
+        // mistakes.
+        Command::Check if is_container => Step::Check,
         Command::PrepareFolders => Step::Folders,
         _ => Step::Work,
     };
     if step != Step::Work {
         log::start(false);
     }
-    let environment = Environment::new(std::env::vars_os());
-    let container = environment.container();
     match (&command, &container) {
         (Command::ContainerUser, Ok(container)) => {
             println!("{}", container::Owner::from(container.user));
@@ -227,7 +231,6 @@ fn main() -> ExitCode {
         errors: problems.into_iter().cloned().collect(),
         warnings,
     };
-    let is_container = container.as_ref().is_ok_and(|one| one.is_container);
     let parts = command.needs_installation().then(|| {
         if step == Step::Check || matches!(command, Command::Check) {
             checks::without_traces(&mut settings);
@@ -243,7 +246,9 @@ fn main() -> ExitCode {
     let Findings { errors, warnings } = findings;
     // The server says the warnings after the scripts of the image. If it will
     // not start, it cannot say them. A spelling mistake can be the reason.
-    if !command.is_part_of_the_image() || step == Step::Check && !errors.is_empty() {
+    let says_warnings =
+        !command.is_part_of_the_image() || step == Step::Check && !errors.is_empty();
+    if says_warnings {
         warn(&warnings);
     }
     for error in &errors {
@@ -264,7 +269,7 @@ fn main() -> ExitCode {
         }
         (command, _) => block_on(run(command, &settings, step, parts)),
     };
-    if step == Step::Check && result.is_err() {
+    if step == Step::Check && !says_warnings && result.is_err() {
         warn(&warnings);
     }
     end(result)

@@ -604,6 +604,18 @@ test_runs_commands() {
     volume data
     local options=(--rm --label "run=$run" --env "PAPERLESS_SECRET_KEY=$secret"
         --env "PAPERLESS_ADMIN_PASSWORD=$password" --volume "$run-data:$home/data")
+    # The next start corrects this owner, and the check changes nothing.
+    volume of-other
+    shell of-other 'mkdir /files/documents; chown -R 5000:5000 /files'
+    local list='find /files -printf "%p %U:%G %m %C@\n" | sort' before check
+    before=$(shell of-other "$list")
+    for check in "depaper check" "python3 manage.py check"; do
+        # shellcheck disable=SC2086
+        contains "$(docker run --rm --label "run=$run" --env "PAPERLESS_SECRET_KEY=$secret" \
+            --volume "$run-of-other:$home/data" "$image" $check 2>&1)" "the checks found no error"
+        equal "the files after a check" "$before" "$(shell of-other "$list")"
+    done
+
     # Before the first start of the server, in a folder of root. Docker gives an
     # empty volume the owner of the folder in the image.
     shell data 'touch /files/not-empty; chown root:root /files'

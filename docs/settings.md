@@ -201,10 +201,11 @@ paperless-ngx has this rule only in its container and only for the environment. 
 
 The server checks the installation before it changes anything. `depaper check` does the same checks and nothing else, also while the server runs. Its exit code is 0 if there is no error.
 
-The checks go on after a mistake, so the log has all errors at once. Each of these stops the start:
+The checks go on after a mistake, so the log has all errors of the settings, the folders and the programs at once. Depaper asks the database last, and only if each setting has a right value. So a mistake in the database can appear after you have corrected the others. Each of these stops the start:
 
 - A setting has a wrong value, or `PAPERLESS_SECRET_KEY` is missing.
-- The data, media, consumption or trash folder does not exist, or Depaper cannot write to it. The message names the folder and its setting. If no setting names the consumption folder, it counts only when a folder of the host or a volume with a name is mounted at the usual place.
+- Depaper cannot write to the data, media, consumption or trash folder. The message names the folder and its setting. If no setting names the consumption folder, it counts only when a folder of the host or a volume with a name is mounted at the usual place.
+- One of these folders does not exist. In the container, this is no mistake for the data, media and consumption folders: the start creates them. So a wrong path, such as `PAPERLESS_DATA_DIR=/other` or one with a space too many, gives a new and empty archive inside the container. The log has a warning that the folder is not mounted. Look for it after each change of a path.
 - Tesseract has no data for a language in `PAPERLESS_OCR_LANGUAGE`.
 - The built web interface is not where `DEPAPER_WEB_DIR` says.
 - The database cannot be reached, belongs to a newer version of Depaper, or has old data that Depaper [cannot take over](migration.md).

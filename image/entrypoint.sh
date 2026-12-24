@@ -26,12 +26,19 @@ fi
 # Nothing changes in the folders before this check: another program can use them
 # at this moment, or a volume is missing. A command can be the way out, so it
 # runs all the same.
-if [ "$*" = "depaper serve" ]; then
+case "$*" in
+"depaper serve")
     "$program" check-start --server || exit 1
     "$program" prepare-folders
-elif "$program" check-start; then
-    "$program" prepare-folders
-else
-    echo "The folders and the owners of the files stay as they are." >&2
-fi
+    ;;
+# This one changes nothing, and does the same check itself.
+"depaper check" | "python3 manage.py check" | "python3 "*"/manage.py check") ;;
+*)
+    if "$program" check-start; then
+        "$program" prepare-folders
+    else
+        echo "The folders and the owners of the files stay as they are." >&2
+    fi
+    ;;
+esac
 exec "$@"
