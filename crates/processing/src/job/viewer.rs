@@ -261,7 +261,8 @@ impl OpenFile<'_> {
 
     /// Tells whether nothing is on the page.
     pub fn is_empty(&self, page: usize) -> Result<bool> {
-        Ok(self.page(page)?.objects().is_empty())
+        let page = self.page(page)?;
+        Ok(guarded(|| page.objects().is_empty()))
     }
 
     /// Size of the upright page in points.

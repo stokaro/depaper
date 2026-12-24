@@ -11,7 +11,7 @@ use super::named_fonts::{Explained, UNKNOWN, explain};
 use super::qpdf;
 use super::source;
 use super::viewer::{NotOpened, OpenFile, Undrawn, Viewer};
-use crate::error::{Error, FileError, Result};
+use crate::error::{Error, FileError, InstallationError, Result};
 use crate::pdf::{Object, PdfFile};
 use crate::processing::cannot_read;
 use crate::rules::{Facts, Protection};
@@ -351,10 +351,15 @@ pub fn repair_warning(repairs: &[String]) -> Option<String> {
 
 /// What a person should know about a damaged file that is only read. PDFium
 /// repairs a file without a word, so an empty page is the reason to ask qpdf.
-fn damage(context: &Context<'_>, document: &Document<'_>, input: &Path) -> Result<Vec<String>> {
+fn damage(
+    context: &Context<'_>,
+    document: &Document<'_>,
+    texts: &[String],
+    input: &Path,
+) -> Result<Vec<String>> {
     let mut empty = Vec::new();
-    for page in 0..document.texts().page_count() {
-        if document.texts().is_empty(page)? {
+    for (page, text) in texts.iter().enumerate() {
+        if text.trim().is_empty() && document.texts().is_empty(page)? {
             empty.push(page);
         }
     }
@@ -363,6 +368,10 @@ fn damage(context: &Context<'_>, document: &Document<'_>, input: &Path) -> Resul
         asked = match qpdf::repair(context, input, &context.file("asked.pdf")) {
             // PDFium can read more than qpdf.
             Err(Error::File(error)) => vec![error.to_string()],
+            // PDFium has read the file, so it is not lost with this answer.
+            Err(Error::Installation(
+                InstallationError::Stopped { .. } | InstallationError::OutOfMemory { .. },
+            )) => Vec::new(),
             other => other?,
         };
         &asked
@@ -412,7 +421,7 @@ fn read_facts(viewer: &Viewer, context: &Context<'_>, input: &Path, way: Way) ->
     }
     facts.pages = (0..texts.page_count()).map(text).collect::<Result<_>>()?;
     facts.warnings = document.warnings.clone();
-    facts.damage = damage(context, &document, input)?;
+    facts.damage = damage(context, &document, &facts.pages, input)?;
     for (page, text) in facts.pages.iter().enumerate() {
         let problems = document.problems_of_text(page, text)?.into_iter();
         let problems = problems.map(|problem| format!("page {}: {problem}", page + 1));
