@@ -228,7 +228,7 @@ A fax can lose lines on the telephone network. A line that cannot be read looks 
 
 ## Measurements
 
-The 68 documents of [`crates/test-documents`](../../crates/test-documents/README.md) went through Depaper and through the reference v3.6.3. All of them are invented. Both ran on the same machine, a Mac with Apple silicon, in Linux containers for arm64, with the languages `deu+eng+fra+ita+spa`. veraPDF 1.28.2 checked the archive files, and poppler read their words. Both are only test tools and not a part of Depaper.
+68 documents of [`crates/test-documents`](../../crates/test-documents/README.md) went through Depaper and through the reference v3.6.3. All of them are invented. Documents that came later are not in these tables. Both ran on the same machine, a Mac with Apple silicon, in Linux containers for arm64, with the languages `deu+eng+fra+ita+spa`. veraPDF 1.28.2 checked the archive files, and poppler read their words. Both are only test tools and not a part of Depaper.
 
 ### An archive file for every document
 
@@ -340,7 +340,7 @@ The reference ran with 11 documents for each setting, Depaper with the same ones
 | Hebrew, `page-hebrew.png` | 34 of 34 in both |
 | Chinese and Japanese | 5 of 5 in both |
 
-Depaper also converted all 68 documents to PDF/A-1 and PDF/A-3, with `Gray` and with `clean-final`. 65 documents have an archive file in each of these runs, and veraPDF accepted all of them. The other three are `odd-huge-page.pdf`, `picture-cmyk.jpg` and `named-georgian.pdf`.
+Depaper also converted these 68 documents to PDF/A-1 and PDF/A-3, with `Gray` and with `clean-final`. 65 documents have an archive file in each of these runs, and veraPDF accepted all of them. The other three are `odd-huge-page.pdf`, `picture-cmyk.jpg` and `named-georgian.pdf`.
 
 ### Files made to break converters
 
