@@ -230,18 +230,21 @@ impl OpenFile<'_> {
         guarded(|| self.document.pages().get(index)).map_err(page_error)
     }
 
-    /// Everything but the text of the pages.
-    pub fn facts(&self) -> Facts {
-        // An empty field for a signature is not a signature.
-        let is_signed = guarded(|| {
+    /// An empty field for a signature is not a signature.
+    pub fn is_signed(&self) -> bool {
+        guarded(|| {
             let mut signatures = self.document.signatures().iter();
             signatures.any(|signature| !signature.bytes().is_empty())
-        });
+        })
+    }
+
+    /// Everything but the text of the pages.
+    pub fn facts(&self) -> Facts {
         let revision = self.document.permissions().security_handler_revision();
         let is_open = matches!(revision, Ok(PdfSecurityHandlerRevision::Unprotected));
         Facts {
             is_tagged: self.document.catalog().is_tagged(),
-            is_signed,
+            is_signed: self.is_signed(),
             protection: if is_open {
                 Protection::None
             } else {

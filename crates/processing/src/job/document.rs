@@ -139,7 +139,10 @@ impl<'a> Document<'a> {
         };
         let mut warnings = Vec::new();
         let mut repairs = Vec::new();
-        let mut opened = match viewer.open(input) {
+        let original = viewer.open(input);
+        // The repaired file can be without the signature.
+        let is_signed = original.as_ref().is_ok_and(OpenFile::is_signed);
+        let mut opened = match original {
             _ if way.is_repaired => None,
             Err(NotOpened::NeedsPassword) => return Err(FileError::NeedsPassword.into()),
             Ok(file) => Some(file),
@@ -197,7 +200,8 @@ impl<'a> Document<'a> {
                 shown = whole;
             }
         }
-        let facts = shown.facts();
+        let mut facts = shown.facts();
+        facts.is_signed |= is_signed;
         let mut doubtful = HashSet::new();
         let named = context.file("named.pdf");
         if needs_structure || shown.has_named_fonts() {

@@ -527,39 +527,44 @@ fn write(test: &str, name: &str, content: &[u8]) -> PathBuf {
 
 #[test]
 fn a_signed_pdf_stays_the_only_file() {
-    let signed = |contents: &str| {
-        let signature = format!(
-            "<</Type/Sig/Filter/Adobe.PPKLite/SubFilter/adbe.pkcs7.detached\
-             /ByteRange[0 100 200 100]/Contents{contents}>>"
-        );
+    let signed = |pages: &str| {
+        let signature = "<</Type/Sig/Filter/Adobe.PPKLite/SubFilter/adbe.pkcs7.detached\
+             /ByteRange[0 100 200 100]/Contents<0123456789abcdef>>>";
         let field = "<</Type/Annot/Subtype/Widget/FT/Sig/T(Signature)/Rect[0 0 0 0]/F 2/V 5 0 R>>";
         pdf_of(&[
             "<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[4 0 R]/SigFlags 3>>>>",
-            "<</Type/Pages/Kids[3 0 R]/Count 1>>",
+            pages,
             "<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 300]/Annots[4 0 R]>>",
             field,
-            &signature,
+            signature,
         ])
     };
-    let file = write("signed", "signed.pdf", &signed("<0123456789abcdef>"));
-    let process = |change: fn(&mut Settings)| {
-        PROCESSING
-            .process(&file, Source::Pdf, &settings(change), &Stop::default())
-            .unwrap()
-    };
-    let processed = process(always);
-    assert!(processed.archive.is_none() && processed.page_count == Some(1));
-    assert!(processed.report.to_string().contains("signed"));
-    let processed = process(|settings| {
-        always(settings);
-        settings.ignore_signatures = true;
-    });
-    assert!(processed.archive.is_some());
-    assert!(
-        processed.report.to_string().contains("signature"),
-        "{}",
-        processed.report
-    );
+    let whole = "<</Type/Pages/Kids[3 0 R]/Count 1>>";
+    // qpdf refuses the loop, and a copy of the page has no signature.
+    let loops = "<</Type/Pages/Kids[2 0 R 3 0 R]/Count 2>>";
+    for (name, pages, lost) in [
+        ("signed.pdf", whole, "signature"),
+        ("signed-loop.pdf", loops, "1 of its 2 pages can be read"),
+    ] {
+        let file = write("signed", name, &signed(pages));
+        let process = |change: fn(&mut Settings)| {
+            PROCESSING
+                .process(&file, Source::Pdf, &settings(change), &Stop::default())
+                .unwrap()
+        };
+        let processed = process(always);
+        let report = processed.report.to_string();
+        assert!(processed.archive.is_none(), "{name}: {report}");
+        assert_eq!(processed.page_count, Some(1), "{name}: {report}");
+        assert!(report.contains("the PDF is signed"), "{name}: {report}");
+        let processed = process(|settings| {
+            always(settings);
+            settings.ignore_signatures = true;
+        });
+        let report = processed.report.to_string();
+        assert!(processed.archive.is_some(), "{name}: {report}");
+        assert!(report.contains(lost), "{name}: {report}");
+    }
 }
 
 #[test]
