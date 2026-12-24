@@ -3,6 +3,7 @@
 mod image;
 mod licenses;
 mod migration;
+mod origins;
 mod skills;
 
 use std::collections::BTreeSet;
@@ -39,7 +40,9 @@ Usage: cargo xtask <command>
   licenses <file> [<folder>[:<features>]...]
                          Write the license texts of all packages in the program
                          `depaper`, or in the Rust packages in these folders,
-                         for the image
+                         for the image. Fails if a comment in one of them
+                         names a copyleft program as the origin of code, and
+                         nobody has read the place
   image <table> <texts> <versions> <folder> <file>
                          Check that each file of the image in the folder belongs
                          to a part with an allowed license and its text, and

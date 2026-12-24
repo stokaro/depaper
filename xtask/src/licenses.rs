@@ -10,8 +10,8 @@ use std::process::Command;
 
 use serde_json::Value;
 
-use crate::Result;
 use crate::image::check_license;
+use crate::{Result, origins};
 
 /// The beginnings of the file names, in upper case.
 const NAMES: [&str; 7] = [
@@ -69,6 +69,7 @@ pub fn write(root: &Path, file: &Path, programs: &[&str]) -> Result<()> {
         }
     }
     let packages: Vec<_> = packages.into_values().collect();
+    origins::check(packages.iter().map(|of| (of.name, of.folder)))?;
     let own: Vec<_> = packages.iter().map(Package::texts).collect::<Result<_>>()?;
     let inner: Vec<_> = packages
         .iter()
@@ -171,6 +172,7 @@ enum Start {
 }
 
 struct Package<'a> {
+    name: &'a str,
     /// The name and the version.
     title: String,
     license: &'a str,
@@ -292,6 +294,7 @@ fn packages(metadata: &Value, start: Start) -> Result<Vec<Package<'_>>> {
         .filter(|id| start == Start::Root || !packages[id]["source"].is_null())
         .map(|id| packages[id])
         .map(|package| Package {
+            name: text(package, "name"),
             title: format!("{} {}", text(package, "name"), text(package, "version")),
             license: text(package, "license"),
             repository: text(package, "repository"),
