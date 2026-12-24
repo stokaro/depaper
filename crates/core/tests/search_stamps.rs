@@ -1,5 +1,6 @@
 //! Each function that changes something in the search index writes a new stamp
-//! for the documents. A new table or function makes these tests fail until it
+//! for the documents, and each one that changes a document writes an event for
+//! the live connections. A new table or function makes these tests fail until it
 //! is in one of the lists.
 
 mod common;
@@ -17,7 +18,7 @@ use depaper_core::{
     UserInput,
 };
 use depaper_database::System;
-use depaper_database::sea_query::{Alias, Expr, ExprTrait, Func, Query};
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Func, Order, Query};
 use serde_json::json;
 
 /// The tables that `search::entries` reads, and the documents of a row.
@@ -126,6 +127,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::end_second_step",
     "Archive::end_session",
     "Archive::finish_second_step",
+    "Archive::forget_live_events",
     "Archive::get",
     "Archive::get_details",
     "Archive::is_new",
@@ -155,6 +157,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Documents::of",
     "Entries::next",
     "Entries::read",
+    "Event::documents_changed",
     "Event::write",
     "Imports::add",
     "Imports::queue",
@@ -254,6 +257,13 @@ fn behind_generics(header: &str) -> &str {
 async fn watch(test: &Test) {
     test.sql("CREATE TABLE changed_documents (id INTEGER)")
         .await;
+    test.sql("CREATE TABLE touched_documents (id INTEGER)")
+        .await;
+    test.sql(
+        "CREATE TRIGGER touched BEFORE UPDATE OF modified_at, deleted_at ON depaper_documents \
+         BEGIN INSERT INTO touched_documents VALUES (NEW.id); END",
+    )
+    .await;
     for (table, documents) in IN_THE_INDEX {
         let mut columns = columns(test, table).await;
         columns.retain(|column| !NOT_IN_THE_INDEX.contains(&(table, column)));
@@ -277,25 +287,57 @@ type Work<'a> = Pin<Box<dyn Future<Output = ()> + 'a>>;
 
 /// Runs a function that must change these documents, and no other ones.
 async fn check(test: &Test, name: &str, work: Work<'_>, expected: &[i64]) {
-    test.sql("DELETE FROM changed_documents").await;
+    for table in [
+        "changed_documents",
+        "touched_documents",
+        "depaper_live_events",
+    ] {
+        test.sql(&format!("DELETE FROM {table}")).await;
+    }
     let before = stamps(test).await;
     work.await;
     let after = stamps(test).await;
-    let changed = Query::select()
-        .distinct()
-        .column(Alias::new("id"))
-        .from(Alias::new("changed_documents"))
-        .take();
-    let mut connection = test.database.connection().await.unwrap();
-    let changed: Vec<(i64,)> = connection.fetch_all(&changed).await.unwrap();
-    let changed: Vec<_> = changed.into_iter().map(|(id,)| id).collect();
+    let changed = documents_in(test, "changed_documents").await;
     assert_eq!(changed, expected, "{name}");
+    let touched = documents_in(test, "touched_documents").await;
+    assert_eq!(
+        touched,
+        documents_of_events(test).await,
+        "{name} changes a document without an event for the live connections"
+    );
     for id in changed {
         assert!(
             after.get(&id) > before.get(&id),
             "{name} changes a document without `search::update_later`"
         );
     }
+}
+
+async fn documents_in(test: &Test, table: &'static str) -> Vec<i64> {
+    let ids = Query::select()
+        .distinct()
+        .column(Alias::new("id"))
+        .from(Alias::new(table))
+        .order_by(Alias::new("id"), Order::Asc)
+        .take();
+    let mut connection = test.database.connection().await.unwrap();
+    let ids: Vec<(i64,)> = connection.fetch_all(&ids).await.unwrap();
+    ids.into_iter().map(|(id,)| id).collect()
+}
+
+async fn documents_of_events(test: &Test) -> Vec<i64> {
+    let events = Query::select()
+        .column(Alias::new("event"))
+        .from(Alias::new("depaper_live_events"))
+        .take();
+    let mut connection = test.database.connection().await.unwrap();
+    let events: Vec<(String,)> = connection.fetch_all(&events).await.unwrap();
+    let ids = events.iter().flat_map(|(event,)| {
+        let event: serde_json::Value = serde_json::from_str(event).unwrap();
+        let ids = event["ids"].as_array().unwrap().clone();
+        ids.into_iter().map(|id| id.as_i64().unwrap())
+    });
+    ids.collect::<BTreeSet<_>>().into_iter().collect()
 }
 
 async fn stamps(test: &Test) -> BTreeMap<i64, i64> {

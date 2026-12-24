@@ -12,7 +12,6 @@ mod journal;
 mod reader;
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use depaper_database::Database;
@@ -33,6 +32,9 @@ const TABLE: &str = "depaper_live_events";
 /// A server without the database for a longer time misses events, and so do its
 /// browsers.
 const KEEP: Duration = Duration::from_secs(5 * 60);
+
+/// How often the server looks for old events.
+const CLEAN: Duration = Duration::from_secs(60);
 
 /// A message for one user, who may know everything in it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -56,8 +58,6 @@ pub(crate) struct Live(Arc<Inner>);
 #[derive(Debug, Default)]
 struct Inner {
     bell: Notify,
-    /// Whether somebody waits to remove the events that are old by then.
-    is_cleaning: AtomicBool,
     hub: tokio::sync::Mutex<hub::Hub>,
 }
 
@@ -66,20 +66,23 @@ impl Archive {
     /// after the commit. Without it, they get the messages a little later, as on
     /// every other server.
     pub(crate) fn ring(&self) {
-        let live = &self.live().0;
-        live.bell.notify_one();
-        if live.is_cleaning.swap(true, Ordering::Relaxed) {
-            return;
-        }
-        let archive = self.clone();
-        tokio::spawn(async move {
-            sleep(KEEP).await;
-            // An event that comes from now on finds nobody, and starts the next.
-            archive.live().0.is_cleaning.store(false, Ordering::Relaxed);
-            if let Err(error) = remove_old(archive.database()).await {
-                tracing::warn!("cannot remove old live events: {}", reasons(&error));
+        self.live().0.bell.notify_one();
+    }
+
+    /// Removes the events that are old, also the ones from before the start and
+    /// from other servers. It works until somebody stops it.
+    pub async fn forget_live_events(&self) {
+        let mut is_failing = false;
+        loop {
+            let removed = remove_old(self.database()).await;
+            if let Err(error) = &removed
+                && !is_failing
+            {
+                tracing::warn!("cannot remove old live events: {}", reasons(error));
             }
-        });
+            is_failing = removed.is_err();
+            sleep(CLEAN).await;
+        }
     }
 }
 

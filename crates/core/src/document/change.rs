@@ -64,9 +64,7 @@ impl Opened<'_, Document> {
         let mut transaction = self.archive.database().begin().await?;
         let mut change = self.archive.change(&mut transaction, self.actor);
         change_document(&mut change, id, details.version, input, sharing).await?;
-        Event::DocumentChanged { id }
-            .write(change.connection)
-            .await?;
+        Event::documents_changed(change.connection, &[id]).await?;
         let reading = Reading {
             actor: self.actor,
             order: &[],
@@ -392,19 +390,21 @@ pub(super) fn these(system: System, documents: &[i64]) -> SelectStatement {
         .take()
 }
 
-/// Everybody can see that these documents changed now. The query has their IDs
-/// in its only column.
+/// Everybody can see that these documents changed now, and the open browsers
+/// hear of it. The query has their IDs in its only column.
 pub(crate) async fn touch(
     connection: &mut Connection,
     documents: SelectStatement,
 ) -> Result<(), Error> {
+    let ids: Vec<(i64,)> = connection.fetch_all(&documents).await?;
     let update = Query::update()
         .table(Alias::new(Kind::Document.place().table))
         .value(Alias::new("modified_at"), now())
         .and_where(Expr::col(Alias::new("id")).in_subquery(documents))
         .take();
     connection.execute(&update).await?;
-    Ok(())
+    let ids: Vec<_> = ids.into_iter().map(|(id,)| id).collect();
+    Ok(Event::documents_changed(connection, &ids).await?)
 }
 
 /// Gives a document the tags that a rule says. The rule can run again when

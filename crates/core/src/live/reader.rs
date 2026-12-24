@@ -39,7 +39,7 @@ impl Documents {
         for event in events {
             match event {
                 Event::Import(import) => ids.extend(import.document_id),
-                Event::DocumentChanged { id } => ids.extend([*id]),
+                Event::DocumentsChanged { ids: changed } => ids.extend(changed),
                 Event::DocumentsDeleted { ids } => deleted.extend(ids),
                 Event::BulkOperation { .. } => {}
             }
@@ -99,9 +99,10 @@ impl Documents {
             deleted: among(connection, &mut deleted, &self.deleted).await?,
             actor,
         };
+        let mut told = BTreeSet::new();
         let messages = events
             .iter()
-            .filter_map(|event| reader.message(self, event));
+            .flat_map(|event| reader.messages(self, event, &mut told));
         Ok(messages.collect())
     }
 }
@@ -146,19 +147,20 @@ async fn ids(
 }
 
 impl Reader {
-    fn message(&self, documents: &Documents, event: &Event) -> Option<LiveMessage> {
-        match event {
+    /// A document that changes several times gets one message, because it has the
+    /// state of now. `told` has the documents of the events before this one.
+    fn messages(
+        &self,
+        documents: &Documents,
+        event: &Event,
+        told: &mut BTreeSet<i64>,
+    ) -> Vec<LiveMessage> {
+        let message = match event {
             Event::Import(import) => self.import(documents, import).map(LiveMessage::Import),
-            Event::DocumentChanged { id } => {
-                let Shown {
-                    modified_at,
-                    audience,
-                } = self.document(documents, *id)?;
-                Some(LiveMessage::DocumentChanged {
-                    id: *id,
-                    modified_at,
-                    audience,
-                })
+            Event::DocumentsChanged { ids } => {
+                let changed = ids.iter().filter(|id| told.insert(**id));
+                let changed = changed.filter_map(|id| self.changed(documents, *id));
+                return changed.collect();
             }
             Event::DocumentsDeleted { ids } => {
                 let ids = ids.iter().filter(|id| self.deleted.contains(id));
@@ -168,7 +170,20 @@ impl Reader {
             Event::BulkOperation { user, operation } => {
                 (*user == self.user).then(|| LiveMessage::BulkOperation(operation.clone()))
             }
-        }
+        };
+        message.into_iter().collect()
+    }
+
+    fn changed(&self, documents: &Documents, id: i64) -> Option<LiveMessage> {
+        let Shown {
+            modified_at,
+            audience,
+        } = self.document(documents, id)?;
+        Some(LiveMessage::DocumentChanged {
+            id,
+            modified_at,
+            audience,
+        })
     }
 
     fn document(&self, documents: &Documents, id: i64) -> Option<Shown> {

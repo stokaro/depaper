@@ -17,7 +17,7 @@ The connection ends when the session ends: after a sign-out, a new password, the
 | --- | --- |
 | 1001 | The server stops. |
 | 1008 | The session is over. |
-| 1013 | The client is so slow that 200 messages wait for it. It can connect again. |
+| 1013 | The client is so slow that too much waits for it. It can connect again. |
 
 ## Messages
 
@@ -27,7 +27,7 @@ Each message is an object with a `type` and, except for the first one here, with
 | --- | --- | --- |
 | `heartbeat` | at once, and then every 30 seconds | every connection |
 | `status_update` | at each step of an import | who can see the new document. Before it exists: the owner of the import, superusers, and for an import without an owner everybody with the permission to view documents |
-| `document_updated` | after a change of a document | who can see the document |
+| `document_updated` | after a change of a document, also when the change of another object caused it: a tag that gets a parent gives it to all of its documents, a link between two documents changes both, and a custom field or a choice that is deleted takes the values with it | who can see the document |
 | `documents_deleted` | after a move to the trash | who could see the document |
 | `bulk_operation_status` | at the end of an operation for many documents. No function of the server sends it yet ([#91](https://github.com/stokaro/depaper/issues/91)). | who started the operation |
 
@@ -60,13 +60,14 @@ The server looks up the rights when it sends the message, and not when the conne
 | `new_file` | `STARTED` | 0 |
 | `parsing_document` | `WORKING` | 20 |
 | `generating_thumbnail` | `WORKING` | 70 |
-| `parse_date`, only if no source gave a date | `WORKING` | 90 |
+| `parse_date`, only if the upload has no `created` | `WORKING` | 90 |
 | `save_document` | `WORKING` | 95 |
 | `finished`, with the `document_id` | `SUCCESS` | 100 |
 | `file_not_found`, `unsupported_type`, `document_already_exists`, `document_already_exists_in_trash`, `asn_already_exists`, `asn_already_exists_in_trash`, `asn_value_out_of_range`, or `failed` for every other reason | `FAILED` | 100 |
 
 - There is exactly one message with `SUCCESS` or `FAILED`. When it arrives, the API already shows the document and the result of the task. The task has the reason in words.
 - When the server stops during an import, another task does the work again ([imports.md](imports.md#a-stop-at-any-moment)). The first task then has no last message. The next one starts with `new_file`, and `next_task_id` of the first one leads to it.
+- `document_id` is `null` for an owner who may not see the document, for example without the permission to view documents.
 - Whether a document with the same content or number is in the trash is said only to an owner who can see that document.
 
 ### `document_updated` and `documents_deleted`
@@ -76,7 +77,7 @@ The server looks up the rights when it sends the message, and not when the conne
 {"type": "documents_deleted", "data": {"documents": [16]}}
 ```
 
-`modified` has the form of the API.
+`modified` has the form of the API. Each document has a message of its own, and a change of a tag can bring thousands of them. A document that changes several times within a moment has one message with the newest state.
 
 ### `bulk_operation_status`
 
@@ -90,17 +91,18 @@ The server looks up the rights when it sends the message, and not when the conne
 
 The code is in [`crates/core/src/live`](../crates/core/src/live/mod.rs), and [`crates/http/src/live.rs`](../crates/http/src/live.rs) has the connection itself.
 
-1. Whoever changes something writes an event into `depaper_live_events`, in the same transaction. The event has only what the message cannot look up later, for example the number of a document.
+1. Whoever changes something writes an event into `depaper_live_events`, in the same transaction. The event has only what the message cannot look up later, for example the numbers of up to 1000 documents.
 2. After the commit, `Archive::ring` wakes the connections of this server. Other servers with the same database look for new events every 500 ms, as long as somebody is connected to them.
 3. One task in each server reads the new events for all its connections. For each group of events it looks up the sessions first, and then the rights. This order matters: a session that ended before an event cannot get it.
-4. Each connection has a queue for 200 messages. When it is full, the connection ends, and the client starts again.
+4. Each connection has a queue for the messages of 100 looks. When it is full, the connection ends, and the client starts again.
 
-The events are deleted after five minutes. An ID of an event can become visible after a higher one, when two transactions run at the same time, so the reader waits up to a minute for a gap.
+The server looks every minute for events that are older than five minutes, and deletes them. An ID of an event can become visible after a higher one, when two transactions run at the same time, so the reader waits up to a minute for a gap.
 
 To send something new:
 
 - Write the event in the transaction of the change, with `Event::write`, and call `ring` after the commit. An event of a transaction that fails does not exist.
+- For a change of documents, call `document::touch`. It sets the time of the last change and writes the event. `crates/core/tests/search_stamps.rs` fails when a function changes this time without an event.
 - Decide in `reader.rs` who gets it. Never put something into a message that its reader could not get from the API.
 - Add the form of the message to `crates/http/src/live.rs` and to this page, and a case to `comparison/cases/live.yaml`.
 
-Not built yet: a limit for the number of connections, and an end for clients that do not answer ([#254](https://github.com/stokaro/depaper/issues/254)). The place for both is in `crates/http/src/live.rs`.
+Not built yet: limits for the number of connections, for each user and in total, and an end for clients that do not answer ([#254](https://github.com/stokaro/depaper/issues/254)). The place for both is in `crates/http/src/live.rs`.

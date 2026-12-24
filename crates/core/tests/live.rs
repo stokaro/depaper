@@ -2,14 +2,15 @@
 
 mod common;
 
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use common::documents::insert;
 use common::live::{browser, mark, next, reader, session, superuser, tell, write};
 use common::{NewDocument, Test, TestDatabase, holders, owned_by, random_password};
 use depaper_core::{
     Archive, Audience, BulkEnd, BulkOperation, Document, DocumentDetails, DocumentInput,
     GrantsInput, HoldersInput, ImportProgress, ImportStep, ListenerEnd, LiveMessage, NewPassword,
-    SharingInput, User, UserInput,
+    SharingInput, Tag, TagInput, User, UserInput,
 };
 use depaper_database::System;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
@@ -314,28 +315,74 @@ on_every_system! {
         assert_eq!(anna.heard(&test).await.len(), 2);
 
         let mut transaction = test.database.begin().await.unwrap();
-        write(&mut transaction, json!({"kind": "document_changed", "id": slow})).await;
-        tell(&test, json!({"kind": "document_changed", "id": fast})).await;
+        write(&mut transaction, json!({"kind": "documents_changed", "ids": [slow]})).await;
+        tell(&test, json!({"kind": "documents_changed", "ids": [fast]})).await;
         assert_eq!(changes(anna.heard(&test).await)[0].0, fast);
         transaction.commit().await.unwrap();
         assert_eq!(changes(anna.heard(&test).await)[0].0, slow);
         assert_eq!(anna.heard(&test).await, []);
     }
 
+    async fn a_tag_with_a_new_parent_changes_many_documents(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let parent = test.tag("Parent", None).await;
+        let child = test.tag("Child", None).await;
+        let mut anna = reader(&test, "anna", SEE).await;
+        let mut ben = reader(&test, "ben", SEE).await;
+        let mut document = NewDocument { tags: vec![child], ..Default::default() };
+        let mut open = Vec::new();
+        for _ in 0..1000 {
+            open.push(document.insert(&test.database).await);
+        }
+        document.owner = Some(ben.user);
+        let private = document.insert(&test.database).await;
+        let below = TagInput { parent_id: Some(Some(parent)), ..Default::default() };
+        test.change::<Tag>(child, below).await;
+        let ids = |heard| changes(heard).into_iter().map(|(id, _)| id).collect::<Vec<_>>();
+        let mut of_ben = ids(ben.heard(&test).await);
+        // The connection of Anna has all of her messages by now. It stays open.
+        let mut of_anna = ids(anna.heard(&test).await);
+        assert_eq!(anna.heard(&test).await, []);
+        of_anna.sort_unstable();
+        assert_eq!(of_anna, open);
+        open.push(private);
+        of_ben.sort_unstable();
+        assert_eq!(of_ben, open);
+    }
+
+    async fn a_document_that_changes_twice_has_one_message(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let mut anna = reader(&test, "anna", SEE).await;
+        let id = private_document(&test, anna.user).await;
+        let mut transaction = test.database.begin().await.unwrap();
+        for ids in [vec![id], vec![id, id]] {
+            write(&mut transaction, json!({"kind": "documents_changed", "ids": ids})).await;
+        }
+        transaction.commit().await.unwrap();
+        assert_eq!(anna.heard(&test).await.len(), 1);
+    }
+
     async fn a_client_that_does_not_read_has_to_connect_again(test: TestDatabase) {
         let test = Test::new(test).await;
         let mut anna = reader(&test, "anna", SEE).await;
         let mut ben = reader(&test, "ben", SEE).await;
-        let mut transaction = test.database.begin().await.unwrap();
-        for _ in 0..700 {
-            write(&mut transaction, mark(anna.user)).await;
-        }
-        transaction.commit().await.unwrap();
-        // This one comes after all of the others, in the second page.
+        tell(&test, mark(anna.user)).await;
+        repeat_all_events(&test, 14).await;
+        // This one comes after all of the others.
         assert_eq!(ben.heard(&test).await, []);
         assert_eq!(anna.end().await, ListenerEnd::TooSlow);
         let mut again = browser(&test, anna.user).await;
         assert_eq!(again.heard(&test).await, []);
+    }
+
+    async fn a_long_table_has_nothing_for_a_new_connection(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let (anna, _) = test.user("anna", SEE).await;
+        let id = private_document(&test, anna).await;
+        tell(&test, json!({"kind": "documents_changed", "ids": [id]})).await;
+        repeat_all_events(&test, 11).await;
+        let mut anna = browser(&test, anna).await;
+        assert_eq!(anna.heard(&test).await, []);
     }
 
     async fn an_event_that_nobody_understands_stops_nothing(test: TestDatabase) {
@@ -347,30 +394,74 @@ on_every_system! {
     }
 
     async fn old_events_do_not_stay(test: TestDatabase) {
+        const MINUTE: i64 = 60 * 1_000_000;
         let test = Test::new(test).await;
-        let (anna, _) = test.user("anna", SEE).await;
-        let id = private_document(&test, anna).await;
-        tell(&test, mark(anna)).await;
-        change(&test, id, SharingInput::default()).await;
-        assert_eq!(events(&test).await, 2);
-        tokio::task::yield_now().await;
-        tokio::time::pause();
-        tokio::time::advance(Duration::from_secs(301)).await;
-        tokio::time::resume();
-        // The clock of the event of this change does not know about the pause.
-        while events(&test).await > 1 {
-            tokio::time::sleep(Duration::from_millis(10)).await;
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+        let now = i64::try_from(now.as_micros()).unwrap();
+        // One is a little older than five minutes, and the other a little younger.
+        for created_at in [now - 5 * MINUTE - 1, now - 4 * MINUTE] {
+            let mut connection = test.database.connection().await.unwrap();
+            let values = [("created_at", created_at.into()), ("event", "{}".into())];
+            insert(&mut connection, "depaper_live_events", values).await;
         }
+        let archive = test.archive.clone();
+        let cleaner = tokio::spawn(async move { archive.forget_live_events().await });
+        wait_for_events(&test, &[now - 4 * MINUTE]).await;
+        // No other event follows, and this one goes too when it is old.
+        test.sql(&format!("UPDATE depaper_live_events SET created_at = created_at - {MINUTE}")).await;
+        tokio::time::pause();
+        tokio::time::advance(Duration::from_secs(61)).await;
+        tokio::time::resume();
+        wait_for_events(&test, &[]).await;
+        cleaner.abort();
+    }
+
+    async fn nobody_hears_what_happens_after_the_end_of_the_session(test: TestDatabase) {
+        // Only this system can stop the server in the middle of a look.
+        if test.settings.system() != System::Postgres {
+            return;
+        }
+        let test = Test::new(test).await;
+        let mut anna = reader(&test, "anna", SEE).await;
+        // The server wants to read the events and has to wait. Whatever it has read
+        // before that is old when the session ends and the event comes.
+        test.sql(&format!(
+            "BEGIN; LOCK TABLE depaper_live_events IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(2); \
+             DELETE FROM depaper_sessions; \
+             INSERT INTO depaper_live_events (created_at, event) VALUES (1, '{}'); COMMIT",
+            mark(anna.user),
+        )).await;
+        assert_eq!(next(&mut anna.listener).await, Err(ListenerEnd::SessionOver));
     }
 }
 
-async fn events(test: &Test) -> i64 {
-    let count = Query::select()
-        .expr(Expr::col(Alias::new("id")).count())
+/// Doubles the rows of the table so many times.
+async fn repeat_all_events(test: &Test, times: usize) {
+    let double = "INSERT INTO depaper_live_events (created_at, event) \
+                  SELECT created_at, event FROM depaper_live_events";
+    for _ in 0..times {
+        test.sql(double).await;
+    }
+}
+
+/// Waits until the table has only the events from these times.
+async fn wait_for_events(test: &Test, expected: &[i64]) {
+    let read = Query::select()
+        .column(Alias::new("created_at"))
         .from(Alias::new("depaper_live_events"))
         .take();
-    let mut connection = test.database.connection().await.unwrap();
-    connection.fetch_one::<(i64,)>(&count).await.unwrap().0
+    let start = Instant::now();
+    loop {
+        let mut connection = test.database.connection().await.unwrap();
+        let times: Vec<(i64,)> = connection.fetch_all(&read).await.unwrap();
+        let times: Vec<_> = times.into_iter().map(|(time,)| time).collect();
+        if times == expected {
+            return;
+        }
+        let time = start.elapsed();
+        assert!(time < Duration::from_secs(20), "{times:?} are still there");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
 }
 
 #[tokio::test]

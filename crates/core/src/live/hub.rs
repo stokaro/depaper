@@ -1,6 +1,8 @@
 //! Gives the events to the open connections of this server.
 
 use std::collections::BTreeMap;
+use std::future::ready;
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::sync::{mpsc, oneshot};
@@ -21,10 +23,15 @@ const PAUSE: Duration = Duration::from_millis(20);
 /// How long the hub waits after a failure of the database.
 const PAUSE_AFTER_FAILURE: Duration = Duration::from_secs(2);
 
-/// How many messages can wait for one connection. A client that is slower must
-/// connect again. Otherwise it would get messages that were right a while ago,
-/// and after a loss of rights they are not.
-const WAITING: usize = 200;
+/// How many looks with messages can wait for one connection. A client that is
+/// slower must connect again. Otherwise it would get messages that were right a
+/// while ago, and after a loss of rights they are not. The messages of one look
+/// count once, because a change of a tag can bring thousands of them.
+const WAITING: usize = 100;
+
+/// The messages of one look for one user. All connections of the user share
+/// them.
+type Batch = Arc<[LiveMessage]>;
 
 /// The connections of this server. Nobody looks at the events while there is
 /// none.
@@ -39,14 +46,17 @@ pub(super) struct Hub {
 struct Place {
     /// The hash of the key of the session.
     session: String,
-    messages: mpsc::Sender<LiveMessage>,
+    batches: mpsc::Sender<Batch>,
     end: Option<oneshot::Sender<ListenerEnd>>,
 }
 
 /// An open connection of one session.
 #[derive(Debug)]
 pub struct Listener {
-    messages: mpsc::Receiver<LiveMessage>,
+    batches: mpsc::Receiver<Batch>,
+    /// The batch that goes out now, and how much of it is out.
+    batch: Batch,
+    sent: usize,
     end: oneshot::Receiver<ListenerEnd>,
 }
 
@@ -64,10 +74,21 @@ impl Listener {
     /// Waits for the next message. After the end of the session there is none,
     /// also when some were waiting.
     pub async fn next(&mut self) -> Result<LiveMessage, ListenerEnd> {
-        tokio::select! {
-            biased;
-            end = &mut self.end => Err(end.unwrap_or(ListenerEnd::ServerStops)),
-            Some(message) = self.messages.recv() => Ok(message),
+        loop {
+            let message = self.batch.get(self.sent).cloned();
+            tokio::select! {
+                // The end comes first, also when messages are waiting.
+                biased;
+                end = &mut self.end => return Err(end.unwrap_or(ListenerEnd::ServerStops)),
+                Some(message) = ready(message) => {
+                    self.sent += 1;
+                    return Ok(message);
+                }
+                Some(batch) = self.batches.recv() => {
+                    self.batch = batch;
+                    self.sent = 0;
+                }
+            }
         }
     }
 }
@@ -80,14 +101,12 @@ impl Place {
     }
 
     fn is_over(&self) -> bool {
-        self.end.is_none() || self.messages.is_closed()
+        self.end.is_none() || self.batches.is_closed()
     }
 
-    fn give(&mut self, messages: &[LiveMessage]) {
-        for message in messages {
-            if self.messages.try_send(message.clone()).is_err() {
-                return self.end(ListenerEnd::TooSlow);
-            }
+    fn give(&mut self, batch: &Batch) {
+        if !batch.is_empty() && self.batches.try_send(Arc::clone(batch)).is_err() {
+            self.end(ListenerEnd::TooSlow);
         }
     }
 }
@@ -110,15 +129,17 @@ impl Archive {
             hub.is_running = true;
             tokio::spawn(run(self.clone(), journal));
         }
-        let (messages, receiver) = mpsc::channel(WAITING);
+        let (batches, receiver) = mpsc::channel(WAITING);
         let (end, ended) = oneshot::channel();
         hub.places.push(Place {
             session,
-            messages,
+            batches,
             end: Some(end),
         });
         Ok(Some(Listener {
-            messages: receiver,
+            batches: receiver,
+            batch: Batch::default(),
+            sent: 0,
             end: ended,
         }))
     }
@@ -183,7 +204,7 @@ async fn look(archive: &Archive, journal: &mut Journal) -> Result<bool, Error> {
         places.map(|place| place.session.clone()).collect()
     };
     let users = session::users(&mut connection, &sessions).await?;
-    let messages = messages(&mut connection, &users, &page.events).await?;
+    let batches = batches(&mut connection, &users, &page.events).await?;
     // Nothing fails from here on, so nobody gets a message twice.
     drop(connection);
     let mut hub = archive.live().0.hub.lock().await;
@@ -195,8 +216,8 @@ async fn look(archive: &Archive, journal: &mut Journal) -> Result<bool, Error> {
             }
             continue;
         };
-        if let Some(messages) = messages.get(user) {
-            place.give(messages);
+        if let Some(batch) = batches.get(user) {
+            place.give(batch);
         }
     }
     drop(hub);
@@ -205,21 +226,46 @@ async fn look(archive: &Archive, journal: &mut Journal) -> Result<bool, Error> {
 }
 
 /// What each user may know about the events.
-async fn messages(
+async fn batches(
     connection: &mut depaper_database::Connection,
     users: &BTreeMap<String, i64>,
     events: &[Event],
-) -> Result<BTreeMap<i64, Vec<LiveMessage>>, Error> {
-    let mut messages = BTreeMap::new();
+) -> Result<BTreeMap<i64, Batch>, Error> {
+    let mut batches = BTreeMap::new();
     if events.is_empty() {
-        return Ok(messages);
+        return Ok(batches);
     }
     let documents = reader::Documents::of(connection, events).await?;
     for user in users.values() {
-        if !messages.contains_key(user) {
+        if !batches.contains_key(user) {
             let of_user = documents.messages(connection, *user, events).await?;
-            messages.insert(*user, of_user);
+            batches.insert(*user, of_user.into());
         }
     }
-    Ok(messages)
+    Ok(batches)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Without an order, the message would win half of the time.
+    #[tokio::test]
+    async fn nothing_that_waits_goes_out_after_the_end() {
+        for _ in 0..100 {
+            let (batches, receiver) = mpsc::channel(WAITING);
+            let (end, ended) = oneshot::channel();
+            let message = LiveMessage::DocumentsDeleted(vec![1]);
+            let mut listener = Listener {
+                batches: receiver,
+                batch: [message.clone(), message.clone()].into(),
+                sent: 0,
+                end: ended,
+            };
+            batches.send([message.clone()].into()).await.unwrap();
+            assert_eq!(listener.next().await, Ok(message));
+            end.send(ListenerEnd::SessionOver).unwrap();
+            assert_eq!(listener.next().await, Err(ListenerEnd::SessionOver));
+        }
+    }
 }

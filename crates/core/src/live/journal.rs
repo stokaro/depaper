@@ -11,8 +11,8 @@ use tokio::time::Instant;
 use super::{Event, TABLE};
 use crate::{Error, escaped};
 
-/// How many events one look reads.
-const AT_ONCE: u64 = 500;
+/// How many events one look reads. Each of them can have a thousand documents.
+const AT_ONCE: u64 = 100;
 
 /// How long and how many missing numbers the journal looks for.
 const PATIENCE: Duration = Duration::from_secs(60);
@@ -55,9 +55,14 @@ impl Journal {
             .take();
         let mut numbers: Vec<(i64,)> = connection.fetch_all(&newest).await?;
         numbers.reverse();
-        // A few numbers below can belong to transactions that are still open.
+        // A few numbers below can belong to transactions that are still open. In
+        // a longer table, they are old events.
+        let below = match numbers.len() as u64 == MOST_MISSING.unsigned_abs() {
+            true => 1,
+            false => 10,
+        };
         let mut journal = Self {
-            last: numbers.first().map_or(0, |(first,)| first - 10),
+            last: numbers.first().map_or(0, |(first,)| first - below),
             missing: BTreeMap::new(),
         };
         journal.note(numbers.into_iter().map(|(number,)| number));

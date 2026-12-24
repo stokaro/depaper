@@ -5,16 +5,20 @@ use serde::{Deserialize, Serialize};
 use super::TABLE;
 use crate::{Holders, now};
 
+/// How many documents one row can have. A tag can be on all documents of a large
+/// archive, and one text for all of them would be too large for a look.
+const MOST_DOCUMENTS: usize = 1000;
+
 /// Something that happened, as a row of the table. It is for this server and
 /// for the others that use the same database, perhaps of another version. Its
 /// rights are looked up when a message goes out, so an event about a document
-/// has only the number.
+/// has only the numbers.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(crate) enum Event {
     Import(ImportProgress),
-    DocumentChanged {
-        id: i64,
+    DocumentsChanged {
+        ids: Vec<i64>,
     },
     DocumentsDeleted {
         ids: Vec<i64>,
@@ -118,6 +122,15 @@ pub enum BulkEnd {
 }
 
 impl Event {
+    /// Writes that these documents have changed, see [`Event::write`].
+    pub async fn documents_changed(connection: &mut Connection, ids: &[i64]) -> Result<(), Error> {
+        for ids in ids.chunks(MOST_DOCUMENTS) {
+            let event = Self::DocumentsChanged { ids: ids.into() };
+            event.write(connection).await?;
+        }
+        Ok(())
+    }
+
     /// Adds the event to the transaction of what happened, so that nobody hears
     /// of something that did not happen. Call `Archive::ring` after the commit.
     pub async fn write(&self, connection: &mut Connection) -> Result<(), Error> {
