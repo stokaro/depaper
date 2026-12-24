@@ -53,6 +53,23 @@ impl PrivateFolder {
     }
 }
 
+impl Drop for PrivateFolder {
+    /// A program that did not end can still write into the folder. The user has
+    /// to know where the text of the document is.
+    fn drop(&mut self) {
+        // It would try the same again and hide the error.
+        self.folder.disable_cleanup(true);
+        let path = self.path();
+        match std::fs::remove_dir_all(path) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => tracing::warn!(
+                "the folder {path:?} has parts of a document and cannot be removed: {error}; the \
+                 next start of Depaper removes it"
+            ),
+            _ => {}
+        }
+    }
+}
+
 /// An archive file in its private folder. The caller moves it to its place.
 /// What is not moved is removed when this value goes out of scope.
 #[derive(Debug)]
@@ -132,8 +149,50 @@ pub fn remove_leftovers(place: &Path) -> io::Result<usize> {
 }
 
 #[cfg(test)]
+#[path = "../../core/tests/common/log.rs"]
+mod log;
+
+#[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use super::log::Log;
     use super::*;
+
+    /// Another program writes into the folder all the time. The removal can
+    /// still be faster, so there are some attempts.
+    #[test]
+    fn a_folder_that_stays_is_in_the_log() {
+        let log = Log::start();
+        let place = tempfile::tempdir().unwrap();
+        for _ in 0..200 {
+            let folder = PrivateFolder::create(place.path()).unwrap();
+            let path = folder.path().to_owned();
+            let is_done = AtomicBool::new(false);
+            std::thread::scope(|scope| {
+                scope.spawn(|| {
+                    for name in 0.. {
+                        if is_done.load(Ordering::Relaxed) {
+                            break;
+                        }
+                        let _ = File::create(path.join(name.to_string()));
+                    }
+                });
+                while std::fs::read_dir(&path).unwrap().next().is_none() {}
+                drop(folder);
+                is_done.store(true, Ordering::Relaxed);
+            });
+            let lines = log.lines("cannot be removed");
+            if path.exists() {
+                assert_eq!(lines.len(), 1, "{lines:?}");
+                assert!(lines[0].contains(path.to_str().unwrap()), "{lines:?}");
+                assert_eq!(remove_leftovers(place.path()).unwrap(), 1);
+                return;
+            }
+            assert_eq!(lines, [""; 0]);
+        }
+        panic!("each folder was removed");
+    }
 
     #[test]
     fn only_folders_without_an_owner_are_removed() {

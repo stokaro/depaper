@@ -1420,6 +1420,8 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tiff",
+ "tracing",
+ "tracing-subscriber",
  "unicode-normalization",
  "weezl",
 ]
