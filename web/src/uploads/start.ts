@@ -136,6 +136,10 @@ export function startUploads(app: Omit<App, 'uploads'>): UploadStore {
     live.check();
     void ask();
   });
+  window.addEventListener('online', () => {
+    live.renew();
+    void ask();
+  });
   subscribeToServer((state) => {
     if (state !== 'ready') return live.stop();
     live.start();

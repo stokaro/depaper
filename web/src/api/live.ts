@@ -65,6 +65,14 @@ export class LiveConnection {
     else if (Date.now() - this.lastMessage > longestSilence) this.lose();
   }
 
+  /** For a computer with a new network. The old connection is probably dead, and nobody says so. */
+  renew(): void {
+    if (!this.isWanted) return;
+    this.attempt = 0;
+    this.end();
+    this.connect();
+  }
+
   private connect(): void {
     clearTimeout(this.timer);
     this.openedAt = Date.now();

@@ -521,12 +521,14 @@ describe('the live connection', () => {
   });
 
   test('tells about a file of another program', async () => {
-    store.hear(message(3, 'new_file', 0));
+    store.hear(message(3, 'parsing_document', 0.2));
     expect(steps()).toEqual([]);
     expect(store.hasQuestion()).toBe(true);
     tasks = [task(3, 'mail', { status: 'started' })];
     await store.ask();
     expect(steps()).toEqual(['mail: working']);
+    // The next message can be far away.
+    expect(progress()).toEqual(['parsing_document']);
     expect(store.hasQuestion()).toBe(false);
     store.hear(message(3, 'save_document', 0.95));
     expect(progress()).toEqual(['save_document']);

@@ -123,6 +123,19 @@ test('a page that comes back does not wait', () => {
   expect(sockets).toHaveLength(2);
 });
 
+test('a new network gets a new connection at once', () => {
+  live.start();
+  say('heartbeat');
+  live.renew();
+  expect(sockets).toHaveLength(2);
+  expect(sockets[0]?.isClosed).toBe(true);
+  say('heartbeat');
+  expect(changes).toEqual([true, false, true]);
+  // The end of the old one does not end the new one.
+  seconds(60);
+  expect(live.isOpen).toBe(true);
+});
+
 test('stays closed without a session', () => {
   live.start();
   say('heartbeat');
@@ -130,6 +143,7 @@ test('stays closed without a session', () => {
   expect(changes).toEqual([true, false]);
   seconds(300);
   live.check();
+  live.renew();
   expect(sockets).toHaveLength(1);
   live.start();
   expect(sockets).toHaveLength(2);

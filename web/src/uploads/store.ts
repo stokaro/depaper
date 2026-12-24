@@ -224,6 +224,8 @@ export class UploadStore {
   private arrive(task: Task): Entry {
     const entry = this.entry(task.input_data.filename ?? task.task_id, 'waiting', {});
     this.setTask(entry, task.task_id);
+    const progress = this.heard.get(task.task_id);
+    if (progress) entry.upload = { ...entry.upload, step: 'working', progress };
     this.put([entry, ...this.entries]);
     return entry;
   }

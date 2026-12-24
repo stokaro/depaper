@@ -38,7 +38,9 @@ const isStep = (code = ''): code is keyof typeof steps => Object.hasOwn(steps, c
 /** What the server does with the file, as exactly as this page knows it. */
 export function workText({ text }: Pick<Language, 'text'>, { progress }: Upload): string {
   const code = progress?.code;
-  return text(isStep(code) ? steps[code] : 'upload-step-working');
+  if (isStep(code)) return text(steps[code]);
+  // The reason comes with the next answer of the server.
+  return text(progress?.isEnd ? 'upload-step-failed' : 'upload-step-working');
 }
 
 /** What came out, in one text. The words of the server are in English. */
