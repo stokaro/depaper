@@ -225,6 +225,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/documents/{id}/metadata/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["documents_metadata_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/documents/{id}/preview/": {
         parameters: {
             query?: never;
@@ -271,6 +287,38 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{id}/update_version/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["documents_update_version_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{id}/versions/{version_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["documents_versions_destroy"];
+        options?: never;
+        head?: never;
+        patch: operations["documents_versions_partial_update"];
         trace?: never;
     };
     "/api/groups/": {
@@ -743,6 +791,15 @@ export interface components {
             /** @description Whether the code was right */
             success: boolean;
         };
+        Barcode: {
+            format: string;
+            /**
+             * Format: int32
+             * @description Counted from 1
+             */
+            page: number;
+            value: string;
+        };
         Correspondent: {
             /**
              * Format: int64
@@ -842,6 +899,14 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             name: string;
+        };
+        DeletedDocumentVersion: {
+            /**
+             * Format: int64
+             * @description The version that everybody gets now
+             */
+            current_version_id: number;
+            result: string;
         };
         Document: {
             /** @description Only in a list with a search */
@@ -1073,6 +1138,12 @@ export interface components {
             version_index: number | null;
             version_label: string | null;
         };
+        DocumentVersionRequest: {
+            /** Format: binary */
+            document: string;
+            file_size?: number | null;
+            version_label?: string;
+        };
         DuplicateDocument: {
             /** Format: date-time */
             deleted_at: string | null;
@@ -1087,6 +1158,12 @@ export interface components {
             id: number;
             title: string;
         };
+        FileProperty: {
+            key: string;
+            namespace: string;
+            prefix: string;
+            value: string;
+        };
         Group: {
             /** Format: int64 */
             id: number;
@@ -1097,6 +1174,36 @@ export interface components {
         GroupRequest: {
             name: string;
             permissions: string[];
+        };
+        Metadata: {
+            archive_checksum: string | null;
+            /** @description The path below the folder of the archive files, for the same users */
+            archive_media_filename: string | null;
+            archive_metadata: components["schemas"]["FileProperty"][] | null;
+            /** Format: uint64 */
+            archive_size: number | null;
+            barcodes: components["schemas"]["Barcode"][];
+            has_archive_version: boolean;
+            /** @description The language of the text in two letters */
+            lang: string;
+            /**
+             * @description The path below the folder of the originals. Only the owner of the document
+             *     and superusers see it, because it can have the name of a label or a title
+             *     that the document had before. For everybody else it is empty.
+             */
+            media_filename: string;
+            /** @description SHA-256 of the original */
+            original_checksum: string;
+            /** @description The name of the file at the upload */
+            original_filename: string | null;
+            /** @description The properties inside a PDF. Null if the file is not at its place. */
+            original_metadata: components["schemas"]["FileProperty"][] | null;
+            original_mime_type: string;
+            /**
+             * Format: uint64
+             * @description In bytes. Null if the file is not at its place.
+             */
+            original_size: number | null;
         };
         Myself: {
             /** @description It is missing if the user has none. */
@@ -1365,6 +1472,10 @@ export interface components {
                     users?: number[] | null;
                 };
             };
+        };
+        PatchedDocumentVersionLabelRequest: {
+            /** @description Required. Null and an empty text remove the label. */
+            version_label?: string | null;
         };
         PatchedGroupRequest: {
             name?: string;
@@ -3193,7 +3304,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description A random text of the client for this file, with 1 to 255 visible ASCII characters. The same file with the same key is added only once, so a client can send it again after a lost connection. The same key with another file gets the status 422. */
+                /** @description A random text of the client for this file, with 1 to 255 visible ASCII characters. The same file with the same key is added only once, so a client can send it again after a lost connection. The same key with another file, or for another document, gets the status 422. */
                 "Idempotency-Key"?: string;
             };
             path?: never;
@@ -3542,6 +3653,56 @@ export interface operations {
             };
         };
     };
+    documents_metadata_retrieve: {
+        parameters: {
+            query?: {
+                /** @description The ID of a version. Without it, the newest one counts. */
+                version?: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Metadata"];
+                };
+            };
+            /** @description The copy of the client is still current */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     documents_preview_retrieve: {
         parameters: {
             query?: {
@@ -3683,6 +3844,141 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    documents_update_version_create: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A random text of the client for this file, with 1 to 255 visible ASCII characters. The same file with the same key is added only once, so a client can send it again after a lost connection. The same key with another file, or for another document, gets the status 422. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": components["schemas"]["DocumentVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    documents_versions_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                version_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletedDocumentVersion"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    documents_versions_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                version_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedDocumentVersionLabelRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedDocumentVersionLabelRequest"];
+                "multipart/form-data": components["schemas"]["PatchedDocumentVersionLabelRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentVersion"];
+                };
             };
             /** @description The request has no success */
             "4XX": {

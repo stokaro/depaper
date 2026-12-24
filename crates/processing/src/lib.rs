@@ -26,7 +26,7 @@ mod user_arguments;
 pub use child::{CHILD_PROCESS, Stop, child_process};
 pub use error::{Error, FileError, InstallationError, Result, SettingsError};
 pub use folder::{ArchiveFile, remove_leftovers};
-pub use job::LogoKind;
+pub use job::{LogoKind, Property};
 pub use media_type::{Identified, Processor, Source, extensions, is_accepted, processor};
 pub use processing::{Limits, Logo, PagePicture, Preview, Processed, Processing};
 pub use programs::Programs;

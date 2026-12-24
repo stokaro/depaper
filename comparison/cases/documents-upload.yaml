@@ -125,6 +125,7 @@
     # The size is a field of Depaper, and the reference does not know it.
     - {request: POST /api/documents/post_document/, multipart: {document: "@empty", file_size: "4711"}}
     - {request: POST /api/documents/post_document/, multipart: {document: "@unknown-type"}}
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: "", from: text.pdf}}}
     - {request: POST /api/documents/post_document/, multipart: {document: "@upload", tags: "4711"}}
     - {request: POST /api/documents/post_document/, multipart: {document: "@upload", correspondent: "4711"}}
     - {request: POST /api/documents/post_document/, multipart: {document: "@upload", document_type: abc}}

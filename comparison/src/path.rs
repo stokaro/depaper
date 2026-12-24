@@ -87,8 +87,8 @@ impl Step {
     }
 }
 
-/// A pattern for paths. `$` is the whole value, and `["a.b"]` is a key with a
-/// dot.
+/// A pattern for paths. `$` is the whole value, and `["a[].b"]` is a key with a
+/// dot or brackets.
 #[derive(Clone, Debug)]
 pub struct Pattern {
     steps: Vec<Step>,
@@ -101,17 +101,20 @@ impl std::str::FromStr for Pattern {
         let mut steps = Vec::new();
         let mut rest = text.strip_prefix('$').unwrap_or(text);
         while !rest.is_empty() {
+            if let Some((key, after)) = rest
+                .strip_prefix("[\"")
+                .and_then(|inner| inner.split_once("\"]"))
+            {
+                steps.push(Step::Key(key.into()));
+                rest = after;
+                continue;
+            }
             if let Some(inner) = rest.strip_prefix('[') {
                 let (inner, after) = inner
                     .split_once(']')
                     .ok_or_else(|| format!("\"{text}\" has a \"[\" without a \"]\""))?;
                 steps.push(if inner.is_empty() {
                     Step::AnyIndex
-                } else if let Some(key) = inner
-                    .strip_prefix('"')
-                    .and_then(|key| key.strip_suffix('"'))
-                {
-                    Step::Key(key.into())
                 } else if let Some((key, value)) = inner.split_once('=') {
                     Step::With(key.into(), value.into())
                 } else {
@@ -254,6 +257,10 @@ mod tests {
         }
         assert!(pattern("$").matches(&Path::default()));
         assert!(pattern("[\"a.b\"]").matches(&Path::default().key("a.b")));
+        // `only` makes such a key.
+        let count = Path::default().key("body").key("results[].count").index(6);
+        assert!(pattern("body[\"results[].count\"][6]").matches(&count));
+        assert!(!pattern("body.results[].count[6]").matches(&count));
         assert!(pattern("**.id").matches(&Path::default().key("id")));
     }
 
@@ -311,7 +318,7 @@ mod tests {
 
     #[test]
     fn a_broken_pattern_is_refused() {
-        for text in ["results[", "results[x]", "a..b"] {
+        for text in ["results[", "results[x]", "results[\"x]", "a..b"] {
             assert!(text.parse::<Pattern>().is_err(), "{text}");
         }
     }

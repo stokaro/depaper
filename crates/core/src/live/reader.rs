@@ -7,12 +7,16 @@ use depaper_database::Connection;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query, SelectStatement};
 
 use super::{Audience, Event, ImportProgress, LiveMessage};
+use crate::document::parts::FILES;
 use crate::{Access, Action, Actor, Error, Kind, Right, sharing};
 
 /// The documents that some events are about.
 pub(super) struct Documents {
     /// The ones that are there.
     found: BTreeMap<i64, Shown>,
+    /// An import can end with the number of a later version. This is its
+    /// document.
+    versions: BTreeMap<i64, i64>,
     deleted: Vec<i64>,
 }
 
@@ -44,6 +48,8 @@ impl Documents {
                 Event::BulkOperation { .. } => {}
             }
         }
+        let versions = versions(connection, &ids).await?;
+        ids.extend(versions.values());
         let ids: Vec<_> = ids.into_iter().collect();
         let mut found = BTreeMap::new();
         if !ids.is_empty() {
@@ -70,6 +76,7 @@ impl Documents {
         }
         Ok(Self {
             found,
+            versions,
             deleted: deleted.into_iter().collect(),
         })
     }
@@ -105,6 +112,26 @@ impl Documents {
             .flat_map(|event| reader.messages(self, event, &mut told));
         Ok(messages.collect())
     }
+}
+
+/// The later versions among these files, with their documents.
+async fn versions(
+    connection: &mut Connection,
+    files: &BTreeSet<i64>,
+) -> Result<BTreeMap<i64, i64>, Error> {
+    if files.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    let files: Vec<_> = files.iter().copied().collect();
+    let column = |name| Expr::col(Alias::new(name));
+    let read = Query::select()
+        .columns(["id", "document_id"].map(Alias::new))
+        .from(Alias::new(FILES))
+        .and_where(connection.system().id_in_set(column("id"), &files))
+        .and_where(column("version_number").gt(0))
+        .take();
+    let versions: Vec<(i64, i64)> = connection.fetch_all(&read).await?;
+    Ok(versions.into_iter().collect())
 }
 
 /// The documents in the trash that the actor could see before.
@@ -195,6 +222,15 @@ impl Reader {
         let Some(id) = import.document_id else {
             return self.will_see(&import.audience).then(|| import.clone());
         };
+        let is_own = self.actor.is_superuser() || import.audience.owner == Some(self.user);
+        // Everybody else hears that the document has changed.
+        if let Some(document) = documents.versions.get(&id) {
+            let is_visible = self.visible.contains(document);
+            return is_own.then(|| ImportProgress {
+                document_id: is_visible.then_some(id),
+                ..import.clone()
+            });
+        }
         if let Some(Shown { audience, .. }) = self.document(documents, id) {
             return Some(ImportProgress {
                 audience,
@@ -203,7 +239,6 @@ impl Reader {
         }
         // The owner of the file has followed the import, and hears of its end.
         // The document can belong to somebody else by now, or be gone.
-        let is_own = self.actor.is_superuser() || import.audience.owner == Some(self.user);
         is_own.then(|| ImportProgress {
             document_id: None,
             audience: Audience::new(import.audience.owner, Default::default()),

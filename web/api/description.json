@@ -614,6 +614,27 @@
         ],
         "type": "object"
       },
+      "Barcode": {
+        "properties": {
+          "format": {
+            "type": "string"
+          },
+          "page": {
+            "description": "Counted from 1",
+            "format": "int32",
+            "type": "integer"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "page",
+          "value",
+          "format"
+        ],
+        "type": "object"
+      },
       "Correspondent": {
         "properties": {
           "document_count": {
@@ -916,6 +937,23 @@
         "required": [
           "name",
           "data_type"
+        ],
+        "type": "object"
+      },
+      "DeletedDocumentVersion": {
+        "properties": {
+          "current_version_id": {
+            "description": "The version that everybody gets now",
+            "format": "int64",
+            "type": "integer"
+          },
+          "result": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "result",
+          "current_version_id"
         ],
         "type": "object"
       },
@@ -1616,6 +1654,26 @@
         ],
         "type": "object"
       },
+      "DocumentVersionRequest": {
+        "properties": {
+          "document": {
+            "format": "binary",
+            "type": "string"
+          },
+          "file_size": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "version_label": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "document"
+        ],
+        "type": "object"
+      },
       "DuplicateDocument": {
         "properties": {
           "deleted_at": {
@@ -1660,6 +1718,29 @@
         ],
         "type": "object"
       },
+      "FileProperty": {
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "namespace",
+          "prefix",
+          "key",
+          "value"
+        ],
+        "type": "object"
+      },
       "Group": {
         "properties": {
           "id": {
@@ -1700,6 +1781,92 @@
         "required": [
           "name",
           "permissions"
+        ],
+        "type": "object"
+      },
+      "Metadata": {
+        "properties": {
+          "archive_checksum": {
+            "nullable": true,
+            "type": "string"
+          },
+          "archive_media_filename": {
+            "description": "The path below the folder of the archive files, for the same users",
+            "nullable": true,
+            "type": "string"
+          },
+          "archive_metadata": {
+            "items": {
+              "$ref": "#/components/schemas/FileProperty"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "archive_size": {
+            "format": "uint64",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "barcodes": {
+            "items": {
+              "$ref": "#/components/schemas/Barcode"
+            },
+            "type": "array"
+          },
+          "has_archive_version": {
+            "type": "boolean"
+          },
+          "lang": {
+            "description": "The language of the text in two letters",
+            "type": "string"
+          },
+          "media_filename": {
+            "description": "The path below the folder of the originals. Only the owner of the document\nand superusers see it, because it can have the name of a label or a title\nthat the document had before. For everybody else it is empty.",
+            "type": "string"
+          },
+          "original_checksum": {
+            "description": "SHA-256 of the original",
+            "type": "string"
+          },
+          "original_filename": {
+            "description": "The name of the file at the upload",
+            "nullable": true,
+            "type": "string"
+          },
+          "original_metadata": {
+            "description": "The properties inside a PDF. Null if the file is not at its place.",
+            "items": {
+              "$ref": "#/components/schemas/FileProperty"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "original_mime_type": {
+            "type": "string"
+          },
+          "original_size": {
+            "description": "In bytes. Null if the file is not at its place.",
+            "format": "uint64",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "original_checksum",
+          "original_size",
+          "original_mime_type",
+          "media_filename",
+          "has_archive_version",
+          "original_metadata",
+          "archive_checksum",
+          "archive_media_filename",
+          "original_filename",
+          "archive_size",
+          "archive_metadata",
+          "lang",
+          "barcodes"
         ],
         "type": "object"
       },
@@ -2647,6 +2814,17 @@
               }
             },
             "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "PatchedDocumentVersionLabelRequest": {
+        "properties": {
+          "version_label": {
+            "description": "Required. Null and an empty text remove the label.",
+            "maxLength": 64,
+            "nullable": true,
+            "type": "string"
           }
         },
         "type": "object"
@@ -6946,7 +7124,7 @@
         "operationId": "documents_post_document_create",
         "parameters": [
           {
-            "description": "A random text of the client for this file, with 1 to 255 visible ASCII characters. The same file with the same key is added only once, so a client can send it again after a lost connection. The same key with another file gets the status 422.",
+            "description": "A random text of the client for this file, with 1 to 255 visible ASCII characters. The same file with the same key is added only once, so a client can send it again after a lost connection. The same key with another file, or for another document, gets the status 422.",
             "in": "header",
             "name": "Idempotency-Key",
             "schema": {
@@ -7581,6 +7759,78 @@
         ]
       }
     },
+    "/api/documents/{id}/metadata/": {
+      "get": {
+        "operationId": "documents_metadata_retrieve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The ID of a version. Without it, the newest one counts.",
+            "in": "query",
+            "name": "version",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Metadata"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "304": {
+            "description": "The copy of the client is still current"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "documents"
+        ]
+      }
+    },
     "/api/documents/{id}/preview/": {
       "get": {
         "operationId": "documents_preview_retrieve",
@@ -7788,6 +8038,239 @@
           },
           "304": {
             "description": "The copy of the client is still current"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/documents/{id}/update_version/": {
+      "post": {
+        "operationId": "documents_update_version_create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "A random text of the client for this file, with 1 to 255 visible ASCII characters. The same file with the same key is added only once, so a client can send it again after a lost connection. The same key with another file, or for another document, gets the status 422.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentVersionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/documents/{id}/versions/{version_id}/": {
+      "delete": {
+        "operationId": "documents_versions_destroy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedDocumentVersion"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "documents"
+        ]
+      },
+      "patch": {
+        "operationId": "documents_versions_partial_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedDocumentVersionLabelRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedDocumentVersionLabelRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedDocumentVersionLabelRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentVersion"
+                }
+              }
+            },
+            "description": "Success"
           },
           "4XX": {
             "content": {

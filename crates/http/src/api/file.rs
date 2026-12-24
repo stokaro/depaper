@@ -3,13 +3,14 @@
 //! from a stranger, so nothing here trusts it.
 
 use std::fs::{File, Metadata};
-use std::hash::{DefaultHasher, Hasher};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io;
 use std::ops::Range;
 use std::os::unix::fs::FileExt;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use axum::Json;
 use axum::body::{Body, Bytes};
 use axum::http::header::{
     ACCEPT_RANGES, CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_RANGE,
@@ -20,7 +21,8 @@ use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use form_urlencoded::byte_serialize;
 use futures_util::stream;
-use schemars::SchemaGenerator;
+use schemars::{JsonSchema, SchemaGenerator};
+use serde::Serialize;
 use serde_json::{Value, json};
 use tokio::task::spawn_blocking;
 use unicode_normalization::UnicodeNormalization;
@@ -63,6 +65,7 @@ pub(crate) struct FileAnswer(Response);
 impl Answer for FileAnswer {
     const STATUS: StatusCode = StatusCode::OK;
     const MEDIA_TYPE: &'static str = "*/*";
+    const IS_CONDITIONAL: bool = true;
 
     fn schema(_: &mut SchemaGenerator) -> Option<Value> {
         Some(json!({ "type": "string", "format": "binary" }))
@@ -70,6 +73,30 @@ impl Answer for FileAnswer {
 
     fn into_response(self) -> Response {
         self.0
+    }
+}
+
+/// 200 with JSON that a client may keep and ask for again, or 304.
+pub(crate) enum Conditional<T> {
+    New(Json<T>, Validators),
+    Current(Validators),
+}
+
+impl<T: Serialize + JsonSchema + Send> Answer for Conditional<T> {
+    const STATUS: StatusCode = StatusCode::OK;
+    const IS_CONDITIONAL: bool = true;
+
+    fn schema(schemas: &mut SchemaGenerator) -> Option<Value> {
+        Json::<T>::schema(schemas)
+    }
+
+    fn into_response(self) -> Response {
+        let (mut response, validators) = match self {
+            Self::New(json, validators) => (IntoResponse::into_response(json), validators),
+            Self::Current(validators) => (StatusCode::NOT_MODIFIED.into_response(), validators),
+        };
+        validators.write(response.headers_mut());
+        response
     }
 }
 
@@ -191,6 +218,28 @@ impl Validators {
         }
     }
 
+    /// For an answer about files. `known` is the part of it that is there before
+    /// somebody reads the files, and `written` has the times of the files that
+    /// are at their place.
+    pub fn of_answer(
+        known: &impl Serialize,
+        written: &[Option<SystemTime>],
+        changed_at: i64,
+    ) -> Self {
+        let changed = Duration::from_micros(changed_at.max(0).cast_unsigned());
+        let mut hasher = DefaultHasher::new();
+        hasher.write(&serde_json::to_vec(known).unwrap_or_default());
+        // Another version can find more in the same file.
+        hasher.write(env!("CARGO_PKG_VERSION").as_bytes());
+        (written, changed).hash(&mut hasher);
+        let times = written.iter().copied().flatten();
+        let modified = times.fold(UNIX_EPOCH + changed, SystemTime::max);
+        Self {
+            tag: format!("\"{:x}\"", hasher.finish()),
+            modified: modified.min(SystemTime::now()).max(UNIX_EPOCH),
+        }
+    }
+
     /// A new title gives the file another name, and a client that keeps the
     /// file has the old one.
     fn named(self, disposition: &HeaderValue) -> Self {
@@ -211,7 +260,7 @@ impl Validators {
         headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-cache"));
     }
 
-    fn are_current(&self, headers: &HeaderMap) -> bool {
+    pub(super) fn are_current(&self, headers: &HeaderMap) -> bool {
         let mut tags = headers.get_all(IF_NONE_MATCH).iter().peekable();
         if tags.peek().is_some() {
             return tags

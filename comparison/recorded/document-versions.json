@@ -1,0 +1,4894 @@
+{
+  "document-versions/conditions for the description of a file": {
+    "checksum": "68ef07986f6b619e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "archive_checksum": null,
+              "archive_media_filename": null,
+              "archive_metadata": null,
+              "archive_size": null,
+              "barcodes": [],
+              "has_archive_version": false,
+              "lang": "en",
+              "media_filename": "{document.main}.txt",
+              "original_checksum": "6754c72224aff7dfdd1ed5b6334735581e469d9f98ba880d5fc7fe03243239ac",
+              "original_filename": "conditions.txt",
+              "original_metadata": [],
+              "original_mime_type": "text/plain",
+              "original_size": 22
+            }
+          },
+          {
+            "status": 304,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "archive_checksum": null,
+              "archive_media_filename": null,
+              "archive_metadata": null,
+              "archive_size": null,
+              "barcodes": [],
+              "has_archive_version": false,
+              "lang": "en",
+              "media_filename": "{document.main}.txt",
+              "original_checksum": "6754c72224aff7dfdd1ed5b6334735581e469d9f98ba880d5fc7fe03243239ac",
+              "original_filename": "conditions.txt",
+              "original_metadata": [],
+              "original_mime_type": "text/plain",
+              "original_size": 22
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "archive_checksum": null,
+              "archive_media_filename": null,
+              "archive_metadata": null,
+              "archive_size": null,
+              "barcodes": [],
+              "has_archive_version": false,
+              "lang": "en",
+              "media_filename": "{document.main}.txt",
+              "original_checksum": "6754c72224aff7dfdd1ed5b6334735581e469d9f98ba880d5fc7fe03243239ac",
+              "original_filename": "conditions.txt",
+              "original_metadata": [],
+              "original_mime_type": "text/plain",
+              "original_size": 22
+            }
+          },
+          {
+            "status": 304,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 405,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.main}"
+              ],
+              "result": "OK"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-versions/history of versions": {
+    "checksum": "9dd9018b2e36b8ad",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<time in UTC of this case>",
+              "checksum": "80d9727d74864075f4eb90766d3d55d1a5422788c217b52e7d85b339896c9f88",
+              "id": "{document.second}",
+              "is_root": false,
+              "version_index": 1,
+              "version_label": "renamed"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<time in UTC of this case>",
+              "checksum": "80d9727d74864075f4eb90766d3d55d1a5422788c217b52e7d85b339896c9f88",
+              "id": "{document.second}",
+              "is_root": false,
+              "version_index": 1,
+              "version_label": "renamed"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<time in UTC of this case>",
+              "checksum": "80d9727d74864075f4eb90766d3d55d1a5422788c217b52e7d85b339896c9f88",
+              "id": "{document.second}",
+              "is_root": false,
+              "version_index": 1,
+              "version_label": null
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<time in UTC of this case>",
+              "checksum": "5e9d6aa37417268b4dfebb86a726b92e96d36ff8a89bbac2da71258b1a5e88f0",
+              "id": "{document.main}",
+              "is_root": true,
+              "version_index": null,
+              "version_label": "the first"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "current_version_id": "{document.main}",
+              "result": "OK"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": [
+              {
+                "action": "update",
+                "actor": {
+                  "id": "{user.admin}",
+                  "username": "admin"
+                },
+                "changes": {
+                  "Version Deleted": [
+                    "None",
+                    "{document.second}"
+                  ]
+                },
+                "id": "<whole number>",
+                "timestamp": "<time in UTC of this case>"
+              },
+              {
+                "action": "update",
+                "actor": {
+                  "id": "{user.admin}",
+                  "username": "admin"
+                },
+                "changes": {
+                  "Version Label": [
+                    null,
+                    "the first"
+                  ]
+                },
+                "id": "<whole number>",
+                "timestamp": "<time in UTC of this case>"
+              },
+              {
+                "action": "update",
+                "actor": null,
+                "changes": {
+                  "version_label": [
+                    "None",
+                    "the first"
+                  ]
+                },
+                "id": "<whole number>",
+                "timestamp": "<time in UTC of this case>"
+              },
+              {
+                "action": "update",
+                "actor": {
+                  "id": "{user.admin}",
+                  "username": "admin"
+                },
+                "changes": {
+                  "Version Label": [
+                    "renamed",
+                    null
+                  ]
+                },
+                "id": "<whole number>",
+                "timestamp": "<time in UTC of this case>"
+              },
+              {
+                "action": "update",
+                "actor": {
+                  "id": "{user.admin}",
+                  "username": "admin"
+                },
+                "changes": {
+                  "Version Label": [
+                    "signed",
+                    "renamed"
+                  ]
+                },
+                "id": "<whole number>",
+                "timestamp": "<time in UTC of this case>"
+              },
+              {
+                "action": "update",
+                "actor": {
+                  "id": "{user.admin}",
+                  "username": "admin"
+                },
+                "changes": {
+                  "Version Added": [
+                    "None",
+                    "{document.second}"
+                  ]
+                },
+                "id": "<whole number>",
+                "timestamp": "<time in UTC of this case>"
+              },
+              {
+                "action": "update",
+                "actor": null,
+                "changes": {
+                  "filename": [
+                    "None",
+                    "0000036.txt"
+                  ]
+                },
+                "id": "<whole number>",
+                "timestamp": "<time in UTC of this case>"
+              },
+              {
+                "action": "update",
+                "actor": null,
+                "changes": {
+                  "tags": {
+                    "objects": [
+                      "Inbox"
+                    ],
+                    "operation": "add",
+                    "type": "m2m"
+                  }
+                },
+                "id": "<whole number>",
+                "timestamp": "<time in UTC of this case>"
+              },
+              {
+                "action": "update",
+                "actor": null,
+                "changes": {
+                  "created": [
+                    "<today>",
+                    "<today> 19:30:52+05:30"
+                  ],
+                  "owner": [
+                    "None",
+                    "'{user.admin}'"
+                  ]
+                },
+                "id": "<whole number>",
+                "timestamp": "<time in UTC of this case>"
+              },
+              {
+                "action": "create",
+                "actor": null,
+                "changes": {
+                  "added": [
+                    "None",
+                    "<time in a history of this case>"
+                  ],
+                  "barcodes": [
+                    "None",
+                    "<empty value in a history>"
+                  ],
+                  "checksum": [
+                    "None",
+                    "5e9d6aa37417268b4dfebb86a726b92e96d36ff8a89bbac2da71258b1a5e88f0"
+                  ],
+                  "content": [
+                    "None",
+                    "A file with a history"
+                  ],
+                  "correspondent": [
+                    "None",
+                    "None"
+                  ],
+                  "created": [
+                    "None",
+                    "<today> 19:30:52+05:30"
+                  ],
+                  "custom_fields": [
+                    "None",
+                    "<empty value in a history>"
+                  ],
+                  "deleted_at": [
+                    "None",
+                    "None"
+                  ],
+                  "document_type": [
+                    "None",
+                    "None"
+                  ],
+                  "id": [
+                    "None",
+                    "'{document.main}'"
+                  ],
+                  "mime_type": [
+                    "None",
+                    "text/plain"
+                  ],
+                  "notes": [
+                    "None",
+                    "<empty value in a history>"
+                  ],
+                  "original_filename": [
+                    "None",
+                    "history.txt"
+                  ],
+                  "owner": [
+                    "None",
+                    "None"
+                  ],
+                  "restored_at": [
+                    "None",
+                    "None"
+                  ],
+                  "root_document": [
+                    "None",
+                    "None"
+                  ],
+                  "share_links": [
+                    "None",
+                    "<empty value in a history>"
+                  ],
+                  "storage_path": [
+                    "None",
+                    "None"
+                  ],
+                  "title": [
+                    "None",
+                    "history"
+                  ],
+                  "versions": [
+                    "None",
+                    "<empty value in a history>"
+                  ],
+                  "workflow_runs": [
+                    "None",
+                    "<empty value in a history>"
+                  ]
+                },
+                "id": "<whole number>",
+                "timestamp": "<time in UTC of this case>"
+              }
+            ]
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.second}"
+              ],
+              "result": "OK"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": [
+              {
+                "action": "update",
+                "actor": {
+                  "id": "{user.admin}",
+                  "username": "admin"
+                },
+                "changes": {
+                  "Version Deleted": [
+                    "None",
+                    "{document.second}"
+                  ]
+                },
+                "id": "<whole number>",
+                "timestamp": "<time in UTC of this case>"
+              },
+              {
+                "action": "update",
+                "actor": {
+                  "id": "{user.admin}",
+                  "username": "admin"
+                },
+                "changes": {
+                  "Version Label": [
+                    null,
+                    "the first"
+                  ]
+                },
+                "id": "<whole number>",
+                "timestamp": "<time in UTC of this case>"
+              },
+              {
+                "action": "update",
+                "actor": null,
+                "changes": {
+                  "version_label": [
+                    "None",
+                    "the first"
+                  ]
+                },
+                "id": "<whole number>",
+                "timestamp": "<time in UTC of this case>"
+              },
+              {
+                "action": "update",
+                "actor": {
+                  "id": "{user.admin}",
+                  "username": "admin"
+                },
+                "changes": {
+                  "Version Label": [
+                    "renamed",
+                    null
+                  ]
+                },
+                "id": "<whole number>",
+                "timestamp": "<time in UTC of this case>"
+              },
+              {
+                "action": "update",
+                "actor": {
+                  "id": "{user.admin}",
+                  "username": "admin"
+                },
+                "changes": {
+                  "Version Label": [
+                    "signed",
+                    "renamed"
+                  ]
+                },
+                "id": "<whole number>",
+                "timestamp": "<time in UTC of this case>"
+              },
+              {
+                "action": "update",
+                "actor": {
+                  "id": "{user.admin}",
+                  "username": "admin"
+                },
+                "changes": {
+                  "Version Added": [
+                    "None",
+                    "{document.second}"
+                  ]
+                },
+                "id": "<whole number>",
+                "timestamp": "<time in UTC of this case>"
+              },
+              {
+                "action": "update",
+                "actor": null,
+                "changes": {
+                  "filename": [
+                    "None",
+                    "0000036.txt"
+                  ]
+                },
+                "id": "<whole number>",
+                "timestamp": "<time in UTC of this case>"
+              },
+              {
+                "action": "update",
+                "actor": null,
+                "changes": {
+                  "tags": {
+                    "objects": [
+                      "Inbox"
+                    ],
+                    "operation": "add",
+                    "type": "m2m"
+                  }
+                },
+                "id": "<whole number>",
+                "timestamp": "<time in UTC of this case>"
+              },
+              {
+                "action": "update",
+                "actor": null,
+                "changes": {
+                  "created": [
+                    "<today>",
+                    "<today> 19:30:52+05:30"
+                  ],
+                  "owner": [
+                    "None",
+                    "'{user.admin}'"
+                  ]
+                },
+                "id": "<whole number>",
+                "timestamp": "<time in UTC of this case>"
+              },
+              {
+                "action": "create",
+                "actor": null,
+                "changes": {
+                  "added": [
+                    "None",
+                    "<time in a history of this case>"
+                  ],
+                  "barcodes": [
+                    "None",
+                    "<empty value in a history>"
+                  ],
+                  "checksum": [
+                    "None",
+                    "5e9d6aa37417268b4dfebb86a726b92e96d36ff8a89bbac2da71258b1a5e88f0"
+                  ],
+                  "content": [
+                    "None",
+                    "A file with a history"
+                  ],
+                  "correspondent": [
+                    "None",
+                    "None"
+                  ],
+                  "created": [
+                    "None",
+                    "<today> 19:30:52+05:30"
+                  ],
+                  "custom_fields": [
+                    "None",
+                    "<empty value in a history>"
+                  ],
+                  "deleted_at": [
+                    "None",
+                    "None"
+                  ],
+                  "document_type": [
+                    "None",
+                    "None"
+                  ],
+                  "id": [
+                    "None",
+                    "'{document.main}'"
+                  ],
+                  "mime_type": [
+                    "None",
+                    "text/plain"
+                  ],
+                  "notes": [
+                    "None",
+                    "<empty value in a history>"
+                  ],
+                  "original_filename": [
+                    "None",
+                    "history.txt"
+                  ],
+                  "owner": [
+                    "None",
+                    "None"
+                  ],
+                  "restored_at": [
+                    "None",
+                    "None"
+                  ],
+                  "root_document": [
+                    "None",
+                    "None"
+                  ],
+                  "share_links": [
+                    "None",
+                    "<empty value in a history>"
+                  ],
+                  "storage_path": [
+                    "None",
+                    "None"
+                  ],
+                  "title": [
+                    "None",
+                    "history"
+                  ],
+                  "versions": [
+                    "None",
+                    "<empty value in a history>"
+                  ],
+                  "workflow_runs": [
+                    "None",
+                    "<empty value in a history>"
+                  ]
+                },
+                "id": "<whole number>",
+                "timestamp": "<time in UTC of this case>"
+              }
+            ]
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.main}"
+              ],
+              "result": "OK"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-versions/inbox tags and a new version": {
+    "checksum": "bb394b594b51278f",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "tags": [
+                "{tag.inbox}"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "tags": [
+                "{tag.travel}"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "correspondent": null,
+              "created": "2011-02-03",
+              "owner": "{user.admin}",
+              "tags": [
+                "{tag.travel}"
+              ],
+              "title": "Changed"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.main}"
+              ],
+              "result": "OK"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-versions/labels": {
+    "checksum": "219fc2dc04d2af64",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<time in UTC of this case>",
+              "checksum": "26055fbd211f75cff90edea9bb708fc964faebda3c244dfa9298e89eb37156dd",
+              "id": "{document.second}",
+              "is_root": false,
+              "version_index": 1,
+              "version_label": "with spaces"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<time in UTC of this case>",
+              "checksum": "26055fbd211f75cff90edea9bb708fc964faebda3c244dfa9298e89eb37156dd",
+              "id": "{document.second}",
+              "is_root": false,
+              "version_index": 1,
+              "version_label": null
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<time in UTC of this case>",
+              "checksum": "26055fbd211f75cff90edea9bb708fc964faebda3c244dfa9298e89eb37156dd",
+              "id": "{document.second}",
+              "is_root": false,
+              "version_index": 1,
+              "version_label": null
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<time in UTC of this case>",
+              "checksum": "26055fbd211f75cff90edea9bb708fc964faebda3c244dfa9298e89eb37156dd",
+              "id": "{document.second}",
+              "is_root": false,
+              "version_index": 1,
+              "version_label": "x1"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<time in UTC of this case>",
+              "checksum": "26055fbd211f75cff90edea9bb708fc964faebda3c244dfa9298e89eb37156dd",
+              "id": "{document.second}",
+              "is_root": false,
+              "version_index": 1,
+              "version_label": null
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<time in UTC of this case>",
+              "checksum": "26055fbd211f75cff90edea9bb708fc964faebda3c244dfa9298e89eb37156dd",
+              "id": "{document.second}",
+              "is_root": false,
+              "version_index": 1,
+              "version_label": "z"
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "version_label": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<time in UTC of this case>",
+              "checksum": "26055fbd211f75cff90edea9bb708fc964faebda3c244dfa9298e89eb37156dd",
+              "id": "{document.second}",
+              "is_root": false,
+              "version_index": 1,
+              "version_label": "5"
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "version_label": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "version_label": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<time in UTC of this case>",
+              "checksum": "26055fbd211f75cff90edea9bb708fc964faebda3c244dfa9298e89eb37156dd",
+              "id": "{document.second}",
+              "is_root": false,
+              "version_index": 1,
+              "version_label": "ääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää"
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "version_label": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<time in UTC of this case>",
+              "checksum": "26055fbd211f75cff90edea9bb708fc964faebda3c244dfa9298e89eb37156dd",
+              "id": "{document.second}",
+              "is_root": false,
+              "version_index": 1,
+              "version_label": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "version_label": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<time in UTC of this case>",
+              "checksum": "26055fbd211f75cff90edea9bb708fc964faebda3c244dfa9298e89eb37156dd",
+              "id": "{document.second}",
+              "is_root": false,
+              "version_index": 1,
+              "version_label": "w"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<time in UTC of this case>",
+              "checksum": "26055fbd211f75cff90edea9bb708fc964faebda3c244dfa9298e89eb37156dd",
+              "id": "{document.second}",
+              "is_root": false,
+              "version_index": 1,
+              "version_label": "a\nb"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<time in UTC of this case>",
+              "checksum": "7824ec1fc650a3e5eb47c325ecb8df9510fd2cb39fa51b5106041577e79567c4",
+              "id": "{document.main}",
+              "is_root": true,
+              "version_index": null,
+              "version_label": "the first"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "versions[].id": [
+                "{document.second}",
+                "{document.main}"
+              ],
+              "versions[].is_root": [
+                false,
+                true
+              ],
+              "versions[].version_index": [
+                1,
+                null
+              ],
+              "versions[].version_label": [
+                "a\nb",
+                "the first"
+              ]
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<time in UTC of this case>",
+              "checksum": "26055fbd211f75cff90edea9bb708fc964faebda3c244dfa9298e89eb37156dd",
+              "id": "{document.second}",
+              "is_root": false,
+              "version_index": 1,
+              "version_label": "by the version"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<time in UTC of this case>",
+              "checksum": "7824ec1fc650a3e5eb47c325ecb8df9510fd2cb39fa51b5106041577e79567c4",
+              "id": "{document.main}",
+              "is_root": true,
+              "version_index": null,
+              "version_label": "by the version"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "versions[].id": [
+                "{document.second}",
+                "{document.main}"
+              ],
+              "versions[].is_root": [
+                false,
+                true
+              ],
+              "versions[].version_index": [
+                1,
+                null
+              ],
+              "versions[].version_label": [
+                "by the version",
+                "by the version"
+              ]
+            }
+          },
+          {
+            "status": 405,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 405,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "text/html; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<page>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "current_version_id": "{document.main}",
+              "result": "OK"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "versions[].id": [
+                "{document.main}"
+              ],
+              "versions[].is_root": [
+                true
+              ],
+              "versions[].version_index": [
+                null
+              ],
+              "versions[].version_label": [
+                "by the version"
+              ]
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.main}"
+              ],
+              "result": "OK"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-versions/languages of short and long texts": {
+    "checksum": "dc8ebef929a5b84a",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "lang": "de"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "lang": "fr"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "lang": "ru"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "lang": "zh-cn"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "lang": "en"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "lang": "de"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.de}",
+                "{document.digits}",
+                "{document.fr}",
+                "{document.ru}",
+                "{document.word}",
+                "{document.zh}"
+              ],
+              "result": "OK"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-versions/names of the files of versions": {
+    "checksum": "58abd5fb86a3c90f",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "archive_media_filename": null,
+              "media_filename": "{document.main}.txt"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "archive_media_filename": "{document.main}_v2.pdf",
+              "media_filename": "{document.main}_v2.png"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.main}"
+              ],
+              "result": "OK"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-versions/numbers of versions": {
+    "checksum": "a07034d1fd26d50a",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "versions[].id": [
+                "{document.three}",
+                "{document.two}",
+                "{document.one}",
+                "{document.main}"
+              ],
+              "versions[].is_root": [
+                false,
+                false,
+                false,
+                true
+              ],
+              "versions[].version_index": [
+                3,
+                2,
+                1,
+                null
+              ],
+              "versions[].version_label": [
+                "three",
+                null,
+                "one",
+                null
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "current_version_id": "{document.two}",
+              "result": "OK"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "versions[].id": [
+                "{document.four}",
+                "{document.two}",
+                "{document.one}",
+                "{document.main}"
+              ],
+              "versions[].is_root": [
+                false,
+                false,
+                false,
+                true
+              ],
+              "versions[].version_index": [
+                4,
+                2,
+                1,
+                null
+              ],
+              "versions[].version_label": [
+                "four",
+                null,
+                "one",
+                null
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.three}"
+              ],
+              "result": "OK"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "versions[].id": [
+                "{document.four}",
+                "{document.three}",
+                "{document.two}",
+                "{document.one}",
+                "{document.main}"
+              ],
+              "versions[].is_root": [
+                false,
+                false,
+                false,
+                false,
+                true
+              ],
+              "versions[].version_index": [
+                4,
+                3,
+                2,
+                1,
+                null
+              ],
+              "versions[].version_label": [
+                "four",
+                "three",
+                null,
+                "one",
+                null
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "current_version_id": "{document.three}",
+              "result": "OK"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-disposition": "attachment; filename=\"<today> first.txt\"; filename*=utf-8''<today>%20first.txt",
+              "content-type": "text/plain; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "Number four"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "current_version_id": "{document.three}",
+              "result": "OK"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "versions[].id": [
+                "{document.three}",
+                "{document.two}",
+                "{document.main}"
+              ],
+              "versions[].is_root": [
+                false,
+                false,
+                true
+              ],
+              "versions[].version_index": [
+                3,
+                2,
+                null
+              ],
+              "versions[].version_label": [
+                "three",
+                null,
+                null
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-disposition": "attachment; filename=\"<today> first.txt\"; filename*=utf-8''<today>%20first.txt",
+              "content-type": "text/plain; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "Number three"
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.main}"
+              ],
+              "result": "OK"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-versions/properties of a file": {
+    "checksum": "2bea9147ff891c24",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "archive_checksum": null,
+              "archive_metadata": null,
+              "archive_size": null,
+              "barcodes": [],
+              "has_archive_version": false,
+              "lang": "en",
+              "original_checksum": "b13f08e65db6da90c7aeb4032b16f67e9449d3030cdad578ab84cf582436b56a",
+              "original_filename": "properties.pdf",
+              "original_metadata": [
+                {
+                  "key": "Producer",
+                  "namespace": "http://ns.adobe.com/pdf/1.3/",
+                  "prefix": "pdf",
+                  "value": "Hollow Pine Printer"
+                },
+                {
+                  "key": "Trapped",
+                  "namespace": "http://ns.adobe.com/pdf/1.3/",
+                  "prefix": "pdf",
+                  "value": "False"
+                },
+                {
+                  "key": "title",
+                  "namespace": "http://purl.org/dc/elements/1.1/",
+                  "prefix": "dc",
+                  "value": "The green boat"
+                },
+                {
+                  "key": "creator",
+                  "namespace": "http://purl.org/dc/elements/1.1/",
+                  "prefix": "dc",
+                  "value": "Ada Brennan Tom Marlow"
+                },
+                {
+                  "key": "subject",
+                  "namespace": "http://purl.org/dc/elements/1.1/",
+                  "prefix": "dc",
+                  "value": "<set in the notation of Python>"
+                },
+                {
+                  "key": "format",
+                  "namespace": "http://purl.org/dc/elements/1.1/",
+                  "prefix": "dc",
+                  "value": "application/pdf"
+                },
+                {
+                  "key": "source",
+                  "namespace": "http://purl.org/dc/elements/1.1/",
+                  "prefix": "dc",
+                  "value": ""
+                },
+                {
+                  "key": "rights",
+                  "namespace": "http://purl.org/dc/elements/1.1/",
+                  "prefix": "dc",
+                  "value": ""
+                },
+                {
+                  "key": "CreateDate",
+                  "namespace": "http://ns.adobe.com/xap/1.0/",
+                  "prefix": "xmp",
+                  "value": "2019-03-17T10:20:30+01:00"
+                },
+                {
+                  "key": "CreatorTool",
+                  "namespace": "http://ns.adobe.com/xap/1.0/",
+                  "prefix": "xmp",
+                  "value": "  Writer\n of letters  "
+                },
+                {
+                  "key": "DerivedFrom",
+                  "namespace": "http://ns.adobe.com/xap/1.0/mm/",
+                  "prefix": "xmpMM",
+                  "value": ""
+                }
+              ],
+              "original_mime_type": "application/pdf",
+              "original_size": 45851
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "archive_checksum": null,
+              "archive_metadata": null,
+              "archive_size": null,
+              "barcodes": [],
+              "has_archive_version": false,
+              "lang": "en",
+              "original_checksum": "6a7832ce4f13061fb12e7ce8fc30322aebfde5139f089779e7fbc85577e89253",
+              "original_filename": "broken.pdf",
+              "original_metadata": [
+                {
+                  "key": "format",
+                  "namespace": "http://purl.org/dc/elements/1.1/",
+                  "prefix": "dc",
+                  "value": "application/pdf"
+                }
+              ],
+              "original_mime_type": "application/pdf",
+              "original_size": 44713
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "archive_checksum": null,
+              "archive_metadata": null,
+              "archive_size": null,
+              "barcodes": [],
+              "has_archive_version": false,
+              "lang": "en",
+              "original_checksum": "7d2367aee4000397f64fa5ca03e521b8ca14fdc2fe764d4f65f4613b23d7a7a1",
+              "original_filename": "tagged.pdf",
+              "original_metadata": [
+                {
+                  "key": "title",
+                  "namespace": "http://purl.org/dc/elements/1.1/",
+                  "prefix": "dc",
+                  "value": "The green boat"
+                },
+                {
+                  "key": "creator",
+                  "namespace": "http://purl.org/dc/elements/1.1/",
+                  "prefix": "dc",
+                  "value": "Rosamund Fennimore"
+                },
+                {
+                  "key": "CreatorTool",
+                  "namespace": "http://ns.adobe.com/xap/1.0/",
+                  "prefix": "xmp",
+                  "value": "Depaper test documents"
+                }
+              ],
+              "original_mime_type": "application/pdf",
+              "original_size": 434254
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "has_archive_version": true,
+              "original_filename": "picture.png",
+              "original_metadata": [],
+              "original_mime_type": "image/png"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.main}"
+              ],
+              "result": "OK"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-versions/rights for versions": {
+    "checksum": "bd2288b727f5b23e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "username": "only-change"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json"
+            },
+            "body": {
+              "token": "<token>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "owner": "{user.editor}"
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<time in UTC of this case>",
+              "checksum": "ecc1fbffd80565fcf97736afa72ea8e9d8d2319777be3a9d3ad420a0a6ee45df",
+              "id": "{document.second}",
+              "is_root": false,
+              "version_index": 1,
+              "version_label": "of a user"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "version_label": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "lang": "en",
+              "original_checksum": "ecc1fbffd80565fcf97736afa72ea8e9d8d2319777be3a9d3ad420a0a6ee45df"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "original_checksum": "ecc1fbffd80565fcf97736afa72ea8e9d8d2319777be3a9d3ad420a0a6ee45df"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "lang": "en",
+              "original_checksum": "ecc1fbffd80565fcf97736afa72ea8e9d8d2319777be3a9d3ad420a0a6ee45df"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "original_checksum": "ecc1fbffd80565fcf97736afa72ea8e9d8d2319777be3a9d3ad420a0a6ee45df"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "owner": "{user.editor}",
+              "title": "rights",
+              "versions[].version_index": [
+                2,
+                1,
+                null
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "current_version_id": "{document.second}",
+              "result": "OK"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "owner": "{user.admin}"
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "text/html; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<page>"
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "text/html; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<page>"
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "text/html; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<page>"
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "text/html; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<page>"
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.main}"
+              ],
+              "result": "OK"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-versions/the address of a version": {
+    "checksum": "3090a33b2c9fba5e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "versions[].id": [
+                "{document.third}",
+                "{document.second}",
+                "{document.main}"
+              ],
+              "versions[].is_root": [
+                false,
+                false,
+                true
+              ],
+              "versions[].version_index": [
+                2,
+                1,
+                null
+              ],
+              "versions[].version_label": [
+                "third",
+                null,
+                null
+              ]
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.main}"
+              ],
+              "result": "OK"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-versions/the newest file counts": {
+    "checksum": "e5f122513ee5c53d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "tags": [
+                "{tag.paid}"
+              ],
+              "title": "Rent"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time of this case>",
+                  "date_done": "<local time of this case>",
+                  "date_started": "<local time of this case>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {
+                    "filename": "rent-signed.txt",
+                    "mime_type": "text/plain",
+                    "overrides": {
+                      "actor_id": "{user.admin}",
+                      "owner_id": "{user.admin}",
+                      "remote_ocr": false,
+                      "skip_asn_if_exists": false,
+                      "version_label": "second"
+                    }
+                  },
+                  "owner": "{user.admin}",
+                  "related_document_ids": [
+                    "{document.second}"
+                  ],
+                  "result_data": {
+                    "document_id": "{document.second}"
+                  },
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "consume_file",
+                  "task_type_display": "<words>",
+                  "trigger_source": "web_ui",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<local time of this case>",
+              "archive_serial_number": 4200,
+              "archived_file_name": null,
+              "content": "The signed rent, and a heron",
+              "correspondent": "{correspondent.finch}",
+              "created": "<today>",
+              "created_date": "<today>",
+              "custom_fields": [],
+              "deleted_at": null,
+              "document_type": null,
+              "duplicate_documents": [],
+              "id": "{document.main}",
+              "is_shared_by_requester": false,
+              "mime_type": "application/pdf",
+              "modified": "<local time of this case>",
+              "notes": [],
+              "original_file_name": "rent.pdf",
+              "owner": "{user.admin}",
+              "page_count": null,
+              "root_document": null,
+              "storage_path": null,
+              "tags": [
+                "{tag.paid}"
+              ],
+              "title": "Rent",
+              "user_can_change": true,
+              "versions": [
+                {
+                  "added": "<time in UTC of this case>",
+                  "checksum": "8c21792944cdde76dfc272a1cc0ac05720105ae8be926f363f966e0a38a8306c",
+                  "id": "{document.second}",
+                  "is_root": false,
+                  "version_index": 1,
+                  "version_label": "second"
+                },
+                {
+                  "added": "<time in UTC of this case>",
+                  "checksum": "d6f05ccbf0c1f1b239454b960b141d8184d6af07feb2e50ac70c1328bd358ed6",
+                  "id": "{document.main}",
+                  "is_root": true,
+                  "version_index": null,
+                  "version_label": null
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].id": [
+                "{document.main}"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-disposition": "attachment; filename=\"<today> Marlow & Finch Rent.txt\"; filename*=utf-8''<today>%20Marlow%20%26%20Finch%20Rent.txt",
+              "content-type": "text/plain; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "The signed rent, and a heron"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-disposition": "attachment; filename=\"<today> Marlow & Finch Rent.txt\"; filename*=utf-8''<today>%20Marlow%20%26%20Finch%20Rent.txt",
+              "content-type": "text/plain; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "The signed rent, and a heron"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-disposition": "attachment; filename=\"<today> Marlow & Finch Rent.pdf\"; filename*=utf-8''<today>%20Marlow%20%26%20Finch%20Rent.pdf",
+              "content-type": "application/pdf",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "file": "PDF 1758 bytes, d6f05ccbf0c1f1b239454b960b141d8184d6af07feb2e50ac70c1328bd358ed6"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-disposition": "attachment; filename=\"<today> Marlow & Finch Rent.txt\"; filename*=utf-8''<today>%20Marlow%20%26%20Finch%20Rent.txt",
+              "content-type": "text/plain; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "The signed rent, and a heron"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-disposition": "attachment; filename=\"<today> Marlow & Finch Rent.pdf\"; filename*=utf-8''<today>%20Marlow%20%26%20Finch%20Rent.pdf",
+              "content-type": "application/pdf",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "file": "PDF 1758 bytes, d6f05ccbf0c1f1b239454b960b141d8184d6af07feb2e50ac70c1328bd358ed6"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-disposition": "attachment; filename=\"<today> Marlow & Finch Rent.txt\"; filename*=utf-8''<today>%20Marlow%20%26%20Finch%20Rent.txt",
+              "content-type": "text/plain; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "The signed rent, and a heron"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-disposition": "inline; filename=\"<today> Marlow & Finch Rent.txt\"; filename*=utf-8''<today>%20Marlow%20%26%20Finch%20Rent.txt",
+              "content-type": "text/plain; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "The signed rent, and a heron"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "archive_checksum": null,
+              "archive_metadata": null,
+              "archive_size": null,
+              "barcodes": [],
+              "has_archive_version": false,
+              "lang": "en",
+              "original_checksum": "8c21792944cdde76dfc272a1cc0ac05720105ae8be926f363f966e0a38a8306c",
+              "original_filename": "rent-signed.txt",
+              "original_metadata": [],
+              "original_mime_type": "text/plain",
+              "original_size": 28
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "archive_checksum": null,
+              "archive_metadata": null,
+              "archive_size": null,
+              "barcodes": [],
+              "has_archive_version": false,
+              "lang": "en",
+              "original_checksum": "d6f05ccbf0c1f1b239454b960b141d8184d6af07feb2e50ac70c1328bd358ed6",
+              "original_filename": "rent.pdf",
+              "original_metadata": [],
+              "original_mime_type": "application/pdf",
+              "original_size": 1758
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "archive_checksum": null,
+              "archive_metadata": null,
+              "archive_size": null,
+              "barcodes": [],
+              "has_archive_version": false,
+              "lang": "en",
+              "original_checksum": "8c21792944cdde76dfc272a1cc0ac05720105ae8be926f363f966e0a38a8306c",
+              "original_filename": "rent-signed.txt",
+              "original_metadata": [],
+              "original_mime_type": "text/plain",
+              "original_size": 28
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "archive_checksum": null,
+              "archive_metadata": null,
+              "archive_size": null,
+              "barcodes": [],
+              "has_archive_version": false,
+              "lang": "en",
+              "original_checksum": "8c21792944cdde76dfc272a1cc0ac05720105ae8be926f363f966e0a38a8306c",
+              "original_filename": "rent-signed.txt",
+              "original_metadata": [],
+              "original_mime_type": "text/plain",
+              "original_size": 28
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-disposition": "attachment; filename=\"<today> Marlow & Finch Rent.txt\"; filename*=utf-8''<today>%20Marlow%20%26%20Finch%20Rent.txt",
+              "content-type": "text/plain; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "The signed rent, and a heron"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "archived_file_name": null,
+              "content": "Rent for January\nRent for February\nRent for March\nRent for April, and a walrus\nRent for May",
+              "mime_type": "application/pdf",
+              "original_file_name": "rent.pdf",
+              "page_count": 5
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "archived_file_name": null,
+              "content": "The signed rent, and a heron",
+              "mime_type": "application/pdf",
+              "original_file_name": "rent.pdf",
+              "page_count": null
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "current_version_id": "{document.main}",
+              "result": "OK"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<local time of this case>",
+              "archive_serial_number": 4200,
+              "archived_file_name": null,
+              "content": "Rent for January\nRent for February\nRent for March\nRent for April, and a walrus\nRent for May",
+              "correspondent": "{correspondent.finch}",
+              "created": "<today>",
+              "created_date": "<today>",
+              "custom_fields": [],
+              "deleted_at": null,
+              "document_type": null,
+              "duplicate_documents": [],
+              "id": "{document.main}",
+              "is_shared_by_requester": false,
+              "mime_type": "application/pdf",
+              "modified": "<local time of this case>",
+              "notes": [],
+              "original_file_name": "rent.pdf",
+              "owner": "{user.admin}",
+              "page_count": 5,
+              "root_document": null,
+              "storage_path": null,
+              "tags": [
+                "{tag.paid}"
+              ],
+              "title": "Rent",
+              "user_can_change": true,
+              "versions": [
+                {
+                  "added": "<time in UTC of this case>",
+                  "checksum": "d6f05ccbf0c1f1b239454b960b141d8184d6af07feb2e50ac70c1328bd358ed6",
+                  "id": "{document.main}",
+                  "is_root": true,
+                  "version_index": null,
+                  "version_label": null
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 2,
+              "results[].title": [
+                "Rent",
+                "Old offer"
+              ]
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.main}"
+              ],
+              "result": "OK"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-versions/versions of a document in the trash": {
+    "checksum": "7fa10dab04f3dc3e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].id": [
+                "{document.main}",
+                "{document.old-offer}"
+              ],
+              "results[].title": [
+                "trash",
+                "Old offer"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.main}"
+              ],
+              "result": "OK"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-versions/versions that are refused": {
+    "checksum": "07e17c5a35c88d3d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 415,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "version_label": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 401,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "www-authenticate": "Token"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 405,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "versions[].id": [
+                "{document.main}"
+              ],
+              "versions[].is_root": [
+                true
+              ],
+              "versions[].version_index": [
+                null
+              ],
+              "versions[].version_label": [
+                null
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.main}"
+              ],
+              "result": "OK"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document-versions/versions with the same content": {
+    "checksum": "3a1fb4da1c011f19",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time of this case>",
+                  "date_done": "<local time of this case>",
+                  "date_started": "<local time of this case>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {
+                    "filename": "same-2.txt",
+                    "mime_type": "text/plain",
+                    "overrides": {
+                      "actor_id": "{user.admin}",
+                      "owner_id": "{user.admin}",
+                      "remote_ocr": false,
+                      "skip_asn_if_exists": false
+                    }
+                  },
+                  "owner": "{user.admin}",
+                  "related_document_ids": [
+                    "{document.second}"
+                  ],
+                  "result_data": {
+                    "document_id": "{document.second}"
+                  },
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "consume_file",
+                  "task_type_display": "<words>",
+                  "trigger_source": "web_ui",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "duplicate_documents": [],
+              "versions[].id": [
+                "{document.second}",
+                "{document.main}"
+              ],
+              "versions[].version_index": [
+                1,
+                null
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time of this case>",
+                  "date_done": "<local time of this case>",
+                  "date_started": "<local time of this case>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {
+                    "filename": "other.txt",
+                    "mime_type": "text/plain",
+                    "overrides": {
+                      "filename": "other.txt",
+                      "owner_id": "{user.admin}",
+                      "remote_ocr": false,
+                      "skip_asn_if_exists": false
+                    }
+                  },
+                  "owner": "{user.admin}",
+                  "related_document_ids": [
+                    "{document.other}"
+                  ],
+                  "result_data": {
+                    "document_id": "{document.other}"
+                  },
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "consume_file",
+                  "task_type_display": "<words>",
+                  "trigger_source": "api_upload",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "duplicate_documents": []
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "duplicate_documents": [],
+              "versions[].version_index": [
+                3,
+                2,
+                1,
+                null
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time of this case>",
+                  "date_done": "<local time of this case>",
+                  "date_started": "<local time of this case>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {
+                    "filename": "same-7.txt",
+                    "mime_type": "text/plain",
+                    "overrides": {
+                      "actor_id": "{user.admin}",
+                      "owner_id": "{user.admin}",
+                      "remote_ocr": false,
+                      "skip_asn_if_exists": false
+                    }
+                  },
+                  "owner": "{user.admin}",
+                  "related_document_ids": [
+                    "{document.seventh}"
+                  ],
+                  "result_data": {
+                    "document_id": "{document.seventh}"
+                  },
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "consume_file",
+                  "task_type_display": "<words>",
+                  "trigger_source": "web_ui",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "duplicate_documents": [],
+              "versions[].version_index": [
+                5,
+                4,
+                3,
+                2,
+                1,
+                null
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.sixth}"
+              ],
+              "result": "OK"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.main}",
+                "{document.other}"
+              ],
+              "result": "OK"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -414,6 +414,57 @@ fn assert_same_files(address: &str, token: &str, answers: &BTreeMap<String, Valu
     compared
 }
 
+/// Compares what the old installation said about its files.
+fn assert_same_details(
+    address: &str,
+    user: &str,
+    token: &str,
+    answers: &BTreeMap<String, Value>,
+) -> usize {
+    let mut compared = 0;
+    let (_, settings) = answer(address, "/api/ui_settings/", token);
+    for (request, expected) in answers {
+        let path = request.strip_prefix(&format!("{user} "));
+        let Some(path) = path.filter(|path| path.ends_with("/metadata/")) else {
+            continue;
+        };
+        let (status, content) = answer(address, path, token);
+        assert_eq!(expected["status"], status, "{request}");
+        let mut expected = expected["body"].clone();
+        // No text here is long enough for a guess, and the reference calls the
+        // word "workflow" Polish.
+        expected["lang"] = "en".into();
+        let has_id = |id: u8| path == format!("/api/documents/{id}/metadata/");
+        if let Some((_, _, file)) = ARCHIVE_FILES.iter().find(|(id, ..)| has_id(*id)) {
+            // These are no real PDFs.
+            expected["archive_size"] = file.len().into();
+            expected["archive_metadata"] = json!([]);
+        }
+        // Only the owner sees the path, and only if all names of the labels.
+        let (_, document) = answer(address, path.trim_end_matches("metadata/"), token);
+        let is_owner = document["owner"] == settings["user"]["id"];
+        let is_seen = |(kind, label): (&str, &Value)| {
+            label.is_null() || answer(address, &format!("/api/{kind}/{label}/"), token).0 == 200
+        };
+        let labels = [
+            ("correspondents", &document["correspondent"]),
+            ("document_types", &document["document_type"]),
+            ("storage_paths", &document["storage_path"]),
+        ];
+        let tags = document["tags"].as_array().into_iter().flatten();
+        let mut labels = labels.into_iter().chain(tags.map(|tag| ("tags", tag)));
+        let is_shown = user == "admin" || is_owner && labels.all(is_seen);
+        for path in ["media_filename", "archive_media_filename"] {
+            if !is_shown && expected[path].is_string() {
+                expected[path] = "".into();
+            }
+        }
+        assert_eq!(content, expected, "{request}");
+        compared += 1;
+    }
+    compared
+}
+
 /// The number of documents that the search finds. The start builds the index.
 fn found_by_search(address: &str, credential: &str) -> Value {
     let start = Instant::now();
@@ -485,6 +536,8 @@ async fn everybody_signs_in_and_gets_the_same_answers() {
         if name == "admin" {
             assert_eq!(assert_same_files(&address, &token, &answers), 12);
         }
+        let details = if name == "admin" { 6 } else { 2 };
+        assert!(assert_same_details(&address, name, &token, &answers) >= details);
         let (_, all) = answer(&address, "/api/documents/", &token);
         assert_eq!(all["count"], found_by_search(&address, &token), "{name}");
         assert_eq!(answer(&address, "/api/document_types/", &password).0, 200);
@@ -755,6 +808,84 @@ on_both_systems! {
         assert!(server.wait_for_end().success());
         for line in &lines {
             assert!(!report().contains(line), "{}", report());
+        }
+    }
+
+    /// v3.6.3 shows the state of the takeover after a way back. So the files of
+    /// its versions stay, and Depaper sends them as before.
+    async fn a_new_version_leaves_the_old_ones_alone(old: Installation) {
+        let (_, admin) = give_credentials(&old, 2).await;
+        // Version 2 has the number 9 and is in the trash.
+        let names = "id, filename";
+        let names = old.old_rows(names, "documents_document WHERE id IN (1, 8, 9, 10) ORDER BY id").await;
+        let files: Vec<_> = names.iter().map(|row| {
+            let (id, name) = row.split_once('|').unwrap();
+            let (path, content) = (old.original(name), format!("file {id}"));
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, &content).unwrap();
+            let time = path.metadata().unwrap().modified().unwrap();
+            (id.to_owned(), path, content, time)
+        }).collect();
+        let before = old.old_content().await;
+        let mut server = serve(&old);
+        let address = server.wait_for("listening on ");
+        let send = |method: &str, path: &str, json: Value| {
+            let headers = [("Authorization", &*admin), ("Content-Type", "application/json")];
+            let line = format!("{method} {path}");
+            exchange(&address, &line, &headers, json.to_string().as_bytes()).unwrap()
+        };
+        let file = |query: &str| {
+            let line = format!("GET /api/documents/1/download/{query}");
+            let headers = [("Authorization", &*admin)];
+            let (status, content) = exchange(&address, &line, &headers, b"").unwrap();
+            (status, String::from_utf8_lossy(&content).into_owned())
+        };
+        let shown = || {
+            let (_, document) = answer(&address, "/api/documents/1/", &admin);
+            let versions = document["versions"].as_array().unwrap().iter();
+            versions.map(|version| version["version_index"].clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(shown(), [json!(3), json!(1), Value::Null]);
+        assert_eq!(file("").1, "file 10");
+
+        let form = "--part\r\nContent-Disposition: form-data; name=\"document\"; \
+                    filename=\"new.txt\"\r\n\r\ntext of a new version\r\n--part--\r\n";
+        let headers = [
+            ("Authorization", &*admin),
+            ("Content-Type", "multipart/form-data; boundary=part"),
+        ];
+        let line = "POST /api/documents/1/update_version/";
+        assert_eq!(exchange(&address, line, &headers, form.as_bytes()).unwrap().0, 200);
+        server.wait_for("added a version to a document");
+        assert_eq!(shown(), [json!(4), json!(3), json!(1), Value::Null]);
+        assert_eq!(file("").1, "text of a new version");
+        for (id, _, content, _) in files.iter().filter(|(id, ..)| id != "9") {
+            let query = format!("?version={id}&original=true");
+            assert_eq!(file(&query), (200, content.clone()));
+        }
+
+        // An old version can go and come back, or go for good.
+        let label = json!({ "version_label": "old" });
+        assert_eq!(send("PATCH", "/api/documents/1/versions/8/", label).0, 200);
+        for id in [8, 10] {
+            let path = format!("/api/documents/1/versions/{id}/");
+            assert_eq!(send("DELETE", &path, json!({})).0, 200);
+        }
+        assert_eq!(shown(), [json!(4), Value::Null]);
+        let back = json!({ "action": "restore", "documents": [8, 9] });
+        assert_eq!(send("POST", "/api/trash/", back).0, 200);
+        assert_eq!(shown(), [json!(4), json!(2), json!(1), Value::Null]);
+        assert_eq!(file("?version=9&original=true").1, "file 9");
+        let empty = json!({ "action": "empty", "documents": [10] });
+        assert_eq!(send("POST", "/api/trash/", empty).0, 200);
+        server.wait_for("belongs to a removed document, but the old database still names it");
+        server.signal("-TERM");
+        assert!(server.wait_for_end().success());
+
+        assert!(old.old_content().await == before, "the old tables have changed");
+        for (id, path, content, time) in &files {
+            assert_eq!(&fs::read_to_string(path).unwrap(), content, "{id}");
+            assert_eq!(path.metadata().unwrap().modified().unwrap(), *time, "{id}");
         }
     }
 

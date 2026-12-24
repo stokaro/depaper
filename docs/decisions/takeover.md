@@ -94,7 +94,7 @@ The old tables stay untouched without a time limit. A user goes back by changing
 
 - The reference then shows the state of the moment of the takeover.
 - Everybody signs in with the password of that moment. A password that was changed in Depaper is unknown there.
-- Documents, tags and settings that were added in Depaper are missing there. Files of new documents remain in the media directory, and the reference does not know them. It gives their numbers to its own new documents.
+- Documents, versions, tags and settings that were added in Depaper are missing there. A document that got a new version in Depaper has its older ones, and the newest of them counts. Files of new documents remain in the media directory, and the reference does not know them. It gives their numbers to its own new documents.
 - Files that Depaper renames after the takeover will be missing for the reference. No function does this yet ([#140](https://github.com/stokaro/depaper/issues/140)).
 - A document that was removed for good in Depaper is still there, with its files. Depaper keeps each file that the old database names, see [removed documents](#removed-documents).
 
@@ -158,7 +158,7 @@ Beside an old installation without a takeover, the two programs have separate do
 
 A long comparison says at its beginning how many files it looks at, and how far it is every ten seconds. The port is closed until the end. The results are written after each 1000 documents, so a start that somebody stops goes on where it was.
 
-The path that v3.6.3 gives to a document can contain a title that the readers in Depaper do not know. So a download never has such a path as its name, also not with `follow_formatting`.
+The path that v3.6.3 gives to a document can contain a title that the readers in Depaper do not know. So a download never has such a path as its name, also not with `follow_formatting`, and the technical details of a document do not show it.
 
 **Before Depaper moves, replaces or deletes a file** of a document from the takeover, it must ask the old database whether another document has this path now. The [trash](#removed-documents) and the clean-up after an interrupted import do this. The move to a new name ([#140](https://github.com/stokaro/depaper/issues/140)) will need it too.
 

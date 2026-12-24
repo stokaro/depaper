@@ -15,6 +15,35 @@
     - DELETE /api/documents/{document.live}/
     - {request: POST /api/trash/, json: {documents: ["{document.live}"], action: empty}}
 
+- case: a new version of a file
+  version: 10
+  steps:
+    - {request: POST /api/documents/post_document/, multipart: {document: "@upload", title: Heard}, name: {task.first: $}}
+    - request: GET /api/tasks/?task_id={task.first}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.live: "results[0].related_document_ids[0]"}
+    - {request: "PATCH /api/documents/{document.live}/", json: {owner: "{user.editor}"}, only: [title]}
+    - sign_in: admin
+    - sign_in: editor
+    - sign_in: viewer
+    - listen: admin
+    - listen: editor
+    - listen: viewer
+    - {request: "POST /api/documents/{document.live}/update_version/", multipart: {document: "@second-version", version_label: signed}, name: {task.version: $}}
+    - heard: admin
+      until: {data.status: [SUCCESS, FAILED]}
+      name: {document.version: "[data.status=SUCCESS].data.document_id"}
+    - heard: editor
+    - heard: viewer
+    - {request: "PATCH /api/documents/{document.live}/versions/{document.version}/", json: {version_label: renamed}}
+    - heard: editor
+    - DELETE /api/documents/{document.live}/versions/{document.version}/
+    - heard: editor
+    - heard: viewer
+    - DELETE /api/documents/{document.live}/
+    - {request: POST /api/trash/, json: {documents: ["{document.live}"], action: empty}}
+
 - case: a connection without a session
   version: 10
   each:

@@ -25,10 +25,12 @@ use super::area::{FOLDER, Incoming, checksum};
 use super::duplicate::{self, Match};
 use super::notes::{self, Note, OwnFile, StoredFiles};
 use super::place::Place;
-use super::values::{ImportValues, title};
+use super::target::{ImportTarget, sender};
+use super::values::title;
 use super::{Imports, Inner, blocking, progress};
 use crate::configuration::Effect;
 use crate::document::creation::{ArchiveCopy, FileNotes, NewDocument, NewFile, create_document};
+use crate::document::version::{self, NewVersion, add_version};
 use crate::document::{NumberProblem, problem_of_number};
 use crate::{Actor, Date, Error, ImportStep, Month};
 
@@ -224,12 +226,12 @@ impl Imports {
     ) -> Result<Outcome, End> {
         let name = file_name(task);
         self.remove_traces(&name, stop, traces).await?;
-        let values = ImportValues::of_task(task);
+        let target = ImportTarget::of_task(task);
         self.tell(task, ImportStep::NewFile).await;
         self.look_for_media(task, &name).await?;
         let file = Arc::new(self.open_source(task, &name, stop).await?);
         let lost = self.look_for_duplicates(task, &name, &file).await?;
-        self.check_number(task, &name, &values).await?;
+        self.check_target(task, &name, &target).await?;
         let (media_type, source) = self.identify(&name, &file, stop).await?;
         self.tell(task, ImportStep::ParsingDocument).await;
         let processed = self.read(task, &name, &file, source, stop).await?;
@@ -258,38 +260,60 @@ impl Imports {
             archive,
             thumbnail,
         });
-        let created = match values.created {
-            Some(created) => created,
-            None => {
-                self.tell(task, ImportStep::ParseDate).await;
-                self.date_of(file.modified)
-            }
-        };
+        // The date of a document stays when it gets a new version.
+        if let ImportTarget::Document(values) = &target
+            && values.created.is_none()
+        {
+            self.tell(task, ImportStep::ParseDate).await;
+        }
         self.tell(task, ImportStep::SaveDocument).await;
         let stored = self.store(task, &name, &contents, stop, traces).await?;
-        let new = NewDocument {
-            id: stored.id,
-            title: title(values.title.as_deref(), &name),
-            created,
-            correspondent_id: values.correspondent_id,
-            document_type_id: values.document_type_id,
-            storage_path_id: values.storage_path_id,
-            archive_serial_number: values.archive_serial_number,
-            tags: values.tags,
-            custom_fields: values.custom_fields,
-            file: NewFile {
-                mime_type: media_type,
-                checksum: file.checksum.clone(),
-                original_name: name.clone(),
-                page_count: page_count.and_then(|count| i32::try_from(count).ok()),
-                archive: stored.archive,
-                notes: stored.notes,
-                text,
-            },
+        let id = stored.id;
+        let new_file = NewFile {
+            mime_type: media_type,
+            checksum: file.checksum.clone(),
+            original_name: name.clone(),
+            page_count: page_count.and_then(|count| i32::try_from(count).ok()),
+            archive: stored.archive,
+            notes: stored.notes,
+            text,
+        };
+        let new = match target {
+            ImportTarget::Document(values) => New::Document(NewDocument {
+                id,
+                title: title(values.title.as_deref(), &name),
+                created: values
+                    .created
+                    .unwrap_or_else(|| self.date_of(file.modified)),
+                correspondent_id: values.correspondent_id,
+                document_type_id: values.document_type_id,
+                storage_path_id: values.storage_path_id,
+                archive_serial_number: values.archive_serial_number,
+                tags: values.tags,
+                custom_fields: values.custom_fields,
+                file: new_file,
+            }),
+            ImportTarget::Version { document, label } => New::Version(NewVersion {
+                id,
+                document_id: document,
+                label,
+                file: new_file,
+            }),
         };
         self.commit(task, &name, &new, &file, &lost, traces).await?;
-        tracing::info!(document = new.id, file = %escaped(&name), "imported a document");
-        Ok(outcome(new.id))
+        let file = escaped(&name);
+        match new {
+            New::Document(_) => tracing::info!(document = id, %file, "imported a document"),
+            New::Version(NewVersion { document_id, .. }) => {
+                tracing::info!(
+                    document = document_id,
+                    version = id,
+                    %file,
+                    "added a version to a document"
+                );
+            }
+        }
+        Ok(outcome(id))
     }
 
     /// Deletes the files that the import has stored before it began again. The
@@ -462,16 +486,33 @@ impl Imports {
     }
 
     /// The final transaction checks it again. This check saves the work.
-    async fn check_number(
+    async fn check_target(
         &self,
         task: &Running,
         name: &str,
-        values: &ImportValues,
+        target: &ImportTarget,
     ) -> Result<(), End> {
-        let Some(number) = values.archive_serial_number else {
+        let database = self.0.archive.database();
+        let number = match target {
+            ImportTarget::Document(values) => values.archive_serial_number,
+            ImportTarget::Version { document, .. } => {
+                let is_possible = self.persist(task, name, || async {
+                    let mut connection = database.connection().await?;
+                    let owner = progress::owner(&mut connection, task).await?;
+                    let Some(actor) = sender_of(&mut connection, task, owner).await? else {
+                        return Ok(false);
+                    };
+                    is_possible(version::check_target(&mut connection, &actor, *document).await)
+                });
+                return match is_possible.await? {
+                    true => Ok(()),
+                    false => Err(no_version(name)),
+                };
+            }
+        };
+        let Some(number) = number else {
             return Ok(());
         };
-        let database = self.0.archive.database();
         let problem = self.persist(task, name, || async {
             let mut connection = database.connection().await?;
             let reader = Actor::for_messages(&mut connection, task.owner_id).await?;
@@ -721,7 +762,7 @@ impl Imports {
         &self,
         task: &Running,
         name: &str,
-        new: &NewDocument,
+        new: &New,
         file: &Opened,
         lost: &[i64],
         traces: &mut Traces,
@@ -749,6 +790,7 @@ impl Imports {
             }
             Err(Refused::Duplicate(found, step)) => Err(refused(name, file, &found, step)),
             Err(Refused::Number(number, problem)) => Err(number_refused(name, number, problem)),
+            Err(Refused::Version) => Err(no_version(name)),
             Err(Refused::Database(_)) => unreachable!("it was repeated"),
         }
     }
@@ -756,7 +798,7 @@ impl Imports {
     async fn try_to_commit(
         &self,
         task: &Running,
-        new: &NewDocument,
+        new: &New,
         file: &Opened,
         lost: &[i64],
         is_unclear: &AtomicBool,
@@ -780,7 +822,7 @@ impl Imports {
         let owner = progress::owner(&mut transaction, task).await?;
         let reader = Actor::for_messages(&mut transaction, owner).await?;
         if self.0.settings.deletes_duplicates {
-            let mut found = duplicate::find(&mut transaction, &new.file.checksum).await?;
+            let mut found = duplicate::find(&mut transaction, &file.checksum).await?;
             found.retain(|found| !lost.contains(&found.file_id));
             if !found.is_empty() {
                 // Another import has stored it since the first look. That one
@@ -794,19 +836,33 @@ impl Imports {
                 }
             }
         }
-        let actor = Actor::system();
-        let mut change = archive.change(&mut transaction, &actor);
-        if let Err(problem) = create_document(&mut change, new, owner, &reader).await? {
-            let number = new.archive_serial_number.unwrap_or_default();
-            return Err(Refused::Number(number, problem));
-        }
+        let id = match new {
+            New::Document(new) => {
+                let actor = Actor::system();
+                let mut change = archive.change(&mut transaction, &actor);
+                if let Err(problem) = create_document(&mut change, new, owner, &reader).await? {
+                    let number = new.archive_serial_number.unwrap_or_default();
+                    return Err(Refused::Number(number, problem));
+                }
+                new.id
+            }
+            New::Version(new) => {
+                let actor = sender_of(&mut transaction, task, owner).await?;
+                let actor = actor.ok_or(Refused::Version)?;
+                let mut change = archive.change(&mut transaction, &actor);
+                if !is_possible(add_version(&mut change, new).await)? {
+                    return Err(Refused::Version);
+                }
+                new.id
+            }
+        };
         let note = Note {
             delete_source: true,
             ..Note::new(file.place.clone(), file.identity.clone())
         };
         note.write(&mut transaction, task.id).await?;
-        task.succeed(&mut transaction, &outcome(new.id)).await?;
-        progress::end(&mut transaction, task, ImportStep::Finished, Some(new.id)).await?;
+        task.succeed(&mut transaction, &outcome(id)).await?;
+        progress::end(&mut transaction, task, ImportStep::Finished, Some(id)).await?;
         is_unclear.store(true, Ordering::Relaxed);
         transaction.commit().await?;
         archive.ring();
@@ -1109,12 +1165,45 @@ fn are_free(
     Ok(true)
 }
 
+/// What the last transaction writes.
+enum New {
+    Document(NewDocument),
+    Version(NewVersion),
+}
+
+/// The user who sent a version, with the rights of this moment. Nobody else gets
+/// their work: the task of a deleted account can belong to another user now.
+/// What no user sent has all rights.
+async fn sender_of(
+    connection: &mut Connection,
+    task: &Task,
+    owner: Option<i64>,
+) -> Result<Option<Actor>, Error> {
+    match sender(task) {
+        None => Ok(Some(Actor::system())),
+        Some(sender) if owner == Some(sender) => Actor::of_user(connection, sender).await,
+        Some(_) => Ok(None),
+    }
+}
+
+/// Turns the errors that say no into an answer. All others are failures of the
+/// database, and the import tries again.
+fn is_possible(result: Result<(), Error>) -> Result<bool, Error> {
+    match result {
+        Ok(()) => Ok(true),
+        Err(Error::NotFound | Error::Forbidden(_)) => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
 /// Why the last transaction did not happen.
 enum Refused {
     /// Another server has the work, or its time is over.
     Lost,
     Duplicate(Match, ImportStep),
     Number(i64, NumberProblem),
+    /// The document cannot get a version now.
+    Version,
     Database(Error),
 }
 
@@ -1168,6 +1257,14 @@ fn number_refused(name: &str, number: i64, problem: NumberProblem) -> End {
     let problem = Text::from(problem);
     let message = format!("The archive serial number {number} is not possible. {problem}");
     failed(name, step, message)
+}
+
+/// The sender can have lost the right to see the document, so all reasons have
+/// the same words.
+fn no_version(name: &str) -> End {
+    let message = "The document cannot get this version. It is in the trash or removed, or the \
+                   user may not change it anymore.";
+    failed(name, ImportStep::Failed, message)
 }
 
 /// The record says which document it is. The API shows this only to users who

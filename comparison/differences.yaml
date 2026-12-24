@@ -372,13 +372,13 @@
   issue: 100
   reason: A link appears in both documents, also after an upload. The reference adds the other half only with a later change. So more documents have the field.
 - case: "documents/count for each object: GET /api/custom_fields/"
-  field: "body.results[].document_count[6]"
+  field: 'body["results[].document_count"][6]'
   reference: 1
   depaper: 3
   issue: 100
   reason: A link appears in both documents, also after an upload. The reference adds the other half only with a later change. So more documents have the field.
 - case: "documents/count for each object: GET /api/custom_fields/"
-  field: "body.results[].document_count[6]"
+  field: 'body["results[].document_count"][6]'
   reference: 0
   depaper: 2
   issue: 100
@@ -1361,3 +1361,142 @@
   reference: "{document.begin}"
   issue: 86
   reason: When a document is removed for good, the links to it in other documents go too. The reference keeps them, and they lead to nothing.
+- case: documents-upload/file versions
+  field: body
+  reference: <page>
+  depaper: {non_field_errors: [<text>]}
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: documents-upload/file versions
+  field: headers.content-type
+  reference: text/html; charset=utf-8
+  depaper: application/json
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: document-versions/labels
+  field: body
+  reference: <page>
+  depaper: {non_field_errors: [<text>]}
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: document-versions/labels
+  field: headers.content-type
+  reference: text/html; charset=utf-8
+  depaper: application/json
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: document-versions/rights for versions
+  field: body
+  reference: <page>
+  depaper: {detail: <text>}
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: document-versions/rights for versions
+  field: headers.content-type
+  reference: text/html; charset=utf-8
+  depaper: application/json
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: document-versions/rights for versions
+  field: headers.cache-control
+  reference: no-cache
+  depaper: "private, no-store"
+  issue: 85
+  reason: Only an answer with the details may stay in the cache of a browser.
+- case: "document-files/description: GET /api/documents/{document.payslip}/metadata/"
+  field: body
+  reference: <page>
+  depaper: {detail: <text>}
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: "document-files/description: GET /api/documents/{document.payslip}/metadata/"
+  field: headers.content-type
+  reference: text/html; charset=utf-8
+  depaper: application/json
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: "document-files/description: GET /api/documents/{document.payslip}/metadata/"
+  field: headers.cache-control
+  reference: no-cache
+  depaper: "private, no-store"
+  issue: 85
+  reason: Only an answer with the details may stay in the cache of a browser.
+- case: document-versions/numbers of versions
+  field: status
+  reference: 200
+  depaper: 404
+  issue: 87
+  reason: A deleted version is in the trash. Restore it before you download it.
+- case: document-versions/numbers of versions
+  field: body
+  reference: Number four
+  depaper: {detail: <text>}
+  issue: 87
+  reason: A deleted version is in the trash. Restore it before you download it.
+- case: document-versions/numbers of versions
+  field: headers.content-type
+  reference: text/plain; charset=utf-8
+  depaper: application/json
+  issue: 87
+  reason: A deleted version is in the trash. Restore it before you download it.
+- case: document-versions/numbers of versions
+  field: headers.content-disposition
+  reference: "attachment; filename=\"<today> first.txt\"; filename*=utf-8''<today>%20first.txt"
+  issue: 87
+  reason: A deleted version is in the trash. Restore it before you download it.
+- case: document-versions/languages of short and long texts
+  field: body.lang
+  reference: zh-cn
+  depaper: zh
+  issue: 85
+  reason: The language has two letters.
+- case: document-versions/languages of short and long texts
+  field: body.lang
+  reference: de
+  depaper: en
+  issue: 85
+  reason: Nobody can tell the language of a few words. Depaper takes the first language of the text recognition then, and does not guess.
+- case: "document-files/description: GET /api/documents/{document.payslip}/metadata/"
+  field: body.lang
+  reference: tl
+  depaper: en
+  issue: 85
+  reason: Nobody can tell the language of a few words. Depaper takes the first language of the text recognition then, and does not guess.
+- case: document-versions/properties of a file
+  field: "body.original_metadata[4].value"
+  reference: <set in the notation of Python>
+  depaper: "boat, paint & oars"
+  issue: 85
+  reason: A list without an order is a text with commas. The reference writes it in the notation of its programming language, and in another order each time.
+- case: document-versions/properties of a file
+  field: "body.original_metadata[11]"
+  depaper: {namespace: "http://hollow-pine.example/terms/", prefix: pine, key: shelf, value: "14"}
+  issue: 85
+  reason: A property of a namespace that nobody knows is a property too. The reference leaves it out.
+- case: document-versions/properties of a file
+  field: "body.original_metadata[12]"
+  depaper: {namespace: "http://hollow-pine.example/terms/", prefix: pine, key: shelf, value: "15"}
+  issue: 85
+  reason: A property of a namespace that nobody knows is a property too. The reference leaves it out.
+- case: document-versions/properties of a file
+  field: "body.original_metadata[13]"
+  depaper: {namespace: "http://hollow-pine.example/terms/", prefix: pine, key: page, value: "http://hollow-pine.example/boat"}
+  issue: 85
+  reason: A property of a namespace that nobody knows is a property too. The reference leaves it out.
+- case: document-versions/properties of a file
+  field: "body.original_metadata[0]"
+  reference: {namespace: "http://purl.org/dc/elements/1.1/", prefix: dc, key: format, value: application/pdf}
+  issue: 85
+  reason: Metadata that are no valid XML have no properties. The reference shows what it can read before the error.
+- case: "document-files/description: GET /api/documents/{document.manual}/metadata/"
+  field: body.media_filename
+  reference: "{document.manual}.txt"
+  depaper: ""
+  issue: 85
+  reason: Only the owner of a document and superusers see the path of its file. It can have the name of a label that another reader may not know.
+- case: "document-files/description: GET /api/documents/{document.contract}/metadata/"
+  field: body.media_filename
+  reference: archive/2018/Rental contract.pdf
+  depaper: ""
+  issue: 85
+  reason: Only the owner of a document and superusers see the path of its file. It can have the name of a label that another reader may not know.

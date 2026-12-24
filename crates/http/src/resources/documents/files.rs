@@ -19,10 +19,7 @@ use crate::texts::Text;
 
 pub(super) fn endpoints() -> [Endpoint<Call>; 3] {
     let permission = Permission::Always(Right::To(Action::View, Kind::Document));
-    let version = || {
-        let text = "The ID of a version. Without it, the newest one counts.";
-        Parameter::number("version", text)
-    };
+    let version = version_parameter;
     let parameters = || {
         let original = "Sends the original, also if there is an archive file";
         let name = "Names the file like the one in the media folder, with its subfolders";
@@ -46,6 +43,11 @@ pub(super) fn endpoints() -> [Endpoint<Call>; 3] {
     .map(|endpoint| endpoint.formats(&[ANY]))
 }
 
+pub(super) fn version_parameter() -> Parameter {
+    let text = "The ID of a version. Without it, the newest one counts.";
+    Parameter::number("version", text)
+}
+
 /// Old releases of the reference had these addresses, and they are in e-mails
 /// and notes. The new address checks the rights.
 pub(crate) fn from_old_address(
@@ -63,13 +65,18 @@ pub(crate) fn from_old_address(
     Some(redirect(&format!("{base}/api/documents/{id}/{name}/")))
 }
 
-/// The version that the client asks for. This checks all rights, so nothing
-/// about a file can be in an answer before.
-async fn version(call: &Call) -> Result<StoredVersion, Failure> {
+/// The numbers of the document and of the version that the client asks for.
+pub(super) fn numbers(call: &Call) -> Result<(i64, Option<i64>), Failure> {
     let version = call.request.query.get("version");
     let version = version.filter(|version| !version.is_empty());
     let version = version.map(|version| digits(version).ok_or_else(Failure::not_found));
-    let (id, version) = (call.request.id()?, version.transpose()?);
+    Ok((call.request.id()?, version.transpose()?))
+}
+
+/// The version that the client asks for. This checks all rights, so nothing
+/// about a file can be in an answer before.
+async fn version(call: &Call) -> Result<StoredVersion, Failure> {
+    let (id, version) = numbers(call)?;
     let archive = &call.request.state.archive;
     Ok(archive.stored_version(&call.actor, id, version).await?)
 }
@@ -151,6 +158,7 @@ impl StoredName<'_> {
         let media = state.media.clone();
         let (known, folder) = (version.clone(), self.folder);
         let path = media.folder(folder).join(&self.path);
+        let self_path = self.path.clone();
         let opened = blocking(move || {
             // Paperless-ngx writes over a thumbnail in place. The originals can
             // be too large for the memory.
@@ -168,12 +176,7 @@ impl StoredName<'_> {
             Ok((check, Content::Open(file), metadata))
         });
         let (check, content, metadata) = opened.await.map_err(|error| missing(version, &error))?;
-        if let Err(error) = state.archive.note_check(version, folder, &check).await {
-            tracing::warn!(
-                "cannot note what is at {}, so the next request reads all of it again: {error}",
-                escaped(path.display().to_string())
-            );
-        }
+        note(call, version, folder, &self_path, &check).await;
         if check == FileCheck::Other {
             return Err(another(version, folder, &path, metadata.len()));
         }
@@ -191,8 +194,26 @@ impl StoredName<'_> {
     }
 }
 
+/// Notes what a look at a file has found.
+pub(super) async fn note(
+    call: &Call,
+    version: &StoredVersion,
+    folder: Folder,
+    path: &str,
+    check: &FileCheck,
+) {
+    let state = &call.request.state;
+    if let Err(error) = state.archive.note_check(version, folder, check).await {
+        let path = state.media.folder(folder).join(path);
+        tracing::warn!(
+            "cannot note what is at {}, so the next request reads all of it again: {error}",
+            escaped(path.display().to_string())
+        );
+    }
+}
+
 /// The client learns what happened, and only the log has the place of the file.
-fn missing(version: &StoredVersion, error: &Error) -> Failure {
+pub(super) fn missing(version: &StoredVersion, error: &Error) -> Failure {
     let (document, id) = (version.document_id, version.id);
     let text = escaped(error.to_string());
     tracing::error!("cannot send the file {id} of the document {document}: {text}");
@@ -214,7 +235,7 @@ fn missing(version: &StoredVersion, error: &Error) -> Failure {
 
 /// Another file is at the place of this one. The client does not learn that
 /// there is something.
-fn another(version: &StoredVersion, folder: Folder, path: &Path, size: u64) -> Failure {
+pub(super) fn another(version: &StoredVersion, folder: Folder, path: &Path, size: u64) -> Failure {
     let path = escaped(path.display().to_string());
     let reason = match size {
         0 => "has no content",
@@ -240,7 +261,7 @@ fn another(version: &StoredVersion, folder: Folder, path: &Path, size: u64) -> F
 }
 
 /// An earlier look did not find the file.
-fn lost(version: &StoredVersion) -> Failure {
+pub(super) fn lost(version: &StoredVersion) -> Failure {
     tracing::error!(
         "cannot send the file {} of the document {}: it is lost. \"depaper old-database report\" \
          says where it must be. Put it back and start Depaper again",

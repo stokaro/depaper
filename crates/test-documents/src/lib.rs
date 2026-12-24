@@ -28,6 +28,7 @@ use crate::images::{
     bmp, boat, deep_png, fax_tiff, gif, jpeg_on_its_side, jpeg_with_profile, palette_png, png,
     tiff, transparent_png, webp,
 };
+pub use crate::pdf::{BROKEN_PROPERTIES, PROPERTIES};
 use crate::pdf::{Compression, File, Information, Naming, Photo, Style, words_of_value};
 use crate::raster::{Picture, Random};
 use crate::sheet::{A4, Run, Sheet, Typeface};
@@ -138,6 +139,8 @@ const RECIPES: &[Recipe] = &[
     recipe("text-script.pdf", PDF, text_script, "A script that runs on opening, and an attached file."),
     recipe("text-links.pdf", PDF, text_links, "Five kinds of links, bookmarks in three levels, page labels, and names with rare letters."),
     recipe("text-tagged.pdf", PDF, text_tagged, "A tagged page with the constructs of Microsoft Word. The word Łódź changes the font in its middle."),
+    recipe("text-properties.pdf", PDF, text_properties, "Properties in each form of XMP: lists, languages, attributes, groups, and a name of nobody."),
+    recipe("text-properties-broken.pdf", PDF, text_properties_broken, "The XML of the properties stops in its middle."),
     recipe("text-50-letters.pdf", PDF, text_50_letters, "One line. The text of the file has 50 characters."),
     recipe("text-51-letters.pdf", PDF, text_51_letters, "One line. The text of the file has 51 characters."),
     recipe("named-cyrillic.pdf", PDF, named_cyrillic, "Arial and Times New Roman by name, not embedded: a page with a list of the letters, a page without one, and the same page with embedded fonts."),
@@ -267,6 +270,20 @@ fn text_script() -> (Vec<Page>, Vec<u8>) {
     one_page(|file, sheet| {
         file.text_page(sheet, Style::Embedded);
         file.add_script_and_attachment();
+    })
+}
+
+fn text_properties() -> (Vec<Page>, Vec<u8>) {
+    one_page(|file, sheet| {
+        file.text_page(sheet, Style::Embedded);
+        file.add_properties(PROPERTIES);
+    })
+}
+
+fn text_properties_broken() -> (Vec<Page>, Vec<u8>) {
+    one_page(|file, sheet| {
+        file.text_page(sheet, Style::Embedded);
+        file.add_properties(BROKEN_PROPERTIES);
     })
 }
 

@@ -3,6 +3,7 @@
 mod links;
 mod named;
 mod odd;
+mod properties;
 mod tagged;
 
 use std::collections::VecDeque;
@@ -18,6 +19,7 @@ use pdf_writer::writers::Action;
 use pdf_writer::{Content, Filter, Finish, Name, Pdf, Rect, Ref, Str, TextStr};
 use subsetter::GlyphRemapper;
 
+pub use self::properties::{BROKEN_PROPERTIES, PROPERTIES};
 use crate::images::jpeg;
 use crate::raster::Picture;
 use crate::sheet::{Run, Sheet, Typeface, Word, width_of};

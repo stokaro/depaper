@@ -27,10 +27,11 @@ const NAMES: [&str; 6] = [
 const CODE: [&str; 7] = [".C", ".H", ".JSON", ".PM", ".PY", ".RS", ".TOML"];
 
 /// Packages without a text, and the texts from the repositories of their projects.
-const MISSING: [(&str, &str); 3] = [
+const MISSING: [(&str, &str); 4] = [
     ("blake2b_simd", include_str!("licenses/blake2b_simd.txt")),
     ("difflib", include_str!("licenses/difflib.txt")),
     ("vsimd", include_str!("licenses/vsimd.txt")),
+    ("whatlang", include_str!("licenses/whatlang.txt")),
 ];
 
 /// Writes the texts for `depaper`, or for the packages in `programs`: each one

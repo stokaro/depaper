@@ -681,6 +681,335 @@
       }
     ]
   },
+  "live/a new version of a file": {
+    "checksum": "8ecace6326752170",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "title": "Heard"
+            }
+          },
+          {
+            "status": 302,
+            "headers": {
+              "cache-control": "max-age=0, no-cache, no-store, must-revalidate, private",
+              "content-type": "text/html; charset=utf-8",
+              "location": "/dashboard",
+              "set-cookie": "messages; HttpOnly; Path=/; SameSite=Lax | csrftoken; Expires; Max-Age=31449600; Path=/; SameSite=Lax | sessionid; Expires; HttpOnly; Max-Age=1814400; Path=/; SameSite=Lax",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 302,
+            "headers": {
+              "cache-control": "max-age=0, no-cache, no-store, must-revalidate, private",
+              "content-type": "text/html; charset=utf-8",
+              "location": "/dashboard",
+              "set-cookie": "messages; HttpOnly; Path=/; SameSite=Lax | csrftoken; Expires; Max-Age=31449600; Path=/; SameSite=Lax | sessionid; Expires; HttpOnly; Max-Age=1814400; Path=/; SameSite=Lax",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 302,
+            "headers": {
+              "cache-control": "max-age=0, no-cache, no-store, must-revalidate, private",
+              "content-type": "text/html; charset=utf-8",
+              "location": "/dashboard",
+              "set-cookie": "messages; HttpOnly; Path=/; SameSite=Lax | csrftoken; Expires; Max-Age=31449600; Path=/; SameSite=Lax | sessionid; Expires; HttpOnly; Max-Age=1814400; Path=/; SameSite=Lax",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 101
+          },
+          {
+            "status": 101
+          },
+          {
+            "status": 101
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": [
+              {
+                "data": {
+                  "current_progress": 0,
+                  "document_id": null,
+                  "filename": "contract-signed.pdf",
+                  "groups_can_view": [],
+                  "max_progress": 100,
+                  "message": "new_file",
+                  "owner_id": "{user.admin}",
+                  "status": "STARTED",
+                  "task_id": "<uuid>",
+                  "users_can_view": []
+                },
+                "type": "status_update"
+              },
+              {
+                "data": {
+                  "current_progress": 20,
+                  "document_id": null,
+                  "filename": "contract-signed.pdf",
+                  "groups_can_view": [],
+                  "max_progress": 100,
+                  "message": "parsing_document",
+                  "owner_id": "{user.admin}",
+                  "status": "WORKING",
+                  "task_id": "<uuid>",
+                  "users_can_view": []
+                },
+                "type": "status_update"
+              },
+              {
+                "data": {
+                  "current_progress": 70,
+                  "document_id": null,
+                  "filename": "contract-signed.pdf",
+                  "groups_can_view": [],
+                  "max_progress": 100,
+                  "message": "generating_thumbnail",
+                  "owner_id": "{user.admin}",
+                  "status": "WORKING",
+                  "task_id": "<uuid>",
+                  "users_can_view": []
+                },
+                "type": "status_update"
+              },
+              {
+                "data": {
+                  "current_progress": 90,
+                  "document_id": null,
+                  "filename": "contract-signed.pdf",
+                  "groups_can_view": [],
+                  "max_progress": 100,
+                  "message": "parse_date",
+                  "owner_id": "{user.admin}",
+                  "status": "WORKING",
+                  "task_id": "<uuid>",
+                  "users_can_view": []
+                },
+                "type": "status_update"
+              },
+              {
+                "data": {
+                  "current_progress": 95,
+                  "document_id": null,
+                  "filename": "contract-signed.pdf",
+                  "groups_can_view": [],
+                  "max_progress": 100,
+                  "message": "save_document",
+                  "owner_id": "{user.admin}",
+                  "status": "WORKING",
+                  "task_id": "<uuid>",
+                  "users_can_view": []
+                },
+                "type": "status_update"
+              },
+              {
+                "data": {
+                  "document_id": "{document.live}",
+                  "groups_can_view": [],
+                  "modified": "<local time of this case>",
+                  "owner_id": "{user.editor}",
+                  "users_can_view": []
+                },
+                "type": "document_updated"
+              },
+              {
+                "data": {
+                  "current_progress": 100,
+                  "document_id": "{document.version}",
+                  "filename": "contract-signed.pdf",
+                  "groups_can_view": [],
+                  "max_progress": 100,
+                  "message": "finished",
+                  "owner_id": "{user.admin}",
+                  "status": "SUCCESS",
+                  "task_id": "<uuid>",
+                  "users_can_view": []
+                },
+                "type": "status_update"
+              }
+            ]
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": [
+              {
+                "data": {
+                  "document_id": "{document.live}",
+                  "groups_can_view": [],
+                  "modified": "<local time of this case>",
+                  "owner_id": "{user.editor}",
+                  "users_can_view": []
+                },
+                "type": "document_updated"
+              }
+            ]
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": []
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<time in UTC of this case>",
+              "checksum": "bda89bae8f4f5d91917d8898b50ba8b43a8c6d1d5ce8bfdef518477ae9530b02",
+              "id": "{document.version}",
+              "is_root": false,
+              "version_index": 1,
+              "version_label": "renamed"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": [
+              {
+                "data": {
+                  "document_id": "{document.live}",
+                  "groups_can_view": [],
+                  "modified": "<local time of this case>",
+                  "owner_id": "{user.editor}",
+                  "users_can_view": []
+                },
+                "type": "document_updated"
+              }
+            ]
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "current_version_id": "{document.live}",
+              "result": "OK"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": [
+              {
+                "data": {
+                  "document_id": "{document.live}",
+                  "groups_can_view": [],
+                  "modified": "<local time of this case>",
+                  "owner_id": "{user.editor}",
+                  "users_can_view": []
+                },
+                "type": "document_updated"
+              }
+            ]
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": []
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.live}"
+              ],
+              "result": "OK"
+            }
+          }
+        ]
+      }
+    ]
+  },
   "live/a page of another server": {
     "checksum": "fe63059a9fc5e058",
     "results": [

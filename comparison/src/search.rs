@@ -219,8 +219,9 @@ impl Comparison<'_> {
         ask: &str,
         outcome: Result<Option<(Path, String, String)>, String>,
     ) -> bool {
+        let mut deliberate = BTreeSet::new();
         let state = match outcome {
-            Ok(None) => State::Passed(BTreeSet::new()),
+            Ok(None) => State::Passed,
             Ok(Some((field, reference, found))) => {
                 let difference = Difference {
                     step: ask.into(),
@@ -228,9 +229,10 @@ impl Comparison<'_> {
                     reference: Some(reference.into()),
                     found: Some(found.into()),
                 };
-                match self.deliberate.find(&case, &difference) {
-                    Some(position) => State::Passed([position].into()),
-                    None => State::Failed(vec![Problem::Different(difference)]),
+                deliberate.extend(self.deliberate.find(&case, &difference));
+                match deliberate.is_empty() {
+                    true => State::Failed(vec![Problem::Different(difference)]),
+                    false => State::Passed,
                 }
             }
             Err(reason) => State::Failed(vec![Problem::NoAnswer {
@@ -244,6 +246,7 @@ impl Comparison<'_> {
         };
         let checked = Checked {
             used: vec![Use::of(&format!("?{ask}"), operation)],
+            deliberate,
             state,
         };
         let passed = checked.passed();

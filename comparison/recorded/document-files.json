@@ -255,7 +255,7 @@
               "barcodes": [],
               "has_archive_version": false,
               "lang": "en",
-              "media_filename": "0000006.txt",
+              "media_filename": "{document.manual}.txt",
               "original_checksum": "42a05f8083c0b21f29df05e2e60c9685083bcd91ca9997597c3b1ca14919cf64",
               "original_filename": "washing machine.txt",
               "original_metadata": [],

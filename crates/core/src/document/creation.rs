@@ -145,7 +145,6 @@ async fn insert_rows(
     [correspondent, document_type, storage_path]: &[Option<i64>; 3],
     added_at: i64,
 ) -> Result<(), Error> {
-    let file = &new.file;
     let document: [(&str, Expr); 14] = [
         ("id", new.id.into()),
         ("title", new.title.as_str().into()),
@@ -163,12 +162,26 @@ async fn insert_rows(
         ("last_version_number", 0.into()),
     ];
     insert(connection, "depaper_documents", document).await?;
+    insert_file(connection, (new.id, new.id, 0), None, &new.file, added_at).await
+}
+
+/// Writes everything about one file of a document. The place is its ID, the ID
+/// of its document, and the number of the version, which is 0 for the first
+/// file.
+pub(super) async fn insert_file(
+    connection: &mut Connection,
+    (id, document, number): (i64, i64, i32),
+    label: Option<&str>,
+    file: &NewFile,
+    added_at: i64,
+) -> Result<(), Error> {
     // Without a path, the original has the usual name for its number.
     let archive = file.archive.as_ref();
-    let row: [(&str, Expr); 12] = [
-        ("id", new.id.into()),
-        ("document_id", new.id.into()),
-        ("version_number", 0.into()),
+    let row: [(&str, Expr); 13] = [
+        ("id", id.into()),
+        ("document_id", document.into()),
+        ("version_number", number.into()),
+        ("version_label", label.into()),
         ("added_at", added_at.into()),
         ("mime_type", file.mime_type.as_str().into()),
         ("checksum", file.checksum.as_str().into()),
@@ -189,7 +202,7 @@ async fn insert_rows(
     let notes = &file.notes;
     let text = |identity: &Option<Identity>| identity.as_ref().map(|i| i.as_str().to_owned());
     let identities: [(&str, Expr); 5] = [
-        ("file_id", new.id.into()),
+        ("file_id", id.into()),
         ("original", text(&notes.original).into()),
         ("archive", text(&notes.archive).into()),
         ("thumbnail", text(&notes.thumbnail).into()),
@@ -199,7 +212,7 @@ async fn insert_rows(
         ),
     ];
     insert(connection, "depaper_file_identities", identities).await?;
-    write_text(connection, new.id, false, &file.text).await
+    write_text(connection, id, false, &file.text).await
 }
 
 async fn insert(

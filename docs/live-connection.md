@@ -67,6 +67,7 @@ The server looks up the rights when it sends the message, and not when the conne
 
 - There is exactly one message with `SUCCESS` or `FAILED`. When it arrives, the API already shows the document and the result of the task. The task has the reason in words.
 - When the server stops during an import, another task does the work again ([imports.md](imports.md#a-stop-at-any-moment)). The first task then has no last message. The next one starts with `new_file`, and `next_task_id` of the first one leads to it.
+- For a new version of a document, `document_id` is the ID of the version. Only the user who sent it and superusers get the messages of this import. Everybody else who can see the document gets `document_updated` at its end, with the ID of the document.
 - `document_id` is `null` for an owner who may not see the document, for example without the permission to view documents.
 - Whether a document with the same content or number is in the trash is said only to an owner who can see that document.
 

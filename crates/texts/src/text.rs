@@ -266,6 +266,7 @@ texts! {
     "custom-fields-form" => CustomFieldsForm,
     "documents-not-unique" => DocumentsNotUnique,
     "not-in-trash" => NotInTrash,
+    "first-file-stays" => FirstFileStays,
     "documents-or-all" => DocumentsOrAll,
     "excluded-without-all" => ExcludedWithoutAll,
     "stored-file-missing" => StoredFileMissing,
