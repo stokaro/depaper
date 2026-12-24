@@ -10,8 +10,11 @@ const press = (key: string, more: Partial<KeyPress> = {}): KeyPress => ({
   metaKey: false,
   altKey: false,
   shiftKey: false,
+  getModifierState: () => false,
   ...more,
 });
+const withAltGr = (key: string, code: string) =>
+  press(key, { code, getModifierState: (name) => name === 'AltGraph' });
 
 describe('a pressed key', () => {
   it.each([
@@ -24,6 +27,10 @@ describe('a pressed key', () => {
     ['Ctrl, Shift and a letter', press('S', { ctrlKey: true, shiftKey: true }), 'Mod+Shift+s'],
     ['a question mark with Shift', press('?', { shiftKey: true }), '?'],
     ['a sign with AltGr', press('/', { ctrlKey: true, altKey: true }), '/'],
+    ['the Arabic question mark', press('؟', { shiftKey: true }), '?'],
+    ['the slash of a Hungarian keyboard', withAltGr('/', 'KeyQ'), '/'],
+    ['another letter with AltGr', withAltGr('ð', 'KeyD'), undefined],
+    ['the same letter with AltGr', withAltGr('d', 'KeyD'), undefined],
     ['a letter of a Russian keyboard', press('в', { code: 'KeyD' }), 'd'],
     ['a letter that English does not have', press('ö', { code: 'Semicolon' }), undefined],
     ['an arrow', press('ArrowRight'), undefined],

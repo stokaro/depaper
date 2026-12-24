@@ -126,6 +126,61 @@ test.describe('a dialog that cannot be loaded', () => {
   });
 });
 
+test('a key that stays down does its work once', async ({ page }) => {
+  await openList(page);
+  await page.keyboard.press('p');
+  await says(page, '50 of 60 selected');
+  // The first one clears the selection. The next one would remove the filters.
+  await page.keyboard.down('Escape');
+  await says(page, '60 documents with these filters');
+  await page.keyboard.down('Escape');
+  await page.keyboard.down('Escape');
+  await page.keyboard.up('Escape');
+  await expect(page).toHaveURL(/id__in=/);
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/\/documents$/);
+});
+
+test('a letter that is a part of a composed sign is no key', async ({ page }) => {
+  await openList(page);
+  const send = (isComposing: boolean) =>
+    page.evaluate(
+      (state) =>
+        document.body.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 's', code: 'KeyS', bubbles: true, isComposing: state }),
+        ),
+      isComposing,
+    );
+  await send(true);
+  // The answer to another key shows that the first one did nothing.
+  await page.keyboard.press('p');
+  await says(page, '50 of 60 selected');
+  await expect(heading(page)).toHaveText('Documents');
+  await send(false);
+  await expect(heading(page)).toHaveText('Settings');
+});
+
+test('a list box that is a part of the page takes letters only when it has the focus', async ({ page }) => {
+  await openList(page);
+  await page.evaluate(() => {
+    const list = document.createElement('div');
+    list.role = 'listbox';
+    list.ariaLabel = 'Views';
+    list.innerHTML = '<div role="option" tabindex="0">Inbox</div>';
+    document.querySelector('main')?.append(list);
+  });
+  await page.keyboard.press('p');
+  await says(page, '50 of 60 selected');
+  await page.getByRole('option', { name: 'Inbox' }).focus();
+  await page.keyboard.press('s');
+  await page.keyboard.press('?');
+  await expect(heading(page)).toHaveText('Documents');
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await page.waitForTimeout(800);
+  await page.keyboard.press('?');
+  await expect(page.getByRole('dialog', { name: 'Keyboard' })).toBeVisible();
+});
+
 test('letters in a field are only text', async ({ page }) => {
   await page.goto(sixty);
   await expect(page.locator('[data-document]')).toHaveCount(50);

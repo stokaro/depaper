@@ -79,18 +79,23 @@ export class KeyRegistry {
   }
 }
 
-export type KeyPress = Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>;
+export type KeyPress = Pick<
+  KeyboardEvent,
+  'key' | 'code' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey' | 'getModifierState'
+>;
 
 /** The name of a pressed key, or nothing if no part of the interface can ask for it. */
 export function keyOf(press: KeyPress, { isMac, isMirrored }: { isMac: boolean; isMirrored: boolean }) {
   const { code, ctrlKey, metaKey, altKey, shiftKey } = press;
   const isPlain = !ctrlKey && !metaKey;
   const isMod = isMac ? metaKey && !ctrlKey : ctrlKey && !metaKey;
-  let { key } = press;
+  // The question mark of Arabic keyboards.
+  let key = press.key === '؟' ? '?' : press.key;
   if (key === 'Escape') return isPlain && !altKey && !shiftKey ? 'Escape' : undefined;
   // Some keyboards need AltGr for these signs, and Windows says Ctrl and Alt then.
   if (key === '?' || key === '/') return isPlain || (ctrlKey && altKey) ? key : undefined;
-  if (altKey) return undefined;
+  // With AltGr, a letter is another one, such as the Polish ą. Not every browser says Alt then.
+  if (altKey || press.getModifierState('AltGraph')) return undefined;
   if (key === 'ArrowRight' || key === 'ArrowLeft') {
     if (!isMod || shiftKey) return undefined;
     return (key === 'ArrowRight') === isMirrored ? 'Mod+Back' : 'Mod+Forward';
@@ -132,8 +137,8 @@ const typing = [
   'input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="range"])',
   '[contenteditable]:not([contenteditable="false"])',
   '[role="textbox"], [role="searchbox"], [role="combobox"], [role="spinbutton"]',
-  // A letter on a closed selection field chooses an entry.
-  '[aria-haspopup="listbox"]',
+  // A letter on a list box or on a closed selection field chooses an entry.
+  '[role="listbox"], [aria-haspopup="listbox"]',
 ].join();
 
 export const isField = (target: EventTarget | null): boolean =>
@@ -143,9 +148,14 @@ export const isField = (target: EventTarget | null): boolean =>
 export const belongsToField = (key: Key, target: EventTarget | null): boolean =>
   isField(target) && (!key.startsWith('Mod+') || key === 'Mod+Forward' || key === 'Mod+Back');
 
-/** Dialogs and open menus. The short messages at the edge are dialogs too, but the page goes on behind them. */
-const covers =
-  '[role="dialog"], [role="alertdialog"]:not([aria-modal="false"]), [role="menu"], [role="listbox"]';
+/**
+ * Dialogs, open menus and open choices. The short messages at the edge are dialogs too, but the page goes on
+ * behind them. A list box can also be a part of the page. React Aria marks each popover with its trigger.
+ */
+const covers = [
+  '[role="dialog"], [role="alertdialog"]:not([aria-modal="false"])',
+  '[role="menu"], [data-trigger] [role="listbox"]',
+].join();
 
 /** Whether something is open above the page that has to close first. */
 export const isCovered = (key: Key): boolean =>
