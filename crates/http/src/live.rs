@@ -65,6 +65,7 @@ pub(crate) async fn answer(state: Arc<State>, request: Request) -> Response {
     let place = state.requests.place().await;
     let zone = state.settings.time_zone.clone();
     let upgrade = upgrade
+        .read_buffer_size(LARGEST_FROM_CLIENT)
         .max_message_size(LARGEST_FROM_CLIENT)
         .max_frame_size(LARGEST_FROM_CLIENT);
     upgrade.on_upgrade(async move |socket| {

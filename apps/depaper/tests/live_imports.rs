@@ -175,6 +175,33 @@ on_every_system! {
         working.stop().await;
     }
 
+    async fn nothing_follows_the_last_message_of_an_import(database: TestDatabase) {
+        use ImportStep::*;
+        let mut importer = Importer::new(database).await;
+        let signal = importer.path("signal");
+        // The first program of an import waits for the test, but not for ever.
+        let wait = format!(
+            "for _ in $(seq 300); do [ -e '{}' ] && break; sleep 0.1; done\nexec file \"$@\"",
+            signal.display(),
+        );
+        let mut anna = reader(&importer.test, "anna", &UPLOADER).await;
+        let actor = importer.test.actor(anna.user).await;
+        let imports = importer.imports();
+        let values = owned_by(anna.user);
+        let task = upload(&imports, &actor, "a.txt", b"text", values).await.unwrap();
+        importer.programs.file = importer.program("slow", &wait);
+        let working = importer.start().await;
+        for step in of_task(&task, &[NewFile, ParsingDocument], None) {
+            let message = next(&mut anna.listener).await.unwrap();
+            assert_eq!(steps(vec![message]), [step]);
+        }
+        // Another server has ended the task, and this one does not know it yet.
+        importer.test.sql("UPDATE depaper_tasks SET status = 'failure', finished_at = 1").await;
+        fs::write(&signal, "").unwrap();
+        working.stop().await;
+        assert_eq!(steps(anna.heard(&importer.test).await), []);
+    }
+
     async fn an_import_that_the_queue_ends_has_one_last_message(database: TestDatabase) {
         use ImportStep::*;
         let mut importer = Importer::new(database).await;

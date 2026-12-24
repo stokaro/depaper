@@ -429,7 +429,8 @@ async fn the_server_stops_although_browsers_are_connected() {
     running.stop.send(()).unwrap();
     assert_eq!(live.end().await, 1001);
     running.end.await.unwrap().unwrap();
-    // The limit for the whole end is eight seconds.
-    let time = start.elapsed();
-    assert!(time < Duration::from_secs(5), "{time:?}");
+    // The server waits two seconds for the goodbye of the silent one. The limit
+    // for its whole end is eight seconds.
+    let time = start.elapsed().as_secs_f32();
+    assert!((1.9..5.0).contains(&time), "{time}");
 }
