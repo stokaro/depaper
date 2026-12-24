@@ -1,0 +1,979 @@
+# Short scripts for the shells of the image. `compare.sh` runs each one with a shell
+# of the image and with the one of Debian. A line with ### begins the next script.
+# They are invented, and use what scripts for start and import often have.
+### e-loop-false-and
+set -e; for i in 1 2; do [ $i = 1 ] && echo one; done; echo after
+### e-while-false-and
+set -e
+i=0
+while [ $i -lt 3 ]; do i=$((i+1)); [ $i = 2 ] && echo two; done
+echo after
+### e-if-false-and
+set -e
+if true; then [ 1 = 2 ] && echo no; fi
+echo after
+### e-case-false-and
+set -e
+case x in x) [ 1 = 2 ] && echo no;; esac
+echo after
+### e-group-false-and
+set -e
+{ [ 1 = 2 ] && echo no; }
+echo after
+### e-function-last-false
+set -e
+f() { [ 1 = 2 ] && echo no; }
+f
+echo after
+### e-function-or
+set -e
+f() { false; echo inside; }
+f || echo failed
+echo after
+### e-function-if
+set -e
+f() { false; echo inside; }
+if f; then echo yes; fi
+echo after
+### e-subst-assign
+set -e
+x=$(false; echo a)
+echo "x=$x"
+### e-subst-fail
+set -e
+x=$(exit 3)
+echo never
+### e-local-hides
+set -e
+f() { local x=$(false); echo "still $?"; }
+f
+echo after
+### e-pipe-left-fails
+set -e
+false | cat
+echo after
+### e-pipefail
+set -eo pipefail
+false | cat
+echo never
+### e-not
+set -e
+! true
+echo after
+### e-subshell
+set -e
+(false; echo no)
+echo never
+### e-subshell-or
+set -e
+(false; echo in) || echo or
+echo after
+### e-arith
+set -e
+i=0
+((i++)) || true
+((i+=1))
+echo $i
+((i=0))
+echo never
+### e-let
+set -e
+let i=5-5 || echo zero
+echo after
+### e-exit-trap
+set -e
+trap 'echo "trap $?"' EXIT
+false
+echo never
+### e-err-trap
+set -eE
+trap 'echo "err at $LINENO: $BASH_COMMAND"' ERR
+f() {
+  false
+}
+f
+echo never
+### u-unset
+set -u
+echo "a${nothing:-default}"
+echo "$nothing"
+echo never
+### u-empty-array
+set -u
+a=()
+echo "n${#a[@]}"
+for x in "${a[@]}"; do echo "$x"; done
+echo after
+### u-positional
+set -u
+echo "${1:-none}"
+echo "$1"
+echo never
+### bg-lost
+(sleep 0.3; echo late > late.txt) &
+wait
+cat late.txt
+### bg-survives-exit
+cat > inner.sh <<'X'
+(sleep 0.4; echo late > late.txt) &
+echo inner ends
+X
+bash inner.sh
+sleep 0.8
+cat late.txt
+### bg-program-last
+cat > inner.sh <<'X'
+sh -c 'sleep 0.4; echo late > late.txt' &
+X
+bash inner.sh
+sleep 0.8
+cat late.txt
+### bg-function-survives
+cat > inner.sh <<'X'
+work() { sleep 0.4; echo "late $1" > late.txt; }
+work a >/dev/null 2>&1 &
+disown
+X
+bash inner.sh
+sleep 0.8
+cat late.txt
+### bg-nohup
+cat > inner.sh <<'X'
+nohup sh -c 'sleep 0.4; echo late > late.txt' >/dev/null 2>&1 &
+X
+bash inner.sh
+sleep 0.8
+cat late.txt
+### wait-status
+(exit 3) & p=$!
+(sleep 0.2; exit 4) & q=$!
+wait $p; echo $?
+wait $q; echo $?
+### wait-list
+pids=()
+for i in 1 2 3; do (sleep 0.0$i; exit $i) & pids+=($!); done
+for p in "${pids[@]}"; do wait $p; echo "exit $?"; done
+### wait-list-failed
+pids=""
+for i in 0 1; do (exit $i) & pids="$pids $!"; done
+failed=0
+for p in $pids; do wait $p || failed=$((failed+1)); done
+echo "failed $failed"
+### wait-n
+(exit 7) &
+wait -n
+echo $?
+### jobs-limit
+for i in 1 2 3 4; do
+  while [ $(jobs -rp | wc -l) -ge 2 ]; do sleep 0.02; done
+  (sleep 0.05; echo $i >> out) &
+done
+wait
+sort out
+### kill-child
+sleep 30 & p=$!
+kill $p
+wait $p 2>/dev/null
+echo $?
+### trap-exit-subshell
+(trap 'echo sub' EXIT; echo in)
+x=$(trap 'echo cleanup' EXIT; echo body); echo "$x"
+### trap-exit-function
+f() { trap 'echo bye' EXIT; echo in f; }
+f
+echo after f
+### trap-exit-code
+trap 'code=$?; echo "code $code"; exit $code' EXIT
+exit 5
+### trap-exit-inherit
+trap 'echo parent' EXIT
+(echo child)
+echo end
+### trap-tmpdir
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+echo x > "$tmp/f"
+echo "$tmp" > where
+exec bash -c 'true'
+### trap-term
+cat > inner.sh <<'X'
+trap 'echo term; exit 9' TERM
+echo ready
+sleep 1 &
+wait $!
+echo never
+X
+bash inner.sh & p=$!
+sleep 0.3
+kill -TERM $p
+wait $p
+echo $?
+### trap-int-reset
+trap 'echo int' INT
+trap - INT
+trap -p INT
+echo ok
+### trap-print
+trap 'echo bye' EXIT
+trap -p EXIT
+### trap-return
+f() { trap 'echo ret' RETURN; echo f; }
+f
+### split-default
+x="a b  c"
+for w in $x; do echo "<$w>"; done
+### split-ifs
+IFS=,
+x="a,b c,,d"
+for w in $x; do echo "<$w>"; done
+### split-ifs-read
+IFS=: read -r a b c <<< "1:2:3:4"
+echo "$a|$b|$c"
+### split-subst
+for f in $(printf 'one two\nthree\n'); do echo "<$f>"; done
+### split-args-variable
+opts="-n -r"
+set -- $opts x
+echo $#
+### split-newline-ifs
+IFS=$'\n'
+for l in $(printf 'a b\nc d\n'); do echo "<$l>"; done
+### split-star
+set -- "a b" c
+IFS=-
+echo "$*"
+echo $*
+### quote-at
+set -- "a b" "" c
+for x in "$@"; do echo "<$x>"; done
+echo $#
+### glob-nomatch
+for f in *.pdf; do echo "$f"; done
+ls *.pdf 2>/dev/null
+echo "exit $?"
+### glob-nomatch-guard
+for f in *.pdf; do [ -e "$f" ] || continue; echo "$f"; done
+echo done
+### glob-variable
+touch a.pdf b.pdf
+p='*.pdf'
+echo $p
+echo "$p"
+### glob-brackets-name
+touch 'a[1].txt'
+f='a[1].txt'
+echo $f
+mv "$f" b.txt; ls
+### glob-dot
+touch .hidden seen
+echo *
+### glob-qualifier
+touch 'x(1).pdf' y.pdf
+for f in x*; do echo "$f"; done
+f='x(1).pdf'
+echo $f
+### glob-order
+touch B a C b 1
+echo *
+### nullglob
+shopt -s nullglob
+a=(*.none)
+echo "${#a[@]}"
+### globstar
+shopt -s globstar
+mkdir -p a/b; touch a/b/x.pdf y.pdf
+for f in **/*.pdf; do echo "$f"; done
+### extglob
+shopt -s extglob
+touch a.jpg b.png c.txt
+echo *.@(jpg|png)
+echo !(*.txt)
+x="000123"; echo "${x##+(0)}"
+### dotglob
+shopt -s dotglob
+touch .a b
+echo *
+### nocaseglob
+shopt -s nocaseglob
+touch A.PDF
+echo *.pdf
+### array-basic
+a=(one two three)
+echo "${a[0]} ${a[-1]} ${#a[@]} $a"
+a+=(four); echo "${a[*]}"
+echo "${!a[@]}"
+unset 'a[1]'; echo "${a[@]}" "${#a[@]}"
+### array-slice
+a=(1 2 3 4 5)
+echo "${a[@]:1:3}"
+echo "${a[@]: -2}"
+### array-replace
+a=(x.txt y.txt)
+echo "${a[@]/.txt/.pdf}"
+echo "${a[@]%.txt}"
+### array-spaces
+a=("a b" "c d")
+for x in "${a[@]}"; do echo "<$x>"; done
+for x in ${a[@]}; do echo "<$x>"; done
+printf '%s\n' "${a[@]}"
+### array-from-command
+a=($(printf '1 2\n3'))
+echo "${#a[@]} ${a[2]}"
+### array-args
+args=(-r -n 1)
+[ -n x ] && args+=("--name=a b")
+printf '<%s>' "${args[@]}"; echo
+### assoc
+declare -A m
+m[invoice]=Rechnung
+m["two words"]=x
+m+=([c]=d)
+echo "${m[invoice]} ${m[two words]} ${#m[@]}"
+for k in "${!m[@]}"; do echo "$k"; done | sort
+[[ -v m[invoice] ]] && echo has
+[[ -n ${m[none]+x} ]] || echo not
+### assoc-literal
+declare -A m=([a]=1 [b]=2)
+echo "${m[b]}"
+unset 'm[a]'; echo "${#m[@]}"
+### mapfile
+printf 'a b\nc\n' > f
+mapfile -t lines < f
+echo "${#lines[@]} ${lines[0]}"
+### readarray
+readarray -t -d '' files < <(printf 'a\0b c\0')
+echo "${#files[@]} ${files[1]}"
+### read-a
+read -r -a parts <<< "one two three"
+echo "${parts[1]} ${#parts[@]}"
+### read-ifs-array
+IFS=- read -ra d <<< "2026-12-24"
+echo "${d[0]}/${d[1]}/${d[2]}"
+### read-d
+printf 'a b\0c\nd\0' | while IFS= read -r -d '' x; do echo "<$x>"; done
+### read-last-line
+printf 'a\nb' | while read -r x || [ -n "$x" ]; do echo "<$x>"; done
+### read-n
+echo abc | { read -r -n 2 x; echo "$x"; }
+### read-t
+read -t 0.1 x < <(sleep 0.5); echo $(( $? > 128 ))
+### read-p
+echo v | { read -p "Name: " x; echo "$x"; }
+### read-pipe-scope
+x=1
+echo 2 | read x
+echo $x
+### while-pipe-scope
+n=0
+printf 'a\nb\n' | while read -r l; do n=$((n+1)); done
+echo $n
+### lastpipe
+shopt -s lastpipe
+echo 2 | read x
+echo $x
+### case-upper
+x=Hello
+echo "${x^^} ${x,,} ${x^} ${x,}"
+### subst-pattern
+x="a/b/c.tar.gz"
+echo "${x##*/} ${x%/*} ${x%%.*} ${x#*/} ${x/b/X} ${x//\//_} ${x/#a/Z} ${x/%gz/Q}"
+### subst-pattern-quoted
+x="a*b*c"
+echo "${x//\*/-}"
+y='*'
+echo "${x//"$y"/+}"
+echo "${x//$y/+}"
+### subst-pattern-space
+x="My  Scan (1).pdf"
+echo "${x// /_}"
+echo "${x//[^a-zA-Z0-9.]/-}"
+### subst-class
+x="  two words  "
+while [[ $x == [[:space:]]* ]]; do x=${x#?}; done
+while [[ $x == *[[:space:]] ]]; do x=${x%?}; done
+echo "<$x> <${x%"${x#???}"}> <${x//[[:space:]]/_}>"
+### subst-amp
+x=abc; echo "${x/b/[&]}"
+### subst-slice
+x=2026-12-24
+echo "${x:0:4} ${x:5:2} ${x: -2} ${#x}"
+### indirect
+name=PATH_X; PATH_X=hello
+echo "${!name}"
+### indirect-prefix
+DOC_A=1 DOC_B=2
+echo "${!DOC_@}"
+### default-values
+unset x; echo "${x:=set}" "$x" "${x:+alt}" "${y-none}"
+### error-value
+echo "${missing:?not set}"
+echo never
+### transform-q
+x="a b"; echo "${x@Q}"
+### nameref
+f() { local -n out=$1; out=done; }
+f result; echo "$result"
+### rematch
+s="Invoice 2026-12-24 No 17.pdf"
+if [[ $s =~ ([0-9]{4})-([0-9]{2})-([0-9]{2}) ]]; then echo "${BASH_REMATCH[0]} ${BASH_REMATCH[1]} ${#BASH_REMATCH[@]}"; fi
+### rematch-variable
+re='^([a-z]+)_([0-9]+)\.pdf$'
+[[ scan_12.pdf =~ $re ]] && echo "${BASH_REMATCH[1]} ${BASH_REMATCH[2]}"
+[[ Scan.pdf =~ $re ]] || echo no
+### rematch-class
+[[ "a 12" =~ [[:space:]]([[:digit:]]+)$ ]] && echo "${BASH_REMATCH[1]}"
+### rematch-w
+[[ "ab12" =~ ^\w+$ ]] && echo word
+### rematch-alternative
+[[ file.jpeg =~ \.(jpe?g|png)$ ]] && echo "${BASH_REMATCH[1]}"
+### test-glob
+[[ "scan.pdf" == *.pdf ]] && echo pdf
+[[ "scan.pdf" == "*.pdf" ]] || echo quoted
+p="*.pdf"; [[ "scan.pdf" == $p ]] && echo var
+### test-old-pattern
+if [ "a" == "a" ]; then echo eq; fi
+### test-empty-unquoted
+x=
+[ -n $x ] && echo odd
+[ -z $x ] && echo empty
+### test-files
+touch -d '2026-12-24 10:00:00.2' a; touch -d '2026-12-24 10:00:00.7' b
+[ b -nt a ] && echo newer; [[ -s a ]] || echo empty; [ -f a -a -f b ] && echo both
+### test-order
+[[ abc < abd ]] && echo less
+[[ 10 -gt 9 ]] && echo num
+### test-v
+x=; [[ -v x ]] && echo set; [[ -v nox ]] || echo unset; a=(1 2); [[ -v a[1] ]] && echo a1; [[ -v a[5] ]] || echo no5
+### echo-options
+echo -e 'a\tb'
+echo 'a\tb'
+echo -n x; echo
+echo -E 'a\nb'
+echo "C:\new\table"
+### echo-variable-backslash
+f='scan\nnew.pdf'
+echo "$f"
+echo $f
+### printf
+printf '%-5s|%05d|%x|%.2f\n' ab 42 255 3.14159
+printf '%s\n' a b c
+printf -v x '%03d' 7; echo "$x"
+printf '%q\n' "a b"
+### printf-date
+TZ=UTC printf '%(%Y-%m-%d)T\n' 0
+### dollar-quote
+echo $'a\tb\'c\x41\u00e4'
+### heredoc
+x=1
+cat <<X
+a $x $(echo sub) \$no `echo old`
+X
+cat <<'X'
+a $x
+X
+cat <<-X
+	tab
+	X
+### herestring
+cat <<< "a b"
+x="1 2"; read a b <<< $x; echo "$b"
+### procsub
+diff <(printf 'a\nb\n') <(printf 'a\nc\n')
+while read -r l; do n=$((n+1)); done < <(printf 'x\ny\n'); echo $n
+### procsub-out
+echo hi | tee >(cat > out) >/dev/null; sleep 0.2; cat out
+### log-exec-tee
+exec > >(tee log) 2>&1
+echo one
+echo two >&2
+exec >&- 2>&-
+sleep 0.2
+### redirect-both
+{ echo out; echo err >&2; } &> both; sort both
+ls /none &>> both; wc -l < both
+### redirect-noclobber
+set -C; echo a > f; echo b > f; echo "$?"; cat f
+### redirect-fd
+exec 3> f; echo a >&3; exec 3>&-; cat f
+exec {fd}> g; echo b >&$fd; exec {fd}>&-; cat g
+### redirect-multi
+echo x > a > b; wc -c < a; wc -c < b
+### redirect-empty
+echo x > f; > f; wc -c < f
+### flock-fd
+exec 9> lock; flock -n 9 && echo locked
+(flock -n 8 || echo busy) 8> lock
+### arith
+echo $((7/2)) $((7%3)) $((2**10)) $((1<<4)) $((16#ff)) $((3>2?1:0))
+i=5; ((i--)); echo $i; for ((k=0;k<3;k++)); do printf '%s ' $k; done; echo
+### arith-octal
+echo $((010))
+m=08; echo $((10#$m))
+### arith-leading-zero-error
+m=08
+echo $((m+1))
+echo "after $?"
+### arith-empty
+x=
+echo $((x+1))
+### arith-array
+a=(1 2 3); ((a[1]+=5)); echo "${a[1]} $((a[0]+a[2]))"
+### arith-div
+echo $((5/0)); echo "after $?"
+### brace
+echo {1..5} {a..c} f.{txt,pdf} {01..03} {1..10..3}
+### select-loop
+printf '1\n' | { select x in a b; do echo "$x"; break; done; }
+### function-keyword
+function foo { echo "foo $1"; }
+function bar() { echo bar; }
+foo 1; bar
+### function-return
+f() { return 3; }; f; echo $?; f || echo "r $?"
+### function-local
+x=1; f() { local x=2; g; }; g() { echo $x; }; f; echo $x
+### function-recursion
+fact() { if (($1<=1)); then echo 1; else echo $(( $1 * $(fact $(($1-1))) )); fi; }; fact 6
+### function-scope-loop
+i=9; f() { for i in 1 2; do :; done; }; f; echo $i
+### function-names
+f() { echo "${FUNCNAME[0]} ${FUNCNAME[1]}"; }; g() { f; }; g
+### function-export
+f() { echo exported; }; export -f f; bash -c f
+### declare-types
+declare -i n=5; n+=3; echo $n; declare -r c=1; c=2; echo "$c"
+### declare-r-stops
+readonly c=1
+c=2
+echo "after $?"
+### declare-l
+declare -l x=ABC; declare -u y=abc; echo "$x $y"
+### declare-p
+x="a b"; a=(1 2); declare -p x a
+### getopts
+set -- -a -b val rest
+while getopts ab: o; do case $o in a) echo A;; b) echo "B=$OPTARG";; esac; done
+shift $((OPTIND-1)); echo "$1"
+### getopts-bad
+set -- -x
+while getopts ":ab:" o; do case $o in \?) echo "bad $OPTARG";; esac; done
+### case-fall
+case b in a) echo a;; b) echo b;& c) echo c;; esac
+case ab in a*) echo 1;;& *b) echo 2;; esac
+### case-classes
+for f in x.PDF y.jpeg z; do case "${f,,}" in *.pdf) echo pdf;; *.jp?(e)g) echo jpg;; *) echo other;; esac; done
+### case-classes-plain
+for f in x.pdf y.jpg z; do case "$f" in *.pdf|*.PDF) echo pdf;; *.jp*g) echo jpg;; *) echo other;; esac; done
+### source-file
+echo 'x=5; f() { echo "from $1"; }' > lib.sh
+source ./lib.sh; f a; . ./lib.sh; echo $x
+### source-args
+echo 'echo "$1 $#"' > lib.sh; set -- outer; . ./lib.sh inner b; . ./lib.sh
+### source-dir
+mkdir d; echo 'echo "${BASH_SOURCE[0]}"' > d/lib.sh
+echo "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd | wc -l)"
+source d/lib.sh
+### source-main
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then echo main; else echo sourced; fi
+### source-missing
+. ./none.sh
+echo "after $?"
+### zero
+cat > d.sh <<'X'
+echo "$0 $(basename "$0") $(dirname "$0")"
+X
+bash ./d.sh
+### args-shift
+set -- 1 2 3 4; shift 2; echo "$1 $#"; shift 5; echo "$? $#"; echo "${@:1:1}" "${@: -1}"
+### args-ten
+set -- a b c d e f g h i j k; echo "$10 ${10} ${11}"
+### exit-codes
+bash -c 'exit 300'; echo $?; nonexistentcommand; echo $?; ./none; echo $?; touch n; ./n; echo $?
+### command-v
+command -v cat >/dev/null && echo has; command -v nonexistent || echo "no $?"; type -t echo; type -P cat | wc -l; hash cat && echo hashed
+### exec-replace
+exec echo replaced
+echo never
+### env-prefix
+X=1 bash -c 'echo $X'; X=1; echo "$X"; export Y=2; env | grep ^Y=; f() { echo "$Z"; }; Z=3 f; echo "<$Z>"
+### unset-export
+export A=1; unset A; bash -c 'echo "<$A>"'
+### pwd-cd
+mkdir -p a/b; cd a/b; cd - >/dev/null; basename "$OLDPWD"; pushd a >/dev/null; basename "$PWD"; popd >/dev/null; cd /none || echo nocd
+### time-date
+s=$SECONDS; [ "$s" -ge 0 ] && echo ok; t=$EPOCHSECONDS; [ "$t" -gt 1000 ] && echo ok2; echo ${#RANDOM} | grep -c .
+### variables
+echo "${BASH_VERSINFO[0]}" | grep -c '^[45]$'; [ -n "$BASH_VERSION" ] && echo bash; [ -n "$HOSTNAME" ] && echo host; [ "$UID" -ge 0 ] && echo uid; echo "$BASHPID" | grep -c .; [ "$EUID" = "$(id -u)" ] && echo euid
+### bash-only-guard
+if [ -z "$BASH_VERSION" ]; then echo "needs bash"; exit 1; fi
+echo runs
+### pipestatus
+false | true; echo "${PIPESTATUS[0]} ${PIPESTATUS[1]}"
+true | false | true; s=("${PIPESTATUS[@]}"); echo "${s[1]}"
+### pipe-both
+ls /none |& wc -l
+### comments
+echo a # comment
+echo a#b
+x=a#b; echo $x
+### history-bang
+echo "wow!"; echo hi!there
+### tilde
+HOME=/h; echo ~ ~/x; x=~/y; echo $x; echo "~"
+### equals-word
+echo =ls a=b; x==cat; echo $x
+### caret
+echo a^b; echo x~y; echo a~
+### colon-modifiers
+f=/a/b.txt; echo "$f:h" "${f}:r" $f:t
+### subscript-after-name
+f=doc; echo "$f[0]"; echo $f[1]
+### dollar-star-numbers
+x=5; echo "$x.pdf" "${x}_a" "$x-$x"
+### status-var
+status=done; echo "$status"; path=/tmp/x; echo "$path"; ls / >/dev/null && echo ls
+### path-array
+path=/data/file.pdf
+command -v cat >/dev/null && echo still
+cat /dev/null && echo cat
+### special-names
+argv=1; pipestatus=2; signals=3; options=4; commands=5; functions=6; match=7; words=8; echo "$argv $pipestatus $signals $options $commands $functions $match $words"
+### ifs-reset
+OLDIFS=$IFS; IFS=:; set -- $(echo a:b); IFS=$OLDIFS; echo "$2"
+### multiline-string
+x="a
+b"; echo "$x"; echo $x
+### unicode
+x="Größe"; echo "${#x} ${x:0:3} ${x^^}"
+### unicode-plain
+export LC_ALL=C.UTF-8; x="Größe"; echo "${#x} ${x:0:3}"
+### long-args
+a=($(seq 1 20000)); echo "${#a[@]}"; printf '%s\n' "${a[@]}" | tail -1
+### ulimit-umask
+umask 077; touch f; stat -c %a f; umask 022; umask
+### set-options
+set -x 2>/dev/null; set +x; set -o | grep -c errexit; case $- in *e*) echo e;; *) echo none;; esac; set -e; case $- in *e*) echo e;; esac
+### set-f
+touch a; set -f; echo *; set +f; echo *
+### set-x-output
+set -x
+echo a
+### shopt-query
+shopt -q nullglob && echo on || echo off
+### bash-flags
+bash -ec 'false; echo never'; echo $?; bash -c 'echo "$0 $1"' name arg; echo 'echo stdin $1' | bash -s x; bash -euo pipefail -c 'echo ok'; bash -lc 'echo login'
+### bash-n
+echo 'if' > bad.sh; bash -n bad.sh 2>/dev/null; echo $(( $? != 0 ))
+### syntax-error
+echo before
+if then
+echo never
+### command-builtin
+ls() { echo mine; }; ls; command ls / >/dev/null && echo real; builtin echo b; unset -f ls
+### alias
+alias ll='echo aliased'
+ll
+### eval
+x='echo "a b"'; eval "$x"; cmd="echo a | tr a b"; eval $cmd
+### coproc
+coproc { read -r x; echo "got $x"; }; echo hi >&${COPROC[1]}; read -r y <&${COPROC[0]}; echo "$y"
+### dev-tcp
+(exec 3<>/dev/tcp/127.0.0.1/1) 2>/dev/null || echo refused
+### let-string
+let "x = 3 + 4"; echo $x
+### nested-quotes
+echo "a $(echo "b $(echo "c d")")"
+### find-while
+mkdir in; touch "in/a b.pdf" in/c.pdf
+find in -name '*.pdf' -print0 | sort -z | while IFS= read -r -d '' f; do echo "$(basename "$f" .pdf)"; done
+### rename-loop
+touch "Scan 1.PDF" "Scan 2.PDF"
+for f in *.PDF; do mv -- "$f" "$(echo "${f%.PDF}" | tr ' A-Z' '_a-z').pdf"; done
+ls
+### rename-loop-bash
+touch "Scan 1.PDF" "Scan 2.PDF"
+for f in *.PDF; do n="${f%.PDF}"; n="${n// /_}"; mv -- "$f" "${n,,}.pdf"; done
+ls
+### backup-rotate
+mkdir b; for i in 1 2 3 4 5; do touch "b/backup-2026010$i.tar"; done
+KEEP=2
+files=( $(ls -1r b/backup-*.tar) )
+for ((i=KEEP; i<${#files[@]}; i++)); do rm "${files[$i]}"; done
+ls b
+### backup-rotate-slice
+mkdir b; for i in 1 2 3 4 5; do touch "b/backup-2026010$i.tar"; done
+files=(b/*.tar)
+rm -- "${files[@]:0:${#files[@]}-2}"
+ls b
+### log-function
+log() { echo "[$(date +%Y | wc -c)] $*" >&2; echo "$*" >> log; }
+log "a  b" c; cat log
+### die-function
+die() { echo "error: $*"; exit 4; }
+[ -f none ] || die "no file"
+echo never
+### retry
+n=0; until [ $n -ge 3 ]; do n=$((n+1)); [ $n = 3 ] && break; sleep 0.01; done; echo $n
+### check-tools
+for c in cat nonexistent1 ls; do command -v "$c" >/dev/null 2>&1 || { echo "missing $c"; missing=1; }; done; echo "${missing:-0}"
+### tags-split
+DOCUMENT_TAGS="inbox,tax,two words"
+IFS=',' read -ra tags <<< "$DOCUMENT_TAGS"
+for t in "${tags[@]}"; do echo "<$t>"; done
+### json-build
+title='a "b" \ c'
+printf '{"title":"%s"}\n' "$(printf '%s' "$title" | sed 's/["\\]/\\&/g')"
+### ini-read
+printf 'a=1\n# c\nb = 2\n' > ini
+while IFS='=' read -r k v; do [[ -z $k || $k == \#* ]] && continue; echo "<${k// /}> <${v# }>"; done < ini
+### config-env
+printf 'A="x y"\nB=2\n' > env; set -a; . ./env; set +a; bash -c 'echo "$A $B"'
+### sort-assoc
+declare -A c; for w in a b a c a b; do ((c[$w]++)); done; for k in "${!c[@]}"; do echo "$k ${c[$k]}"; done | sort
+### pre-consume
+export DOCUMENT_WORKING_PATH=$PWD/doc.pdf; echo x > doc.pdf
+cat > pre.sh <<'X'
+#!/usr/bin/env bash
+set -euo pipefail
+f=${DOCUMENT_WORKING_PATH:?}
+[[ ${f##*.} == pdf ]] || exit 0
+tmp=$(mktemp); trap 'rm -f "$tmp"' EXIT
+cat "$f" "$f" > "$tmp" && cat "$tmp" > "$f"
+echo "done ${f##*/}"
+X
+chmod +x pre.sh; ./pre.sh; echo $?; wc -l < doc.pdf
+### tee-log-start
+exec > >(tee -a run.log) 2>&1
+echo "start"
+echo "end"
+### cleanup-status
+cleanup() { code=$?; rm -f lock; exit $code; }
+trap cleanup EXIT
+touch lock
+[ -f missing.pdf ] || exit 3
+### cleanup-status-die
+die() { echo "error: $1" >&2; exit 2; }
+trap 'rc=$?; [ $rc -eq 0 ] || echo "failed with $rc"; exit $rc' EXIT
+die "no document"
+### lock-mkdir
+if mkdir lock 2>/dev/null; then trap 'rmdir lock' EXIT; echo got; else echo busy; fi
+bash -c 'mkdir lock 2>/dev/null || echo busy'
+### parallel-convert
+touch 1.png 2.png 3.png
+for f in *.png; do cp "$f" "${f%.png}.pdf" & done; wait
+ls *.pdf | wc -l
+### parallel-failures
+fail=0; pids=()
+for i in 1 0 2; do sh -c "exit $i" & pids+=("$!"); done
+for p in "${pids[@]}"; do wait "$p" || ((fail++)); done
+echo "$fail failed"
+### timeout-loop
+n=0
+while ! [ -f ready ]; do n=$((n+1)); [ $n -ge 3 ] && { echo "gave up"; break; }; sleep 0.01; done
+### set-e-grep
+set -e
+echo "a=1" > conf
+v=$(grep '^b=' conf || true)
+[ -z "$v" ] && echo "no b"
+v=$(grep '^a=' conf | cut -d= -f2)
+echo "a is $v"
+### set-e-subst-many
+set -e
+info=$(grep -c nothing /etc/passwd; echo x)
+echo "after $info"
+### set-e-loop-continue
+set -e
+touch a.pdf b.txt
+for f in *; do [[ $f == *.pdf ]] || continue; echo "$f"; done
+echo end
+### set-e-and-chain
+set -e
+mkdir -p d
+[ -d d ] && [ -f d/none ] && echo both
+echo "goes on"
+### set-e-function-loop
+set -e
+list() { for f in a b; do [ "$f" = b ] && echo "$f"; done; }
+list
+clean() { for f in a b; do [ "$f" = a ] && echo "$f"; done; }
+clean
+echo never
+### set-eu-args
+set -eu
+name=${1-}
+[ -n "$name" ] || name=default
+echo "$name"
+### csv-list
+cat > add-line.sh <<'X'
+#!/bin/bash
+set -eu
+list=${LIST:-documents.csv}
+quoted() { local field; for field; do printf '"%s";' "${field//\"/\"\"}"; done; }
+[ -s "$list" ] || echo 'number;sender;file;' > "$list"
+{ quoted "$DOCUMENT_ID" "${DOCUMENT_CORRESPONDENT:-unknown}" "$DOCUMENT_FILE_NAME"; echo; } >> "$list"
+X
+chmod +x add-line.sh
+DOCUMENT_ID=3 DOCUMENT_CORRESPONDENT='Smith "and" Sons' DOCUMENT_FILE_NAME='a;b.pdf' ./add-line.sh
+DOCUMENT_ID=4 DOCUMENT_FILE_NAME=letter.pdf ./add-line.sh
+cat documents.csv; wc -l < documents.csv
+### settings-beside-script
+mkdir s; echo 'NAME=config' > s/settings.env
+cat > s/run.sh <<'X'
+here=$(realpath -- "$0"); here=${here%/*}
+. "$here/settings.env"
+echo "$NAME ${here##*/}"
+X
+bash s/run.sh; cd /; bash "$OLDPWD/s/run.sh"
+### mail-body
+to=me; body=$(cat <<X
+To: $to
+Subject: "New" document
+
+$(printf 'line %s\n' 1 2)
+X
+)
+echo "$body"
+### curl-args
+args=(--silent --header "Authorization: Token abc def")
+[[ -n "${PROXY:-}" ]] && args+=(--proxy "$PROXY")
+printf '[%s]\n' "${args[@]}"
+### json-loop
+printf '{"id": 3, "title": "x"}\n{"id": 4, "title": "y z"}\n' > j
+while read -r l; do id=$(sed -E 's/.*"id": ([0-9]+).*/\1/' <<< "$l"); echo "id $id"; done < j
+### date-name
+name="2026_12_24 Bank AG.pdf"
+IFS='_ ' read -r y m d rest <<< "$name"
+echo "$y-$m-$d ${rest%.pdf}"
+### counter-file
+echo 7 > n; n=$(<n); echo $((n+1)) > n; cat n
+### find-exec-bash
+touch "a b.tif" c.tif
+find . -name '*.tif' -exec bash -c 'for f; do echo "${f#./}"; done' _ {} + | sort
+### xargs-bash
+printf 'a b\0c\0' | xargs -0 -n1 bash -c 'echo "<$1>"' _
+### array-of-files
+mkdir in; touch in/{b,a}.pdf "in/c d.pdf"
+files=(in/*.pdf); echo "${#files[@]}"; printf '%s\n' "${files[@]##*/}"
+### last-element
+p=(a b c); echo "${p[${#p[@]}-1]}" "${p[@]: -1}"
+### join
+a=(x y z); IFS=,; j="${a[*]}"; unset IFS; echo "$j"
+### contains
+list=(a b c); contains() { local x; for x in "${@:2}"; do [[ $x == "$1" ]] && return 0; done; return 1; }
+contains b "${list[@]}" && echo yes; contains z "${list[@]}" || echo no
+### menu-printf
+printf '%-10s %8.1f MB\n' scan.pdf 12.34
+### size-check
+head -c 3000 /dev/zero > big; s=$(stat -c%s big); (( s > 2048 )) && echo "large $((s/1024))k"
+### while-counter
+count=0
+while read -r f; do ((count+=1)); done < <(printf '%s\n' a b c)
+echo "$count"
+### dry-run
+DRY=1; run() { if [[ $DRY == 1 ]]; then echo "+ $*"; else "$@"; fi; }; run rm -rf "a b"
+### usage
+usage() { cat <<X
+Usage: ${0##*/} [-n] file
+X
+exit 64; }
+[ $# -gt 0 ] || usage
+### options-long
+set -- --dry-run --out=/x file
+while [[ $# -gt 0 ]]; do case "$1" in --dry-run) echo dry; shift;; --out=*) echo "${1#*=}"; shift;; *) echo "arg $1"; shift;; esac; done
+### tmp-dir-trap-e
+set -euo pipefail
+t=$(mktemp -d); trap 'rm -rf -- "$t"; echo "removed"' EXIT
+echo x > "$t/a"; false
+### signal-forward
+cat > srv.sh <<'X'
+sleep 5 & child=$!
+trap 'kill $child; echo stopped; exit 0' TERM
+echo up; wait $child
+X
+bash srv.sh > o & p=$!; sleep 0.4; kill $p; wait $p; echo "$?"; cat o
+### watch-loop
+(sleep 0.1; touch new.pdf) &
+for ((i=0;i<50;i++)); do [ -f new.pdf ] && { echo seen; break; }; sleep 0.02; done
+### background-log
+( for i in 1 2; do echo "step $i"; sleep 0.05; done ) > steps.log 2>&1 &
+wait $!; cat steps.log
+### quoted-percent
+f="100%_ok.pdf"; echo "${f%\%*}" "${f//%/percent}"
+### lower-tr
+f="SCAN Ä.PDF"; echo "$(echo "$f" | tr '[:upper:]' '[:lower:]' | sed 's/ .*\././')"
+### sort-newest
+touch -d '2026-01-01' a; touch -d '2026-01-02' b; ls -t | head -1; [ b -nt a ] && echo "b newer"
+### numeric-compare
+v="3.10"; IFS=. read -r a b <<< "$v"; if (( a > 3 || (a == 3 && b >= 9) )); then echo ok; fi
+### readonly-config
+declare -r BASE=/data; readonly OUT="$BASE/out"; echo "$OUT"
+### export-loop
+for v in A=1 "B=x y"; do export "$v"; done; bash -c 'echo "$A $B"'
+### local-status
+f() { local out; out=$(exit 7); echo $?; }; f
+### return-in-loop
+f() { while read -r l; do [ "$l" = b ] && return 5; done <<< $'a\nb\nc'; }; f; echo $?
+### nested-function-vars
+total=0; add() { total=$((total+$1)); }; for n in 1 2 3; do add $n; done; echo $total
+### loop-variable-after-function
+last=; pick() { for last in a b; do :; done; }; pick; echo "last $last"
+### tee-append-function
+log() { echo "$(date +%Y | wc -c) $*" | tee -a l; }; log one; log two; wc -l < l
+### err-line
+set -E; trap 'echo "failed in line $LINENO"' ERR
+true
+false
+echo end
+### heredoc-to-script
+bash <<'X'
+echo "in $1 $#"
+X
+bash -s a b <<'X'
+echo "args $1 $#"
+X
+### here-pipe
+cat <<X | tr a-z A-Z
+hello $((1+1))
+X
+### extglob-case
+shopt -s extglob
+case scan.jpeg in *.@(jpg|jpeg|png)) echo picture;; esac
+### strip-non-ascii
+s="Müller & Söhne"; echo "${s//[^a-zA-Z]/_}" | wc -c
+### pipe-exit
+printf 'a\nb\n' | while read -r x; do exit 4; done
+echo "after $?"
+### pipe-cd
+echo a | while read -r x; do cd /tmp; done
+[ "$PWD" = /tmp ] && echo moved || echo same
+### trap-exit-set-e
+set -e
+trap 'echo "code $?"' EXIT
+false
+### trap-exit-variable
+code=0
+trap 'echo "code $code"' EXIT
+(exit 5) || code=$?
+exit "$code"
+### trap-exit-bare
+trap 'echo bye; exit' EXIT
+exit 3
+### trap-exit-other-code
+trap 'echo bye; exit 5' EXIT
+exit 3
+### random
+[[ $RANDOM =~ ^[0-9]+$ ]] && echo number
+a=; for i in 1 2 3 4 5 6; do a="$a $RANDOM"; done; b=$(for i in $a; do echo "$i"; done | sort -u | wc -l); [ "$b" -gt 1 ] && echo different
+for i in 1 2 3 4 5 6 7 8 9; do n=$((RANDOM % 5)); [ $n -ge 0 ] && [ $n -lt 5 ] || echo "wrong $n"; done
+[ "$(echo $RANDOM$RANDOM$RANDOM)" != "$(echo $RANDOM$RANDOM$RANDOM)" ] && echo "different in subshells"
+f="part-$RANDOM.pdf"; touch "$f"; ls part-*.pdf | wc -l; echo "${#RANDOM}" | grep -c '^[1-5]$'
+### random-seed
+RANDOM=42; a=$RANDOM; RANDOM=42; [ "$a" = "$RANDOM" ] && echo "the same again"
+### system-variables
+for v in PPID UID EUID HOSTNAME HOSTTYPE MACHTYPE OSTYPE SHLVL BASHPID EPOCHSECONDS EPOCHREALTIME SRANDOM GROUPS BASH_COMMAND BASH_SUBSHELL BASHOPTS SHELLOPTS IFS OPTIND BASH LINENO; do [ -n "${!v}" ] && echo "$v"; done
+### assign-with-redirection
+x=$(false) 2>/dev/null; echo $?
+### assign-with-redirection-e
+set -e
+x=$(false) 2>/dev/null
+echo after

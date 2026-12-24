@@ -1,0 +1,51 @@
+A trap for EXIT that ends with `exit` and no number hid the error of the script:
+`trap 'echo bye; exit' EXIT; exit 3` ended with 0.
+
+This is https://github.com/oils-for-unix/oils/pull/2694, which is merged there, in
+the C++ code of the release 0.38.0. Take the file away with the next release.
+The script trap-exit-bare of image/test/shells/scripts.txt needs it.
+
+--- a/_gen/bin/oils_for_unix.mycpp.cc
++++ b/_gen/bin/oils_for_unix.mycpp.cc
+@@ -7915,8 +7915,9 @@
+ List<BigStr*>* RegexSearch(BigStr* pat, BigStr* s);
+ class HardExit {
+  public:
+-  HardExit(int status);
++  HardExit(int status, bool has_explicit_arg = true);  // Changed for Depaper
+   int status{};
++  bool has_explicit_arg{};
+ 
+   static constexpr ObjHeader obj_header() {
+     return ObjHeader::ClassScanned(0, sizeof(HardExit));
+@@ -30475,8 +30476,9 @@
+   return RegexGroupStrings(s, indices);
+ }
+ 
+-HardExit::HardExit(int status) {
++HardExit::HardExit(int status, bool has_explicit_arg) {  // Changed for Depaper
+   this->status = status;
++  this->has_explicit_arg = has_explicit_arg;
+ }
+ 
+ HistoryError::HistoryError(BigStr* msg) {
+@@ -36952,7 +36954,7 @@
+     }
+   }
+   if (keyword_id == Id::ControlFlow_Exit) {
+-    throw Alloc<util::HardExit>(arg_int);
++    throw Alloc<util::HardExit>(arg_int, arg_str != nullptr);  // Changed for Depaper
+   }
+   else {
+     throw Alloc<vm::IntControlFlow>(keyword_id, keyword_str, keyword_loc, arg_int);
+@@ -39024,7 +39026,9 @@
+         is_fatal = tup4.at1();
+       }
+       catch (util::HardExit* e) {
+-        mut_status->i = e->status;
++        if (e->has_explicit_arg) {  // Changed for Depaper
++          mut_status->i = e->status;
++        }
+         return ;
+       }
+       if (is_return) {

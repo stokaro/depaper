@@ -1,6 +1,6 @@
 #!/bin/sh
-# Installs the Debian packages for the engine tests. It needs Debian 13, which
-# has the versions of docs/decisions/document-engines.md, and root. The
+# Installs the Debian packages for the engine tests. It needs Debian 13 and root.
+# install-tesseract.sh builds the version of Tesseract that the image has. The
 # comparison needs no exact versions, so it uses the packages of Ubuntu in CI.
 set -eu
 

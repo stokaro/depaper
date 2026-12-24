@@ -8,7 +8,7 @@ use std::io::{self, ErrorKind};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode, ExitStatus};
+use std::process::{Command, ExitCode, ExitStatus, Stdio};
 use std::time::Duration;
 
 use anyhow::{Context, bail};
@@ -27,6 +27,10 @@ const USER: &str = "paperless";
 
 /// A script that runs so long gets a line in the log.
 const LONG: Duration = Duration::from_secs(60);
+
+/// The bash of Oils then writes the command that ends a script with `set -e`. The one
+/// of GNU, which the image on Debian has, does not know the option.
+const NAME_THE_END: [&str; 2] = ["-O", "verbose_errexit"];
 
 /// What a process returns that ended with the signal to stop.
 const STOPPED: u8 = 143;
@@ -215,10 +219,16 @@ impl Steps {
             false => environment.read_secret_files(|file| fs::read(file)),
         }
         let secrets = environment.secret_values();
+        let mut test = tokio::process::Command::new("bash");
+        test.args(NAME_THE_END).args(["-c", ":"]);
+        let test = test.stderr(Stdio::null()).status().await;
+        let is_known = test.is_ok_and(|status| status.success());
+        let options = if is_known { &NAME_THE_END[..] } else { &[] };
         for script in scripts {
             tracing::info!("running the script {script:?}");
             let mut command = tokio::process::Command::new("bash");
-            command.arg(&script).envs(secrets.iter().cloned());
+            command.args(options).arg(&script);
+            command.envs(secrets.iter().cloned());
             let end = with_note(self.wait(&mut command), LONG, || {
                 tracing::warn!(
                     "the script {script:?} has been running for a minute, and the server starts \

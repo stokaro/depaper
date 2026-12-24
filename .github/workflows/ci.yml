@@ -113,7 +113,7 @@ jobs:
     # Builds and tests the image. No job publishes it, see #63.
     name: image (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -124,7 +124,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: docker build --file image/Dockerfile --tag depaper:test .
+      # The tools in the image change rarely, and their build takes 15 minutes.
+      # Each week builds them again, because the base images change too.
+      - run: echo "week=$(date +%G-%V)" >>"$GITHUB_OUTPUT"
+        id: date
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: tools
+        with:
+          path: target/image-tools
+          key: image-tools-${{ matrix.platform }}-${{ steps.date.outputs.week }}-${{ hashFiles('image/Dockerfile', 'image/shells/**', 'tools/install-tesseract.sh') }}
+      # The builder of Docker itself cannot read or write such a folder.
+      - run: docker buildx create --name image
+      - run: >-
+          docker buildx build --builder image --file image/Dockerfile
+          --cache-from type=local,src=target/image-tools --load --tag depaper:test .
+      - if: steps.tools.outputs.cache-hit != 'true'
+        run: >-
+          docker buildx build --builder image --file image/Dockerfile --target tools
+          --cache-to type=local,dest=target/image-tools --output type=cacheonly .
       - run: rustup toolchain install
       - run: cargo run --locked -p depaper-test-documents -- target/test-documents
       - run: image/test/run.sh depaper:test

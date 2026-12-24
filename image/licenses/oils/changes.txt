@@ -1,0 +1,9 @@
+The program bash in this image is Oils 0.38.0 with four changes. The changed lines
+have the comment "Changed for Depaper", and the changes are files in the folder
+image/shells/repairs of https://github.com/stokaro/depaper.
+
+- A command with a redirection does not end a script with `set -e` when its last
+  condition is false. This is pull request 2695 of https://github.com/oils-for-unix/oils.
+- `$?` in a trap for EXIT is the status of the script. This is pull request 2693.
+- `exit` without a number in such a trap keeps this status. This is pull request 2694.
+- `$RANDOM` is a random number. This one was written for Depaper.

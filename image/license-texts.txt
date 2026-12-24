@@ -1,0 +1,43 @@
+# The license texts of each part of parts.txt. `cargo xtask image` stops the build
+# if a part is not here, if a text is missing or empty, or if a text in the folder
+# of the licenses is in no line.
+#
+# A place is in usr/share/licenses/depaper, or in the image if it begins with /.
+# A place that ends with / is a folder that comes from the part itself. The word
+# after a colon begins a line of the text.
+
+# part | texts
+
+depaper | depaper.txt, rust.txt: tokio, rust-library.html, font.txt, /usr/local/lib/depaper/web/licenses/packages.md, /usr/local/lib/depaper/web/licenses/commissioner-font.txt, /usr/local/lib/depaper/web/licenses/core-js.txt, /usr/local/lib/depaper/web/licenses/liberation-fonts.txt
+ptah | ptah/LICENSE, ptah/modules.txt: github.com/hashicorp/hcl/v2
+gosu | gosu/LICENSE, gosu/modules.txt: golang.org/x/sys
+pdfium | pdfium/LICENSE, pdfium/
+
+tesseract | tesseract/tesseract.txt
+leptonica | tesseract/leptonica.txt
+qpdf | qpdf/LICENSE.txt, qpdf/NOTICE.md
+file | file/COPYING
+language-data | system/language-data.txt
+font-liberation | fonts/font-liberation.txt
+font-droid | fonts/font-droid.txt
+
+oils | oils/LICENSE.txt, oils/python.txt, oils/changes.txt
+dash | dash/COPYING
+coreutils | rust-tools.txt: uu_ls
+diffutils | rust-tools.txt: diffutils
+findutils | rust-tools.txt: findutils
+grep | rust-tools.txt: uu_grep
+awk | awk/LICENSE
+curl | curl/COPYING
+pigz | pigz/README, pigz/zopfli.txt
+tini | tini/LICENSE
+toybox | toybox/LICENSE
+
+musl | system/musl.txt
+tzdata | system/tzdata.txt
+ca-certificates | system/ca-certificates.txt
+libedit | libraries/libedit.txt
+libjpeg-turbo | libraries/libjpeg-turbo.txt
+ncurses | libraries/ncurses.txt
+openssl | libraries/openssl.txt
+zlib | libraries/zlib.txt

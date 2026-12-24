@@ -1,54 +1,223 @@
 # The image of Depaper. docs/image.md describes how to build, use and test it.
 #
 #   docker build --file image/Dockerfile --tag depaper .
+#
+# The result has no program and no library under the GPL or the LGPL. The stages
+# before the last one use some, for example a compiler. `cargo xtask image`
+# compares each file of the result with image/parts.txt, and stops the build if
+# one has no part there, or a license that is not allowed.
+#
+# Each stage for a part writes /out/versions: the name of the part, its version
+# and the place of its source.
 
+ARG ALPINE=alpine:3.25
 ARG DEBIAN=debian:trixie-slim
-ARG RUST=rust:1.100.1-slim-trixie
+ARG RUST=rust:1.100.1-alpine3.25
 ARG GO=golang:1.27-trixie
 ARG NODE=node:24-trixie-slim
 
-# Tesseract reads pictures with Leptonica, and Leptonica reads TIFF files with
-# libtiff. The libtiff of Debian needs JBIG-KIT, which is under the GPL. This is
-# the same source with the same patches, without that one compression.
-FROM ${DEBIAN} AS tiff
+# The programs that Depaper starts. Each one is a single file without libraries
+# beside it. Depaper gives Tesseract only one simple kind of pictures, so it
+# needs no library for others.
+FROM ${ALPINE} AS engines
 WORKDIR /build
-RUN sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.sources
-RUN set -eu; \
-    export DEBIAN_FRONTEND=noninteractive; \
-    apt-get update --quiet; \
-    apt-get install --yes --quiet --no-install-recommends build-essential; \
-    apt-get source --quiet tiff; \
-    cd tiff-*/; \
-    grep -q 'libjbig-dev,' debian/control; \
-    grep -q -e '--enable-ld-version-script' debian/rules; \
-    sed -i '/libjbig-dev,/d' debian/control; \
-    sed -i 's/--enable-ld-version-script/--disable-jbig &/' debian/rules; \
-    sed -i '1s/(\(.*\))/(\1+depaper1)/' debian/changelog; \
-    apt-get build-dep --yes --quiet --no-install-recommends ./; \
-    DEB_BUILD_OPTIONS="nocheck nodoc parallel=$(nproc)" dpkg-buildpackage -b -uc -us; \
-    mkdir /packages; \
-    mv ../libtiff6_*.deb /packages/
-
-# The packages of Debian and of the qpdf project contain GnuTLS, which is under
-# the LGPL. qpdf has its own cryptography too.
-FROM ${DEBIAN} AS qpdf
-WORKDIR /build
-RUN set -eu; \
-    apt-get update --quiet; \
-    DEBIAN_FRONTEND=noninteractive apt-get install --yes --quiet --no-install-recommends \
-        cmake g++ libjpeg62-turbo-dev make zlib1g-dev
+RUN apk add --no-cache cmake curl g++ libjpeg-turbo-dev libjpeg-turbo-static linux-headers \
+    make zlib-dev zlib-static
+COPY tools/install-tesseract.sh ./
+RUN ./install-tesseract.sh /build/tesseract
 ADD --checksum=sha256:a01a144904e591f075ffb9e9e559efb52996279badd88ac46d662d3bbc5e36ef \
     https://github.com/qpdf/qpdf/releases/download/v12.4.4/qpdf-12.4.4.tar.gz qpdf.tar.gz
+# qpdf has its own cryptography. The packages of Debian, Alpine and the project
+# itself contain GnuTLS, which is under the LGPL.
 RUN set -eu; \
-    tar --extract --file qpdf.tar.gz --strip-components 1; \
-    cmake -S . -B out -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
-        -DUSE_IMPLICIT_CRYPTO=OFF -DREQUIRE_CRYPTO_NATIVE=ON; \
+    mkdir qpdf; \
+    tar -xzf qpdf.tar.gz -C qpdf --strip-components 1; \
+    cmake -S qpdf -B out -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+        -DUSE_IMPLICIT_CRYPTO=OFF -DREQUIRE_CRYPTO_NATIVE=ON \
+        -DCMAKE_EXE_LINKER_FLAGS=-static; \
     cmake --build out --parallel "$(nproc)" --target qpdf; \
-    mkdir -p /out/licenses/qpdf; \
-    cp out/qpdf/qpdf /out/; \
-    strip /out/qpdf; \
-    cp LICENSE.txt NOTICE.md /out/licenses/qpdf/; \
-    test "$(/out/qpdf --show-crypto)" = native
+    strip out/qpdf/qpdf; \
+    test "$(out/qpdf/qpdf --show-crypto)" = native
+ADD --checksum=sha256:ed14656883b23a364b4057c05595d93252da9bc473d30106519519d0da141283 \
+    https://astron.com/pub/file/file-5.48.tar.gz file.tar.gz
+RUN set -eu; \
+    mkdir file; \
+    tar -xzf file.tar.gz -C file --strip-components 1; \
+    cd file; \
+    ./configure --prefix=/usr/local --disable-shared --enable-static --disable-bzlib \
+        --disable-libseccomp --disable-lzlib --disable-xzlib --disable-zlib --disable-zstdlib \
+        --disable-lrziplib >/dev/null; \
+    make -j "$(nproc)" LDFLAGS=-all-static >/dev/null; \
+    strip src/file
+RUN set -eu; \
+    licenses=/out/usr/share/licenses/depaper; \
+    mkdir -p /out/usr/local/bin /out/usr/local/share/misc $licenses/qpdf $licenses/file; \
+    mv tesseract/tesseract out/qpdf/qpdf file/src/file /out/usr/local/bin/; \
+    mv file/magic/magic.mgc /out/usr/local/share/misc/; \
+    mv tesseract/tesseract.LICENSES $licenses/tesseract; \
+    mkdir -p /out/usr/share/tesseract-ocr/5; \
+    rm tesseract/tessdata/configs/Makefile.am tesseract/tessdata/tessconfigs/Makefile.am; \
+    mv tesseract/tessdata /out/usr/share/tesseract-ocr/5/; \
+    cp qpdf/LICENSE.txt qpdf/NOTICE.md $licenses/qpdf/; \
+    cp file/COPYING $licenses/file/; \
+    version() { apk list --installed "$1" | sed "s/^$1-//; s/ .*//"; }; \
+    { \
+        echo "tesseract 5.5.6 https://github.com/tesseract-ocr/tesseract"; \
+        echo "leptonica 1.87.0 https://github.com/DanBloomberg/leptonica"; \
+        echo "qpdf 12.4.4 https://github.com/qpdf/qpdf"; \
+        echo "libjpeg-turbo $(version libjpeg-turbo-static) https://libjpeg-turbo.org"; \
+        echo "zlib $(version zlib-static) https://zlib.net"; \
+        echo "file 5.48 https://www.darwinsys.com/file/"; \
+    } >/versions
+
+# The two shells for the scripts of users: `bash` is the shell of Oils, and `sh` is
+# dash, as in Debian. docs/image.md says how they differ from the ones of Debian.
+FROM ${ALPINE} AS shells
+WORKDIR /build
+RUN apk add --no-cache bash g++ libedit-dev libedit-static make ncurses-dev ncurses-static patch
+ADD --checksum=sha256:a33453722819b55ee552bfd7f3c2bab8f1940def55d5c8b46af16ce95bdf8803 \
+    https://oils.pub/download/oils-for-unix-0.38.0.tar.gz oils.tar.gz
+ADD --checksum=sha256:26aac476f476cef391c600cb064417d82a5465d8fc7c4fd56158c276e86538c1 \
+    http://gondor.apana.org.au/~herbert/dash/files/dash-0.5.13.6.tar.gz dash.tar.gz
+COPY image/shells ./
+RUN set -eu; \
+    for name in oils dash; do \
+        mkdir "$name"; \
+        tar -xzf "$name.tar.gz" -C "$name" --strip-components 1; \
+    done
+# image/shells/readline.h says why libedit is here, and each file in
+# image/shells/repairs what it repairs and when it can go.
+RUN set -eu; \
+    mkdir -p readline/include/readline readline/lib; \
+    cp readline.h readline/include/readline/readline.h; \
+    cp readline.h readline/include/readline/history.h; \
+    echo "INPUT(/usr/lib/libedit.a /usr/lib/libncursesw.a)" >readline/lib/libreadline.a; \
+    cd oils; \
+    for repair in ../repairs/*.patch; do patch -p1 <"$repair"; done; \
+    ./configure --readline /build/readline; \
+    grep -q "^HAVE_READLINE=1" _build/detected-config.sh; \
+    CXXFLAGS=-static LDFLAGS=-static _build/oils.sh --cxx g++; \
+    strip -o ../bash _bin/g++-opt-sh/oils-for-unix
+# mksignames is under the GPL and writes a part of dash, src/signames.c. A program
+# that only fails takes its place, and image/shells/signames.c that of the file.
+RUN set -eu; \
+    cd dash; \
+    echo "int main(void) { return 1; }" >src/mksignames.c; \
+    ./configure --enable-static CFLAGS=-O2 >/dev/null; \
+    make -C src mksignames >/dev/null; \
+    cp ../signames.c src/; \
+    make >/dev/null; \
+    strip src/dash
+RUN set -eu; \
+    licenses=/out/usr/share/licenses/depaper; \
+    mkdir -p /out/usr/bin /out/etc $licenses/oils $licenses/dash; \
+    mv bash /out/usr/bin/bash; \
+    mv dash/src/dash /out/usr/bin/dash; \
+    cp -r /etc/terminfo /out/etc/; \
+    cp oils/LICENSE.txt $licenses/oils/; \
+    sed "/^mksignames.c:/,\$d" dash/COPYING >$licenses/dash/COPYING; \
+    version() { apk list --installed "$1" | sed "s/^$1-//; s/ .*//"; }; \
+    { \
+        echo "oils 0.38.0 https://oils.pub"; \
+        echo "libedit $(version libedit-static) https://www.thrysoee.dk/editline/"; \
+        echo "ncurses $(version ncurses-static) https://invisible-island.net/ncurses/"; \
+        echo "dash 0.5.13.6 http://gondor.apana.org.au/~herbert/dash/"; \
+    } >/versions
+
+# The small tools for the scripts of users, which are in C. docs/image.md says
+# what they are, and how they differ from the ones of Debian.
+FROM ${ALPINE} AS small-tools
+WORKDIR /build
+RUN apk add --no-cache bash bison cmake gcc linux-headers make musl-dev openssl-dev \
+    openssl-libs-static perl xz zlib-dev zlib-static
+ADD --checksum=sha256:fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174 \
+    https://github.com/curl/curl/releases/download/curl-8_24_0/curl-8.24.0.tar.xz ./
+ADD --checksum=sha256:1b354fe6fa0089a959ef912085e7a064236d15a7d3c9e6ce86456c3b87d3f464 \
+    https://github.com/onetrueawk/awk/archive/refs/tags/20261106.tar.gz awk.tar.gz
+ADD --checksum=sha256:2f7f6a6986996d21cb8658535fff95f1c7107ddce22b5324f4b41890e2904706 \
+    https://github.com/madler/pigz/archive/refs/tags/v2.8.tar.gz pigz.tar.gz
+ADD --checksum=sha256:0fd35a7030052acd9f58948d1d900fe1e432ee37103c5561554408bdac6bbf0d \
+    https://github.com/krallin/tini/archive/refs/tags/v0.19.0.tar.gz tini.tar.gz
+ADD --checksum=sha256:52452b68a6cf50f9a9728b0f844b03c4dd1f70463675b202e6cf0475bda3934f \
+    https://github.com/landley/toybox/archive/refs/tags/0.8.15.tar.gz toybox.tar.gz
+RUN set -eu; \
+    for archive in *.tar.*; do tar -xf "$archive"; done; \
+    rm ./*.tar.*; \
+    for folder in *; do mv "$folder" "${folder%%-*}"; done
+# Without the names of hosts in other scripts than Latin: that needs libidn2,
+# which is under the LGPL.
+RUN set -eu; \
+    cd curl; \
+    ./configure --disable-shared --enable-static --with-openssl --disable-docs --disable-ldap \
+        --disable-manual --without-brotli --without-libidn2 --without-libpsl \
+        --without-libssh2 --without-nghttp2 --without-zstd \
+        --with-ca-bundle=/etc/ssl/certs/ca-certificates.crt >/dev/null; \
+    make -j "$(nproc)" curl_LDFLAGS=-all-static >/dev/null; \
+    strip src/curl
+RUN set -eu; \
+    make -C awk CC="gcc -O2 -static" >/dev/null; \
+    make -C pigz LDFLAGS=-static >/dev/null; \
+    cmake -S tini -B tini/out -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+        -DCMAKE_C_FLAGS="-include libgen.h" >/dev/null; \
+    make -C tini/out tini-static >/dev/null; \
+    make -C toybox defconfig >/dev/null; \
+    LDFLAGS=--static make -C toybox toybox >/dev/null; \
+    strip awk/a.out pigz/pigz tini/out/tini-static
+RUN set -eu; \
+    licenses=/out/usr/share/licenses/depaper; \
+    mkdir -p /out/usr/bin $licenses/curl $licenses/awk $licenses/pigz $licenses/tini \
+        $licenses/toybox; \
+    mv curl/src/curl toybox/toybox /out/usr/bin/; \
+    mv awk/a.out /out/usr/bin/awk; \
+    mv pigz/pigz /out/usr/bin/gzip; \
+    mv tini/out/tini-static /out/usr/bin/tini; \
+    cp curl/COPYING $licenses/curl/; \
+    cp awk/LICENSE $licenses/awk/; \
+    cp pigz/README $licenses/pigz/; \
+    cp pigz/zopfli/COPYING $licenses/pigz/zopfli.txt; \
+    cp tini/LICENSE $licenses/tini/; \
+    cp toybox/LICENSE $licenses/toybox/; \
+    { \
+        echo "curl 8.24.0 https://curl.se"; \
+        openssl=$(apk list --installed openssl-libs-static | cut -d " " -f 1); \
+        echo "openssl ${openssl#openssl-libs-static-} https://www.openssl.org"; \
+        echo "awk 20261106 https://github.com/onetrueawk/awk"; \
+        echo "pigz 2.8 https://zlib.net/pigz/"; \
+        echo "tini 0.19.0 https://github.com/krallin/tini"; \
+        echo "toybox 0.8.15 https://landley.net/toybox/"; \
+    } >/versions
+
+# The tools in Rust. A file for each program is faster to build than one small file.
+FROM ${RUST} AS rust-tools
+RUN apk add --no-cache musl-dev
+ENV CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
+    CARGO_PROFILE_RELEASE_STRIP=true
+RUN cargo install --locked --root /build diffutils@0.6.0 findutils@0.11.0 uu_grep@0.2.0
+RUN cargo install --locked --root /build --features feat_os_unix_musl coreutils@0.13.0
+RUN set -eu; \
+    mkdir -p /out/usr/bin; \
+    cd /build/bin; \
+    mv coreutils diffutils find grep xargs /out/usr/bin/; \
+    { \
+        echo "coreutils 0.13.0 https://github.com/uutils/coreutils"; \
+        echo "diffutils 0.6.0 https://github.com/uutils/diffutils"; \
+        echo "findutils 0.11.0 https://github.com/uutils/findutils"; \
+        echo "grep 0.2.0 https://github.com/uutils/grep"; \
+    } >/versions
+
+# The result of the stages above. They change rarely and need the most time, so CI
+# keeps this stage between its runs.
+FROM scratch AS tools
+COPY --from=engines /out /image
+COPY --from=engines /versions /build/versions/engines
+COPY --from=shells /out /image
+COPY --from=shells /versions /build/versions/shells
+COPY --from=small-tools /out /image
+COPY --from=small-tools /versions /build/versions/small-tools
+COPY --from=rust-tools /out /image
+COPY --from=rust-tools /versions /build/versions/rust-tools
+# The sources of the tools in Rust, with their licenses.
+COPY --from=rust-tools /usr/local/cargo/registry /usr/local/cargo/registry
 
 FROM ${NODE} AS web
 WORKDIR /build/web
@@ -61,15 +230,18 @@ RUN pnpm build
 
 FROM ${RUST} AS program
 WORKDIR /build
-RUN set -eu; \
-    apt-get update --quiet; \
-    DEBIAN_FRONTEND=noninteractive apt-get install --yes --quiet --no-install-recommends \
-        ca-certificates curl
-COPY tools tools
+RUN apk add --no-cache curl g++ make
+# PDFium is a library of its own, and only a program that is not static can load
+# it. The library of the compiler for errors goes into the program all the same:
+# the linker finds these lines in place of the shared file.
+RUN mkdir /link && echo 'INPUT(-lgcc_eh -lgcc)' >/link/libgcc_s.so
+ENV RUSTFLAGS="-C target-feature=-crt-static -L native=/link"
+COPY tools/install-pdfium.sh tools/install-ptah.sh tools/
 RUN tools/install-ptah.sh /out/ptah && tools/install-pdfium.sh /out/pdfium
 COPY rust-toolchain.toml ./
 RUN rustup toolchain install
 COPY Cargo.toml Cargo.lock LICENSE ./
+COPY .cargo .cargo
 COPY comparison comparison
 COPY xtask xtask
 COPY apps apps
@@ -87,72 +259,127 @@ RUN set -eu; \
     cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" \
         /out/licenses/rust-library.html; \
     cp crates/processing/fonts/LICENSE /out/licenses/font.txt; \
-    cp LICENSE /out/licenses/
+    cp LICENSE /out/licenses/depaper.txt; \
+    { \
+        echo "depaper $(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)" \
+            "https://github.com/stokaro/depaper"; \
+        echo "ptah $(sed -n 's/^version=//p' tools/install-ptah.sh)" \
+            "https://github.com/stokaro/ptah"; \
+        echo "pdfium $(sed -n 's/^version=//p' tools/install-pdfium.sh)" \
+            "https://github.com/bblanchon/pdfium-binaries"; \
+    } >/versions
 
-# The release of Ptah has its own license, but not those of its 180 modules.
-FROM ${GO} AS modules
+FROM ${GO} AS go-tools
 WORKDIR /build
 COPY tools/go-licenses.sh ./
+# The release of Ptah has its own license, but not those of its 180 modules.
 COPY --from=program /out/program/ptah ./
-RUN ./go-licenses.sh ptah modules.txt
-
-FROM ${DEBIAN}
-COPY --from=tiff /packages /tmp/packages
+RUN ./go-licenses.sh ptah ptah.txt
+ADD --checksum=sha256:207a2045e890d3ca3326027c5f585733085960b401a49dbc00e3bb628c054cf8 \
+    https://github.com/tianon/gosu/archive/refs/tags/1.20.tar.gz gosu.tar.gz
 RUN set -eu; \
-    export DEBIAN_FRONTEND=noninteractive; \
+    mkdir source; \
+    tar --extract --file gosu.tar.gz --directory source --strip-components 1; \
+    (cd source && CGO_ENABLED=0 go build -trimpath -ldflags '-s -w' -o ../gosu .); \
+    ./go-licenses.sh gosu gosu.txt; \
+    echo "gosu 1.20 https://github.com/tianon/gosu" >/versions
+
+# Files that are the same on each platform.
+FROM ${DEBIAN} AS data
+WORKDIR /build
+RUN set -eu; \
     apt-get update --quiet; \
-    apt-get install --yes --quiet --no-install-recommends \
-        /tmp/packages/*.deb \
-        ca-certificates curl file fonts-droid-fallback fonts-liberation gosu libjpeg62-turbo \
-        tesseract-ocr tesseract-ocr-eng tesseract-ocr-deu tesseract-ocr-fra tesseract-ocr-ita \
-        tesseract-ocr-spa tini; \
-    apt-mark hold libtiff6; \
-    rm -r /tmp/packages /var/lib/apt/lists/* /var/log/apt /var/log/dpkg.log \
-        /var/cache/debconf/*-old
+    apt-get download --quiet fonts-droid-fallback fonts-liberation; \
+    for package in *.deb; do dpkg-deb --extract "$package" .; done; \
+    mkdir -p /out/usr/local/share/fonts/droid /out/usr/local/share/fonts/liberation \
+        /out/usr/share/licenses/depaper/fonts; \
+    mv usr/share/fonts/truetype/liberation/*.ttf /out/usr/local/share/fonts/liberation/; \
+    mv usr/share/fonts-droid-fallback/truetype/DroidSansFallback.ttf \
+        usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf \
+        /out/usr/local/share/fonts/droid/; \
+    cp usr/share/doc/fonts-droid-fallback/copyright \
+        /out/usr/share/licenses/depaper/fonts/font-droid.txt; \
+    cp usr/share/doc/fonts-liberation/copyright \
+        /out/usr/share/licenses/depaper/fonts/font-liberation.txt; \
+    version() { dpkg-deb --field "$1"_*.deb Version; }; \
+    { \
+        echo "font-droid $(version fonts-droid-fallback)" \
+            "https://packages.debian.org/trixie/fonts-droid-fallback"; \
+        echo "font-liberation $(version fonts-liberation)" \
+            "https://github.com/liberationfonts/liberation-fonts"; \
+        echo "language-data 4.1.0 https://github.com/tesseract-ocr/tessdata_fast"; \
+    } >/versions
+# The same files with the same checksums are in apps/depaper/src/languages.txt.
+ADD --checksum=sha256:19d219bbb6672c869d20a9636c6816a81eb9a71796cb93ebe0cb1530e2cdb22d \
+    https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0/deu.traineddata \
+    /out/usr/share/tesseract-ocr/5/tessdata/
+ADD --checksum=sha256:7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2 \
+    https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0/eng.traineddata \
+    /out/usr/share/tesseract-ocr/5/tessdata/
+ADD --checksum=sha256:ced037562e8c80c13122dece28dd477d399af80911a28791a66a63ac1e3445ca \
+    https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0/fra.traineddata \
+    /out/usr/share/tesseract-ocr/5/tessdata/
+ADD --checksum=sha256:b8f89e1e785118dac4d51ae042c029a64edb5c3ee42ef73027a6d412748d8827 \
+    https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0/ita.traineddata \
+    /out/usr/share/tesseract-ocr/5/tessdata/
+ADD --checksum=sha256:9cf5d576fcc47564f11265841e5ca839001e7e6f38ff7f7aacf46d15a96b00ff \
+    https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0/osd.traineddata \
+    /out/usr/share/tesseract-ocr/5/tessdata/
+ADD --checksum=sha256:6f2e04d02774a18f01bed44b1111f2cd7f3ba7ac9dc4373cd3f898a40ea6b464 \
+    https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0/spa.traineddata \
+    /out/usr/share/tesseract-ocr/5/tessdata/
 
-# The home of the user has the folders of the archive in it. `useradd` must not
-# touch them, so it gets no home to create. The home itself stays with root:
-# otherwise the user could replace a folder in it with a link, or write
-# `paperless.conf`, and the next start as root would follow that.
+# Puts the files together and checks them.
+FROM ${RUST} AS files
+RUN apk add --no-cache ca-certificates-bundle tzdata
+WORKDIR /build
+COPY --from=tools / /
+COPY --from=data /out /image
+COPY --from=data /versions versions/data
+COPY --from=program /out/program /image/usr/local/lib/depaper
+COPY --from=program /out/licenses /image/usr/share/licenses/depaper
+COPY --from=program /versions versions/program
+COPY --from=web /build/web/dist /image/usr/local/lib/depaper/web
+COPY --from=go-tools /build/gosu /image/usr/bin/
+COPY --from=go-tools /build/ptah.txt /image/usr/share/licenses/depaper/ptah/modules.txt
+COPY --from=go-tools /build/gosu.txt /image/usr/share/licenses/depaper/gosu/modules.txt
+COPY --from=go-tools /build/source/LICENSE /image/usr/share/licenses/depaper/gosu/
+COPY --from=go-tools /versions versions/go-tools
+COPY image/licenses /image/usr/share/licenses/depaper
+COPY image/apt-get.sh /image/usr/bin/apt-get
+COPY image/assemble.sh image/license-texts.txt image/parts.txt ./
 RUN set -eu; \
-    groupadd --gid 1000 paperless; \
-    useradd --uid 1000 --gid 1000 --no-create-home --home-dir /usr/src/paperless \
-        --shell /bin/bash paperless; \
-    cd /usr/src; \
-    mkdir -p paperless/src paperless/data paperless/media paperless/consume paperless/export; \
-    mkdir -m 700 paperless/.gnupg; \
-    chown paperless:paperless paperless/data paperless/media paperless/consume \
-        paperless/export paperless/.gnupg
-
-# The files keep the numbers that they have in their archives, if nothing else is
-# said. A user of the container could have the same number.
-#
-# Ubuntu 26.04 has an AppArmor profile for /usr/bin/qpdf, which allows only some
-# folders and names of files. It can reach a privileged container.
-COPY --chown=root:root --from=qpdf /out/qpdf /usr/local/bin/
-COPY --chown=root:root --from=program /out/program /usr/local/lib/depaper
-COPY --chown=root:root --from=web /build/web/dist /usr/local/lib/depaper/web
-COPY --chown=root:root --from=program /out/licenses /usr/share/licenses/depaper
-COPY --chown=root:root --from=qpdf /out/licenses /usr/share/licenses/depaper
-COPY --from=modules /build/modules.txt /usr/share/licenses/depaper/ptah/modules.txt
-COPY image/licenses.txt /usr/share/licenses/depaper/README.txt
-COPY image/entrypoint.sh /usr/local/lib/depaper/entrypoint
-COPY image/command.sh /usr/local/bin/depaper
+    ./assemble.sh /image versions/system; \
+    # The only library there is the one of musl, from this stage.
+    for library in /image/usr/lib/*; do cmp "$library" "/lib/${library##*/}"; done
+COPY --from=program /build/target/debug/xtask ./
 RUN set -eu; \
-    cd /usr/share/licenses/depaper; \
-    ln -s /usr/local/lib/depaper/web/licenses web; \
-    dpkg-query --show --showformat \
-        '${Package} ${Version}, source ${source:Package} ${source:Version}\n' >debian.txt; \
-    cd /usr/local/bin; \
-    for name in convert_mariadb_uuid createsuperuser document_archiver \
-        document_create_classifier document_exporter document_fuzzy_match document_importer \
-        document_index document_llmindex document_renamer document_retagger \
-        document_sanity_checker document_thumbnails mail_fetcher manage_superuser \
-        prune_audit_logs python3; \
-    do ln -s depaper "$name"; done
+    cd /usr/local/cargo/registry/src/*/; \
+    /build/xtask licenses /image/usr/share/licenses/depaper/rust-tools.txt \
+        coreutils-0.13.0:feat_os_unix_musl diffutils-0.6.0 findutils-0.11.0 uu_grep-0.2.0
+RUN set -eu; \
+    cat versions/* >all-versions; \
+    ./xtask image parts.txt license-texts.txt all-versions /image /files.txt; \
+    mv /files.txt all-versions /image/usr/share/licenses/depaper/; \
+    mv /image/usr/share/licenses/depaper/all-versions /image/usr/share/licenses/depaper/versions.txt; \
+    # The largest file changes rarely, so it has a layer of its own.
+    mkdir -p /ptah/usr/local/lib/depaper /program/usr/local/lib /program/usr/share; \
+    mv /image/usr/local/lib/depaper/ptah /ptah/usr/local/lib/depaper/; \
+    mv /image/usr/local/lib/depaper /program/usr/local/lib/; \
+    mv /image/usr/share/licenses /program/usr/share/
 
-# With this, the program gives up root when it has read the settings.
-ENV DEPAPER_CONTAINER=true
+FROM scratch
+COPY --from=files /image /
+COPY --from=files /ptah /
+COPY --from=files /program /
+# With DEPAPER_CONTAINER, the program gives up root when it has read the settings.
+# The other two are for mimalloc in this program: it gives memory back to the system
+# at once, also the 64 MB of each sign-in, and takes no pages of 2 MB. After a scan
+# of 20 pages, the server has about 50 MB this way and not 130 MB.
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    DEPAPER_CONTAINER=true \
+    MIMALLOC_PURGE_DELAY=0 \
+    MIMALLOC_ALLOW_THP=0
 WORKDIR /usr/src/paperless/src
 VOLUME ["/usr/src/paperless/data", "/usr/src/paperless/media", "/usr/src/paperless/consume", "/usr/src/paperless/export"]
 EXPOSE 8000
@@ -162,4 +389,4 @@ HEALTHCHECK --interval=30s --timeout=10s --retries=5 --start-period=10m --start-
     CMD ["/usr/local/lib/depaper/depaper", "health"]
 # tini passes the stop signal on and removes the remains of child processes. -s
 # keeps it quiet if the container already has another first process.
-ENTRYPOINT ["/usr/bin/tini", "-s", "--", "/usr/local/lib/depaper/entrypoint"]
+ENTRYPOINT ["/usr/bin/tini", "-s", "--", "/usr/local/lib/depaper/depaper", "start-container"]

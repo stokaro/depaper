@@ -18,7 +18,9 @@ docker run --detach --name depaper --publish 8000:8000 \
     depaper
 ```
 
-Keep the secret key: sessions and API tokens for other programs depend on it. The build works for `linux/amd64` and `linux/arm64`, each on a machine of its kind. The image has 600 MB on amd64: 140 MB are Ptah, and 90 MB are the base system.
+Keep the secret key: sessions and API tokens for other programs depend on it. The build works for `linux/amd64` and `linux/arm64`, each on a machine of its kind.
+
+On amd64, a download has 128 MB, and the image on Debian had 167 MB. `docker images` shows 476 MB, and 635 MB for the one on Debian, because Docker with its new storage counts the packed and the unpacked layers together. About 150 MB of the unpacked files are Ptah.
 
 ## What stays the same
 
@@ -28,31 +30,132 @@ Keep the secret key: sessions and API tokens for other programs depend on it. Th
 | Working directory | `/usr/src/paperless/src` |
 | Port | 8000, or the one in `PAPERLESS_PORT` or `GRANIAN_PORT` |
 | User | `paperless` with the IDs 1000, or those in `USERMAP_UID` and `USERMAP_GID` |
-| Tools for own scripts | `bash`, `curl`, `gosu`, Tesseract with English, German, French, Italian and Spanish |
+| Own scripts | `/custom-cont-init.d`, with the names `bash`, `sh`, `curl` and `gosu`, see [own scripts](#own-scripts) |
+| Text recognition | Tesseract with English, German, French, Italian and Spanish, and more with `PAPERLESS_OCR_LANGUAGES` |
 
 ## What is missing
 
-- New documents come only through the [upload endpoint](imports.md) of the API. Files in the consumption folder stay there ([#106](https://github.com/stokaro/depaper/issues/106)), and the log has a warning if the folder has files. Mail comes with [#123](https://github.com/stokaro/depaper/issues/123).
-- Depaper refuses office files, because it does not use Tika and Gotenberg yet ([#116](https://github.com/stokaro/depaper/issues/116)).
-- Scripts in `/custom-cont-init.d` do not run yet ([#70](https://github.com/stokaro/depaper/issues/70)). The log has a warning if the folder has files.
-- `PAPERLESS_OCR_LANGUAGES` installs no languages yet ([#70](https://github.com/stokaro/depaper/issues/70)). If `PAPERLESS_OCR_LANGUAGE` names a language that is not in the image, the server does not start. See [other languages](#other-languages) for the way until then.
+- New documents come only through the [upload endpoint](imports.md) of the API. Files in the consumption folder stay there ([#106](https://github.com/stokaro/depaper/issues/106)), and the log has a warning if the folder has files. Documents from a mailbox come with [#123](https://github.com/stokaro/depaper/issues/123).
+- Depaper refuses office files and mail files. It cannot convert them yet ([#116](https://github.com/stokaro/depaper/issues/116)).
+- The image has no `apt-get` and no Python, see [own scripts](#own-scripts).
 - Many commands and settings have no effect yet, see [commands](commands.md) and [settings](settings.md#messages-at-the-start). The log of the start names the settings that you use.
-- `gpg` is not in the image. It is under the GPL, and no function of Depaper needs it yet. The owner of the project can decide otherwise.
+- `gpg` is not in the image. It is under the GPL, and no function of Depaper needs it yet.
 
-### Other languages
+## Other languages
 
-The image has the data for English, German, French, Italian and Spanish. Download the data of another language from [tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast), and mount the file. The name of the file is the name in `PAPERLESS_OCR_LANGUAGE`:
+The image has the data for English, German, French, Italian and Spanish. The start of the container adds the languages in `PAPERLESS_OCR_LANGUAGES`:
 
 ```yaml
 services:
   webserver:
     environment:
+      PAPERLESS_OCR_LANGUAGES: pol chi-tra
       PAPERLESS_OCR_LANGUAGE: pol+eng
-    volumes:
-      - ./pol.traineddata:/usr/share/tesseract-ocr/5/tessdata/pol.traineddata:ro
 ```
 
-Without the file, the container ends with a message that names all missing languages. With `restart: unless-stopped` in the compose file, Docker starts it again and again, after a while once in a minute, and the message is in the log each time. It ends before it changes the database, so the old container can go on with it.
+The names in `PAPERLESS_OCR_LANGUAGES` are separated by spaces and have hyphens, as in the packages of Debian. `PAPERLESS_OCR_LANGUAGE` has the names of Tesseract, for example `chi_tra`. [`languages.txt`](../apps/depaper/src/languages.txt) lists both. The log names what is not in this list, and the start goes on.
+
+The data comes from [tessdata_fast 4.1.0](https://github.com/tesseract-ocr/tessdata_fast/tree/4.1.0), as in the image, and Depaper compares each file with a fixed checksum, also at each start. It stays in the folder `tessdata` of the data folder. So this works without root, the next container does not need the network, and a language stays there when you take it out of the setting. If a file cannot be downloaded, the start ends with a message. `curl` does the download, so `https_proxy` works.
+
+Some proxies of companies open the encrypted connections and need a certificate authority of their own. Give the container a file with its certificate. It takes the place of the usual list for this download, and the user of the server must be able to read it:
+
+```yaml
+    environment:
+      CURL_CA_BUNDLE: /certs/company.pem
+    volumes:
+      - ./company.pem:/certs/company.pem:ro
+```
+
+To use other data, mount the file into the folder of the image:
+
+```yaml
+    volumes:
+      - ./my_own.traineddata:/usr/share/tesseract-ocr/5/tessdata/my_own.traineddata:ro
+```
+
+If a language in `PAPERLESS_OCR_LANGUAGE` has no data, the container ends with a message that names all missing languages. With `restart: unless-stopped` in the compose file, Docker starts it again and again, after a while once in a minute, and the message is in the log each time. It ends before it changes the database, so the old container can go on with it.
+
+## Own scripts
+
+The start runs each file in `/custom-cont-init.d` once, in the order of the names. Subfolders do not count. The database is ready then, and the server starts after the last script. A script runs with `bash`, as the user of the container, which is root by default, and in `/usr/src/paperless/src`. It sees the environment of the container. A value from a secret file is there too: with `PAPERLESS_DBPASS_FILE`, the script has `PAPERLESS_DBPASS`. If a script fails, the log has its exit code, and the start goes on. If `set -e` has ended it, the log also has the command and its line, except in the image on Debian. `bash -O verbose_errexit script.sh` shows it when you try a script yourself. If one runs for more than a minute, the log says that the server waits for it. A command in place of the server runs no scripts.
+
+A script of root is dangerous if somebody else can change it. So no script runs if the folder or one of the entries does not belong to root, or if its group or others may write to it. The log says which one it is. `chown -R root:root` and `chmod -R go-w` on the host repair that. Kubernetes gives everybody the right to write in the folder of a `ConfigMap`. Mount the single files with `subPath` there.
+
+No program in the image is under the GPL. So these are not the programs of Debian, although they have their names:
+
+| Names | Program |
+| --- | --- |
+| `bash` | OSH, the shell of [Oils](https://oils.pub) 0.38.0, with four [small repairs](../image/shells/repairs) |
+| `sh` | [dash](http://gondor.apana.org.au/~herbert/dash/) 0.5.13.6, which is `sh` in Debian too |
+| `ls`, `cp`, `date`, `stat`, `sort` and the other small tools | [uutils coreutils](https://github.com/uutils/coreutils) 0.13.0 |
+| `find`, `xargs`, `grep`, `diff`, `cmp` | the other projects of uutils |
+| `awk` | [the One True AWK](https://github.com/onetrueawk/awk) |
+| `gzip`, `gunzip`, `zcat` | [pigz](https://zlib.net/pigz/) |
+| `sed`, `tar`, `ps`, `hostname`, `vi` and others | [toybox](https://landley.net/toybox/) |
+| `curl`, `file`, `gosu`, `tini` | the usual ones |
+
+`image/test/scripts` has longer scripts with the usual tools. They print the same in this image and in Debian, and CI compares it.
+
+### The shell
+
+CI also runs the 275 short scripts in [`image/test/shells`](../image/test/shells) with these shells and with the ones of Debian 13. With `bash`, 234 of them do the same. [`bash-differences.txt`](../image/test/shells/bash-differences.txt) lists the others. 364 more scripts have each kind of command with each kind of redirection, and all of them do the same. The way in the last column works in both shells.
+
+These differences come **without a message**, so look for them first:
+
+| In a script for `bash` | What is different | What works |
+| --- | --- | --- |
+| `exec > >(tee file)` | The script never ends, and the server does not start. After a minute, the log names the script. | `{ ...; } 2>&1 \| tee file` around the commands, or `exec >file` |
+| `exit`, `cd` or a new value in the last part of a pipe, as in `cat list \| while read -r x; do exit 1; done` | The last part does not run in a process of its own. So `exit` ends the whole script, and the new folder or value stays. | `while read -r x; do ...; done < <(cat list)` does this in both shells. For the opposite, put `( )` around the last part. |
+| `trap ... EXIT` inside of `( )` or `$( )` | It does not run. | Write the command at the end of the `( )`. |
+| `for name in ...` in a function | The variable `name` is gone after the function. | Copy it to another variable in the loop. |
+| `&` in `${text/b/[&]}` | It stays a `&`. | `sed 's/b/[&]/'` |
+| `EPOCHSECONDS`, `EPOCHREALTIME`, `SRANDOM`, `BASH`, `BASH_COMMAND`, `BASH_SUBSHELL`, `GROUPS`, `HOSTTYPE`, `MACHTYPE` | They are empty. With `set -u`, the script ends with a message. | `date +%s` for the time, `id -G` for the groups, and `uname -m` for the kind of computer |
+| `RANDOM=42` | The numbers after it are not the same each time. | `awk 'BEGIN { srand(42); print int(rand() * 100) }'` |
+
+Smaller ones: `echo -E` prints `-E`, `-nt` and `-ot` compare whole seconds, `declare -p` prints lists in another form, scripts can use an `alias`, and `${text^^}` treats the letter ß differently.
+
+These things end with **a message** in the log that has the line of the script:
+
+| Missing | What works |
+| --- | --- |
+| `map[key]` for a `declare -A map`, without quotes | `map["key"]` or `map[$name]` |
+| Patterns such as `@(a\|b)` and `+(0)` | `[[ $text =~ ^(a\|b)$ ]]`, or `case` |
+| `shopt -s globstar` and `nocaseglob` | `find`, with `-iname` |
+| Numbers with a point in `printf` | `awk 'BEGIN { printf "%.2f\n", 1 / 3 }'` |
+| `let`, `declare -i` | `x=$((x + 1))` |
+| `declare -l`, `declare -u` | `${text,,}`, `${text^^}` |
+| `command \|& tee file` | `command 2>&1 \| tee file` |
+| `read -t 5 text` | `text=$(timeout 5 head -n 1)` |
+| `readarray -d ''` | `while IFS= read -r -d '' x; do list+=("$x"); done < <(find . -print0)` |
+| `export -f`, `bash -s` | a script in a file |
+| `$((08 + 1))`, and a new value for a `readonly` name | `$((10#08 + 1))`. Oils ends the script at both mistakes. |
+| `coproc`, `trap ... RETURN`, `select` in one line | |
+
+Oils ends the script at most of these. At `let`, `coproc` and wrong options it goes on with the next command, except after `set -e`.
+
+`docker exec -it <container> bash` works with the arrow keys, the history and the names of files. It does not complete the names of commands.
+
+### The tools
+
+- `sed` does not know `\U`, `\L`, `\u` and `\b`, and gives no message. `\<` and `\>` work for the borders of words. `/a/I`, `1~2p`, `0,/a/` and the long form `--expression` end with an error.
+- `diff` does not know `-r`, and `ps` does not know `aux`.
+- `flock` locks only the number of an open file, as in `flock 9`, and does not start a command.
+- `awk` has no functions of GNU, such as `gensub` and `strftime`.
+- `perl`, `getent`, `useradd`, `runuser` and `xz` are not there. For another user, use `gosu`.
+- `su` needs its options before the name, as in `su -s /bin/bash -c 'id' paperless`. In the other order it ends with an error.
+- `tesseract` reads only simple pictures such as PNM and BMP. Depaper gives it nothing else. For a script, convert the picture first.
+- `curl` has no HTTP/2, and no names of hosts with letters outside of ASCII.
+
+### Packages of Debian
+
+`apt-get` and `apt` end with a message, and nothing is installed. For a script that needs packages, build the image of [`image/debian/Dockerfile`](../image/debian/Dockerfile) yourself. It has the same Depaper on top of Debian 13, with the `bash` and the tools of Debian:
+
+```sh
+docker build --file image/Dockerfile --tag depaper .
+docker build --file image/debian/Dockerfile --tag depaper-debian image/debian
+```
+
+`pip` is not there either, because the image has no Python.
 
 ## User and folders
 
@@ -61,15 +164,18 @@ The container starts as root and does these steps:
 1. It waits up to 60 seconds for the server of the database, because Compose often starts both at the same time.
 2. It does the [checks at the start](settings.md#checks-at-the-start) and looks at the data that it finds, and changes nothing. The start ends here if there is a mistake, for example if the old container still runs, if the database or the documents are missing, or if the takeover cannot work. The log has all mistakes of the settings, the folders and the programs at once. The database comes after them.
 3. It creates the folders that are missing, and changes the owner of each file in the data, media, consumption, export and scratch folders that belongs to somebody else. It only looks at files that have the right owner, so this is quick in a large archive. If the owner cannot change, for example on a network share, the log has a warning. The start goes on if the server can write to the data, media and consumption folders all the same.
-4. It gives up root for good and starts the server.
+4. It gets the data of [other languages](#other-languages), as the user of the server.
+5. If there are [own scripts](#own-scripts), it prepares the database and runs them.
+6. It gives up root for good and starts the server.
 
-A command in place of the server also runs if step 2 fails, because it can be the way out. Step 3 is left out then.
+A command in place of the server also runs if step 2 fails, because it can be the way out. Steps 3 and 4 are left out then.
 
 Other people may be able to change some of the files that the start needs. So root uses only these:
 
 | What | Who can change it | What the start does |
 | --- | --- | --- |
-| Programs and scripts of the image, `/etc/passwd`, `/etc/group` | root | It runs and writes them as root. |
+| Programs of the image, `/etc/passwd`, `/etc/group` | root | It runs and writes them as root. |
+| Own scripts in `/custom-cont-init.d` | root, or else they do not run | It runs them as root. |
 | Environment of the container | whoever starts the container | It uses it as root. `USERMAP_UID` and `USERMAP_GID` work only here. |
 | Files in `PAPERLESS_..._FILE` of the environment | their owner | Root reads them, so they can have the mode 0400. It follows a link on the way only if nobody else can have made it. |
 | `paperless.conf` and the files that it names | possibly the server, or somebody with access to the folder | The user of the server reads them. If only root can read one of them, the start ends with a message. |
@@ -111,7 +217,20 @@ The health check asks the server on the configured port, and the server asks its
 
 A stop takes less than ten seconds, also during an import. The next start begins this import again, see [imports](imports.md#a-stop-at-any-moment). The same holds after `docker kill` and after a power failure.
 
-With a memory limit that is too low, Linux ends the process that reads a document. The server goes on, the task gets the status `failure`, and Depaper keeps the file. On a machine with 16 processors, a scan of twenty pages came through with a limit of 700 MB, and not with 350 MB. `PAPERLESS_THREADS_PER_WORKER` sets how many pages Depaper reads at once, which is one for each processor by default.
+### Memory
+
+The server needs about 40 MB after the start and about 50 MB after an import. Reading a document needs more, for each page that Depaper reads at the same time. These are as many as there are processors, or as `PAPERLESS_THREADS_PER_WORKER` says.
+
+With two pages at a time, the smallest limit that worked in all trials for a scan of 20 pages was 210 MB. With 200 MB, one of four imports succeeded, and with 190 MB none. On a machine with 16 processors, an earlier build of the image needed between 350 and 700 MB for this scan.
+
+If the memory is not enough, Linux ends the import and not the server. The task gets the status `failure` and a message that names the memory, Depaper keeps the file, and the server goes on. This also holds without a limit when the memory of the whole computer is full: the processes that read documents ask Linux to end them first.
+
+The image sets two variables for mimalloc, the part of the server that takes and returns memory. You do not need to change them:
+
+- `MIMALLOC_PURGE_DELAY=0` gives unused memory back to the system at once. Otherwise the server keeps it, for example the 64 MiB of a sign-in.
+- `MIMALLOC_ALLOW_THP=0` turns off memory pages of 2 MB for the server and the programs that it starts. With them, a few bytes in use can keep 2 MB.
+
+Without the two, the server kept up to 128 MB after an import. The first one [costs time on amd64](#speed). If memory does not matter to you, set `MIMALLOC_PURGE_DELAY=10`. The [decision record](decisions/document-engines.md) has all measurements.
 
 The server itself needs memory for the sign-in: 64 MiB for each check of a password, and at most 256 MiB for all checks at the same time. See [passwords](decisions/passwords.md#rules-that-come-with-it).
 
@@ -133,13 +252,52 @@ A command that is not from Depaper, such as `bash`, runs as the user of the cont
 
 ## Parts and licenses
 
-`/usr/share/licenses/depaper` in the image has the license texts of all parts, and `README.txt` there says which file is for which part. `ptah/modules.txt` has the texts of the Go modules in Ptah. Four of them are under the MPL-2.0 and one is so in part, and the file says how to get their source. The base is Debian 13. Three parts are not what Debian offers:
+The image has no file under the GPL, the LGPL or the AGPL. It has no Linux distribution as its base: it consists only of the parts in [`image/parts.txt`](../image/parts.txt), with [musl](https://musl.libc.org) as the C library. The build compares each file with this table. It stops if a file is in no line, if a program or a library has no line of its own, or if a part has no version, a license that is not allowed, or not all of the license texts in [`image/license-texts.txt`](../image/license-texts.txt). The table is what protects the image. The build also looks for the usual words of the GNU licenses in each file, but many programs do not have them. The parts that a compiler puts into each program are under the GPL with an exception that allows this, and the table names them.
 
-- **libtiff** comes from the source of Debian, without the support for JBIG. That needs JBIG-KIT, which is under the GPL. Only Tesseract loads this library. Depaper reads TIFF files itself and gives Tesseract another format.
-- **qpdf** is built from its own source with its own cryptography, because the packages contain GnuTLS.
-- **PDFium** is a build of [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) with a fixed checksum.
+`/usr/share/licenses/depaper` in the image has the license texts of all parts. `README.txt` there says which file is for which part, `files.txt` lists each file with its part and license, and `versions.txt` has the versions and the places of the sources. `ptah/modules.txt` has the texts of the Go modules in Ptah. Four of them are under the MPL-2.0 and one is so in part, and the file says how to get their source.
 
-[The record about the engines](decisions/document-engines.md) has the reasons.
+[The record about the engines](decisions/document-engines.md#licenses-and-duties) has the reasons. A security scanner that looks for the packages of a distribution finds none in this image. `versions.txt` has what it needs to know.
+
+### Updates
+
+No distribution updates the parts of this image. A repaired version comes only with a new build, and for most parts somebody must change a number first:
+
+| Part | Where its version is | Where news about security come from |
+| --- | --- | --- |
+| Rust packages in Depaper | `Cargo.lock`, `cargo update --package <name>` | CI compares them with the [RustSec](https://rustsec.org) list for each pull request. |
+| `coreutils`, `diffutils`, `find`, `xargs`, `grep` | `cargo install` in `image/Dockerfile` | the releases of [uutils](https://github.com/uutils), and RustSec for the packages in `rust-tools.txt` |
+| Tesseract, Leptonica | [`tools/install-tesseract.sh`](../tools/install-tesseract.sh) | the releases of [Tesseract](https://github.com/tesseract-ocr/tesseract/releases) and [Leptonica](https://github.com/DanBloomberg/leptonica/releases) |
+| PDFium | [`tools/install-pdfium.sh`](../tools/install-pdfium.sh) | [the releases of Chrome](https://chromereleases.googleblog.com). PDFium reads files of strangers, so it needs a new version often. |
+| qpdf, `file`, curl, `awk`, pigz, tini, toybox, Oils, dash | `ADD` lines in `image/Dockerfile` | the page of each project in `versions.txt`, and for curl [its own list](https://curl.se/docs/security.html) |
+| Ptah | [`tools/install-ptah.sh`](../tools/install-ptah.sh) and `crates/database/src/ptah.rs` | its [releases](https://github.com/stokaro/ptah/releases) |
+| gosu | `ADD` line, and the version of Go in `GO` | its [notes about security](https://github.com/tianon/gosu/blob/master/SECURITY.md) |
+| musl, OpenSSL, zlib, libjpeg-turbo, libedit, ncurses, certificates, time zones | none: the build takes the newest packages of the Alpine version in `ALPINE` and `RUST` | [the list of Alpine](https://security.alpinelinux.org) |
+| Fonts for PDFs | none: the newest packages of Debian 13 | [the list of Debian](https://www.debian.org/security/) |
+| Packages of the web interface | `web/pnpm-lock.yaml` | `pnpm audit` in `web/` |
+
+To update a part, change its version and its checksum, build the image and run its [tests](#tests). With a wrong checksum the build stops. A new version of `bash` or `sh` can change the [list of differences](#the-shell), and the tests say so. Three of the files in `image/shells/repairs` go away with the next version of Oils, and each file says when. The build stops if one does not fit any more. The packages of Alpine and Debian have no checksum in this repository, but the signature of the distribution. For new ones, build without old layers:
+
+```sh
+docker build --pull --no-cache --file image/Dockerfile --tag depaper .
+```
+
+`versions.txt` says what a finished image has.
+
+### Speed
+
+musl is slow when many threads take and return memory. So the program has another allocator, mimalloc, and SQLite does not count its memory. These are seconds with 16 clients at the same time:
+
+| Work | arm64, before | arm64, now | amd64, before | amd64, now |
+| --- | ---: | ---: | ---: | ---: |
+| 3,000 lists of documents | 2.62 | 0.80 | 5.56 | 4.67 |
+| 3,000 searches | 1.86 | 1.72 | 9.62 | 10.22 |
+| 6,000 single documents | 0.81 | 0.75 | 1.37 | 2.71 |
+
+The server had four processors on arm64, and two on amd64, on a computer with other work at the same time. So compare only the two columns of one computer. Single documents are slower on amd64, because the server gives memory back at once. A request still takes less than half a millisecond of this time. "Before" is the program with glibc and without these two changes, as it ran in the earlier image on Debian. The [decision record](decisions/document-engines.md) has the other allocators that were tried.
+
+### Texts of old documents
+
+Tesseract 5.5.6 in this image reads some scans differently than 5.5.0, the version in Debian 13. The texts in the archive do not change. Only a document that somebody processes again gets a new text. Of 36 scanned test pages, 31 have the same text. In four of the others, single letters and signs differ. The fifth one has many small dots, and 5.5.6 reads much more of it. Thumbnails and files without text recognition do not change.
 
 ## Tests
 

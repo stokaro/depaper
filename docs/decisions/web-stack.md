@@ -20,6 +20,7 @@ The interface is one application in TypeScript that runs in the browser and uses
 | Translation format | Project Fluent, files with the ending `.ftl` | Apache-2.0 |
 | Styles | CSS Modules and own design tokens, no style library | none |
 | Font | Commissioner | OFL-1.1 |
+| Font for PDF files that only name Helvetica or Arial | Liberation Sans 2.1.5, in place of the version 1 in PDF.js, which is under the GPL | OFL-1.1 |
 | Build | Vite 8 | MIT |
 | Unit tests | Vitest 5 | MIT |
 | Browser tests | Playwright 1.66 with Chromium, Firefox and WebKit | Apache-2.0 |

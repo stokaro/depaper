@@ -1,0 +1,31 @@
+With `set -e`, a loop, an `if`, a `case` or a group with a redirection ended the
+script when its last condition was false:
+
+    while read -r line; do [ "$line" = x ] && echo found; done <file
+
+The command inside is checked for `set -e` already. So only a redirection that fails
+is checked here.
+
+This is https://github.com/oils-for-unix/oils/pull/2695, which is merged there, in
+the C++ code of the release 0.38.0. Take the file away with the next release.
+The scripts of image/test/shells/redirections.sh need it.
+
+--- a/_gen/bin/oils_for_unix.mycpp.cc
++++ b/_gen/bin/oils_for_unix.mycpp.cc
+@@ -38454,6 +38454,7 @@
+ 
+   status = this->_EvalAndPushRedirects(node->redirects);
+   if (status != 0) {
++    cmd_st->check_errexit = true;  // Changed for Depaper
+     return status;
+   }
+   io_errors = Alloc<List<int>>();
+@@ -38644,7 +38645,7 @@
+       break;
+     case command_e::Redirect: {
+       command::Redirect* node = static_cast<command::Redirect*>(UP_node);
+-      cmd_st->check_errexit = true;
++      // Changed for Depaper: _DoRedirect() sets check_errexit
+       status = this->_DoRedirect(node, cmd_st);
+     }
+       break;
