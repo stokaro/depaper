@@ -32,8 +32,8 @@ const START: &str = "/dashboard";
 /// The parameter for a sign-in whose second step is over.
 pub(crate) const OVER: &str = "signin_over";
 
-/// How often somebody may try a wrong password or a wrong code for one account.
-/// The API does not count with this limit.
+/// How often somebody may try a wrong password or a wrong code for one account
+/// on the pages. The API counts only the wrong codes, and apart from the pages.
 pub(crate) const ATTEMPTS: Rate = Rate {
     count: 5,
     period: Duration::from_secs(5 * 60),

@@ -257,6 +257,22 @@ export interface paths {
         patch: operations["groups_partial_update"];
         trace?: never;
     };
+    "/api/profile/totp/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["profile_totp_retrieve"];
+        put?: never;
+        post: operations["profile_totp_create"];
+        delete: operations["profile_totp_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/storage_paths/": {
         parameters: {
             query?: never;
@@ -497,6 +513,22 @@ export interface paths {
         patch: operations["users_partial_update"];
         trace?: never;
     };
+    "/api/users/{id}/deactivate_totp/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["users_deactivate_totp_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -511,6 +543,16 @@ export interface components {
              * @description How many tasks it was
              */
             result: number;
+        };
+        AuthenticatorAppRequest: {
+            code: string;
+            secret: string;
+        };
+        AuthenticatorAppResult: {
+            /** @description Each code replaces the app once. No other answer has them. */
+            recovery_codes: string[] | null;
+            /** @description Whether the code was right */
+            success: boolean;
         };
         Correspondent: {
             /**
@@ -879,6 +921,16 @@ export interface components {
             last_name?: string;
             username: string;
         };
+        /** @description It has no `Debug`, because a secret must not get into a log. */
+        NewAuthenticatorApp: {
+            /** @description The address as a QR code, a complete SVG document */
+            qr_svg: string;
+            /** @description The secret for an app without a camera, in base 32 */
+            secret: string;
+            /** @description The secret as an address that an app understands */
+            url: string;
+        };
+        NothingRequest: Record<string, never>;
         PaginatedCorrespondentList: {
             /** @description The IDs of all pages, in version 9 only */
             all?: number[];
@@ -3420,6 +3472,126 @@ export interface operations {
             };
         };
     };
+    profile_totp_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewAuthenticatorApp"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    profile_totp_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AuthenticatorAppRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["AuthenticatorAppRequest"];
+                "multipart/form-data": components["schemas"]["AuthenticatorAppRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthenticatorAppResult"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    profile_totp_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": boolean;
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     storage_paths_list: {
         parameters: {
             query?: {
@@ -4522,6 +4694,52 @@ export interface operations {
                     "application/json": components["schemas"]["User"] | {
                         id: number;
                     };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    users_deactivate_totp_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["NothingRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["NothingRequest"];
+                "multipart/form-data": components["schemas"]["NothingRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": boolean;
                 };
             };
             /** @description The request has no success */

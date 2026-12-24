@@ -276,7 +276,7 @@ pub fn open(
     stream
 }
 
-fn send(address: &str, line: &str, headers: &str, content: &str) -> String {
+pub fn send(address: &str, line: &str, headers: &str, content: &str) -> String {
     let mut stream = TcpStream::connect(address).unwrap();
     write!(
         stream,

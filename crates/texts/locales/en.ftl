@@ -286,6 +286,13 @@ password-too-short = A password needs at least 8 characters.
 password-only-digits = A password needs something else than digits.
 password-common = Many people use this password. Choose another one.
 password-similar = This password is too similar to the name or the mail address.
+# An authenticator app is a program on a phone that shows codes for the sign-in.
+second-factor-is-on = This account has an authenticator app already. Turn it off first.
+# The server gives the secret to the app, usually as a picture (QR code).
+wrong-app-secret = This is no secret for an authenticator app. Ask for a new one.
+second-factor-protected = Only a superuser can turn off the second factor of another account.
+# The QR code for the app has the name in it.
+name-too-long-for-picture = Your user name is too long for a QR code.
 
 ## The API: custom fields
 

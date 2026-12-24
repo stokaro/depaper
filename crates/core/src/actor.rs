@@ -122,7 +122,7 @@ impl Actor {
     }
 
     /// The name of the user, or nothing for the system.
-    pub(crate) fn name(&self) -> Option<&str> {
+    pub fn name(&self) -> Option<&str> {
         match &self.who {
             Who::System => None,
             Who::User(user) => Some(&user.name),

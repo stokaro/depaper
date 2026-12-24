@@ -108,6 +108,10 @@ pub(crate) struct State {
     /// The failed attempts for each account on the sign-in page, with a wrong
     /// password or a wrong code.
     sign_in_limit: Limit<String>,
+    /// The wrong codes after a right password that an app has sent for each
+    /// account. The page has a limit of its own, so a broken app does not close
+    /// it.
+    code_limit: Limit<String>,
 }
 
 impl State {
@@ -200,6 +204,7 @@ fn router_for(imports: Imports, mut settings: Settings, requests: &Requests) -> 
         web: Web::new(settings.web.take(), &settings),
         token_limit: Limit::new(settings.sign_in.token_rate),
         sign_in_limit: Limit::new(sign_in::ATTEMPTS),
+        code_limit: Limit::new(sign_in::ATTEMPTS),
         archive: archive.clone(),
         media: imports.media().clone(),
         requests: requests.clone(),

@@ -1,5 +1,8 @@
 //! The program on an existing installation of paperless-ngx v3.6.3.
 
+#[allow(dead_code)]
+#[path = "../../../crates/core/tests/common/codes.rs"]
+mod codes;
 #[path = "../../../crates/takeover/tests/common/mod.rs"]
 mod common;
 #[allow(dead_code)]
@@ -14,12 +17,13 @@ use std::time::{Duration, Instant, SystemTime};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use codes::{App, RecoveryCodes};
 use common::{Installation, ptah_program, random_password};
 use depaper_database::{DatabaseSettings, System};
 use depaper_storage::{Folder, MediaStore};
 use ring::pbkdf2;
 use serde_json::{Value, json};
-use started::{Server, basic, exchange, get_with};
+use started::{Server, basic, exchange, get, get_with, post, send};
 
 fn program(old: &Installation, arguments: &[&str]) -> Command {
     let places = &old.places;
@@ -646,5 +650,82 @@ on_both_systems! {
         for text in ["IDs 100", "ID 100", "ID 5"] {
             assert!(!log(&next).contains(text), "{}", log(&next));
         }
+    }
+}
+
+/// The text between two others.
+fn between<'a>(text: &'a str, start: &str, end: &str) -> &'a str {
+    let (_, rest) = text
+        .split_once(start)
+        .unwrap_or_else(|| panic!("no {start} in {text}"));
+    rest.split(end).next().unwrap()
+}
+
+/// Sends the form of a page of the sign-in with the cookies of the browser.
+fn submit(address: &str, path: &str, cookies: &str, fields: &str) -> String {
+    let content = format!(
+        "csrfmiddlewaretoken={}&{fields}",
+        between(cookies, "csrftoken=", ";")
+    );
+    let headers = format!(
+        "Cookie: {cookies}\r\nContent-Type: application/x-www-form-urlencoded\r\n\
+         Content-Length: {}\r\n",
+        content.len()
+    );
+    send(address, &format!("POST {path}"), &headers, &content)
+}
+
+/// Signs in on the page with a recovery code. The result is the last answer.
+fn sign_in_with(address: &str, name: &str, password: &str, code: &str) -> String {
+    let page = get(address, "/accounts/login/");
+    let mut cookies = format!("csrftoken={};", between(&page, "csrftoken=", ";"));
+    let fields = format!("login={name}&password={password}");
+    let answer = submit(address, "/accounts/login/", &cookies, &fields);
+    let waiting = between(&answer, "depaper_second_step=", ";");
+    cookies += &format!(" depaper_second_step={waiting}");
+    let path = "/accounts/2fa/authenticate/";
+    submit(address, path, &cookies, &format!("code={code}"))
+}
+
+#[tokio::test]
+async fn an_authenticator_app_and_its_recovery_codes_stay() {
+    let old = Installation::old(System::Sqlite).await;
+    let (app, recovery) = (App::random(), RecoveryCodes::random());
+    let password = random_name();
+    // tina has an app, and has used the second recovery code.
+    old.run_old(&format!(
+        "UPDATE auth_user SET password = '{}' WHERE username = 'tina';
+         UPDATE mfa_authenticator SET data = '{{\"secret\": \"{}\"}}'
+            WHERE user_id = 6 AND type = 'totp';
+         UPDATE mfa_authenticator SET data = '{}'
+            WHERE user_id = 6 AND type = 'recovery_codes';",
+        old_hash(&password),
+        app.secret(),
+        recovery.stored(1 << 1),
+    ))
+    .await;
+    let server = serve(&old);
+    let address = server.wait_for("listening on ");
+
+    let list = "/api/document_types/";
+    assert_eq!(answer(&address, list, &basic("tina", &password)).0, 401);
+    let mut login = json!({ "username": "tina", "password": password });
+    let refused = post(&address, "/api/token/", &login);
+    assert!(refused.starts_with("HTTP/1.1 400 "), "{refused}");
+    login["code"] = app.code(0).into();
+    let token = post(&address, "/api/token/", &login);
+    assert!(token.starts_with("HTTP/1.1 200 "), "{token}");
+    let token = between(&token, "\"token\":\"", "\"");
+    assert_eq!(answer(&address, list, &format!("Token {token}")).0, 200);
+    // Each code works once.
+    let refused = post(&address, "/api/token/", &login);
+    assert!(refused.starts_with("HTTP/1.1 400 "), "{refused}");
+
+    for (number, is_new) in [(1, false), (2, true), (2, false)] {
+        let answer = sign_in_with(&address, "tina", &password, &recovery.code(number));
+        let session = answer.contains("sessionid=");
+        assert_eq!(session, is_new, "{number}: {answer}");
+        let status = if is_new { "302" } else { "200" };
+        assert_eq!(answer.split(' ').nth(1), Some(status), "{number}");
     }
 }

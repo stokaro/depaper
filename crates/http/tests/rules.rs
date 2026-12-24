@@ -514,6 +514,7 @@ async fn the_description_is_open_and_complete() {
             "/api/documents/{id}/thumb/",
             "/api/groups/",
             "/api/groups/{id}/",
+            "/api/profile/totp/",
             "/api/storage_paths/",
             "/api/storage_paths/{id}/",
             "/api/tags/",
@@ -529,6 +530,7 @@ async fn the_description_is_open_and_complete() {
             "/api/ui_settings/",
             "/api/users/",
             "/api/users/{id}/",
+            "/api/users/{id}/deactivate_totp/",
         ]
     );
     let request = &from_yaml["components"]["schemas"]["DocumentTypeRequest"];

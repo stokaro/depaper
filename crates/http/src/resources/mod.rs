@@ -6,6 +6,7 @@ mod document_types;
 pub(crate) mod documents;
 mod groups;
 mod label;
+mod second_factor;
 mod storage_paths;
 mod tags;
 mod tasks;
@@ -27,6 +28,7 @@ pub(crate) fn router(state: Arc<State>) -> Router {
     endpoints
         .chain(storage_paths::endpoints())
         .chain(tasks::endpoints())
+        .chain(second_factor::endpoints())
         .fold(Api::new(state), Api::endpoint)
         .endpoint(token::endpoint())
         .endpoint(ui_settings::endpoint())

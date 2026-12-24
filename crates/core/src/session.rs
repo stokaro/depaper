@@ -273,7 +273,10 @@ pub(crate) async fn users(
 
 /// The hash of the password of an active account. Until the end of the
 /// transaction, a change of the account waits, or we wait for it.
-async fn lock_account(connection: &mut Connection, user: i64) -> Result<Option<String>, Error> {
+pub(crate) async fn lock_account(
+    connection: &mut Connection,
+    user: i64,
+) -> Result<Option<String>, Error> {
     let account = Query::select()
         .column(Alias::new("password_hash"))
         .from(Alias::new("depaper_users"))

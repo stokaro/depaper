@@ -166,9 +166,13 @@ Set `PAPERLESS_URL` to the public address, for example `https://docs.example.com
 | `PAPERLESS_DISABLE_REGULAR_LOGIN` | `false` | With `true`, nobody can sign in with a password on the page. The API keeps passwords and tokens. |
 | `PAPERLESS_TOKEN_THROTTLE_RATE` | `5/min` | How many requests for a token one address may send |
 
-A user with an authenticator app enters its code after the password, on a second page. One of the recovery codes works there too, but not in the API. The app and the recovery codes come from the existing database, because Depaper cannot set them up yet ([#76](https://github.com/stokaro/depaper/issues/76)). The code must arrive within ten minutes.
+A user can protect the account with an authenticator app. The page for it is planned ([#176](https://github.com/stokaro/depaper/issues/176)). Until then, use the API: `GET /api/profile/totp/` answers with a new secret and a QR code, and `POST` to the same path with `secret` and the first `code` turns the protection on. The answer has ten recovery codes, and nobody can read them again later. `DELETE` turns the protection off. Apps and recovery codes of an existing installation of paperless-ngx keep working.
 
-After five wrong passwords or codes for one account within five minutes, both pages refuse more attempts for this account, also with the right password or code. The API is not affected.
+From then on, the sign-in asks for a code after the password, on a second page, within ten minutes. One of the recovery codes works there too, but not in the API. Each code works once. Basic authentication does not work for such an account. An app gets its token from `POST /api/token/` with the additional field `code`, and existing tokens keep working.
+
+A superuser helps somebody who has lost the phone and the recovery codes with `POST /api/users/<id>/deactivate_totp/`. The account then needs only the password.
+
+After five wrong passwords or codes for one account within five minutes, both pages refuse more attempts for this account, also with the right password or code. `POST /api/token/` has a limit of its own for wrong codes, with the same numbers. An app with a wrong clock does not close the pages.
 
 A check of a password needs 64 MiB of memory. At most four run at the same time, and fewer on a computer with less than seven processors. The others wait for a few seconds. An API token needs no such check, so use one for a program that sends many requests. [The decision about passwords](decisions/passwords.md) has the details.
 

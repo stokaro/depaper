@@ -193,6 +193,10 @@ texts! {
     "password-only-digits" => PasswordOnlyDigits,
     "password-common" => PasswordCommon,
     "password-similar" => PasswordSimilar,
+    "second-factor-is-on" => SecondFactorIsOn,
+    "wrong-app-secret" => WrongAppSecret,
+    "second-factor-protected" => SecondFactorProtected,
+    "name-too-long-for-picture" => NameTooLongForPicture,
 
     // Custom fields.
     "field-name-taken" => FieldNameTaken,

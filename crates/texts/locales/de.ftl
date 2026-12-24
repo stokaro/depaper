@@ -222,6 +222,10 @@ password-too-short = Ein Passwort braucht mindestens 8 Zeichen.
 password-only-digits = Ein Passwort braucht noch etwas anderes als Ziffern.
 password-common = Viele Menschen verwenden dieses Passwort. Wählen Sie ein anderes.
 password-similar = Dieses Passwort ist dem Namen oder der E-Mail-Adresse zu ähnlich.
+second-factor-is-on = Dieses Konto hat schon eine Authenticator-App. Schalten Sie sie zuerst aus.
+wrong-app-secret = Das ist kein Schlüssel für eine Authenticator-App. Fordern Sie einen neuen an.
+second-factor-protected = Nur ein Superuser kann den zweiten Faktor eines anderen Kontos ausschalten.
+name-too-long-for-picture = Ihr Benutzername ist zu lang für einen QR-Code.
 
 ## The API: custom fields
 

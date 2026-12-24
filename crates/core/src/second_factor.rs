@@ -3,10 +3,13 @@
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, LockType, Query};
 use depaper_database::{Connection, FromRow};
+use depaper_texts::Text;
 use ring::hmac;
-use serde_json::Value;
+use serde_json::{Value, json};
 
-use crate::{Error, now};
+use crate::random::{hexadecimal, random_bytes};
+use crate::session::lock_account;
+use crate::{Actor, Archive, Error, Problems, now};
 
 const STEP_SECONDS: i64 = 30;
 
@@ -20,9 +23,108 @@ const RECOVERY_CODES: &str = "recovery_codes";
 /// How many recovery codes a user gets.
 const RECOVERY_COUNT: usize = 10;
 
+/// The secrets that a user can turn on, in bytes. Ten are the least that apps
+/// use, and more than 64 do not make the hash stronger.
+const SECRET: std::ops::RangeInclusive<usize> = 10..=64;
+
 #[derive(FromRow)]
 struct Stored {
     secret: String,
+}
+
+impl Archive {
+    /// A new secret for an authenticator app, in base 32. It has no effect until
+    /// the user turns it on.
+    pub fn new_app_secret(&self) -> Result<String, Error> {
+        Ok(to_base32(&random_bytes::<20>()?))
+    }
+
+    /// From now on, the user needs a code after the password. The result is the
+    /// recovery codes, or nothing if the code is not the one of this secret.
+    /// Nobody can read the codes again later.
+    pub async fn turn_on_second_factor(
+        &self,
+        actor: &Actor,
+        secret: &str,
+        code: &str,
+    ) -> Result<Option<Vec<String>>, Error> {
+        let user = actor.user_id().ok_or(Error::NotFound)?;
+        let mut transaction = self.database().begin().await?;
+        // Two requests at the same moment take turns.
+        if lock_account(&mut transaction, user).await?.is_none() {
+            return Err(Error::NotFound);
+        }
+        if is_required(&mut transaction, user).await? {
+            return Err(Problems::one(Problems::WHOLE, Text::SecondFactorIsOn).into());
+        }
+        let key = from_base32(secret).filter(|key| SECRET.contains(&key.len()));
+        let Some(key) = key else {
+            return Err(Problems::one("secret", Text::WrongAppSecret).into());
+        };
+        // Many apps show a space in the middle.
+        let code: String = code.split_whitespace().collect();
+        let Some(step) = step_of(&key, &code) else {
+            return Ok(None);
+        };
+        remove(&mut transaction, user).await?;
+        let seed = hexadecimal(&random_bytes::<40>()?);
+        let app = json!({ "secret": to_base32(&key) });
+        let recovery = json!({ "seed": seed, "used_mask": 0 });
+        let columns = ["user_id", "kind", "secret", "last_used_step", "created_at"];
+        let insert = Query::insert()
+            .into_table(Alias::new("depaper_second_factors"))
+            .columns(columns.map(Alias::new))
+            // This code was used now.
+            .values_panic([
+                user.into(),
+                APP.into(),
+                app.to_string().into(),
+                Some(step).into(),
+                now().into(),
+            ])
+            .values_panic([
+                user.into(),
+                RECOVERY_CODES.into(),
+                recovery.to_string().into(),
+                None::<i64>.into(),
+                now().into(),
+            ])
+            .take();
+        transaction.execute(&insert).await?;
+        transaction.commit().await?;
+        Ok(Some(recovery_codes(&seed).into()))
+    }
+
+    /// Turns the second factor of the own account off, with its recovery codes.
+    pub async fn turn_off_second_factor(&self, actor: &Actor) -> Result<(), Error> {
+        self.turn_off(actor.user_id().ok_or(Error::NotFound)?).await
+    }
+
+    /// Helps a user who has lost the phone. Whoever can do this needs only the
+    /// password of the account, so the right to change users is not enough.
+    pub async fn turn_off_second_factor_of(&self, actor: &Actor, user: i64) -> Result<(), Error> {
+        if !actor.is_superuser() {
+            return Err(Error::Forbidden(Text::SecondFactorProtected));
+        }
+        self.turn_off(user).await
+    }
+
+    async fn turn_off(&self, user: i64) -> Result<(), Error> {
+        let mut transaction = self.database().begin().await?;
+        let had_app = is_required(&mut transaction, user).await?;
+        remove(&mut transaction, user).await?;
+        transaction.commit().await?;
+        had_app.then_some(()).ok_or(Error::NotFound)
+    }
+}
+
+async fn remove(connection: &mut Connection, user: i64) -> Result<(), Error> {
+    let delete = Query::delete()
+        .from_table(Alias::new("depaper_second_factors"))
+        .and_where(Expr::col(Alias::new("user_id")).eq(user))
+        .take();
+    connection.execute(&delete).await?;
+    Ok(())
 }
 
 /// Whether the user has to give a code after the password.
@@ -123,16 +225,7 @@ pub(crate) async fn use_code(
         tracing::error!("the authenticator app of user {user} has a secret that is not readable");
         return Ok(false);
     };
-    let current = now() / 1_000_000 / STEP_SECONDS;
-    let step = (current - TOLERANCE..=current + TOLERANCE)
-        // Every step is compared, so that the time tells nothing.
-        .fold(None, |found, step| {
-            match is_equal(&code_of(&key, step), code) {
-                true => Some(step),
-                false => found,
-            }
-        });
-    let Some(step) = step else {
+    let Some(step) = step_of(&key, code) else {
         return Ok(false);
     };
     let last = || Expr::col(Alias::new("last_used_step"));
@@ -146,6 +239,19 @@ pub(crate) async fn use_code(
         .take();
     // Two requests with one code at the same moment change the row once.
     Ok(connection.execute(&update).await? == 1)
+}
+
+/// The moment around now that this code belongs to.
+fn step_of(key: &[u8], code: &str) -> Option<i64> {
+    let current = now() / 1_000_000 / STEP_SECONDS;
+    (current - TOLERANCE..=current + TOLERANCE)
+        // Every step is compared, so that the time tells nothing.
+        .fold(None, |found, step| {
+            match is_equal(&code_of(key, step), code) {
+                true => Some(step),
+                false => found,
+            }
+        })
 }
 
 fn code_of(key: &[u8], step: i64) -> String {
@@ -164,6 +270,24 @@ fn is_equal(expected: &str, given: &str) -> bool {
         .zip(given.bytes())
         .fold(0, |differences, (one, other)| differences | (one ^ other));
     expected.len() == given.len() && differences == 0
+}
+
+fn to_base32(bytes: &[u8]) -> String {
+    const LETTERS: &[u8; 32] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    let mut text = String::with_capacity(bytes.len().div_ceil(5) * 8);
+    let (mut buffer, mut bits) = (0_usize, 0);
+    for byte in bytes {
+        buffer = (buffer << 8 | usize::from(*byte)) & 0xfff;
+        bits += 8;
+        while bits >= 5 {
+            bits -= 5;
+            text.push(LETTERS[buffer >> bits & 31].into());
+        }
+    }
+    if bits > 0 {
+        text.push(LETTERS[buffer << (5 - bits) & 31].into());
+    }
+    text
 }
 
 fn from_base32(text: &str) -> Option<Vec<u8>> {
@@ -222,6 +346,12 @@ mod tests {
     fn a_secret_is_base_32() {
         assert_eq!(from_base32("MZXW6YTBOI======").unwrap(), b"foobar");
         assert_eq!(from_base32("mzxw6").unwrap(), b"foo");
+        assert_eq!(to_base32(b"foobar"), "MZXW6YTBOI");
+        let bytes: Vec<u8> = (0..=255).collect();
+        for length in 1..bytes.len() {
+            let text = to_base32(&bytes[..length]);
+            assert_eq!(from_base32(&text).unwrap(), bytes[..length], "{length}");
+        }
         assert_eq!(from_base32("MZ1"), None);
         assert_eq!(from_base32(""), None);
     }
