@@ -66,7 +66,7 @@ async fn save(call: Call, body: Body<Preferences>) -> Result<WithCookie<Json<Sav
     if let Preferences(Some(preferences)) = body.read(&call.request).await? {
         let state = &call.request.state;
         let language = preferences.get("language").and_then(Value::as_str);
-        cookie = language.and_then(|code| state.cookies.new_language(code));
+        cookie = language.and_then(|code| state.cookies.new_language(code, state.base()));
         let archive = &state.archive;
         archive.save_preferences(&call.actor, preferences).await?;
     }

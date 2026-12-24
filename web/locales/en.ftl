@@ -28,7 +28,7 @@ date-short = Short
 date-medium = Medium
 date-long = Long
 # Examples below the fields. $size is a size of a file.
-format-examples = Examples: { $date }, { $time }, { $number }, { $size }
+format-examples = Examples: { $date } · { $time } · { $number } · { $size }
 
 ## Frame
 

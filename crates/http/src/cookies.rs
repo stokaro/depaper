@@ -66,7 +66,11 @@ impl Cookies {
     /// Keeps the language that a user has saved for the pages without a user.
     /// Scripts of the interface read it, so it is not `HttpOnly`. An empty code
     /// removes the cookie, and something else than a code changes nothing.
-    pub fn new_language(&self, code: &str) -> Option<HeaderValue> {
+    ///
+    /// `base` is the path prefix of the server. This cookie belongs to it, as in
+    /// the reference. A browser that still has its cookie would otherwise send
+    /// both, and the old one first.
+    pub fn new_language(&self, code: &str, base: &str) -> Option<HeaderValue> {
         let is_code = code.len() <= LONGEST_LANGUAGE
             && code.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
         let age = if code.is_empty() {
@@ -74,7 +78,9 @@ impl Cookies {
         } else {
             LONG_AGE
         };
-        is_code.then(|| self.write(LANGUAGE, &code.to_ascii_lowercase(), Some(age), false))
+        let path = if base.is_empty() { "/" } else { base };
+        let code = code.to_ascii_lowercase();
+        is_code.then(|| self.write_for(path, LANGUAGE, &code, Some(age), false))
     }
 
     /// The key of the sign-in that waits for a code.
@@ -111,8 +117,21 @@ impl Cookies {
         self.write(CSRF, token, Some(LONG_AGE), false)
     }
 
+    /// One session for the whole host, as in the reference. Two installations
+    /// below different paths need different prefixes.
     fn write(
         &self,
+        name: &str,
+        value: &str,
+        age: Option<Duration>,
+        is_hidden: bool,
+    ) -> HeaderValue {
+        self.write_for("/", name, value, age, is_hidden)
+    }
+
+    fn write_for(
+        &self,
+        path: &str,
         name: &str,
         value: &str,
         age: Option<Duration>,
@@ -134,9 +153,7 @@ impl Cookies {
         if is_hidden {
             cookie += "; HttpOnly";
         }
-        // One session for the whole host, as in the reference. Two installations
-        // below different paths need different prefixes.
-        cookie += "; Path=/; SameSite=Lax";
+        cookie += &format!("; Path={path}; SameSite=Lax");
         if self.is_secure {
             cookie += "; Secure";
         }

@@ -17,7 +17,7 @@ date-length = Länge des Datums
 date-short = Kurz
 date-medium = Mittel
 date-long = Lang
-format-examples = Beispiele: { $date }, { $time }, { $number }, { $size }
+format-examples = Beispiele: { $date } · { $time } · { $number } · { $size }
 
 ## Frame
 

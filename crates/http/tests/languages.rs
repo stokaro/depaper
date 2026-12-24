@@ -334,8 +334,8 @@ async fn a_saved_language_is_in_a_cookie() {
         let cookie = answer.cookie("a_django_language").unwrap();
         let start = format!("a_django_language={code}; Expires=");
         assert!(cookie.starts_with(&start), "{cookie}");
-        // The same path as the other cookies. Scripts read it.
-        let end = " GMT; Max-Age=31449600; Path=/; SameSite=Lax";
+        // The path of the server, and not of the whole host. Scripts read it.
+        let end = " GMT; Max-Age=31449600; Path=/paperless; SameSite=Lax";
         assert!(cookie.ends_with(end), "{cookie}");
         let settings = user.get(SETTINGS).await;
         assert_eq!(settings.ok()["settings"]["language"], stored);

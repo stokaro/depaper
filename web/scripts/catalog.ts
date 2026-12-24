@@ -19,7 +19,7 @@ export const root = join(import.meta.dirname, '..');
 /** The two catalogs. Each folder has one file for each language, and English is the source of all others. */
 export const folders = {
   interface: join(root, 'locales'),
-  server: join(root, '../crates/http/locales'),
+  server: join(root, '../crates/texts/locales'),
 } as const;
 export type CatalogName = keyof typeof folders;
 
