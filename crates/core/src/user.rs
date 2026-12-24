@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, LockType, Query};
 use depaper_database::{Connection, FromRow, folded, sort_key};
 use depaper_texts::Text;
 
@@ -92,6 +92,44 @@ impl User {
 
     pub fn with_name(name: TextMatch) -> Filter<Self> {
         Filter::text("username_fold", name)
+    }
+
+    /// Whether the account can do everything, and somebody can sign in with it.
+    fn is_administrator(&self) -> bool {
+        self.is_superuser && self.is_active
+    }
+
+    /// Without any superuser, only somebody with access to the server can repair
+    /// the accounts. So the last one keeps its rights until there is another.
+    async fn keep_a_superuser(
+        &self,
+        connection: &mut Connection,
+        new: Option<&Self>,
+    ) -> Result<(), Error> {
+        if !self.is_administrator() || new.is_some_and(Self::is_administrator) {
+            return Ok(());
+        }
+        let others = Query::select()
+            .column(Alias::new("id"))
+            .from(Alias::new("depaper_users"))
+            .and_where(Expr::col(Alias::new("is_superuser")).eq(true))
+            .and_where(Expr::col(Alias::new("is_active")).eq(true))
+            .and_where(Expr::col(Alias::new("is_internal")).eq(false))
+            .and_where(Expr::col(Alias::new("id")).ne(self.id))
+            .order_by(Alias::new("id"), depaper_database::sea_query::Order::Asc)
+            // Somebody else can remove one of these at the same moment.
+            .lock(LockType::Update)
+            .take();
+        let others: Vec<(i64,)> = connection.fetch_all(&others).await?;
+        if !others.is_empty() {
+            return Ok(());
+        }
+        let field = match new {
+            None => "error",
+            Some(new) if !new.is_superuser => "is_superuser",
+            Some(_) => "is_active",
+        };
+        Err(Problems::one(field, Text::LastSuperuser).into())
     }
 
     /// Who the password must not be similar to.
@@ -341,12 +379,15 @@ impl Editable for User {
                 .await?
                 .into_result(())?;
         }
+        let forbidden = |message| Err(Error::Forbidden(message));
+        if !actor.is_superuser() && old.is_some_and(|user| user.is_superuser) {
+            return forbidden(Text::SuperuserProtected);
+        }
+        if let Some(old) = old {
+            old.keep_a_superuser(connection, new).await?;
+        }
         if actor.is_superuser() {
             return Ok(());
-        }
-        let forbidden = |message| Err(Error::Forbidden(message));
-        if old.is_some_and(|user| user.is_superuser) {
-            return forbidden(Text::SuperuserProtected);
         }
         let Some(new) = new else {
             return Ok(());
@@ -372,9 +413,13 @@ impl Editable for User {
             return forbidden(Text::GroupHasMoreRights);
         }
         // With a new password, the actor could act as this user. A new address
-        // leads to a new password.
+        // leads to a new password, and a trusted proxy names a user only by the
+        // name. An account that is active again has all its rights again.
         if let Some(old) = old
-            && (new.new_password.is_some() || new.email != old.email)
+            && (new.new_password.is_some()
+                || new.email != old.email
+                || new.username != old.username
+                || new.is_active && !old.is_active)
         {
             let codes = crate::actor::codes_of(connection, old.id).await?;
             let has_more = old.is_staff && !actor.is_staff()

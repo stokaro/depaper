@@ -185,6 +185,7 @@ texts! {
     "user-name-taken" => UserNameTaken,
     "group-name-taken" => GroupNameTaken,
     "wrong-user-name" => WrongUserName,
+    "last-superuser" => LastSuperuser,
     "user-has-objects" => UserHasObjects { objects: Vec<Text> },
     "owned-objects" => OwnedObjects { kind: &'static str, count: i64 },
     "password-not-saved" => PasswordNotSaved,

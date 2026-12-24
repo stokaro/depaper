@@ -160,7 +160,7 @@ superuser-protected = Only a superuser can change or delete a superuser.
 # Staff is a mark of an account, like superuser.
 ranks-protected = Only a superuser can change who is a superuser or staff.
 group-has-more-rights = A group in the list has rights for objects that you lack, so you cannot add anybody to it.
-user-has-more-rights = This user has rights that you lack, for example for own documents, so you cannot set the password or the mail address.
+user-has-more-rights = This user has rights that you lack, for example for own documents, so you cannot set the password, the mail address or the user name, and you cannot turn the account on.
 
 ## The API: the content of a request
 
@@ -258,6 +258,8 @@ too-many-levels = Tags can have at most { $levels } levels.
 user-name-taken = Another user has this name.
 group-name-taken = Another group has this name.
 wrong-user-name = A name has at most 150 characters: letters, digits, and @ . + - _
+# Somebody wants to delete the account, turn it off or take its rights away.
+last-superuser = This is the only active superuser. Make another account a superuser first.
 # The answer to the deletion of a user. $objects is a list of the next text, for
 # example "document (3), tag (1)".
 user-has-objects = This user owns objects: { $objects }. Documents in the trash count too. Without an owner, other users could see them. Give them to somebody else first, or keep the account and set it inactive.

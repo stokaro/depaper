@@ -116,7 +116,7 @@ permission-not-own = Sie können das Recht { $permission } nicht geben, weil Sie
 superuser-protected = Nur ein Superuser kann einen Superuser ändern oder löschen.
 ranks-protected = Nur ein Superuser kann ändern, wer Superuser oder Mitarbeiter ist.
 group-has-more-rights = Eine Gruppe in der Liste hat Rechte für Objekte, die Sie nicht haben. Deshalb können Sie niemanden in diese Gruppe aufnehmen.
-user-has-more-rights = Dieser Benutzer hat Rechte, die Sie nicht haben, zum Beispiel für eigene Dokumente. Deshalb können Sie das Passwort und die E-Mail-Adresse nicht festlegen.
+user-has-more-rights = Dieser Benutzer hat Rechte, die Sie nicht haben, zum Beispiel für eigene Dokumente. Deshalb können Sie das Passwort, die E-Mail-Adresse und den Benutzernamen nicht festlegen und das Konto nicht einschalten.
 
 ## The API: the content of a request
 
@@ -199,6 +199,7 @@ too-many-levels = Schlagwörter können höchstens { $levels } Ebenen haben.
 user-name-taken = Ein anderer Benutzer hat diesen Namen.
 group-name-taken = Eine andere Gruppe hat diesen Namen.
 wrong-user-name = Ein Name hat höchstens 150 Zeichen: Buchstaben, Ziffern und @ . + - _
+last-superuser = Das ist der einzige aktive Superuser. Machen Sie zuerst ein anderes Konto zum Superuser.
 user-has-objects = Diesem Benutzer gehören Objekte: { $objects }. Auch Dokumente im Papierkorb zählen. Ohne Eigentümer könnten andere Benutzer sie sehen. Geben Sie sie zuerst jemand anderem, oder behalten Sie das Konto und schalten Sie es aus.
 owned-objects =
     { $kind ->

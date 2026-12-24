@@ -127,6 +127,7 @@ The price is space: the column is as large as the text itself.
 - `result` of a task has a reason that a user can read, never a trace of the program. `input` and `result` go to clients.
 - `private_input`, `claimed_by` and `attempt` of a task are for the queue (#40) and never go to a client. `private_input` has what the work needs, for example the place of an uploaded file. After a failure, `result` names this place too, but only within the data folder. The full path is only in the log. `claimed_by` is a random number that a process chooses at its start, so that the next start finds work whose process is gone. `attempt` counts the attempts of one import, up to three.
 - The server does not delete a user who owns objects, also not with a document in the trash. It answers 400 with the number of objects of each kind. The administrator gives them to somebody else first, or sets the account inactive. paperless-ngx v3.6.3 deletes the user, and everybody can see the objects then (#78). What the server recorded for the user cannot be given away by hand: tasks go to the first active superuser, as in the takeover, and the record of a mail goes to the owner of its rule.
+- One active superuser always remains. The server answers 400 to a request that would delete the last one, set it inactive or take its rights. Without a superuser, only somebody with access to the machine could repair the accounts.
 
 ## Columns with secrets
 

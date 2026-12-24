@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{Test, TestDatabase, everything, grants, holders, input, random_password};
+use common::{Test, TestDatabase, everything, grants, holders, input, owned_by, random_password};
 use depaper_core::{
     Actor, Editable, Error, Found, Group, GroupInput, Holders, NewPassword, SharingInput, User,
     UserInput,
@@ -198,6 +198,104 @@ on_every_system! {
             save::<User>(&test, &actor, id, input).await.unwrap();
         }
         test.archive.delete::<User>(&actor, plain).await.unwrap();
+    }
+
+    /// A trusted proxy names the user, so the name of a strong account is a way
+    /// into it. An account that nobody can use has no rights to give.
+    async fn nobody_gets_the_place_of_a_stronger_account(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let (manager, _) = test.user("manager", &MANAGER).await;
+        let (plain, _) = test.user("plain", &["view_tag"]).await;
+        let (strong, _) = test.user("strong", &["delete_document"]).await;
+        let (staff, _) = test.user("staff", &[]).await;
+        test.change::<User>(staff, UserInput { is_staff: Some(true), ..Default::default() }).await;
+        let (owner, _) = test.user("owner", &[]).await;
+        test.document_type("Private", owned_by(Some(owner))).await;
+        let (member, _) = test.user("member", &[]).await;
+        let powers = test.group("powers", &["delete_document"]).await;
+        test.join(member, &[powers]).await;
+        let actor = test.actor(manager).await;
+
+        let active = |is_active| UserInput { is_active: Some(is_active), ..Default::default() };
+        let named = |name: String| UserInput { username: Some(name), ..Default::default() };
+        for (id, has_more) in
+            [(plain, false), (strong, true), (staff, true), (owner, true), (member, true)]
+        {
+            let renamed = save::<User>(&test, &actor, id, named(format!("other{id}"))).await;
+            assert_eq!(is_forbidden(&renamed), has_more, "{id}");
+            // Fewer rights are always possible.
+            save::<User>(&test, &actor, id, active(false)).await.unwrap();
+            let returned = save::<User>(&test, &actor, id, active(true)).await;
+            assert_eq!(is_forbidden(&returned), has_more, "{id}");
+            let user = test.archive.get::<User>(&actor, id, false).await.unwrap().object;
+            assert_eq!(user.is_active, !has_more, "{id}");
+        }
+        let own = save::<User>(&test, &actor, manager, named("me".into())).await;
+        assert_eq!(own.unwrap().object.username, "me");
+    }
+
+    async fn an_active_superuser_always_remains(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let superuser = |is_superuser| UserInput {
+            is_superuser: Some(is_superuser),
+            ..Default::default()
+        };
+        let active = |is_active| UserInput { is_active: Some(is_active), ..Default::default() };
+        let mut users = Vec::new();
+        for name in ["one", "two", "sleeper", "hidden"] {
+            let (id, _) = test.user(name, &[]).await;
+            test.change::<User>(id, superuser(true)).await;
+            users.push(id);
+        }
+        let [one, two, sleeper, hidden] = users[..] else { unreachable!() };
+        test.change::<User>(sleeper, active(false)).await;
+        test.sql(&format!("UPDATE depaper_users SET is_internal = TRUE WHERE id = {hidden}")).await;
+        let actor = test.actor(one).await;
+        test.archive.delete::<User>(&actor, two).await.unwrap();
+
+        // The own account and the server itself make no difference.
+        for actor in [&actor, &test.system] {
+            let result = save::<User>(&test, actor, one, superuser(false)).await;
+            assert_eq!(fields(result), ["is_superuser"]);
+            let result = save::<User>(&test, actor, one, active(false)).await;
+            assert_eq!(fields(result), ["is_active"]);
+            assert_eq!(fields(test.archive.delete::<User>(actor, one).await), ["error"]);
+        }
+        let both = UserInput { is_superuser: Some(false), ..active(false) };
+        assert_eq!(fields(save::<User>(&test, &actor, one, both).await), ["is_superuser"]);
+        // Other changes of this account are fine, and so are the others.
+        let rename = UserInput { username: Some("first".into()), ..Default::default() };
+        save::<User>(&test, &actor, one, rename).await.unwrap();
+        save::<User>(&test, &actor, sleeper, superuser(false)).await.unwrap();
+        save::<User>(&test, &actor, sleeper, superuser(true)).await.unwrap();
+        save::<User>(&test, &actor, sleeper, active(true)).await.unwrap();
+        save::<User>(&test, &actor, one, superuser(false)).await.unwrap();
+    }
+
+    async fn two_superusers_cannot_remove_each_other(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let superuser = UserInput { is_superuser: Some(true), ..Default::default() };
+        let (one, _) = test.user("one", &[]).await;
+        let (two, _) = test.user("two", &[]).await;
+        for round in 0..15 {
+            for id in [one, two] {
+                test.change::<User>(id, superuser.clone()).await;
+            }
+            let (first, second) = (test.actor(one).await, test.actor(two).await);
+            let change = || match round % 3 {
+                0 => UserInput { is_superuser: Some(false), ..Default::default() },
+                _ => UserInput { is_active: Some(false), ..Default::default() },
+            };
+            let (left, right) = tokio::join!(
+                save::<User>(&test, &first, two, change()),
+                save::<User>(&test, &second, one, change()),
+            );
+            assert_eq!([&left, &right].iter().filter(|result| result.is_ok()).count(), 1);
+            for id in [one, two] {
+                let active = UserInput { is_active: Some(true), ..Default::default() };
+                test.change::<User>(id, active).await;
+            }
+        }
     }
 
     async fn a_manager_of_accounts_reaches_no_object_of_others(test: TestDatabase) {

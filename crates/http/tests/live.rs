@@ -96,6 +96,7 @@ async fn browser(running: &Running, session: &str) -> Live {
 #[tokio::test]
 async fn only_a_session_opens_the_connection() {
     let server = server().await;
+    server.superuser("other").await;
     let user = server.superuser("anna").await;
     let running = server.run(&[]).await;
     let token = format!("Token {}", user.token);
