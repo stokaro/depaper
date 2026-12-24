@@ -32,7 +32,9 @@ Two versions with the same list look the same. This has three effects:
 - A version after v3.6.3 that changes no table is accepted, also if its number begins with v3.7. Depaper cannot notice it. Option D wanted to accept only versions of the same minor series, and this is not possible. The risk is small: the data has the form that Depaper knows, but a new version can give an old column a new meaning.
 - Depaper cannot tell v2.20.15 from v2.20.13. Its message says so, and the first step for a user who is not sure is v2.20.15.
 
-An update adds the changes of a new part at the end of the list. If the list has a part after the last change of v3.6.3 that Depaper does not know, it stops too. Parts that come before are left from old versions.
+Depaper also stops at a part that it does not know, wherever the part is in the list. An update adds a new part at the end, but a new installation has its parts in another order, so the place says nothing.
+
+Two lists in `crates/takeover/src/versions.rs` have the exceptions, with full names. The first one has the parts of earlier versions, whose names stay in the table when an update removes the part. The second one has the short forms of old changes, which an update from version 2 adds at the end. A name that only looks like one of these is unknown, and the message says it.
 
 ## Measurement
 

@@ -51,7 +51,9 @@ pub enum Error {
         "{place} is from a version of paperless-ngx that this version of Depaper does not know: \
          it has the change \"{found}\". Depaper can take over databases of {ACCEPTED}, and it has \
          changed nothing. Continue with your version of paperless-ngx until a new version of \
-         Depaper knows it, or restore the backup from before the update. {STEPS}"
+         Depaper knows it, or restore the backup from before the update. If your version is not \
+         newer, write the name of the change to https://github.com/stokaro/depaper/issues. \
+         {STEPS}"
     )]
     NewVersion { place: String, found: String },
 

@@ -1,9 +1,7 @@
 use futures_util::TryStreamExt;
 use futures_util::stream::BoxStream;
 use sqlx::sqlite::SqliteConnectOptions;
-use sqlx::{
-    AssertSqlSafe, Connection as _, Executor, MySqlConnection, PgConnection, SqliteConnection,
-};
+use sqlx::{AssertSqlSafe, Connection as _, MySqlConnection, PgConnection, SqliteConnection};
 
 use crate::connection::{
     connect_error, mariadb_connection, postgres_connection, settle_encryption,
@@ -32,7 +30,13 @@ impl Snapshot {
                     .busy_timeout(*timeout);
                 let first = SqliteConnection::connect_with(&options).await;
                 let mut connection = first.map_err(|source| connect_error(settings, source))?;
-                connection.execute("BEGIN").await?;
+                // The first query reads the head of the file.
+                let query = sqlx::raw_sql("BEGIN; SELECT count(*) FROM sqlite_schema");
+                let result = query.execute(&mut connection).await;
+                result.map_err(|source| Error::Damaged {
+                    path: file.clone(),
+                    source,
+                })?;
                 Link::Sqlite(connection)
             }
             // The caller can need hours between two rows, and a server can

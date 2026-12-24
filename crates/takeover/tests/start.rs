@@ -198,14 +198,24 @@ on_both_systems! {
         refused(&old, &["does not know", "paperless_mail.0005_new", "restore the backup"]).await;
         old.run_old("UPDATE django_migrations SET app = 'new_part', name = '0001_initial' WHERE id = 900").await;
         refused(&old, &["new_part.0001_initial"]).await;
+        // A new installation of a later version has its parts in another order.
+        old.run_old("UPDATE django_migrations SET id = -1 WHERE id = 900").await;
+        refused(&old, &["new_part.0001_initial"]).await;
+        old.run_old("UPDATE django_migrations SET app = 'documents', name = '0033_squashed', id = 900 WHERE id = -1").await;
+        refused(&old, &["documents.0033_squashed"]).await;
         // Old installations have parts that later versions do not use anymore.
-        old.run_old("UPDATE django_migrations SET app = 'django_celery_results', id = -1 WHERE id = 900").await;
+        for (part, id) in [("django_celery_results", -1), ("django_q", 901)] {
+            old.run_old(&format!("UPDATE django_migrations SET app = '{part}', name = '0001_initial', id = {id} WHERE id IN (900, -1)")).await;
+            check(&old.places).await.unwrap();
+        }
         old.start().await.unwrap().close().await;
     }
 
     async fn an_incomplete_database_is_refused(old: Installation) {
         old.run_old("DELETE FROM django_migrations WHERE app = 'mfa'").await;
         refused(&old, &["incomplete", "mfa"]).await;
+        old.run_old("DELETE FROM django_migrations").await;
+        refused(&old, &["is incomplete: each change of the part documents in the table django_migrations is missing"]).await;
     }
 
     async fn a_missing_table_is_noticed(old: Installation) {
@@ -448,6 +458,18 @@ async fn an_old_mariadb_database_is_refused() {
     old.start_fails(&["cannot take data over from MariaDB"])
         .await;
     assert_eq!(old.content().await, [""; 0]);
+}
+
+#[tokio::test]
+async fn a_damaged_old_file_is_named() {
+    let old = Installation::old(System::Sqlite).await;
+    fs::write(old.old_file(), "a".repeat(5000)).unwrap();
+    let error = check(&old.places).await.unwrap_err();
+    let reason = std::error::Error::source(&error).unwrap();
+    let error = format!("{error}: {reason}");
+    for part in ["db.sqlite3", "restore it from a backup", "not a database"] {
+        assert!(error.contains(part), "{error}");
+    }
 }
 
 /// The other program of the next test. A lock of the own process would not

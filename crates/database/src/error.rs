@@ -31,6 +31,16 @@ pub enum Error {
     Query(#[from] sqlx::Error),
 
     #[error(
+        "cannot read the SQLite file {}; if it is damaged, restore it from a backup",
+        path.display()
+    )]
+    Damaged {
+        path: PathBuf,
+        #[source]
+        source: sqlx::Error,
+    },
+
+    #[error(
         "the SQLite file {} is not there or is not the one that Depaper opened; \
          start Depaper again when the right file is there",
         path.display()

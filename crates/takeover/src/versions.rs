@@ -54,6 +54,50 @@ const EARLIER: [(&str, &str); 6] = [
     ("0030_note_format", "paperless-ngx v3.5"),
 ];
 
+/// The parts of earlier versions. Their names stay in the table when an update
+/// removes the part. We saw them in the databases that these versions wrote.
+const OLD_PARTS: [&str; 2] = ["django_celery_results", "django_q"];
+
+/// An update from version 2 records the short forms of old migrations after all
+/// others, so they say nothing about the version.
+const SHORT_FORMS: [(&str, &str); 11] = [
+    (
+        "documents",
+        "0004_auto_20160114_1844_squashed_0011_auto_20160303_1929",
+    ),
+    (
+        "documents",
+        "0015_add_insensitive_to_match_squashed_0018_auto_20170715_1712",
+    ),
+    (
+        "documents",
+        "1006_auto_20201208_2209_squashed_1011_auto_20210101_2340",
+    ),
+    (
+        "documents",
+        "1016_auto_20210317_1351_squashed_1020_merge_20220518_1839",
+    ),
+    (
+        "documents",
+        "1022_paperlesstask_squashed_1036_alter_savedviewfilterrule_rule_type",
+    ),
+    (
+        "documents",
+        "1045_alter_customfieldinstance_value_monetary_squashed_1049_document_deleted_at_document_restored_at",
+    ),
+    ("documents", "0001_squashed"),
+    ("documents", "0002_squashed"),
+    (
+        "paperless_mail",
+        "0001_initial_squashed_0009_mailrule_assign_tags",
+    ),
+    (
+        "paperless_mail",
+        "0011_remove_mailrule_assign_tag_squashed_0024_alter_mailrule_name_and_more",
+    ),
+    ("paperless_mail", "0001_squashed"),
+];
+
 /// Every database of version 3 has this migration, and none of version 2.
 const FIRST_OF_VERSION_3: &str = "0003_remove_document_storage_type";
 
@@ -69,9 +113,18 @@ pub fn check(migrations: &[(String, String)], place: impl Fn() -> String) -> Res
         found: format!("{app}.{name}"),
     };
     let (_, last_of_documents) = LAST_MIGRATIONS[0];
-    let Some(last_of_documents) = position("documents", last_of_documents) else {
+    if position("documents", last_of_documents).is_none() {
         return Err(older(migrations, place()));
+    }
+    // A new installation has them in any order, so the place of an unknown part
+    // says nothing.
+    let is_known = |part: &str| {
+        let mut parts = LAST_MIGRATIONS.iter().map(|(app, _)| app);
+        parts.any(|known| *known == part) || OLD_PARTS.contains(&part)
     };
+    if let Some((app, name)) = migrations.iter().find(|(app, _)| !is_known(app)) {
+        return Err(newer(app, name));
+    }
     for (app, last) in LAST_MIGRATIONS {
         let Some(last) = position(app, last) else {
             return Err(Error::Incomplete {
@@ -80,18 +133,11 @@ pub fn check(migrations: &[(String, String)], place: impl Fn() -> String) -> Res
             });
         };
         let mut later = migrations[last + 1..].iter();
-        if let Some((_, name)) = later.find(|(a, name)| a == app && !is_short_form(name)) {
+        if let Some((_, name)) = later.find(|(a, name)| a == app && !is_short_form(app, name)) {
             return Err(newer(app, name));
         }
     }
-    // An update adds a new part at the end. A part that came before is left from
-    // an old version.
-    let is_known = |app: &str| LAST_MIGRATIONS.iter().any(|(known, _)| *known == app);
-    let mut later = migrations[last_of_documents + 1..].iter();
-    match later.find(|(app, _)| !is_known(app)) {
-        Some((app, name)) => Err(newer(app, name)),
-        None => Ok(()),
-    }
+    Ok(())
 }
 
 fn older(migrations: &[(String, String)], place: String) -> Error {
@@ -100,7 +146,7 @@ fn older(migrations: &[(String, String)], place: String) -> Error {
         .any(|(app, name)| app == "documents" && name == FIRST_OF_VERSION_3);
     let mut names = migrations
         .iter()
-        .filter(|(app, name)| app == "documents" && !is_short_form(name))
+        .filter(|(app, name)| app == "documents" && !is_short_form(app, name))
         .map(|(_, name)| name.as_str());
     // Version 2 records short forms of old migrations after newer ones, but its
     // numbers never begin again.
@@ -109,7 +155,12 @@ fn older(migrations: &[(String, String)], place: String) -> Error {
     } else {
         names.max()
     };
-    let found = found.unwrap_or("nothing");
+    let Some(found) = found else {
+        return Error::Incomplete {
+            place,
+            missing: "each change of the part documents in the table django_migrations".into(),
+        };
+    };
     let known = EARLIER.iter().find(|(last, _)| *last == found);
     let version = known.map(|(_, version)| *version);
     if is_version_3 {
@@ -127,8 +178,6 @@ fn older(migrations: &[(String, String)], place: String) -> Error {
     }
 }
 
-/// An update from version 2 records the short forms of old migrations after all
-/// others.
-fn is_short_form(name: &str) -> bool {
-    name.ends_with("_squashed")
+fn is_short_form(app: &str, name: &str) -> bool {
+    SHORT_FORMS.contains(&(app, name))
 }
