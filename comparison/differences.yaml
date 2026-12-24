@@ -1167,11 +1167,39 @@
   issue: 80
   reason: The header has the name in both forms, as for the file of a document.
 - case: system/logo
+  field: body.app_logo
+  reference: <server>/logo/drawing.svg
+  depaper: <server>/logo/drawing.png
+  issue: 80
+  reason: Depaper draws an SVG logo itself and stores a PNG file, because a browser runs scripts in a drawing and a small file can stop it.
+- case: system/logo
   field: headers.content-disposition
   reference: attachment; filename="drawing.svg"
-  depaper: attachment; filename="drawing.svg"; filename*=utf-8''drawing.svg
+  depaper: attachment; filename="drawing.png"; filename*=utf-8''drawing.png
   issue: 80
-  reason: The header has the name in both forms, as for the file of a document.
+  reason: The logo is a PNG file, and the header has the name in both forms.
+- case: system/logo
+  field: headers.content-type
+  reference: image/svg+xml
+  depaper: image/png
+  issue: 80
+  reason: Depaper stores a drawing as a PNG file.
+- case: system/logo
+  field: body.file
+  reference: text 89 bytes, 056eec4af204ab6a40c4676a7361fbc9c6216a753f316d303a6606c95d2aa3ad
+  depaper: PNG 97826 bytes, e9904ed78ee7a975017960a951af40bd340a99c21d3635c27beff93abc6e0bf0
+  issue: 80
+  reason: Depaper stores a drawing as a PNG file.
+- case: system/logo
+  field: body.*
+  reference: text 89 bytes, 056eec4af204ab6a40c4676a7361fbc9c6216a753f316d303a6606c95d2aa3ad
+  issue: 80
+  reason: Depaper stores a drawing as a PNG file.
+- case: system/logo
+  field: body.*
+  depaper: PNG 97826 bytes, e9904ed78ee7a975017960a951af40bd340a99c21d3635c27beff93abc6e0bf0
+  issue: 80
+  reason: Depaper stores a drawing as a PNG file.
 - case: system/arguments of the text recognition
   field: status
   reference: 400

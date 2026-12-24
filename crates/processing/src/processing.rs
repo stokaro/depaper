@@ -21,6 +21,9 @@ pub(crate) const MOST_TEXT: u64 = 64 << 20;
 
 /// The name of the own child process in messages.
 const DEPAPER: &str = "Depaper";
+/// For a logo in the format SVG, whose user waits for the answer. A usual one
+/// needs less than a second.
+const DRAWING_TIME: Duration = Duration::from_secs(10);
 
 /// What the child processes may use.
 #[derive(Clone, Debug, PartialEq)]
@@ -395,16 +398,29 @@ impl Processing {
         })
     }
 
-    /// Checks a file that everybody will load as the logo. The result is safe in
-    /// a browser, and JPEG and PNG files have nothing but their pixels in it.
+    /// Checks a file that everybody will load as the logo. The result is a
+    /// picture, and JPEG and PNG files have nothing but their pixels in it. A
+    /// drawing in the format SVG becomes a PNG file.
     pub fn logo(&self, content: &[u8], pixels: Option<u64>, stop: &Stop) -> Result<Logo> {
         let _place = enter(&self.short_gate, 1, stop)?;
         let folder = self.folder()?;
         let file = folder.path().join("sent");
         std::fs::write(&file, content)?;
-        let end = self.short_end();
-        let answer = self.work(&file, folder.path(), Task::Logo { pixels }, 1, end, stop)?;
-        let Answer::Logo(kind) = answer else {
+        let is_drawing = job::is_xml(content);
+        let mut end = self.short_end();
+        if is_drawing {
+            end = end.min(Instant::now() + DRAWING_TIME);
+        }
+        let answer = self.work(&file, folder.path(), Task::Logo { pixels }, 1, end, stop);
+        let Answer::Logo(kind) = answer.map_err(|error| match error {
+            // A few lines can draw thousands of millions of copies.
+            error if is_drawing && (is_end_of_depaper(&error) || took_too_long(&error)) => {
+                let reason = "it needs too much time or memory".into();
+                FileError::SvgNotAllowed { reason }.into()
+            }
+            error => error,
+        })?
+        else {
             return Err(unexpected());
         };
         Ok(Logo {
@@ -601,6 +617,13 @@ fn is_end_of_depaper(error: &Error) -> bool {
         return false;
     };
     program == DEPAPER
+}
+
+fn took_too_long(error: &Error) -> bool {
+    matches!(
+        error,
+        Error::Installation(InstallationError::TookTooLong { .. })
+    )
 }
 
 /// Removes what a process left that did not come to its end.

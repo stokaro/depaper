@@ -126,7 +126,7 @@ mod tests {
 
     #[test]
     fn a_name_is_safe_and_ends_with_the_type() {
-        use LogoKind::{Gif, Jpeg, Png, Svg};
+        use LogoKind::{Gif, Jpeg, Png};
         for (sent, kind, expected) in [
             ("My Logo (1).png", Png, "My_Logo_1.png"),
             ("../../x.png", Png, "x.png"),
@@ -134,9 +134,9 @@ mod tests {
             ("Äö ß.png", Png, "Äö_ß.png"),
             ("photo.jpeg", Jpeg, "photo.jpeg"),
             ("photo.png", Jpeg, "photo.jpg"),
-            ("a.b.svg", Svg, "a.b.svg"),
-            ("logo.html", Svg, "logo.html.svg"),
-            ("..svg", Svg, "logo.svg"),
+            ("a.b.svg", Png, "a.b.png"),
+            ("logo.html", Png, "logo.html.png"),
+            ("..svg", Png, "logo.png"),
             (".png", Png, "logo.png"),
             ("", Gif, "logo.gif"),
             ("..", Gif, "logo.gif"),

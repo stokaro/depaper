@@ -2,7 +2,7 @@
 //! nothing in it may act, or tell another server who looks at it.
 
 use std::io::Cursor;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use image::codecs::jpeg::JpegEncoder;
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
@@ -13,13 +13,12 @@ use super::svg;
 use crate::error::{Error, FileError, Result};
 use crate::processing::cannot_read;
 
-/// The kinds of pictures that can be a logo.
+/// What the file of a logo is after the check.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LogoKind {
     Gif,
     Jpeg,
     Png,
-    Svg,
 }
 
 impl LogoKind {
@@ -29,14 +28,14 @@ impl LogoKind {
             Self::Gif => "gif",
             Self::Jpeg => "jpg",
             Self::Png => "png",
-            Self::Svg => "svg",
         }
     }
 }
 
 /// The checked content of a logo. JPEG and PNG files are written again, so that
-/// only the pixels stay, and no place, no name of a camera and no hidden data.
-pub fn read(input: &Path, limit: Option<u64>) -> Result<(LogoKind, Vec<u8>)> {
+/// only the pixels stay, and no place, no name of a camera and no hidden data. A
+/// drawing in the format SVG becomes a PNG file.
+pub fn read(input: &Path, limit: Option<u64>, fonts: &[PathBuf]) -> Result<(LogoKind, Vec<u8>)> {
     let data = std::fs::read(input).map_err(|error| cannot_read(&error))?;
     if data.is_empty() {
         return Err(FileError::Empty.into());
@@ -59,21 +58,25 @@ pub fn read(input: &Path, limit: Option<u64>) -> Result<(LogoKind, Vec<u8>)> {
             Ok((LogoKind::Jpeg, new))
         }
         Ok(ImageFormat::Png) => {
-            let mut new = Cursor::new(Vec::new());
             let image = decode(&data, ImageFormat::Png, limit)?;
-            let written = image.write_to(&mut new, ImageFormat::Png);
-            written.map_err(|error| Error::answer("the PNG writer", error))?;
-            Ok((LogoKind::Png, new.into_inner()))
+            Ok((LogoKind::Png, png(&image)?))
         }
         _ if svg::is_xml(&data) => {
-            svg::check(&data)?;
-            Ok((LogoKind::Svg, data))
+            let image = svg::draw(&data, limit, fonts)?;
+            Ok((LogoKind::Png, png(&image)?))
         }
         _ => Err(FileError::NoLogo.into()),
     }
 }
 
-fn decode(data: &[u8], format: ImageFormat, limit: Option<u64>) -> Result<DynamicImage> {
+pub fn png(image: &DynamicImage) -> Result<Vec<u8>> {
+    let mut file = Cursor::new(Vec::new());
+    let written = image.write_to(&mut file, ImageFormat::Png);
+    written.map_err(|error| Error::answer("the PNG writer", error))?;
+    Ok(file.into_inner())
+}
+
+pub fn decode(data: &[u8], format: ImageFormat, limit: Option<u64>) -> Result<DynamicImage> {
     let reader = ImageReader::with_format(Cursor::new(data), format);
     let mut decoder = reader.into_decoder().map_err(image_error)?;
     let (width, height) = decoder.dimensions();
@@ -103,7 +106,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join("logo");
         std::fs::write(&file, data).unwrap();
-        read(&file, limit)
+        read(&file, limit, &[])
     }
 
     fn picture() -> RgbaImage {

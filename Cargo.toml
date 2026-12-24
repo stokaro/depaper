@@ -25,3 +25,11 @@ opt-level = 3
 # Reading pictures and fonts is slow without optimization.
 [profile.dev.package.depaper-processing]
 opt-level = 2
+[profile.dev.package.fdeflate]
+opt-level = 2
+[profile.dev.package.png]
+opt-level = 2
+[profile.dev.package.resvg]
+opt-level = 2
+[profile.dev.package.tiny-skia]
+opt-level = 2

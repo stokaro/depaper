@@ -13,7 +13,7 @@ use image::{ImageFormat, Rgb, RgbImage};
 use serde_json::{Value, json};
 
 const ONE: &str = "/api/config/1/";
-const SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2"><path id="a" fill="#0b5468" d="M0 0h2v2z"/><use href="#a"/></svg>"##;
+const SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 2"><path id="a" fill="#0b5468" d="M0 0h2v2h-2z"/><use href="#a"/></svg>"##;
 
 fn picture(format: ImageFormat) -> Vec<u8> {
     let mut file = Cursor::new(Vec::new());
@@ -53,30 +53,36 @@ on_every_system! {
 
         let parts = [logo("../../Äö (1).svg", SVG.as_bytes()), text("app_title", "Our papers")];
         let saved = send(&anna, &parts).await;
-        let address = "http://depaper.test/docs/logo/%C3%84%C3%B6_1.svg";
+        let address = "http://depaper.test/docs/logo/%C3%84%C3%B6_1.png";
         assert_eq!(saved.ok()["app_logo"], address);
         assert_eq!(saved.json["app_title"], "Our papers");
-        assert_eq!(files(&server), ["Äö_1.svg"]);
+        assert_eq!(files(&server), ["Äö_1.png"]);
         // Without a credential, and also under the name of another logo.
-        for path in ["/logo/", "/logo/%C3%84%C3%B6_1.svg", "/docs/logo/other.png"] {
+        for path in ["/logo/", "/logo/%C3%84%C3%B6_1.png", "/docs/logo/other.png"] {
             let answer = server.get(path).send().await;
-            assert_eq!((answer.status.as_u16(), &*answer.text), (200, SVG), "{path}");
-            assert_eq!(answer.header("content-type"), "image/svg+xml");
+            assert_eq!(answer.status, 200, "{path}");
+            assert_eq!(answer.header("content-type"), "image/png");
             assert!(answer.header("content-disposition").starts_with("attachment; "));
             assert!(answer.header("content-security-policy").ends_with("; sandbox"));
         }
+        // No browser gets the drawing itself.
+        let drawn = fs::read(server.folder.path().join("media/logo/Äö_1.png")).unwrap();
+        let drawn = image::load_from_memory(&drawn).unwrap().into_rgba8();
+        assert_eq!(drawn.dimensions(), (2000, 1000));
+        assert_eq!(drawn.get_pixel(10, 10).0, [0x0b, 0x54, 0x68, 255]);
+        assert_eq!(drawn.get_pixel(1990, 990).0, [0; 4]);
         // The pages show both without a restart.
         let page = server.get("/accounts/login/").send().await.text;
-        assert!(page.contains(r#"src="/docs/logo/Äö_1.svg" alt="Our papers""#), "{page}");
+        assert!(page.contains(r#"src="/docs/logo/Äö_1.png" alt="Our papers""#), "{page}");
         let settings = anna.get("/api/ui_settings/").await.json["settings"].clone();
-        assert_eq!(settings["app_logo"], "/logo/Äö_1.svg");
+        assert_eq!(settings["app_logo"], "/logo/Äö_1.png");
         assert_eq!(settings["app_title"], "Our papers");
 
         // A client that changes another setting sends the address back.
         let mut object = saved.json.clone();
         object["app_title"] = json!("Papers");
         assert_eq!(anna.send("PUT", ONE, object.clone()).await.ok(), &object);
-        assert_eq!(files(&server), ["Äö_1.svg"]);
+        assert_eq!(files(&server), ["Äö_1.png"]);
 
         let saved = send(&anna, &[logo("new.png", &picture(ImageFormat::Png))]).await;
         assert_eq!(saved.ok()["app_logo"], "http://depaper.test/docs/logo/new.png");
@@ -107,13 +113,13 @@ on_every_system! {
         send(&anna, &[logo("a.svg", SVG.as_bytes())]).await.ok();
         let folder = server.folder.path().join("media/logo");
         // The other program has put its own file there.
-        fs::remove_file(folder.join("a.svg")).unwrap();
-        fs::write(folder.join("a.svg"), "other").unwrap();
-        fs::write(folder.join("b.svg"), "other").unwrap();
+        fs::remove_file(folder.join("a.png")).unwrap();
+        fs::write(folder.join("a.png"), "other").unwrap();
+        fs::write(folder.join("b.png"), "other").unwrap();
         let saved = send(&anna, &[logo("b.svg", SVG.as_bytes())]).await;
         let name = saved.ok()["app_logo"].as_str().unwrap().rsplit('/').next().unwrap();
         assert!(name.starts_with("b_"), "{name}");
-        assert_eq!(files(&server), ["a.svg", "b.svg", name]);
+        assert_eq!(files(&server), ["a.png", "b.png", name]);
 
         // An old installation without a logo can have an empty text there.
         server.test.sql("UPDATE depaper_configuration SET value = '\"\"' WHERE name = 'app_logo'").await;
@@ -127,10 +133,10 @@ on_every_system! {
         // This one is from the takeover: nothing says that Depaper stored it.
         server.test.sql("DELETE FROM depaper_configuration WHERE name = 'depaper_logo_file'").await;
         send(&anna, &[logo("c.svg", SVG.as_bytes())]).await.ok();
-        assert_eq!(files(&server), ["a.svg", "b.svg", name, "c.svg"]);
+        assert_eq!(files(&server), ["a.png", "b.png", name, "c.png"]);
         assert_eq!(anna.delete(ONE).await.status, 204);
-        assert_eq!(files(&server), ["a.svg", "b.svg", name]);
-        for name in ["a.svg", "b.svg"] {
+        assert_eq!(files(&server), ["a.png", "b.png", name]);
+        for name in ["a.png", "b.png"] {
             assert_eq!(fs::read(folder.join(name)).unwrap(), b"other");
         }
     }
@@ -154,7 +160,7 @@ on_every_system! {
             other.ok();
             let current = anna.get(ONE).await.json;
             let expected = match current["app_title"].as_str() {
-                Some("One") => "one.svg",
+                Some("One") => "one.png",
                 _ => "other.png",
             };
             assert_eq!(files(&server), [expected]);
@@ -170,6 +176,7 @@ async fn a_file_that_is_no_logo_changes_nothing() {
     let server = Server::new(TestDatabase::create(depaper_database::System::Sqlite).await).await;
     let anna = server.superuser("anna").await;
     send(&anna, &[logo("good.svg", SVG.as_bytes())]).await.ok();
+    let good = fs::read(server.folder.path().join("media/logo/good.png")).unwrap();
     let script = SVG.replace("<use href=\"#a\"/>", "<script>alert(1)</script>");
     let handler = SVG.replace("<svg ", "<svg onload=\"alert(1)\" ");
     let outside = SVG.replace("#a\"/>", "https://example.test/a.svg#a\"/>");
@@ -193,19 +200,19 @@ async fn a_file_that_is_no_logo_changes_nothing() {
         let fields: Vec<_> = answer.json.as_object().unwrap().keys().collect();
         assert_eq!(fields, ["app_logo"], "{name}: {}", answer.text);
     }
-    assert_eq!(files(&server), ["good.svg"]);
-    assert_eq!(server.get("/logo/").send().await.text, SVG);
+    assert_eq!(files(&server), ["good.png"]);
+    assert!(fs::read(server.folder.path().join("media/logo/good.png")).unwrap() == good);
     assert_eq!(anna.get(ONE).await.json["app_title"], Value::Null);
 
     // Nobody has chosen a file in the form.
     let parts = [logo("", b""), text("app_title", "New")];
     assert_eq!(send(&anna, &parts).await.ok()["app_title"], "New");
-    assert_eq!(files(&server), ["good.svg"]);
+    assert_eq!(files(&server), ["good.png"]);
     // A user without the right does not even start the check.
     let bert = server
         .user("bert", &["view_applicationconfiguration"])
         .await;
     let answer = send(&bert, &[logo("bert.svg", SVG.as_bytes())]).await;
     assert_eq!(answer.status, 403);
-    assert_eq!(files(&server), ["good.svg"]);
+    assert_eq!(files(&server), ["good.png"]);
 }

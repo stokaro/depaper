@@ -59,6 +59,7 @@ use self::context::{Context, Wishes};
 pub use self::convert::Converted;
 pub use self::logo::LogoKind;
 pub use self::named_fonts::UNKNOWN;
+pub use self::svg::is_xml;
 pub use self::text_picture::read_font;
 use self::viewer::Viewer;
 use crate::child::Bounds;
@@ -305,7 +306,7 @@ fn work() -> Result<Answer> {
             Ok(Answer::Picture(width, height))
         }
         Task::Logo { pixels } => {
-            let (kind, content) = logo::read(input, pixels)?;
+            let (kind, content) = logo::read(input, pixels, &request.programs.fonts)?;
             std::fs::write(LOGO, content)?;
             Ok(Answer::Logo(kind))
         }

@@ -637,13 +637,14 @@ on_both_systems! {
         let (_, admin) = give_credentials(&old, 2).await;
         let folder = old.places.media_directory.join("logo");
         fs::create_dir_all(&folder).unwrap();
-        for name in ["logo.png", "first.svg"] {
+        for name in ["logo.png", "first.png"] {
             fs::write(folder.join(name), "old").unwrap();
         }
         let send = |address: &str, name: &str| {
             let form = format!(
                 "--part\r\nContent-Disposition: form-data; name=\"app_logo\"; \
-                 filename=\"{name}\"\r\n\r\n<svg xmlns=\"http://www.w3.org/2000/svg\"/>\r\n--part--\r\n"
+                 filename=\"{name}\"\r\n\r\n<svg xmlns=\"http://www.w3.org/2000/svg\">\
+                 <path d=\"M0 0h9v9z\"/></svg>\r\n--part--\r\n"
             );
             let headers = [
                 ("Authorization", &*admin),
@@ -665,7 +666,7 @@ on_both_systems! {
         let first = send(&address, "first.svg");
         assert!(first.exists());
         assert_old("logo.png");
-        assert_old("first.svg");
+        assert_old("first.png");
         let second = send(&address, "second.svg");
         assert!(second.exists() && !first.exists());
         server.signal("-TERM");
@@ -679,7 +680,7 @@ on_both_systems! {
         let address = server.wait_for("listening on ");
         let third = send(&address, "third.svg");
         assert!(third.exists());
-        for name in ["logo.png", "first.svg", "second.svg"] {
+        for name in ["logo.png", "first.png", "second.png"] {
             assert_old(name);
         }
         server.signal("-TERM");

@@ -26,7 +26,7 @@ const TOO_LARGE: &str = "This file is too large for a preview.";
 const TABULATOR: f32 = 8.0;
 
 /// It has Latin, Greek and Cyrillic letters.
-const BUILT_IN: &[u8] = include_bytes!("../../fonts/LiberationSerif-Regular.ttf");
+pub const BUILT_IN: &[u8] = include_bytes!("../../fonts/LiberationSerif-Regular.ttf");
 
 /// Draws the first lines. `font` is a file in place of the built-in font.
 pub fn draw(input: &Path, font: Option<&Path>) -> Result<Picture> {
