@@ -1,4 +1,4 @@
-import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react';
+import { useContext, useEffectEvent, useLayoutEffect, useRef } from 'react';
 import { useHref, useLocation } from 'react-router';
 import { RouterContext } from '../parts/here.ts';
 import { usePreference } from '../start/app.tsx';
@@ -61,7 +61,8 @@ export function useKeysEverywhere(name: string, actions: readonly Given[]): void
     event.stopPropagation();
     if (!event.repeat) action.run();
   });
-  useEffect(() => {
+  // Before the browser draws: who sees the page can use its keys.
+  useLayoutEffect(() => {
     const listen = (event: KeyboardEvent) => press(event);
     window.addEventListener('keydown', listen, true);
     return () => window.removeEventListener('keydown', listen, true);

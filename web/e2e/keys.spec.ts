@@ -290,6 +290,7 @@ test.describe('the list of keys', () => {
     );
     expect(await keysIn(page, 'Everywhere')).toEqual(everywhere);
     await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
 
     await page.keyboard.press('o');
     await expect(page.getByRole('textbox', { name: 'Title' })).toBeVisible();
