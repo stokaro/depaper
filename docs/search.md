@@ -98,28 +98,32 @@ A word without a field looks in the title, in the text, and in the names of the 
 | `"2025-03-04 15:30"`, `"2025-03-04T15:30:00Z"`, `20250304153000` | the minute or the second. `Z` is UTC |
 | `today`, `yesterday`, `tomorrow` | the day |
 | `this week`, `previous month`, `last quarter`, `this year` | the week, month, quarter or year of the calendar. A week begins on Monday |
-| `december`, `dec` | the month in this year |
-| `"december 2025"`, `"12 december 2025"`, `"december 12 2025"` | the month or the day. The quotes are needed |
+| `december`, `dec`, `sept` | the month in this year |
+| `"december 2025"`, `"2025 december 12"`, `"12 december 2025"`, `"december 12 2025"` | the month or the day |
+| `"dec 24"`, `"24 dec"` | the day in this year |
+| `"december 12, 2025"`, `december,2025`, `24,dec` | A comma is the same as a space. Without spaces, a date needs no quotes |
 | `"last monday"`, `"next tuesday"` | the day. The quotes are needed |
 | `now`, `-7d`, `"-1 week"`, `"+2 days"`, `now-1h`, `now+2d` | a moment |
 
-- `[2024 to 2025]` begins with the first day of 2024 and ends with the last day of 2025. One end can be missing: `[2024 to]`. If the start is after the end, they change places. `{` and `}` mean the same as `[` and `]` here.
-- In a range, values of several words need no quotes: `[-1 week to now]`, `[previous month to today]`. An end can have single quotes, but no double ones.
+- `[2024 to 2025]` begins with the first day of 2024 and ends with the last day of 2025. One end can be missing: `[2024 to]`. `{` and `}` mean the same as `[` and `]` here.
+- In a range, a start without a year gets the year of the end, and an end without a year gets this year; if the start is later then, the one without a year moves, the start one year back or the end to the next year that fits. So `[october to march]` begins in October of the last year, and `[december to january 2024]` in December 2023. If both have a year, they change places.
+- `[november to 2026]` is refused. A month or a day in front of a year alone needs a year too, as in `[2025-11 to 2026]`.
+- Outside of a range, a value of several words needs quotes. Only `this week`, `previous month` and the others of this kind need none. In a range, no value needs them: `[-1 week to now]`, `[dec 24 to jan 5]`. An end can have single quotes, but no double ones.
 - `created` is a date without a time, so a moment stands for its day. `added` and `modified` are moments, and `now` alone finds none of them.
 - With a sign, `m` is a minute and `mo` a month: `-10m`, `-10mo`. After `now`, `m` is a minute and `M` a month: `now-1M`.
 - The server reads the clock at each search, so a saved view with `created:today` shows other documents on the next day.
 
-A wrong value has the status 400. The answer lists all wrong values of the query, and says for each what is right.
+A wrong value has the status 400. The answer lists all wrong values of the query, and says for each what is right. The [differences](#differences-from-v363) name the spellings that only v3.6.3 knows.
 
 ### Typing errors
 
 With `PAPERLESS_ADVANCED_FUZZY_SEARCH_THRESHOLD`, `query` also finds words with a small typing error. One letter can be missing, too much or wrong, or two neighbors can be swapped: `invoce`, `invoicee`, `invoise` and `invocie` find `invoice`. The rest of the word can go on, so `invoce` finds `invoices` too.
 
 - This is for words and phrases in the title, the text, and the names of the correspondent, the document type and the tags. It is not for patterns, for Asian text, for other fields such as `notes`, and for anything after `NOT`. `NOT invoce` does not leave out the invoices.
-- An exact word always counts more than one with a typing error.
+- The documents that match the whole query without a typing error come first. All others have a lower score.
 - `text` and `title_search` tolerate no errors.
 
-The value of the setting is a number, and it also makes results shorter, in all three kinds of search. The best document has the value 1, and the server compares the score of each other one with it. It leaves out the documents below the setting, if the best one comes first or last in the list. With another order, such as the newest first, all documents stay. An operation on all documents of a list changes the ones that the list shows.
+The value of the setting is a number, and it also makes results shorter, in all three kinds of search. The best document has the value 1, and the server compares the score of each other one with it. It leaves out the documents below the setting, if the best one comes first or last in the list. With another order, such as the newest first, all documents stay. It never leaves out an exact document while one with a typing error stays. An operation on all documents of a list changes the ones that the list shows, if the client sends the [order of the list](documents.md#a-selection) with it.
 
 The right value depends on the archive and on the query, so there is no good one for all. We asked for made-up documents with random words in an archive of 200, and got these numbers of documents:
 
@@ -132,7 +136,7 @@ The right value depends on the archive and on the query, so there is no good one
 
 So a high value hides documents that have the word. Use `0` if you only want to find words with typing errors. An installation that comes from paperless-ngx can keep its value. The numbers there are similar, but not the same.
 
-A phrase with typing errors looks at the 1,024 most similar words of each part of the index, divided by the number of words in the phrase.
+A phrase with typing errors looks at the 1,024 most similar words, divided by the number of words in the phrase. Only words of documents that the user can see count.
 
 ### Differences from v3.6.3
 
@@ -147,14 +151,20 @@ We compared the answers for the queries in `comparison/data/corpus.yaml`, and fo
 | `created:2024,invoice` | is refused | The comma works like a space. A second number behind it is refused, as in `created:2024,2025`. |
 | `title:201[2-9]` | is refused | This is a pattern like any other one. |
 | `created:this week`, `last month`, `last week`, `last year` | is refused | This is a period. `last` is the same as `previous`. |
-| `created:[2025 to now]` | finds only the documents of today | The start is the first day of 2025. |
+| `created:[2026 to now]`, `[this year to december]` in the year 2026 | A range from the current or a later year to a month, a day or `now` finds only its last day or month, or nothing. | It begins with the first day of the year. `[2025 to now]` is the same on both servers. |
+| `created:[2024-05 to 2024]`, `[2024 to 2024-05]` | Beside a month or a day, a year alone is cut at a place that depends on the day of the search. | This is the whole year. |
+| `created:[november to 2026]` | begins in 2025 or in 2026, depending on the day of the search | is refused, and the answer has the right spelling |
+| `created:5pm`, `"dec 24 12:00"`, `"dec 24 2025 5pm"`, `[00:00 to 23:59]` | A time can stand alone, or behind a date with a name. | is refused. `"2025-12-24 17:00"` is right. |
+| `created:202405011200`, `"2024-05-01 1200"` | is a minute | is refused. `"2024-05-01 12:00"` and `20240501120000` are right. |
+| `created:"-1y2mo"` | is 14 months ago | is refused. `-14mo` is right. |
 | `created:[2020 to 2025]` after a change of a document | can miss documents | finds all of them |
-| `tag:[bills,unpaid]` | finds documents with both tags | is refused, because `[` begins a range |
+| `tag:[bills,unpaid]`, `title:[Invoice 1234]` | finds documents with both tags, or both words | is refused, because `[` begins a range. `title:(Invoice 1234)` is right. |
 | `asn:18446744073709551615` | finds nothing | is refused, because no document can have this number |
 | a word with a typing error | has no marked passage | The similar word is marked. |
 | `"annual statment"` with the tolerance | finds the two words anywhere in the document | They must stand together, as in every phrase. |
 | `ORD-2030` with the tolerance | One part is enough, so it finds all documents with `order`. | All parts must be there. |
-| an operation on all documents of a list with another order than the best one first | leaves out weak documents, although the list shows them | changes what the list shows |
+| a threshold, and a list by `title`, `correspondent__name`, `document_type__name`, `owner`, `id` or an unknown name | leaves out weak documents | shows all, as with every order except the one by score |
+| a threshold, and an operation on all documents of a list in another order | leaves out weak documents, although a list by date shows them | changes what the list shows, if the client sends its order |
 | `税` | finds it only where it stands alone | also finds `所得税` |
 | `dj's*` | finds `dj` | needs a word with `s` too |
 
@@ -166,7 +176,7 @@ The index has no permissions. For each search, the database says which documents
 
 The index has no names of labels, users and custom fields either, only their IDs. The search reads the names that the user can see. So a new name counts at once, also for 100,000 documents, and nobody finds a document by the name of a tag that is hidden from him.
 
-One thing is left: the words of all documents are in the same lists. A search for a word in many hidden documents takes a little longer than one for a word that nobody uses. We measured less than half a millisecond for 100,000 documents.
+One thing is left: the words of all documents are in the same lists. A search for a word in many hidden documents takes a little longer than one for a word that nobody uses. We measured less than half a millisecond for 100,000 documents. A search that needs almost 10 seconds can also be refused because of hidden documents.
 
 ## How the index follows the database
 
@@ -192,7 +202,7 @@ The folder is `depaper-search` in `PAPERLESS_DATA_DIR`. The file `current` names
 
 The server works meanwhile. The search finds what the new index already has, with a warning. A stop loses at most the last ten seconds of the work, and the next start goes on.
 
-If the server cannot write the index, for example because the disk is full, everything except the search works. The log has the reason once, and the server tries again after two seconds, later after a minute. A new index that it could not finish leaves no files. Delete nothing by hand while the server runs, and use the command instead.
+If the server cannot write the index, for example because the disk is full, everything except the search works. The log has the reason once, and the server tries again after two seconds, later after a minute. If two servers share the folder, only the one that writes says so in its log. A new index that it could not finish leaves no files. Delete nothing by hand while the server runs, and use the command instead.
 
 ```sh
 depaper document_index reindex               # build a new index beside the old one
