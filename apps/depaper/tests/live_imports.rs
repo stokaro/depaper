@@ -118,7 +118,7 @@ on_every_system! {
         let bytes = [0x81, 0x9e, 0x03, 0xf5, 0x00, 0xc4].repeat(50);
         let task = working.consume(&importer.file("x.bin", &bytes)).await;
         importer.end_of(&task).await;
-        let expected = of_task(&task, &[NewFile, ParsingDocument, UnsupportedType], None);
+        let expected = of_task(&task, &[NewFile, UnsupportedType], None);
         assert_eq!(steps(root.heard(&importer.test).await), expected);
         assert_eq!(steps(anna.heard(&importer.test).await), expected);
 
@@ -191,10 +191,8 @@ on_every_system! {
         let task = upload(&imports, &actor, "a.txt", b"text", values).await.unwrap();
         importer.programs.file = importer.program("slow", &wait);
         let working = importer.start().await;
-        for step in of_task(&task, &[NewFile, ParsingDocument], None) {
-            let message = next(&mut anna.listener).await.unwrap();
-            assert_eq!(steps(vec![message]), [step]);
-        }
+        let message = next(&mut anna.listener).await.unwrap();
+        assert_eq!(steps(vec![message]), of_task(&task, &[NewFile], None));
         // Another server has ended the task, and this one does not know it yet.
         importer.test.sql("UPDATE depaper_tasks SET status = 'failure', finished_at = 1").await;
         fs::write(&signal, "").unwrap();
@@ -218,7 +216,7 @@ on_every_system! {
         let working = importer.start().await;
         assert_eq!(importer.end_of(&task).await.status, "failure");
         working.stop().await;
-        let expected = of_task(&task, &[NewFile, ParsingDocument, Failed], None);
+        let expected = of_task(&task, &[NewFile, Failed], None);
         assert_eq!(steps(anna.heard(&importer.test).await), expected);
 
         // The server stops three times. Only the last attempt is the end.
@@ -227,11 +225,9 @@ on_every_system! {
         let mut attempts = vec![task];
         for attempt in 1..=3 {
             let working = importer.start().await;
-            let started = [NewFile, ParsingDocument];
-            for step in of_task(attempts.last().unwrap(), &started, None) {
-                let message = next(&mut anna.listener).await.unwrap();
-                assert_eq!(steps(vec![message]), [step], "attempt {attempt}");
-            }
+            let started = of_task(attempts.last().unwrap(), &[NewFile], None);
+            let message = next(&mut anna.listener).await.unwrap();
+            assert_eq!(steps(vec![message]), started, "attempt {attempt}");
             working.stop().await;
             let record = importer.record(attempts.last().unwrap()).await;
             attempts.extend(record.result["next_task_id"].as_str().map(str::to_owned));

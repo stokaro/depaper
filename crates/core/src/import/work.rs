@@ -207,8 +207,9 @@ impl Imports {
         let file = Arc::new(self.open_source(task, &name, stop).await?);
         self.look_for_duplicates(task, &name, &file).await?;
         self.check_number(task, &name, &values).await?;
+        let (media_type, source) = self.identify(&name, &file, stop).await?;
         self.tell(task, ImportStep::ParsingDocument).await;
-        let (media_type, source, processed) = self.read(&name, &file, stop).await?;
+        let processed = self.read(&name, &file, source, stop).await?;
         self.tell(task, ImportStep::GeneratingThumbnail).await;
         let thumbnail = self
             .thumbnail(&name, &file, source, &processed, stop)
@@ -419,26 +420,43 @@ impl Imports {
         }
     }
 
-    async fn read(
+    async fn identify(
         &self,
         name: &str,
         file: &Arc<Opened>,
         stop: &Stop,
-    ) -> Result<(String, Source, Processed), End> {
+    ) -> Result<(String, Source), End> {
         let (imports, opened) = (self.clone(), Arc::clone(file));
         let (name_of_file, stop) = (name.to_owned(), stop.clone());
-        let read = blocking(move || {
+        let found = blocking(move || {
             let processing = &imports.0.processing;
             let Identified {
                 media_type,
                 processor,
             } = processing.identify(&opened.path, &name_of_file, false, &stop)?;
-            let Processor::Depaper(source) = processor else {
-                return Err(depaper_processing::FileError::Unsupported { media_type }.into());
-            };
-            let settings = &imports.0.settings.processing;
-            let processed = processing.process(&opened.path, source, settings, &stop)?;
-            Ok((media_type, source, processed))
+            match processor {
+                Processor::Depaper(source) => Ok((media_type, source)),
+                _ => Err(depaper_processing::FileError::Unsupported { media_type }.into()),
+            }
+        });
+        found.await.map_err(|error| end_of(name, &error))
+    }
+
+    async fn read(
+        &self,
+        name: &str,
+        file: &Arc<Opened>,
+        source: Source,
+        stop: &Stop,
+    ) -> Result<Processed, End> {
+        let (imports, opened, stop) = (self.clone(), Arc::clone(file), stop.clone());
+        let read = blocking(move || {
+            let Inner {
+                processing,
+                settings,
+                ..
+            } = &*imports.0;
+            processing.process(&opened.path, source, &settings.processing, &stop)
         });
         read.await.map_err(|error| end_of(name, &error))
     }
