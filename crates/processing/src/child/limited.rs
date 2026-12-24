@@ -56,8 +56,10 @@ fn set_limits(bounds: Bounds, seconds: u64, parent: u64) -> io::Result<()> {
         setrlimit(resource, limit)
     };
     let limit = |resource, most: u64| limit_with(resource, most, most);
-    // A picture of the memory would contain the document.
-    limit(Resource::Core, 0)?;
+    // A picture of the memory would contain the document. Linux gives it to a
+    // program such as systemd-coredump also with a limit of 0, and never with 1.
+    // No file is that small, so nothing is written either.
+    limit(Resource::Core, 1)?;
     limit(Resource::Fsize, bounds.file)?;
     // The first limit sends a signal of its own, and the second one kills.
     limit_with(Resource::Cpu, seconds, seconds.saturating_add(5))?;

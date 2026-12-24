@@ -348,13 +348,8 @@ fn is_expected(error: &Error) -> bool {
             match error {
                 Stopped { .. } | OutOfMemory { .. } => true,
                 // A process that hangs is a mistake too. Little processor time
-                // alone does not show it, because the machine can be busy.
-                TookTooLong {
-                    seconds,
-                    worked,
-                    was_idle,
-                    ..
-                } => !was_idle || worked.is_none_or(|worked| worked * 4 >= *seconds),
+                // does not show it, because the machine can be busy.
+                TookTooLong { was_idle, .. } => !was_idle,
                 _ => false,
             }
         }

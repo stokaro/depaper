@@ -360,6 +360,27 @@ fn too_much_work_has_its_own_signal() {
     assert_eq!(status.signal(), Some(XCPU), "{status}");
 }
 
+/// The memory of a program contains the document, and it must not reach a disk
+/// when the program ends itself. Linux ignores a limit of 0 when it gives the
+/// memory to a program such as systemd-coredump, and that took so long that the
+/// dead process looked like one that hangs. It obeys a limit of 1 in both cases.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_memory_of_a_program_is_never_stored() {
+    let much = (1_u64 << 30).to_string();
+    let output = Command::new(env!("CARGO_BIN_EXE_depaper-processing"))
+        .args(["child-process", "limited", &much, &much, "9"])
+        .arg(std::process::id().to_string())
+        .args(["/bin/cat", "/proc/self/limits"])
+        .output()
+        .unwrap();
+    let limits = String::from_utf8(output.stdout).unwrap();
+    let mut lines = limits.lines();
+    let core = lines.find_map(|line| line.strip_prefix("Max core file size"));
+    let core: Vec<_> = core.expect(&limits).split_whitespace().collect();
+    assert_eq!(core, ["1", "1", "bytes"], "{limits}");
+}
+
 /// The server can be stopped at any time. Nothing works on without it.
 #[cfg(target_os = "linux")]
 #[test]
