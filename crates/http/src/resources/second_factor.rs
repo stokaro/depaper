@@ -9,7 +9,7 @@ use qrcode::{Color, EcLevel, QrCode};
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::api::{Body, Call, Endpoint, Failure, Fields, Input, Permission};
+use crate::api::{Body, Call, Endpoint, Failure, Fields, Input, Permission, encoded};
 use crate::texts::Text;
 
 /// The name that an app shows next to the one of the user. Entries that are in
@@ -125,15 +125,7 @@ fn answer(result: Result<(), Error>) -> Result<Json<bool>, Failure> {
 
 /// The address with the secret, as apps read it from a QR code.
 fn address(user: &str, secret: &str) -> String {
-    let mut name = String::new();
-    for byte in user.bytes() {
-        match byte {
-            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
-                name.push(byte.into());
-            }
-            _ => name += &format!("%{byte:02X}"),
-        }
-    }
+    let name = encoded(user);
     format!("otpauth://totp/{name}?secret={secret}&issuer={ISSUER}")
 }
 

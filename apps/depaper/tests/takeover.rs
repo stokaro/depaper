@@ -311,6 +311,7 @@ fn sort_sets(value: &mut Value) {
 /// notes of a document, are resources of their own.
 fn is_known(path: &str) -> bool {
     let known = [
+        "config",
         "correspondents",
         "custom_fields",
         "document_types",
@@ -347,6 +348,17 @@ fn put_accents_in_order(path: &str, answer: &mut Value) {
     if path.starts_with("/api/correspondents/?") {
         let results = answer["results"].as_array_mut().unwrap();
         results.sort_by_key(|result| result["name"] != "Äcme & Söhne");
+    }
+}
+
+/// Another server has another address and other variables.
+fn compare_configurations(content: &mut Value, expected: &mut Value) {
+    for configuration in [&mut *content, expected] {
+        let fields = configuration[0].as_object_mut().unwrap();
+        assert!(fields.remove("externally_configured_variables").is_some());
+        let logo = fields["app_logo"].as_str().unwrap();
+        let (_, path) = logo.split_once("/logo/").unwrap();
+        fields["app_logo"] = path.into();
     }
 }
 
@@ -413,6 +425,13 @@ async fn everybody_signs_in_and_gets_the_same_answers() {
         let (password, token) = give_credentials(&old, id).await;
         credentials.push((name, basic(name, &password), token));
     }
+    // The test data has the same word for each secret, also for these two, which
+    // the reference did not have when it gave its answers.
+    old.run_old(
+        "UPDATE paperless_applicationconfiguration \
+         SET llm_embedding_api_key = NULL, remote_ocr_api_key = NULL",
+    )
+    .await;
     let server = serve(&old);
     let address = server.wait_for("listening on ");
 
@@ -436,6 +455,9 @@ async fn everybody_signs_in_and_gets_the_same_answers() {
                 sort_sets(&mut expected);
                 put_accents_in_order(path, &mut expected);
                 correct_count(&mut expected);
+                if path.starts_with("/api/config/") {
+                    compare_configurations(&mut content, &mut expected);
+                }
                 assert_eq!(content, expected, "{request}");
             }
             compared += 1;
@@ -449,7 +471,7 @@ async fn everybody_signs_in_and_gets_the_same_answers() {
         let wrong = basic(name, &random_password());
         assert_eq!(answer(&address, "/api/document_types/", &wrong).0, 401);
     }
-    assert!(compared >= 121, "{compared}");
+    assert!(compared >= 124, "{compared}");
 }
 
 /// The files of one document, as a client gets them. A refused one is its

@@ -17,7 +17,12 @@ use serde_json::{Map, Value, json};
 
 /// Resources that everybody with the global permission can see as a whole. The
 /// task of the resource must say so.
-const FOR_EVERYBODY: [&str; 3] = ["/api/custom_fields/", "/api/groups/", "/api/users/"];
+const FOR_EVERYBODY: [&str; 4] = [
+    "/api/config/",
+    "/api/custom_fields/",
+    "/api/groups/",
+    "/api/users/",
+];
 
 /// Each answer has a new secret for the own account and nothing about objects, so
 /// two answers are never the same.

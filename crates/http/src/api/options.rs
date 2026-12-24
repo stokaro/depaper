@@ -72,6 +72,7 @@ fn kind(kind: &Kind) -> Value {
         } => json!({ "type": "string", "max_length": longest }),
         Kind::Email => json!({ "type": "email", "max_length": 254 }),
         Kind::Number => json!({ "type": "integer" }),
+        Kind::Decimal => json!({ "type": "float" }),
         Kind::Boolean => json!({ "type": "boolean" }),
         Kind::Time => json!({ "type": "datetime" }),
         Kind::Date => json!({ "type": "date" }),

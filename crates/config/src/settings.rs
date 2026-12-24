@@ -67,6 +67,9 @@ pub struct Settings {
     pub threads_per_worker: Option<u32>,
     /// Additional certificates for connections to mail servers.
     pub email_certificates: Option<PathBuf>,
+    /// The names of all variables `PAPERLESS_…` in the environment and in the
+    /// configuration file, in their order.
+    pub variables: Vec<String>,
 }
 
 /// Where the server accepts connections.
@@ -248,6 +251,7 @@ impl Settings {
             email_certificates: values
                 .get("PAPERLESS_EMAIL_CERTIFICATE_LOCATION")
                 .map(|ExistingFile(path)| path),
+            variables: values.variables(),
         }
     }
 

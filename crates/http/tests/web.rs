@@ -19,17 +19,18 @@ async fn installation(variables: &[(&str, &str)]) -> Installation {
     let folder = tempfile::tempdir().unwrap();
     let web = folder.path().join("web");
     std::fs::create_dir(&web).unwrap();
-    let logos = folder.path().join("logo");
-    std::fs::create_dir(&logos).unwrap();
     let database = TestDatabase::create(System::Sqlite).await;
     let server = Server::with_settings(database, variables, |settings| {
         settings.web = Some(web_folder(&web));
-        settings.logos = logos;
     });
     Installation {
         server: server.await,
         folder,
     }
+}
+
+async fn server(variables: &[(&str, &str)]) -> Server {
+    Server::with(TestDatabase::create(System::Sqlite).await, variables).await
 }
 
 async fn signed_in(server: &Server) -> Browser<'_> {
@@ -260,28 +261,75 @@ async fn the_files_can_have_another_address() {
     }
 }
 
+/// The logo of the settings, without one that an administrator has saved.
 #[tokio::test]
 async fn the_logo_is_for_everybody_and_harmless() {
-    let Installation { server, folder } = installation(&[]).await;
-    let logos = folder.path().join("logo");
-    std::fs::write(logos.join("a.svg"), "<svg/>").unwrap();
+    let mut server = server(&[]).await;
+    let media = server.folder.path().join("media");
+    let logos = media.join("logo");
+    std::fs::create_dir(&logos).unwrap();
+    std::fs::write(logos.join("Ä b.svg"), "<svg/>").unwrap();
     std::fs::write(logos.join("a.html"), "<html>").unwrap();
-    std::fs::write(folder.path().join("b.png"), "secret").unwrap();
-    std::fs::create_dir(logos.join("more")).unwrap();
-    std::fs::write(logos.join("more/c.png"), "secret").unwrap();
-    let answer = server.get("/logo/a.svg").send().await;
-    assert_eq!(answer.status, 200);
-    assert_eq!(answer.header("content-type"), "image/svg+xml");
-    assert!(answer.header("content-security-policy").contains("sandbox"));
-    for path in [
-        "/logo/a.html",
-        "/logo/..%2Fb.png",
-        "/logo/more%2Fc.png",
-        "/logo/none.png",
-        "/logo/.a.png",
-    ] {
+    std::fs::write(media.join("b.png"), "secret").unwrap();
+    std::os::unix::fs::symlink(media.join("b.png"), logos.join("link.png")).unwrap();
+    for path in ["/logo/", "/logo/a.html"] {
         assert_eq!(server.get(path).send().await.status, 404, "{path}");
     }
+
+    for setting in ["/logo/Ä b.svg", "logo/Ä b.svg"] {
+        server.restart(&[("PAPERLESS_APP_LOGO", setting)]);
+        // An old page has the name of the last logo.
+        for path in ["/logo/", "/logo/old.png", "/logo/a/b", "/logo/..%2Fb.png"] {
+            let answer = server.get(path).send().await;
+            assert_eq!((answer.status.as_u16(), &*answer.text), (200, "<svg/>"));
+            assert_eq!(answer.header("content-type"), "image/svg+xml");
+            assert_eq!(answer.header("x-content-type-options"), "nosniff");
+            assert_eq!(answer.header("cache-control"), "no-cache");
+            let policy = answer.header("content-security-policy");
+            assert!(policy.starts_with("default-src 'none'") && policy.ends_with("; sandbox"));
+            assert_eq!(
+                answer.header("content-disposition"),
+                "attachment; filename=\"A b.svg\"; filename*=utf-8''%C3%84%20b.svg"
+            );
+        }
+    }
+    let head = server.request("HEAD", "/logo/").send().await;
+    assert_eq!((head.status.as_u16(), &*head.text), (200, ""));
+
+    for outside in [
+        "../../data/db.sqlite3",
+        "/logo/../b.png",
+        "logo/link.png",
+        "/logo/a.html",
+        "/logo/none.png",
+        "/logo/",
+        "/logo//b.png",
+        "b.png",
+        "https://example.test/logo/a.png",
+    ] {
+        server.restart(&[("PAPERLESS_APP_LOGO", outside)]);
+        for path in ["/logo/", "/logo/b.png"] {
+            let answer = server.get(path).send().await;
+            assert_eq!(answer.status, 404, "{outside}: {path}");
+        }
+    }
+
+    server.restart(&[("PAPERLESS_FORCE_SCRIPT_NAME", "/docs")]);
+    let answer = server.get("/docs/logo").send().await;
+    assert_eq!(answer.leads_to(), "/docs/logo/");
+}
+
+#[tokio::test]
+async fn the_icon_is_for_everybody() {
+    let answer = server(&[]).await.get("/favicon.ico").send().await;
+    assert_eq!(answer.status, 200);
+    assert_eq!(answer.header("content-type"), "image/x-icon");
+    assert_eq!(
+        answer.header("content-disposition"),
+        "inline; filename=\"favicon.ico\""
+    );
+    // The start of the format, and three pictures.
+    assert!(answer.content.starts_with(&[0, 0, 1, 0, 3, 0]));
 }
 
 #[tokio::test]

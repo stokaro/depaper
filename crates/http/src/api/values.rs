@@ -26,6 +26,16 @@ pub(crate) struct Values {
     repeated: Option<BTreeMap<String, Vec<Value>>>,
     /// The field with the file. The file itself is on the disk.
     file: Option<&'static str>,
+    /// The files that a form had with it, by the names of their fields.
+    small_files: BTreeMap<String, SmallFile>,
+}
+
+/// A file in the memory, for a field that takes only small ones.
+#[derive(Debug)]
+pub(crate) struct SmallFile {
+    /// The name that the client gave it.
+    pub name: String,
+    pub content: Bytes,
 }
 
 impl Values {
@@ -71,9 +81,13 @@ impl Values {
                 (name.into_owned(), value.into_owned())
             })))
         } else {
-            let pairs = parts(content_type, bytes).await;
-            let pairs = pairs.map(Self::from_form);
-            pairs.map_err(|_| Failure::bad_request(Text::ContentNoForm))
+            let parts = parts(content_type, bytes).await;
+            let (pairs, small_files) =
+                parts.map_err(|_| Failure::bad_request(Text::ContentNoForm))?;
+            Ok(Self {
+                small_files,
+                ..Self::from_form(pairs)
+            })
         }
     }
 
@@ -103,7 +117,7 @@ impl Values {
         Self {
             fields: repeated.iter().map(last).collect(),
             repeated: Some(repeated),
-            file: None,
+            ..Self::default()
         }
     }
 
@@ -113,6 +127,10 @@ impl Values {
 
     pub fn has_file(&self, name: &str) -> bool {
         self.file == Some(name)
+    }
+
+    pub fn take_small_file(&mut self, name: &str) -> Option<SmallFile> {
+        self.small_files.remove(name)
     }
 
     pub fn is_form(&self) -> bool {
@@ -140,22 +158,33 @@ impl From<Map<String, Value>> for Values {
     fn from(fields: Map<String, Value>) -> Self {
         Self {
             fields,
-            repeated: None,
-            file: None,
+            ..Self::default()
         }
     }
 }
 
-/// The parts that are texts. A part with a file name is ignored.
-async fn parts(content_type: &str, bytes: Bytes) -> Result<Vec<(String, String)>, multer::Error> {
+type Parts = (Vec<(String, String)>, BTreeMap<String, SmallFile>);
+
+/// The parts that are texts, and the ones that are files.
+async fn parts(content_type: &str, bytes: Bytes) -> Result<Parts, multer::Error> {
     let boundary = multer::parse_boundary(content_type)?;
     let content = Full::new(bytes).into_data_stream();
     let mut parts = multer::Multipart::new(content, boundary);
-    let mut pairs = Vec::new();
+    let (mut pairs, mut files) = (Vec::new(), BTreeMap::new());
     while let Some(part) = parts.next_field().await? {
-        if let (Some(name), None) = (part.name().map(str::to_owned), part.file_name()) {
-            pairs.push((name, part.text().await?));
+        let Some(field) = part.name().map(str::to_owned) else {
+            continue;
+        };
+        match part.file_name().map(str::to_owned) {
+            None => pairs.push((field, part.text().await?)),
+            Some(name) => {
+                let content = part.bytes().await?;
+                // A browser sends this if nobody has chosen a file.
+                if !(name.is_empty() && content.is_empty()) {
+                    files.insert(field, SmallFile { name, content });
+                }
+            }
         }
     }
-    Ok(pairs)
+    Ok((pairs, files))
 }

@@ -13,7 +13,7 @@ use jiff::tz::TimeZone;
 
 use super::fields::{Description, Fields};
 use super::file::{FileAnswer, StoredFile};
-use super::values::Values;
+use super::values::{SmallFile, Values};
 use super::{Failure, Version};
 use crate::State;
 use crate::address::Visit;
@@ -170,11 +170,28 @@ impl<I: Input> Body<I> {
 
     pub async fn read(self, request: &ApiRequest) -> Result<I, Failure> {
         let values = Values::read(&request.parts.headers, self.content).await?;
-        let zone = &request.state.settings.time_zone;
-        let mut fields = Fields::new(&values, self.is_partial, zone);
-        let input = I::read(&mut fields);
-        fields.finish(input)
+        read(&values, self.is_partial, request)
     }
+
+    /// Reads the fields, and the file in the field `name` if a form has one. The
+    /// file stays in the memory, so the limit for other contents counts here
+    /// too.
+    pub async fn read_with_small_file(
+        self,
+        request: &ApiRequest,
+        name: &str,
+    ) -> Result<(I, Option<SmallFile>), Failure> {
+        let mut values = Values::read(&request.parts.headers, self.content).await?;
+        let file = values.take_small_file(name);
+        Ok((read(&values, self.is_partial, request)?, file))
+    }
+}
+
+fn read<I: Input>(values: &Values, is_partial: bool, request: &ApiRequest) -> Result<I, Failure> {
+    let zone = &request.state.settings.time_zone;
+    let mut fields = Fields::new(values, is_partial, zone);
+    let input = I::read(&mut fields);
+    fields.finish(input)
 }
 
 #[cfg(test)]

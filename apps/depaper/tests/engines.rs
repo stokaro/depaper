@@ -17,13 +17,15 @@ use std::sync::{Arc, LazyLock, Mutex};
 
 use common::{TestDatabase, random_password};
 use depaper_core::{
-    Actor, Document, ImportValues, Language, SearchIndex, SearchOrder, SearchText, Within,
+    Actor, ConfigurationInput, Document, ImportValues, Language, SearchIndex, SearchOrder,
+    SearchText, Within,
 };
 use depaper_database::System;
-use depaper_processing::{ArchiveFiles, Languages};
+use depaper_processing::{ArchiveFiles, Languages, Pages};
 use depaper_test_documents::create;
 use image::GrayImage;
 use importer::{Importer, Record, Working};
+use serde_json::{Value, json};
 
 async fn importer() -> Importer {
     let mut importer = Importer::new(TestDatabase::create(System::Sqlite).await).await;
@@ -686,4 +688,43 @@ async fn a_full_disk_leaves_the_file_and_no_document() {
         assert_eq!(record.status, "success", "{record:?}");
         working.stop().await;
     }
+}
+
+/// What an administrator saves counts for the next document, without a restart.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_saved_setting_wins_over_the_environment() {
+    let mut importer = importer().await;
+    importer.settings.processing.pages = Pages::first(1);
+    importer.settings.processing.archive_files = ArchiveFiles::Always;
+    let working = importer.start().await;
+    let system = Actor::system();
+    let save = async |name: &'static str, value: Value| {
+        let input = ConfigurationInput {
+            values: [(name, value)].into(),
+            logo: None,
+        };
+        let saved = working.imports.change_configuration(&system, input).await;
+        saved.unwrap();
+    };
+    // Three scans. Each time, the file has other bytes, so it is a new one.
+    let scan = sample("scan-black-white.pdf");
+    let words = async |number: u8| {
+        let mut content = scan.clone();
+        content.extend_from_slice(format!("% {number}\n").as_bytes());
+        let name = format!("{number}.pdf");
+        let document = import_document(&importer, &working, &name, &content).await;
+        document.content.split_whitespace().count()
+    };
+    let one = words(1).await;
+    save("pages", json!(2)).await;
+    let two = words(2).await;
+    assert!(one > 0 && two > one, "{one} and {two} words");
+    save("pages", Value::Null).await;
+    assert_eq!(words(3).await, one);
+
+    save("language", json!("pol")).await;
+    let record = import(&importer, &working, "scan.pdf", &sample("scan-gray.pdf")).await;
+    let reason = failure(&record);
+    assert!(reason.contains("pol"), "{reason}");
+    working.stop().await;
 }

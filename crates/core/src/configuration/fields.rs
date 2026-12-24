@@ -142,7 +142,8 @@ impl Form {
         if text.contains('\0') {
             return Err(Text::CharacterZero);
         }
-        if text.is_empty() {
+        // An empty text must not remove a file.
+        if text.is_empty() && self != Logo {
             return Ok(New::Nothing);
         }
         let new = match self {
@@ -293,8 +294,13 @@ mod tests {
     #[test]
     fn nothing_is_a_value_of_each_setting() {
         for (name, _) in CONFIGURATION {
-            for nothing in [json!(null), json!(""), json!("  ")] {
-                assert_eq!(read(name, nothing), Ok(New::Nothing), "{name}");
+            assert_eq!(read(name, json!(null)), Ok(New::Nothing), "{name}");
+            for empty in [json!(""), json!("  ")] {
+                let expected = match name {
+                    LOGO => Err(Text::LogoIsNoFile),
+                    _ => Ok(New::Nothing),
+                };
+                assert_eq!(read(name, empty), expected, "{name}");
             }
             is_refused(name, &[json!([]), json!([1]), json!("a\0b")]);
         }

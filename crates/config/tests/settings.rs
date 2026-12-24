@@ -173,6 +173,40 @@ fn a_secret_file_replaces_the_variable() {
     assert!(loaded.warnings[0].contains(both), "{:?}", loaded.warnings);
 }
 
+/// The interface shows administrators which settings come from outside.
+#[test]
+fn the_names_of_all_variables_are_known() {
+    let files = Files::new();
+    let zone = files.write("zone", "Europe/Prague");
+    let text = format!(
+        "PAPERLESS_OCR_PAGES=1\nPAPERLESS_OCR_IMAGE_DPI_FILE={}\nOTHER=1\n",
+        files.write("density", "300")
+    );
+    let conf = files.write("conf", text);
+    let loaded = settings(&[
+        ("PAPERLESS_TIME_ZONE_FILE", &zone),
+        ("PAPERLESS_APP_TITLE", ""),
+        ("PAPERLESS_NO_SUCH_SETTING", "a"),
+        ("PAPERLESS_DBPASS_FILE", ""),
+        ("PAPERLESS_ADMIN_PASSWORD_FILE", "/nonexistent"),
+        ("PAPERLESS_CONFIGURATION_PATH", &conf),
+        ("DEPAPER_WEB_DIR", "/nonexistent"),
+        ("HOME", "/"),
+    ]);
+    let expected = [
+        "PAPERLESS_ADMIN_PASSWORD_FILE",
+        "PAPERLESS_APP_TITLE",
+        "PAPERLESS_CONFIGURATION_PATH",
+        "PAPERLESS_NO_SUCH_SETTING",
+        "PAPERLESS_OCR_IMAGE_DPI",
+        "PAPERLESS_OCR_IMAGE_DPI_FILE",
+        "PAPERLESS_OCR_PAGES",
+        "PAPERLESS_TIME_ZONE",
+        "PAPERLESS_TIME_ZONE_FILE",
+    ];
+    assert_eq!(loaded.variables, expected);
+}
+
 #[test]
 fn one_newline_at_the_end_of_a_secret_file_does_not_count() {
     let files = Files::new();
