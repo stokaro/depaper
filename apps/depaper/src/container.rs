@@ -3,18 +3,22 @@
 
 #[cfg(target_os = "linux")]
 mod as_root;
+#[cfg(target_os = "linux")]
+pub mod start;
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs::DirBuilder;
 use std::io::{self, ErrorKind};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::DirBuilderExt;
+use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::time::Duration;
 
+use anyhow::Context;
 #[cfg(target_os = "linux")]
-use anyhow::{Context, ensure};
+use anyhow::ensure;
 use depaper_config::{
     Container, ContainerFolder, ContainerUser, Environment, Files, Listen, Loaded, Settings,
 };
@@ -178,6 +182,30 @@ pub fn listen(
     Ok(environment.listen(Files::All))
 }
 
+/// Where existing scripts expect the commands of the container to run. They name
+/// their files relative to this folder.
+const HOME: &str = "/usr/src/paperless";
+
+/// Starts the program again with the home of the user and in the usual folder, if
+/// it has others. With `docker exec`, root has its own home, and the user of the
+/// server cannot read it.
+pub fn enter_home(words: &[OsString]) -> anyhow::Result<()> {
+    let folder = Path::new(HOME).join("src");
+    let is_home = std::env::var_os("HOME").is_some_and(|home| home == HOME)
+        && std::env::current_dir().is_ok_and(|own| own == folder);
+    if is_home || !folder.is_dir() {
+        return Ok(());
+    }
+    let program = std::env::current_exe().context("cannot find the program")?;
+    let error = std::process::Command::new(program)
+        .arg0(&words[0])
+        .args(&words[1..])
+        .env("HOME", HOME)
+        .current_dir(folder)
+        .exec();
+    Err(anyhow::Error::new(error).context(format!("cannot run in {HOME:?}")))
+}
+
 /// Gets root back after `read`.
 #[cfg(target_os = "linux")]
 fn with_rights_of<T>(owner: Owner, read: impl FnOnce() -> T) -> anyhow::Result<T> {
@@ -249,6 +277,7 @@ pub fn explain(error: TakeoverError) -> anyhow::Error {
 
 /// The published documentation of paperless-ngx names this folder for own
 /// scripts that run at the start.
+#[cfg(target_os = "linux")]
 const START_SCRIPTS: &str = "/custom-cont-init.d";
 
 /// Creates the folders that are missing, without root, and says what will not
@@ -259,13 +288,6 @@ pub fn prepare_folders(settings: &Settings, container: &Container, was_root: boo
         tracing::warn!(
             "USERMAP_UID and USERMAP_GID have no effect, because the container does not start as \
              root"
-        );
-    }
-    let has_scripts = std::fs::read_dir(START_SCRIPTS).map(|mut names| names.next().is_some());
-    if has_scripts.unwrap_or_else(|error| error.kind() != ErrorKind::NotFound) {
-        tracing::warn!(
-            "the scripts in {START_SCRIPTS} do not run, because Depaper cannot do that yet, see \
-             https://github.com/stokaro/depaper/issues/70"
         );
     }
     let consumption = &settings.directories.consumption;

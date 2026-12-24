@@ -16,6 +16,8 @@
 //! - It waits for its work with [`Work::unless_stopped`] where a signal may end
 //!   it. Otherwise it goes on to its end.
 
+use std::ffi::OsString;
+use std::path::Path;
 use std::pin::Pin;
 
 use anyhow::bail;
@@ -138,6 +140,33 @@ pub enum Chosen {
     Missing(String),
 }
 
+/// The arguments with `depaper` in the front, however somebody has called the
+/// program. In the image, the names of the commands are links to it, and so is
+/// `python3`: scripts for an installation without a container call
+/// `python3 manage.py <command>`.
+pub fn words(all: impl IntoIterator<Item = OsString>) -> Result<Vec<OsString>, &'static str> {
+    let mut all = all.into_iter();
+    let program = all.next().unwrap_or_default();
+    let name = Path::new(&program).file_name();
+    let name = name.and_then(|name| name.to_str()).unwrap_or_default();
+    let mut words = vec!["depaper".into()];
+    if name == "python3" {
+        let is_ours = all
+            .next()
+            .is_some_and(|file| Path::new(&file).ends_with("manage.py"));
+        if !is_ours {
+            return Err(
+                "this image has no Python, so nothing was done; the name python3 works only for \
+                 the commands of Depaper, as in \"python3 manage.py document_index reindex\"",
+            );
+        }
+    } else if COMMANDS.iter().any(|entry| entry.name == name) {
+        words.push(name.into());
+    }
+    words.extend(all);
+    Ok(words)
+}
+
 /// Adds the commands to those that `main.rs` defines.
 pub fn define(program: clap::Command) -> clap::Command {
     program.subcommands(COMMANDS.iter().map(Entry::define))
@@ -179,6 +208,37 @@ impl Entry {
                         .allow_hyphen_values(true)
                         .hide(true),
                 ),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_command_has_several_names() {
+        let words = |text: &str| {
+            let words = words(text.split(' ').map(OsString::from));
+            words.map(|words| words.join(" ".as_ref()).into_string().unwrap())
+        };
+        for (called, expected) in [
+            ("/usr/local/bin/depaper serve", "depaper serve"),
+            (
+                "document_index reindex --if-needed",
+                "depaper document_index reindex --if-needed",
+            ),
+            (
+                "python3 manage.py document_index reindex",
+                "depaper document_index reindex",
+            ),
+            ("/usr/bin/python3 /a/manage.py check", "depaper check"),
+            ("target/debug/depaper-new check", "depaper check"),
+        ] {
+            assert_eq!(words(called).unwrap(), expected);
+        }
+        for other in ["python3", "python3 -c pass", "python3 my-manage.py"] {
+            assert!(words(other).unwrap_err().contains("no Python"), "{other}");
         }
     }
 }

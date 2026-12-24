@@ -2,14 +2,15 @@
 
 use std::path::Path;
 
+use anyhow::Context;
 use depaper_core::{Archive, ImportSettings, Imports};
 use depaper_processing::{Processing, Programs, Stop, remove_leftovers};
 use depaper_storage::{LOCK_LIMIT, MediaStore};
 use depaper_tasks::{Limits, Patience};
 use tokio::task::spawn_blocking;
 
-use crate::checks::Findings;
-use crate::processing;
+use crate::checks::{Findings, Folders};
+use crate::{languages, processing};
 
 /// The programs that read documents, and their settings.
 pub struct Engines {
@@ -22,6 +23,7 @@ pub struct Engines {
 pub fn check(
     settings: &depaper_config::Settings,
     is_container: bool,
+    folders: Folders<'_>,
     findings: &mut Findings,
 ) -> Option<Engines> {
     let (thumbnails, warning) = processing::thumbnails(settings);
@@ -34,18 +36,33 @@ pub fn check(
         let warning = format!("{program} is not installed, so {loss}");
         findings.warnings.push(warning);
     }
+    if !is_container && !settings.ocr.added_languages.is_empty() {
+        let warning = "PAPERLESS_OCR_LANGUAGES has an effect only in the container; install the \
+                       languages of Tesseract here in the way of your system";
+        findings.warnings.push(warning.into());
+    }
     let has_recognition = programs.tesseract.is_file();
     let (reading, arguments, warnings) = findings.keep(processing::settings(settings))?;
     findings.warnings.extend(warnings);
     tracing::debug!(?reading, ?arguments, "the settings for reading documents");
-    let processing = Processing::new(programs, processing::limits(settings));
+    let mut processing = Processing::new(programs, processing::limits(settings));
+    let added = languages::folder(settings);
+    if is_container && added.is_dir() {
+        let result = processing.add_languages(Path::new(languages::OF_IMAGE), &added);
+        let problem = || format!("cannot use the languages in {added:?}");
+        findings.keep(result.with_context(problem));
+    }
     if has_recognition {
         let languages = arguments.apply(&reading).languages;
         match processing.missing_languages(&languages, &Stop::default()) {
-            Ok(missing) if missing.is_empty() => {}
-            Ok(missing) => {
-                let error = explain_missing(&missing, is_container);
-                findings.errors.push(error);
+            Ok(mut missing) => {
+                if matches!(folders, Folders::PreparedLater { .. }) {
+                    missing.retain(|code| !languages::comes_later(settings, code));
+                }
+                if !missing.is_empty() {
+                    let error = explain_missing(&missing, is_container);
+                    findings.errors.push(error);
+                }
             }
             Err(error) => {
                 let warning = format!("the text recognition does not work: {error}");
@@ -66,25 +83,15 @@ pub fn check(
     })
 }
 
-fn explain_missing(languages: &[String], is_container: bool) -> String {
-    let names = languages.join(", ");
-    if !is_container {
-        return format!(
-            "PAPERLESS_OCR_LANGUAGE needs data for Tesseract that is not installed: {names}; \
-             install it, or take the language out of the setting"
-        );
-    }
-    let files: Vec<_> = languages
-        .iter()
-        .map(|language| format!("{language}.traineddata"))
-        .collect();
+fn explain_missing(missing: &[String], is_container: bool) -> String {
+    let names = missing.join(", ");
+    let advice = match is_container {
+        true => languages::advice(missing),
+        false => "install it".into(),
+    };
     format!(
-        "PAPERLESS_OCR_LANGUAGE needs data for Tesseract that is not in this image: {names}. \
-         PAPERLESS_OCR_LANGUAGES installs no languages yet, see \
-         https://github.com/stokaro/depaper/issues/70. Until then, get {} from \
-         https://github.com/tesseract-ocr/tessdata_fast and mount it into \
-         /usr/share/tesseract-ocr/5/tessdata, or take the language out of PAPERLESS_OCR_LANGUAGE",
-        files.join(" and ")
+        "PAPERLESS_OCR_LANGUAGE needs data for Tesseract that is not installed: {names}; {advice}, \
+         or take the language out of PAPERLESS_OCR_LANGUAGE"
     )
 }
 

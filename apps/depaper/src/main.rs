@@ -7,6 +7,7 @@ mod container;
 mod health;
 mod imports;
 mod jobs;
+mod languages;
 mod log;
 mod processing;
 mod search;
@@ -69,9 +70,6 @@ enum Command {
     /// image
     #[command(hide = true)]
     Health,
-    /// Print the user and the group that run Depaper in the container
-    #[command(hide = true)]
-    ContainerUser,
     /// Fail if the server or a command would refuse what it finds. This changes
     /// nothing
     #[command(hide = true)]
@@ -80,8 +78,8 @@ enum Command {
         #[arg(long)]
         server: bool,
     },
-    /// Create the folders, and give the files in them to the user of the
-    /// container
+    /// Create the folders, give the files in them to the user of the container,
+    /// and get the data of more languages for the text recognition
     #[command(hide = true)]
     PrepareFolders,
     /// One of the list in `commands.rs`.
@@ -94,9 +92,10 @@ enum Command {
 impl Command {
     /// Reads the arguments of the program. It ends here if they ask for help or
     /// are wrong.
-    fn parse() -> Self {
+    fn parse(words: &[OsString]) -> Self {
         let mut program = commands::define(Arguments::command());
-        let matches = program.get_matches_mut();
+        let matches = program.try_get_matches_from_mut(words);
+        let matches = matches.unwrap_or_else(|error| error.exit());
         let (name, options) = matches.subcommand().expect("a command is required");
         let command = match commands::find(name, options) {
             Some(chosen) => chosen.map(Self::Maintenance),
@@ -105,12 +104,12 @@ impl Command {
         command.unwrap_or_else(|error| error.format(&mut program).exit())
     }
 
-    /// The scripts of the image call these. The server reads the same settings,
+    /// The start of the container calls these. The server reads the same settings,
     /// and its log has the notes about them once.
     fn is_part_of_the_image(&self) -> bool {
         matches!(
             self,
-            Self::Health | Self::ContainerUser | Self::CheckStart { .. } | Self::PrepareFolders
+            Self::Health | Self::CheckStart { .. } | Self::PrepareFolders
         )
     }
 
@@ -164,7 +163,21 @@ fn main() -> ExitCode {
     if arguments.next_if(|first| first == CHILD_PROCESS).is_some() {
         return child_process(arguments);
     }
-    let command = Command::parse();
+    #[cfg(target_os = "linux")]
+    if arguments
+        .next_if(|first| first == container::start::NAME)
+        .is_some()
+    {
+        return container::start::run(arguments);
+    }
+    let words = match commands::words(std::env::args_os()) {
+        Ok(words) => words,
+        Err(explanation) => {
+            eprintln!("error: {explanation}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let command = Command::parse(&words);
     match &command {
         Command::Other(words) => unknown(words),
         Command::Maintenance(Chosen::Missing(explanation)) => {
@@ -176,6 +189,13 @@ fn main() -> ExitCode {
     let environment = Environment::new(std::env::vars_os());
     let container = environment.container();
     let is_container = container.as_ref().is_ok_and(|one| one.is_container);
+    if is_container
+        && !command.is_part_of_the_image()
+        && let Err(error) = container::enter_home(&words)
+    {
+        eprintln!("error: {error:#}");
+        return ExitCode::FAILURE;
+    }
     let step = match command {
         Command::CheckStart { .. } => Step::Check,
         // The next start of the container repairs some things, so they are no
@@ -187,17 +207,10 @@ fn main() -> ExitCode {
     if step != Step::Work {
         log::start(false);
     }
-    match (&command, &container) {
-        (Command::ContainerUser, Ok(container)) => {
-            println!("{}", container::Owner::from(container.user));
-            return ExitCode::SUCCESS;
-        }
-        (Command::Health, Ok(container)) => {
-            log::start(false);
-            let address = container::listen(environment, container);
-            return end(address.and_then(|(listen, unread)| health::check(listen, &unread)));
-        }
-        _ => {}
+    if let (Command::Health, Ok(container)) = (&command, &container) {
+        log::start(false);
+        let address = container::listen(environment, container);
+        return end(address.and_then(|(listen, unread)| health::check(listen, &unread)));
     }
     let loaded = match &container {
         Ok(container) => container::load(environment, container, step),
@@ -259,7 +272,13 @@ fn main() -> ExitCode {
             None => checks::folders(&settings, responsible, &mut findings),
         }
         let is_server = command.is_about_the_server();
-        checks::installation(&settings, is_container, is_server, &mut findings)
+        checks::installation(
+            &settings,
+            is_container,
+            is_server,
+            responsible,
+            &mut findings,
+        )
     });
     let Findings { errors, warnings } = findings;
     // The server says the warnings after the scripts of the image. If it will
@@ -283,7 +302,8 @@ fn main() -> ExitCode {
         }
         (Command::PrepareFolders, Ok(container)) => {
             container::prepare_folders(&settings, &container, was_root);
-            Ok(())
+            // Without a container, nobody calls this.
+            languages::install(&settings)
         }
         (command, _) => block_on(run(command, &settings, step, parts)),
     };

@@ -251,7 +251,7 @@ pub(crate) static SETTINGS: &[Setting] = &[
     // OCR and archive files
     used("PAPERLESS_OCR_MODE"),
     used("PAPERLESS_OCR_LANGUAGE"),
-    planned("PAPERLESS_OCR_LANGUAGES", 70),
+    used("PAPERLESS_OCR_LANGUAGES"),
     used("PAPERLESS_ARCHIVE_FILE_GENERATION"),
     used("PAPERLESS_OCR_OUTPUT_TYPE"),
     used("PAPERLESS_OCR_COLOR_CONVERSION_STRATEGY"),

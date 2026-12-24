@@ -115,6 +115,11 @@ impl Environment {
         self.0.read_secret_files(read);
     }
 
+    /// The values that `read_secret_files` has read, for the scripts of the user.
+    pub fn secret_values(&self) -> Vec<(String, OsString)> {
+        self.0.secret_values()
+    }
+
     /// The address of the server, also if other settings are wrong or cannot be
     /// read. The texts say which files with a part of the address cannot be read.
     pub fn listen(self, files: Files) -> (Listen, Vec<String>) {

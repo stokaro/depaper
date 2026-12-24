@@ -560,6 +560,23 @@ async fn a_language_without_data_stops_the_start() {
     program::Server::run(&mut serve).wait_for("listening on ");
 }
 
+/// The check before the start of the container runs before the languages are there.
+#[tokio::test]
+async fn the_check_of_the_container_knows_which_languages_will_come() {
+    let database = TestDatabase::create(System::Sqlite).await;
+    let mut check = program::program("check-start", &database.settings);
+    check
+        .env("DEPAPER_CONTAINER", "yes")
+        .env("PAPERLESS_OCR_LANGUAGE", "eng+chi_tra");
+    let log = program::failure(&mut check);
+    let advice = "not installed: chi_tra; add chi-tra to PAPERLESS_OCR_LANGUAGES";
+    assert!(log.contains(advice), "{log}");
+    let output = check.env("PAPERLESS_OCR_LANGUAGES", "ces chi-tra").output();
+    let output = output.unwrap();
+    let log = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{log}");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_scan_in_a_language_without_data_fails_with_its_name() {
     let mut importer = importer().await;
