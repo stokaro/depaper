@@ -57,6 +57,8 @@ interface Entry {
   key: string;
   taskId?: string;
   attempts: number;
+  /** The last question came before the ID of the task, so its answer said nothing about this file. */
+  isUnsure?: boolean;
 }
 
 /** Files at the same time. More of them would not be faster, and the page needs connections too. */
@@ -136,8 +138,9 @@ export class UploadStore {
   /** Whether a message of the live connection needs the list of the tasks. */
   hasQuestion(): boolean {
     const isClear = !this.entries.some(isUnanswered);
-    return [...this.heard.keys()].some(
-      (task) => isClear || this.entries.some(({ taskId }) => taskId === task),
+    return (
+      this.entries.some(({ taskId, isUnsure, upload }) => taskId && isUnsure && !isFinished(upload)) ||
+      [...this.heard.keys()].some((task) => isClear || this.entries.some(({ taskId }) => taskId === task))
     );
   }
 
@@ -186,7 +189,12 @@ export class UploadStore {
     if (!this.maySeeTasks()) return;
     const heard = [...this.heard];
     const open = this.entries.filter(({ taskId, upload }) => taskId && !isFinished(upload));
+    // Messages about these files can be lost, for example when the live connection was closed.
+    for (const entry of this.entries) {
+      if (!entry.taskId && (isUnanswered(entry) || entry.upload.step === 'sending')) entry.isUnsure = true;
+    }
     const tasks = await this.server.readTasks(tasksAtOnce + open.length);
+    for (const entry of open) entry.isUnsure = false;
     const known = new Map(this.entries.flatMap((entry) => (entry.taskId ? [[entry.taskId, entry]] : [])));
     const before = this.newestTask;
     // A task that nobody knows can belong to such a file. It stays new until the answer says so.

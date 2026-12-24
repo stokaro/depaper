@@ -520,6 +520,22 @@ describe('the live connection', () => {
     expect(store.hasQuestion()).toBe(false);
   });
 
+  test('can be lost before the browser knows the task', async () => {
+    store.add([file('a')]);
+    (await transfer('a')).sent(1);
+    // The import ended while the live connection was closed. The question about that time comes too early.
+    tasks = [task(1, 'a', imported(5))];
+    await store.ask();
+    expect(steps()).toEqual(['a: sending']);
+    expect(store.hasQuestion()).toBe(false);
+    transfers[0]?.accept('task-1');
+    await settle();
+    expect(store.hasQuestion()).toBe(true);
+    await store.ask();
+    expect(steps()).toEqual(['a: done']);
+    expect(store.hasQuestion()).toBe(false);
+  });
+
   test('tells about a file of another program', async () => {
     store.hear(message(3, 'parsing_document', 0.2));
     expect(steps()).toEqual([]);
