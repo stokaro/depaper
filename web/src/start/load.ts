@@ -106,8 +106,10 @@ export async function loadApp(queries: QueryClient): Promise<Omit<App, 'uploads'
   const first = await loadLanguage({ chosen: VITE_LANGUAGE ?? stored(), cookie, browser });
   const language = new LanguageStore(first, loadLanguage);
   let chosen = stored();
-  preferences.subscribe(() => {
-    if (stored() === chosen) return;
+  preferences.subscribe((changes) => {
+    // Without a stored language, the page can have the one of the cookie, for example from another user. Who
+    // chooses the language of the browser then stores nothing new, and still wants another language.
+    if (stored() === chosen && changes?.language === undefined) return;
     chosen = stored();
     // The cookie has the choice before this one.
     void language.change({ chosen, cookie: undefined, browser });

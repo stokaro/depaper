@@ -4,7 +4,7 @@ test.describe('in German', () => {
   test.use({ locale: 'de-AT' });
 
   test('has German texts, dates and numbers, and says so', async ({ page }) => {
-    // Another test has a document from the year 962, and it would be the first one.
+    // Other tests have very old documents, and one of them would be the first one.
     await page.goto('documents?sort=created&reverse=1');
     await expect(page.locator('html')).toHaveAttribute('lang', 'de-DE');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dokumente');

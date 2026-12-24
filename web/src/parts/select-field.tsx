@@ -31,12 +31,18 @@ export interface OptionGroup<Id extends string> {
 export function SelectField<Id extends string>({
   label,
   value,
+  instead,
   onChange,
   groups,
   error,
   hint,
   isReadOnly = false,
-}: FieldProps<Id> & { groups: OptionGroup<Id>[] }) {
+}: Omit<FieldProps<Id>, 'value'> & {
+  groups: OptionGroup<Id>[];
+  value: Id | undefined;
+  /** What the field shows as long as the user has chosen nothing. */
+  instead?: string | undefined;
+}) {
   const items = (options: Option<Id>[]) =>
     options.map(({ id, label: name, note }) => (
       <ListBoxItem key={id} id={id} textValue={name} className={`${styles.choice} ${styles.option}`}>
@@ -51,14 +57,16 @@ export function SelectField<Id extends string>({
   return (
     <Select
       className={styles.field}
-      value={value}
+      value={value ?? null}
       onChange={(key) => key !== value && onChange(key as Id)}
       isInvalid={!!error}
       isDisabled={isReadOnly}
     >
       <Label className={styles.label}>{label}</Label>
       <Button className={`${styles.input} ${styles.select}`}>
-        <SelectValue className={styles.selected}>{({ selectedText }) => selectedText || value}</SelectValue>
+        <SelectValue className={styles.selected}>
+          {({ selectedText }) => selectedText || (value ?? instead)}
+        </SelectValue>
         <DownIcon />
       </Button>
       <Notes hint={hint} error={error} />

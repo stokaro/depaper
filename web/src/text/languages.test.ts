@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   catalogFor,
   chooseLanguage,
+  dateFormOf,
   intlCodes,
   isKnown,
   languageCodes,
@@ -30,15 +31,15 @@ describe('a wanted code', () => {
     ['sr-Latn-RS', 'sr-cs'],
     ['en', 'en-us'],
     ['en-GB', 'en-gb'],
+    ['en-PH', 'en-us'],
   ])('%s leads to %s', (wanted, code) => {
     expect(matchCode(wanted, catalogs)).toBe(code);
   });
 
-  it('of an English region leads to the English that writes its dates in the same order', () => {
-    expect(['en-AU', 'en-IE', 'en-IN'].map((code) => matchCode(code, catalogs))).toEqual(
-      Array(3).fill('en-gb'),
-    );
-    expect(['en-PH', 'en-CA'].map((code) => matchCode(code, catalogs))).toEqual(Array(2).fill('en-us'));
+  it('of an English region leads to the American form only where the month comes first', () => {
+    // The last four write the year first. Nobody there reads 03/04 as the fourth of March.
+    for (const code of ['en-AU', 'en-IE', 'en-IN', 'en-ZA', 'en-CA', 'en-SE', 'en-JP'])
+      expect(matchCode(code, catalogs), code).toBe('en-gb');
   });
 
   it('that nobody knows counts as missing', () => {
@@ -53,8 +54,9 @@ describe('a wanted code', () => {
 });
 
 describe('the choice of the language', () => {
-  const choose = (chosen: string, cookie: string | undefined, browser: string[], names = catalogs) =>
-    chooseLanguage({ chosen, cookie, browser }, names);
+  const all = (chosen: string, cookie: string | undefined, browser: string[]) =>
+    chooseLanguage({ chosen, cookie, browser }, catalogs);
+  const choose = (...wishes: Parameters<typeof all>) => all(...wishes).code;
 
   it('takes the one of the user, then the cookie, then the browser, then English', () => {
     expect(choose('de-de', 'en-us', ['fr'])).toBe('de-de');
@@ -64,12 +66,22 @@ describe('the choice of the language', () => {
   });
 
   it('keeps the wish of the user when it has no translation', () => {
-    expect(choose('vi-vn', 'de-de', ['de'])).toBe('vi-vn');
+    expect(all('vi-vn', 'de-de', ['de'])).toEqual({ code: 'vi-vn', spoken: 'en-us' });
   });
 
-  it('goes on to the next language of the browser when one has no translation', () => {
-    expect(choose('', undefined, ['vi-VN', 'de', 'en'])).toBe('de-de');
-    expect(choose('', undefined, ['vi-VN', 'fi'])).toBe('vi-vn');
+  it('goes on to the next language of the browser for the texts, and never for the dates', () => {
+    expect(all('', undefined, ['vi-VN', 'de', 'en'])).toEqual({ code: 'vi-vn', spoken: 'de-de' });
+    expect(all('', undefined, ['vi-VN', 'fi'])).toEqual({ code: 'vi-vn', spoken: 'en-us' });
+    // The usual lists of browsers in these languages end with American English.
+    for (const [first, code] of [
+      ['fr-FR', 'fr-fr'],
+      ['it-IT', 'it-it'],
+      ['pl-PL', 'pl-pl'],
+    ] as const) {
+      const choice = all('', undefined, [first, first.slice(0, 2), 'en-US', 'en']);
+      expect(choice).toEqual({ code, spoken: 'en-us' });
+      expect(dateFormOf(choice.code)).toMatch(/^dmy/);
+    }
   });
 
   it('goes over an unknown code', () => {

@@ -13,7 +13,7 @@ export interface FieldProps<Value> {
   isReadOnly?: boolean | undefined;
 }
 
-export function Notes({ hint, error }: { hint?: string | undefined; error?: ReactNode }) {
+export function Notes({ hint, error }: { hint?: ReactNode; error?: ReactNode }) {
   return (
     <>
       {/* React Aria looks only once whether a field has a hint. So it is always there, and often empty. */}

@@ -81,6 +81,29 @@ test.describe('the language', () => {
     await expect.poll(() => stored.settings).toEqual({ x_other: 1, language: '' });
   });
 
+  test('of the browser is a choice also when another user has left a language behind', async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    // The server takes the cookie away with the answer.
+    const stored = await asUser(page, { settings: { x_other: 1 } });
+    await context.addCookies([{ name: 'django_language', value: 'de-de', url: baseURL ?? '' }]);
+    await page.goto('documents/12/details');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'de-DE');
+    await openDialog(page);
+    // It is there, but this user has not chosen it.
+    const field = page.getByRole('button', { name: /Sprache$/ });
+    await expect(field).toContainText('Deutsch');
+    await field.click();
+    await expect(page.getByRole('option', { selected: true })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await choose(page, 'Sprache', /^Sprache des Browsers: \u2068American English/);
+    await expect(page.getByRole('dialog', { name: 'Language and dates' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Language$/ })).toContainText('Language of the browser');
+    await expect.poll(() => stored.settings).toEqual({ x_other: 1, language: '' });
+  });
+
   test('without a translation has English texts and its own dates, and stays stored', async ({ page }) => {
     const stored = await asUser(page, { settings: { language: 'vi-vn' } });
     await showAs(page, 'table');
@@ -89,7 +112,7 @@ test.describe('the language', () => {
     await expect(page.locator('html')).toHaveAttribute('lang', 'en-US');
     await expect(page.locator('[data-document]').first()).toContainText(/\d+ thg \d+, \d{4}/);
     await openDialog(page);
-    await expect(page.getByText('not translated into this language yet')).toBeVisible();
+    await expect(page.getByText('The texts are in \u2068American English\u2069')).toBeVisible();
     await page.getByRole('button', { name: /Language$/ }).click();
     await expect(page.getByRole('group', { name: 'Not translated yet' })).toContainText('Tiếng Việt');
     await page.keyboard.press('Escape');
@@ -98,6 +121,45 @@ test.describe('the language', () => {
     await expect
       .poll(() => stored.settings)
       .toEqual({ language: 'vi-vn', date_display: { date_format: 'longDate' } });
+  });
+
+  test('that another tab changes gives a typed date no other meaning', async ({ page, context }) => {
+    const stored = await asUser(context, { settings: { language: 'en-us' } });
+    await page.goto('documents/12/details');
+    await date(page).fill('03/04/2024');
+    const other = await context.newPage();
+    await other.goto('dashboard');
+    await openDialog(other);
+    await choose(other, 'Dates', /^English|British/);
+    await expect.poll(() => stored.settings).toHaveProperty('date_display');
+    await expect(date(page)).toHaveValue('04/03/2024');
+    await expect(page.getByText('4 March 2024')).toBeVisible();
+    // The next key reads the date again.
+    await date(page).press('End');
+    await date(page).press('Backspace');
+    await date(page).press('5');
+    await expect(page.getByText('4 March 2025')).toBeVisible();
+  });
+
+  test.describe('of a browser that wants French and then English', () => {
+    test.use({ locale: 'fr-FR' });
+
+    test('gives English texts and French dates', async ({ page, request }) => {
+      await page.addInitScript(() =>
+        Object.defineProperty(navigator, 'languages', { get: () => ['fr-FR', 'fr', 'en-US', 'en'] }),
+      );
+      const id = ownDocument(94);
+      const isStored = async () => (await (await request.get(`api/documents/${id}/`)).json()).created;
+      await page.goto(`documents/${id}/details`);
+      await expect(page.locator('html')).toHaveAttribute('lang', 'en-US');
+      await date(page).fill('03/04/2024');
+      await expect(page.getByText('3 avril 2024')).toBeVisible();
+      await date(page).press('Control+s');
+      await expect.poll(isStored).toBe('2024-04-03');
+      await openDialog(page);
+      await expect(page.getByRole('button', { name: /Language$/ })).toContainText('Français');
+      await expect(page.getByText('not translated into this language yet')).toBeVisible();
+    });
   });
 
   test('that nobody knows leaves the choice to the browser', async ({ page }) => {

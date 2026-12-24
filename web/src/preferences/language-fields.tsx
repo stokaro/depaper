@@ -23,7 +23,7 @@ export interface LanguageValues {
 }
 
 function useLanguageGroups(stored: string) {
-  const { text, locale, formats } = useLanguage();
+  const { text, locale, formats, code: language } = useLanguage();
   const { number } = useFormats();
   const isEnglish = locale.startsWith('en');
   const nameIn = (code: string) => {
@@ -44,8 +44,10 @@ function useLanguageGroups(stored: string) {
       return { id: code, label: matchCode(code, catalogs) ? nameIn(code) : code, percent };
     })
     .sort((one, other) => compare(one.label, other.label));
-  const browser = chooseLanguage({ chosen: '', cookie: undefined, browser: navigator.languages }, catalogs);
-  const first = { id: none, label: text('language-of-browser', { language: nameIn(browser) }) };
+  const wishes = { chosen: '', cookie: undefined, browser: navigator.languages };
+  const { code } = chooseLanguage(wishes, catalogs);
+  const { spoken } = chooseLanguage({ ...wishes, chosen: stored }, catalogs);
+  const first = { id: none, label: text('language-of-browser', { language: nameIn(code) }) };
   const groups = [
     {
       title: text('languages-translated'),
@@ -62,7 +64,14 @@ function useLanguageGroups(stored: string) {
     },
     { title: text('languages-missing'), options: options.filter(({ percent }) => percent === 0) },
   ];
-  return { groups: groups.filter((group) => group.options.length > 0), options };
+  return {
+    groups: groups.filter((group) => group.options.length > 0),
+    options,
+    /** Another user of this browser can have left a language behind. It is no choice of this user. */
+    leftBehind: !stored && language !== code ? nameIn(language) : undefined,
+    /** The language of the texts, if Depaper has none in the wanted language. */
+    instead: catalogFor(stored || code, catalogs) === undefined ? nameIn(spoken) : undefined,
+  };
 }
 
 /** The language of the texts, and the form of the dates. The dates can follow another language. */
@@ -76,7 +85,7 @@ export function LanguageFields({
   const language = useLanguage();
   const { text } = language;
   const stored = matchCode(values.language, catalogs) ?? values.language;
-  const { groups, options } = useLanguageGroups(stored);
+  const { groups, options, leftBehind, instead } = useLanguageGroups(stored);
   const [now] = useState(() => new Date());
   const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
     .map((part) => String(part).padStart(2, '0'))
@@ -85,15 +94,15 @@ export function LanguageFields({
   const length = values['date_display.date_format'];
   const example = (inLanguage: string, inLength = length, of: Language = language) =>
     createFormats(of, inLanguage, lengths[inLength]).day(today);
-  const isMissing = options.some(({ id, percent }) => id === stored && percent === 0);
   return (
     <>
       <SelectField
         label={text('language')}
-        value={stored || none}
+        value={leftBehind ? undefined : stored || none}
+        instead={leftBehind}
         onChange={(code) => onChange({ language: code === none ? '' : code })}
         groups={groups}
-        hint={isMissing ? text('language-missing-hint') : undefined}
+        hint={instead && text('language-missing-hint', { language: instead })}
       />
       <SelectField
         label={text('date-language')}

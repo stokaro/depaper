@@ -38,10 +38,7 @@ const regions: Record<string, readonly string[]> = {
   zh: ['zh-cn', 'zh-tw'],
 };
 
-function dayIsFirst(code: string): boolean {
-  const parts = new Intl.DateTimeFormat(code).formatToParts(0).map(({ type }) => type);
-  return parts.indexOf('day') < parts.indexOf('month') && parts.indexOf('day') < parts.indexOf('year');
-}
+const monthIsFirst = (code: string) => new Intl.DateTimeFormat(code).formatToParts(0)[0]?.type === 'month';
 
 /** Finds the language for a code of a browser or of a user: with its region first, then without. */
 export function matchCode(wanted: string, catalogs: readonly string[]): string | undefined {
@@ -56,8 +53,9 @@ export function matchCode(wanted: string, catalogs: readonly string[]): string |
   const found = exact.find((code) => isKnown(code) || (code.includes('-') && known.includes(code)));
   if (found) return found;
   const language = ['nb', 'nn'].includes(locale.language) ? 'no' : locale.language;
-  // An Australian reads 03/04 as the third of April.
-  if (language === 'en' && locale.region) return dayIsFirst(wanted) ? 'en-gb' : 'en-us';
+  // Few regions read 03/04 as the fourth of March. Some write the year first, and the day comes first there too
+  // when somebody types a date with this sign.
+  if (language === 'en' && locale.region) return monthIsFirst(wanted) ? 'en-us' : 'en-gb';
   if (language === 'zh') return locale.maximize().script === 'Hant' ? 'zh-tw' : 'zh-cn';
   return (
     regions[language]?.[0] ??
@@ -80,15 +78,27 @@ export interface Wishes {
   browser: readonly string[];
 }
 
+export interface LanguageChoice {
+  /** Dates and numbers follow this language, also without a translation. */
+  code: string;
+  /** The language of the texts. */
+  spoken: string;
+}
+
 /**
- * The language of the interface. A choice of the user counts also without a translation, because dates and
- * numbers follow it. The browser names several languages, and one that Depaper can speak is the better one.
+ * The language of the interface. The browser names several languages in the order of the user. The texts have
+ * the first one that Depaper can speak, and dates never go on to it: 03/04 means another day there.
  */
-export function chooseLanguage({ chosen, cookie, browser }: Wishes, catalogs: readonly string[]): string {
-  const own = [chosen, cookie].map((code) => code && matchCode(code, catalogs)).find(Boolean);
-  if (own) return own;
-  const offered = browser.flatMap((code) => matchCode(code, catalogs) ?? []);
-  return offered.find((code) => catalogFor(code, catalogs)) ?? offered[0] ?? 'en-us';
+export function chooseLanguage(
+  { chosen, cookie, browser }: Wishes,
+  catalogs: readonly string[],
+): LanguageChoice {
+  const own = [chosen, cookie].map((code) => code && matchCode(code, catalogs)).find((code) => !!code);
+  const wanted = own ? [own] : browser.flatMap((code) => matchCode(code, catalogs) ?? []);
+  return {
+    code: wanted[0] ?? 'en-us',
+    spoken: wanted.find((code) => catalogFor(code, catalogs)) ?? 'en-us',
+  };
 }
 
 /** The code that browsers and screen readers know. `ar-ar` would be the Arabic of Argentina. */

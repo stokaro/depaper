@@ -12,7 +12,7 @@ export type Translate = <Id extends MessageId>(
 ) => string;
 
 export interface Language {
-  /** The wanted language, for example `vi-vn`. Dates and numbers follow it, also when the texts are English. */
+  /** The wanted language, for example `vi-vn`. Dates and numbers follow it, also when the texts have another. */
   code: string;
   /** The language that the texts really have, for the page and for screen readers, for example `en-US`. */
   locale: string;
@@ -48,10 +48,13 @@ function bundle(code: string, source: string): FluentBundle {
   return result;
 }
 
-/** Puts a catalog in front of the English one, so that a missing text appears in English. */
-export function createLanguage(code: string, source?: string): Language {
-  const isEnglish = catalogFor(code, ['en']) !== undefined;
-  const locale = source || isEnglish ? standardCode(code) : 'en-US';
+/**
+ * Puts a catalog in front of the English one, so that a missing text appears in English. `spoken` is the
+ * language of the catalog, if it is another one than the language of the dates.
+ */
+export function createLanguage(code: string, source?: string, spoken = code): Language {
+  const isEnglish = catalogFor(spoken, ['en']) !== undefined;
+  const locale = source || isEnglish ? standardCode(spoken) : 'en-US';
   const bundles = [...(source ? [bundle(locale, source)] : []), bundle('en', english)];
   const formats = intlCodes(code);
   const numbers = new Intl.NumberFormat(formats);

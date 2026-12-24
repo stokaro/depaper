@@ -19,9 +19,9 @@ export const percentOf = (catalog: string): number => states[catalog] ?? 100;
 
 /** Loads the texts of the language that fits best. English is always there and needs no request. */
 export async function loadLanguage(wishes: Wishes): Promise<Language> {
-  const code = chooseLanguage(wishes, catalogs);
+  const { code, spoken } = chooseLanguage(wishes, catalogs);
   try {
-    return createLanguage(code, await loaders.get(catalogFor(code, catalogs) ?? '')?.());
+    return createLanguage(code, await loaders.get(catalogFor(spoken, catalogs) ?? '')?.(), spoken);
   } catch {
     // The interface must start, also if the file of the language cannot be loaded.
     return createLanguage(code);

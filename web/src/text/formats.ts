@@ -8,6 +8,8 @@ type Moment = string | number;
 export interface Formats {
   /** The date of a document. It has no time zone and never moves by a day. */
   day: (date: string) => string;
+  /** A date with the name of its month, so that nobody can read it in two ways. */
+  dayInWords: (date: string) => string;
   /** A point in time, in the time zone of the browser. */
   time: (time: Moment) => string;
   /** Only the day of a point in time. */
@@ -51,17 +53,19 @@ export function createFormats(language: Language, dateLanguage: string, length: 
   const isIso = dateLanguage === iso;
   const code = matchCode(dateLanguage, []) ?? language.code;
   const locales = isIso ? ['sv-SE'] : intlCodes(code);
+  const dateLocales = isIso ? language.formats : locales;
   const dateStyle = isIso ? 'short' : length;
+  const dayIn = (codes: string[], style: Length, date: string) =>
+    dates(codes, { dateStyle: style, timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`));
   const numberIn = (value: number, options?: Intl.NumberFormatOptions) =>
     numbers(language.formats, options).format(value);
   return {
-    day: (date) => dates(locales, { dateStyle, timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`)),
+    day: (date) => dayIn(locales, dateStyle, date),
+    dayInWords: (date) => dayIn(dateLocales, 'long', date),
     time: (time) => dates(locales, { dateStyle, timeStyle: 'short' }).format(new Date(time)),
     dayOf: (time) => dates(locales, { dateStyle }).format(new Date(time)),
     month: (month) =>
-      dates(isIso ? language.formats : locales, { month: 'long', timeZone: 'UTC' }).format(
-        Date.UTC(2000, month - 1),
-      ),
+      dates(dateLocales, { month: 'long', timeZone: 'UTC' }).format(Date.UTC(2000, month - 1)),
     ago: (time, now) => {
       const minutes = Math.floor((now - new Date(time).getTime()) / 60_000);
       // The clocks of the server and of the browser differ a little.
@@ -87,6 +91,6 @@ export function createFormats(language: Language, dateLanguage: string, length: 
       return language.text('file-size', { size: number, unit: units[step] ?? 'B' });
     },
     dateForm: isIso ? 'ymd-' : dateFormOf(code),
-    dateLocales: isIso ? language.formats : locales,
+    dateLocales,
   };
 }

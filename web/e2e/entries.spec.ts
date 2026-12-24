@@ -119,10 +119,39 @@ test.describe('a date', () => {
     await title(page).fill('A copy of an old charter');
     await save(page).click();
     await expect(saved(page)).toBeVisible();
+    // A typed year like this one is a mistake, or comes from another calendar.
     await date(page).fill('03/05/0962');
+    await expect(page.getByText(/Type a year from \W*1500\W* to \W*2999\W*\./)).toBeVisible();
+    await save(page).click();
+    await expect(refusal(page, 'Date')).toBeVisible();
+    await date(page).fill('03/05/1562');
     await save(page).click();
     await expect(saved(page)).toBeVisible();
-    expect(changes).toEqual([{ title: 'A copy of an old charter' }, { created: '0962-03-05' }]);
+    expect(changes).toEqual([{ title: 'A copy of an old charter' }, { created: '1562-03-05' }]);
+  });
+
+  test('of eight digits stands below the field in words, also for a save with the keyboard', async ({
+    page,
+    request,
+  }) => {
+    const id = ownDocument(93);
+    await change(request, id, { created: '2020-01-06' });
+    // The texts stay English, so only the dates are German.
+    await asUser(page, { settings: { date_display: { date_locale: 'de-de' } } });
+    const changes = await open(page, id);
+    const typed = page.getByRole('textbox', { name: 'Date' });
+    for (const [digits, words, stored] of [
+      ['20121103', '3. November 2012', '2012-11-03'],
+      ['20090315', '15. März 2009', '2009-03-15'],
+      ['04032010', '4. März 2010', '2010-03-04'],
+    ] as const) {
+      await typed.fill(digits);
+      await expect(page.getByText(words)).toBeVisible();
+      await expect(typed).toHaveAccessibleDescription(new RegExp(words));
+      await typed.press('Control+s');
+      await expect.poll(() => changes.at(-1)).toEqual({ created: stored });
+      await expect(typed).toBeEnabled();
+    }
   });
 
   test('can come from the calendar, with the keyboard too', async ({ page, request }) => {

@@ -17,17 +17,19 @@ import {
 } from 'react-aria-components';
 import { directionOf } from '../text/catalog.ts';
 import { useLanguage } from '../text/language.tsx';
-import { readTyped, writeDate } from '../text/typed-date.ts';
+import { readTyped, writeDate, years } from '../text/typed-date.ts';
 import { useFormats } from '../text/use-formats.ts';
 import styles from './fields.module.css';
 import { type FieldProps, Notes } from './fields.tsx';
 import { BackIcon, CalendarIcon, ForwardIcon } from './icons.tsx';
 
+const useDateLocale = (): string =>
+  new Intl.DateTimeFormat(useFormats().dateLocales).resolvedOptions().locale;
+
 /** The names of the months and days are in the date language, which can be another one than the page has. */
 function MonthCalendar({ value, onChange }: { value: string; onChange: (date: CalendarDate) => void }) {
   const { text } = useLanguage();
-  const { dateLocales } = useFormats();
-  const { locale } = new Intl.DateTimeFormat(dateLocales).resolvedOptions();
+  const locale = useDateLocale();
   return (
     <I18nProvider locale={locale}>
       <Calendar
@@ -55,22 +57,35 @@ function MonthCalendar({ value, onChange }: { value: string; onChange: (date: Ca
 /**
  * A date without a time zone, stored as YYYY-MM-DD. The user types it in the form of the date language, with
  * any sign or without one. An empty value means that the text in the field is no complete date.
+ *
+ * 03/04 is a different day in different countries. So the date also stands below the field in words, from the
+ * moment when it is complete, and the user sees what is going to be saved.
  */
 export function DateField({ label, value, onChange, error, hint, isReadOnly = false }: FieldProps<string>) {
   const { text } = useLanguage();
-  const { dateForm } = useFormats();
+  const { dateForm, dayInWords } = useFormats();
+  const dateLocale = useDateLocale();
   /** What the user is typing, until it is a date and the user leaves the field. */
   const [typed, setTyped] = useState<string>();
   const [isLeft, setLeft] = useState(true);
   /** The value that this field has seen or reported. Another one comes from outside. */
   const [last, setLast] = useState(value);
+  /** The user has typed the value, and not chosen it in the calendar. */
+  const [isOwn, setOwn] = useState(false);
   if (value !== last) {
     setLast(value);
+    setTyped(undefined);
+    setOwn(false);
+  }
+  /** Another tab can change the language. The next key must not give the typed text another meaning. */
+  const [lastForm, setLastForm] = useState(dateForm);
+  if (dateForm !== lastForm) {
+    setLastForm(dateForm);
     setTyped(undefined);
   }
   const thisYear = new Date().getFullYear();
   const shown = typed ?? (value && writeDate(value, dateForm));
-  const { noDay } = readTyped(shown, dateForm, thisYear);
+  const { noDay, isStrangeYear } = readTyped(shown, dateForm, thisYear);
 
   const report = (next: string) => {
     setLast(next);
@@ -78,10 +93,11 @@ export function DateField({ label, value, onChange, error, hint, isReadOnly = fa
   };
   const type = (next: string) => {
     setTyped(next);
+    setOwn(true);
     setLeft(false);
     report(readTyped(next, dateForm, thisYear).date ?? '');
   };
-  /** The user sees what a short date means before anything is saved. */
+  /** The whole date takes the place of a short one. */
   const finish = () => {
     setLeft(true);
     if (value) setTyped(undefined);
@@ -95,6 +111,7 @@ export function DateField({ label, value, onChange, error, hint, isReadOnly = fa
   const problem = () => {
     if (value) return undefined;
     if (noDay !== undefined) return text('date-no-day', { day: noDay });
+    if (isStrangeYear) return text('date-year', { first: String(years.first), last: String(years.last) });
     return isLeft ? text('date-incomplete', { form }) : undefined;
   };
   const reason = problem();
@@ -125,6 +142,7 @@ export function DateField({ label, value, onChange, error, hint, isReadOnly = fa
                     value={value}
                     onChange={(date) => {
                       setTyped(undefined);
+                      setOwn(false);
                       setLeft(true);
                       report(date.toString());
                       close();
@@ -136,7 +154,21 @@ export function DateField({ label, value, onChange, error, hint, isReadOnly = fa
           </DialogTrigger>
         )}
       </Group>
-      <Notes hint={hint} error={error ?? (reason && <span role="status">{reason}</span>)} />
+      <Notes
+        hint={
+          isOwn && value ? (
+            <>
+              {hint}{' '}
+              <bdi role="status" lang={dateLocale}>
+                {dayInWords(value)}
+              </bdi>
+            </>
+          ) : (
+            hint
+          )
+        }
+        error={error ?? (reason && <span role="status">{reason}</span>)}
+      />
     </TextField>
   );
 }

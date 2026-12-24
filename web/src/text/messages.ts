@@ -9,7 +9,7 @@ export interface Messages {
   'languages-incomplete': undefined;
   'languages-missing': undefined;
   'language-percent': { percent: string | number };
-  'language-missing-hint': undefined;
+  'language-missing-hint': { language: string | number };
   'date-language': undefined;
   'date-language-same': undefined;
   'date-language-iso': undefined;
@@ -371,6 +371,7 @@ export interface Messages {
   'date-incomplete': { form: string | number };
   'date-form': { order: 'mdy' | 'dmy' | 'ymd'; sign: string | number };
   'date-no-day': { day: string | number };
+  'date-year': { first: string | number; last: string | number };
   'name': undefined;
   'create': undefined;
   'cancel': undefined;

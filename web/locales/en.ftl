@@ -16,8 +16,9 @@ languages-incomplete = Incomplete
 languages-missing = Not translated yet
 # At a language. $percent is a number with its sign, for example "80%".
 language-percent = { $percent } translated
-# Below the field, when the user has chosen a language without a translation.
-language-missing-hint = Depaper is not translated into this language yet. The texts are English. Dates and numbers follow your choice.
+# Below the field, when the user has chosen a language without a translation. $language is for example
+# "American English".
+language-missing-hint = Depaper is not translated into this language yet. The texts are in { $language }. Dates and numbers follow your choice.
 date-language = Dates
 date-language-same = Like the language
 date-language-iso = Year, month, day (ISO 8601)
@@ -548,6 +549,8 @@ date-form =
     }
 # $day is a number, for example 31 in April.
 date-no-day = This month has no day { $day }.
+# $first and $last are years. Somebody has typed another one, or a year of a calendar with other years.
+date-year = Type a year from { $first } to { $last }.
 name = Name
 create = Create
 cancel = Cancel

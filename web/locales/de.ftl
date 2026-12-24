@@ -8,7 +8,7 @@ languages-translated = Übersetzt
 languages-incomplete = Unvollständig
 languages-missing = Noch nicht übersetzt
 language-percent = Zu { $percent } übersetzt
-language-missing-hint = Depaper ist noch nicht in diese Sprache übersetzt. Die Texte sind auf Englisch. Datum und Zahlen richten sich nach Ihrer Wahl.
+language-missing-hint = Depaper ist noch nicht in diese Sprache übersetzt. Die Sprache der Texte ist { $language }. Datum und Zahlen richten sich nach Ihrer Wahl.
 date-language = Datum
 date-language-same = Wie die Sprache
 date-language-iso = Jahr, Monat, Tag (ISO 8601)
@@ -173,7 +173,7 @@ unknown-filters = Depaper kennt diese Filter der Adresse nicht: { $names }. Die 
 wrong-filters = Depaper kann den Wert dieser Filter der Adresse nicht lesen: { $names }. Die Liste zeigt die Dokumente ohne sie.
 title-missing = Hier ist nichts
 missing-page = Diese Adresse gibt es nicht, oder Sie dürfen nicht sehen, was dort ist.
-title-failed = Diese Seite konnte nicht geladen werden
+title-failed = Diese Seite lädt nicht
 dialog-failed = Dieser Dialog konnte nicht geladen werden. Prüfen Sie die Verbindung, und versuchen Sie es noch einmal.
 failed-page = Die Verbindung ist unterbrochen, oder Depaper wurde inzwischen aktualisiert.
 load-again = Neu laden
@@ -460,6 +460,7 @@ date-form =
        *[ymd] JJJJ{ $sign }MM{ $sign }TT
     }
 date-no-day = Dieser Monat hat keinen { $day }. Tag.
+date-year = Schreiben Sie ein Jahr von { $first } bis { $last }.
 name = Name
 create = Anlegen
 cancel = Abbrechen

@@ -10,6 +10,9 @@ export interface PreferenceServer {
 /** Runs a step when no other tab of this browser is in its own step. */
 export type Lock = <Result>(step: () => Promise<Result>) => Promise<Result>;
 
+/** Gets the change that the user has just made in this tab, also if it has the same value as before. */
+type Listener = (changes?: PreferenceChanges) => void;
+
 /**
  * The preferences that the interface shows, and the way to save a change.
  *
@@ -27,7 +30,7 @@ export class PreferenceStore {
   private readonly canSave: boolean;
   private readonly server: PreferenceServer;
   private readonly lock: Lock;
-  private readonly listeners = new Set<() => void>();
+  private readonly listeners = new Set<Listener>();
   private last: Promise<unknown> = Promise.resolve();
 
   /**
@@ -46,7 +49,7 @@ export class PreferenceStore {
   /** The object is another one after each change, so React can compare it. */
   readonly current = (): Json => this.shown;
 
-  readonly subscribe = (listener: () => void): (() => void) => {
+  readonly subscribe = (listener: Listener): (() => void) => {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   };
@@ -61,7 +64,7 @@ export class PreferenceStore {
     for (const [key, older] of this.unsaved) this.unsaved.set(key, without(older, changes));
     const own = Symbol();
     this.unsaved.set(own, changes);
-    this.show();
+    this.show(changes);
     if (!this.canSave) return;
     this.unsent += 1;
     // One after the other, or the second would read what the first has not written yet.
@@ -91,8 +94,8 @@ export class PreferenceStore {
     this.show();
   }
 
-  private show(): void {
+  private show(changes?: PreferenceChanges): void {
     this.shown = [...this.unsaved.values()].reduce(withChanges, this.stored);
-    for (const listener of this.listeners) listener();
+    for (const listener of this.listeners) listener(changes);
   }
 }
