@@ -2,6 +2,7 @@
 
 use image::GrayImage;
 
+use super::borders::Reader;
 use super::picture::{self, Picture, Pixels};
 use super::tesseract::{Recognized, Scanned};
 use crate::error::Result;
@@ -25,7 +26,7 @@ impl Scan {
     ) -> Result<Self> {
         let mut picture = picture.for_recognition().without_colors();
         if settings.clean != Clean::None && settings.remove_borders {
-            picture = picture.without_borders();
+            picture = picture.without_borders(Reader::Recognition);
         }
         let Picture {
             pixels: Pixels::Gray(gray),
@@ -129,7 +130,7 @@ impl Scan {
         // This comes first, because the corners of a leveled page get the
         // colors of its edges.
         if is_cleaned && settings.remove_borders {
-            picture = picture.without_borders();
+            picture = picture.without_borders(Reader::Person);
         }
         if let Some(tilt) = self.tilt {
             picture = picture.leveled(tilt);

@@ -161,6 +161,7 @@ const RECIPES: &[Recipe] = &[
     recipe("scan-tagged.pdf", PDF, scan_tagged, "The scan of scan-gray.pdf. The file says that it is tagged, but the structure is empty."),
     recipe("scan-long.pdf", PDF, scan_long, "Twenty scans, 200 dpi, black and white."),
     recipe("scan-borders.pdf", PDF, scan_borders, "Three scans: with the dark lid of the scanner at the right and at the bottom, tilted with the lid on all sides and a shadow at the left, and with light words on a dark bar that is a part of the page."),
+    recipe("scan-dark-bars.pdf", PDF, scan_dark_bars, "Eight small scans with a dark bar at the top and at the bottom. The bars are 4 to 7 mm high, black or gray, with white words of 9 or 11 points."),
     recipe("scan-short-turned.pdf", PDF, scan_short_turned, "Six short lines that stand on their head."),
     recipe("scan-empty.pdf", PDF, scan_empty, "A scan of an empty sheet."),
     recipe("producer-chrome.pdf", PDF, producer_chrome, "Printed by Chrome: TrueType fonts with Identity-H, and a sign as Type 3."),
@@ -697,12 +698,58 @@ fn scan_borders() -> (Vec<Page>, Vec<u8>) {
     for picture in [
         clean.clone().on_dark_lid(545.0, 780.0),
         clean.clone().with_shadow(45.0).tilted_beside(0),
-        clean.with_light_words(90.0),
+        clean.with_dark_bar(0.0, 90.0, 0),
     ] {
         file.scanned_page(&picture.scanned(), Compression::Jpeg);
     }
     let facts = || page(&sheet, PageKind::Picture, Some(Eng));
     (vec![facts(), facts(), facts()], file.finish())
+}
+
+fn scan_dark_bars() -> (Vec<Page>, Vec<u8>) {
+    const SIZE: (f32, f32) = (298.0, 420.0);
+    let mut file = File::new("Scans with dark bars");
+    let mut pages = Vec::new();
+    for millimeters in [4.0, 5.0, 6.0, 7.0] {
+        let bar = millimeters * 72.0 / 25.4;
+        // Larger words do not fit into the lowest bar.
+        let large = if bar < 14.0 { 9.0 } else { 11.0 };
+        for (top, bottom) in [((9.0, 20), (large, 60)), ((large, 45), (9.0, 20))] {
+            let mut sheet = Sheet::blank(SIZE);
+            // The words stand in the middle of the bar.
+            let baseline = |size: f32| bar / 2.0 + size * 0.36;
+            let height = SIZE.1 - bar;
+            let head = "Boathouse Supplies Number 2031";
+            sheet.add(Typeface::Sans, top.0, 30.0, baseline(top.0), head);
+            for (index, line) in [
+                "Dear neighbor,",
+                "the two lamps are back from the workshop.",
+                "One of them has a scratch on its foot.",
+                "We pay 18.40 for the new cable.",
+                "Thank you very much for your patience.",
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let baseline = 90.0 + 20.0 * index as f32;
+                sheet.add(Typeface::Serif, 12.0, 30.0, baseline, line);
+            }
+            let foot = "Please keep this page with the lamps";
+            sheet.add(
+                Typeface::Sans,
+                bottom.0,
+                30.0,
+                height + baseline(bottom.0),
+                foot,
+            );
+            let picture = Picture::of(&sheet, 300)
+                .with_dark_bar(0.0, bar, top.1)
+                .with_dark_bar(height, SIZE.1, bottom.1);
+            file.scanned_page(&picture.scanned(), Compression::Jpeg);
+            pages.push(page(&sheet, PageKind::Picture, Some(Eng)));
+        }
+    }
+    (pages, file.finish())
 }
 
 fn scan_short_turned() -> (Vec<Page>, Vec<u8>) {

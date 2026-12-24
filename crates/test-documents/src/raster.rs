@@ -139,11 +139,14 @@ impl Picture {
         self
     }
 
-    /// The top of the page is dark, with light words.
-    pub fn with_light_words(mut self, height: f32) -> Self {
-        let rows = (height * self.dpi as f32 / 72.0) as u32;
-        for pixel in &mut self.pixels[..(rows * self.width) as usize] {
-            *pixel = 255 - *pixel;
+    /// The page has this color between two heights, and the words there are
+    /// white.
+    pub fn with_dark_bar(mut self, top: f32, bottom: f32, color: u8) -> Self {
+        let start = |height: f32| (height * self.dpi as f32 / 72.0) as usize * self.width as usize;
+        let place = start(top)..start(bottom).min(self.pixels.len());
+        for pixel in &mut self.pixels[place] {
+            let light = u32::from(255 - *pixel) * u32::from(255 - color) / 255;
+            *pixel = color + light as u8;
         }
         self
     }

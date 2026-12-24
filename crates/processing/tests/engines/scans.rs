@@ -213,7 +213,7 @@ fn dots_go_only_from_the_page_that_is_cleaned_at_the_end() {
 }
 
 #[test]
-fn dark_borders_go_and_a_dark_bar_with_words_stays() {
+fn the_lid_goes_and_a_shadow_and_a_dark_bar_with_words_stay() {
     const LID: [f32; 4] = [555.0, 10.0, 590.0, 835.0];
     const SHADOW: [f32; 4] = [2.0, 100.0, 7.0, 600.0];
     const BAR: [f32; 4] = [2.0, 2.0, 590.0, 40.0];
@@ -222,7 +222,8 @@ fn dark_borders_go_and_a_dark_bar_with_words_stays() {
     for (clean, wanted) in [
         (Clean::None, [1.0, 1.0, 1.0]),
         (Clean::Input, [1.0, 1.0, 1.0]),
-        (Clean::Final, [0.0, 0.0, 1.0]),
+        // The shadow is not nearly black, so a person still sees it.
+        (Clean::Final, [0.0, 1.0, 1.0]),
     ] {
         let processed = process(name, |settings| settings.clean = clean);
         assert_eq!(found(words(facts), &processed.text), 1.0, "{clean:?}");
@@ -232,6 +233,113 @@ fn dark_borders_go_and_a_dark_bar_with_words_stays() {
             assert_near(darkness(page, 50, area), wanted, 0.01);
         }
     }
+}
+
+/// The words can be close to the inner side of the bar.
+#[test]
+fn a_thin_dark_bar_stays_with_its_words() {
+    let name = "scan-dark-bars.pdf";
+    let facts = &sample(name).facts;
+    let original = draw(&sample(name).file, 50, true);
+    for clean in [Clean::None, Clean::Input, Clean::Final] {
+        let processed = process(name, |settings| settings.clean = clean);
+        assert_eq!(
+            found(words(facts), &processed.text),
+            1.0,
+            "{clean:?}: {}",
+            processed.text
+        );
+        let pages = archive_pages(&processed, 50);
+        for (page, original) in pages.iter().zip(&original) {
+            for area in [[0.0, 0.0, 298.0, 25.0], [0.0, 395.0, 298.0, 420.0]] {
+                let wanted = darkness(original, 50, area);
+                assert!(wanted > 0.2, "{wanted}");
+                assert_near(darkness(page, 50, area), wanted, 0.01);
+            }
+        }
+    }
+}
+
+/// A TIFF file with colors and without compression.
+fn color_scan(
+    dpi: u32,
+    (width, height): (usize, usize),
+    rows: &dyn Fn(usize) -> Vec<u8>,
+) -> Vec<u8> {
+    const ROWS: usize = 100;
+    const HEAD: usize = 8;
+    let strip = width * 3 * ROWS;
+    let count = height / ROWS;
+    let mut file = b"II*\0".to_vec();
+    file.extend((HEAD as u32 + (strip * count) as u32).to_le_bytes());
+    for strip in 0..count {
+        file.extend(rows(strip * ROWS).repeat(ROWS));
+    }
+    let table = file.len() + 2 + 12 * 12 + 4;
+    let entries: [(u16, u16, usize, usize); 12] = [
+        (256, 4, 1, width),
+        (257, 4, 1, height),
+        (258, 3, 3, table),
+        (259, 3, 1, 1),
+        (262, 3, 1, 2),
+        (273, 4, count, table + 14),
+        (277, 3, 1, 3),
+        (278, 4, 1, ROWS),
+        (279, 4, count, table + 14 + 4 * count),
+        (282, 5, 1, table + 6),
+        (283, 5, 1, table + 6),
+        (296, 3, 1, 2),
+    ];
+    file.extend((entries.len() as u16).to_le_bytes());
+    for (tag, kind, count, value) in entries {
+        file.extend(tag.to_le_bytes());
+        file.extend(kind.to_le_bytes());
+        file.extend((count as u32).to_le_bytes());
+        file.extend((value as u32).to_le_bytes());
+    }
+    file.extend([0; 4]);
+    file.extend([8_u16; 3].map(u16::to_le_bytes).concat());
+    file.extend([dpi, 1].map(u32::to_le_bytes).concat());
+    let starts = (0..count).map(|index| (HEAD + index * strip) as u32);
+    file.extend(starts.flat_map(u32::to_le_bytes));
+    file.extend([(strip as u32).to_le_bytes()].repeat(count).concat());
+    file
+}
+
+/// A small receipt on the glass of a large scanner.
+#[test]
+fn a_large_scan_with_much_lid_fits_into_the_memory() {
+    const DPI: usize = 600;
+    let pixels = |millimeters: usize| millimeters * DPI * 10 / 254;
+    // About the size A3.
+    let size = (7000, 9900);
+    let row = |row: usize| {
+        let is_paper = (pixels(50)..pixels(170)).contains(&row);
+        let is_line = is_paper && (row / 100).is_multiple_of(3);
+        let mut colors = [30, 26, 22].repeat(size.0);
+        if is_paper {
+            colors[3 * pixels(40)..3 * pixels(120)].fill(245);
+        }
+        if is_line {
+            for word in 0..8 {
+                let left = pixels(45 + 9 * word);
+                colors[3 * left..3 * (left + pixels(7))].fill(20);
+            }
+        }
+        colors
+    };
+    let file = folder("large-scan").join("receipt.tif");
+    std::fs::write(&file, color_scan(DPI as u32, size, &row)).unwrap();
+    let settings = settings(|settings| settings.clean = Clean::Final);
+    let stop = depaper_processing::Stop::default();
+    let processed = PROCESSING.process(&file, source("receipt.tif"), &settings, &stop);
+    // It has more than 200 MB.
+    std::fs::remove_file(&file).unwrap();
+    let page = &archive_pages(&processed.unwrap(), 50)[0];
+    // The lid is gone, and the lines on the paper are there.
+    assert_near(darkness(page, 50, [0.0, 500.0, 842.0, 1180.0]), 0.0, 0.001);
+    let ink = darkness(page, 50, [114.0, 142.0, 340.0, 480.0]);
+    assert!((0.1..0.6).contains(&ink), "{ink}");
 }
 
 #[test]
