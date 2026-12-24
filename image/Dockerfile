@@ -229,7 +229,8 @@ COPY web ./
 RUN pnpm build
 
 # Only what names the dependencies of the server, with empty programs. While this
-# stays the same, the stage `dependencies` does not run again.
+# stays the same, the stage `dependencies` does not run again. A test or an example
+# that a manifest names would need its file, so the copies do not name any.
 FROM ${ALPINE} AS manifests
 WORKDIR /build
 COPY Cargo.toml Cargo.lock ./
@@ -242,8 +243,10 @@ RUN set -eu; \
     for manifest in $(find */ -name Cargo.toml); do \
         cd "/build/${manifest%/*}"; \
         find . -mindepth 1 -maxdepth 1 ! -name Cargo.toml -exec rm -rf {} +; \
-        mkdir src tests; \
-        touch src/lib.rs tests/engines.rs; \
+        awk '/^\[/ { named = /^\[\[(bin|bench|example|test)\]\]/ } !named' Cargo.toml >new; \
+        mv new Cargo.toml; \
+        mkdir src; \
+        touch src/lib.rs; \
         echo 'fn main() {}' | tee src/main.rs >build.rs; \
         cd /build; \
     done
