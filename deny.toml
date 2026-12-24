@@ -8,6 +8,8 @@ targets = [
     "aarch64-unknown-linux-musl",
     "aarch64-apple-darwin",
 ]
+# The libraries for office files are behind a feature that is off.
+all-features = true
 
 # Depaper is under the MIT License. A new license in this list needs a look at
 # its text: it must allow distribution inside an MIT program. Copyleft licenses
@@ -22,6 +24,12 @@ exceptions = [{ crate = "jpeg-encoder", allow = ["IJG"] }]
 multiple-versions = "allow"
 wildcards = "deny"
 allow-wildcard-paths = true
+
+# The word breaks for Slovak are under the GNU GPL, and the license of the crate
+# does not name it.
+[[bans.features]]
+crate = "hypher"
+deny = ["slovak"]
 
 [sources]
 unknown-registry = "deny"

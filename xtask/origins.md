@@ -40,7 +40,8 @@ The first search, on 2026-12-24, had wider words and all 785 packages of `Cargo.
 | `craft-image-codecs` at c09cc994 | A part is ported from mozjpeg. | Permissive, and the notice goes into the image. |
 | `craft-audio` at c09cc994 | ALAC is ported from Apple's code. | Apache-2.0. FFmpeg is only there for comparisons. |
 | `craft-pdf`, `craft-odf` at c09cc994 | They compare their answers with those of other programs. | Behavior, no code. |
-| `craft-proof`, `craft-text` at c09cc994 | Word lists and hyphenation under the GPL are left out, or behind a feature that Depaper does not use. | Fine as long as `slovak-gpl` stays off. |
+| `craft-proof` at c09cc994 | Word lists under the GPL are left out. | Fine. |
+| `hypher` 0.1.8, through `craft-text` at c7f3ca30 | The word breaks for Slovak are under the GPL. They are behind the feature `slovak`, which is off. | Fine without it. `deny.toml` refuses the feature. |
 | `rustls-webpki` 0.103.17, `rustc-hash` 2.1.5 | A limit and a hash function from Mozilla. | One number, and a short formula. |
 | `nix` 0.32.0, `r-efi`, `self_cell` 1.3.0 | A choice of licenses, one of them the GPL or LGPL. | Depaper uses the permissive one. |
 
